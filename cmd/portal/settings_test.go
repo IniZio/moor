@@ -257,7 +257,7 @@ func TestTheSettingsPageAndItsFragments(t *testing.T) {
 		t.Errorf("a save must tell the open section to draw itself again, HX-Trigger = %q", saved.header.Get("HX-Trigger"))
 	}
 	a.do(get("Mia", "/settings/yaml")).has(t, http.StatusOK, `name="base" value="1"`, "Save v2", "v1 · saved by Mia today")
-	a.do(get("Mia", "/settings/history")).has(t, http.StatusOK, "v1", " current", ">Mia</span>")
+	a.do(get("Mia", "/settings/history")).has(t, http.StatusOK, "v1", ">current<", ">Mia</span>")
 	a.do(get("Mia", "/api/settings/versions/1")).has(t, http.StatusOK, `"version":1`, `"text":"rules:"`)
 	a.do(get("Mia", "/api/settings/versions/9")).has(t, http.StatusNotFound)
 	a.do(get("Mia", "/api/settings/versions/x")).has(t, http.StatusNotFound)

@@ -10,7 +10,7 @@
   .mo-sv-lead { min-inline-size: 0; margin-inline-start: 8px; overflow: hidden; font: 400 12px/16px var(--k-font-text); color: var(--os-muted); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
   .mo-sv-tabs { margin-inline-start: 8px; flex: none; }
   /* Under 640px the pane bar keeps the tabs and two buttons: counts and Edit give way (Edit stays in the menu). */
-  @media (width < 640px) { .mo-sv-lead { display: none; } .mo-sv-tabs { margin-inline-start: 4px; } .mo-sv-tabs .os-tabs-count { display: none; } .mo-sv-edit { display: none; } .mo-sv-pause { display: none; } .mo-sv-gh-state { display: none; } }
+  @media (width < 640px) { .mo-sv-lead { display: none; } .mo-sv-tabs { margin-inline-start: 4px; } .mo-sv-tabs .os-tabs-count { display: none; } .mo-sv-edit { display: none; } .mo-sv-pause { display: none; } }
   .mo-sv-paused { color: var(--os-warn); }
   .mo-sv-menupause { margin-block-start: 4px; border: 0; border-block-start: 1px solid var(--os-line-row); border-radius: 0; background: none; font: inherit; color: inherit; }
   @media (width >= 640px) { .mo-sv-menupause { display: none; } }
@@ -25,27 +25,14 @@
 
   /* Settings lists, until they move to the package Table too. */
   .mo-sv-list { inline-size: 100%; table-layout: fixed; border-collapse: collapse; }
-  .mo-sv-c-age { inline-size: 48px; }
   .mo-sv-list th { position: sticky; inset-block-start: var(--os-h-title-bar); z-index: 2; block-size: 28px; padding: 0 8px; background: var(--os-raised); box-shadow: inset 0 -1px 0 var(--os-line-row); font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-muted); text-align: start; white-space: nowrap; }
   .mo-sv-list td { block-size: 32px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: inset 0 -1px 0 var(--os-line-row); }
   .mo-sv-row { position: relative; }
   .mo-sv-row:hover td { background: var(--os-hover); }
-  .mo-sv-row:has(.mo-sv-name a:focus-visible) td { background: var(--os-hover); }
-  .mo-sv-name a { display: flex; align-items: baseline; gap: 8px; min-inline-size: 0; color: inherit; text-decoration: none; }
-  .mo-sv-name a:focus-visible { outline: none; }
-  .mo-sv-name a:focus-visible::after { outline: 2px solid var(--os-focus); outline-offset: -2px; }
-  /* the whole row is the link; the Run button sits above it */
-  .mo-sv-name a::after { content: ''; position: absolute; inset: 0; }
-  .mo-sv-name-text { overflow: hidden; font-weight: 600; color: var(--os-ink); text-overflow: ellipsis; }
   .mo-sv-starts > .os-icon { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-end: 6px; vertical-align: -2px; color: var(--os-muted); }
   .mo-sv-plain { color: var(--os-muted); }
-  .mo-sv-last { color: var(--os-muted); }
-  .mo-sv-last-line { overflow: hidden; text-overflow: ellipsis; }
-  .mo-sv-last-line[data-tone='wait'] { color: var(--moor-needs); }
-  .mo-sv-last .mo-glyph { display: inline-block; margin-inline-end: 8px; vertical-align: -3px; }
   .mo-sv-problem { color: var(--moor-needs); font-weight: var(--os-weight-strong); }
   .mo-sv-warn { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-start: 6px; vertical-align: -2px; color: var(--os-warn); }
-  .mo-sv-age { text-align: end; color: var(--os-muted); font-variant-numeric: tabular-nums; }
   .mo-sv-go { position: relative; z-index: 1; text-align: end; overflow: visible; }
   .mo-sv-list th.mo-sv-go { z-index: 2; }
 
@@ -59,10 +46,7 @@
     .mo-sv-list td { display: block; block-size: auto; padding: 0; box-shadow: none; }
     .mo-sv-row:hover td { background: none; }
     .mo-sv-row:hover { background: var(--os-hover); }
-    .mo-sv-name { grid-area: 1 / 1 / 2 / 4; }
     .mo-sv-go { grid-area: 1 / 4; }
-    .mo-sv-last { grid-area: 2 / 2; min-inline-size: 0; font-size: 12px; line-height: 16px; }
-    .mo-sv-age { grid-area: 2 / 3 / 3 / 5; }
     .mo-sv-go .os-button { min-block-size: 36px; min-inline-size: 44px; }
   }
 

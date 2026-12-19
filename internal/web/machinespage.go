@@ -326,3 +326,14 @@ func revokedText(name string, failed int) string {
 	}
 	return fmt.Sprintf("%s revoked. Its %d running tasks failed with the reason \"machine revoked\".", name, failed)
 }
+
+// machineStrong sets a linked machine that takes tasks in the strong face; the others are muted.
+func machineStrong(v machineRowView) bool { return v.Joined && v.Tone != "off" }
+
+// machineStatePart lets a state with a sentence after it wrap on its own line; a lone state word sits beside the time.
+func machineStatePart(v machineRowView) string {
+	if v.Detail != "" {
+		return "line"
+	}
+	return "meta"
+}

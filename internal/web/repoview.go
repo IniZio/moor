@@ -192,3 +192,11 @@ func boxOf(ms []repoMachineView) repoBoxView {
 	}
 	return repoBoxView{Line: "None yet"}
 }
+
+// boxPart lets a failed or preparing Box say its sentence on a line of its own; any other state is one short meta.
+func boxPart(kind string) string {
+	if kind == "failed" || kind == "working" {
+		return "line"
+	}
+	return "meta"
+}
