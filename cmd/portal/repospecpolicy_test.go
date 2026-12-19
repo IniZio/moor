@@ -129,7 +129,7 @@ func TestAllowForThisRepositorySavesARepoSpecVersionThatItsOtherTasksGet(t *test
 	a.seed(seeded("43", 2, domain.Running, "Mia"))
 	a.report(tk, "41", fontsReport)
 	before := a.current()
-	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, ">This repository<", `"action":"allow_repo"`)
+	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, ">This repository<", "&#34;action&#34;:&#34;allow_repo&#34;")
 	a.decideOn("41", 0, "allow_repo").has(t, http.StatusOK, "Added fonts.example.com to the settings of example-org/shop-web as v1")
 	if after := a.current(); after.Version != before.Version || after.Text != before.Text {
 		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
@@ -153,8 +153,8 @@ func TestAllowForThisRepositoryRefusesAHostAnOrgRuleCovers(t *testing.T) {
 	a, tk := accessApp(t)
 	a.report(tk, "41", itemsReport)
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, "The org rule staging covers api.example.com; add the path there in Settings, or allow it for this task.", `"action":"allow_task_spec"`)
-	page.lacks(t, `"action":"allow_repo"`, ">This repository<")
+	page.has(t, http.StatusOK, "The org rule staging covers api.example.com; add the path there in Settings, or allow it for this task.", "&#34;action&#34;:&#34;allow_task_spec&#34;")
+	page.lacks(t, "&#34;allow_repo&#34;")
 	got := a.decideOn("41", 0, "allow_repo")
 	if got.code != http.StatusConflict {
 		t.Fatalf("allow_repo on a request the org staging rule refused: %d %s", got.code, got.body)

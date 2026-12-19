@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"slices"
@@ -13,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -26,6 +24,10 @@ type BlockedRequests interface {
 	// AllowTaskSpec writes the request's line into the spec the task runs from, which this run gets at once.
 	AllowTaskSpec(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.TaskSpecAllow, error)
 	Dismiss(ctx context.Context, ids []domain.BlockedID, by domain.Person) error
+	// DismissForRepo dismisses the requests for every task on their repositories.
+	DismissForRepo(ctx context.Context, ids []domain.BlockedID, by domain.Person) error
+	// NotifyAgain undoes a dismissal of the requests.
+	NotifyAgain(ctx context.Context, ids []domain.BlockedID, by domain.Person) error
 }
 
 // blockedRowView is one entry. State replaces Allow once decided; InSettings makes it a link to settings. Choices are
@@ -37,6 +39,19 @@ type blockedRowView struct {
 	State      string
 	Choices    []allowOption
 	InSettings bool
+	// Menu draws the Allow menu, which a dismissed row keeps with Again, its Notify again, in place of Don't notify.
+	Menu, Again bool
+	// Repo names the task's repository in the Don't notify group.
+	Repo string
+}
+
+// menu is the row's Allow menu, whose items post to url and draw the row again in its place.
+func (b blockedRowView) menu(url string) allowMenuView {
+	m := allowMenuView{ID: "allow-" + b.ID, Post: url, Target: "#blocked-row-" + b.ID, Swap: "outerHTML", Again: b.Again, Quiet: quietChoices(b.Repo)}
+	for _, c := range b.Choices {
+		m.Allow = append(m.Allow, menuChoice{Label: c.Label, Says: c.Says, Vals: blockedVals(c.Action, false)})
+	}
+	return m
 }
 
 // allowOption is one choice of Allow on a blocked row: the action the button posts, its label, what it grants on the
@@ -44,28 +59,14 @@ type blockedRowView struct {
 type allowOption struct {
 	Action, Label, Says string
 	offers              func(domain.BlockedRequest) bool
-	press               func(s *server, w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person)
 }
 
 // allowOptions are the Allow choices, in the order a row shows them. Always, an org settings line, is gone: a grant
 // lives on a spec.
 var allowOptions = []allowOption{
-	{"allow_task", "This task", "", domain.BlockedRequest.AllowsForTask, (*server).allowTask},
-	{"allow_repo", "This repository", "", domain.BlockedRequest.AllowsForRepo, (*server).allowRepo},
-	{"allow_task_spec", "This saved task", "", domain.BlockedRequest.AllowsForTaskSpec, (*server).allowTaskSpec},
-}
-
-// attrText escapes text for a double-quoted attribute.
-var attrText = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&#34;")
-
-// button is the choice's item in a row's Allow menu, which posts to url. Its hx-vals is JSON in single quotes, which a
-// templ attribute would escape. The action is a constant of the table.
-func (c allowOption) button(url string) templ.Component {
-	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		_, err := fmt.Fprintf(w, `<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" hx-post="%s" hx-vals='{"action":"%s"}' hx-target="closest [data-decision]"><span class="os-menu-label">%s<span class="os-menu-description">%s</span></span></button>`,
-			attrText.Replace(url), c.Action, attrText.Replace(c.Label), attrText.Replace(c.Says))
-		return err //nolint:wrapcheck // the page's writer names its own failure
-	})
+	{"allow_task", "This task", "", domain.BlockedRequest.AllowsForTask},
+	{"allow_repo", "This repository", "", domain.BlockedRequest.AllowsForRepo},
+	{"allow_task_spec", "This saved task", "", domain.BlockedRequest.AllowsForTaskSpec},
 }
 
 // orgRuleOf is the name of the org rule that covers a host and port, empty when none does or the rules are unread.
@@ -148,16 +149,22 @@ var decidedText = map[domain.Decision]string{
 	domain.AllowedRepo:     "Allowed for this repository",
 	domain.AllowedTaskSpec: "Allowed for this saved task",
 	domain.Dismissed:       "Dismissed",
+	domain.DismissedRepo:   "Dismissed for this repository",
 }
 
 // blockedRowOf is b's row on t's page, each choice saying what it grants for b alone.
 func blockedRowOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) (row blockedRowView, open bool) {
-	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count) + "×"}
+	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count) + "×", Repo: t.Repo.Name()}
+	if b.Quiet() {
+		row.State, row.Choices, row.Menu, row.Again = decidedText[b.Decision], choicesOf(b, t, org), true, true
+		return row, false
+	}
 	if text, ok := decidedText[b.Decision]; ok {
 		row.State, row.InSettings = decidedOn(text, b.Decision, t.Spec == nil), b.Decision == domain.Allowed
 		return row, false
 	}
 	row.Choices = choicesOf(b, t, org)
+	row.Menu = len(row.Choices) > 0 || b.Reviewable()
 	if len(row.Choices) == 0 {
 		row.State = notAllowable(b, t.Spec == nil)
 	}
@@ -353,20 +360,22 @@ func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) decideAll(w http.ResponseWriter, r *http.Request, ids []domain.BlockedID) {
 	by, action := personOf(r.Context()), actionOf(w, r)
-	if action == "dismiss" {
-		if err := s.deps.Blocked.Dismiss(r.Context(), ids, by); err != nil {
+	if q, ok := quietActions[action]; ok {
+		if err := q.press(s.deps.Blocked, r.Context(), ids, by); err != nil {
 			blockedError(w, r, err)
 			return
 		}
-		answer(w, r, "Dismissed.", map[string]string{"decision": string(domain.Dismissed)})
+		s.decided(w, r, q.msg, map[string]string{"decision": string(q.decision)})
 		return
 	}
-	i := slices.IndexFunc(allowOptions, func(c allowOption) bool { return c.Action == action })
-	if i < 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow_task, allow_repo, allow_task_spec or dismiss."})
+	press, ok := map[string]func(http.ResponseWriter, *http.Request, []domain.BlockedID, domain.Person){
+		"allow_task": s.allowTask, "allow_repo": s.allowRepo, "allow_task_spec": s.allowTaskSpec,
+	}[action]
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow_task, allow_repo, allow_task_spec, dismiss, dismiss_repo or notify_again."})
 		return
 	}
-	allowOptions[i].press(s, w, r, ids, by)
+	press(w, r, ids, by)
 }
 
 // allowTask allows the request an ask list holds for its task alone.
@@ -376,7 +385,7 @@ func (s *server) allowTask(w http.ResponseWriter, r *http.Request, ids []domain.
 		return
 	}
 	msg := "Allowed for task #" + string(taskID(r)) + " only. It ends with the task; settings are unchanged."
-	decided(w, r, msg, blockedRowView{State: decidedText[domain.AllowedForTask]}, map[string]string{"decision": string(domain.AllowedForTask)})
+	s.decided(w, r, msg, map[string]string{"decision": string(domain.AllowedForTask)})
 }
 
 // allowTaskSpec saves the request's line to the spec the task runs from. Its toast names the version.
@@ -395,8 +404,7 @@ func (s *server) allowTaskSpec(w http.ResponseWriter, r *http.Request, ids []dom
 		return
 	}
 	msg := fmt.Sprintf("Added %s to %s as v%d. This task uses it from now on.", got.Line.Host, got.File, got.Version)
-	cell := decidedOn("", domain.AllowedTaskSpec, strings.HasPrefix(got.File, domain.OwnSpecDir))
-	decided(w, r, msg, blockedRowView{State: cell}, map[string]any{"decision": string(domain.AllowedTaskSpec), "file": got.File, "version": got.Version})
+	s.decided(w, r, msg, map[string]any{"decision": string(domain.AllowedTaskSpec), "file": got.File, "version": got.Version})
 }
 
 // allowRepo saves the request to the spec of the task's repository. Its toast names the version, which every task on
@@ -425,7 +433,7 @@ func (s *server) allowRepo(w http.ResponseWriter, r *http.Request, ids []domain.
 		names[i] = h.String()
 	}
 	msg := fmt.Sprintf("Added %s to the settings of %s as v%d. Its running tasks use it from now on.", strings.Join(names, ", "), got.Repo.Path, got.Version)
-	decided(w, r, msg, blockedRowView{State: decidedText[domain.AllowedRepo]}, map[string]any{"decision": string(domain.AllowedRepo), "version": got.Version})
+	s.decided(w, r, msg, map[string]any{"decision": string(domain.AllowedRepo), "version": got.Version})
 }
 
 // repoRefusal says why the repository cannot take the requests: the org rule that covers a host, and where to go
@@ -462,14 +470,6 @@ func answer(w http.ResponseWriter, r *http.Request, msg string, body any) {
 	}
 	w.Header().Set("HX-Reswap", "none")
 	render(w, r, http.StatusOK, toastResponse(msg))
-}
-
-func decided(w http.ResponseWriter, r *http.Request, msg string, cell blockedRowView, body any) {
-	if !isHTMX(r) {
-		writeJSON(w, http.StatusOK, body)
-		return
-	}
-	render(w, r, http.StatusOK, decidedResponse(cell, msg))
 }
 
 func blockedError(w http.ResponseWriter, r *http.Request, err error) {

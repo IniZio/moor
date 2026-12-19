@@ -46,7 +46,7 @@ func TestAnInboxHostRowSaysHowManyMoreItHoldsAndItsAllowCoversThemAll(t *testing
 	task := domain.Task{ID: "13", Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Spec: &domain.Spec{Name: "Dependency check"}}
 	one, two := grantRow("fonts.example.com", "GET", "/css2"), grantRow("fonts.example.com", "GET", "/css3")
 	one.ID, two.ID, one.Task, two.Task = 1, 2, task.ID, task.ID
-	scopes := []blockedScope{{"allow_repo", "shop-web", domain.BlockedRequest.AllowsForRepo, func(int) bool { return true }}}
+	scopes := []blockedScope{{"allow_repo", "This repository", "shop-web", domain.BlockedRequest.AllowsForRepo, func(int) bool { return true }}}
 	hosts := domain.BlockedHosts([]domain.BlockedRequest{one, two})
 	row := blockedHostRow(hosts[0], task, scopes)
 	if row.More != "and 1 more" || len(row.Choices) != 1 || row.Choices[0].Says != "Only these 2 requests, for every task started on shop-web." {

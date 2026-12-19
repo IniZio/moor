@@ -347,6 +347,22 @@ func (s *Service) Dismiss(ctx context.Context, ids []domain.BlockedID, by domain
 	return s.decide(ctx, ids, domain.Dismissed, by)
 }
 
+// DismissForRepo keeps the blocked requests refused and out of the Inbox for every task on their repositories.
+func (s *Service) DismissForRepo(ctx context.Context, ids []domain.BlockedID, by domain.Person) error {
+	if err := s.store.DismissForRepo(ctx, ids, string(by), s.clock.Now()); err != nil {
+		return fmt.Errorf("dismiss blocked requests %v for their repositories: %w", ids, err)
+	}
+	return nil
+}
+
+// NotifyAgain undoes a dismissal: the next refusal of the request goes to the Inbox again.
+func (s *Service) NotifyAgain(ctx context.Context, ids []domain.BlockedID, _ domain.Person) error {
+	if err := s.store.NotifyAgain(ctx, ids); err != nil {
+		return fmt.Errorf("notify again of blocked requests %v: %w", ids, err)
+	}
+	return nil
+}
+
 func (s *Service) decide(ctx context.Context, ids []domain.BlockedID, d domain.Decision, by domain.Person) error {
 	if err := s.store.DecideBlocked(ctx, ids, d, string(by), s.clock.Now()); err != nil {
 		return fmt.Errorf("decide blocked requests %v: %w", ids, err)
