@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -75,10 +76,10 @@ func TestARevokedServiceTokenIsRefusedAtOnce(t *testing.T) {
 }
 
 func TestAServiceTokenValueShowsInNoListAndNoLogLine(t *testing.T) { //nolint:paralleltest // sets the process-wide log and slog output
-	var logs bytes.Buffer
-	log.SetOutput(&logs)
+	logs := &lockedBuffer{}
+	log.SetOutput(logs)
 	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
 	t.Cleanup(func() { log.SetOutput(os.Stderr); slog.SetDefault(prev) })
 	r := reachApp(t)
 	a := r.as(ana)
@@ -94,6 +95,25 @@ func TestAServiceTokenValueShowsInNoListAndNoLogLine(t *testing.T) { //nolint:pa
 	if strings.Contains(logs.String(), strings.TrimPrefix(tok, "moor_svc_")) {
 		t.Errorf("a log line holds the token: %s", logs.String())
 	}
+}
+
+// lockedBuffer is a log sink the test reads while background sweeps still write to it.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n, _ := b.buf.Write(p) // a bytes.Buffer write only fails by panicking
+	return n, nil
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func TestATaskTokenCannotCreateAServiceToken(t *testing.T) {
