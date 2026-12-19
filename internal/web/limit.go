@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -57,14 +58,13 @@ func (s *server) heldWait(ctx context.Context, t domain.Task) *waitView {
 // markHeldRows draws each listed running task that a wait holds back as waiting, with the wait as its tail. A prompt
 // only a person can answer needs the person it reaches alone: anyone else sees the task waiting.
 func (s *server) markHeldRows(ctx context.Context, items []domain.TaskListing, rows []rowView) {
-	me := personOf(ctx)
 	for i, it := range items {
 		v := s.heldWait(ctx, it.Task)
 		if v == nil {
 			continue
 		}
 		rows[i].Group = groupWaiting
-		if v.Kind != domain.WaitPerson || domain.PromptReaches(it.Task, me) {
+		if !v.Others {
 			rows[i].Wait = waitShort[v.Kind]
 		}
 	}
@@ -80,11 +80,23 @@ func (s *server) personWait(ctx context.Context, t domain.Task) *waitView {
 	if err != nil || !held {
 		return nil
 	}
+	me := personOf(ctx)
+	mine, others := domain.PromptReaches(t, me), startedByPerson(t) && !domain.PromptReaches(t, me)
 	head, more := promptWords(t.Harness)
+	if others {
+		head, more = agentOr(t.Harness, "The agent")+" is waiting for "+s.namesOf(ctx, t.StartedBy).label(t.StartedBy)+" to answer in the terminal.",
+			"Messages for "+agentOr(t.Harness, "the agent")+" wait until then."
+	}
 	v := waitOf(domain.WaitPerson, "Waiting for a reply in the terminal.", head, more)
 	v = v.saying(personWaitText)
-	v.Screen = screen
+	v.Screen, v.Mine, v.Others = screen, mine, others
 	return v
+}
+
+// startedByPerson tells a task a person started, whom its terminal prompt waits for.
+func startedByPerson(t domain.Task) bool {
+	k := t.StartedBy.Kind()
+	return t.StartedBy != "" && k != domain.PersonEvent && k != domain.PersonService
 }
 
 // promptWords are what a prompt only a person can answer says: who needs them, and what to do.
@@ -105,7 +117,7 @@ func (v *runView) markHeld() {
 	v.Row.Group, v.Facts.State = groupWaiting, "Waiting"
 	for i, p := range v.Parts {
 		if p.Mark == domain.GroupRunning {
-			v.Parts[i].Mark, v.Parts[i].Head = groupWaiting, v.Tag
+			v.Parts[i].Mark, v.Parts[i].Head = groupWaiting, cmp.Or(v.Tag, p.Head)
 		}
 	}
 }
@@ -133,6 +145,10 @@ func holdsTask(k domain.InboxKind) bool { return k == domain.InboxBlocked || k =
 func (s *server) fillHeld(ctx context.Context, c *inboxCard, it domain.InboxItem) {
 	if it.Kind == domain.InboxPrompt {
 		c.Head, c.Body = promptWords(it.Task.Harness)
+		c.Source, c.Open, c.Href = "", "Answer in the terminal", c.Href+"/agent"
+		if s.deps.Tasks != nil {
+			c.Screen, _, _ = task.CurrentBlock(ctx, s.deps.Tasks, it.Task.ID)
+		}
 		return
 	}
 	fillBlocked(ctx, c, it, s.orgRules(ctx))

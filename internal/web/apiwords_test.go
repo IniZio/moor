@@ -15,7 +15,7 @@ func TestTheJSONAndMCPKeepTheirWordsWhileThePageNamesTheAgent(t *testing.T) {
 	named := taskIn("160", domain.Running)
 	named.Harness = "claude"
 	s := &server{deps: Deps{Tasks: blockTasks{note: domain.NoteText(domain.PhaseNeedsPerson, "❯ Yes")}}}
-	person := s.waitsFor(context.Background(), named)
+	person := s.waitsFor(context.WithValue(context.Background(), personKey{}, named.StartedBy), named)
 	if person == nil || person.Head != "claude needs you." || person.Waits != "Waiting for a reply in the terminal." {
 		t.Fatalf("the page's needs_person wait is %+v", person)
 	}

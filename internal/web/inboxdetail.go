@@ -58,7 +58,7 @@ func (c inboxCard) happened() string {
 	case c.Kind == domain.InboxProposal:
 		return c.Agent + " proposes: " + c.Head
 	case c.Kind == domain.InboxPrompt:
-		return c.Head
+		return c.Agent + " is waiting at a terminal prompt"
 	}
 	what := make([]string, len(c.Chips))
 	for i, ch := range c.Chips {

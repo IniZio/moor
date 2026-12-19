@@ -46,10 +46,12 @@ type inboxCard struct {
 	TaskID, AskID      string
 	Head               string
 	Body, Why          string
-	Act                inboxAct
-	Options            []string
-	Diff               []domain.DiffLine
-	Version            string
+	// Screen is the last lines of the terminal of an agent at a prompt only a person can answer.
+	Screen  string
+	Act     inboxAct
+	Options []string
+	Diff    []domain.DiffLine
+	Version string
 	// Apply is the label of a proposal's Apply, which names the version it makes.
 	Apply   string
 	Access  []string

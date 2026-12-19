@@ -26,9 +26,9 @@ func (b blockTasks) NewestNote(_ context.Context, _ domain.TaskID, phase string)
 func TestARunningTaskWhoseAgentIsBlockedSaysItNeedsYouWithTheScreen(t *testing.T) {
 	screen := "Make auto mode your default permission mode?\n❯ Yes\nNo, keep bypass permissions"
 	s := &server{deps: Deps{Tasks: blockTasks{note: domain.NoteText(domain.PhaseNeedsPerson, screen)}}}
-	ctx := context.Background()
 	named := taskIn("160", domain.Running)
 	named.Harness = "claude"
+	ctx := context.WithValue(context.Background(), personKey{}, named.StartedBy)
 	w := s.waitsFor(ctx, named)
 	if w == nil || w.Head != "claude needs you." || w.Screen != screen || waitTag(w) != "needs you" {
 		t.Fatalf("wait %+v", w)
