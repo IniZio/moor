@@ -2498,7 +2498,7 @@
     color: var(--os-text);
     font-size: var(--os-text-body);
     line-height: var(--os-lh-row);
-    font-weight: 400;
+    font-weight: var(--os-weight-ui);
     cursor: default;
     user-select: none;
   }
@@ -3123,7 +3123,7 @@
     margin-inline-start: auto;
     color: var(--os-muted);
     font-family: var(--os-font-mono);
-    font-weight: 400;
+    font-weight: var(--os-weight-ui);
   }
   .os-conversation-card-title {
     margin: 0;
@@ -3519,7 +3519,7 @@
   }
   .os-disclosure[data-size='sm'] > .os-disclosure-head {
     padding-block: 3px;
-    font-weight: 400;
+    font-weight: var(--os-weight-ui);
   }
   .os-disclosure-head > .os-disclosure-marker {
     flex: none;
@@ -6540,7 +6540,7 @@
     margin: 0;
     font-size: var(--os-text-body);
     line-height: var(--os-lh-body);
-    font-weight: 400;
+    font-weight: var(--os-weight-ui);
   }
   /* A heading keeps the colour it inherits, so a host rule on h2 to h4 cannot recolour it. */
   .os-text:is(h2, h3, h4) {
@@ -7590,6 +7590,12 @@
   }
   .os-sidebar-link[aria-current='page'] > svg {
     color: var(--os-text);
+  }
+  /* A row that takes the drop shows the focus ring and the selected fill, over its hover, pressed and current fills. */
+  .os-sidebar-link[data-drop-target] {
+    background: var(--os-selected);
+    outline: 2px solid var(--os-focus);
+    outline-offset: -2px;
   }
   /* A row steps its content in by level and keeps the full width. The step is the glyph and the gap; a list
      with a branch keeps the chevron's column on every row, and a nested list always does. Six levels. */
@@ -9338,7 +9344,7 @@
     color: var(--os-text);
     font-size: var(--os-text-body);
     line-height: var(--os-lh-row);
-    font-weight: 400;
+    font-weight: var(--os-weight-ui);
     cursor: default;
     user-select: none;
   }
@@ -9380,7 +9386,7 @@
     color: var(--os-muted);
     font-size: var(--os-text-small);
     line-height: var(--os-lh-small);
-    font-weight: 400;
+    font-weight: var(--os-weight-ui);
   }
   .os-switch:has(.os-switch-input:disabled, .os-switch-input[aria-disabled='true'], .os-switch-input[data-disabled]) .os-switch-description {
     color: var(--os-disabled);
@@ -10858,6 +10864,11 @@
     position: absolute;
     inset: 0;
   }
+  /* The box stays the picture's, so the well shows round a small one. */
+  .os-thumb[data-fit='contain'] .os-thumb-image {
+    object-fit: scale-down;
+    object-position: center;
+  }
   .os-thumb-fallback {
     position: absolute;
     inset: 0;
@@ -10954,6 +10965,7 @@
     line-height: var(--os-lh-body);
     cursor: default;
     user-select: none;
+    container-type: inline-size;
     transition: background-color var(--os-dur-state) var(--os-ease);
   }
   .os-tile:hover {
@@ -11004,11 +11016,17 @@
   .os-tile-frame {
     position: relative;
     display: grid;
-    aspect-ratio: 16 / 10;
+    block-size: round(nearest, round(nearest, 100cqi, 1px) * 0.625, 1px);
     overflow: hidden;
     border-radius: var(--os-radius-mark);
     background: var(--os-bg);
     box-shadow: var(--os-shadow-framed);
+  }
+  /* The height is 10 of the width's 16, both rounded to a whole pixel, so a column that is 1/64px wider rounds the same and every label in a row sits on one line. */
+  @supports not (block-size: round(nearest, 1cqi, 1px)) {
+    .os-tile-frame {
+      aspect-ratio: 16 / 10;
+    }
   }
   .os-tile-frame > svg {
     --os-glyph: var(--os-space-7);
@@ -11552,7 +11570,7 @@
     font: inherit;
     font-size: var(--os-text-small);
     line-height: var(--os-lh-small);
-    font-weight: 400;
+    font-weight: var(--os-weight-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: default;
