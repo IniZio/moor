@@ -125,12 +125,12 @@ func TestTheYourKeysPageDrawsEachRowAsTheBenchDoes(t *testing.T) {
 	page := a.do(get("mia@example.com", "/settings/keys"))
 	page.has(t, http.StatusOK, `>Your keys</h1>`, "2 agent keys", `<span class="mo-st-warn">1 missing</span>`,
 		">Your key<", ">Used for<", ">Value<", ">Stored<", `<span class="mo-mono">anthropic</span>`, "claude · api.anthropic.com",
-		"grok · api2.cursor.sh", `aria-label="Stored, hidden"`, " · a grok task you start is refused", `aria-label="Set cursor"`,
+		"grok · api2.cursor.sh", `aria-label="Stored, hidden"`, " · a grok task you start is refused", `aria-label="Set your cursor key"`,
 		"Replace the value…", "Delete…", `hx-delete="/api/me/keys/anthropic"`, `hx-put="/api/me/keys/cursor"`,
 		"Only you see your keys; nobody else can tell whether you have one.")
-	page.lacks(t, firstSecret, "stripe", "data-edit-now")
+	page.lacks(t, firstSecret, "stripe", "data-edit-now", `aria-label="Set cursor"`)
 	open := a.do(get("mia@example.com", "/settings/keys?set=cursor"))
-	open.has(t, http.StatusOK, `data-key="cursor" data-edit-now`, `hx-put="/api/me/keys/cursor"`, `aria-label="Value of cursor"`,
+	open.has(t, http.StatusOK, `data-key="cursor" data-edit-now`, `hx-put="/api/me/keys/cursor"`, `aria-label="Value of your cursor key"`,
 		"Not shown again once stored.", ">Store<", ">Cancel<")
 	open.lacks(t, firstSecret)
 	a.do(get("mia@example.com", "/settings/connections")).has(t, http.StatusOK, `<a class="mo-st-link" href="/settings/keys">Your keys</a>`)

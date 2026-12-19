@@ -30,6 +30,22 @@ type keyRow struct {
 	Value string
 	// Open draws the row already taking a new value, as a link to set that key asks.
 	Open bool
+	// Called names the key in its controls' labels when the page words it apart from its Name, as Your keys does.
+	Called string
+}
+
+func (k keyRow) setLabel() string {
+	if k.Called != "" {
+		return "Set " + k.Called
+	}
+	return "Set " + k.Name
+}
+
+func (k keyRow) valueLabel() string {
+	if k.Called != "" {
+		return "Value of " + k.Called
+	}
+	return "Value of " + k.Key
 }
 
 func (k keyRow) set() bool {

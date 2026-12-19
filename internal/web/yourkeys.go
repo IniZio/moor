@@ -59,6 +59,7 @@ func (v yourKeysView) table() connectionsView {
 		t.Keys = append(t.Keys, keyRow{
 			Key: k.Connection, Name: k.Connection, Use: usedFor(k.AgentKey), Unused: len(k.Hosts) == 0, Why: missingWhy(k),
 			Chip: domain.SecretChip{Name: k.Connection, SetAt: k.UpdatedAt}, Open: k.Connection == v.Setting && len(k.Hosts) > 0,
+			Called: "your " + k.Connection + " key",
 		})
 	}
 	return t

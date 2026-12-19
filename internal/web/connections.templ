@@ -145,7 +145,7 @@ templ keyRowView(v connectionsView, k keyRow) {
 			</span>
 			if !k.Doc && v.canEdit() {
 				<span class="mo-st-edit mo-st-editing">
-					<input class="os-input" data-size="sm" type="password" name="value" form={ "kf-" + k.Key } autocomplete="off" required placeholder="Paste the value" aria-label={ "Value of " + k.Key }/>
+					<input class="os-input" data-size="sm" type="password" name="value" form={ "kf-" + k.Key } autocomplete="off" required placeholder="Paste the value" aria-label={ k.valueLabel() }/>
 				</span>
 			}
 		</td>
@@ -208,7 +208,7 @@ templ keyActions(v connectionsView, k keyRow) {
 						</button>
 					</div>
 				} else {
-					<button type="button" class="os-button" data-variant="default" data-size="sm" aria-label={ "Set " + k.Name } data-key-edit>Set</button>
+					<button type="button" class="os-button" data-variant="default" data-size="sm" aria-label={ k.setLabel() } data-key-edit>Set</button>
 				}
 			</span>
 			<span class="mo-st-editing">
