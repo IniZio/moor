@@ -187,8 +187,6 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.B
 			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id, name, fresh, reason)
 			bc.out.Reach = reachOf(name)
 			h.mu.Lock()
-			// An answer is kept for the next start until a caller hears it: its setup may have failed. An error was a
-			// start cut short, which the next start sends again.
 			if bc.err != nil {
 				delete(h.boxCalls, k)
 			}
