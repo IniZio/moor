@@ -33,8 +33,10 @@ type BlockedRequests interface {
 // blockedRowView is one entry. State replaces Allow once decided; InSettings makes it a link to settings. Choices are
 // the Allow choices the row offers, none once decided.
 type blockedRowView struct {
-	ID         string
-	Request    string
+	ID      string
+	Request string
+	// Shown is the request under its host's head, which names the host already.
+	Shown      string
 	Times      string
 	State      string
 	Choices    []allowOption
@@ -61,12 +63,12 @@ type allowOption struct {
 	offers              func(domain.BlockedRequest) bool
 }
 
-// allowOptions are the Allow choices, in the order a row shows them. Always, an org settings line, is gone: a grant
+// allowOptions are the Allow choices, in the order a row shows them: the widest first. Always, an org settings line, is gone: a grant
 // lives on a spec.
 var allowOptions = []allowOption{
-	{"allow_task", "This task", "", domain.BlockedRequest.AllowsForTask},
 	{"allow_repo", "This repository", "", domain.BlockedRequest.AllowsForRepo},
 	{"allow_task_spec", "This saved task", "", domain.BlockedRequest.AllowsForTaskSpec},
+	{"allow_task", "This task", "", domain.BlockedRequest.AllowsForTask},
 }
 
 // orgRuleOf is the name of the org rule that covers a host and port, empty when none does or the rules are unread.
@@ -154,7 +156,7 @@ var decidedText = map[domain.Decision]string{
 
 // blockedRowOf is b's row on t's page, each choice saying what it grants for b alone.
 func blockedRowOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) (row blockedRowView, open bool) {
-	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count) + "×", Repo: t.Repo.Name()}
+	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Shown: shownRequest(b), Times: strconv.Itoa(b.Count) + "×", Repo: t.Repo.Name()}
 	if b.Quiet() {
 		row.State, row.Choices, row.Menu, row.Again = decidedText[b.Decision], choicesOf(b, t, org), true, true
 		return row, false
@@ -483,4 +485,13 @@ func blockedError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		serverError(w, r, err)
 	}
+}
+
+// shownRequest is the request without its host, which the head above it names: its method and path. A request with no
+// path, a tunnel, keeps its host, as nothing else would name it.
+func shownRequest(b domain.BlockedRequest) string {
+	if b.Path == "" {
+		return strings.TrimSpace(b.Request())
+	}
+	return strings.TrimSpace(string(b.Method) + " " + b.Path)
 }

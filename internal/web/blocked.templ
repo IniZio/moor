@@ -54,7 +54,7 @@ templ blockedHost(v runView, h blockedHostView) {
 // state takes a line of its own under the request.
 templ refusedRow(v runView, b blockedRowView) {
 	<div class="mo-host-row" id={ "blocked-row-" + b.ID }>
-		<code class="mo-host-req" title={ b.Request }>{ b.Request }</code>
+		<code class="mo-host-req" title={ b.Request }>{ b.Shown }</code>
 		<span class="mo-host-times mo-mono">{ b.Times }</span>
 		<span class="mo-host-decision" data-decision>
 			if b.Menu && v.Locked == "" {

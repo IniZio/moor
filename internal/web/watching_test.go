@@ -175,7 +175,7 @@ func TestEachHostOffersTheChoicesOneOfItsRequestsTakesAndTheFootEveryHosts(t *te
 		{"a request an ask list holds", blockedItem(savedTask(), refusedAsk()), "This task", "Dismiss all"},
 		{"one an ask list holds in two tasks", asked, "", "Dismiss all"},
 		{"a saved task's refused host", blockedItem(savedTask(), refusedHost()), "This repository|This saved task", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*"},
-		{"a refused host beside an asked request", blockedItem(savedTask(), refusedHost(), refusedAsk()), "This repository|This task|This saved task", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*"},
+		{"a refused host beside an asked request", blockedItem(savedTask(), refusedHost(), refusedAsk()), "This repository|This saved task|This task", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*"},
 		{"a saved task read from the home", blockedItem(fromHome, refusedHost()), "This repository", "Dismiss all|Allow all for shop-api*"},
 		{"a task with no saved task", blockedItem(blockedTask(), refusedHost()), "This repository|This task", "Dismiss all|Allow all for shop-api|Allow all for this task*"},
 		{"a task with no saved task beside an asked request", blockedItem(blockedTask(), refusedHost(), refusedAsk()), "This repository|This task", "Dismiss all|Allow all for shop-api*"},

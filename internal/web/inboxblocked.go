@@ -119,19 +119,13 @@ func blockedHostRow(h domain.BlockedHost, t domain.Task, scopes []blockedScope) 
 			row.Choices = append(row.Choices, blockedChoice{Action: o.action, Label: o.label, Says: grantSays(o.action, h.Name(), taken, t)})
 		}
 	}
-	// The repository comes first, as on the task page.
-	slices.SortStableFunc(row.Choices, func(a, b blockedChoice) int {
-		return cmp.Compare(boolRank(a.Action != "allow_repo"), boolRank(b.Action != "allow_repo"))
-	})
+	// The widest comes first, as on the task page.
+	slices.SortStableFunc(row.Choices, func(a, b blockedChoice) int { return cmp.Compare(widest[a.Action], widest[b.Action]) })
 	return row
 }
 
-func boolRank(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
+// widest ranks the Allow choices by how far they reach.
+var widest = map[string]int{"allow_repo": 0, "allow_task_spec": 1, "allow_task": 2}
 
 // scopeLabel names the spec t runs from in a row's menu: the task itself when it has no saved task.
 func scopeLabel(t domain.Task) string {
