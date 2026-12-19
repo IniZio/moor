@@ -346,7 +346,7 @@ func TestARowGoesOnlineAndCountsItsTasksOnTheNextRefresh(t *testing.T) {
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
-	if !strings.Contains(row, `<td class="mo-st-num">1</td>`) {
+	if !strings.Contains(row, `<td data-align="end" data-kind="numeric">1</td>`) {
 		t.Errorf("the row does not count its running task: %s", row)
 	}
 }

@@ -46,14 +46,16 @@ func tasksWord(v repoRowView) string {
 
 templ repositoryRows(rows []repoRowView) {
 	if len(rows) == 0 {
-		<tr class="mo-st-empty">
-			<td colspan="6">No repository is added yet. Add one the GitHub App reaches to give its tasks a setup command and keys.</td>
+		<tr>
+			<td colspan="7" data-part="line" data-kind="muted">No repository is added yet. Add one the GitHub App reaches to give its tasks a setup command and keys.</td>
 		</tr>
 	}
 	for _, v := range rows {
-		<tr id={ v.ID } class="mo-sv-row" data-name={ strings.ToLower(v.Name) }>
-			<td class="mo-sv-name"><a href={ templ.URL(v.Href) }><span class="mo-sv-name-text mo-mono">{ v.Name }</span></a></td>
-			<td class="mo-st-setup">
+		<tr id={ v.ID } data-interactive data-name={ strings.ToLower(v.Name) }>
+			<td data-part="title" data-truncate>
+				<span class="os-table-title" data-strong data-covers="row"><a class="os-table-title-text mo-mono" href={ templ.URL(v.Href) }>{ v.Name }</a></span>
+			</td>
+			<td data-kind="muted" data-truncate>
 				switch {
 					case v.HomeError != "":
 						<span class="mo-st-bad" title={ v.HomeError }>
@@ -63,23 +65,31 @@ templ repositoryRows(rows []repoRowView) {
 					case v.Setup != "":
 						<span class="mo-mono">{ v.Setup }</span>
 					default:
-						<span class="mo-sv-muted">Plain checkout</span>
+						Plain checkout
 				}
 			</td>
-			<td class="mo-sv-last" data-kind={ v.Box.Kind }>
+			<td class="mo-st-box" data-part={ boxPart(v.Box.Kind) } data-kind="muted" data-state={ v.Box.Kind } data-truncate>
 				if v.Box.Kind != "" {
 					@stateGlyph(v.Box.Kind, v.Box.Kind)
 				}
-				<span class="mo-sv-last-line" title={ v.Box.Line }>{ v.Box.Line }</span>
+				<span class="mo-st-box-line" title={ v.Box.Line }>{ v.Box.Line }</span>
 			</td>
-			<td class="mo-sv-age mo-mono">{ v.Box.Age }</td>
-			<td class="mo-st-access">
-				@repoAccess(v)
-			</td>
-			<td class="mo-sv-go mo-st-go">
-				if canPrepare(v) {
+			<td data-part="meta" data-align="end" data-kind="muted"><span class="mo-mono">{ v.Box.Age }</span></td>
+			if v.Can == "push" {
+				<td class="mo-st-access" data-kind="muted"></td>
+			} else {
+				<td class="mo-st-access" data-part="meta" data-kind="muted">
+					@repoAccess(v)
+				</td>
+			}
+			if canPrepare(v) {
+				<td data-align="end" data-part="trailing">
 					<button class="os-button" data-size="sm" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none" aria-label={ "Prepare " + v.Name }>Prepare</button>
-				}
+				</td>
+			} else {
+				<td data-align="end"></td>
+			}
+			<td data-kind="actions">
 				@repoActionsMenu(v, "menu-"+v.ID, true)
 				@removeRepoDialog(v, "close")
 			</td>
@@ -167,16 +177,17 @@ templ repositoriesScreen(v repositoriesView) {
 	@layout(v.Page, "settings", settingsBar("repositories", reposLead(len(v.Rows), len(v.Addable), false), reposActions())) {
 		@settingsFrame(v.Page, "repositories") {
 			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
-				<table class="mo-sv-list mo-st-repos">
-					<colgroup><col class="mo-st-c-repo"/><col class="mo-st-c-setup"/><col/><col class="mo-sv-c-age"/><col class="mo-st-c-access"/><col class="mo-st-c-go"/></colgroup>
+				<table class="os-table mo-st-repos" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Repositories">
+					<colgroup><col width="248"/><col data-hide="below-1200" width="200"/><col/><col width="48"/><col data-hide="below-900" width="112"/><col width="76"/><col width="48"/></colgroup>
 					<thead>
 						<tr>
 							<th scope="col">Repository</th>
 							<th scope="col">Setup command</th>
 							<th scope="col">Box</th>
-							<th scope="col" class="mo-sv-age"><span class="os-visually-hidden">Age</span></th>
+							<th scope="col" data-align="end"><span class="os-visually-hidden">Age</span></th>
 							<th scope="col">Your access</th>
-							<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+							<th scope="col"><span class="os-visually-hidden">Prepare</span></th>
+							<th scope="col"><span class="os-visually-hidden">Actions</span></th>
 						</tr>
 					</thead>
 					<tbody id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="morph:innerHTML">
@@ -347,16 +358,16 @@ templ repositoryBody(v repoRowView) {
 	if len(v.Machines) == 0 {
 		<p class="mo-st-foot">No machines yet. Each machine builds the Box once it is added in <a class="mo-st-link" href="/machines">Machines</a>.</p>
 	} else {
-		<table class="mo-sv-list mo-st-builds">
-			<colgroup><col class="mo-st-c-machine"/><col/><col class="mo-st-c-from"/><col class="mo-st-c-took"/><col class="mo-st-c-took"/><col class="mo-sv-c-age"/><col class="mo-st-c-chev"/></colgroup>
+		<table class="os-table mo-st-builds" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Boxes">
+			<colgroup><col width="244"/><col/><col width="148"/><col width="72"/><col width="72"/><col width="48"/><col width="48"/></colgroup>
 			<thead>
 				<tr>
 					<th scope="col">Machine</th>
 					<th scope="col">Build</th>
 					<th scope="col">Built from</th>
-					<th scope="col">Took</th>
-					<th scope="col">Image</th>
-					<th scope="col" class="mo-sv-age"><span class="os-visually-hidden">Age</span></th>
+					<th scope="col" data-align="end">Took</th>
+					<th scope="col" data-align="end">Image</th>
+					<th scope="col" data-align="end"><span class="os-visually-hidden">Age</span></th>
 					<th scope="col"><span class="os-visually-hidden">Output</span></th>
 				</tr>
 			</thead>
@@ -371,35 +382,38 @@ templ repositoryBody(v repoRowView) {
 
 // buildRows is one machine's Box: its row, and under it the output of its last build, open when that build failed.
 templ buildRows(id string, m repoMachineView, setup string) {
-	<tr class="mo-sv-row mo-st-build" data-open?={ m.Open }>
-		<td class="mo-st-machine">
-			<span class="mo-st-strong">{ m.Name }</span>
-			if m.Offline {
-				<span class="mo-sv-muted">{ " offline" }</span>
-			}
+	<tr data-open?={ m.Open }>
+		<td data-part="title" data-truncate>
+			<span class="os-table-title" data-strong data-labels="inline">
+				<span class="os-table-title-text">{ m.Name }</span>
+				if m.Offline {
+					<span class="os-table-labels"><span class="mo-sv-muted">offline</span></span>
+				}
+			</span>
 		</td>
-		<td class="mo-sv-last" data-kind={ m.Kind } title={ m.Detail }>
+		<td class="mo-st-box" data-part={ boxPart(m.Kind) } data-kind="muted" data-state={ m.Kind } data-truncate title={ m.Detail }>
 			if m.Kind != "" {
 				@stateGlyph(m.Kind, m.Kind)
 			}
-			<span class="mo-sv-last-line">{ m.Line }</span>
+			<span class="mo-st-box-line">{ m.Line }</span>
 		</td>
-		<td class="mo-mono mo-st-from">
+		<td data-truncate>
 			if m.Branch != "" {
-				{ m.Branch + " " }<span class="mo-sv-muted">{ "@ " + m.Sha }</span>
+				<span class="mo-mono">{ m.Branch + " " }<span class="mo-sv-muted">{ "@ " + m.Sha }</span></span>
 			}
 		</td>
-		<td class="mo-sv-muted mo-st-num">{ m.Took }</td>
-		<td class="mo-sv-muted mo-st-num">{ m.Image }</td>
-		<td class="mo-sv-age mo-mono">{ m.Age }</td>
-		<td class="mo-st-chev">
+		<td data-align="end" data-kind="muted">{ m.Took }</td>
+		<td data-align="end" data-kind="muted">{ m.Image }</td>
+		<td data-part="trailing" data-align="end" data-kind="muted"><span class="mo-mono">{ m.Age }</span></td>
+		<td class="mo-st-chev" data-kind="actions">
 			<button type="button" class="os-icon-button" data-size="sm" aria-expanded={ strconv.FormatBool(m.Open) } aria-controls={ id } aria-label={ "Output of " + m.Name } data-row-toggle>
 				@osIcon("chevron-down")
 			</button>
 		</td>
 	</tr>
-	<tr id={ id } class="mo-st-log" hidden?={ !m.Open }>
+	<tr id={ id } data-detail hidden?={ !m.Open }>
 		<td colspan="7">
+			<div class="mo-st-log">
 			<section class="mo-term" aria-label={ "Build output on " + m.Name }>
 				<header class="mo-term-strip">
 					<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
@@ -437,6 +451,7 @@ templ buildRows(id string, m repoMachineView, setup string) {
 					}
 				</div>
 			</section>
+			</div>
 		</td>
 	</tr>
 }

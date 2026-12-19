@@ -221,14 +221,14 @@ func TestHistoryListsTheVersionsAndRestoreSavesAnOldTextAsANewVersion(t *testing
 	set.vs = append(set.vs, domain.SettingsVersion{N: 2, Text: "harness: grok\n", SavedBy: "ken", Note: "switch to grok"},
 		domain.SettingsVersion{N: 3, Text: "harness: claude\n", SavedBy: "mia"})
 	body := call(h, http.MethodGet, "/settings/history", nil).Body.String()
-	hasAll(t, body, `href="/settings/history" aria-current="page"`, "Every save makes a version.", "v3", " current", "No note", "switch to grok", ">ken</span>",
-		`aria-controls="diff-3"`, `id="diff-3" class="mo-st-diffrow"><td></td>`, `id="diff-2" class="mo-st-diffrow" hidden`, `aria-label="Changes in v2"`,
+	hasAll(t, body, `href="/settings/history" aria-current="page"`, "Every save makes a version.", "v3", ">current<", "No note", "switch to grok", ">ken</span>",
+		`aria-controls="diff-3"`, `id="diff-3" data-detail><td colspan="5">`, `id="diff-2" data-detail hidden`, `aria-label="Changes in v2"`,
 		`form="restore-1"`, `id="restore-2"`, `name="base" value="3"`, `name="note" value="Restored v2"`, "harness: grok\n</textarea>")
 	if strings.Contains(body, `id="restore-3"`) || strings.Contains(body, `id="diff-1"`) {
 		t.Fatalf("the current version can be restored, or the first one compared: %s", body)
 	}
 	opened := call(h, http.MethodGet, "/settings/history?version=2", nil).Body.String()
-	hasAll(t, opened, `id="diff-2" class="mo-st-diffrow"><td></td>`, `id="diff-3" class="mo-st-diffrow" hidden`)
+	hasAll(t, opened, `id="diff-2" data-detail><td colspan="5">`, `id="diff-3" data-detail hidden`)
 	w := rowPut(h, url.Values{"base": {"3"}, "text": {"harness: grok\n"}, "note": {"Restored v2"}})
 	hasAll(t, w.Body.String(), "Saved v4.")
 	if got := set.vs[3]; got.Text != "harness: grok\n" || got.Note != "Restored v2" || len(set.vs) != 4 {

@@ -94,15 +94,15 @@ templ settingsHistoryPage(p page, v settingsHistoryView) {
 				if len(v.Rows) == 0 {
 					<p class="mo-st-foot">No version is saved yet. The first save makes v1.</p>
 				} else {
-					<table class="mo-sv-list mo-st-vers">
-						<colgroup><col class="mo-st-c-v"/><col/><col class="mo-st-c-by"/><col class="mo-st-c-when"/><col class="mo-st-c-vgo"/></colgroup>
+					<table class="os-table mo-st-vers" data-rows="lined" data-density="compact" data-phone="list" aria-label="Versions">
+						<colgroup><col width="120"/><col/><col width="148"/><col width="120"/><col width="230"/></colgroup>
 						<thead>
 							<tr>
 								<th scope="col">Version</th>
 								<th scope="col">What changed</th>
 								<th scope="col">Saved by</th>
 								<th scope="col">When</th>
-								<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+								<th scope="col" data-align="end"><span class="os-visually-hidden">Actions</span></th>
 							</tr>
 						</thead>
 						<tbody>
@@ -127,28 +127,30 @@ templ settingsHistoryPage(p page, v settingsHistoryView) {
 }
 
 templ settingsVersionRows(r settingsVersion) {
-	<tr class="mo-sv-row" data-open?={ r.Open && !r.First }>
-		<td>
-			<span class="mo-mono mo-st-strong">v{ strconv.Itoa(r.N) }</span>
-			if r.Current {
-				<span class="mo-sv-muted">{ " current" }</span>
-			}
+	<tr data-open?={ r.Open && !r.First }>
+		<td data-part="title" data-truncate>
+			<span class="os-table-title" data-strong data-labels="inline">
+				<span class="os-table-title-text mo-mono">v{ strconv.Itoa(r.N) }</span>
+				if r.Current {
+					<span class="os-table-labels"><span class="mo-sv-muted">current</span></span>
+				}
+			</span>
 		</td>
-		<td>
+		<td data-part="line" data-truncate>
 			if r.Note != "" {
 				{ r.Note }
 			} else {
 				<span class="mo-sv-muted">No note</span>
 			}
 		</td>
-		<td>
+		<td data-truncate>
 			<span class="mo-st-person">
 				<span class="os-avatar" data-size="xs" aria-hidden="true">{ r.Initial }</span>
 				<span>{ r.Who }</span>
 			</span>
 		</td>
-		<td class="mo-sv-muted">{ r.When }</td>
-		<td class="mo-sv-go mo-st-go">
+		<td data-part="meta" data-kind="muted" data-truncate>{ r.When }</td>
+		<td class="mo-st-go" data-align="end" data-part="trailing">
 			if !r.First {
 				<button type="button" class="os-button" data-variant="quiet" data-size="sm" aria-expanded={ strconv.FormatBool(r.Open) } aria-controls={ "diff-" + strconv.Itoa(r.N) } data-diff-toggle>
 					if r.Open {
@@ -164,9 +166,8 @@ templ settingsVersionRows(r settingsVersion) {
 		</td>
 	</tr>
 	if !r.First {
-		<tr id={ "diff-" + strconv.Itoa(r.N) } class="mo-st-diffrow" hidden?={ !r.Open }>
-			<td></td>
-			<td colspan="4">
+		<tr id={ "diff-" + strconv.Itoa(r.N) } data-detail hidden?={ !r.Open }>
+			<td colspan="5">
 				<div class="mo-st-diff" role="group" aria-label={ "Changes in v" + strconv.Itoa(r.N) }>
 					for _, d := range r.Diff {
 						if d.Gap {

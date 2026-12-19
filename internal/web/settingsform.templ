@@ -60,6 +60,17 @@ templ groupHead(title, note string, gap bool) {
 	</h2>
 }
 
+// netHead is the package's GroupHeader above a Network group: its name, one line about it, and its controls at the end.
+templ netHead(title, note string, gap bool) {
+	<div class={ "os-group-header mo-st-nethead", templ.KV("mo-st-gap", gap) } data-collapsible="false" data-surface="plain" data-wrap>
+		<span class="os-group-header-label">
+			<span class="os-group-header-name">{ title }</span>
+			<span class="os-group-header-note">{ note }</span>
+		</span>
+		<span class="os-group-header-end"><span class="os-group-header-actions">{ children... }</span></span>
+	</div>
+}
+
 // settingRow is the package's SettingRow. field binds the label to the one control, a select; otherwise the control
 // column is a group the label names.
 templ settingRow(id, label, desc string, mono, field bool) {
@@ -125,7 +136,7 @@ templ generalRows(v settingsFormView) {
 }
 
 templ networkRows(v settingsFormView) {
-	@groupHead("Protected branches", "No task may push to these, or to a repository's default branch", false) {
+	@netHead("Protected branches", "No task may push to these, or to a repository's default branch", false) {
 		<span class="mo-st-add">
 			<input class="os-input mo-mono" data-size="sm" type="text" name="newbranch" aria-label="Branch pattern to protect" placeholder="release/**" autocomplete="off" data-what="branch"/>
 			<button type="button" class="os-button" data-variant="default" data-size="sm" data-add-branch>Add</button>
@@ -139,29 +150,29 @@ templ networkRows(v settingsFormView) {
 	<template id="chiptpl">
 		@branchChip("", false)
 	</template>
-	@groupHead("Allowed hosts", "What tasks may reach, and the key each host gets", true) {
-		<button type="button" class="os-button mo-st-aside-act" data-variant="default" data-size="sm" hx-on:click="const r = document.getElementById('addhostrow'); r.hidden = false; r.querySelector('input').focus()">
+	@netHead("Allowed hosts", "What tasks may reach, and the key each host gets", true) {
+		<button type="button" class="os-button" data-variant="default" data-size="sm" hx-on:click="const r = document.getElementById('addhostrow'); r.hidden = false; r.querySelector('input').focus()">
 			@osIcon("plus")
 			Add host
 		</button>
 	}
-	<table class="mo-sv-list mo-st-hosts">
-		<colgroup><col/><col class="mo-st-c-key"/><col class="mo-st-c-methods"/><col class="mo-st-c-hostgo"/></colgroup>
+	<table class="os-table mo-st-hosts" data-rows="lined" data-density="compact" data-phone="list" aria-label="Allowed hosts">
+		<colgroup><col/><col width="140"/><col width="120"/><col width="124"/></colgroup>
 		<thead>
 			<tr>
 				<th scope="col">Host</th>
 				<th scope="col">Key</th>
 				<th scope="col">Methods</th>
-				<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+				<th scope="col" data-align="end"><span class="os-visually-hidden">Actions</span></th>
 			</tr>
 		</thead>
 		<tbody>
 			for _, h := range v.Hosts {
 				@ruleHostRow(h)
 			}
-			<tr id="addhostrow" class="mo-sv-row mo-st-new" hidden>
-				<td><input class="os-input mo-mono" data-size="sm" type="text" name="newhost" placeholder="api.example.com" aria-label="Host to add" autocomplete="off" data-what="host"/></td>
-				<td>
+			<tr id="addhostrow" class="mo-st-addrow" hidden>
+				<td data-part="line"><input class="os-input mo-mono" data-size="sm" type="text" name="newhost" placeholder="api.example.com" aria-label="Host to add" autocomplete="off" data-what="host"/></td>
+				<td data-part="line">
 					<span class="os-select">
 						<select class="os-select-control" data-size="sm" name="newconn" aria-label="Key the host gets">
 							<option value="">No key</option>
@@ -172,7 +183,7 @@ templ networkRows(v settingsFormView) {
 						@selectGlyph()
 					</span>
 				</td>
-				<td>
+				<td data-part="line">
 					<span class="os-select">
 						<select class="os-select-control" data-size="sm" name="newmeth" aria-label="Methods the host allows">
 							for _, m := range methodChoices {
@@ -186,7 +197,9 @@ templ networkRows(v settingsFormView) {
 			</tr>
 		</tbody>
 	</table>
-	@groupHead("Package registries and toolchains", "", true)
+	<div class="os-group-header mo-st-nethead mo-st-gap" data-collapsible="false" data-surface="plain" data-wrap>
+		<span class="os-group-header-label"><span class="os-group-header-name">Package registries and toolchains</span></span>
+	</div>
 	@settingRow("preset", "Read with no key", v.Preset.Words, v.Preset.Choice == "keep", true) {
 		<span class="os-select">
 			<select id="preset" class="os-select-control" data-size="sm" name="preset" aria-describedby="preset-description" data-what="registries">
@@ -216,14 +229,14 @@ templ branchChip(name string, on bool) {
 
 // hostRow is a rule of Allowed hosts. A rule the rows cannot show whole opens in YAML; the others carry a box Save reads.
 templ ruleHostRow(h ruleRow) {
-	<tr class="mo-sv-row">
-		<td class="mo-mono">
+	<tr>
+		<td data-part="title" data-truncate>
 			if !h.Fixed {
 				<input type="checkbox" name="rule" value={ h.Name } checked hidden data-what={ "host " + h.Hosts }/>
 			}
-			{ h.Hosts }
+			<span class="os-table-title"><span class="os-table-title-text mo-mono" title={ h.Hosts }>{ h.Hosts }</span></span>
 		</td>
-		<td>
+		<td data-part="meta" data-truncate>
 			switch  {
 				case h.Key == "":
 					<span class="mo-sv-muted">No key</span>
@@ -233,8 +246,8 @@ templ ruleHostRow(h ruleRow) {
 					<span class="mo-mono">{ h.Key }</span>
 			}
 		</td>
-		<td class="mo-mono mo-sv-muted">{ h.Methods }</td>
-		<td class="mo-sv-go mo-st-go">
+		<td class="mo-mono mo-sv-muted" data-part="meta" data-truncate>{ h.Methods }</td>
+		<td data-align="end" data-part="trailing">
 			if h.Fixed {
 				@openInYAML()
 			} else {

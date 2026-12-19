@@ -213,9 +213,9 @@ func TestSettingsWithAVersionShowsHistoryOpenedOnThatVersion(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("%d", code)
 	}
-	hasAll(t, body, `id="diff-4" class="mo-st-diffrow"><td></td>`, "four-marker", `id="diff-5" class="mo-st-diffrow" hidden`)
+	hasAll(t, body, `id="diff-4" data-detail><td colspan="5">`, "four-marker", `id="diff-5" data-detail hidden`)
 	_, plain := pageAt(t, deps, "/settings/history")
-	hasAll(t, plain, `id="diff-5" class="mo-st-diffrow"><td></td>`, `id="diff-4" class="mo-st-diffrow" hidden`)
+	hasAll(t, plain, `id="diff-5" data-detail><td colspan="5">`, `id="diff-4" data-detail hidden`)
 	code, _ = pageAt(t, deps, "/settings/history?version=99")
 	if code != http.StatusOK {
 		t.Errorf("an unknown version should still open History, got %d", code)

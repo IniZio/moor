@@ -140,34 +140,36 @@ var machineAskText = map[string]string{
 
 templ machineRows(rows []machineRowView) {
 	if len(rows) == 0 {
-		<tr class="mo-sv-row">
-			<td colspan="7" class="mo-sv-muted">Tasks wait in the queue until you add one.</td>
+		<tr>
+			<td colspan="7" data-part="line" data-kind="muted">Tasks wait in the queue until you add one.</td>
 		</tr>
 	}
 	for _, v := range rows {
-		<tr id={ v.ID } class="mo-sv-row" data-state={ v.Class } data-tone={ v.Tone } data-sub?={ v.Update != "" }>
-			<td class="mo-st-machine">
-				if v.Joined {
-					<span class="mo-st-strong">{ v.Name }</span>
-				} else {
-					<span class="mo-mono mo-sv-muted">{ v.Name }</span>
-				}
+		<tr id={ v.ID } data-state={ v.Class }>
+			<td data-part="title" data-truncate if !machineStrong(v) { data-kind="muted" }>
+				<span class="os-table-title" data-strong?={ machineStrong(v) }>
+					if v.Joined {
+						<span class="os-table-title-text">{ v.Name }</span>
+					} else {
+						<span class="os-table-title-text mo-mono">{ v.Name }</span>
+					}
+				</span>
 			</td>
-			<td class="mo-sv-last mo-st-state" data-kind={ v.Kind } data-tone={ v.Tone }>
+			<td class="mo-st-state" data-part={ machineStatePart(v) } data-kind="muted" data-tone={ v.Tone }>
 				@stateGlyph(v.Kind, "")
 				<span class="mo-st-state-word">{ v.State }</span>
 				if v.Detail != "" {
-					<span class="mo-sv-last-line">{ " · " + v.Detail }</span>
+					{ " · " + v.Detail }
 				}
 			</td>
-			<td class="mo-st-num">
+			<td data-align="end" data-kind="numeric">
 				if v.Tasks > 0 {
 					{ strconv.Itoa(v.Tasks) }
 				} else if v.Class == "online" {
 					<span class="mo-sv-muted">0</span>
 				}
 			</td>
-			<td class="mo-mono mo-sv-muted mo-st-build">{ v.Build }</td>
+			<td data-part="meta" data-kind="muted"><span class="mo-mono">{ v.Build }</span></td>
 			<td>
 				<span class="mo-st-person" title={ v.ByFull }>
 					<span class="os-avatar" data-size="xs" aria-hidden="true">{ initialOf(v.By) }</span>
@@ -177,19 +179,18 @@ templ machineRows(rows []machineRowView) {
 					}
 				</span>
 			</td>
-			<td class="mo-sv-age mo-sv-muted">{ v.Heard }</td>
-			<td class="mo-sv-go mo-st-go">
+			<td data-part="trailing" data-align="end" data-kind="muted">{ v.Heard }</td>
+			<td data-kind="actions">
 				@actionsCell(v)
 			</td>
 		</tr>
 		if v.Update != "" {
-			<tr class="mo-st-sub">
-				<td></td>
-				<td colspan="6">
+			<tr data-detail>
+				<td colspan="7">
 					if v.Refused {
-						<span class="mo-st-warn">{ v.Update }</span>
+						<span class="mo-st-warn mo-st-note">{ v.Update }</span>
 					} else {
-						<span class="mo-sv-muted">{ v.Update }</span>
+						<span class="mo-sv-muted mo-st-note">{ v.Update }</span>
 					}
 				</td>
 			</tr>
@@ -212,17 +213,17 @@ templ machinesScreen(v machinesView) {
 	@layout(v.Page, "settings", settingsBar("machines", leadText(machinesLead(v.Rows)), addButton())) {
 		@settingsFrame(v.Page, "machines") {
 			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
-				<table class="mo-sv-list mo-st-machines">
-					<colgroup><col class="mo-st-c-mname"/><col/><col class="mo-st-c-run"/><col class="mo-st-c-build"/><col class="mo-st-c-by"/><col class="mo-st-c-heard"/><col class="mo-st-c-chev"/></colgroup>
+				<table class="os-table mo-st-machines" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Machines">
+					<colgroup><col width="180"/><col/><col width="56"/><col width="152"/><col width="148"/><col width="80"/><col width="48"/></colgroup>
 					<thead>
 						<tr>
 							<th scope="col">Machine</th>
 							<th scope="col">State</th>
-							<th scope="col" class="mo-st-num">Tasks</th>
+							<th scope="col" data-align="end">Tasks</th>
 							<th scope="col">Runner</th>
 							<th scope="col">Added by</th>
-							<th scope="col" class="mo-sv-age">Heard</th>
-							<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+							<th scope="col" data-align="end">Heard</th>
+							<th scope="col"><span class="os-visually-hidden">Actions</span></th>
 						</tr>
 					</thead>
 					<tbody id="mrows" hx-get="/api/machines" hx-trigger="sse:machines[!rowsBusy()], machines-changed from:body" hx-swap="morph:innerHTML">
