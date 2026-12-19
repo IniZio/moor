@@ -1,7 +1,9 @@
 package web
 
 import (
+	"cmp"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -25,6 +27,8 @@ type failClass struct {
 	line, next string
 	// screen tells a reason whose lines after the first are a terminal's screen.
 	screen bool
+	// part is where the failure is, whichever part was current when the task ended.
+	part string
 }
 
 // failClasses are tried in order, so the first match names the cause: a refused credential on a checkout is a
@@ -33,7 +37,7 @@ var failClasses = []failClass{
 	{
 		words: []string{domain.ReasonStuck},
 		line:  "Nobody answered a terminal prompt", next: "No person started this task, so nobody could be asked to answer. Re-run it to answer the prompt yourself.",
-		screen: true,
+		screen: true, part: partAgent,
 	},
 	{
 		words: []string{"the comment could not be posted"},
@@ -79,22 +83,18 @@ func failOf(t domain.Task, tl *timeline) *failView {
 	if t.State.Group() != domain.GroupFailed {
 		return nil
 	}
-	key := tl.endedIn
-	if key == "" {
-		key = partAgent
+	i := slices.IndexFunc(failClasses, func(c failClass) bool { return c.matches(t.Failure) })
+	c := failClass{}
+	if i >= 0 {
+		c = failClasses[i]
 	}
+	key := cmp.Or(c.part, tl.endedIn, partAgent)
 	v := &failView{
 		Part: partNames[key], Key: key, Reason: t.Failure,
-		Line: partNames[key] + " failed.", Next: "Re-run it. The reason is folded below.",
+		Line: cmp.Or(c.line, partNames[key]+" failed."), Next: cmp.Or(c.next, "Re-run it. The reason is folded below."),
 	}
-	for _, c := range failClasses {
-		if c.matches(t.Failure) {
-			v.Line, v.Next = c.line, c.next
-			if c.screen {
-				_, v.Screen = domain.ReasonHead(t.Failure)
-			}
-			break
-		}
+	if c.screen {
+		_, v.Screen = domain.ReasonHead(t.Failure)
 	}
 	if t.DraftOf != "" {
 		v.Next = draftNext.Replace(v.Next)
