@@ -629,7 +629,7 @@ func runMenu(e specEntry, menu repoMenu) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var31 = []any{btnClass(btnPrimary, btnLg) + " list-none before:content-none"}
+				var templ_7745c5c3_Var31 = []any{btnClass(btnPrimary, btnLg) + " mo-sv-run list-none before:content-none"}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var31...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err

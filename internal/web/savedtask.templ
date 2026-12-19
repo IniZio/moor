@@ -54,7 +54,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 		<span class="text-muted">{ menu.locked(e.Spec.Repositories) }</span>
 	} else {
 		<details id="runmenu" class="menu relative inline-flex" open?={ menu.Open }>
-			<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" }>
+			<summary class={ btnClass(btnPrimary, btnLg) + " mo-sv-run list-none before:content-none" }>
 				Run
 				@osIcon("chevron-down")
 			</summary>
