@@ -101,7 +101,7 @@ templ runBodyLive(v runView, part string) {
 templ activityPane(v runView, part string) {
 	<div>
 		if tabKey(part) == partActivity && part != partActivity && !v.has(part) {
-			<p class="mo-muted">The task has not reached this part yet.</p>
+			<p class="os-text" data-tone="muted">The task has not reached this part yet.</p>
 		}
 		@startedFacts(v)
 		@ledgerOpen(v, part)
@@ -119,7 +119,7 @@ templ startedFacts(v runView) {
 			@detailRow("Agent") {
 				{ v.Facts.Harness }
 				if v.Facts.Key != "" {
-					<span class="mo-muted">{ "· " + v.Facts.Key }</span>
+					<span class="os-text" data-tone="muted">{ "· " + v.Facts.Key }</span>
 				}
 			}
 		}
@@ -310,7 +310,7 @@ templ outputRows(v runView) {
 			}
 			if len(v.Produced.Items) == 0 && v.Produced.None != "" {
 				<div class="os-list-item" role="listitem">
-					<span class="os-list-row"><span class="os-list-title mo-faint">{ v.Produced.None }</span></span>
+					<span class="os-list-row"><span class="os-text os-list-title" data-tone="faint" data-weight="strong">{ v.Produced.None }</span></span>
 				</div>
 			}
 			if v.Result != nil {
@@ -391,7 +391,7 @@ templ runLead(v runView, oob bool) {
 			@taskGlyph(v.Row)
 			<span>{ v.Facts.State }</span>
 		</span>
-		<span class="mo-muted mo-run-more" title={ repoLine(v) }>{ barFacts(v) }</span>
+		<span class="os-text mo-run-more" data-tone="muted" data-size="small" title={ repoLine(v) }>{ barFacts(v) }</span>
 	</p>
 }
 
@@ -514,8 +514,8 @@ templ askCard(v runView, a askView, i int) {
 // runNotices are what needs a person besides an ask: an offline machine, a wait, a failure.
 templ runNotices(v runView) {
 	if v.Offline != "" {
-		<div class="mo-note" data-tone="bad">
-			<p class="mo-note-head">{ v.Offline }</p>
+		<div role="alert" class="os-conversation-notice" data-tone="bad">
+			<div class="os-conversation-notice-head"><span class="os-conversation-notice-title">{ v.Offline }</span></div>
 		</div>
 	}
 	@waitBox(v)
@@ -528,7 +528,7 @@ templ heldOutLines(v runView) {
 		<p class="mo-held">
 			@stateIcon(domain.GroupDone)
 			<span>{ h.Change }</span>
-			<span class="mo-faint">{ h.Merged }</span>
+			<span class="os-text" data-tone="faint">{ h.Merged }</span>
 			<span class="mo-held-judged" data-held={ h.State }>
 				@stateIcon(h.Mark)
 				if h.Href != "" {
@@ -551,7 +551,7 @@ templ runTabs(v runView, tab string) {
 		</div></nav>
 		if v.Result != nil {
 			<span class="mo-run-tabs-more" data-tab-only={ partResult } hidden?={ tab != partResult }>
-				<span class="mo-mono mo-muted">published { v.Result.At }</span>
+				<span class="os-text mo-mono" data-tone="muted">published { v.Result.At }</span>
 				if v.Result.URL != "" {
 					<a class="mo-run-open" href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">
 						Open in a new tab
@@ -650,8 +650,8 @@ templ earlierVersions(v runView) {
 								{ e.Name }
 							}
 						</span>
-						<span class="mo-mono mo-muted">{ e.At }</span>
-						<span class="mo-muted">{ e.Note }</span>
+						<span class="os-text mo-mono" data-tone="muted">{ e.At }</span>
+						<span class="os-text" data-tone="muted">{ e.Note }</span>
 					</li>
 				}
 			</ul>
@@ -821,9 +821,9 @@ templ boxPane(v runView) {
 templ askText(a askView) {
 	for i, p := range askParts(a.Text) {
 		if i == 0 {
-			<h3 class="mo-ask-q">{ p }</h3>
+			<h3 class="os-conversation-card-title">{ p }</h3>
 		} else {
-			<p class="mo-ask-why">{ p }</p>
+			<p class="os-conversation-card-text">{ p }</p>
 		}
 	}
 }
@@ -831,17 +831,27 @@ templ askText(a askView) {
 // askKicker is the line over an ask: who asks or proposes, and when, with who it reaches under it. Its mark is the
 // heather one when the viewer is asked, and the dotted waiting mark of the Tasks list when anyone else reads it.
 templ askKicker(at string, mine bool) {
-	<div class="mo-ask-kicker">
-		if mine {
-			@needsGlyph()
-		} else {
-			@stateGlyph("slot", "")
-		}
-		<span>
+	<div class="os-conversation-card-head">
+		<span class="os-conversation-card-mark">
+			if mine {
+				@needsGlyph()
+			} else {
+				@stateGlyph("slot", "")
+			}
+		</span>
+		<span class="os-conversation-card-label">
 			{ children... }
 		</span>
-		<time>{ at }</time>
+		<time class="os-conversation-card-time">{ at }</time>
 	</div>
+}
+
+// askTone is the card's tone: attention when the viewer is asked.
+func askTone(mine bool) string {
+	if mine {
+		return "attention"
+	}
+	return "neutral"
 }
 
 // needsGlyph is the heather mark of something that needs a person.
@@ -862,32 +872,30 @@ func askWho(a askView) string {
 
 // openAsk is the agent's question, the one raised card on the page.
 templ openAsk(v runView, a askView) {
-	<section class="mo-ask" id={ "ask-" + a.ID }>
+	<section class="os-conversation-card abody" data-tone={ askTone(a.ToMe) } id={ "ask-" + a.ID }>
 		@askKicker(a.At, a.ToMe) {
 			{ askingAgent(v) + " asks" }
 		}
-		<div class="abody mo-ask-body">
-			@askText(a)
-			if w := askWho(a); w != "" {
-				<p class="mo-ask-to">{ w }</p>
-			}
-			if v.Locked != "" {
-				<p class="mo-ask-why">{ v.Locked }</p>
-			} else {
-				<form class="reply mo-ask-row" data-ask={ a.ID }>
-					if len(a.Options) > 0 {
-						<div class="mo-ask-picks">
-							for _, o := range a.Options {
-								<button class="os-button" data-variant="default" data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
-							}
-						</div>
-					}
-					<input class="os-input mo-ask-input" data-size="md" type="text" id={ "reply-" + a.ID } aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
-					<button class="os-button" data-variant="default" data-size="md" type="submit">Send</button>
-					<span class="mo-ask-status" role="status"></span>
-				</form>
-			}
-		</div>
+		@askText(a)
+		if w := askWho(a); w != "" {
+			<p class="os-conversation-card-meta">{ w }</p>
+		}
+		if v.Locked != "" {
+			<p class="os-conversation-card-text">{ v.Locked }</p>
+		} else {
+			<form class="reply os-conversation-card-actions" data-ask={ a.ID }>
+				if len(a.Options) > 0 {
+					<div class="mo-ask-picks">
+						for _, o := range a.Options {
+							<button class="os-button" data-variant="default" data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+						}
+					</div>
+				}
+				<input class="os-input" data-size="md" type="text" id={ "reply-" + a.ID } aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
+				<button class="os-button" data-variant="default" data-size="md" type="submit">Send</button>
+				<span class="mo-ask-status" role="status"></span>
+			</form>
+		}
 	</section>
 }
 
@@ -902,42 +910,38 @@ func (v runView) firstOpenAsk() int {
 }
 
 templ proposedChange(v runView, a askView) {
-	<section class="mo-ask" id={ "ask-" + a.ID }>
+	<section class="os-conversation-card abody" data-tone="attention" id={ "ask-" + a.ID }>
 		@askKicker(a.At, true) {
 			{ askingAgent(v) + " proposes a home change" }
 		}
-		<div class="abody mo-ask-body">
-			@askText(a)
-			<p class="mo-ask-to">{ "pull request opened" + toSuffix(a) }</p>
-			<div class="mo-ask-ref">
-				<a href={ templ.URL(a.Change) } target="_blank" rel="noopener noreferrer">{ changeName(a.Change) }</a>
-				<span>{ "on branch " + a.Branch + " of the organisation home" }</span>
-			</div>
+		@askText(a)
+		<p class="os-conversation-card-meta">{ "pull request opened" + toSuffix(a) }</p>
+		<div class="mo-ask-ref">
+			<a href={ templ.URL(a.Change) } target="_blank" rel="noopener noreferrer">{ changeName(a.Change) }</a>
+			<span>{ "on branch " + a.Branch + " of the organisation home" }</span>
 		</div>
 	</section>
 }
 
 templ revertAsk(a askView) {
-	<section class="mo-ask" id={ "ask-" + a.ID }>
+	<section class="os-conversation-card abody" data-tone="attention" id={ "ask-" + a.ID }>
 		@askKicker(a.At, true) {
 			{ a.Short }
 		}
-		<div class="abody mo-ask-body">
-			@askText(a)
-			if a.To != "" {
-				<p class="mo-ask-to">{ a.To }</p>
-			}
-			<div class="mo-ask-ref">
-				<span>{ "on branch " + a.Branch + " of the organisation home" }</span>
-			</div>
-			<form class="reply mo-ask-row" data-ask={ a.ID }>
-				for i, o := range a.Options {
-					<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
-				}
-				<input type="hidden"/>
-				<span class="mo-ask-status" role="status"></span>
-			</form>
+		@askText(a)
+		if a.To != "" {
+			<p class="os-conversation-card-meta">{ a.To }</p>
+		}
+		<div class="mo-ask-ref">
+			<span>{ "on branch " + a.Branch + " of the organisation home" }</span>
 		</div>
+		<form class="reply os-conversation-card-actions" data-ask={ a.ID }>
+			for i, o := range a.Options {
+				<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+			}
+			<input type="hidden"/>
+			<span class="mo-ask-status" role="status"></span>
+		</form>
 	</section>
 }
 
@@ -950,7 +954,7 @@ func optionVariant(i int) string {
 }
 
 templ specAsk(v runView, a askView) {
-	<section class="mo-ask" id={ "ask-" + a.ID }>
+	<section class="os-conversation-card abody" data-tone="attention" id={ "ask-" + a.ID }>
 		@askKicker(a.At, true) {
 			if a.Spec != "" {
 				{ askingAgent(v) + " proposes a change to " + a.Spec }
@@ -958,39 +962,37 @@ templ specAsk(v runView, a askView) {
 				{ askingAgent(v) + " proposes a change to this repository's settings" }
 			}
 		}
-		<div class="abody mo-ask-body">
-			@askText(a)
-			<p class="mo-ask-to">{ "over v" + strconv.Itoa(a.Base) + toSuffix(a) }</p>
-			if a.Refusal != "" {
-				<p class="mo-ask-refused" id={ "refused-" + a.ID }>{ a.Refusal }</p>
-			} else {
-				if len(a.Access) > 0 {
-					<ul class="mo-ask-list" aria-label="What Apply changes in this task's access">
-						for _, l := range a.Access {
-							<li>{ l }</li>
-						}
-					</ul>
-				}
-				if a.Reach != "" {
-					<p class="mo-ask-why">{ a.Reach }</p>
-				}
-			}
-			@diffLines("Change over v"+strconv.Itoa(a.Base), a.Diff, true)
-			if a.Until != "" {
-				<p class="mo-ask-to">{ a.Until }</p>
-			}
-			<form class="reply mo-ask-row" data-ask={ a.ID }>
-				for i, o := range a.Options {
-					if a.Refusal != "" && o == "Apply" {
-						<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" disabled aria-describedby={ "refused-" + a.ID }>{ o }</button>
-					} else {
-						<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+		@askText(a)
+		<p class="os-conversation-card-meta">{ "over v" + strconv.Itoa(a.Base) + toSuffix(a) }</p>
+		if a.Refusal != "" {
+			<p class="mo-ask-refused" id={ "refused-" + a.ID }>{ a.Refusal }</p>
+		} else {
+			if len(a.Access) > 0 {
+				<ul class="mo-ask-list" aria-label="What Apply changes in this task's access">
+					for _, l := range a.Access {
+						<li>{ l }</li>
 					}
+				</ul>
+			}
+			if a.Reach != "" {
+				<p class="os-conversation-card-text">{ a.Reach }</p>
+			}
+		}
+		@diffLines("Change over v"+strconv.Itoa(a.Base), a.Diff, true)
+		if a.Until != "" {
+			<p class="os-conversation-card-meta">{ a.Until }</p>
+		}
+		<form class="reply os-conversation-card-actions" data-ask={ a.ID }>
+			for i, o := range a.Options {
+				if a.Refusal != "" && o == "Apply" {
+					<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" disabled aria-describedby={ "refused-" + a.ID }>{ o }</button>
+				} else {
+					<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
 				}
-				<input type="hidden"/>
-				<span class="mo-ask-status" role="status"></span>
-			</form>
-		</div>
+			}
+			<input type="hidden"/>
+			<span class="mo-ask-status" role="status"></span>
+		</form>
 	</section>
 }
 
@@ -1061,8 +1063,8 @@ templ detailRow(label string) {
 }
 
 templ lockBox(v runView) {
-	<details class="mo-details" id="lock" open?={ v.Lock != nil && v.Lock.With != "" }>
-		<summary class="mo-details-head">Details</summary>
+	<details class="os-disclosure" data-size="md" id="lock" open?={ v.Lock != nil && v.Lock.With != "" }>
+		@osDisclosureHead("Details")
 		<dl class="mo-detail-list">
 			@detailRow("Started") {
 				@factDetail(v.Facts)
@@ -1075,11 +1077,11 @@ templ lockBox(v runView) {
 			@detailRow("Checked out") {
 				switch  {
 					case v.Facts.Failed != "":
-						<span class="mo-muted">Failed: { v.Facts.Failed }</span>
+						<span class="os-text" data-tone="muted">Failed: { v.Facts.Failed }</span>
 					case v.Facts.NoTree:
-						<span class="mo-muted">None for this task</span>
+						<span class="os-text" data-tone="muted">None for this task</span>
 					case v.Facts.Commit == "":
-						<span class="mo-muted">Not yet</span>
+						<span class="os-text" data-tone="muted">Not yet</span>
 					case v.Facts.Ref == "":
 						<span class="mo-mono">{ v.Facts.Commit }</span>
 					default:
@@ -1102,7 +1104,7 @@ templ lockBox(v runView) {
 				if v.SpecURL != "" {
 					<a href={ templ.URL(v.SpecURL) } target="_blank" rel="noopener noreferrer" title={ v.SpecRef }>Saved task at start</a>
 				} else {
-					<span class="mo-muted" title={ v.SpecRef }>Saved task at start</span>
+					<span class="os-text" data-tone="muted" title={ v.SpecRef }>Saved task at start</span>
 				}
 			}
 			<a href={ templ.URL(v.SettingsHref) }>Settings at start</a>
@@ -1111,9 +1113,9 @@ templ lockBox(v runView) {
 			<div class="mo-lock">
 				<div class="mo-lock-head">
 					<b>What this task ran with</b>
-					<span class="mo-mono mo-muted mo-lock-line">{ v.Lock.Line }</span>
+					<span class="os-text mo-mono mo-lock-line" data-tone="muted">{ v.Lock.Line }</span>
 					if v.Lock.Diff != "" {
-						<span class="mo-muted">{ v.Lock.Diff }</span>
+						<span class="os-text" data-tone="muted">{ v.Lock.Diff }</span>
 					}
 				</div>
 				<form class="mo-lock-with" method="get">
