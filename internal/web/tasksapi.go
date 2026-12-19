@@ -396,6 +396,5 @@ func refuseStartWith(w http.ResponseWriter, r *http.Request, status int, msg str
 		writeJSON(w, status, map[string]any{"error": msg})
 		return
 	}
-	w.Header().Set("HX-Reswap", "none")
-	render(w, r, status, toastResponse(msg))
+	toastRefused(w, r, status, msg)
 }

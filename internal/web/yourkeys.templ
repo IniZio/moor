@@ -24,7 +24,7 @@ templ yourKeysSaved(v yourKeysView, msg string) {
 	@yourKeysList(v)
 	@yourKeysLead(v, true)
 	@settingsNote("keys", connectionsNote(v.missing()), true)
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }
 
 // yourKeysList is one row per agent key, holding the signed-in person's own value. A value is never drawn.

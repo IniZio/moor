@@ -14,11 +14,33 @@ func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" 
 // toastRefused answers a page's refused request with a toast that leaves the page as it is: the body holds the
 // out-of-band toast only. A status htmxConfig does not swap goes as 422, so every refusal's toast shows.
 func toastRefused(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	tone := refusalTone(status)
 	if !swapped[status] {
 		status = http.StatusUnprocessableEntity
 	}
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, status, toastResponse(msg))
+	render(w, r, status, toastResponse(tone, msg))
+}
+
+type toastTone string
+
+const (
+	toastOK   toastTone = "ok"
+	toastInfo toastTone = "info"
+	toastWarn toastTone = "warn"
+	toastBad  toastTone = "bad"
+)
+
+// toastGlyphs is the package Toast's own table from tone to glyph (GLYPH in its Toast.tsx).
+var toastGlyphs = map[toastTone]string{toastOK: "status-ok", toastInfo: "circle-dot", toastWarn: "circle-alert", toastBad: "status-bad"}
+
+// refusalTone is bad for a refusal the person cannot fix themselves, a missing permission or a server error, and warn
+// for one they can, such as a bad name, an empty value, a value gone or a conflict.
+func refusalTone(status int) toastTone {
+	if status == http.StatusForbidden || status >= http.StatusInternalServerError {
+		return toastBad
+	}
+	return toastWarn
 }
 
 // swapped are the refusal statuses htmxConfig swaps, so a page shows what such a response carries.

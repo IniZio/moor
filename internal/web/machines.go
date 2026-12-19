@@ -149,7 +149,7 @@ func actedReply(w http.ResponseWriter, r *http.Request, a domain.MachineAction, 
 	}
 	w.Header().Set("HX-Reswap", "none")
 	w.Header().Set("HX-Trigger", machinesChanged)
-	render(w, r, http.StatusOK, toastResponse(actedText(a, acted)))
+	render(w, r, http.StatusOK, toastResponse(toastOK, actedText(a, acted)))
 }
 
 // refusal answers a page with a toast that leaves the page as it is, and anything else with the words.

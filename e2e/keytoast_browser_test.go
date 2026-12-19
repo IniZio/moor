@@ -53,6 +53,9 @@ func TestARefusedKeyNameOnTheKeysTabShowsItsToast(t *testing.T) {
 	if !waitFor(10*time.Second, func() bool { return toast() == want }) {
 		t.Fatalf("the toast shown reads %q, want %q", toast(), want)
 	}
+	if tone := ab("eval", `document.querySelector("#notes .os-toast").dataset.tone`); tone != `"warn"` {
+		t.Errorf("a name the person can fix gets the %s tone, want warn", tone)
+	}
 	if typed := ab("eval", `document.querySelector(".mo-st-addrow input[name=name]").value`); typed != `"Maps API"` {
 		t.Errorf("the open row holds %s after the refusal", typed)
 	}

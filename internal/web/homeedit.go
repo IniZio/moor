@@ -91,7 +91,7 @@ func (s *server) saveHomeFile(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	in := HomeSave{Path: p, Text: r.FormValue("text"), Message: strings.TrimSpace(r.FormValue("message")), Base: r.FormValue("base"), PullRequest: r.FormValue("to") == "pr"}
 	if in.Message == "" {
-		render(w, r, http.StatusUnprocessableEntity, toastResponse("Say what changed, in one line."))
+		render(w, r, http.StatusUnprocessableEntity, toastResponse(toastWarn, "Say what changed, in one line."))
 		return
 	}
 	f, err := s.deps.HomeEdit.Open(ctx, p)

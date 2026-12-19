@@ -297,9 +297,9 @@ templ notes(timeout string, oob bool) {
 }
 
 // osToast is one toast; its children are the text, and action, when set, is its button before the close.
-templ osToast(label string, action templ.Component) {
-	<div class="os-toast" role="status" data-tone="info">
-		@osIcon("circle-dot")
+templ osToast(tone toastTone, label string, action templ.Component) {
+	<div class="os-toast" role="status" data-tone={ string(tone) }>
+		@osIcon(toastGlyphs[tone])
 		<p class="os-toast-text">
 			{ children... }
 		</p>

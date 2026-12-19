@@ -33,7 +33,7 @@ templ connectionsSaved(v connectionsView, msg string) {
 	@connectionsList(v)
 	@connectionsLead(v, true)
 	@settingsNote("connections", connectionsNote(v.missing()), true)
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }
 
 // connectionsList is the GitHub App's rows, then the keys. A value is never drawn: dots say one is stored. It draws

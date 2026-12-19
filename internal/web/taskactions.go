@@ -61,8 +61,12 @@ func (s *server) reply(w http.ResponseWriter, r *http.Request, status int, msg s
 		writeJSON(w, status, body)
 		return
 	}
+	if status != http.StatusOK {
+		toastRefused(w, r, status, msg)
+		return
+	}
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, status, toastResponse(msg))
+	render(w, r, status, toastResponse(toastOK, msg))
 }
 
 func (s *server) stopTask(w http.ResponseWriter, r *http.Request) {

@@ -81,7 +81,7 @@ templ yamlChecked(problems []domain.SettingsProblem, base int) {
 
 templ yamlRefused(problems []domain.SettingsProblem, msg string) {
 	@yamlProblems(problems, true)
-	@toast(msg, true)
+	@toast(toastWarn, msg, true)
 }
 
 // settingsHistoryPage lists the saved versions. Show changes opens a version's changes in place, and Restore saves its

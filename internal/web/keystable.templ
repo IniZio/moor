@@ -38,5 +38,5 @@ templ repoKeysList(v connectionsView) {
 
 templ repoKeysSaved(v connectionsView, msg string) {
 	@repoKeysList(v)
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }

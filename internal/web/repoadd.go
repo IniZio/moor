@@ -152,5 +152,5 @@ func (s *server) membershipReply(w http.ResponseWriter, r *http.Request, repo do
 	}
 	w.Header().Set("HX-Reswap", "none")
 	w.Header().Set("HX-Trigger", repositoriesChanged)
-	render(w, r, http.StatusOK, toastResponse(msg))
+	render(w, r, http.StatusOK, toastResponse(toastOK, msg))
 }
