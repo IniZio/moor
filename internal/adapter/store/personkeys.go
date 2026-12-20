@@ -21,9 +21,21 @@ func columnOf(table, column string) personColumn {
 	}
 }
 
+// keyedColumnOf is columnOf for a column that forms its table's key with other: a row whose new key another row holds
+// already goes, and that row stays.
+func keyedColumnOf(table, column, other string) personColumn {
+	c := columnOf(table, column)
+	taken := other + " IN (SELECT " + other + " FROM " + table + " WHERE " + column + " = $2)"
+	c.write = "WITH dropped AS (DELETE FROM " + table + " WHERE " + column + " = $1 AND " + taken + ") UPDATE " + table +
+		" SET " + column + " = $2 WHERE " + column + " = $1 AND NOT " + taken
+	return c
+}
+
 var personColumns = []personColumn{
 	columnOf("tasks", "started_by"), columnOf("tasks", "token_owner"), columnOf("machines", "enrolled_by"),
-	columnOf("settings_documents", "saved_by"), columnOf("person_secrets", "person"),
+	columnOf("settings_documents", "saved_by"), keyedColumnOf("person_secrets", "person", "connection"),
+	keyedColumnOf("notify_levels", "person", "scope"), keyedColumnOf("task_seen", "person", "task_id"),
+	columnOf("push_subscriptions", "person"),
 }
 
 // Logins reads the logins of the forge accounts among keys that signed in here.

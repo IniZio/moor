@@ -31,6 +31,28 @@ func TestCutoverMovesWhatTheProxyNamedAndKeepsEveryOtherShape(t *testing.T) {
 	}
 }
 
+func TestEmailCutoverKeepsTheEmailTheProxyNamedAndEveryOtherShape(t *testing.T) {
+	cases := map[domain.Person]domain.Person{
+		"mia@example.com,1001": "mia@example.com",
+		"mia@example.com":      "mia@example.com",
+		"Mia":                  "Mia",
+		"agent":                "service:agent",
+		"service:agent":        "service:agent",
+		"event:github":         "event:github",
+		"github.com/2002":      "github.com/2002",
+		"":                     "",
+	}
+	for old, want := range cases {
+		got := old.EmailCutover()
+		if got != want {
+			t.Errorf("%q moved to %q, want %q", old, got, want)
+		}
+		if again := got.EmailCutover(); again != got {
+			t.Errorf("%q moved again to %q", got, again)
+		}
+	}
+}
+
 func TestAPersonKeyNamesItsAccountAndOthersDoNot(t *testing.T) {
 	if host, id, ok := domain.Person("github.com/1001").Forge(); !ok || host != "github.com" || id != "1001" {
 		t.Errorf("github.com/1001 read as %q %q %v", host, id, ok)

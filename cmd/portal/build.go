@@ -183,10 +183,13 @@ func openStore(ctx context.Context, cfg config) (*store.Store, *secretbox.Box, e
 		return nil, nil, fmt.Errorf("open the database: %w", err)
 	}
 	box, err := secretbox.New(cfg.secretKey)
-	if err == nil && cfg.signIn.mode == signInGitHub {
-		err = cutoverPeople(ctx, db, cfg.signIn.owner)
-	} else if err != nil {
+	switch {
+	case err != nil:
 		err = fmt.Errorf("secret key: %w", err)
+	case cfg.signIn.mode == signInGitHub:
+		err = cutoverPeople(ctx, db, cfg.signIn.owner)
+	case cfg.signIn.mode == signInOIDC:
+		err = movePeople(ctx, db, func(p domain.Person) (domain.Person, error) { return p.EmailCutover(), nil })
 	}
 	if err != nil {
 		db.Close()

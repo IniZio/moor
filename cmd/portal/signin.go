@@ -174,13 +174,18 @@ func (o oidcSignIn) Resolve(ctx context.Context, session string) (web.Signed, er
 // cutoverPeople moves the people a sign-in proxy named to person keys, as own sign-in needs: agent to the agent
 // service and any other name to the owner. It runs at each start and changes nothing once every value has moved.
 func cutoverPeople(ctx context.Context, db *store.Store, owner domain.Person) error {
-	counts, err := db.RewritePeople(ctx, func(p domain.Person) (domain.Person, error) {
+	return movePeople(ctx, db, func(p domain.Person) (domain.Person, error) {
 		next := p.Cutover(owner)
 		if next == "" && p != "" {
 			return "", errors.New("sign-in: stored people need the owner's person key to move to; set PORTAL_OWNER_PERSON")
 		}
 		return next, nil
 	})
+}
+
+// movePeople rewrites every stored person p to to(p), in one transaction.
+func movePeople(ctx context.Context, db *store.Store, to func(domain.Person) (domain.Person, error)) error {
+	counts, err := db.RewritePeople(ctx, to)
 	if err != nil {
 		return fmt.Errorf("move people to person keys: %w", err)
 	}
