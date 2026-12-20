@@ -70,6 +70,8 @@ type caseDoc struct {
 // placedRow is a row with the line of its table's group heading, -1 when none, and how a refusal names its place.
 type placedRow struct {
 	CaseRow
+	header  []string
+	cells   []string
 	heading int
 	where   string
 	raw     string
@@ -160,6 +162,8 @@ func (d *caseDoc) addTable(header []string, body [][]string, heading int, group 
 		word, known := d.words.find(cellText(raw))
 		d.rows = append(d.rows, placedRow{
 			CaseRow: CaseRow{Case: plainText(cell(0)), Result: word.Word, Outcome: word.Outcome, Group: group, Note: note},
+			header:  header,
+			cells:   plainCells(cells, len(header), word.Word),
 			heading: heading, where: "row " + strconv.Itoa(n+1) + " of the case table " + under(group), raw: raw, known: known,
 		})
 	}

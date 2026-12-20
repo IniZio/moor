@@ -117,6 +117,7 @@ type repoSpecDoc struct {
 	Setup    string                `json:"setup,omitempty" jsonschema_description:"The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree, before the agent starts." jsonschema:"pattern=^[^\\r\\n]*$"`
 	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"A credentialed host for this repository alone. Its value is set in the Secrets list, never in this text."`
 	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub App must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
+	Slack    string                `json:"slack,omitempty" jsonschema_description:"The Slack channel, by id or #name, that saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to post nothing."`
 }
 
 type repoHostDoc struct{}
@@ -149,7 +150,18 @@ type specDoc struct {
 	Prompt       string       `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ ... }} expressions are filled in per run."`
 	Review       string       `json:"review,omitempty" jsonschema_description:"What the agent is asked to check once the task is done."`
 	Harness      string       `json:"harness,omitempty" jsonschema_description:"The agent a task runs, such as claude or grok: 1 to 32 of a-z, 0-9 and -. Leave it out for the one Settings names." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
+	Notify       []notifyDoc  `json:"notify,omitempty" jsonschema_description:"Where the portal tells each run's new rows to fix or check, beyond its page: slack posts them to the channel the repository's settings name under slack. Leave it out to tell nowhere."`
 	Results      resultsDoc   `json:"results,omitempty" jsonschema_description:"The words a run writes in a case table's Result column, each with what moor makes of it: pass, fail, look (a person should look), blocked (could not judge; needs a section headed by the case id) or skip (not judged here). The counts name the words in this order. Leave it out for Pass, Fail, Looks off, Blocked and Skipped."`
+}
+
+type notifyDoc struct{}
+
+func (notifyDoc) JSONSchema() *jsonschema.Schema {
+	sinks := make([]any, len(domain.NotifySinks))
+	for i, s := range domain.NotifySinks {
+		sinks[i] = string(s)
+	}
+	return &jsonschema.Schema{Type: "string", Enum: sinks, Description: "A place a run's results are told."}
 }
 
 type resultsDoc struct{}

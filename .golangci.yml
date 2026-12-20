@@ -204,6 +204,10 @@ linters:
           files: ["**/internal/adapter/skillpack/**"]
           list-mode: strict
           allow: [$gostd, github.com/IniZio/moor/internal/adapter/skillpack]
+        adapter-slack:
+          files: ["**/internal/adapter/slack/**"]
+          list-mode: strict
+          allow: [$gostd, github.com/IniZio/moor/internal/domain, github.com/IniZio/moor/internal/adapter/slack]
         adapter-secretbox:
           files: ["**/internal/adapter/secretbox/**"]
           list-mode: strict

@@ -26,6 +26,11 @@ type Sights interface {
 	SightOf(ctx context.Context, p domain.Person) (domain.Sight, error)
 }
 
+// Announcer tells a repository's channel what an ended task found, once the notifier claims its end.
+type Announcer interface {
+	Ended(ctx context.Context, t domain.Task) error
+}
+
 // Notifier tells people of each ask made and each task ended, once, through send.
 type Notifier struct {
 	s    *server
@@ -62,6 +67,7 @@ func (n *Notifier) Once(ctx context.Context) error {
 			n.tellAsk(ctx, t, *c.Ask)
 		} else if t.Ended() {
 			n.tellEnd(ctx, t)
+			n.announce(ctx, t)
 		}
 	}
 	return err //nolint:wrapcheck // the store names it
@@ -74,6 +80,17 @@ func (n *Notifier) tellEnd(ctx context.Context, t domain.Task) {
 	}
 	for _, p := range aud.Involved(t) {
 		n.push(ctx, t, p, PushMessage{Title: taskTitle(t), Body: "ended: " + t.State.String(), URL: "/tasks/" + string(t.ID)})
+	}
+}
+
+// announce tells the channel of t's repository what t found. The claim of its end is the once, so a failed post is
+// logged and not tried again.
+func (n *Notifier) announce(ctx context.Context, t domain.Task) {
+	if n.s.deps.Announce == nil {
+		return
+	}
+	if err := n.s.deps.Announce.Ended(ctx, t); err != nil {
+		slog.Warn("notify: announce to the repository's channel", "task", t.ID, "err", err)
 	}
 }
 

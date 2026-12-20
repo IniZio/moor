@@ -94,6 +94,9 @@ func (w *walker) repoSpec(root *yaml.Node) domain.RepoSpec {
 	if n, ok := o.get("read"); ok {
 		s.Read = w.readList(n)
 	}
+	if n, ok := o.get(string(domain.NotifySlack)); ok {
+		s.Channel, _ = w.text(n, string(domain.NotifySlack))
+	}
 	return s
 }
 

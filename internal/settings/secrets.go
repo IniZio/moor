@@ -64,6 +64,13 @@ func (s *Service) SetSecret(ctx context.Context, in domain.OrgSecretSet) error {
 	return nil
 }
 
+// OrgSecret is the opened value of the organisation secret key, a key from domain.SecretKey, and domain.ErrNotFound
+// when none is stored.
+func (s *Service) OrgSecret(ctx context.Context, key string) (string, error) {
+	v, err := s.open(ctx, key)
+	return string(v), err
+}
+
 // RemoveSecret drops the stored value of the secret in.Name: domain.ErrNotFound when none is stored. No version of the
 // settings is saved, and a rule that names it gets no value from then on.
 func (s *Service) RemoveSecret(ctx context.Context, in domain.OrgSecretSet) error {

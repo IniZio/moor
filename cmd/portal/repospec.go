@@ -35,33 +35,34 @@ func ownSpec(db *store.Store) func(context.Context, domain.Task) (domain.Setting
 	}
 }
 
+// taskSpecOf reads the spec version the task holds, the zero spec for a task with no stored spec.
+func taskSpecOf(db *store.Store) func(context.Context, domain.Task) (domain.TaskSpec, error) {
+	return func(ctx context.Context, t domain.Task) (domain.TaskSpec, error) {
+		v, err := ownSpec(db)(ctx, t)
+		if err != nil || v.Text == "" {
+			return domain.TaskSpec{}, err
+		}
+		spec, err := yamlfile.ParseOwnSpec([]byte(v.Text))
+		if err != nil {
+			return domain.TaskSpec{}, fmt.Errorf("the spec of task %s: %w", t.ID, err)
+		}
+		return domain.TaskSpec(spec), nil
+	}
+}
+
 // grantedHosts are the hosts the task's spec grants at the version the task holds, none for a task with no stored spec.
 // Applying a change to a running task's own spec moves that version, so the next policy read takes its hosts.
 func grantedHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.HostAllow, error) {
-	v, err := ownSpec(db)(ctx, t)
-	if err != nil || v.Text == "" {
-		return nil, err
-	}
-	spec, err := yamlfile.ParseOwnSpec([]byte(v.Text))
-	if err != nil {
-		return nil, fmt.Errorf("the spec of task %s: %w", t.ID, err)
-	}
-	return spec.Hosts, nil
+	spec, err := taskSpecOf(db)(ctx, t)
+	return spec.Hosts, err
 }
 
 // resultWords are the result words of the spec version the task holds, so a word applied to a running task's spec is
 // one its next publish may use. A task with no stored spec, or a spec that lists none, takes the defaults.
 func resultWords(db *store.Store) func(context.Context, domain.Task) (domain.ResultWords, error) {
 	return func(ctx context.Context, t domain.Task) (domain.ResultWords, error) {
-		v, err := ownSpec(db)(ctx, t)
-		if err != nil || v.Text == "" {
-			return nil, err
-		}
-		spec, err := yamlfile.ParseOwnSpec([]byte(v.Text))
-		if err != nil {
-			return nil, fmt.Errorf("the spec of task %s: %w", t.ID, err)
-		}
-		return spec.Results, nil
+		spec, err := taskSpecOf(db)(ctx, t)
+		return spec.Results, err
 	}
 }
 
