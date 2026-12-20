@@ -17,6 +17,9 @@ const pickInclude = "#rpick [type=hidden]"
 // pickShow is how many repositories the menu lists at once; a longer match says how many it holds.
 const pickShow = 60
 
+// pickSearchFrom is the fewest repositories whose menu gets a search field; a shorter list is read at a glance.
+const pickSearchFrom = 8
+
 // repoMenu is the repositories a task box offers and those the filter offers, with the lines about the lists when they
 // are stale or missing. Picked is the repository the box has chosen, or zero while none is.
 type repoMenu struct {
@@ -207,6 +210,8 @@ func (m repoMenu) label() string {
 }
 
 func (m repoMenu) holds() string { return grouped(len(m.Seen)) }
+
+func (m repoMenu) searchable() bool { return len(m.Seen) >= pickSearchFrom }
 
 // grouped writes n with thousands separators, as the mock does.
 func grouped(n int) string {

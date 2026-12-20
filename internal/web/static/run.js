@@ -41,15 +41,11 @@
 })();
 
 (() => {
+  // Enter in the Run menu's pull request link presses Start; Enter anywhere else in the menu does nothing.
   document.addEventListener('keydown', (e) => {
-    const menu = e.target instanceof HTMLInputElement && e.key === 'Enter' ? e.target.closest('#runmenu') : null;
-    if (!menu) return;
+    if (e.key !== 'Enter' || e.isComposing || e.target.id !== 'runinput') return;
     e.preventDefault();
-    const start = menu.querySelector('[hx-post]');
-    const first = e.target.type === 'text' && e.target.getAttribute('aria-label') === 'Search repositories' ? menu.querySelector('[role=option]') : null;
-    if (!first) { start.click(); return; }
-    document.body.addEventListener('htmx:afterSettle', () => start.click(), { once: true });
-    first.click();
+    e.target.closest('#runmenu').querySelector('[hx-post]').click();
   });
 })();
 

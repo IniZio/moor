@@ -95,7 +95,7 @@ templ settingsHistoryPage(p page, v settingsHistoryView) {
 					<p class="mo-st-foot">No version is saved yet. The first save makes v1.</p>
 				} else {
 					<table class="os-table mo-st-vers" data-rows="lined" data-density="compact" data-phone="list" aria-label="Versions">
-						<colgroup><col width="120"/><col/><col width="148"/><col width="120"/><col width="230"/></colgroup>
+						<colgroup><col width="120"/><col/><col data-hide="below-1200" width="148"/><col data-hide="below-900" width="120"/><col width="196"/></colgroup>
 						<thead>
 							<tr>
 								<th scope="col">Version</th>
@@ -126,6 +126,17 @@ templ settingsHistoryPage(p page, v settingsHistoryView) {
 	}
 }
 
+// diffToggle opens a version's changes. A row draws it twice, in its meta line and its actions, and shows one by width.
+templ diffToggle(r settingsVersion) {
+	<button type="button" class="os-button" data-variant="quiet" data-size="sm" aria-expanded={ strconv.FormatBool(r.Open) } aria-controls={ "diff-" + strconv.Itoa(r.N) } data-diff-toggle>
+		if r.Open {
+			Hide changes
+		} else {
+			Show changes
+		}
+	</button>
+}
+
 templ settingsVersionRows(r settingsVersion) {
 	<tr data-open?={ r.Open && !r.First }>
 		<td data-part="title" data-truncate>
@@ -138,10 +149,16 @@ templ settingsVersionRows(r settingsVersion) {
 		</td>
 		<td data-part="line" data-truncate>
 			if r.Note != "" {
-				{ r.Note }
+				<span>{ r.Note }</span>
 			} else {
 				<span class="mo-sv-muted">No note</span>
 			}
+			<span class="mo-st-vmeta mo-sv-muted">
+				<span>{ r.Who } · { r.When }</span>
+				if !r.First {
+					@diffToggle(r)
+				}
+			</span>
 		</td>
 		<td data-truncate>
 			<span class="mo-st-person">
@@ -152,13 +169,8 @@ templ settingsVersionRows(r settingsVersion) {
 		<td data-part="meta" data-kind="muted" data-truncate>{ r.When }</td>
 		<td class="mo-st-go" data-align="end" data-part="trailing">
 			if !r.First {
-				<button type="button" class="os-button" data-variant="quiet" data-size="sm" aria-expanded={ strconv.FormatBool(r.Open) } aria-controls={ "diff-" + strconv.Itoa(r.N) } data-diff-toggle>
-					if r.Open {
-						Hide changes
-					} else {
-						Show changes
-					}
-				</button>
+				@diffToggle(r)
+				{ " " }
 			}
 			if !r.Current {
 				<button type="submit" form={ "restore-" + strconv.Itoa(r.N) } class="os-button" data-variant="default" data-size="sm">Restore</button>
