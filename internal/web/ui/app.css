@@ -157,6 +157,8 @@
 @layer components {
   /* A phone shows what the rail shows elsewhere: Settings in the tab bar and the account menu in the top bar. */
   @media (width >= 640px) { .mo-phone-only { display: none; } }
+  /* Below 900px a section opens on its own, so its bar's arrow goes back to the list. */
+  @media (width >= 900px) { .mo-bar-back { display: none; } }
   /* A button shrinks to its content, so the rail's account button sat at the rail's left edge. Filling the foot lets its centring act. */
   .os-sidebar[data-rail] .os-sidebar-person { width: 100%; }
 }

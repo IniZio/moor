@@ -37,6 +37,12 @@
   /* ---------- Connections: one table of keys, the GitHub App's first ---------- */
   .mo-st-value { overflow: visible; }
   .mo-st-value .mo-st-warn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  /* Beside the table's columns a missing value's reason ends in an ellipsis inside its own cell, short of the buttons. */
+  @media (width >= 640px) {
+    .mo-st-conn .mo-st-value .mo-st-shown { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mo-st-conn .mo-st-value .mo-st-warn { display: inline; }
+    .mo-st-conn .mo-st-value .mo-glyph { display: inline-block; vertical-align: -2px; margin-inline-end: 6px; }
+  }
   .mo-st-dots { font-size: 9px; letter-spacing: 2px; color: var(--os-muted); vertical-align: 1px; }
   .mo-st-edit { display: inline-flex; align-items: center; gap: 6px; }
   /* Connections on the package Table: a stored value and who stored it share the phone's second line; a missing
@@ -136,9 +142,15 @@
   .mo-st-pick li[hidden] { display: none; }
   .mo-st-pick-foot { margin: 10px 0 0; font-size: 12px; line-height: 18px; color: var(--os-muted); }
 
+  /* ---------- Under 900px: a section opens on its own, and the arrow in the head goes back to the list ---------- */
+  @media (width < 900px) {
+    .mo-set { display: block; }
+    .mo-set-nav { display: none; }
+    .mo-set > .mo-set-main { box-shadow: none; }
+  }
+
   /* ---------- Under 640px: the list is a strip that scrolls sideways, and each row is two lines ---------- */
   @media (width < 640px) {
-    .mo-set { display: block; }
     .os-top-bar:has(.mo-sv-tabs):not(:has(.mo-set-lead-tabs)) .os-breadcrumb { display: none; }
     .mo-set-lead-tabs { display: none; }
     .mo-set-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
@@ -148,9 +160,6 @@
     .mo-st-filter { display: none; }
     .mo-st-facts { padding-inline: 0; } .mo-st-facts > div:last-child { display: none; }
 
-    /* A phone opens a section from the list page and goes back to it by the arrow in the head, so no list sits beside it. */
-    .mo-set-nav { display: none; }
-    .mo-set > .mo-set-main { box-shadow: none; }
     .mo-st-go .os-button { min-block-size: 36px; }
     .mo-st-foot { margin-inline: 0; }
     .mo-st-conn .mo-st-person .os-avatar { display: none; }

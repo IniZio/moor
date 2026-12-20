@@ -58,7 +58,7 @@ func TestAPhoneOpensSettingsAtTheListOfSectionsAndGoesBackToItFromEach(t *testin
 		t.Errorf("the list page marks a section or shows a trail: %s", index)
 	}
 	section := htmlOf(t, layout(page{}, "settings", settingsBar("network", nil, nil)))
-	if !strings.Contains(section, `<a class="os-icon-button mo-phone-only" data-size="md" href="/settings/sections" aria-label="Settings">`) {
+	if !strings.Contains(section, `<a class="os-icon-button mo-bar-back" data-size="md" href="/settings/sections" aria-label="Settings">`) {
 		t.Errorf("a section's head has no way back to the list: %s", section)
 	}
 	if !strings.Contains(section, `href="/settings" aria-current="page" aria-describedby="rail-tip-settings"`) {

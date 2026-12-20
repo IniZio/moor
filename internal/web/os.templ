@@ -64,7 +64,7 @@ type bar struct {
 	Fill bool
 	// Flush gives the page the pane under the bar unpadded, for a page that draws its own gutters, such as Settings.
 	Flush bool
-	// Back is the page a phone goes back to, by an arrow before the name in place of the trail; empty for none.
+	// Back is the page a screen narrower than 900px goes back to, by an arrow before the name; empty for none.
 	Back string
 }
 
@@ -90,7 +90,7 @@ templ paneBar(p page, b bar) {
 				</button>
 				<div id="bar-tip-toggle" class="os-tooltip-popup" popover="manual" role="tooltip">Toggle sidebar</div>
 				if b.Back != "" {
-					<a class="os-icon-button mo-phone-only" data-size="md" href={ templ.SafeURL(b.Back) } aria-label={ backLabel(b.Trail) }>
+					<a class="os-icon-button mo-bar-back" data-size="md" href={ templ.SafeURL(b.Back) } aria-label={ backLabel(b.Trail) }>
 						@osIcon("chevron-left")
 					</a>
 				}
