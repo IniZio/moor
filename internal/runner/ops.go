@@ -434,33 +434,6 @@ func (r *Runner) release(st Stream) error {
 	return r.down(st, s.Task, func(Held) bool { return true })
 }
 
-// down removes the task's containers when ok says so of what the host holds. It first cuts short the start or Box start
-// under way, which would hold the op lock for minutes.
-func (r *Runner) down(st Stream, task string, ok func(Held) bool) error {
-	j := r.job(task)
-	if h, found, err := r.held(r.ctx, task); err == nil && found && ok(h) {
-		defer r.stop(j)()
-	}
-	j.op.Lock()
-	defer j.op.Unlock()
-	h, found, err := r.held(r.ctx, task)
-	if err != nil {
-		return err
-	}
-	if found && ok(h) {
-		r.unwatch(task)
-		r.forgetHeld(j, task)
-		r.land(j, wire.Fence{})
-		if err := r.cfg.Host.Down(r.ctx, h.Fence); err != nil {
-			return fmt.Errorf("runner: down %s: %w", task, err)
-		}
-		for _, p := range h.Parts {
-			r.hub.emit(wire.TaskWatchLine{Fence: h.Fence, Part: p.Name, State: Removed})
-		}
-	}
-	return reply(st, struct{}{})
-}
-
 // Removed is the state of a part in a task.watch line once the runner took it down.
 const Removed = "removed"
 
