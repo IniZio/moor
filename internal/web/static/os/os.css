@@ -6687,6 +6687,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .os-search-select-trigger[data-variant='quiet'] .os-search-select-value:not([data-placeholder]) {
+    color: var(--os-text);
+  }
   .os-search-select-value[data-placeholder] {
     color: var(--os-muted);
   }
@@ -6919,6 +6922,10 @@
     .os-search-select-list {
       flex: 1 1 auto;
       max-height: none;
+    }
+    /* A list with no row takes no room, so the empty line sits under the search field, above the keyboard. */
+    .os-search-select-list:not(:has(.os-search-select-item)) {
+      flex: none;
     }
     .os-search-select-item {
       height: 44px;
