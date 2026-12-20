@@ -108,9 +108,15 @@
   .mo-st-vers { --os-pad-pane: 4px; --os-pad-list-row: 3px; }
   /* The open diff sits under What changed; on a phone it starts at the row's left. */
   .mo-st-vers tr[data-detail] .mo-st-diff { margin-inline-start: 112px; }
-  /* Where the table hides Saved by and When, they show as a line under the note. */
+  /* Where the table hides Saved by and When, they show as a line under the note, which takes the changes toggle too. */
   .mo-st-vmeta { display: none; }
-  @media (640px <= width < 900px) { .mo-st-vmeta { display: block; overflow: hidden; text-overflow: ellipsis; } }
+  @media (640px <= width < 900px) {
+    .mo-st-vmeta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
+    .mo-st-vmeta > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+    .mo-st-vmeta [data-diff-toggle] { flex: none; }
+    .mo-st-vers .mo-st-go [data-diff-toggle] { display: none; }
+    .mo-st-vers > colgroup > col:last-child { width: 88px; }
+  }
   .mo-st-diff { border-radius: 8px; box-shadow: 0 0 0 1px var(--os-line); overflow: hidden; font: 400 12px/20px var(--moor-font-mono); }
   .mo-st-diff > div { display: flex; white-space: pre; }
   .mo-st-diff > div > span:first-child { flex: none; inline-size: 24px; text-align: center; color: var(--os-muted); user-select: none; }

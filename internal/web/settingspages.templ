@@ -126,6 +126,17 @@ templ settingsHistoryPage(p page, v settingsHistoryView) {
 	}
 }
 
+// diffToggle opens a version's changes. A row draws it twice, in its meta line and its actions, and shows one by width.
+templ diffToggle(r settingsVersion) {
+	<button type="button" class="os-button" data-variant="quiet" data-size="sm" aria-expanded={ strconv.FormatBool(r.Open) } aria-controls={ "diff-" + strconv.Itoa(r.N) } data-diff-toggle>
+		if r.Open {
+			Hide changes
+		} else {
+			Show changes
+		}
+	</button>
+}
+
 templ settingsVersionRows(r settingsVersion) {
 	<tr data-open?={ r.Open && !r.First }>
 		<td data-part="title" data-truncate>
@@ -142,7 +153,12 @@ templ settingsVersionRows(r settingsVersion) {
 			} else {
 				<span class="mo-sv-muted">No note</span>
 			}
-			<span class="mo-st-vmeta mo-sv-muted">{ r.Who } · { r.When }</span>
+			<span class="mo-st-vmeta mo-sv-muted">
+				<span>{ r.Who } · { r.When }</span>
+				if !r.First {
+					@diffToggle(r)
+				}
+			</span>
 		</td>
 		<td data-truncate>
 			<span class="mo-st-person">
@@ -153,13 +169,8 @@ templ settingsVersionRows(r settingsVersion) {
 		<td data-part="meta" data-kind="muted" data-truncate>{ r.When }</td>
 		<td class="mo-st-go" data-align="end" data-part="trailing">
 			if !r.First {
-				<button type="button" class="os-button" data-variant="quiet" data-size="sm" aria-expanded={ strconv.FormatBool(r.Open) } aria-controls={ "diff-" + strconv.Itoa(r.N) } data-diff-toggle>
-					if r.Open {
-						Hide changes
-					} else {
-						Show changes
-					}
-				</button>
+				@diffToggle(r)
+				{ " " }
 			}
 			if !r.Current {
 				<button type="submit" form={ "restore-" + strconv.Itoa(r.N) } class="os-button" data-variant="default" data-size="sm">Restore</button>
