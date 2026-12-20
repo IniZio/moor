@@ -2,11 +2,13 @@ package answer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
 // Channel tells a channel of a repository what a task found.
@@ -20,13 +22,19 @@ type AnnounceReads interface {
 	ListTasks(ctx context.Context, f domain.TaskFilter) (domain.TaskList, error)
 }
 
+// SlackNotes notes on a task that its Slack post failed.
+type SlackNotes interface {
+	SlackFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
+}
+
 // AnnounceDeps: Spec reads the spec version a task ran under, and Channel the channel its repository names, empty for
-// none. PublicURL is the portal's address, which the task's link starts with.
+// none. Notes, when set, keeps a failed post's reason on the task. PublicURL is the portal's address, which the task's link starts with.
 type AnnounceDeps struct {
 	Reads     AnnounceReads
 	Spec      func(ctx context.Context, t domain.Task) (domain.TaskSpec, error)
 	Channel   func(ctx context.Context, repo domain.Repo) (string, error)
 	Post      Channel
+	Notes     SlackNotes
 	PublicURL string
 }
 
@@ -59,10 +67,21 @@ func (a *Announcer) Ended(ctx context.Context, t domain.Task) error {
 	if err != nil || !ok {
 		return err
 	}
-	if err := a.d.Post.Announce(ctx, channel, out); err != nil {
-		return fmt.Errorf("announce task %s: %w", t.ID, err)
+	return a.post(ctx, t.ID, channel, out)
+}
+
+// post sends out to channel, and keeps the reason on task id when it fails.
+func (a *Announcer) post(ctx context.Context, id domain.TaskID, channel string, out domain.Announcement) error {
+	err := a.d.Post.Announce(ctx, channel, out)
+	if err == nil {
+		return nil
 	}
-	return nil
+	if a.d.Notes != nil {
+		if _, noteErr := a.d.Notes.SlackFailed(ctx, id, domain.SourceReason(err)); noteErr != nil {
+			err = errors.Join(err, noteErr)
+		}
+	}
+	return fmt.Errorf("announce task %s: %w", id, err)
 }
 
 // announcement is what t tells: the untold rows of its standing result, or its failure when it has none.
