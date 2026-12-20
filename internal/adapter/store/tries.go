@@ -138,6 +138,21 @@ func (s *Store) LoadTry(ctx context.Context, id domain.TryID) (domain.HomeTry, e
 	return t, nil
 }
 
+// TryChangeOf is the change of the Try that started the task, or ErrNotFound when no Try did.
+func (s *Store) TryChangeOf(ctx context.Context, task domain.TaskID) (domain.TryChange, error) {
+	var c tryColumns
+	err := s.db.QueryRow(ctx, `SELECT t.home_ref, t.base_ref, t.spec_text, t.spec_version, t.base_version
+		FROM tries t JOIN try_tasks tt ON tt.try_id = t.id WHERE tt.task_id = $1`, string(task)).
+		Scan(&c.homeRef, &c.baseRef, &c.specText, &c.specVersion, &c.baseVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the try of task %s: %w", task, err)
+	}
+	return c.change(), nil
+}
+
 // tryColumns are a Try's change as its row keeps it: a home Try fills the refs, a spec Try the versions and its draft.
 type tryColumns struct {
 	homeRef, specText        *string

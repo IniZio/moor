@@ -195,3 +195,20 @@ func TestATryKeptWithAKeyIsFoundByItsPersonAndKeyAndNoOtherDoesTheSameKeyTwice(t
 		}
 	}
 }
+
+func TestATasksTryChangeIsTheChangeOfTheTryThatStartedIt(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	mustCreate(t, s, newTask("t1", "r1"))
+	mustCreate(t, s, newTask("t2", "r2"))
+	draft := domain.SpecVersions{Text: "name: quick check\n", Base: 3}
+	if _, err := s.AddTry(ctx, domain.HomeTry{TryStart: domain.TryStart{Spec: "quick check", Change: draft, N: 1}, By: "Mia", Tasks: []domain.TryTask{{Task: "t1", Arm: domain.ArmCand, Case: "acme/shop"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.TryChangeOf(ctx, "t1"); err != nil || got != draft {
+		t.Errorf("the Try change of t1 is %#v, %v, want %#v", got, err, draft)
+	}
+	if _, err := s.TryChangeOf(ctx, "t2"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a task no Try started gave %v", err)
+	}
+}
