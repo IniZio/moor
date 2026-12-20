@@ -46,6 +46,13 @@ templ comparePage(p page, v compareView) {
 					}
 				</div>
 				<p class="pl-6 font-mono text-sm text-muted">{ v.Kind } { v.Cand } against { v.Base }</p>
+				if v.SavedAs > 0 {
+					<p class="pl-6 text-sm text-muted">The candidate is saved as version { strconv.Itoa(v.SavedAs) }.</p>
+				} else if v.SaveAs > 0 {
+					<div class="pl-6 pt-1">
+						<button class={ btnClass(btnPrimary, btnSm) } type="button" hx-post={ "/api/tries/" + v.ID + "/save" } hx-swap="none">Save as version { strconv.Itoa(v.SaveAs) }</button>
+					</div>
+				}
 			</div>
 			<section class={ clipPanel } id="compare">
 				<div class={ boxHeadClass }><b>{ v.Delta }</b></div>

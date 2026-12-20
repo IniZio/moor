@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -97,11 +98,65 @@ func changeJSON(c domain.TryChange) map[string]any {
 	return map[string]any{"kind": "home", "home_ref": h.Ref, "base_ref": h.BaseRef}
 }
 
-// armsHead fills the compare page's line of what the arms differ in, and for a spec Try the change it tries.
+// armsHead fills the compare page's line of what the arms differ in, and for a spec Try the change it tries and, for
+// a draft, the version it may be or was saved as.
 func (s *server) armsHead(ctx context.Context, t domain.HomeTry, v *compareView) {
 	v.Kind, v.Cand, v.Base = armLabels(t.Change)
-	if c, ok := t.Change.(domain.SpecVersions); ok {
-		v.Diff = s.specDiff(ctx, t, c)
+	c, ok := t.Change.(domain.SpecVersions)
+	file := s.tryFile(ctx, t)
+	if !ok || file == "" {
+		return
+	}
+	v.Diff = s.specDiff(ctx, file, c)
+	if c.Text == "" {
+		return
+	}
+	n := c.Base + 1
+	_, isService := personOf(ctx).Service()
+	switch text, err := s.deps.TaskSpecs.VersionText(ctx, file, n); {
+	case err == nil && text == c.Text:
+		v.SavedAs = n
+	case !isService:
+		v.SaveAs = n
+	}
+}
+
+// tryFile is the file of the saved task a spec Try ran, empty when it cannot be read.
+func (s *server) tryFile(ctx context.Context, t domain.HomeTry) string {
+	if s.deps.TaskSpecs == nil || len(t.Tasks) == 0 {
+		return ""
+	}
+	first, err := s.deps.Tasks.Load(ctx, t.Tasks[0].Task)
+	if err != nil || first.Spec == nil {
+		return ""
+	}
+	return first.Spec.File
+}
+
+// saveTryDraft saves a spec Try's draft as the next version of its saved task on the Try's baseline, as the editor
+// saves, so a baseline that is no longer the newest version is stale.
+func (s *server) saveTryDraft(w http.ResponseWriter, r *http.Request) {
+	t, _, ok := s.loadTry(w, r)
+	if !ok {
+		return
+	}
+	c, _ := t.Change.(domain.SpecVersions)
+	file := s.tryFile(r.Context(), t)
+	if c.Text == "" || file == "" {
+		refusal(w, r, http.StatusUnprocessableEntity, fmt.Sprintf("Try #%d has no draft to save.", t.ID))
+		return
+	}
+	note := fmt.Sprintf("from Try #%d, started by %s", t.ID, t.By)
+	saved, ok := s.saveSpec(w, r, domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: note, By: personOf(r.Context())}})
+	switch {
+	case !ok:
+	case !isHTMX(r):
+		writeJSON(w, http.StatusOK, map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged})
+	case saved.Unchanged:
+		w.Header().Set("HX-Reswap", "none")
+		render(w, r, http.StatusOK, toastResponse(toastInfo, "No changes to save."))
+	default:
+		w.Header().Set("HX-Redirect", fmt.Sprintf("/tries/%d", t.ID))
 	}
 }
 
@@ -120,21 +175,15 @@ func armLabels(c domain.TryChange) (kind, cand, base string) {
 }
 
 // specDiff is the candidate's text over the baseline's, nil when it cannot be read.
-func (s *server) specDiff(ctx context.Context, t domain.HomeTry, c domain.SpecVersions) []domain.DiffLine {
-	if s.deps.TaskSpecs == nil || len(t.Tasks) == 0 {
-		return nil
-	}
-	first, err := s.deps.Tasks.Load(ctx, t.Tasks[0].Task)
-	if err != nil || first.Spec == nil {
-		return nil
-	}
+func (s *server) specDiff(ctx context.Context, file string, c domain.SpecVersions) []domain.DiffLine {
 	text := c.Text
 	if text == "" {
-		if text, err = s.deps.TaskSpecs.VersionText(ctx, first.Spec.File, c.Version); err != nil {
+		var err error
+		if text, err = s.deps.TaskSpecs.VersionText(ctx, file, c.Version); err != nil {
 			return nil
 		}
 	}
-	diff, err := s.deps.TaskSpecs.DiffFrom(ctx, first.Spec.File, c.Base, text)
+	diff, err := s.deps.TaskSpecs.DiffFrom(ctx, file, c.Base, text)
 	if err != nil {
 		return nil
 	}

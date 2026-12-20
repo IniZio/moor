@@ -211,6 +211,13 @@ func (s *server) saveTaskSpec(w http.ResponseWriter, r *http.Request, slug strin
 	if !s.newSlugOK(w, r, slug, in.File) {
 		return
 	}
+	if saved, ok := s.saveSpec(w, r, in); ok {
+		s.savedTaskSpec(w, r, slug, saved)
+	}
+}
+
+// saveSpec saves in and starts its held-out run, or answers why it was not saved and gives false.
+func (s *server) saveSpec(w http.ResponseWriter, r *http.Request, in domain.TaskSpecSave) (domain.SettingsSaved, bool) {
 	saved, err := s.deps.TaskSpecs.Save(r.Context(), in)
 	var invalid *domain.InvalidSettingsError
 	var stale *domain.StaleSettingsError
@@ -225,8 +232,9 @@ func (s *server) saveTaskSpec(w http.ResponseWriter, r *http.Request, slug strin
 		if !saved.Unchanged && s.deps.HeldOut != nil {
 			s.deps.HeldOut.SpecSaved(r.Context(), in.File, saved.Version, in.By, sightOf(r.Context()))
 		}
-		s.savedTaskSpec(w, r, slug, saved)
+		return saved, true
 	}
+	return saved, false
 }
 
 // staleTaskSpec answers 409 with the newest version and its text, which a script needs to merge into.
