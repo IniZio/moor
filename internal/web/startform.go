@@ -82,10 +82,7 @@ func (s *server) repoMenuOf(ctx context.Context) repoMenu {
 	if lead, tail, ok := list.NotConnectedParts(); ok {
 		m.Lead, m.Tail = lead, strings.TrimRight(tail+" "+sight.Note(), " ")
 	}
-	for _, repo := range list.Repos {
-		if slices.Contains(m.Seen, repo) || slices.Contains(m.Repos, repo) {
-			continue
-		}
+	for _, repo := range oneEach(list.Repos) {
 		if sight.Sees(repo) {
 			m.Seen = append(m.Seen, repo)
 		}
@@ -94,6 +91,17 @@ func (s *server) repoMenuOf(ctx context.Context) repoMenu {
 		}
 	}
 	return m
+}
+
+// oneEach is rs with each repository once, where it first shows.
+func oneEach(rs []domain.Repo) []domain.Repo {
+	var out []domain.Repo
+	for _, r := range rs {
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // lastRepo is the repository of the person's newest task, so the box opens where they last worked.
