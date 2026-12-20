@@ -118,8 +118,32 @@ func TestAnOpenAskEndsTheThreadOutsideAnyFoldAndAnAnsweredOneStaysWhereItWasAske
 	}
 }
 
+func TestTheStatusLineSaysWorkingOnlyOnceTheAgentRuns(t *testing.T) {
+	cases := []struct {
+		name string
+		v    runView
+		line string
+		pose CharacterPose
+	}{
+		{"queued", runView{Live: true, Queued: true, NotStarted: true}, "Waiting for a machine · 0s", PoseWaiting},
+		{"queued for a slot", runView{Live: true, Queued: true, NotStarted: true, WaitsFor: waitViewOf(domain.Wait{Kind: domain.WaitSlotsTaken})}, "Queued for a free slot · 0s", PoseWaiting},
+		{"starting", runView{Live: true, NotStarted: true}, "Starting claude · 0s", PoseWaiting},
+		{"up, no prompt yet", runView{Live: true}, "Starting claude · 0s", PoseWaiting},
+		{"running", runView{Live: true, AgentRuns: true}, "claude is working · 0s", PoseWorking},
+	}
+	for _, c := range cases {
+		c.v.Facts = factsView{Harness: "claude", Dur: "0s"}
+		if got := c.v.statusLine(); got != c.line {
+			t.Errorf("%s: status = %q, want %q", c.name, got, c.line)
+		}
+		if got := c.v.statusPose(); got != c.pose {
+			t.Errorf("%s: pose = %q, want %q", c.name, got, c.pose)
+		}
+	}
+}
+
 func TestTheStatusLineSaysWhatTheTaskDoes(t *testing.T) {
-	v := runView{Live: true, Facts: factsView{Harness: "claude", Dur: "3m"}}
+	v := runView{Live: true, AgentRuns: true, Facts: factsView{Harness: "claude", Dur: "3m"}}
 	if got := v.statusLine(); got != "claude is working · 3m" {
 		t.Errorf("working = %q", got)
 	}

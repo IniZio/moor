@@ -187,7 +187,11 @@ func (v runView) statusLine() string {
 	case v.Asking:
 		return who + " is waiting for " + v.answersWanted() + " · " + v.Facts.Dur
 	case v.Live && v.WaitsFor != nil:
-		return v.WaitsFor.Waits + " · " + v.Facts.Dur
+		return strings.TrimSuffix(v.WaitsFor.Waits, ".") + " · " + v.Facts.Dur
+	case v.Queued:
+		return "Waiting for a machine · " + v.Facts.Dur
+	case v.Live && !v.AgentRuns:
+		return "Starting " + strings.ToLower(who[:1]) + who[1:] + " · " + v.Facts.Dur
 	case v.Live:
 		return who + " is working · " + v.Facts.Dur
 	case v.Row.Group == domain.GroupFailed:
@@ -218,11 +222,11 @@ func (v runView) answersWanted() string {
 	return "your answer"
 }
 
-// statusPose is the moorhen that leads the status line: cheering a done task, waiting on a person, down on a failed one,
-// at rest for a stopped one, else at work.
+// statusPose is the moorhen that leads the status line: cheering a done task, waiting on a person, a machine or the
+// agent's start, down on a failed one, at rest for a stopped one, else at work.
 func (v runView) statusPose() CharacterPose {
 	switch {
-	case v.Asking:
+	case v.Asking, v.Live && (v.WaitsFor != nil || !v.AgentRuns):
 		return PoseWaiting
 	case v.Live:
 		return PoseWorking
