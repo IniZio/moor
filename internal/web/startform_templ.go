@@ -445,7 +445,7 @@ func repoPick(menu repoMenu) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<button type=\"button\" id=\"rtrigger\" class=\"os-button os-search-select-trigger\" data-variant=\"quiet\" data-size=\"sm\" popovertarget=\"rpop\" role=\"combobox\" aria-haspopup=\"dialog\" aria-expanded=\"false\" aria-controls=\"rpop\" aria-label=\"Repository\"><span class=\"os-search-select-value mo-mono\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<button type=\"button\" id=\"rtrigger\" class=\"os-button os-search-select-trigger\" data-variant=\"quiet\" data-size=\"md\" popovertarget=\"rpop\" role=\"combobox\" aria-haspopup=\"dialog\" aria-expanded=\"false\" aria-controls=\"rpop\" aria-label=\"Repository\"><span class=\"os-search-select-value mo-mono\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
