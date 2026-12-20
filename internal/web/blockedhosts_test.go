@@ -147,6 +147,11 @@ func TestAPromptTaskNamesItsOwnSpecChoiceThisTaskOnceOnEachRow(t *testing.T) {
 }
 
 func TestTheBlockedFoldIsOneLineOpenOnlyWhileTheTaskRuns(t *testing.T) {
+	asking := runView{Live: true, Asking: true, Blocked: blockedOf(blockedHostsList(3), blockedSpecTask, nil)}
+	var asked strings.Builder
+	if err := blockedBox(asking).Render(context.Background(), &asked); err != nil || strings.Contains(asked.String(), "mo-blocked\" open>") {
+		t.Errorf("open while an ask waits: %v", err)
+	}
 	for _, live := range []bool{true, false} {
 		v := runView{Live: live, Blocked: blockedOf(blockedHostsList(3), blockedSpecTask, nil)}
 		var out strings.Builder

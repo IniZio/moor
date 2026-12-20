@@ -13,7 +13,7 @@ import "strconv"
 
 // blockedBox is the fold of the task's refused requests: one line that says how many and from which hosts, which
 // opens to each host, open, with its requests and today's Allow menu on each. It is open while the task runs, and
-// closed once it ended.
+// closed while an ask waits or once the task ended.
 func blockedBox(v runView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -35,7 +35,7 @@ func blockedBox(v runView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if v.Live {
+		if v.Live && !v.Asking {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " open")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
