@@ -16,7 +16,8 @@ import (
 )
 
 // SpecRunner starts the tasks of a task spec by hand. Input is what the spec's events need: a pull request
-// link for a spec with a pull request event, and a repository for any other.
+// link for a spec with a pull request event, a pull request link or a repository for one that is also started by hand,
+// and a repository for any other.
 // A repository the sight refuses a new task on fails with a *domain.CannotActError.
 type SpecRunner interface {
 	Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error)
@@ -26,6 +27,7 @@ type SpecRunner interface {
 const (
 	msgBadHarness = "That is not an agent name. Use 1 to 32 of a-z, 0-9 and -, such as claude."
 	msgBadLink    = "Paste a pull request link, such as https://github.com/example-org/shop-web/pull/91."
+	msgBadInput   = "Paste a pull request link, such as https://github.com/example-org/shop-web/pull/91, or pick a repository, such as example-org/shop-web."
 	msgBadRepo    = "Pick a repository, such as example-org/shop-web. A link works too: https://github.com/example-org/shop-web, or one of its pull requests."
 )
 
@@ -39,6 +41,8 @@ func runRefusal(err error) (string, int) {
 	switch {
 	case errors.As(err, &cannot):
 		return cannot.Why, http.StatusForbidden
+	case errors.Is(err, domain.ErrBadRunInput):
+		return msgBadInput, http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrBadLink):
 		return msgBadLink, http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrBadRepo):

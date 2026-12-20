@@ -2,6 +2,7 @@ package inbound
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,7 +12,8 @@ import (
 )
 
 // Run starts the task of one spec by hand, as the spec's own event would have. For a spec with a pull request event
-// the input is a pull request link, and the task is the one its webhook would start. For any other spec it is a
+// the input is a pull request link, and the task is the one its webhook would start. For any other spec, and for a
+// spec with a pull request event that is also started by hand, an input that is no pull request link is a
 // repository, written host/owner/name or owner/name or as a link to it or to one of its pull requests, and the event is the one a schedule makes, less the cron. The
 // spec states one difference: the duplicate key does not apply, so a Run on a commit that a task already covers
 // starts another. The event's revision therefore also names the Run. It records the person as the one who started
@@ -107,14 +109,20 @@ func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKin
 
 // runEvent reads what a person gave Run into the event it stands for.
 func (s *Service) runEvent(ctx context.Context, file domain.SpecFile, input string) (domain.Occurrence, error) {
+	byHand := file.Spec.On.WorkflowDispatch != nil
 	if file.Spec.On.PullRequest != nil {
 		occ, err := s.d.Link.Occurrence(ctx, input)
-		if err != nil {
+		if err == nil {
+			return occ, nil
+		}
+		if !byHand || !errors.Is(err, domain.ErrBadLink) {
 			return occ, fmt.Errorf("read the link: %w", err)
 		}
-		return occ, nil
 	}
 	repo, err := domain.ParseRepoLink(input)
+	if err != nil && file.Spec.On.PullRequest != nil {
+		return domain.Occurrence{}, fmt.Errorf("%w: %q: %w", domain.ErrBadRunInput, input, err)
+	}
 	if err != nil {
 		return domain.Occurrence{}, fmt.Errorf("read the repository: %w", err)
 	}
