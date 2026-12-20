@@ -132,6 +132,10 @@
       },
       "type": "array",
       "description": "Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub App must be installed on each."
+    },
+    "slack": {
+      "type": "string",
+      "description": "The Slack channel, by id or #name, that saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to post nothing."
     }
   },
   "additionalProperties": false,

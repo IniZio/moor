@@ -1,0 +1,128 @@
+package answer
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// Channel tells a channel of a repository what a task found.
+type Channel interface {
+	Announce(ctx context.Context, channel string, a domain.Announcement) error
+}
+
+// AnnounceReads reads the tasks of a saved task and their result versions.
+type AnnounceReads interface {
+	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
+	ListTasks(ctx context.Context, f domain.TaskFilter) (domain.TaskList, error)
+}
+
+// AnnounceDeps: Spec reads the spec version a task ran under, and Channel the channel its repository names, empty for
+// none. PublicURL is the portal's address, which the task's link starts with.
+type AnnounceDeps struct {
+	Reads     AnnounceReads
+	Spec      func(ctx context.Context, t domain.Task) (domain.TaskSpec, error)
+	Channel   func(ctx context.Context, repo domain.Repo) (string, error)
+	Post      Channel
+	PublicURL string
+}
+
+// Announcer tells a repository's channel, once a task of a saved task that notifies ends, the rows to act on that the
+// repository's run before did not raise, or why the task failed with no result.
+type Announcer struct{ d AnnounceDeps }
+
+func NewAnnouncer(d AnnounceDeps) *Announcer { return &Announcer{d: d} }
+
+// previousRuns bounds the runs of a saved task read for the run before on the same repository.
+const previousRuns = 50
+
+// Ended posts what the ended task t has to tell, at most one message. The caller calls it once per task.
+func (a *Announcer) Ended(ctx context.Context, t domain.Task) error {
+	if t.Spec == nil || t.Event == nil || t.DraftOf != "" || t.Measured() || !t.Ended() {
+		return nil
+	}
+	spec, err := a.d.Spec(ctx, t)
+	if err != nil {
+		return fmt.Errorf("the spec of task %s: %w", t.ID, err)
+	}
+	if !slices.Contains(spec.Notify, domain.NotifySlack) {
+		return nil
+	}
+	channel, err := a.d.Channel(ctx, t.Repo)
+	if err != nil || channel == "" {
+		return err
+	}
+	out, ok, err := a.announcement(ctx, t, spec.Results)
+	if err != nil || !ok {
+		return err
+	}
+	if err := a.d.Post.Announce(ctx, channel, out); err != nil {
+		return fmt.Errorf("announce task %s: %w", t.ID, err)
+	}
+	return nil
+}
+
+// announcement is what t tells: the untold rows of its standing result, or its failure when it has none.
+func (a *Announcer) announcement(ctx context.Context, t domain.Task, words domain.ResultWords) (domain.Announcement, bool, error) {
+	out := domain.Announcement{Repo: t.Repo, Spec: t.Spec.Name, URL: strings.TrimSuffix(a.d.PublicURL, "/") + "/tasks/" + string(t.ID)}
+	standing, ok, err := a.standing(ctx, t.ID)
+	if err != nil {
+		return out, false, err
+	}
+	if !ok {
+		out.Failure = failureText(t.Failure)
+		return out, t.State == domain.Failed || t.State == domain.Unanswered, nil
+	}
+	now := domain.ReadCaseTable(standing.Summary, words)
+	before, err := a.before(ctx, t)
+	if err != nil {
+		return out, false, err
+	}
+	out.Header, out.Rows = now.Header, domain.Untold(now.Rows, before)
+	return out, len(out.Rows) > 0, nil
+}
+
+func (a *Announcer) standing(ctx context.Context, id domain.TaskID) (domain.ResultVersion, bool, error) {
+	versions, err := a.d.Reads.Versions(ctx, id)
+	if err != nil {
+		return domain.ResultVersion{}, false, fmt.Errorf("results of task %s: %w", id, err)
+	}
+	v, ok := domain.StandingVersion(versions)
+	return v, ok, nil
+}
+
+// before reads the rows of the newest ended run of t's saved task on t's repository that started before t and stands
+// with a result. A run that failed with none is passed over, so a failed day does not tell its rows again.
+func (a *Announcer) before(ctx context.Context, t domain.Task) ([]domain.TableRow, error) {
+	list, err := a.d.Reads.ListTasks(ctx, domain.TaskFilter{Spec: t.Spec.Name, Limit: previousRuns})
+	if err != nil {
+		return nil, fmt.Errorf("runs of %s: %w", t.Spec.Name, err)
+	}
+	for _, l := range list.Items {
+		p := l.Task
+		if !ranBefore(p, t) {
+			continue
+		}
+		v, ok, err := a.standing(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		spec, err := a.d.Spec(ctx, p)
+		if err != nil {
+			return nil, fmt.Errorf("the spec of task %s: %w", p.ID, err)
+		}
+		return domain.ReadCaseTable(v.Summary, spec.Results).Rows, nil
+	}
+	return nil, nil
+}
+
+// ranBefore says p is an ended run of the same repository as t that started before it and told its channel.
+func ranBefore(p, t domain.Task) bool {
+	return p.ID != t.ID && p.Repo == t.Repo && p.Ended() && p.CreatedAt.Before(t.CreatedAt) && p.DraftOf == "" && !p.Measured()
+}

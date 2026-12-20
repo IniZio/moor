@@ -14,6 +14,7 @@ on:
         required: false
 concurrency:
   cancel-in-progress: true
+notify: [slack]
 prompt: |
   Look at ${{ inputs.focus }} first, then review the open pull requests and comment on anything that breaks the tests.
 review: |

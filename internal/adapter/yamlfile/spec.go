@@ -49,7 +49,7 @@ func ParseOwnSpec(data []byte) (domain.OwnSpec, error) {
 	return spec, nil
 }
 
-var specKeys = []string{"name", "repositories", "on", "concurrency", "permissions", "prompt", "review", "harness", "results"}
+var specKeys = []string{"name", "repositories", "on", "concurrency", "permissions", "prompt", "review", "harness", "results", "notify"}
 
 func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	var s domain.TaskSpec
@@ -78,7 +78,27 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	s.Harness = w.harness(o)
 	s.Forge, s.Hosts = w.permissions(o)
 	s.Results = w.results(o)
+	s.Notify = w.notify(o)
 	return s
+}
+
+// notify reads the optional notify key: the sinks a spec's results are told in, each one the domain knows.
+func (w *walker) notify(o *object) []domain.NotifySink {
+	n, ok := o.get("notify")
+	if !ok {
+		return nil
+	}
+	var names []string
+	for _, item := range w.list(n, "notify") {
+		if text, ok := w.text(item, "a notify sink"); ok {
+			names = append(names, text)
+		}
+	}
+	sinks, err := domain.ParseNotifySinks(names)
+	if err != nil {
+		w.fail(n, "%v", err)
+	}
+	return sinks
 }
 
 // results reads the optional results key: a map from each result word to its outcome, in the file's order. The

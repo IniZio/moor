@@ -136,6 +136,8 @@ type Deps struct {
 	Schedules Schedules
 	// Pauses keeps the pauses of saved tasks. Left nil, no saved task can be paused.
 	Pauses SpecPauses
+	// Announce tells a repository's channel what an ended task found. Left nil, no channel is told.
+	Announce Announcer
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }

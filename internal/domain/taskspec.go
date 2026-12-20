@@ -122,6 +122,9 @@ type TaskSpec struct {
 	// Results are the words its tasks' case tables write in their Result column, each with its outcome, in the spec's
 	// order. None gives its tasks DefaultResultWords.
 	Results ResultWords
+	// Notify names the sinks beyond the portal that its tasks' results are told in, each in the channel its repository
+	// names. None tells no sink.
+	Notify []NotifySink
 }
 
 // Validate refuses a spec that could not start a task: it needs a one-line name, at least one way to

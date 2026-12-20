@@ -24,6 +24,8 @@ type RepoSpec struct {
 	Secrets []Rule
 	// Read is the extra repositories added to the read set, fetched read only.
 	Read []Repo
+	// Channel is where a saved task that notifies tells this repository's results, empty for nowhere.
+	Channel string
 }
 
 // RepoSpecKey is a key a repository spec takes and the form of its value.
@@ -38,6 +40,7 @@ func RepoSpecKeys() []RepoSpecKey {
 		{"setup", "the setup command, one line; there is no default"},
 		{"secrets", "map of a name to {hosts, send, allow}, a credentialed host; its value is set in the Secrets list, never here"},
 		{"read", "list of extra repositories to read, as host/owner/name"},
+		{string(NotifySlack), "the Slack channel, by id or #name, that saved tasks which notify slack tell this repository's results in"},
 	}
 }
 
