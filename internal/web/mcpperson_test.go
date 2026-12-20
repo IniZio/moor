@@ -150,6 +150,11 @@ func (f flaky) StartByPerson(ctx context.Context, in task.StartInput) (task.Outc
 // replica is one portal process over the rig's stores; two of them are two portal replicas.
 func (g *personRig) replica(t *testing.T, services ServiceTokens) *httptest.Server {
 	t.Helper()
+	return timedServer(t, g.handler(t, services))
+}
+
+func (g *personRig) handler(t *testing.T, services ServiceTokens) http.Handler {
+	t.Helper()
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
 		SignIn: fakeSignIn{g: g}, Services: services, Tasks: fakeTasks{g: g}, Start: flaky{g: g}, Repos: fakeRepos{},
 		TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Terms: g.kb, Forge: &fakeForge{},
@@ -158,7 +163,7 @@ func (g *personRig) replica(t *testing.T, services ServiceTokens) *httptest.Serv
 	if err != nil {
 		t.Fatal(err)
 	}
-	return timedServer(t, h)
+	return h
 }
 
 // liveSteer takes a line for a task that runs or waits, and refuses one that ended, as the task service does.
@@ -176,6 +181,17 @@ func (l liveSteer) Steer(ctx context.Context, id domain.TaskID) (task.Outcome, e
 }
 
 func (g *personRig) portal(t *testing.T) *httptest.Server { return g.replica(t, fakeServices{}) }
+
+// portalAtItsDeadline reads a request as long as the portal does, for a body of many KiB that a loaded host delivers past timedServer's 100ms.
+func (g *personRig) portalAtItsDeadline(t *testing.T) *httptest.Server {
+	t.Helper()
+	h := g.handler(t, fakeServices{})
+	srv := httptest.NewUnstartedServer(h)
+	srv.Config = HTTPServer(h, t.Context(), RequestDeadline)
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return srv
+}
 
 func agent(t *testing.T, srv *httptest.Server, token string) *mcp.ClientSession {
 	t.Helper()
@@ -431,7 +447,7 @@ func TestARevokedServiceTokenAndASignedOutSessionAreRefusedAtOnce(t *testing.T) 
 }
 
 func TestBothMCPScopesRefuseABodyPastTheTaskRoutesCap(t *testing.T) {
-	srv := newPersonRig().portal(t)
+	srv := newPersonRig().portalAtItsDeadline(t)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + strings.Repeat(" ", maxBody)
 	for path, token := range map[string]string{"/mcp": "mia.session", "/internal/tasks/7/mcp": "task.seven"} {
 		if code, _ := status(t, http.MethodPost, srv.URL, token, path, body); code != http.StatusRequestEntityTooLarge {
