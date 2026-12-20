@@ -1,0 +1,24 @@
+package domain
+
+import (
+	"fmt"
+	"slices"
+)
+
+// SamePermissions tells whether o grants what s grants: the same forge grants, default branch pushes included, and the
+// same hosts allowing the same requests. The order a document lists them in is no change.
+func (s TaskSpec) SamePermissions(o TaskSpec) bool {
+	return slices.Equal(s.permissionLines(), o.permissionLines())
+}
+
+func (s TaskSpec) permissionLines() []string {
+	out := make([]string, 0, len(s.Forge)+len(s.Hosts))
+	for _, g := range s.Forge {
+		out = append(out, fmt.Sprint("repo ", g.Here, " ", g.Repo, " ", slices.Sorted(slices.Values(g.Actions)), " ", slices.Sorted(slices.Values(g.DefaultPaths))))
+	}
+	for _, h := range s.Hosts {
+		out = append(out, "host "+h.String())
+	}
+	slices.Sort(out)
+	return out
+}

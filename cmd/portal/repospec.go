@@ -53,8 +53,33 @@ func taskSpecOf(db *store.Store) func(context.Context, domain.Task) (domain.Task
 // grantedHosts are the hosts the task's spec grants at the version the task holds, none for a task with no stored spec.
 // Applying a change to a running task's own spec moves that version, so the next policy read takes its hosts.
 func grantedHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.HostAllow, error) {
+	if t.DraftOf != "" {
+		return draftHosts(ctx, db, t)
+	}
 	spec, err := taskSpecOf(db)(ctx, t)
 	return spec.Hosts, err
+}
+
+// draftHosts are the hosts of the saved version a draft's Try runs against when the draft grants what that version
+// grants, so a change to the prompt alone is measured with the network the spec has. Unsaved text grants no host.
+func draftHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.HostAllow, error) {
+	change, err := db.TryChangeOf(ctx, t.ID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, nil
+	}
+	c, ok := change.(domain.SpecVersions)
+	if err != nil || !ok || c.Text == "" {
+		return nil, err //nolint:wrapcheck // the store names the task
+	}
+	draft, err := yamlfile.ParseOwnSpec([]byte(c.Text))
+	if err != nil {
+		return nil, fmt.Errorf("the draft of task %s: %w", t.ID, err)
+	}
+	base, err := taskSpecOf(db)(ctx, domain.Task{ID: t.ID, Spec: t.Spec, SpecVersion: c.Base})
+	if err != nil || !base.SamePermissions(domain.TaskSpec(draft)) {
+		return nil, err
+	}
+	return base.Hosts, nil
 }
 
 // resultWords are the result words of the spec version the task holds, so a word applied to a running task's spec is
