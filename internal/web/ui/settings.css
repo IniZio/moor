@@ -43,8 +43,8 @@
     .mo-st-conn .mo-st-value .mo-st-warn { display: inline; }
     .mo-st-conn .mo-st-value .mo-glyph { display: inline-block; vertical-align: -2px; margin-inline-end: 6px; }
   }
-  /* From 1024px a missing value's reason also takes the empty Stored by cell beside it, 232px as the colgroup gives it. */
-  @media (width >= 1024px) {
+  /* From 1200px a missing value's reason also takes the empty Stored by cell beside it, 232px as the colgroup gives it. */
+  @media (width >= 1200px) {
     .mo-st-conn tr:not([data-editing]):has(> .mo-st-value .mo-st-warn) > .mo-st-value .mo-st-shown { inline-size: calc(100% + 232px); }
   }
   .mo-st-dots { font-size: 9px; letter-spacing: 2px; color: var(--os-muted); vertical-align: 1px; }
