@@ -57,11 +57,11 @@ $(TAILWIND):
 
 tailwind: $(TAILWIND)
 
-OSUI_COMMIT := bc12d7964d2686278f2cb91adc2b2f909cf2203a
+OSUI_COMMIT := bcd195f966f4e1c4f39c64914f8dcc68f1709aaf
 OSUI_SHA256 := \
-	501cf2e6ae42575fa2ba3c27ee13038ace10afd8d748b0b1f27da1c3706103f5 os.css \
-	28889743f6c6bd3c77971941f4141097f21dbd08a0a6d80c70439e5f0f53a510 os.js \
-	b0a1d0be9ca23e3031ce3b92105f79879e7ba0eeda640d2c2b7d9241307124c3 icons.svg
+	15d994ed3903cfa61fa884b363046fe91dee3ce76f8703d28e7141183bd4bb5f os.css \
+	6f7b38b24ee7c3c1f3776e4b1cbf00cf60dd87fc151f86ae1a5a87cc620de804 os.js \
+	075ed1aaa97befd9794d09cc460119b8c6d8d75e72f6e9b41834dcd1285e016a icons.svg
 
 os-ui:
 	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
