@@ -42,6 +42,12 @@ func (t Task) KeptUntil(newer bool) time.Time {
 	return until
 }
 
+// KeepsSession tells whether t's agent still has its session at now, to work in and call moor from: t lives, or is done
+// inside its keep window.
+func (t Task) KeepsSession(now time.Time, newer bool) bool {
+	return t.State.Live() || t.State == Done && t.Kept(now, newer)
+}
+
 // Kept tells whether a done or failed task still keeps its containers at now.
 func (t Task) Kept(now time.Time, newer bool) bool {
 	until := t.KeptUntil(newer)

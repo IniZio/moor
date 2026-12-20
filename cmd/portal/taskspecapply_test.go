@@ -81,22 +81,8 @@ func TestAProposalIsMadeAndAppliedOnlyWhileItsTaskIsLive(t *testing.T) {
 func TestADoneTaskProposesToItsSpecOnlyInsideItsKeepWindow(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)
-	svc := a.service()
-	texts := map[string]string{}
-	for _, id := range []string{"61", "62"} {
-		texts[id] = a.startOwn(id)
-		page := task.PublishInput{Line: "Looked around", EntryURL: "https://portal.example.com/results/" + id + "/1", Digest: "page-" + id}
-		if _, err := svc.Publish(context.Background(), domain.TaskID(id), page); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := svc.Report(context.Background(), domain.TaskID(id), task.Report{Kind: task.Working, Run: 1}); err != nil {
-			t.Fatal(err)
-		}
-		if got := a.loadTask(id); got.State != domain.Done {
-			t.Fatalf("task %s is %s after it published and its agent worked on, want done", id, got.State)
-		}
-	}
-	if _, err := svc.ReleasedOverCap(context.Background(), "62", 0); err != nil {
+	texts := map[string]string{"61": a.publishedOwn("61"), "62": a.publishedOwn("62")}
+	if _, err := a.service().ReleasedOverCap(context.Background(), "62", 0); err != nil {
 		t.Fatal(err)
 	}
 
@@ -119,6 +105,23 @@ func TestADoneTaskProposesToItsSpecOnlyInsideItsKeepWindow(t *testing.T) {
 	if asks := a.taskSpecAsks("62"); len(asks) != 0 {
 		t.Errorf("asks of 62: %+v, want none", asks)
 	}
+}
+
+// publishedOwn is startOwn with the agent's first page published, which ends the task as done, and the agent working on.
+func (a *app) publishedOwn(id string) string {
+	a.t.Helper()
+	text, svc := a.startOwn(id), a.service()
+	page := task.PublishInput{Line: "Looked around", EntryURL: "https://portal.example.com/results/" + id + "/1", Digest: "page-" + id}
+	if _, err := svc.Publish(context.Background(), domain.TaskID(id), page); err != nil {
+		a.t.Fatal(err)
+	}
+	if _, err := svc.Report(context.Background(), domain.TaskID(id), task.Report{Kind: task.Working, Run: 1}); err != nil {
+		a.t.Fatal(err)
+	}
+	if got := a.loadTask(id); got.State != domain.Done {
+		a.t.Fatalf("task %s is %s after it published and its agent worked on, want done", id, got.State)
+	}
+	return text
 }
 
 func TestTheCardSaysHowApplyMovesAccessFromTheGrantsItWrites(t *testing.T) {
