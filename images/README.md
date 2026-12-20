@@ -26,7 +26,9 @@ and checksum.
   The `apt-get` step comes first, so a release build takes it from the layer cache.
 - **The agent owns the system directories.** The agent's shell is uid 0 in rootless Docker's user namespace and uid 2000000000
   outside it. `/usr`, `/etc`, `/var`, `/opt`, `/run`, `/home` and `/root` belong to uid 2000000000. So `apt-get install`,
-  `mise install` and `uvx` work in the Box. Each layer sets ownership as it writes. A separate `chown` layer would copy
+  `mise install` and `uvx` work in the Box. At each start the adapter also gives it `/`, `/tmp`, `/etc/hosts`, `/etc/hostname`
+  and `/etc/resolv.conf`, which Docker makes root's. Root shows as nobody in the agent's shell, and a tool that checks who
+  owns a path, such as `@swc/core` for its cache, refuses it. Each layer sets ownership as it writes. A separate `chown` layer would copy
   every file and nearly double the image. The `chown` clears setuid bits, so `su` and `passwd` do nothing. The agent needs neither.
 - **The Box never runs as root.** The host Docker has no user namespace remap, so root in the Box would be root on the host.
   Rootless Docker in Docker also does not start as root.

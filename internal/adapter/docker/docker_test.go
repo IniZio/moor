@@ -386,9 +386,15 @@ func specHostsInBox(t *testing.T, d *Docker, task domain.TaskID) {
 	}
 }
 
-// rootInBox writes a name into /etc/hosts as the agent, serves on the Box's loopback under it, and fetches that
-// service from a nested container through host-gateway, as a compose file's extra_hosts does, then checks ownUID.
+// rootInBox finds the agent owning / and the files Docker writes at each start, writes a name into /etc/hosts as the
+// agent, serves on the Box's loopback under it, and fetches that service from a nested container through host-gateway, as a compose
+// file's extra_hosts does, then checks ownUID.
 func rootInBox(t *testing.T, d *Docker, task domain.TaskID) {
+	owners := sh(t, "docker", "exec", "-u", BoxUID, d.name(task, string(Box)), "/home/rootless/.ssh/ns-shell", "-c",
+		"stat -c '%U %n' / /tmp /etc/hosts /etc/hostname /etc/resolv.conf")
+	if strings.Count(owners, "root /") != 5 {
+		t.Fatalf("in the agent's shell a system path a tool checks is not root's, so the tool refuses it:\n%s", owners)
+	}
 	line := "grep -q api.box.test /etc/hosts || echo '127.0.0.1 api.box.test' >> /etc/hosts; " +
 		"mkdir -p /tmp/served && echo served > /tmp/served/index.html && " +
 		"(setsid nohup python3 -m http.server 8765 --bind 127.0.0.1 -d /tmp/served >/dev/null 2>&1 </dev/null &) && " +
