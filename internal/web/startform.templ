@@ -105,22 +105,25 @@ templ repoPick(menu repoMenu, open bool) {
 				hx-target="#rpick"
 				hx-swap="outerHTML"
 			>
-				<input
-					class="os-input"
-					data-size="sm"
-					type="text"
-					form="rsearch"
-					name="q"
-					aria-label="Search repositories"
-					placeholder={ "Search " + menu.holds() + " repositories" }
-					autocomplete="off"
-					autofocus
-					hx-get="/api/repositories/pick/list"
-					hx-trigger="input changed delay:150ms"
-					hx-include={ pickInclude }
-					hx-target="#rlist"
-					hx-swap="innerHTML"
-				/>
+				if menu.searchable() {
+					// form="rsearch" names no form on purpose: it detaches the search from the form around the picker, so Enter in it submits nothing.
+					<input
+						class="os-input"
+						data-size="sm"
+						type="text"
+						form="rsearch"
+						name="q"
+						aria-label="Search repositories"
+						placeholder={ "Search " + menu.holds() + " repositories" }
+						autocomplete="off"
+						autofocus
+						hx-get="/api/repositories/pick/list"
+						hx-trigger="input changed delay:150ms"
+						hx-include={ pickInclude }
+						hx-target="#rlist"
+						hx-swap="innerHTML"
+					/>
+				}
 				<span class="mo-pick-rows" id="rlist" role="listbox">
 					@repoRows(menu, "")
 				</span>

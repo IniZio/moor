@@ -61,6 +61,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 			<div class={ popBox + " w-95 gap-1.5 p-2.5 max-sm:fixed max-sm:inset-x-2 max-sm:w-auto" }>
 				<label for="runinput">{ runLabel(e.Spec) }</label>
 				if e.Spec.On.PullRequest != nil {
+					// form="rsearch" names no form on purpose: it detaches the field from the saved task's form around this menu.
 					<input class={ inputClass } id="runinput" name="input" form="rsearch" type="text" placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
 				} else if len(menu.Seen) == 0 {
 					<span class="text-sm text-muted">{ domain.NoInstallation }</span>
@@ -68,6 +69,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 					@repoPick(menu, false)
 				}
 				<span class="os-select">
+					// form="rsearch" names no form on purpose: it detaches the select from the saved task's form around this menu.
 					<select class="os-select-control" data-size="sm" name="harness" form="rsearch" aria-label="Agent">
 						for _, a := range agentChoices(harnessHint(e.Spec)) {
 							<option value={ a.Value }>{ a.Label }</option>
