@@ -916,7 +916,7 @@ func startFoot(menu repoMenu, oob bool) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		case menu.Hero:
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "<button class=\"os-icon-button\" data-size=\"md\" data-variant=\"accent\" data-round type=\"submit\" aria-label=\"Start task\" aria-describedby=\"start-tip\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "<button class=\"os-icon-button\" data-size=\"md\" data-variant=\"accent\" data-round type=\"submit\" aria-label=\"Start task\" aria-describedby=\"start-tip\" data-busy-on-submit>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

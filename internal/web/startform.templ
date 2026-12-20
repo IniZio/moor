@@ -180,7 +180,7 @@ templ startFoot(menu repoMenu, oob bool) {
 			case menu.why() != "":
 				<span class="os-composer-note">{ menu.why() }</span>
 			case menu.Hero:
-				<button class="os-icon-button" data-size="md" data-variant="accent" data-round type="submit" aria-label="Start task" aria-describedby="start-tip">
+				<button class="os-icon-button" data-size="md" data-variant="accent" data-round type="submit" aria-label="Start task" aria-describedby="start-tip" data-busy-on-submit>
 					@osIcon("arrow-up")
 				</button>
 				<div id="start-tip" class="os-tooltip-popup" popover="manual" role="tooltip">Start task</div>

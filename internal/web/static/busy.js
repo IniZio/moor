@@ -7,9 +7,10 @@
     if (elt.matches?.(marked)) return elt;
     return elt instanceof HTMLFormElement ? elt.querySelector('[type=submit]' + marked) : null;
   };
-  const glyph = () => {
+  const glyphClass = (button) => (button.matches('.os-icon-button') ? 'os-icon os-icon-button-glyph' : 'os-icon os-button-glyph');
+  const glyph = (button) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'os-icon os-button-glyph');
+    svg.setAttribute('class', glyphClass(button));
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('data-glyph', 'status-run');
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
@@ -26,7 +27,7 @@
     if (!button) return;
     button.setAttribute('aria-busy', 'true');
     button.setAttribute('aria-disabled', 'true');
-    button.append(glyph());
+    button.append(glyph(button));
     sentBy.set(e.detail.xhr, button);
   });
   document.addEventListener('htmx:afterRequest', (e) => {
@@ -35,6 +36,6 @@
     sentBy.delete(e.detail.xhr);
     button.removeAttribute('aria-busy');
     button.removeAttribute('aria-disabled');
-    button.querySelector(':scope > .os-button-glyph')?.remove();
+    button.querySelector(':scope > :is(.os-button-glyph, .os-icon-button-glyph)')?.remove();
   });
 })();
