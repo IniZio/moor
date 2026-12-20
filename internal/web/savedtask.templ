@@ -66,7 +66,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 				} else if len(menu.Seen) == 0 {
 					<span class="text-sm text-muted">{ domain.NoInstallation }</span>
 				} else {
-					@repoPick(menu, false)
+					@repoPick(menu)
 				}
 				<span class="os-select">
 					// form="rsearch" names no form on purpose: it detaches the select from the saved task's form around this menu.

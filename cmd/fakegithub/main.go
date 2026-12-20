@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,7 +56,7 @@ func main() {
 	defer f.Close()
 	markRepos(f, repoTokens, *private)
 	owner, _, _ := strings.Cut(*repo, "/")
-	f.AddInstallation(owner, false, append([]string{*repo}, *installed...)...)
+	f.AddInstallation(owner, false, append([]string{*repo}, slices.DeleteFunc(*installed, func(r string) bool { return r == *repo })...)...)
 	setRepos(f, modules, heads, *appSlug)
 	signIn(f)
 	f.AddPullRequest(githubtest.PullRequest{Repo: *repo, Number: *number, Title: *title, Author: *author, SHA: *sha, Branch: "search"})

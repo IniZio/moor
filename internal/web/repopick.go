@@ -43,12 +43,12 @@ func (s *server) forSavedTask(ctx context.Context, m repoMenu, name string) repo
 	return m
 }
 
-// pickRepo answers the button: the menu open or closed on the repository named, and the foot to match.
+// pickRepo answers a row: the picker on the repository named, and the foot to match.
 func (s *server) pickRepo(w http.ResponseWriter, r *http.Request) {
-	render(w, r, http.StatusOK, pickResponse(s.pickedMenu(r), r.URL.Query().Get("open") != ""))
+	render(w, r, http.StatusOK, pickResponse(s.pickedMenu(r)))
 }
 
-// pickList answers the search box with the rows that match what was typed.
+// pickList answers the search box with the rows that match what was typed, and the lines under them.
 func (s *server) pickList(w http.ResponseWriter, r *http.Request) {
-	render(w, r, http.StatusOK, repoRows(s.pickedMenu(r), r.URL.Query().Get("q")))
+	render(w, r, http.StatusOK, pickFound(s.pickedMenu(r), r.URL.Query().Get("q")))
 }

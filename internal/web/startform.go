@@ -82,7 +82,7 @@ func (s *server) repoMenuOf(ctx context.Context) repoMenu {
 	if lead, tail, ok := list.NotConnectedParts(); ok {
 		m.Lead, m.Tail = lead, strings.TrimRight(tail+" "+sight.Note(), " ")
 	}
-	for _, repo := range list.Repos {
+	for _, repo := range oneEach(list.Repos) {
 		if sight.Sees(repo) {
 			m.Seen = append(m.Seen, repo)
 		}
@@ -91,6 +91,17 @@ func (s *server) repoMenuOf(ctx context.Context) repoMenu {
 		}
 	}
 	return m
+}
+
+// oneEach is rs with each repository once, where it first shows.
+func oneEach(rs []domain.Repo) []domain.Repo {
+	var out []domain.Repo
+	for _, r := range rs {
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // lastRepo is the repository of the person's newest task, so the box opens where they last worked.
@@ -229,19 +240,12 @@ var tryTexts = []string{
 	"Upgrade one outdated dependency and open a pull request",
 }
 
-// pickListClass floats the list under the button, except in a saved task's Run menu, where it opens in line so Start stays in reach.
-func pickListClass(m repoMenu) string {
-	if m.Spec != "" {
-		return "mo-pick-list mo-pick-inline"
-	}
-	return "mo-pick-list"
-}
-
+// pickWrapClass sets the picker in a saved task's Run menu across the menu's width.
 func pickWrapClass(m repoMenu) string {
 	if m.Spec != "" {
-		return "mo-pick mo-pick-inline"
+		return "os-search-select mo-pick mo-pick-inline"
 	}
-	return "mo-pick"
+	return "os-search-select mo-pick"
 }
 
 func pickVals(r domain.Repo) string { return `{"repository":"` + r.String() + `"}` }
@@ -263,24 +267,9 @@ func footClass(hero bool) string {
 	return "os-composer-end mo-foot"
 }
 
-// repoVariant draws the repository button quiet in the hero box, where the box's own edge is enough.
-func repoVariant(hero bool) string {
-	if hero {
-		return "quiet"
-	}
-	return "default"
-}
-
 func promptHint(hero bool) string {
 	if hero {
 		return "Describe a job on a repository. The agent works in a Box and shows you the result."
 	}
 	return "What should the agent do?"
-}
-
-func pickHref(open bool) string {
-	if open {
-		return "/api/repositories/pick?open=1"
-	}
-	return "/api/repositories/pick"
 }

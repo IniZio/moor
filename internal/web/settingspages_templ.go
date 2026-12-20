@@ -274,7 +274,7 @@ func yamlActions(base int, blocked bool) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<input id=\"yamlnote\" class=\"os-input mo-st-save-note\" data-size=\"sm\" name=\"note\" form=\"yamlform\" aria-label=\"What changed\" placeholder=\"What changed (optional)\" autocomplete=\"off\"> <button type=\"button\" class=\"os-button\" data-variant=\"quiet\" data-size=\"sm\" hx-post=\"/api/settings/check\" hx-include=\"#yamlform\" hx-target=\"#errs\" hx-swap=\"outerHTML\">Check</button>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<input id=\"yamlnote\" class=\"os-input os-top-bar-note mo-st-save-note\" data-size=\"sm\" name=\"note\" form=\"yamlform\" aria-label=\"What changed\" placeholder=\"What changed (optional)\" autocomplete=\"off\"> <button type=\"button\" class=\"os-button\" data-variant=\"quiet\" data-size=\"sm\" hx-post=\"/api/settings/check\" hx-include=\"#yamlform\" hx-target=\"#errs\" hx-swap=\"outerHTML\">Check</button>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
