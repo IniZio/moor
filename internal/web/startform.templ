@@ -171,7 +171,7 @@ templ repoRows(menu repoMenu, q string) {
 
 // startFoot is Start for a repository a task can start on, and the reason in its place when one cannot.
 templ startFoot(menu repoMenu, oob bool) {
-	<div class="os-composer-end mo-foot" id="sfoot" data-toolbar { oobAttrs(oob)... }>
+	<div class={ footClass(menu.Hero) } id="sfoot" data-toolbar?={ !menu.Hero } { oobAttrs(oob)... }>
 		switch {
 			case menu.Picked == (domain.Repo{}) && menu.locked(nil) != "":
 				<span class="os-composer-note">{ menu.locked(nil) }</span>

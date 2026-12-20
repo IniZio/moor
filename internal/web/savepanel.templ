@@ -53,8 +53,10 @@ templ heroFoot(menu repoMenu) {
 	<template id="sf-keywarn">
 		@keyWarn("", "")
 	</template>
-	@repoPick(menu, false)
-	@startFoot(menu, false)
+	<div class="os-composer-end" data-toolbar>
+		@repoPick(menu, false)
+		@startFoot(menu, false)
+	</div>
 }
 
 // savePanel is what More options opens under the box: the agent and GitHub access of this run, and the fields to save

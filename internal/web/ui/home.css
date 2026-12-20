@@ -12,12 +12,10 @@
   .mo-home .os-link-chip-meta { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .mo-home .os-composer { position: relative; z-index: 1; }
   .mo-home .os-composer:has(.mo-pick-list) { z-index: var(--os-z-pop); }
-  .mo-home .os-composer-start { flex: 0 1 auto; }
   .mo-home .os-composer-note { padding-inline: 4px; }
-  .mo-sf-stack .os-composer-foot { min-inline-size: 0; }
-  .mo-sf-stack .os-composer-start, .mo-sf-stack #sfnote { flex: none; }
-  .mo-sf-stack #sfnote { margin-inline-end: auto; }
-  .mo-sf-stack .mo-pick { flex: 0 1 auto; min-inline-size: 5rem; }
+  .mo-sf-stack .mo-pick { min-inline-size: 0; }
+  /* In the hero box Start sits in the end slot beside the repository button. */
+  .os-composer-end > .mo-foot { display: contents; }
   .mo-repo { min-inline-size: 0; max-inline-size: 100%; }
   .mo-repo-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mo-home .mo-ideas { justify-content: center; }
@@ -58,13 +56,6 @@
   .mo-sf-summary[data-bad] { color: var(--os-bad); }
   .mo-sf-buttons { display: inline-flex; flex: none; align-items: center; gap: 8px; }
 
-  /* LIB: the segmented Tabs are buttons with aria-selected, and Starts is a form field, so its three choices are radios
-     in the same recessed well. The thumb follows the checked radio. */
-  .mo-sf-seg .os-tabs-tab { position: relative; cursor: pointer; }
-  .mo-sf-seg .os-tabs-tab input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-  .mo-sf-seg .os-tabs-tab:has(:checked) { background: var(--os-thumb); box-shadow: var(--os-shadow-thumb); color: var(--os-ink); }
-  .mo-sf-seg .os-tabs-tab:has(:focus-visible) { outline: 2px solid var(--os-focus); outline-offset: 0; }
-
   .mo-sf-live { min-block-size: 0; }
   .mo-sf-settled { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; column-gap: 12px; min-block-size: 32px; margin-block-start: 4px; padding-inline: 16px; font-size: 13px; line-height: 18px; }
   .mo-sf-settled-text { display: inline-flex; flex: 1 1 0; align-items: center; flex-wrap: nowrap; gap: 0 8px; min-inline-size: 0; }
@@ -90,15 +81,8 @@
   }
   .mo-now:has(> .mo-now-col:only-child) { grid-template-columns: minmax(0, 1fr); }
   @media (width < 800px) { .mo-now { grid-template-columns: minmax(0, 1fr); row-gap: 8px; } }
-  /* Phone: More options and Start take the first row, the repository its own row, the line under them. Every control is 44px or taller. */
+  /* Phone: every control in the panel is 44px or taller. */
   @media (width < 640px) {
-    .mo-sf-stack [data-variant='hero'] .os-composer-foot { flex-wrap: wrap; }
-    .mo-sf-stack [data-variant='hero'] :is(.os-composer-start, .os-composer-end) { display: contents; }
-    .mo-sf-stack [data-variant='hero'] .mo-sf-more { order: 1; }
-    .mo-sf-stack [data-variant='hero'] .mo-pick { display: flex; order: 2; flex: 1 1 0; min-inline-size: 0; }
-    .mo-sf-stack [data-variant='hero'] .mo-foot > :is(.os-icon-button, .os-composer-note) { order: 3; }
-    .mo-sf-stack [data-variant='hero'] .mo-pick > .mo-repo { inline-size: 100%; justify-content: flex-end; }
-    .mo-sf-stack [data-variant='hero'] :is(.os-composer-note, #sfnote) { order: 6; flex: 1 1 100%; margin-inline-end: 0; overflow: visible; white-space: normal; text-overflow: clip; text-wrap: pretty; }
     .mo-sf-stack .mo-sf-panel :is(.os-input, .os-select-control, .os-button) { min-block-size: 44px; }
     .mo-sf-pick { inline-size: 100%; }
     .mo-sf-pick-label { flex: 0 0 96px; }
@@ -107,7 +91,6 @@
     .mo-sf-pick-select, .mo-sf-pick-select > .os-select-control { min-inline-size: 0; max-inline-size: 100%; }
     .mo-sf-pick-select > .os-select-control { text-overflow: ellipsis; }
     .mo-sf-panel { padding: 8px 12px 12px; }
-    .mo-sf-seg .os-tabs-list { block-size: 48px; }
     .mo-sf-line { grid-template-columns: minmax(0, 1fr); row-gap: 2px; padding-block: 4px; }
     .mo-sf-sched { inline-size: 100%; }
     .mo-sf-sched .os-select { flex: 1 1 120px; }
