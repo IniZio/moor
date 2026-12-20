@@ -94,6 +94,18 @@ func TestAByHandRunOfAPullRequestTaskOnAPullRequestLinkStartsAsToday(t *testing.
 	}
 }
 
+func TestAByHandRunOnARepositoryOfATaskWhosePromptNeedsAPullRequestAsksForALink(t *testing.T) {
+	w := &runWorld{spec: regressionSpec(domain.On{PullRequest: &domain.PullRequestOn{}, WorkflowDispatch: &domain.DispatchOn{}})}
+	w.spec.Prompt = "Pull request: ${{ event.pull_request.html_url }}"
+	_, err := w.run("example-org/shop-web")
+	if !errors.Is(err, domain.ErrBadLink) || errors.Is(err, domain.ErrBadRunInput) {
+		t.Errorf("err = %v, want ErrBadLink only", err)
+	}
+	if len(w.started) != 0 {
+		t.Errorf("a refused Run started %d tasks", len(w.started))
+	}
+}
+
 func TestAByHandRunOfAPullRequestTaskWithNeitherFormIsRefusedNamingBoth(t *testing.T) {
 	w := &runWorld{spec: regressionSpec(domain.On{PullRequest: &domain.PullRequestOn{}, WorkflowDispatch: &domain.DispatchOn{}})}
 	_, err := w.run("nonsense")

@@ -14,7 +14,7 @@ import (
 // Run starts the task of one spec by hand, as the spec's own event would have. For a spec with a pull request event
 // the input is a pull request link, and the task is the one its webhook would start. For any other spec, and for a
 // spec with a pull request event that is also started by hand, an input that is no pull request link is a
-// repository, written host/owner/name or owner/name or as a link to it or to one of its pull requests, and the event is the one a schedule makes, less the cron. The
+// repository, refused as no link when the spec's prompt cannot be filled without a pull request, written host/owner/name or owner/name or as a link to it or to one of its pull requests, and the event is the one a schedule makes, less the cron. The
 // spec states one difference: the duplicate key does not apply, so a Run on a commit that a task already covers
 // starts another. The event's revision therefore also names the Run. It records the person as the one who started
 // it, and lets the task use their own model token. Every saved spec runs, whatever its events.
@@ -109,24 +109,38 @@ func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKin
 
 // runEvent reads what a person gave Run into the event it stands for.
 func (s *Service) runEvent(ctx context.Context, file domain.SpecFile, input string) (domain.Occurrence, error) {
-	byHand := file.Spec.On.WorkflowDispatch != nil
-	if file.Spec.On.PullRequest != nil {
-		occ, err := s.d.Link.Occurrence(ctx, input)
-		if err == nil {
-			return occ, nil
+	if file.Spec.On.PullRequest == nil {
+		repo, err := domain.ParseRepoLink(input)
+		if err != nil {
+			return domain.Occurrence{}, fmt.Errorf("read the repository: %w", err)
 		}
-		if !byHand || !errors.Is(err, domain.ErrBadLink) {
-			return occ, fmt.Errorf("read the link: %w", err)
-		}
+		return s.repoEvent(ctx, file, repo, "", "")
 	}
+	occ, err := s.d.Link.Occurrence(ctx, input)
+	switch {
+	case err == nil:
+		return occ, nil
+	case file.Spec.On.WorkflowDispatch != nil && errors.Is(err, domain.ErrBadLink):
+		return s.repoForLink(ctx, file, input)
+	}
+	return occ, fmt.Errorf("read the link: %w", err)
+}
+
+// repoForLink reads the input of a pull request spec started by hand, which is no pull request link, as a
+// repository. A prompt that cannot be filled without a pull request still asks for a link.
+func (s *Service) repoForLink(ctx context.Context, file domain.SpecFile, input string) (domain.Occurrence, error) {
 	repo, err := domain.ParseRepoLink(input)
-	if err != nil && file.Spec.On.PullRequest != nil {
+	if err != nil {
 		return domain.Occurrence{}, fmt.Errorf("%w: %q: %w", domain.ErrBadRunInput, input, err)
 	}
+	occ, err := s.repoEvent(ctx, file, repo, "", "")
 	if err != nil {
-		return domain.Occurrence{}, fmt.Errorf("read the repository: %w", err)
+		return occ, err
 	}
-	return s.repoEvent(ctx, file, repo, "", "")
+	if _, err := file.Spec.Fill(occ.Incoming.Payload, nil); errors.Is(err, domain.ErrNoField) {
+		return domain.Occurrence{}, fmt.Errorf("read the link: %w: %q is a repository and the prompt needs a pull request: %w", domain.ErrBadLink, input, err)
+	}
+	return occ, nil
 }
 
 // runRev is the revision of a Run: the event's own, such as the head commit, with the Run's task after it.

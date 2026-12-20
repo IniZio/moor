@@ -13,11 +13,16 @@ import (
 
 var ErrBadTemplate = errors.New("bad template")
 
-// TemplateError names the line of the text (counted from 1) and the expression that failed.
+// ErrNoField is an expression whose field the event or the inputs do not have, and which has no default.
+var ErrNoField = errors.New("no such field")
+
+// TemplateError names the line of the text (counted from 1) and the expression that failed. Absent says the
+// expression's field is missing and it has no default.
 type TemplateError struct {
-	Line int
-	Expr string
-	Msg  string
+	Line   int
+	Expr   string
+	Msg    string
+	Absent bool
 }
 
 func (e *TemplateError) Error() string {
@@ -27,7 +32,12 @@ func (e *TemplateError) Error() string {
 	return fmt.Sprintf("%v: line %d: ${{ %s }}: %s", ErrBadTemplate, e.Line, e.Expr, e.Msg)
 }
 
-func (e *TemplateError) Unwrap() error { return ErrBadTemplate }
+func (e *TemplateError) Unwrap() []error {
+	if e.Absent {
+		return []error{ErrBadTemplate, ErrNoField}
+	}
+	return []error{ErrBadTemplate}
+}
 
 type exprRoot string
 
@@ -169,7 +179,9 @@ func (r *resolver) value(ex *expression) (string, error) {
 	case err != nil:
 		return "", err
 	case absent != "" && ex.fallback == nil:
-		return "", ex.fail(absent)
+		te := ex.fail(absent)
+		te.Absent = true
+		return "", te
 	case (absent != "" || v == "") && ex.fallback != nil:
 		return *ex.fallback, nil
 	}
