@@ -78,3 +78,54 @@ func TestMentionsNameAPersonByWholeLabel(t *testing.T) {
 		t.Fatalf("mentions %v, want Mia", got)
 	}
 }
+
+func TestAProposalOfATaskAServiceStartedReachesWhoeverPushesTheRepository(t *testing.T) {
+	push := []Person{"Ken", "Mia"}
+	propose := Ask{Kind: AskPropose, Text: "?"}
+	tests := []struct {
+		name   string
+		task   Task
+		ask    Ask
+		want   string
+		nobody bool
+	}{
+		{"a service starter cannot decide, so the pushers are asked", askTask("pr-evidence", ServicePerson("nightly")), propose, "Ken:push on shop-web Mia:push on shop-web", true},
+		{"the automation user cannot decide either", askTask("pr-evidence", "agent"), propose, "Ken:push on shop-web Mia:push on shop-web", true},
+		{"a named starter is asked as before", askTask("pr-evidence", "Ana"), propose, "Ana:started it", false},
+		{"an event starter is asked as before", askTask("pr-evidence", "event:github"), propose, "Ken:push on shop-web Mia:push on shop-web", true},
+		{"a spec revert of a service starter's task goes to the pushers too", askTask("pr-evidence", ServicePerson("nightly")), Ask{Kind: AskSpecRevert, Text: "?"}, "Ken:push on shop-web Mia:push on shop-web", true},
+		{"a question of a service starter's task still reaches that starter", askTask("pr-evidence", ServicePerson("nightly")), Ask{Kind: AskQuestion, Text: "?"}, "service:nightly:started it", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := audience(nil, push).AskTo(tc.task, tc.ask)
+			if line := reachLine(got); line != tc.want || got.Nobody != tc.nobody {
+				t.Fatalf("to = %q nobody=%v, want %q nobody=%v", line, got.Nobody, tc.want, tc.nobody)
+			}
+		})
+	}
+}
+
+func TestOnlyAStarterWhoDecidesWaitsOnAProposalAndAnEventStarterOnNothing(t *testing.T) {
+	tests := []struct {
+		by       Person
+		proposal bool
+		question bool
+	}{
+		{"Ana", true, true},
+		{"github.com/42", true, true},
+		{ServicePerson("nightly"), false, true},
+		{"agent", false, true},
+		{"event:github", false, false},
+		{"", false, false},
+	}
+	for _, tc := range tests {
+		task := askTask("", tc.by)
+		if got := task.StarterAnswers(AskPropose); got != tc.proposal {
+			t.Errorf("%q answers a proposal = %v, want %v", tc.by, got, tc.proposal)
+		}
+		if got := task.StarterAnswers(AskQuestion); got != tc.question {
+			t.Errorf("%q answers a question = %v, want %v", tc.by, got, tc.question)
+		}
+	}
+}

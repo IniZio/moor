@@ -25,17 +25,21 @@ const (
 
 // askRules are what sets a kind of ask apart. afterEnd: a person decides it after its task ended, so no agent waits
 // on it or takes its decision. reverts: its Apply puts back a version already tried, so the version it saves starts no
-// held-out run.
-type askRules struct{ afterEnd, reverts bool }
+// held-out run. proposal: only a person who decides answers it, which a question's answerer need not be.
+type askRules struct{ afterEnd, reverts, proposal bool }
 
 // askKinds holds the rules of each kind; a kind not listed keeps the zero rules.
 var askKinds = map[AskKind]askRules{
-	AskSpecRevert: {afterEnd: true, reverts: true},
+	AskPropose:    {proposal: true},
+	AskSpecRevert: {afterEnd: true, reverts: true, proposal: true},
 }
 
 // AfterEnd tells whether a person decides an ask of kind k after its task ended, with no agent to wait on it or to
 // take its decision.
 func (k AskKind) AfterEnd() bool { return askKinds[k].afterEnd }
+
+// NeedsDecider tells whether only a person who decides (Person.Decides) answers an ask of kind k.
+func (k AskKind) NeedsDecider() bool { return askKinds[k].proposal }
 
 // Reverts tells whether the Apply of an ask of kind k puts back a version already tried, so the version it saves
 // starts no held-out run.
