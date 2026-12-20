@@ -45,6 +45,10 @@ func (t wakingTerms) Type(_ context.Context, _ domain.TaskID, text, _ string) (s
 	return "", nil
 }
 
+func (t wakingTerms) TypeHeld(ctx context.Context, id domain.TaskID, text, line string) (string, error) {
+	return t.Type(ctx, id, text, line)
+}
+
 type recordedSteer struct {
 	TaskActions
 	s *steps

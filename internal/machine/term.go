@@ -123,9 +123,29 @@ func (c *Control) Screen(ctx context.Context, id domain.TaskID, lines int) (stri
 // instead, domain.HeldStart or domain.HeldScreen, to type it once the agent is ready: empty when it went in. line names
 // a person's line, which the runner notes by it once it went in; a runner before ProtoHeldLines gets no name.
 func (c *Control) Type(ctx context.Context, id domain.TaskID, text, line string) (string, error) {
+	_, _, waits, err := c.typeLine(ctx, id, text, line)
+	return waits, err
+}
+
+// TypeHeld types a person's held line as Type does, and notes it out when it went in at once or went to a runner that
+// cannot name it: the runner notes only the named lines it held.
+func (c *Control) TypeHeld(ctx context.Context, id domain.TaskID, text, line string) (string, error) {
+	t, named, waits, err := c.typeLine(ctx, id, text, line)
+	if err != nil || (named && waits != "") {
+		return waits, err
+	}
+	out := task.Report{Kind: task.Noted, Run: t.Run, Runner: t.Runner, Text: domain.NoteText(domain.PhaseLineOut, line)}
+	if _, err := c.cfg.Tasks.Report(ctx, id, out); err != nil && !errors.Is(err, task.ErrStaleReport) && !errors.Is(err, domain.ErrRefused) {
+		return waits, fmt.Errorf("note the held line out of %s: %w", id, err)
+	}
+	return waits, nil
+}
+
+// typeLine sends the line to the task's runner. named says the runner got the line's name, so it notes the line by it.
+func (c *Control) typeLine(ctx context.Context, id domain.TaskID, text, line string) (domain.Task, bool, string, error) {
 	t, err := c.deskOf(ctx, id)
 	if err != nil {
-		return "", err
+		return t, false, "", err
 	}
 	if h, ok := c.held(t.Runner); ok && h.proto < wire.ProtoHeldLines {
 		line = ""
@@ -133,16 +153,16 @@ func (c *Control) Type(ctx context.Context, id domain.TaskID, text, line string)
 	var out wire.TermSendReply
 	st, err := c.openOn(ctx, t, wire.KindTermSend, wire.TermSend{Task: string(id), Text: text, ID: line}, &out)
 	if err != nil {
-		return "", err
+		return t, false, "", err
 	}
 	_ = st.Close()
 	switch {
 	case !out.Held:
-		return "", nil
+		return t, line != "", "", nil
 	case out.Waits == "":
-		return domain.HeldScreen, nil
+		return t, line != "", domain.HeldScreen, nil
 	}
-	return out.Waits, nil
+	return t, line != "", out.Waits, nil
 }
 
 // ToolsListed tells the runner that the MCP client of the task's launch listed the moor tools, so it types the line it holds.

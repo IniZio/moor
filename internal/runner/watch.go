@@ -172,7 +172,7 @@ func (r *Runner) watch(f wire.Fence) {
 func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 	on := func(s SessionState) {
 		r.launched(j, s)
-		s = r.settle(ctx, j, f.Task, s)
+		s = r.numberTurn(j, f, r.settle(ctx, j, f.Task, s))
 		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn, Text: s.Text}
 		if s.State == wire.SessionFinished || l.TurnEnded() {
 			r.tailTurnEnd(ctx, j, f)

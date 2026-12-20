@@ -476,7 +476,8 @@ func (s sessions) Watch(ctx context.Context, task string, on func(runner.Session
 // stateOf reads the session from its terminal. herdr-core counts a turn each time the agent leaves working, so a status
 // cleared after a turn is that turn's end, and an error is one with the agent's reason. Claude Code reports working, with
 // a message such as "3 shells still running", after a turn that left background work running, so herdr-core counts no
-// turn: that is the end of the turn it will count next.
+// turn: that is a turn's end in the background, which the runner numbers, as herdr-core counts only the turn that ends
+// once the agent leaves working.
 func stateOf(t herdr.Terminal) runner.SessionState {
 	switch {
 	case !t.Live():
@@ -486,7 +487,7 @@ func stateOf(t herdr.Terminal) runner.SessionState {
 	case t.Status == nil:
 		return runner.SessionState{State: wire.SessionLive}
 	case t.Status.App == "claude-code" && t.Status.State == wire.SessionWorking && strings.HasSuffix(t.Status.Msg, " still running"):
-		return runner.SessionState{State: wire.SessionDone, Turn: t.Turn + 1}
+		return runner.SessionState{State: wire.SessionDone, Turn: t.Turn, Background: true}
 	case t.Status.State == wire.SessionError:
 		return runner.SessionState{State: wire.SessionError, Turn: t.Turn, Text: t.Status.Msg}
 	}

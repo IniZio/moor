@@ -85,6 +85,8 @@ type keyboard struct {
 	err   error
 	// held has the runner hold each line for an agent that is not ready for input.
 	held bool
+	// noted are the ids of the held lines typed that the keyboard noted out.
+	noted []string
 }
 
 func (*keyboard) TermHolder(context.Context, domain.TaskID) (string, bool, error) {
@@ -110,6 +112,17 @@ func (k *keyboard) Type(_ context.Context, _ domain.TaskID, text, _ string) (str
 		return domain.HeldScreen, nil
 	}
 	return "", nil
+}
+
+// TypeHeld types a held line as Type does and notes it out when it went in.
+func (k *keyboard) TypeHeld(ctx context.Context, id domain.TaskID, text, line string) (string, error) {
+	waits, err := k.Type(ctx, id, text, line)
+	if err == nil && waits == "" {
+		k.mu.Lock()
+		k.noted = append(k.noted, line)
+		k.mu.Unlock()
+	}
+	return waits, err
 }
 
 func (k *keyboard) typed() []string {

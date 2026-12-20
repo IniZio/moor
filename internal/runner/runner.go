@@ -124,6 +124,8 @@ type job struct {
 	tail    TranscriptTail
 	tailed  string
 	told    []wire.TranscriptItem
+	// turns is the count the runner adds to the session's turns, under mu.
+	turns *turnCount
 	// noted is the launch whose notes are in notes.
 	noted wire.Fence
 	notes []wire.TaskWatchLine

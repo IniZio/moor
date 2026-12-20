@@ -262,3 +262,22 @@ func TestAPublishToADoneTaskNobodyTypedToLeavesItDone(t *testing.T) {
 		t.Fatalf("states %v, want no reopen", got)
 	}
 }
+
+func TestAFreePromptWhoseAgentWorkedOnAfterATurnIsDoneOnceItsNextTurnEndsAndItIdles(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Plain, domain.Running)
+	h.turnEnded(id, 1)
+	h.ok(h.report(id, task.Report{Kind: task.Working}))
+	if got := h.get(id).IdleUntil; !got.IsZero() {
+		t.Fatalf("idle until %v while the agent works again", got)
+	}
+	h.turnEnded(id, 2)
+	if got, want := h.get(id).IdleUntil, h.clock.Now().Add(domain.IdleDone); !got.Equal(want) {
+		t.Fatalf("idle until %v after the next turn's end, want %v", got, want)
+	}
+	h.advance(domain.IdleDone)
+	h.ok(h.svc.TimeLimit(h.ctx(), id))
+	if got := h.get(id); got.State != domain.Done || lastState(h, id).Reason != domain.ReasonIdleDone {
+		t.Fatalf("%s with %+v, want done as idle", got.State, lastState(h, id))
+	}
+}

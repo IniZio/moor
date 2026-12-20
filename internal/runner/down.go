@@ -32,6 +32,7 @@ func (r *Runner) takeDown(task string, ok func(Held) bool) error {
 	if found && ok(h) {
 		r.unwatch(task)
 		r.forgetHeld(j, task)
+		r.forgetTurns(j, task)
 		r.land(j, wire.Fence{})
 		if err := r.cfg.Host.Down(r.ctx, h.Fence); err != nil {
 			return fmt.Errorf("runner: down %s: %w", task, err)
