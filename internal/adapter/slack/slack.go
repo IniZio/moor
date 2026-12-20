@@ -26,8 +26,11 @@ type Client struct {
 // Announce posts a to channel as one message.
 func (c *Client) Announce(ctx context.Context, channel string, a domain.Announcement) error {
 	token, err := c.Token(ctx)
+	if errors.Is(err, domain.ErrNotFound) {
+		return failed("the organisation has no secret named slack", fmt.Errorf("the slack bot token: %w", err))
+	}
 	if err != nil {
-		return fmt.Errorf("the slack bot token: %w", err)
+		return failed("the secret slack could not be read", fmt.Errorf("the slack bot token: %w", err))
 	}
 	body, err := json.Marshal(Message(channel, a))
 	if err != nil {
@@ -41,7 +44,7 @@ func (c *Client) Announce(ctx context.Context, channel string, a domain.Announce
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("post to slack: %w", err)
+		return failed("Slack could not be reached", fmt.Errorf("post to slack: %w", err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var reply struct {
@@ -49,12 +52,17 @@ func (c *Client) Announce(ctx context.Context, channel string, a domain.Announce
 		Error string `json:"error"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
-		return fmt.Errorf("slack answered %s with no JSON: %w", resp.Status, err)
+		return failed("Slack answered "+resp.Status, fmt.Errorf("slack answered %s with no JSON: %w", resp.Status, err))
 	}
 	if !reply.OK {
-		return fmt.Errorf("slack refused the post to %s: %w", channel, errors.New(reply.Error))
+		return failed("Slack answered "+reply.Error, fmt.Errorf("slack refused the post to %s: %w", channel, errors.New(reply.Error)))
 	}
 	return nil
+}
+
+// failed is err with the reason a person reads on the task.
+func failed(reason string, err error) error {
+	return &domain.SourceError{Reason: reason, Err: err}
 }
 
 type message struct {

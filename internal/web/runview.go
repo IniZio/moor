@@ -83,6 +83,7 @@ type runView struct {
 	Asking  bool
 	Earlier []versionView
 	Answer  *answerView
+	Slack   *answerView
 	Blocked blockedView
 	HasSpec bool
 	SpecRef string
@@ -260,6 +261,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Asking = t.State == domain.Waiting
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
 	v.Answer = answerOf(tl, v.Actions.Repost)
+	v.Slack = slackOf(tl)
 	if v.has(partAgent) {
 		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)
 	}

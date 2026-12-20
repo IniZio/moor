@@ -299,7 +299,7 @@ func stepGlyph(state string) string {
 // outputRows are what a finished task made: what it produced, then the result page. Each row is one link, with its
 // glyph, its title, a short meta and an arrow out when it leaves.
 templ outputRows(v runView) {
-	if len(v.Produced.Items) > 0 || v.Produced.None != "" || v.Result != nil || v.Answer != nil {
+	if len(v.Produced.Items) > 0 || v.Produced.None != "" || v.Result != nil || v.Answer != nil || v.Slack != nil {
 		<div class="os-list" id="outs" role="list" aria-label="What the task made">
 			for _, it := range v.Produced.Items {
 				if !(it.Kind == "pg" && v.Result != nil) {
@@ -325,6 +325,15 @@ templ outputRows(v runView) {
 			if v.Answer != nil {
 				<div class="os-list-item" role="listitem">
 					@madeRow(producedItem{Kind: "comment", Text: v.Answer.Text, Meta: v.Answer.At, URL: v.Answer.URL})
+				</div>
+			}
+			if v.Slack != nil {
+				<div class="os-list-item" role="listitem">
+					<span class="os-list-row" data-layout="stacked">
+						<span class="os-list-leading">@osIcon(outGlyph("comment"))</span>
+						<span class="os-list-title">{ v.Slack.Text }</span>
+						<span class="os-list-summary">{ v.Slack.At }</span>
+					</span>
 				</div>
 			}
 		</div>

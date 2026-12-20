@@ -167,3 +167,13 @@ func producedKind(o domain.Output) string {
 	}
 	return ""
 }
+
+// slackOf is the task's post to its repository's Slack channel when it failed, with the reason. A post that went
+// through shows nothing.
+func slackOf(tl *timeline) *answerView {
+	n, ok := tl.notes[domain.PhaseSlackFailed]
+	if !ok {
+		return nil
+	}
+	return &answerView{Text: "Message to Slack", At: "not posted: " + n.detail}
+}
