@@ -257,6 +257,9 @@ type SessionState struct {
 	Turn   int64
 	// Text is the last line the session printed, set by the runner when the harness exited with an error.
 	Text string
+	// Background says the agent's turn ended with background work still running, which the session counts no turn for:
+	// Turn is the session's count before it. The runner numbers such ends itself.
+	Background bool
 }
 
 // TranscriptTail reads a harness's log in the task's desk. Each call gives the rows that came since the last one, and

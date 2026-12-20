@@ -151,3 +151,59 @@ func TestATurnEndWaitsForTheLogToTellTheAgentsLastMessageBeforeItTellsTheTurn(t 
 		t.Error("the turn was told before the agent's last message was")
 	}
 }
+
+// backgroundRun starts t1 and has its claude agent end a turn that left a shell running, which the line tells as turn 1.
+func backgroundRun(t *testing.T, g *rig) (<-chan wire.TaskWatchLine, func()) {
+	t.Helper()
+	s, stop := g.startFake()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	core := g.desks.core("t1")
+	core.Report(sessionName, herdr.Status{App: "claude-code", State: "working"})
+	await(t, g.ctx, lines, "the agent working", sessionIs("t1", "working"))
+	core.Report(sessionName, herdr.Status{App: "claude-code", State: "working", Msg: "2 shells still running"})
+	if l := await(t, g.ctx, lines, "the turn's end with shells running", sessionIs("t1", wire.SessionDone)); l.Turn != 1 {
+		t.Fatalf("turn %d, want 1", l.Turn)
+	}
+	return lines, stop
+}
+
+// TestATurnTheSessionCountsAfterOneThatLeftShellsRunningIsANewTurn covers a claude run whose shells ran on: Claude Code
+// stays working through the turn that left them and the turns on their notifications, so herdr-core counts its first
+// turn only once the agent stops, which is a turn after the one the runner told.
+func TestATurnTheSessionCountsAfterOneThatLeftShellsRunningIsANewTurn(t *testing.T) {
+	g := newRig(t)
+	lines, stop := backgroundRun(t, g)
+	defer stop()
+	core := g.desks.core("t1")
+	core.Report(sessionName, herdr.Status{App: "claude-code", State: "working", Msg: "1 shell still running"})
+	core.Report(sessionName, herdr.Status{App: "claude-code", State: "working", Msg: "Reading the output"})
+	await(t, g.ctx, lines, "the agent working on the notification", sessionIs("t1", "working"))
+	core.Report(sessionName, herdr.Status{})
+	if l := await(t, g.ctx, lines, "the last turn's end", sessionIs("t1", wire.SessionIdle)); l.Turn != 2 {
+		t.Fatalf("turn %d, want 2: one shell fewer is the same end, and the session's first turn comes after it", l.Turn)
+	}
+}
+
+func TestARunnerRestartInTheMiddleKeepsTheTurnsToldInTheBackground(t *testing.T) {
+	g := newRig(t)
+	lines, stop := backgroundRun(t, g)
+	core := g.desks.core("t1")
+	core.Report(sessionName, herdr.Status{App: "claude-code", State: "working", Msg: "Reading the output"})
+	await(t, g.ctx, lines, "the agent working on the notification", sessionIs("t1", "working"))
+	stop()
+	s, stop := g.startFake()
+	defer stop()
+	lines = watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the agent working after the restart", sessionIs("t1", "working"))
+	core.Report(sessionName, herdr.Status{})
+	if l := await(t, g.ctx, lines, "the last turn's end", sessionIs("t1", wire.SessionIdle)); l.Turn != 2 {
+		t.Fatalf("turn %d, want 2 after the restart", l.Turn)
+	}
+}
