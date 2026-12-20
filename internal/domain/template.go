@@ -41,6 +41,8 @@ type expression struct {
 	line int
 	root exprRoot
 	path []string
+	// fallback is the text after ||, which stands for a field that is absent or empty. Nil when there is none.
+	fallback *string
 }
 
 type part struct {
@@ -54,7 +56,8 @@ func (e *expression) fail(msg string) *TemplateError {
 	return &TemplateError{Line: e.line, Expr: e.text, Msg: msg}
 }
 
-// CheckTemplate reports the first expression that is not event.<path> or inputs.<name>, or that is not closed.
+// CheckTemplate reports the first expression that is not event.<path> or inputs.<name>, optionally followed by
+// || and a single-quoted default, or that is not closed.
 func CheckTemplate(text string) error {
 	_, err := scanTemplate(text)
 	return err
@@ -88,21 +91,51 @@ func scanTemplate(text string) ([]part, error) {
 func parseExpression(body string, line int) (*expression, error) {
 	text := strings.TrimSpace(body)
 	ex := &expression{text: text, line: line}
-	segs := strings.Split(text, ".")
+	ref, def, hasDefault := strings.Cut(text, "||")
+	segs := strings.Split(strings.TrimSpace(ref), ".")
 	for _, s := range segs {
 		if !pathSegment.MatchString(s) {
-			return nil, ex.fail("only event.<path> and inputs.<name> are supported")
+			return nil, ex.fail(msgExpression)
 		}
 	}
 	ex.root, ex.path = exprRoot(segs[0]), segs[1:]
-	if (ex.root == rootEvent && len(ex.path) >= 1) || (ex.root == rootInputs && len(ex.path) == 1) {
-		return ex, nil
+	if (ex.root != rootEvent || len(ex.path) < 1) && (ex.root != rootInputs || len(ex.path) != 1) {
+		return nil, ex.fail(msgExpression)
 	}
-	return nil, ex.fail("only event.<path> and inputs.<name> are supported")
+	if hasDefault {
+		lit, ok := quotedText(strings.TrimSpace(def))
+		if !ok {
+			return nil, ex.fail(msgExpression + ", each with an optional || and a single-quoted default such as 'none'")
+		}
+		ex.fallback = &lit
+	}
+	return ex, nil
+}
+
+const msgExpression = "only event.<path> and inputs.<name> are supported"
+
+// quotedText reads one single-quoted text, in which ” is one quote, as GitHub Actions writes it.
+func quotedText(s string) (string, bool) {
+	if len(s) < 2 || s[0] != '\'' {
+		return "", false
+	}
+	var b strings.Builder
+	for i := 1; i < len(s); i++ {
+		if s[i] != '\'' {
+			b.WriteByte(s[i])
+		} else if i+1 < len(s) && s[i+1] == '\'' {
+			b.WriteByte('\'')
+			i++
+		} else {
+			return b.String(), i == len(s)-1
+		}
+	}
+	return "", false
 }
 
 // FillTemplate replaces each ${{ event.<path> }} with the string, number or boolean at that path of the
-// payload, and each ${{ inputs.<name> }} with the input. Text outside expressions is kept byte for byte.
+// payload, and each ${{ inputs.<name> }} with the input. An expression that ends in || 'text' gives that text when
+// its field is absent, null or empty. Text outside expressions is kept byte for byte.
 func FillTemplate(text string, payload json.RawMessage, inputs map[string]string) (string, error) {
 	parts, err := scanTemplate(text)
 	if err != nil {
@@ -131,17 +164,31 @@ type resolver struct {
 }
 
 func (r *resolver) value(ex *expression) (string, error) {
+	v, absent, err := r.lookup(ex)
+	switch {
+	case err != nil:
+		return "", err
+	case absent != "" && ex.fallback == nil:
+		return "", ex.fail(absent)
+	case (absent != "" || v == "") && ex.fallback != nil:
+		return *ex.fallback, nil
+	}
+	return v, nil
+}
+
+// lookup reads the field. absent says why there is none, such as "no such input", and is empty for a field that is there.
+func (r *resolver) lookup(ex *expression) (v, absent string, err error) {
 	if ex.root == rootInputs {
 		v, ok := r.inputs[ex.path[0]]
 		if !ok {
-			return "", ex.fail("no such input")
+			return "", "no such input", nil
 		}
-		return v, nil
+		return v, "", nil
 	}
 	if r.doc == nil {
 		doc, err := decodeObject(r.payload)
 		if err != nil {
-			return "", ex.fail(err.Error())
+			return "", "", ex.fail(err.Error())
 		}
 		r.doc = doc
 	}
@@ -149,10 +196,14 @@ func (r *resolver) value(ex *expression) (string, error) {
 	for _, seg := range ex.path {
 		var ok bool
 		if cur, ok = child(cur, seg); !ok {
-			return "", ex.fail("no such path in the event")
+			return "", "no such path in the event", nil
 		}
 	}
-	return scalarText(cur, ex)
+	if cur == nil {
+		return "", "the value is null", nil
+	}
+	v, err = scalarText(cur, ex)
+	return v, "", err
 }
 
 func decodeObject(payload json.RawMessage) (map[string]any, error) {
