@@ -5,7 +5,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -86,24 +88,18 @@ func (t taskScope) addPort(s *server, m *mcp.Server) {
 
 func (t taskScope) addStart(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "box_start", Description: "Start one of this task's Boxes, making it when the task has none by that name, " +
-		"and wait until it is set up. A task has at most 4 Boxes, stopped ones included."},
+		"and wait until it is set up. A setup that runs longer than 4 minutes goes on after the answer says so: call box_start " +
+		"with the same name again to wait for it. A task has at most 4 Boxes, stopped ones included."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in startArgs) (*mcp.CallToolResult, any, error) {
 			name, why, err := s.liveBox(ctx, t.task, in.Name)
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
-			query, reason := "", "box_start "+string(name)
-			if in.Fresh {
-				query, reason = "fresh=1", reason+" --fresh"
-			}
-			ask, _ := json.Marshal(map[string]string{"Reason": reason})
 			began := time.Now()
-			var body []byte
-			tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "Box "+string(name)+" starting", func() {
-				var cut bool
-				body, why, cut = s.atLink(ctx, t.task, boxAsk{method: http.MethodPost, name: name, query: query, body: ask, here: s.startHere})
-				why = cutLine(why, cut, "box_start it again\n")
-			})
+			body, why, goesOn := s.startAtLink(ctx, req, t.task, name, in.Fresh)
+			if goesOn {
+				return toolText(fmt.Sprintf("%s is still starting: its setup goes on. Call box_start with the name %s again to wait for it.\n", name, name)), nil, nil
+			}
 			var got wire.BoxAnswer
 			if why == "" {
 				if err := json.Unmarshal(body, &got); err != nil {
@@ -112,6 +108,28 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 			}
 			return startText(name, got, why, time.Since(began)), nil, nil
 		})
+}
+
+// startAtLink asks for the start of Box name and gives the answer, or why there is none. goesOn is true when the call
+// ended first: a desk gives up on a call it hears nothing of for 5 minutes, and a hop on the way may hold the progress
+// back. The start runs on without a caller, and the next box_start waits for it.
+func (s *server) startAtLink(ctx context.Context, req *mcp.CallToolRequest, id domain.TaskID, name domain.BoxName, fresh bool) ([]byte, string, bool) {
+	query, reason := "", "box_start "+string(name)
+	if fresh {
+		query, reason = "fresh=1", reason+" --fresh"
+	}
+	ask, _ := json.Marshal(map[string]string{"Reason": reason})
+	waited, stop := context.WithTimeout(ctx, cmp.Or(s.cfg.BoxWait, 4*time.Minute))
+	defer stop()
+	var body []byte
+	var why string
+	tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "Box "+string(name)+" starting", func() {
+		var cut bool
+		body, why, cut = s.atLink(waited, id, boxAsk{method: http.MethodPost, name: name, query: query, body: ask, here: s.startHere})
+		why = cutLine(why, cut, "box_start it again\n")
+	})
+	goesOn := why != "" && errors.Is(waited.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+	return body, why, goesOn
 }
 
 // startText is what a start of Box name came to, as the agent reads it: a start that failed, or whose setup failed,
@@ -156,14 +174,19 @@ func tellWhile(ctx context.Context, req *mcp.CallToolRequest, every time.Duratio
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	began := time.Now()
+	logged := false
 	for n := 1; ; n++ {
 		select {
 		case <-done:
 			return
 		case <-tick.C:
-			_ = req.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{
+			err := req.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{
 				ProgressToken: token, Progress: float64(n), Message: fmt.Sprintf("%s, %ds", what, int(time.Since(began).Seconds())),
 			})
+			if err != nil && !logged {
+				logged = true
+				slog.Warn("a progress notification was not sent", "what", what, "err", err)
+			}
 		}
 	}
 }

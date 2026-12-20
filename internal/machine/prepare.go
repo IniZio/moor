@@ -107,7 +107,7 @@ func (h *holding) resumeSaves(ctx context.Context) {
 	}
 	for _, id := range ids {
 		h.mu.Lock()
-		busy := h.boxCalls[boxKey{id, domain.MainBox}] != nil
+		busy := h.boxCalls[boxKey{id, domain.MainBox}].running()
 		h.mu.Unlock()
 		if busy {
 			continue
