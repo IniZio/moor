@@ -249,6 +249,15 @@ func heroAttrs(hero bool) templ.Attributes {
 	return templ.Attributes{"data-variant": "inline"}
 }
 
+// footClass makes Start the composer's end slot on the Tasks page. In the hero box the end slot also holds the repository
+// button, so Start is a part of it.
+func footClass(hero bool) string {
+	if hero {
+		return "mo-foot"
+	}
+	return "os-composer-end mo-foot"
+}
+
 // repoVariant draws the repository button quiet in the hero box, where the box's own edge is enough.
 func repoVariant(hero bool) string {
 	if hero {

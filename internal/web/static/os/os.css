@@ -2693,6 +2693,7 @@
     display: flex;
     align-items: center;
     gap: var(--os-space-2);
+    min-width: 0;
     padding: 2px 6px 6px;
   }
   .os-composer-start,
@@ -2706,7 +2707,8 @@
     min-width: 0;
   }
   .os-composer-end {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
   }
   .os-composer-note {
     flex: 1 1 auto;
@@ -2788,7 +2790,11 @@
       row-gap: var(--os-space-1);
     }
     .os-composer[data-note] .os-composer-start {
-      flex: 1 1 auto;
+      flex: 0 1 auto;
+    }
+    .os-composer[data-note] .os-composer-end {
+      flex: 1 1 0;
+      justify-content: flex-end;
     }
     .os-composer-note {
       order: 9;
@@ -8935,6 +8941,30 @@
     width: 100%;
     height: var(--os-h-control-sm);
     transform: translate(-50%, -50%);
+  }
+  /* A form's segmented well: each tab is a label over a radio, so the browser moves the checked one. */
+  .os-tabs[data-variant='segmented'] .os-tabs-tab:has(> input[type='radio']) {
+    position: relative;
+    cursor: pointer;
+  }
+  .os-tabs[data-variant='segmented'] .os-tabs-tab:has(> input[type='radio']:checked) {
+    background: var(--os-thumb);
+    box-shadow: var(--os-shadow-thumb);
+    color: var(--os-ink);
+    transform: none;
+  }
+  .os-tabs[data-variant='segmented'] .os-tabs-tab:has(> input[type='radio']:focus-visible) {
+    outline: 2px solid var(--os-focus);
+    outline-offset: 0;
+  }
+  .os-tabs[data-variant='segmented'] .os-tabs-tab > input[type='radio'] {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    opacity: 0;
+    cursor: pointer;
   }
   @media (pointer: coarse) {
     .os-tabs-tab {
