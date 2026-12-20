@@ -36,6 +36,25 @@ type RepositoryMachine struct {
 	Mirror  *MirrorRow
 }
 
+// PrepareFailure is the newest failed state of a repository that can be prepared, when none of its machines has a
+// state ready or one under way, so tasks start cold and nothing tries again. It is nil when it has no such failure.
+func (r RepositoryInfo) PrepareFailure() *WarmRow {
+	if !r.Allowed || r.Setup == "" {
+		return nil
+	}
+	var out *WarmRow
+	for _, m := range r.Machines {
+		pick := m.Pick()
+		switch {
+		case m.Active() != nil || pick.Use != nil:
+			return nil
+		case pick.Failed != nil && (out == nil || pick.Failed.Ended().After(out.Ended())):
+			out = pick.Failed
+		}
+	}
+	return out
+}
+
 func (m RepositoryMachine) Active() *WarmRow {
 	for _, phase := range []WarmPhase{WarmBuilding, WarmPreparing, WarmSaving, WarmChecking, WarmQueued} {
 		if r := newest(m.Rows, phase, func(r *WarmRow) time.Time { return r.QueuedAt }); r != nil {

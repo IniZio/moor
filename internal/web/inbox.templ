@@ -354,6 +354,9 @@ templ inboxAnswerBar(d inboxDetail) {
 				} else {
 					<button class="os-button" data-variant="primary" data-size="md" type="button" name="pick" value="Apply" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ d.Apply }</button>
 				}
+			case actPrepare:
+				<button class="os-button" data-variant="primary" data-size="md" type="button" hx-post={ inboxURL(d.inboxCard, "/prepare") }>Retry</button>
+				<a class="os-button" data-variant="default" data-size="md" href={ templ.URL(d.Href) }>{ d.Open }</a>
 			case actBlocked:
 				if len(d.Choices) == 0 {
 					<a class="os-button" data-variant="primary" data-size="md" href={ templ.URL(d.Href) }>{ d.Open }</a>
