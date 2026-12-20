@@ -170,7 +170,11 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 		return decision{task: t}, wrapIf("look for the turn note of "+string(t.ID), err)
 	}
 	turn := row{domain.KindNote, domain.NoteData{Text: text}}
-	noted := decision{task: t, rows: []row{turn}}
+	t, reopened, err := s.reopenOnInput(ctx, e, t)
+	if err != nil {
+		return decision{}, err
+	}
+	noted := decision{task: t, rows: append(reopened, turn)}
 	if t.State != domain.Running {
 		return noted, nil
 	}
@@ -181,7 +185,9 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	var d decision
 	switch o, moves := turnMove(t, len(versions), r); {
 	case t.ReviewPrompt != "" && len(versions) == 1 && r.Text != "":
-		return e.accept(t, versions[0], "agent stopped after the first version: "+r.Text, turn)
+		d, err = e.accept(t, versions[0], "agent stopped after the first version: "+r.Text, turn)
+		d.rows = append(reopened, d.rows...)
+		return d, err
 	case moves:
 		d, err = e.run(t, o)
 	case len(versions) == 0 && t.Spec == nil && e.flow(t) == domain.Plain:

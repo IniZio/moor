@@ -62,7 +62,12 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in PublishInput
 		if err != nil {
 			return decision{}, fmt.Errorf("load versions of %s: %w", id, err)
 		}
+		t, reopened, err := s.reopenOnInput(ctx, e, t)
+		if err != nil {
+			return decision{}, err
+		}
 		d, err := e.publish(t, versions, in)
+		d.rows = append(reopened, d.rows...)
 		drop = withdrawnBlobs(id, versions, in.Withdraw, d)
 		return d, err
 	})

@@ -3,6 +3,7 @@ package task_test
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -219,5 +220,45 @@ func TestACleanTurnWhileTheFirstVersionWaitsForItsReviewKeepsItRunning(t *testin
 	h.ok(h.report(id, task.Report{Kind: task.TurnEnded, Turn: 1}))
 	if got := h.get(id).State; got != domain.Running {
 		t.Fatalf("state %s, want running", got)
+	}
+}
+
+// states lists the task's state rows as from>to.
+func states(h *harness, id domain.TaskID) []string {
+	h.t.Helper()
+	var out []string
+	for _, r := range h.mem.Events(id) {
+		var d domain.StateData
+		if r.Kind == domain.KindState && json.Unmarshal(r.Data, &d) == nil {
+			out = append(out, d.From+">"+d.To)
+		}
+	}
+	return out
+}
+
+func TestAnInputToADoneTaskReopensItWhenOnlyTheTurnsEndOrAPublishIsHeard(t *testing.T) {
+	for name, heard := range map[string]func(h *harness, id domain.TaskID){
+		"turn end": func(h *harness, id domain.TaskID) { h.turnEnded(id, 2) },
+		"publish":  func(h *harness, id domain.TaskID) { h.publish(id, "d2") },
+	} {
+		h := newHarness(t)
+		id := h.doneAfterTurn(domain.Plain)
+		h.advance(time.Minute)
+		h.ok(h.svc.Steer(h.ctx(), id))
+		heard(h, id)
+		got := states(h, id)
+		if h.get(id).State != domain.Done || len(got) < 2 || got[len(got)-2] != "done>running" || got[len(got)-1] != "running>done" {
+			t.Errorf("%s: %s with states %v, want reopened and done again", name, h.get(id).State, got)
+		}
+	}
+}
+
+func TestAPublishToADoneTaskNobodyTypedToLeavesItDone(t *testing.T) {
+	h := newHarness(t)
+	id := h.doneAfterTurn(domain.Plain)
+	before := len(states(h, id))
+	h.publish(id, "d2")
+	if got := states(h, id); h.get(id).State != domain.Done || slices.Contains(got[before:], "done>running") {
+		t.Fatalf("states %v, want no reopen", got)
 	}
 }
