@@ -92,10 +92,15 @@ func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream,
 	if op == wire.KindRunnerReport {
 		return l.report(out)
 	}
+	l.termReply(out)
+	return nopStream{}, nil
+}
+
+// termReply answers a term.send as the runner would: holding the line it knows, unless it types it at once.
+func (l *fakeLink) termReply(out any) {
 	if r, ok := out.(*wire.TermSendReply); ok && !l.typedAtOnce {
 		r.Held, r.Waits = true, domain.HeldStart
 	}
-	return nopStream{}, nil
 }
 
 func (l *fakeLink) record(body any) {

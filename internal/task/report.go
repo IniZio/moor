@@ -160,11 +160,7 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if t.State != domain.Running && t.State != domain.Delivering && t.State != domain.Done {
 		return decision{task: t}, nil
 	}
-	detail := strconv.FormatInt(r.Turn, 10)
-	if r.Text != "" {
-		detail += ", " + r.Text
-	}
-	text := domain.NoteText(domain.PhaseTurn, detail)
+	text := turnText(r)
 	have, err := s.store.HasNote(ctx, t.ID, text)
 	if err != nil || have {
 		return decision{task: t}, wrapIf("look for the turn note of "+string(t.ID), err)
@@ -198,6 +194,15 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	}
 	d.rows = append(noted.rows, d.rows...)
 	return d, err
+}
+
+// turnText is the note of the turn r ends: its number, then the agent's reason for one that failed.
+func turnText(r Report) string {
+	detail := strconv.FormatInt(r.Turn, 10)
+	if r.Text != "" {
+		detail += ", " + r.Text
+	}
+	return domain.NoteText(domain.PhaseTurn, detail)
 }
 
 // turnMove is what a turn end does to a running task that holds n versions, and false when it leaves it running.

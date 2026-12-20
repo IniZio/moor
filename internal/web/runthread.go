@@ -204,6 +204,12 @@ func (v runView) statusLine() string {
 	return strings.TrimSpace("Worked for " + v.Facts.Dur + ". " + v.BoxLine)
 }
 
+// agentRuns says the task's agent has its prompt, or has said or done something, so it is at work.
+func agentRuns(t domain.Task, tl *timeline, th thread) bool {
+	_, prompted := tl.notes[domain.PhasePrompt]
+	return !notStarted(t.State) && (prompted || th.Agent)
+}
+
 // answersWanted words whose answers the agent waits for: a count when two or more questions are open, else the one
 // answer, which is the viewer's unless the question went to others only.
 func (v runView) answersWanted() string {

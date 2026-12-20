@@ -55,3 +55,46 @@ func TestTheStatusLineCountsOpenQuestionsAndNamesWhoWasAsked(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOpenAskEndsTheThreadOutsideAnyFoldAndAnAnsweredOneStaysWhereItWasAsked(t *testing.T) {
+	s := new(script)
+	said(s, sec(10), "Reading.")
+	tool(s, "a", "Read", "README.md", domain.ToolCompleted)
+	s.add(sec(20), domain.KindAsk, domain.AskData{Ask: 1, Event: domain.AskCreated, Text: "Which greeting?"})
+	tool(s, "b", "Bash", "npm test", domain.ToolCompleted)
+	said(s, sec(40), "Waiting for your answer.")
+	tool(s, "c", "Bash", "ls", domain.ToolInProgress)
+	th := threadOf(&promptLine{Text: "Do it", At: start}, s.rows, nil, "")
+	if got := kinds(th.Items); got != "person fold agent tool" || kinds(th.Open) != "ask" {
+		t.Fatalf("items = %q then %q, want the open ask on its own, out of the fold", got, kinds(th.Open))
+	}
+	s.add(sec(50), domain.KindAsk, domain.AskData{Ask: 1, Event: domain.AskAnswered, Text: "Which greeting?", Answer: "hello"})
+	th = threadOf(&promptLine{Text: "Do it", At: start}, s.rows, nil, "")
+	if got := kinds(th.Items); got != "person fold agent tool" || kinds(th.Items[1].Nested) != "agent tool ask tool" {
+		t.Errorf("items = %q, fold holds %q, want the answered ask folded where it was asked", got, kinds(th.Items[1].Nested))
+	}
+}
+
+func TestTheStatusLineSaysWorkingOnlyOnceTheAgentRuns(t *testing.T) {
+	cases := []struct {
+		name string
+		v    runView
+		line string
+		pose CharacterPose
+	}{
+		{"queued", runView{Live: true, Queued: true, NotStarted: true}, "Waiting for a machine · 0s", PoseWaiting},
+		{"queued for a slot", runView{Live: true, Queued: true, NotStarted: true, WaitsFor: waitViewOf(domain.Wait{Kind: domain.WaitSlotsTaken})}, "Queued for a free slot · 0s", PoseWaiting},
+		{"starting", runView{Live: true, NotStarted: true}, "Starting claude · 0s", PoseWaiting},
+		{"up, no prompt yet", runView{Live: true}, "Starting claude · 0s", PoseWaiting},
+		{"running", runView{Live: true, AgentRuns: true}, "claude is working · 0s", PoseWorking},
+	}
+	for _, c := range cases {
+		c.v.Facts = factsView{Harness: "claude", Dur: "0s"}
+		if got := c.v.statusLine(); got != c.line {
+			t.Errorf("%s: status = %q, want %q", c.name, got, c.line)
+		}
+		if got := c.v.statusPose(); got != c.pose {
+			t.Errorf("%s: pose = %q, want %q", c.name, got, c.pose)
+		}
+	}
+}
