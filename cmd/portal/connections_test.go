@@ -24,7 +24,7 @@ func TestTheConnectionsTableShowsTheAppThenEachKeyAndDrawsNoValue(t *testing.T) 
 	a.do(secretReq(http.MethodPut, "Mia", "github/private_key", firstSecret)).has(t, http.StatusOK)
 	a.do(secretReq(http.MethodPut, "Mia", "anthropic/value", secondSecret)).has(t, http.StatusOK)
 	page := a.do(get("Mia", "/settings/connections"))
-	page.has(t, http.StatusOK, `>Connections</h1>`, `href="/settings/connections" aria-current="page"><span>Connections</span>`,
+	page.has(t, http.StatusOK, `>Connections</h1>`, `href="/settings/connections" aria-current="page"><span class="os-sidebar-text">Connections</span>`,
 		"GitHub and 1 key", `<span class="mo-st-warn">1 missing</span>`, `href="/settings/connections?add"`, "Add key",
 		">GitHub App<", ">Keys<", "App id", `<span class="mo-mono">7</span>`, "Private key", "Webhook secret", " · GitHub events are refused without it", `data-key="github/webhook_secret"`,
 		`<span class="mo-mono">anthropic</span>`, "api.anthropic.com", `aria-label="Stored, hidden"`, `title="Stored by Mia, `,
@@ -56,7 +56,7 @@ func TestTheSectionListCountsTheMissingValues(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	a.do(put("Mia", 0, connectionsDoc)).has(t, http.StatusOK)
-	a.do(get("Mia", "/settings")).has(t, http.StatusOK, `<span id="setnote-connections" class="mo-set-note"><span class="mo-st-warn">3 missing</span></span>`)
+	a.do(get("Mia", "/settings")).has(t, http.StatusOK, `<span id="setnote-connections" class="os-sidebar-count"><span class="mo-st-warn">3 missing</span></span>`)
 	set := a.do(hx(secretReq(http.MethodPut, "Mia", "github/webhook_secret", firstSecret)))
 	set.has(t, http.StatusOK, `id="settings-secrets"`, "2 missing", `id="setnote-connections"`, `id="setlead"`, `hx-swap-oob="true"`)
 	set.lacks(t, firstSecret)

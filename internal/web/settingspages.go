@@ -9,6 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/a-h/templ"
+
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -235,4 +237,16 @@ func (s *server) reposNote(ctx context.Context) sectionNote {
 		return sectionNote{}
 	}
 	return sectionNote{Text: strconv.Itoa(failed) + " failed", Bad: true}
+}
+
+// The section list beside a section takes the package sidebar's classes; the phone's list page (index) keeps its own.
+func navClass(index bool, onIndex, beside string) templ.Attributes {
+	class := beside
+	if index {
+		class = onIndex
+	}
+	if class == "" {
+		return nil
+	}
+	return templ.Attributes{"class": class}
 }

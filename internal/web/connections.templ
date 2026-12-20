@@ -32,7 +32,7 @@ templ connectionsLead(v connectionsView, oob bool) {
 templ connectionsSaved(v connectionsView, msg string) {
 	@connectionsList(v)
 	@connectionsLead(v, true)
-	@settingsNote("connections", connectionsNote(v.missing()), true)
+	@settingsNote("connections", connectionsNote(v.missing()), true, false)
 	@toast(toastOK, msg, true)
 }
 

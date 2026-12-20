@@ -79,7 +79,7 @@ func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *
 	theirs, token := a.addMachine("Ken")
 	a.join(theirs, token, "host-b")
 	page := a.do(get("Mia", "/machines"))
-	page.has(t, http.StatusOK, "2 machines · 0 online · 0 tasks running", `<span id="setnote-machines" class="mo-set-note">0 online</span>`)
+	page.has(t, http.StatusOK, "2 machines · 0 online · 0 tasks running", `<span id="setnote-machines" class="os-sidebar-count">0 online</span>`)
 	page.lacks(t, "No machines yet")
 	mineRow, theirRow := rowOf(t, page.body, mine), rowOf(t, page.body, theirs)
 	for _, want := range []string{"host-a", "Offline", "<span>Mia</span>", "(you)", `aria-label="Actions for host-a"`} {
