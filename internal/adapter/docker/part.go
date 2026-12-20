@@ -220,7 +220,7 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 	if _, err := d.run(ctx, "start", name); err != nil || !isBox(p) {
 		return err
 	}
-	return d.ownHosts(ctx, name, l.spec.EtcHosts)
+	return d.giveToAgent(ctx, name, l.spec.EtcHosts)
 }
 
 // BoxUID is the uid the Box's processes run as on the host: root in the agent's user namespace, and no account on
@@ -228,11 +228,12 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 // subordinate uids follow it, so nothing in the Box runs as a person on the host.
 const BoxUID = "2000000000"
 
-// ownHosts gives the Box's /etc/hosts and /dev/kvm, which Docker makes root's at each start, to the agent's uid, and adds a
-// line for each of hosts. /dev/kvm is the Box's own node, so its owner changes nothing on the host. BoxAddr is the Box's own loopback: the agent and its services reach each other there, and a nested
+// giveToAgent gives the Box's /, /tmp, /etc/hosts, /etc/hostname, /etc/resolv.conf and /dev/kvm to the agent's uid, and adds
+// a line for each of hosts. Docker makes these root's, some at each start, and root outside the agent's user namespace
+// shows there as nobody, so a tool that checks who owns a path refuses it. /dev/kvm is the Box's own node, so its owner changes nothing on the host. BoxAddr is the Box's own loopback: the agent and its services reach each other there, and a nested
 // container reaches it through host-gateway, which the Box's dockerd points at the Box.
-func (d *Docker) ownHosts(ctx context.Context, name string, hosts []domain.EtcHost) error {
-	args := []string{"exec", "-u", "0", name, "sh", "-c", "chown " + BoxUID + ":" + BoxUID + ` /etc/hosts && { [ ! -c /dev/kvm ] || chown ` + BoxUID + `:` + BoxUID + ` /dev/kvm; } && for l; do echo "$l" >> /etc/hosts; done`, "sh"}
+func (d *Docker) giveToAgent(ctx context.Context, name string, hosts []domain.EtcHost) error {
+	args := []string{"exec", "-u", "0", name, "sh", "-c", "chown " + BoxUID + ":" + BoxUID + ` / /tmp /etc/hosts /etc/hostname /etc/resolv.conf && { [ ! -c /dev/kvm ] || chown ` + BoxUID + `:` + BoxUID + ` /dev/kvm; } && for l; do echo "$l" >> /etc/hosts; done`, "sh"}
 	for _, h := range hosts {
 		addr := h.Addr
 		if addr == domain.BoxAddr {

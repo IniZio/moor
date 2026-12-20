@@ -47,7 +47,6 @@ for kv in PATH=/opt/mise/shims:/opt/mise/gobin:/usr/local/bin:/usr/bin:/bin:/usr
   AGENT_BROWSER_ARGS=--disable-features=Translate,NetworkTimeServiceQuerying,OptimizationHints,--gaia-url=http://127.0.0.1:9/ \
   LANG=C.UTF-8 \
   NODE_USE_ENV_PROXY=1 \
-  SWC_NATIVE_BINDING_CACHE_SKIP_SECURITY_CHECK=1 \
   SSL_CERT_FILE=$SSL_CERT_FILE \
   NODE_EXTRA_CA_CERTS=$NODE_EXTRA_CA_CERTS \
   REQUESTS_CA_BUNDLE=$REQUESTS_CA_BUNDLE; do

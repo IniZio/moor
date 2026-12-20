@@ -40,7 +40,7 @@ func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []
 	if err := d.ownUID(ctx, c.Name); err != nil {
 		return false, err
 	}
-	if err := d.ownHosts(ctx, c.Name, hosts); err != nil {
+	if err := d.giveToAgent(ctx, c.Name, hosts); err != nil {
 		return false, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
