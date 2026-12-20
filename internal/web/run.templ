@@ -329,7 +329,11 @@ templ outputRows(v runView) {
 			}
 			if v.Slack != nil {
 				<div class="os-list-item" role="listitem">
-					@madeRow(producedItem{Kind: "comment", Text: v.Slack.Text, Meta: v.Slack.At})
+					<span class="os-list-row" data-layout="stacked">
+						<span class="os-list-leading">@osIcon(outGlyph("comment"))</span>
+						<span class="os-list-title">{ v.Slack.Text }</span>
+						<span class="os-list-summary">{ v.Slack.At }</span>
+					</span>
 				</div>
 			}
 		</div>

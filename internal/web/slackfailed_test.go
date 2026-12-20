@@ -48,3 +48,13 @@ func TestATaskWithNoSlackFailureShowsNoSlackRow(t *testing.T) {
 		t.Errorf("slack = %+v, html %s", v.Slack, html)
 	}
 }
+
+// A Slack or portal reason is a sentence, so it sits on its own line under the label and wraps on a phone, where a
+// one-line meta would push the label out.
+func TestAFailedSlackPostPutsItsReasonOnALineOfItsOwn(t *testing.T) {
+	task, rows := sweptTask((&script{id: "41"}))
+	rows = (&script{id: "41", rows: rows}).note(min2(4, 1), domain.PhaseSlackFailed, "the organisation has no secret named slack").rows
+	_, html := outputsOf(t, task, rows)
+	row := html[strings.LastIndex(html[:strings.Index(html, "Message to Slack")], "<span class=\"os-list-row\""):]
+	wantIn(t, "slack row", row, `data-layout="stacked"`, `<span class="os-list-summary">not posted: the organisation has no secret named slack</span>`)
+}
