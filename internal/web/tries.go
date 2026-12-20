@@ -40,6 +40,9 @@ func (s *server) tryRoutes(r chi.Router) {
 	r.Post("/api/tries", s.startTry)
 	r.Get("/api/tries/{id}", s.getTry)
 	r.Get("/tries/{id}", s.tryPage)
+	if s.deps.TaskSpecs != nil {
+		r.With(peopleOnly).Post("/api/tries/{id}/save", s.saveTryDraft)
+	}
 	if s.deps.Experiments != nil {
 		r.Get("/api/experiments/{name}", s.getExperiment)
 	}
@@ -319,6 +322,8 @@ func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 type compareView struct {
 	ID, Spec, Kind, Cand, Base, Delta, Note string
 	Diff                                    []domain.DiffLine
+	// SaveAs is the version a person may save a draft candidate as, SavedAs the version it was saved as; 0 for none.
+	SaveAs, SavedAs int
 	// Starts names each part of the arms' start records that they did not share, none when they match.
 	Starts []string
 	Ended  bool
