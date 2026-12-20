@@ -83,6 +83,9 @@ func (s *server) repoMenuOf(ctx context.Context) repoMenu {
 		m.Lead, m.Tail = lead, strings.TrimRight(tail+" "+sight.Note(), " ")
 	}
 	for _, repo := range list.Repos {
+		if slices.Contains(m.Seen, repo) || slices.Contains(m.Repos, repo) {
+			continue
+		}
 		if sight.Sees(repo) {
 			m.Seen = append(m.Seen, repo)
 		}

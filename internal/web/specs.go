@@ -139,7 +139,7 @@ func runRepos(spec domain.TaskSpec, allowed []domain.Repo) []domain.Repo {
 	}
 	var out []domain.Repo
 	for _, r := range spec.Repositories {
-		if slices.Contains(allowed, r) {
+		if slices.Contains(allowed, r) && !slices.Contains(out, r) {
 			out = append(out, r)
 		}
 	}

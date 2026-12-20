@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -181,6 +182,26 @@ func TestTheRepositoryMenuSearchesFromEightRepositoriesUp(t *testing.T) {
 		if n >= 8 && !strings.Contains(body, fmt.Sprintf(`placeholder="Search %d repositories"`, n)) {
 			t.Errorf("with %d repositories the search does not say how many it holds: %s", n, body)
 		}
+	}
+}
+
+// A repository named twice, by the App's list or by a saved task, is one row, and a read-only one keeps its flag.
+func TestTheRepositoryMenuListsARepositoryOnceWhateverNamesItTwice(t *testing.T) {
+	web := domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
+	api := domain.Repo{Host: "github.com", Path: "example-org/shop-api"}
+	s := &server{deps: Deps{Repos: installed{web, api, web, api}, Now: func() time.Time { return sunday }}}
+	reach := domain.Reach{Repos: []domain.RepoAccess{{Repo: web, Push: true}, {Repo: api}}, FetchedAt: sunday}
+	m := s.repoMenuOf(withSight(domain.SightOf(reach, "GitHub", sunday)))
+	if !slices.Equal(m.Seen, []domain.Repo{web, api}) || !slices.Equal(m.Repos, []domain.Repo{web}) {
+		t.Fatalf("the menu sees %v and starts on %v", m.Seen, m.Repos)
+	}
+	rows := renderText(t, repoRows(m, ""))
+	if strings.Count(rows, "example-org/shop-api<") != 1 || strings.Count(rows, ">read only<") != 1 {
+		t.Errorf("the twice-listed read-only repository is not one flagged row: %s", rows)
+	}
+	run := repoMenu{Repos: []domain.Repo{web, api}}.forRun(specEntry{Name: "twice", Spec: domain.TaskSpec{Repositories: []domain.Repo{api, web, api}}})
+	if !slices.Equal(run.Seen, []domain.Repo{api, web}) {
+		t.Errorf("a saved task naming a repository twice offers %v", run.Seen)
 	}
 }
 
