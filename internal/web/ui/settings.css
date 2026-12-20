@@ -153,10 +153,11 @@
     .mo-set > .mo-set-main { box-shadow: none; }
     .mo-st-go .os-button { min-block-size: 36px; }
     .mo-st-foot { margin-inline: 0; }
-    .mo-st-conn td[data-part='line'] .mo-st-person { display: inline; white-space: normal; }
-    .mo-st-conn td[data-part='line'] .mo-st-person .os-avatar { vertical-align: middle; margin-inline-end: 6px; }
-    .mo-st-conn td[data-part='line'] .mo-st-person > span:nth-child(2) { overflow-wrap: anywhere; }
-    .mo-st-conn td[data-part='line'] .mo-st-person > span:nth-child(3) { white-space: nowrap; }
+    .mo-st-conn .mo-st-person .os-avatar { display: none; }
+    /* Who stored a key gives way to the value beside it: the name ends in an ellipsis, the date stays whole. */
+    .os-table[data-phone='list'].mo-st-conn > tbody > tr > td.mo-st-by[data-align='end'] { min-width: 0; justify-self: stretch; }
+    .mo-st-conn .mo-st-by .mo-st-person { justify-content: flex-end; }
+    .mo-st-conn .mo-st-by .mo-st-person > span:last-child { flex: none; }
     .mo-st-conn .mo-st-value .mo-st-warn { display: inline; white-space: normal; } .mo-st-conn .mo-st-value .mo-glyph { display: inline-block; vertical-align: -2px; margin-inline-end: 2px; }
     .mo-st-group, .mo-st-group:has(.os-button, .os-input) { flex-wrap: wrap; row-gap: 4px; block-size: auto; padding-block: 8px; white-space: normal; }
     .mo-st-group .mo-sv-gh-label, .mo-st-group .mo-sv-gh-title { flex: 1 1 100%; overflow: visible; }
