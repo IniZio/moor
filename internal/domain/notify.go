@@ -97,12 +97,12 @@ func PromptReach(t Task, p Person, w Watches) (Recipient, bool) {
 	return Recipient{}, false
 }
 
-// AskTo says who ask a of task t reaches: its starter unless an event started it, the author of its pull request,
-// those the ask names, and whoever watches its saved task or its repository.
+// AskTo says who ask a of task t reaches: its starter when StarterAnswers, the author of its pull request, those the
+// ask names, and whoever watches its saved task or its repository.
 func (aud Audience) AskTo(t Task, a Ask) AskReach {
 	named := aud.Named(a)
 	var d AskReach
-	for _, p := range aud.candidates(t, named) {
+	for _, p := range aud.candidates(t, a.Kind, named) {
 		if r, ok := aud.reach(t, p, slices.Contains(named, p)); ok {
 			d.To = append(d.To, r)
 		}
@@ -120,7 +120,7 @@ func (aud Audience) AskTo(t Task, a Ask) AskReach {
 // BlockedTo says who the refused requests of t reach: its starter and its watchers, not its pull request's author.
 func (aud Audience) BlockedTo(t Task) []Recipient {
 	var out []Recipient
-	for _, p := range aud.candidates(t, nil) {
+	for _, p := range aud.candidates(t, AskQuestion, nil) {
 		if r, ok := aud.reach(t, p, false); ok && r.Why != "wrote its pull request" {
 			out = append(out, r)
 		}
@@ -128,11 +128,23 @@ func (aud Audience) BlockedTo(t Task) []Recipient {
 	return out
 }
 
-// candidates are the people who watch something, the task's starter unless an event started it, its pull request's
+// StarterAnswers tells whether the person who started t is one an ask of kind k is for: not an event, and for a
+// proposal, only a starter who decides.
+func (t Task) StarterAnswers(k AskKind) bool {
+	switch {
+	case t.StartedBy == "" || t.StartedBy.Kind() == PersonEvent:
+		return false
+	case k.NeedsDecider():
+		return t.StartedBy.Decides()
+	}
+	return true
+}
+
+// candidates are the people who watch something, the task's starter when ask kind k is for them, its pull request's
 // author, and those named.
-func (aud Audience) candidates(t Task, named []Person) []Person {
+func (aud Audience) candidates(t Task, k AskKind, named []Person) []Person {
 	people := slices.Clone(named)
-	if t.StartedBy != "" && t.StartedBy.Kind() != PersonEvent {
+	if t.StarterAnswers(k) {
 		people = append(people, t.StartedBy)
 	}
 	if a := aud.author(t); a != "" {

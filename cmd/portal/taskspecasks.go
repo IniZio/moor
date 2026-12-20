@@ -76,7 +76,7 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	in.Spec = &domain.SpecChange{File: cur.File, Base: cur.N, Text: text}
 	// An older build reads this ask as a proposal whose page is the task's own, and applies nothing.
 	in.Change = "/tasks/" + string(id)
-	if t.StartedBy.Kind() == domain.PersonEvent && a.expiry > 0 {
+	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
 		in.Expires = time.Now().Add(a.expiry)
 	}
 	return a.raise(ctx, in)

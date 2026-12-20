@@ -22,8 +22,8 @@ type asks struct {
 	db     *store.Store
 	tasks  *task.Service
 	home   proposer
-	// repoSpecs keeps the repository specs a person applies a proposal to; expiry ends a proposal of a task an event
-	// started unanswered.
+	// repoSpecs keeps the repository specs a person applies a proposal to; expiry ends a proposal of a task no person who
+	// decides started unanswered.
 	repoSpecs *repospec.Service
 	expiry    time.Duration
 	taskSpecs *taskspec.Service
@@ -333,7 +333,7 @@ func (a asks) RepoSpec(ctx context.Context, id domain.TaskID, token string) (dom
 }
 
 // proposeSpec keeps the proposed repository spec as an ask over its newest version, once the spec passes the checks a
-// save makes. A task an event started gets the ask expiry, as its questions do.
+// save makes. A task whose starter is no one a proposal is for gets the ask expiry.
 func (a asks) proposeSpec(ctx context.Context, in domain.Ask, t domain.Task) (domain.Ask, error) {
 	if a.repoSpecs == nil {
 		return domain.Ask{}, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
@@ -352,7 +352,7 @@ func (a asks) proposeSpec(ctx context.Context, in domain.Ask, t domain.Task) (do
 		return domain.Ask{}, fmt.Errorf("%w: the proposed repo spec is the same as v%d", domain.ErrRefused, cur.N)
 	}
 	in.Spec = &domain.SpecChange{Base: cur.N, Text: in.Spec.Text}
-	if t.StartedBy.Kind() == domain.PersonEvent && a.expiry > 0 {
+	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
 		in.Expires = time.Now().Add(a.expiry)
 	}
 	return a.raise(ctx, in)
