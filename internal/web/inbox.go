@@ -28,6 +28,7 @@ const (
 	actDecide  inboxAct = "decide"
 	actOpen    inboxAct = "open"
 	actBlocked inboxAct = "blocked"
+	actPrepare inboxAct = "prepare"
 )
 
 type inboxCard struct {
@@ -98,6 +99,7 @@ var inboxTags = map[domain.InboxKind]struct{ Word, Class string }{
 	domain.InboxDone: {"Done", "ok"}, domain.InboxFailed: {"Failed", "bad"}, domain.InboxBlocked: {"Blocked request", "warn"},
 	domain.InboxPrompt:  {"Needs you", "info"},
 	domain.InboxDecided: {"Blocked request", "warn"},
+	domain.InboxPrepare: {"Prepare failed", "bad"},
 }
 
 // inbox reads what waits on the person and what they dealt with, without a Notify as nothing.
@@ -127,6 +129,7 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 	}
 	in := domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}
 	in.Prompts = s.promptsOf(ctx, tasks, me, aud.Watches[me])
+	in.Prepares = s.prepareFailures(ctx)
 	return domain.InboxOf(in), names, nil
 }
 
@@ -167,6 +170,8 @@ func inboxSummary(it domain.InboxItem) string {
 		return "blocked requests: " + it.Blocked[0].Host + " · " + it.Why
 	case it.Kind == domain.InboxPrompt:
 		return "needs you in the terminal · " + promptWhy(it)
+	case it.Kind == domain.InboxPrepare:
+		return "prepare failed: " + domain.FirstLine(it.Prepare.Failure) + " · " + it.Why
 	case a == nil:
 		return "ended: " + it.Why
 	case a.Spec != nil && a.Spec.File != "":
@@ -270,17 +275,13 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 		s.fillHeld(ctx, &c, it)
 		return c
 	}
+	if it.Kind == domain.InboxPrepare {
+		fillPrepare(&c, it)
+		return c
+	}
 	a := it.Ask
 	if a == nil {
-		c.Head, c.Source, c.SourceHref = row.Title, "", ""
-		if it.Kind == domain.InboxDone {
-			c.Open, c.Glyph = "Open result", "done"
-		} else {
-			c.Body, c.Glyph = domain.FirstLine(t.Failure), "failed"
-			if t.State == domain.Unanswered {
-				c.Tag = "Unanswered"
-			}
-		}
+		fillEnded(&c, it, row.Title)
 		return c
 	}
 	c.AskID = strconv.FormatInt(a.ID, 10)
@@ -296,6 +297,19 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 		c.Head, c.Body = domain.FirstLine(a.Text), homeChangeNote(*a)
 	}
 	return c
+}
+
+// fillEnded sets the card of an ended task: its result to open, or why it failed.
+func fillEnded(c *inboxCard, it domain.InboxItem, title string) {
+	c.Head, c.Source, c.SourceHref = title, "", ""
+	if it.Kind == domain.InboxDone {
+		c.Open, c.Glyph = "Open result", "done"
+		return
+	}
+	c.Body, c.Glyph = domain.FirstLine(it.Task.Failure), "failed"
+	if it.Task.State == domain.Unanswered {
+		c.Tag = "Unanswered"
+	}
 }
 
 func homeChangeNote(a domain.Ask) string {
@@ -335,61 +349,6 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 	c.Act, c.Diff, c.Body, c.Access, c.Refusal = actDecide, diffExcerpt(v.Diff), v.reachApart(), v.accessApart(), v.Refusal
 	c.Version = fmt.Sprintf("Version %d → %d", v.Base, v.Base+1)
 	c.Apply = fmt.Sprintf("Apply to v%d", v.Base+1)
-}
-
-// diffRow is one line of a proposal's diff as the card draws it.
-type diffRow domain.DiffLine
-
-func lineOf(l domain.DiffLine) diffRow { return diffRow(l) }
-
-func (d diffRow) sign() string {
-	switch d.Kind {
-	case domain.DiffAdded:
-		return "+"
-	case domain.DiffRemoved:
-		return "-"
-	case domain.DiffSame:
-	}
-	return ""
-}
-
-func (d diffRow) class() string { return diffTone(d.Kind) }
-
-// firstChange is the first line of the diff that was added or removed, the one the card shows before Show all.
-func firstChange(lines []domain.DiffLine) diffRow {
-	i := slices.IndexFunc(lines, func(l domain.DiffLine) bool { return l.Kind != domain.DiffSame })
-	if i < 0 {
-		return diffRow{}
-	}
-	return diffRow(lines[i])
-}
-
-// diffExcerpt keeps the changed lines of a diff with two lines around each, and a … for the lines left out, so a card
-// shows what a proposal changes and not the whole document.
-func diffExcerpt(lines []domain.DiffLine) []domain.DiffLine {
-	const around = 2
-	keep := make([]bool, len(lines))
-	for i, l := range lines {
-		if l.Kind == domain.DiffSame {
-			continue
-		}
-		for j := max(i-around, 0); j <= min(i+around, len(lines)-1); j++ {
-			keep[j] = true
-		}
-	}
-	if !slices.Contains(keep, true) {
-		return lines
-	}
-	var out []domain.DiffLine
-	for i, l := range lines {
-		switch {
-		case keep[i]:
-			out = append(out, l)
-		case i == 0 || keep[i-1]:
-			out = append(out, domain.DiffLine{Text: "…"})
-		}
-	}
-	return out
 }
 
 func (s *server) rowOfDone(it domain.InboxItem, me domain.Person, names personNames, now time.Time) inboxRow {
@@ -491,6 +450,7 @@ func (s *server) inboxRoutes(r chi.Router) {
 	r.Post("/inbox/done", s.inboxDoneAll)
 	r.Post("/inbox/done/undo", s.inboxUndoDone)
 	r.With(s.onTask(changeTask)).Post("/inbox/tasks/{id}/blocked/{bid}", s.inboxBlocked)
+	r.With(s.onTask(seeTask)).Post("/inbox/tasks/{id}/prepare", s.inboxPrepare)
 }
 
 func inboxURL(card inboxCard, path string) string {

@@ -354,3 +354,53 @@ func TestATerminalPromptReachesItsStarterAloneWhileTheAgentWaitsAtIt(t *testing.
 		t.Errorf("another person's Inbox holds %+v", got)
 	}
 }
+
+func TestAFailedPrepareIsAnItemUnlessItsTaskAlreadyWaitsForMeAsAnEndedTask(t *testing.T) {
+	prep := askTask("", EventPerson("setup"))
+	prep.ID, prep.State, prep.EndedAt = "9", Failed, inboxAt
+	row := WarmRow{Phase: WarmFailed, Failure: "boom", Task: "9", EndedAt: inboxAt}
+	in := InboxInput{Me: "Ken", Prepares: []PrepareFailure{{Task: prep, Row: row}}, Aud: audience(nil, nil), Since: inboxAt.Add(-time.Hour)}
+	got := InboxOf(in).Waiting
+	if len(got) != 1 || got[0].Kind != InboxPrepare || got[0].Prepare.Failure != "boom" || got[0].At != inboxAt || !strings.HasPrefix(got[0].Why, "You can push to ") {
+		t.Fatalf("waiting = %+v", got)
+	}
+	if got[0].Ended() {
+		t.Error("a failed Prepare is settled by a later Prepare, not by opening it")
+	}
+	prep.StartedBy = "Mia"
+	in.Me, in.Tasks, in.Aud = "Mia", []Task{prep}, audience(nil, nil)
+	in.Prepares = []PrepareFailure{{Task: prep, Row: row}}
+	if got := InboxOf(in).Waiting; len(got) != 1 || got[0].Kind != InboxFailed {
+		t.Errorf("a person's own ended Prepare task is listed twice: %+v", got)
+	}
+}
+
+func TestARepositoryHasAPrepareFailureOnlyWhenNoMachineIsReadyOrPreparingAndItCanBePrepared(t *testing.T) {
+	failed := WarmRow{Phase: WarmFailed, Task: "3", QueuedAt: inboxAt, EndedAt: inboxAt.Add(time.Minute)}
+	ready := WarmRow{Phase: WarmReady, BuiltAt: inboxAt.Add(-time.Hour), QueuedAt: inboxAt.Add(-time.Hour)}
+	under := WarmRow{Phase: WarmPreparing, QueuedAt: inboxAt.Add(2 * time.Minute)}
+	repo := func(rows ...[]WarmRow) RepositoryInfo {
+		info := RepositoryInfo{Allowed: true, Setup: "make setup"}
+		for _, r := range rows {
+			info.Machines = append(info.Machines, RepositoryMachine{Rows: r})
+		}
+		return info
+	}
+	for name, tc := range map[string]struct {
+		info RepositoryInfo
+		want bool
+	}{
+		"failed on its only machine":                  {repo([]WarmRow{failed}), true},
+		"failed on one machine, none ready elsewhere": {repo([]WarmRow{failed}, nil), true},
+		"failed on one machine, ready on another":     {repo([]WarmRow{failed}, []WarmRow{ready}), false},
+		"a newer ready state":                         {repo([]WarmRow{failed, {Phase: WarmReady, QueuedAt: inboxAt.Add(time.Hour), BuiltAt: inboxAt.Add(time.Hour)}}), false},
+		"preparing again":                             {repo([]WarmRow{failed, under}), false},
+		"no setup command":                            {RepositoryInfo{Allowed: true, Machines: repo([]WarmRow{failed}).Machines}, false},
+		"not on the allowed list":                     {RepositoryInfo{Setup: "make setup", Machines: repo([]WarmRow{failed}).Machines}, false},
+		"no machine":                                  {repo(), false},
+	} {
+		if got := tc.info.PrepareFailure() != nil; got != tc.want {
+			t.Errorf("%s: failure = %v, want %v", name, got, tc.want)
+		}
+	}
+}

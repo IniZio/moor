@@ -33,11 +33,13 @@ type inboxLedgerRow struct {
 }
 
 // itemKey names an item in the page's address: a question or proposal by its ask, a scope's blocked requests by the
-// task that holds them, an ended task by itself.
+// task that holds them, a failed Prepare by its task, an ended task by itself.
 func itemKey(it domain.InboxItem) string {
 	switch {
 	case it.Kind == domain.InboxBlocked:
 		return "blocked-" + string(it.Task.ID)
+	case it.Kind == domain.InboxPrepare:
+		return "prepare-" + string(it.Task.ID)
 	case it.Ask != nil:
 		return "ask-" + strconv.FormatInt(it.Ask.ID, 10)
 	}
@@ -59,6 +61,8 @@ func (c inboxCard) happened() string {
 		return c.Agent + " proposes: " + c.Head
 	case c.Kind == domain.InboxPrompt:
 		return c.Agent + " is waiting at a terminal prompt"
+	case c.Kind == domain.InboxPrepare:
+		return c.Body
 	}
 	what := make([]string, len(c.Chips))
 	for i, ch := range c.Chips {
@@ -75,7 +79,7 @@ func (c inboxCard) kicker() string {
 		return c.Agent + " asks you"
 	case domain.InboxProposal:
 		return c.Agent + " proposes"
-	case domain.InboxBlocked, domain.InboxDone, domain.InboxFailed, domain.InboxDecided, domain.InboxPrompt:
+	case domain.InboxBlocked, domain.InboxDone, domain.InboxFailed, domain.InboxDecided, domain.InboxPrompt, domain.InboxPrepare:
 	}
 	return ""
 }

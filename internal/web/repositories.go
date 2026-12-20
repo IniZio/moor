@@ -361,18 +361,28 @@ func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, err := s.deps.Repositories.BuildNow(r.Context(), repo, personOf(r.Context()))
-	switch {
-	case err == nil:
+	if err == nil {
 		builtReply(w, r, q)
-	case errors.Is(err, domain.ErrNoSetupLine):
-		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no setup command. Add one in this repository's settings first.")
-	case errors.Is(err, domain.ErrNotAllowed):
-		refusal(w, r, http.StatusConflict, notAllowed(repo.Path))
-	case errors.Is(err, domain.ErrNoMachineAlive):
-		refusal(w, r, http.StatusConflict, "No machine is online to build on.")
-	default:
-		serverError(w, r, err)
+		return
 	}
+	if why := buildRefusal(repo, err); why != "" {
+		refusal(w, r, http.StatusConflict, why)
+		return
+	}
+	serverError(w, r, err)
+}
+
+// buildRefusal words why BuildNow could not queue a build, empty for an error that is not a refusal.
+func buildRefusal(repo domain.Repo, err error) string {
+	switch {
+	case errors.Is(err, domain.ErrNoSetupLine):
+		return string(repo.Path) + " has no setup command. Add one in this repository's settings first."
+	case errors.Is(err, domain.ErrNotAllowed):
+		return notAllowed(repo.Path)
+	case errors.Is(err, domain.ErrNoMachineAlive):
+		return "No machine is online to build on."
+	}
+	return ""
 }
 
 func joinNames(names []string) string {

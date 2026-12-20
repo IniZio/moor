@@ -21,6 +21,9 @@ const (
 	InboxPrompt InboxKind = "prompt"
 	// InboxDecided is a host's refused requests that someone decided, which only Done lists.
 	InboxDecided InboxKind = "decided"
+	// InboxPrepare is a repository whose Prepare failed, for each person who can press Prepare now on it. It goes once a
+	// later Prepare is under way or ready.
+	InboxPrepare InboxKind = "prepare"
 )
 
 // InboxItem is one thing in a person's Inbox: one ask, or one ended task. It waits while DoneAt is zero, and is done
@@ -39,6 +42,8 @@ type InboxItem struct {
 	Why    string
 	Watch  Watch
 	DoneAt time.Time
+	// Prepare is the failed state of an InboxPrepare item, whose Task is the Prepare task that made it.
+	Prepare *WarmRow
 }
 
 func (i InboxItem) Done() bool { return !i.DoneAt.IsZero() }
@@ -89,6 +94,8 @@ type InboxInput struct {
 	// Prompts are the running tasks whose agent waits at a terminal prompt, with when it came.
 	Prompts map[TaskID]time.Time
 	Aud     Audience
+	// Prepares are the failed Prepares of the repositories Me can press Prepare now on.
+	Prepares []PrepareFailure
 	// Now ends a repository spec proposal that expired.
 	Now   time.Time
 	Since time.Time
@@ -117,6 +124,7 @@ func InboxOf(in InboxInput) Inbox {
 		out.add(in.promptOf(t))
 	}
 	out.Waiting = append(out.Waiting, in.blockedItems(tasks)...)
+	out.Waiting = append(out.Waiting, in.prepareItems(out.Waiting)...)
 	out.Done = append(out.Done, in.decidedItems()...)
 	slices.SortStableFunc(out.Waiting, func(x, y InboxItem) int { return y.At.Compare(x.At) })
 	slices.SortStableFunc(out.Done, func(x, y InboxItem) int { return y.DoneAt.Compare(x.DoneAt) })
@@ -160,6 +168,26 @@ func (in InboxInput) promptOf(t Task) (InboxItem, bool) {
 		return InboxItem{}, false
 	}
 	return InboxItem{Kind: InboxPrompt, Task: t, At: at, Why: youWhy(r), Watch: r.Watch}, true
+}
+
+// PrepareFailure is the newest failed state of a repository whose machines have none ready or under way, and the Prepare
+// task that made it.
+type PrepareFailure struct {
+	Task Task
+	Row  WarmRow
+}
+
+// prepareItems lists each failed Prepare as an item, except one whose task already waits for Me as an ended task.
+func (in InboxInput) prepareItems(listed []InboxItem) []InboxItem {
+	var out []InboxItem
+	for i := range in.Prepares {
+		p := &in.Prepares[i]
+		if slices.ContainsFunc(listed, func(it InboxItem) bool { return it.Ended() && it.Task.ID == p.Task.ID }) {
+			continue
+		}
+		out = append(out, InboxItem{Kind: InboxPrepare, Task: p.Task, Prepare: &p.Row, At: p.Row.Ended(), Why: "You can push to " + string(p.Task.Repo.Path)})
+	}
+	return out
 }
 
 // blockedKey is the scope of a blocked item: a repository and the spec its tasks run from, or the one task with none.
