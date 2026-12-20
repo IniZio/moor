@@ -79,6 +79,8 @@ type runView struct {
 	Live bool
 	// NotStarted says the task is queued or starting: it has no desk, so no agent or Box to reach yet.
 	NotStarted bool
+	// Queued says no machine took the task yet, and AgentRuns that its agent has its prompt or has done something.
+	Queued, AgentRuns bool
 	// Asking says the agent waits for a person's answer, which the head and the Agent part show with a pause mark.
 	Asking  bool
 	Earlier []versionView
@@ -258,6 +260,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Produced = producedOf(t, rows)
 	v.Result, v.Earlier = resultOf(t, tl, links.files, links.public)
 	v.Live, v.NotStarted = t.State.Live(), notStarted(t.State)
+	v.Queued, v.AgentRuns = t.State == domain.Queued, agentRuns(t, tl, v.Thread)
 	v.Asking = t.State == domain.Waiting
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
 	v.Answer = answerOf(tl, v.Actions.Repost)
@@ -270,10 +273,6 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 		v.Ended = strings.ToUpper(r[:1]) + r[1:] + "."
 	}
 	return v
-}
-
-func unposted(t domain.Task, tl *timeline) bool {
-	return t.State == domain.Failed && tl.endedIn == partAnswer
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {

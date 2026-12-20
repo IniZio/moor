@@ -23,7 +23,7 @@ func TestAModelLimitTheDeskProxyReportsShowsAsTheWaitAndClearsOnTheNextAnswer(t 
 	a.do(asProxy(http.MethodPost, limitPath, desk, limit)).has(t, http.StatusNoContent)
 
 	held := a.do(get("Mia", "/tasks/41"))
-	held.has(t, http.StatusOK, `id="wait-head">api.anthropic.com reached its usage limit at `, "Waiting for the model usage limit to reset. · ",
+	held.has(t, http.StatusOK, `id="wait-head">api.anthropic.com reached its usage limit at `, "Waiting for the model usage limit to reset · ",
 		"It resets at "+until.Format("Jan 2, 15:04")+" UTC.")
 	held.lacks(t, ">waiting for the usage limit</span>")
 	row := rowFor(t, a.do(get("Mia", "/tasks")).body, "41")

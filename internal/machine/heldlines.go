@@ -26,19 +26,20 @@ func (h *holding) heldLines(ctx context.Context, t domain.Task) []wire.HeldLine 
 }
 
 // handHeld sends the runner of a task that is up the lines people typed while it started, which its start may not
-// have carried. The runner drops a line it holds or typed already. A runner before ProtoHeldLines takes no id, so the
-// line is noted as gone in once it took it.
+// have carried. The runner drops a line it holds or typed already. A line it typed at once, and any line a runner before
+// ProtoHeldLines took with no id, is noted as gone in here, as the runner notes only the lines it held.
 func (h *holding) handHeld(ctx context.Context, t domain.Task) {
 	for _, l := range h.heldLines(ctx, t) {
 		send := wire.TermSend{Task: string(t.ID), Text: l.Text, ID: l.ID}
 		if h.proto < wire.ProtoHeldLines {
 			send.ID = ""
 		}
-		if err := call(ctx, h.link, wire.KindTermSend, send, &wire.TermSendReply{}); err != nil {
+		var reply wire.TermSendReply
+		if err := call(ctx, h.link, wire.KindTermSend, send, &reply); err != nil {
 			h.log.Warn("hand a held line", "task", t.ID, "err", err)
 			return
 		}
-		if send.ID == "" {
+		if send.ID == "" || !reply.Held {
 			h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseLineOut, l.ID)})
 		}
 	}

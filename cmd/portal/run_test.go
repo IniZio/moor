@@ -411,7 +411,7 @@ func TestReRunStartsANewTaskWithTheSameInputsAndLinksIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := a.do(get("Mia", "/tasks/1"))
-	page.has(t, http.StatusOK, "Set up failed", "View in Setup", "the Box image was not found", "Re-run")
+	page.has(t, http.StatusOK, "Set up failed", "View in Activity", "the Box image was not found", "Re-run")
 	r := a.do(hx(req{method: http.MethodPost, path: "/api/tasks/1/retry", person: "Ken"}))
 	r.has(t, http.StatusOK, "Started task #2 with the same prompt and repository.")
 	again := a.do(get("Mia", "/api/tasks/2"))

@@ -44,8 +44,18 @@ const partBox = "box"
 
 var tabNames = map[string]string{partResult: "Result", partAgent: "Agent", partBox: "Box", partActivity: "Activity"}
 
-// partLinkNames name the part a failure links to, which opens its steps in Activity or the terminal.
-var partLinkNames = map[string]string{partSetup: "Setup", partAgent: "Agent", partReview: "Self-check", partAnswer: "Reply"}
+// failTab is the tab a failure's link opens, and names: the tab of the part that failed, or the tab the page opens on
+// when the task does not show that one, such as Agent once the containers are removed.
+func (v runView) failTab() string { return v.tabOf(v.Fail.Key) }
+
+// failLinkPart is the address part of a failure's link: the failed part itself, so Activity opens on its steps, unless
+// the page would not show it.
+func failLinkPart(v runView) string {
+	if tab := v.failTab(); tab != tabKey(v.Fail.Key) {
+		return tab
+	}
+	return v.Fail.Key
+}
 
 // tabs lists the tabs of the stage: Agent only while the task's containers are kept, as the portal keeps nothing of
 // the agent's screen once they are removed, Box only while it may give the person a shell, and Result only once there

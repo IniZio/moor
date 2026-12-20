@@ -100,7 +100,7 @@ func TestAnAskRowMarksWhereTheAskOpened(t *testing.T) {
 }
 
 func TestTheStatusLineSaysWhatTheTaskDoes(t *testing.T) {
-	v := runView{Live: true, Facts: factsView{Harness: "claude", Dur: "3m"}}
+	v := runView{Live: true, AgentRuns: true, Facts: factsView{Harness: "claude", Dur: "3m"}}
 	if got := v.statusLine(); got != "claude is working · 3m" {
 		t.Errorf("working = %q", got)
 	}

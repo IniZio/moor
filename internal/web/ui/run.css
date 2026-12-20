@@ -18,6 +18,9 @@
   .mo-run-facts .os-status:not([data-tone]) > .mo-glyph { color: inherit; }
   .mo-run-facts .mo-glyph-knock { fill: var(--moor-on-needs); }
   @media (width < 900px) { .mo-run-facts .mo-run-more { display: none; } }
+  /* The title gives way to the state beside it: the package keeps a last crumb 8ch wide, which at 320 is wider than
+     the room the state leaves, so the title ran under it. */
+  .os-top-bar-start:has(> .mo-run-facts) .os-breadcrumb-item:last-child { min-inline-size: 0; }
   .mo-run-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 
   /* Held-out runs of the home changes the task merged. */

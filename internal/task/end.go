@@ -168,15 +168,34 @@ func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (
 	if t.State != domain.Done {
 		return s.reviewStarted(ctx, t)
 	}
+	next, rows, err := s.reopenOnInput(ctx, e, t)
+	if err != nil || len(rows) == 0 {
+		return decision{task: t}, err
+	}
+	return decision{task: next, rows: rows}, nil
+}
+
+// reopenOnInput moves a done task to running when, inside its keep window, a teammate sent it input since it was done,
+// which its agent is now working on. Its rows are none when the task stays as it is. A publish or a turn's end heard
+// on such a task reopens it too: the watch can miss a short turn's working line, as it reads the session only on its
+// events, and the agent's work on the input then shows only once the turn is over.
+func (s *Service) reopenOnInput(ctx context.Context, e env, t domain.Task) (domain.Task, []row, error) {
+	if t.State != domain.Done {
+		return t, nil, nil
+	}
 	newer, err := s.newerRun(ctx, t)
 	if err != nil || !t.Kept(e.now, newer) {
-		return decision{task: t}, err
+		return t, nil, err
 	}
 	pending, err := s.inputPending(ctx, t)
 	if err != nil || !pending {
-		return decision{task: t}, err
+		return t, nil, err
 	}
-	return e.run(t, op{signal: domain.Steered, reason: "someone else typed"})
+	next, rows, err := e.move(t, domain.Steered, "someone else typed")
+	if err != nil {
+		return t, nil, err
+	}
+	return next, rows, nil
 }
 
 // stuck tells a running task past its time at a terminal prompt before its deadline, which fails on its own reason.

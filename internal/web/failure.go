@@ -79,6 +79,10 @@ func (c failClass) matches(reason string) bool {
 	return c.pattern != nil && c.pattern.MatchString(low)
 }
 
+func unposted(t domain.Task, tl *timeline) bool {
+	return t.State == domain.Failed && tl.endedIn == partAnswer
+}
+
 func failOf(t domain.Task, tl *timeline) *failView {
 	if t.State.Group() != domain.GroupFailed {
 		return nil

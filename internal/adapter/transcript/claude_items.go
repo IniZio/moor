@@ -3,7 +3,9 @@ package transcript
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -85,7 +87,38 @@ func text(e claudeEntry, raw string, i int, at time.Time) []Item {
 	if t == "" || (role == domain.RolePerson && (strings.HasPrefix(t, "<command-") || strings.HasPrefix(t, "<local-command-"))) {
 		return nil
 	}
+	if role == domain.RolePerson && strings.HasPrefix(t, "<task-notification>") {
+		return notification(t, e.UUID, i, at)
+	}
 	return []Item{message(role, t, e.UUID, i, at)}
+}
+
+var notifyField = regexp.MustCompile(`(?s)<(status|summary)>(.*?)</(?:status|summary)>`)
+
+// notification is the line Claude Code types into its own session when a background command ends. Nobody wrote it, so
+// it is a finished step that says what ended, as its summary words it, and never a person's line.
+func notification(t, uuid string, block int, at time.Time) []Item {
+	fields := map[string]string{}
+	for _, m := range notifyField.FindAllStringSubmatch(t, -1) {
+		fields[m[1]] = html.UnescapeString(strings.TrimSpace(m[2]))
+	}
+	id := "notify-" + uuid
+	if block > 0 {
+		id = fmt.Sprintf("%s/%d", id, block)
+	}
+	summary := cmpOr(fields["summary"], "A background command ended")
+	d := domain.ToolData{ID: id, Name: "BackgroundTask", Title: shorten(summary), Detail: summary, Status: domain.ToolCompleted, Started: at, Ended: at}
+	if s := fields["status"]; s != "" && s != "completed" {
+		d.Status = domain.ToolFailed
+	}
+	return []Item{{domain.KindTool, d}}
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 func message(role, text, uuid string, block int, at time.Time) Item {

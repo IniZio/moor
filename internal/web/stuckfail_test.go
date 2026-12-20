@@ -42,3 +42,16 @@ func TestATaskNobodyAnsweredAtItsPromptNamesWhatNobodyWatchedAndFoldsOnlyTheScre
 		t.Errorf("the reason is not the screen alone: %s", html)
 	}
 }
+
+func TestAFailuresLinkNamesATabThePageShows(t *testing.T) {
+	setup := runView{Row: rowView{ID: "41"}, Fail: &failView{Key: partSetup, Part: "Set up"}}
+	html := renderText(t, failBox(setup))
+	if !strings.Contains(html, "href=\"/tasks/41/setup\"") || !strings.Contains(html, ">View in Activity</a>") {
+		t.Errorf("a setup failure's link: %s", html)
+	}
+	gone := runView{Row: rowView{ID: "41"}, ContainersGone: true, Fail: &failView{Key: partAgent, Part: "Agent"}}
+	html = renderText(t, failBox(gone))
+	if !strings.Contains(html, "href=\"/tasks/41/activity\"") || !strings.Contains(html, ">View in Activity</a>") {
+		t.Errorf("an agent failure with no Agent tab: %s", html)
+	}
+}

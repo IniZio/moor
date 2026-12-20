@@ -10,7 +10,7 @@ templ failBox(v runView) {
 			</span>
 			<div class="os-conversation-notice-head">
 				<span class="os-conversation-notice-title">{ v.Fail.Line }</span>
-				<span class="os-conversation-notice-action"><a class="os-conversation-notice-link" href={ runHref(v.Row.ID, v.Fail.Key) }>View in { partLinkNames[v.Fail.Key] }</a></span>
+				<span class="os-conversation-notice-action"><a class="os-conversation-notice-link" href={ runHref(v.Row.ID, failLinkPart(v)) }>View in { tabNames[v.failTab()] }</a></span>
 			</div>
 			<p class="os-conversation-notice-text">{ v.Fail.Next }</p>
 			<div class="os-conversation-notice-body">

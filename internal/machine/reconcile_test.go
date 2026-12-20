@@ -58,6 +58,8 @@ type fakeLink struct {
 	rels   []string
 	starts []wire.TaskStart
 	sends  []wire.TermSend
+	// typedAtOnce answers term.send as a runner that typed the line straight in; otherwise it holds the line it knows.
+	typedAtOnce bool
 	// flip makes box.stop and box.start set the listed Box state, and boxErr, when set, answers both.
 	flip     bool
 	boxErr   *wire.Error
@@ -90,7 +92,15 @@ func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream,
 	if op == wire.KindRunnerReport {
 		return l.report(out)
 	}
+	l.termReply(out)
 	return nopStream{}, nil
+}
+
+// termReply answers a term.send as the runner would: holding the line it knows, unless it types it at once.
+func (l *fakeLink) termReply(out any) {
+	if r, ok := out.(*wire.TermSendReply); ok && !l.typedAtOnce {
+		r.Held, r.Waits = true, domain.HeldStart
+	}
 }
 
 func (l *fakeLink) record(body any) {

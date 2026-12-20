@@ -2,16 +2,16 @@ package web
 
 import "strconv"
 
-// blockedBox is the card of the task's refused requests: a line that says how many, then each host, open, with its
-// requests and today's Allow menu on each.
+// blockedBox is the fold of the task's refused requests: one line that says how many and from which hosts, which
+// opens to each host, open, with its requests and today's Allow menu on each. It is open while the task runs, and
+// closed while an ask waits or once the task ended.
 templ blockedBox(v runView) {
-	<section id="blocked" class="os-conversation-card" data-tone="attention" aria-labelledby="blocked-title">
-		<div class="os-conversation-card-head">
-			<span class="os-conversation-card-mark">
-				@needsGlyph()
-			</span>
-			<span class="os-conversation-card-label" id="blocked-title">{ v.Blocked.Title }</span>
-		</div>
+	<details id="blocked" class="os-conversation-activity mo-blocked" open?={ v.Live && !v.Asking }>
+		<summary class="os-conversation-activity-summary" id="blocked-title">
+			@needsGlyph()
+			<span>{ v.Blocked.line() }</span>
+			@osIcon("chevron-right")
+		</summary>
 		<div class="mo-blocked-hosts">
 			for _, h := range v.Blocked.Hosts {
 				@blockedHost(v, h)
@@ -25,7 +25,7 @@ templ blockedBox(v runView) {
 				</details>
 			}
 		</div>
-	</section>
+	</details>
 }
 
 templ blockedHost(v runView, h blockedHostView) {
