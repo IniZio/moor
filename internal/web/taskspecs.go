@@ -175,7 +175,8 @@ func (s *server) putTaskSpec(w http.ResponseWriter, r *http.Request) {
 	s.saveTaskSpec(w, r, slug, domain.TaskSpecSave{File: file, SettingsSave: in})
 }
 
-// deleteTaskSpec saves a version with no text on the base in ?base=, so a delete is stale like any save.
+// deleteTaskSpec saves a version with no text on the base in ?base=, so a delete is stale like any save. A browser
+// is sent to the list of saved tasks.
 func (s *server) deleteTaskSpec(w http.ResponseWriter, r *http.Request) {
 	slug, file, ok := s.taskSpecFile(w, r)
 	if !ok {
@@ -186,7 +187,20 @@ func (s *server) deleteTaskSpec(w http.ResponseWriter, r *http.Request) {
 		refusal(w, r, http.StatusBadRequest, "base is the version you started from, a number from 0.")
 		return
 	}
-	s.saveTaskSpec(w, r, slug, domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: base, Note: "deleted", By: personOf(r.Context())}})
+	in := domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: base, Note: "deleted", By: personOf(r.Context())}}
+	if !s.newSlugOK(w, r, slug, file) {
+		return
+	}
+	saved, ok := s.saveSpec(w, r, in)
+	if !ok {
+		return
+	}
+	if isHTMX(r) {
+		w.Header().Set("HX-Redirect", "/task-specs")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	s.savedTaskSpec(w, r, slug, saved)
 }
 
 // newSlugOK refuses a slug with no row that is not a name Save as would accept, so the editor makes no saved task

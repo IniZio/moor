@@ -91,6 +91,12 @@ templ savedActions(v savedPageView) {
 		@osIcon("pencil")
 		Edit
 	</a>
+	if v.CanDelete {
+		<button class="os-button mo-sv-delete" data-size="sm" type="button" hx-delete={ taskSpecURL(v.Slug) + "?base=" + strconv.Itoa(v.VersionN) } hx-confirm="Delete this saved task? Its runs stay." hx-swap="none">
+			@osIcon("trash")
+			Delete
+		</button>
+	}
 }
 
 templ pauseLabel(v savedPageView) {
