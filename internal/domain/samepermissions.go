@@ -14,7 +14,7 @@ func (s TaskSpec) SamePermissions(o TaskSpec) bool {
 func (s TaskSpec) permissionLines() []string {
 	out := make([]string, 0, len(s.Forge)+len(s.Hosts))
 	for _, g := range s.Forge {
-		out = append(out, fmt.Sprint("forge ", g.Here, " ", g.Repo, " ", slices.Sorted(slices.Values(g.Actions)), " ", slices.Sorted(slices.Values(g.DefaultPaths))))
+		out = append(out, fmt.Sprint("repo ", g.Here, " ", g.Repo, " ", slices.Sorted(slices.Values(g.Actions)), " ", slices.Sorted(slices.Values(g.DefaultPaths))))
 	}
 	for _, h := range s.Hosts {
 		out = append(out, "host "+h.String())
