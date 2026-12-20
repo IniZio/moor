@@ -157,6 +157,9 @@
 @layer components {
   /* A phone shows what the rail shows elsewhere: Settings in the tab bar and the account menu in the top bar. */
   @media (width >= 640px) { .mo-phone-only { display: none; } }
+  /* The package's bar keeps the first five items of the list, so Settings, which a phone's bar ends on, stays whatever
+     the wide-only items before it count. */
+  @media (width < 640px) { .mo-wide-only { display: none; } .os-sidebar-group[data-bar] > .os-sidebar-list > .mo-phone-only { display: list-item; } }
   /* Below 900px a Settings page opens on its own: the bar's arrow goes one level up and the trail keeps the page's own
      name. Under 640px the package already keeps the name alone. */
   @media (width >= 900px) { .mo-bar-back { display: none; } }

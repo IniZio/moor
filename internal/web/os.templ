@@ -126,6 +126,7 @@ templ paneBar(p page, b bar) {
 var railLinks = []navLink{
 	{Key: "home", Href: "/", Label: "Home", Glyph: "message-square-plus"},
 	{Key: "tasks", Href: "/tasks", Label: "Tasks", Glyph: "list"},
+	{Key: "repos", Href: "/repos", Label: "Repositories", Glyph: "folder", Wide: true},
 	{Key: "inbox", Href: "/inbox", Label: "Inbox", Glyph: "inbox"},
 	{Key: "saved", Href: "/task-specs", Label: "Saved tasks", Glyph: "history"},
 }
@@ -170,7 +171,7 @@ templ rail(p page, cur string) {
 			<div class="os-sidebar-group" data-bar>
 				<ul class="os-sidebar-list">
 					for _, l := range railLinks {
-						<li>
+						<li class={ templ.KV("mo-wide-only", l.Wide) }>
 							@railLink(p, l, cur, true)
 						</li>
 					}

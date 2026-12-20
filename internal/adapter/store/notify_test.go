@@ -40,6 +40,30 @@ func TestAWatchIsKeptUntilStopped(t *testing.T) {
 	}
 }
 
+func TestEveryWatcherOfAScopeIsReadAndStoppingOneLeavesTheOthers(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	scope := domain.RepoScope(domain.Repo{Host: "github.com", Path: "example-org/shop-web"})
+	for _, p := range []domain.Person{"Mia", "Ken"} {
+		if err := s.SetWatch(ctx, p, scope, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetWatch(ctx, "Ana", domain.SpecScope("pr-evidence"), true); err != nil {
+		t.Fatal(err)
+	}
+	got := mustWatches(t, s)
+	if !got["Mia"][scope] || !got["Ken"][scope] || got["Ana"][scope] {
+		t.Fatalf("watches %v, want Mia and Ken on %s and Ana not", got, scope)
+	}
+	if err := s.SetWatch(ctx, "Mia", scope, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustWatches(t, s); got["Mia"][scope] || !got["Ken"][scope] {
+		t.Fatalf("watches %v, want only Ken on %s", got, scope)
+	}
+}
+
 func TestAnIgnoreAnOlderPortalStoredWatchesNothing(t *testing.T) {
 	s := freshStore(t)
 	if err := s.SetWatch(context.Background(), "Mia", domain.SpecScope("pr-evidence"), true); err != nil {

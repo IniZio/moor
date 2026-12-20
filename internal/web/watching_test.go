@@ -22,31 +22,6 @@ func renderText(t *testing.T, c templ.Component) string {
 	return out.String()
 }
 
-func TestWatchRowsListSavedTasksBeforeRepositoriesEachByName(t *testing.T) {
-	rows := watchRows(domain.Watches{"repo:github.com/example-org/shop-web": true, "spec:pr-evidence": true, "repo:github.com/example-org/docs-site": true, "spec:audit": true})
-	var names []string
-	for _, r := range rows {
-		names = append(names, r.What+" "+r.Name)
-	}
-	if want := "Saved task audit|Saved task pr-evidence|Repository example-org/docs-site|Repository example-org/shop-web"; strings.Join(names, "|") != want {
-		t.Fatalf("rows %q, want %q", strings.Join(names, "|"), want)
-	}
-}
-
-func TestTheWatchingPageHasAStopPerRowOneBrowserRowAndAnEmptyState(t *testing.T) {
-	full := watchingView{Rows: watchRows(domain.Watches{"spec:pr-evidence": true}), Push: true}
-	html := renderText(t, watchingScreen(full))
-	for _, want := range []string{"Watching", `class="os-breadcrumb-link" href="/inbox">Inbox</a>`, "also get every question, proposal, blocked request and end", ">Stop watching</button>", "pr-evidence", "Saved task", `id="push"`, "/static/notify.js", "Start watching from a saved task"} {
-		if !strings.Contains(html, want) {
-			t.Errorf("the page lacks %q:\n%s", want, html)
-		}
-	}
-	empty := renderText(t, watchingScreen(watchingView{}))
-	if !strings.Contains(empty, "You watch nothing.") || strings.Contains(empty, `id="push"`) || strings.Contains(empty, "Stop watching</button>") {
-		t.Errorf("an empty page with no browser support should say so and hold no rows or browser row:\n%s", empty)
-	}
-}
-
 func TestAWatchItemOffersTheOppositeOfWhatThePersonHas(t *testing.T) {
 	repo, spec := watchPick{Scope: "repo:github.com/example-org/shop-web", Name: "example-org/shop-web"}, watchPick{Scope: "spec:audit", Name: "audit", On: true}
 	if repo.label() != "Watch example-org/shop-web" || spec.label() != "Stop watching this saved task" {

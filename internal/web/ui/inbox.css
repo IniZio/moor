@@ -9,7 +9,6 @@
   .mo-fill-body, .mo-inbox { display: grid; min-block-size: 0; min-inline-size: 0; }
 
   .mo-inbox-tabs { margin-inline-start: 8px; }
-  .mo-inbox-watch > .os-icon { display: none; }
   #mark-all { display: contents; }
 
   /* The package's List and detail frames the page; it sets the package body size, and the Inbox keeps its denser one. */
@@ -128,10 +127,6 @@
     .os-top-bar-start:has(.mo-inbox-tabs) > .os-breadcrumb { order: 2; flex: none; margin-inline-end: 12px; }
     .os-top-bar-start:has(.mo-inbox-tabs) > .mo-inbox-tabs { margin-inline-start: 0; }
     .os-top-bar-start:has(.mo-inbox-tabs) .os-breadcrumb-item { min-inline-size: 0; }
-    .os-top-bar-end:has(.mo-inbox-watch) { flex: none; }
-    .mo-inbox-watch { inline-size: 36px; padding: 0; justify-content: center; }
-    .mo-inbox-watch > .os-icon { display: block; }
-    .mo-inbox-watch > span { display: none; }
     /* A phone's bar has no room for Mark all done; each ended task keeps its own Mark done. */
     #mark-all { display: none; }
     .mo-dl-crumb-repo, .mo-dl-slash { display: none; }

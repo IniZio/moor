@@ -282,7 +282,7 @@ func putWatch(a *app, person, scope, level, view string) reply {
 	return a.do(req{method: http.MethodPut, path: "/api/notify/levels", person: person, form: form, headers: map[string]string{"HX-Request": "true"}})
 }
 
-func TestAWatchersCardNamesTheWatchStopsItInPlaceAndTheWatchingPageListsIt(t *testing.T) {
+func TestAWatchersCardNamesTheWatchStopsItInPlaceAndTheRepositoriesPageListsIt(t *testing.T) {
 	t.Parallel()
 	a := inboxApp(t)
 	id := runningPlain(t, a, "")
@@ -290,15 +290,16 @@ func TestAWatchersCardNamesTheWatchStopsItInPlaceAndTheWatchingPageListsIt(t *te
 	putWatch(a, "Ken", scope, "all", "").has(t, http.StatusOK, "You watch example-org/shop-web")
 	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
 	ken := inboxOf(a, "Ken")
-	ken.has(t, http.StatusOK, "You watch example-org/shop-web", "Stop watching example-org/shop-web", `href="/inbox/watching" aria-label="Watching 1"`, waiting(1))
-	a.do(get("Ken", "/inbox/watching")).has(t, http.StatusOK, "Stop watching", "example-org/shop-web", "Repository")
+	ken.has(t, http.StatusOK, "You watch example-org/shop-web", "Stop watching example-org/shop-web", waiting(1))
+	a.do(get("Ken", "/repos")).has(t, http.StatusOK, "example-org/shop-web", ">You<", "&#34;level&#34;:&#34;participating&#34;")
+	a.do(get("Ken", "/inbox/watching")).has(t, http.StatusMovedPermanently)
 	stop := putWatch(a, "Ken", scope, "participating", "")
 	stop.has(t, http.StatusOK, "You no longer watch example-org/shop-web")
 	if got := stop.header.Get("HX-Trigger"); got != "watches" {
 		t.Errorf("stopping told the page %q, want watches so it reads itself again", got)
 	}
-	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0), `href="/inbox/watching" aria-label="Watching 0"`)
-	a.do(get("Ken", "/inbox/watching")).has(t, http.StatusOK, "You watch nothing.")
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0))
+	a.do(get("Ken", "/repos")).has(t, http.StatusOK, "example-org/shop-web", "&#34;level&#34;:&#34;all&#34;")
 	inboxOf(a, "Mia").has(t, http.StatusOK, "You started this task")
 }
 
