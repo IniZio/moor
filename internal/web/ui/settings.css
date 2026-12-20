@@ -43,6 +43,10 @@
     .mo-st-conn .mo-st-value .mo-st-warn { display: inline; }
     .mo-st-conn .mo-st-value .mo-glyph { display: inline-block; vertical-align: -2px; margin-inline-end: 6px; }
   }
+  /* From 1024px a missing value's reason also takes the empty Stored by cell beside it, 232px as the colgroup gives it. */
+  @media (width >= 1024px) {
+    .mo-st-conn tr:not([data-editing]):has(> .mo-st-value .mo-st-warn) > .mo-st-value .mo-st-shown { inline-size: calc(100% + 232px); }
+  }
   .mo-st-dots { font-size: 9px; letter-spacing: 2px; color: var(--os-muted); vertical-align: 1px; }
   .mo-st-edit { display: inline-flex; align-items: center; gap: 6px; }
   /* Connections on the package Table: a stored value and who stored it share the phone's second line; a missing
@@ -154,7 +158,6 @@
     .os-top-bar:has(.mo-sv-tabs):not(:has(.mo-set-lead-tabs)) .os-breadcrumb { display: none; }
     .mo-set-lead-tabs { display: none; }
     .mo-set-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
-    .mo-set-back { display: inline-flex; align-items: center; gap: 2px; color: var(--os-muted); text-decoration: none; font-size: 13px; }
     .mo-set:has(.mo-set-sub) .mo-set-nav { display: none; }
     .mo-sv-tabs { flex: 1 1 0; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
     .mo-st-filter { display: none; }

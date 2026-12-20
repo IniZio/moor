@@ -64,7 +64,8 @@ type bar struct {
 	Fill bool
 	// Flush gives the page the pane under the bar unpadded, for a page that draws its own gutters, such as Settings.
 	Flush bool
-	// Back is the page a screen narrower than 900px goes back to, by an arrow before the name; empty for none.
+	// Back is the page one level up, which a screen narrower than 900px goes back to by an arrow before the page's own
+	// name, the trail's other crumbs hidden; empty for none.
 	Back string
 }
 
