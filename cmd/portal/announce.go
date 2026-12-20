@@ -17,7 +17,7 @@ const slackTimeout = 15 * time.Second
 
 // newAnnouncer posts what saved tasks that notify slack found to the channel each repository's settings name, as the
 // bot whose token is the organisation secret slack, read at each post.
-func newAnnouncer(cfg config, db *store.Store, svc *settings.Service) *answer.Announcer {
+func newAnnouncer(cfg config, db *store.Store, svc *settings.Service, notes answer.SlackNotes) *answer.Announcer {
 	specs := latestSpec(db)
 	return answer.NewAnnouncer(answer.AnnounceDeps{
 		Reads: db,
@@ -29,6 +29,7 @@ func newAnnouncer(cfg config, db *store.Store, svc *settings.Service) *answer.An
 		Post: &slack.Client{API: slack.API, HTTP: &http.Client{Timeout: slackTimeout}, Token: func(ctx context.Context) (string, error) {
 			return svc.OrgSecret(ctx, domain.SecretKey(string(domain.NotifySlack), domain.FieldValue))
 		}},
+		Notes:     notes,
 		PublicURL: cfg.publicURL,
 	})
 }

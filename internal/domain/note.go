@@ -80,6 +80,9 @@ const (
 	// PhasePicturesFailed says the pictures of the task's summary could not be stored where its answer shows them, and
 	// why. The answer shows them as links instead.
 	PhasePicturesFailed = "pictures not shown"
+	// PhaseSlackFailed says the post of the ended task to its repository's Slack channel failed, and why. A task has at
+	// most one, since its end is announced once.
+	PhaseSlackFailed = "Slack not posted"
 	// PhaseLineOut says the runner typed in a line a person typed that it held. Its detail is the line's MessageData.ID.
 	PhaseLineOut = "line out"
 )
