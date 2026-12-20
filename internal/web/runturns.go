@@ -84,6 +84,9 @@ type threadBuilder struct {
 	// out are the ids of the held lines that went in, and task is whose thread it is, which words a held line's note.
 	out  map[string]bool
 	task domain.Task
+	// closedAsks are the asks a row says were answered or superseded. An ask not among them is open, and its card closes
+	// the thread outside any fold.
+	closedAsks map[string]bool
 }
 
 func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames, viewer domain.Person) thread {
@@ -119,7 +122,7 @@ func threadOf(prompt *promptLine, rows []domain.EventRow, names personNames, vie
 }
 
 func threadWith(t domain.Task, prompt *promptLine, rows []domain.EventRow, names personNames, viewer domain.Person) thread {
-	b := &threadBuilder{viewer: viewer, names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}, out: domain.LinesOut(rows), task: t}
+	b := &threadBuilder{viewer: viewer, names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}, out: domain.LinesOut(rows), task: t, closedAsks: map[string]bool{}}
 	if prompt != nil {
 		b.prompt, b.review, b.reviewText = wordsOf(prompt.Text), wordsOf(prompt.Review), strings.TrimSpace(prompt.Review)
 		first := threadItem{Kind: itemPerson, By: prompt.By, Paras: paragraphs(prompt.Text)}
@@ -350,16 +353,44 @@ func (b *threadBuilder) planRow(r domain.EventRow) {
 
 func (b *threadBuilder) ask(r domain.EventRow) {
 	var d domain.AskData
-	if json.Unmarshal(r.Data, &d) == nil && d.Event == domain.AskCreated {
-		b.add(r.At, threadItem{Kind: itemAsk, AskID: strconv.FormatInt(d.Ask, 10)})
+	if json.Unmarshal(r.Data, &d) != nil {
+		return
 	}
+	id := strconv.FormatInt(d.Ask, 10)
+	switch d.Event {
+	case domain.AskCreated:
+		b.add(r.At, threadItem{Kind: itemAsk, AskID: id})
+	case domain.AskAnswered, domain.AskSuperseded:
+		b.closedAsks[id] = true
+	}
+}
+
+// openAsks takes the cards of the asks still open out of the turns, in the order they were asked. Each ends the thread,
+// right above the status line, so no fold holds the place a person answers in. Once answered a card stays where it was
+// asked and folds with the steps around it.
+func (b *threadBuilder) openAsks() []threadItem {
+	var out []threadItem
+	for _, tn := range b.turns {
+		tn.entries = slices.DeleteFunc(tn.entries, func(e entry) bool {
+			if e.item.Kind != itemAsk || b.closedAsks[e.item.AskID] {
+				return false
+			}
+			out = append(out, e.item)
+			return true
+		})
+	}
+	return out
 }
 
 func (b *threadBuilder) thread() thread {
 	th := thread{Plan: b.plan, Agent: b.agent}
+	open := b.openAsks()
 	for _, tn := range b.turns {
-		th.Items = append(th.Items, tn.items()...)
+		if len(tn.entries) > 0 {
+			th.Items = append(th.Items, tn.items()...)
+		}
 	}
+	th.Items = append(th.Items, open...)
 	for th.Lead < len(th.Items) && (th.Items[th.Lead].Kind == itemPerson || th.Items[th.Lead].Kind == itemSource) {
 		th.Lead++
 	}

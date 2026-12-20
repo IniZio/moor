@@ -99,6 +99,25 @@ func TestAnAskRowMarksWhereTheAskOpened(t *testing.T) {
 	}
 }
 
+func TestAnOpenAskEndsTheThreadOutsideAnyFoldAndAnAnsweredOneStaysWhereItWasAsked(t *testing.T) {
+	s := new(script)
+	said(s, sec(10), "Reading.")
+	tool(s, "a", "Read", "README.md", domain.ToolCompleted)
+	s.add(sec(20), domain.KindAsk, domain.AskData{Ask: 1, Event: domain.AskCreated, Text: "Which greeting?"})
+	tool(s, "b", "Bash", "npm test", domain.ToolCompleted)
+	said(s, sec(40), "Waiting for your answer.")
+	tool(s, "c", "Bash", "ls", domain.ToolInProgress)
+	th := threadOf(&promptLine{Text: "Do it", At: start}, s.rows, nil, "")
+	if got := kinds(th.Items); got != "person fold agent tool ask" {
+		t.Fatalf("items = %q, want the open ask last, out of the fold", got)
+	}
+	s.add(sec(50), domain.KindAsk, domain.AskData{Ask: 1, Event: domain.AskAnswered, Text: "Which greeting?", Answer: "hello"})
+	th = threadOf(&promptLine{Text: "Do it", At: start}, s.rows, nil, "")
+	if got := kinds(th.Items); got != "person fold agent tool" || kinds(th.Items[1].Nested) != "agent tool ask tool" {
+		t.Errorf("items = %q, fold holds %q, want the answered ask folded where it was asked", got, kinds(th.Items[1].Nested))
+	}
+}
+
 func TestTheStatusLineSaysWhatTheTaskDoes(t *testing.T) {
 	v := runView{Live: true, Facts: factsView{Harness: "claude", Dur: "3m"}}
 	if got := v.statusLine(); got != "claude is working · 3m" {
