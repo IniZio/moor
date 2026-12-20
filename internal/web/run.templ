@@ -147,6 +147,7 @@ templ conversation(v runView) {
 			}
 			@runNotices(v)
 			@outputRows(v)
+			@threadItems(v, v.Thread.Open)
 			<p class="os-conversation-status" data-state={ string(v.Row.Group) }>
 				<span class="os-conversation-status-lead">@Character(CharacterProps{ID: "run-status-bird", Pose: v.statusPose(), Slot: SlotFigure, Size: 32})</span>
 				<span>

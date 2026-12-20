@@ -108,8 +108,8 @@ func TestAnOpenAskEndsTheThreadOutsideAnyFoldAndAnAnsweredOneStaysWhereItWasAske
 	said(s, sec(40), "Waiting for your answer.")
 	tool(s, "c", "Bash", "ls", domain.ToolInProgress)
 	th := threadOf(&promptLine{Text: "Do it", At: start}, s.rows, nil, "")
-	if got := kinds(th.Items); got != "person fold agent tool ask" {
-		t.Fatalf("items = %q, want the open ask last, out of the fold", got)
+	if got := kinds(th.Items); got != "person fold agent tool" || kinds(th.Open) != "ask" {
+		t.Fatalf("items = %q then %q, want the open ask on its own, out of the fold", got, kinds(th.Open))
 	}
 	s.add(sec(50), domain.KindAsk, domain.AskData{Ask: 1, Event: domain.AskAnswered, Text: "Which greeting?", Answer: "hello"})
 	th = threadOf(&promptLine{Text: "Do it", At: start}, s.rows, nil, "")

@@ -21,10 +21,13 @@ type thread struct {
 	Agent bool
 	// Lead is how many items at the start are the person's lines or the source line, which a plan sits after.
 	Lead int
+	// Open are the cards of the asks still open, which the page puts last, right above the status line, below any
+	// other card.
+	Open []threadItem
 }
 
 // walk calls f on every item, and on those inside a fold.
-func (th thread) walk(f func(threadItem)) { walkItems(th.Items, f) }
+func (th thread) walk(f func(threadItem)) { walkItems(slices.Concat(th.Items, th.Open), f) }
 
 func walkItems(items []threadItem, f func(threadItem)) {
 	for _, it := range items {
@@ -365,7 +368,7 @@ func (b *threadBuilder) ask(r domain.EventRow) {
 	}
 }
 
-// openAsks takes the cards of the asks still open out of the turns, in the order they were asked. Each ends the thread,
+// openAsks takes the cards of the asks still open out of the turns, in the order they were asked. They end the page,
 // right above the status line, so no fold holds the place a person answers in. Once answered a card stays where it was
 // asked and folds with the steps around it.
 func (b *threadBuilder) openAsks() []threadItem {
@@ -384,13 +387,12 @@ func (b *threadBuilder) openAsks() []threadItem {
 
 func (b *threadBuilder) thread() thread {
 	th := thread{Plan: b.plan, Agent: b.agent}
-	open := b.openAsks()
+	th.Open = b.openAsks()
 	for _, tn := range b.turns {
 		if len(tn.entries) > 0 {
 			th.Items = append(th.Items, tn.items()...)
 		}
 	}
-	th.Items = append(th.Items, open...)
 	for th.Lead < len(th.Items) && (th.Items[th.Lead].Kind == itemPerson || th.Items[th.Lead].Kind == itemSource) {
 		th.Lead++
 	}
