@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"strconv"
@@ -30,6 +31,9 @@ type askRow struct {
 	By         string `json:"by"`
 	Superseded bool   `json:"superseded"`
 	Delivery   string `json:"delivery"`
+	TaskSpec   *struct {
+		Text string `json:"text"`
+	} `json:"task_spec"`
 }
 
 type askRun struct {
@@ -48,8 +52,19 @@ func grokRule(key string) (rule string, secret map[string]string) {
 		map[string]string{"grok/value": key}
 }
 
-// startAskRun starts the ask prompt on a real grok, as Mia, or as an event when byEvent, on a portal with env added.
-func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
+// grokKey is the session key in a grok key file: the file itself, or the key field of a grok sign-in's auth.json.
+func grokKey(raw []byte) string {
+	var auth map[string]struct {
+		Key string `json:"key"`
+	}
+	if json.Unmarshal(raw, &auth) == nil && auth["cursor::session"].Key != "" {
+		return auth["cursor::session"].Key
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+// startAskRun starts prompt on a real grok, as Mia, or as an event when byEvent, on a portal with env added.
+func startAskRun(t *testing.T, prompt string, byEvent bool, env ...string) askRun {
 	tokenFile := os.Getenv("MOOR_REALRUN_GROK_KEY_FILE")
 	if os.Getenv(dockerEnv) != "1" || tokenFile == "" {
 		t.Skip("the ask run needs MOOR_TEST_DOCKER=1 and MOOR_REALRUN_GROK_KEY_FILE")
@@ -64,10 +79,11 @@ func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
 	t.Cleanup(func() { leftBehind(t, prefix) })
 	src := startFixture(t, dir)
 	pt.start(t)
-	rule, secret := grokRule(strings.TrimSpace(string(raw)))
+	rule, secret := grokRule(grokKey(raw))
 	doc := strings.Replace(appSettings(fakeURL), "harness: standin\n", "", 1)
 	doc = strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1)
 	pt.saveSettings(t, src.settings(doc, ""), appSecrets(t, keyFile), checkoutSecret, secret)
+	pt.call(t, "PUT", "/api/me/keys/grok", map[string]string{"value": secret["grok/value"]}, nil)
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)
@@ -86,10 +102,10 @@ func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
 	if byEvent {
 		_, err = svc.StartByEvent(context.Background(), task.EventInput{
 			ID: id, Repo: repo, Spec: domain.Spec{Name: "Greeting", File: "tasks/greeting.yaml"},
-			Event: domain.Event{Source: "schedule", Group: "greeting", Rev: "1"}, Prompt: askPrompt, Harness: "grok",
+			Event: domain.Event{Source: "schedule", Group: "greeting", Rev: "1"}, Prompt: prompt, Harness: "grok",
 		})
 	} else {
-		_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: repo, Prompt: askPrompt, By: "Mia", Harness: "grok", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
+		_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: "Mia", Harness: "grok", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
 	}
 	must(t, err)
 	if got, err := db.Load(context.Background(), id); err != nil || got.Harness != "grok" {
@@ -154,14 +170,14 @@ func (r askRun) finished(t *testing.T) {
 // A grok agent asks with the ask tool, a person answers on the task's API, and the answer typed into its terminal
 // reaches the pushed README and the result.
 func TestAGrokAgentAsksAndItsResultNamesTheAnswer(t *testing.T) {
-	r := startAskRun(t, false)
+	r := startAskRun(t, askPrompt, false)
 	r.answer(t, r.waitAsk(t), "howdy")
 	t.Logf("screen after the answer:\n%s", screen(t, r.pt, r.id))
 	r.finished(t)
 }
 
 func TestAnAskOfATaskAnEventStartedEndsItUnansweredAtItsExpiry(t *testing.T) {
-	r := startAskRun(t, true, "PORTAL_ASK_EXPIRY=90s")
+	r := startAskRun(t, askPrompt, true, "PORTAL_ASK_EXPIRY=90s")
 	r.waitAsk(t)
 	t0 := time.Now()
 	eventually(t, 5*time.Minute, "the task unanswered", taskIs(t, r.db, r.id, domain.Unanswered))

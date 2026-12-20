@@ -130,19 +130,31 @@ func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (d
 		return "", domain.Task{}, fmt.Errorf("the token is not of task %s: %w", task, domain.ErrBadToken)
 	}
 	t, err := a.db.Load(ctx, task)
-	newer := false
-	if err == nil && t.State == domain.Done {
-		newer, err = a.db.HasNewer(ctx, t)
+	kept := false
+	if err == nil {
+		kept, err = keepsSession(ctx, a.db, t)
 	}
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return "", domain.Task{}, fmt.Errorf("no task %s: %w", task, domain.ErrBadToken)
 	case err != nil:
 		return "", domain.Task{}, fmt.Errorf("task %s: %w", task, err)
-	case !t.State.Live() && (t.State != domain.Done || !t.Kept(time.Now(), newer)):
+	case !kept:
 		return "", domain.Task{}, fmt.Errorf("task %s is %s: %w", task, t.State, domain.ErrBadToken)
 	}
 	return kind, t, nil
+}
+
+// keepsSession tells whether t's agent still has its session now, as domain.Task.KeepsSession says.
+func keepsSession(ctx context.Context, db *store.Store, t domain.Task) (bool, error) {
+	newer := false
+	if t.State == domain.Done {
+		var err error
+		if newer, err = db.HasNewer(ctx, t); err != nil {
+			return false, fmt.Errorf("look for a newer run of %s: %w", t.ID, err)
+		}
+	}
+	return t.KeepsSession(time.Now(), newer), nil
 }
 
 // build is the warm build the token names while it builds. A build has a Box egress proxy and no other.

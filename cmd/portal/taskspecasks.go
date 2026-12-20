@@ -53,10 +53,13 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	if err != nil {
 		return domain.Ask{}, err
 	}
+	kept, keptErr := keepsSession(ctx, a.db, t)
 	text := in.Spec.Text
 	var invalid *domain.InvalidSettingsError
 	switch err := a.taskSpecs.CheckFile(cur.File, text); {
-	case !t.State.Live():
+	case keptErr != nil:
+		return domain.Ask{}, keptErr
+	case !kept:
 		return domain.Ask{}, fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
 	case t.Spec != nil && t.SpecVersion == 0:
 		return domain.Ask{}, fmt.Errorf("%w: this task started from %s in the organisation's home, not from a version kept in moor, so it takes no proposal", domain.ErrRefused, cur.File)

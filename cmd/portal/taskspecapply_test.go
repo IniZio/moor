@@ -11,6 +11,7 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
 // cy pushes to shop-web and reaches docs-site, which ana does not.
@@ -72,6 +73,55 @@ func TestAProposalIsMadeAndAppliedOnlyWhileItsTaskIsLive(t *testing.T) {
 	if !isErr || text != "this task is cancelled, so it proposes no change to its spec\n" {
 		t.Errorf("a proposal of an ended task: error %v, text %q", isErr, text)
 	}
+}
+
+// A steered agent can take a person's line only after its turn published and ended the task, and works on it while the
+// task stays done. Inside the keep window that agent proposes to its task's spec, which a person applies; once the
+// window ended the task keeps no session and takes no proposal.
+func TestADoneTaskProposesToItsSpecOnlyInsideItsKeepWindow(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	texts := map[string]string{"61": a.publishedOwn("61"), "62": a.publishedOwn("62")}
+	if _, err := a.service().ReleasedOverCap(context.Background(), "62", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if text, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, texts["61"])}); isErr {
+		t.Fatalf("a done task inside its keep window was refused: %s", text)
+	}
+	asks := a.taskSpecAsks("61")
+	if len(asks) != 1 {
+		t.Fatalf("asks of 61: %+v, want the proposal", asks)
+	}
+	a.answerAsk("61", asks[0].ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
+	if v, err := a.store().LatestTaskSpec(context.Background(), "task/61"); err != nil || v.N != 2 {
+		t.Errorf("after the Apply task/61 is at v%d (%v), want v2", v.N, err)
+	}
+
+	text, isErr := a.propose("62", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, texts["62"])})
+	if !isErr || text != "this task is done, so it proposes no change to its spec\n" {
+		t.Errorf("a done task past its keep window: error %v, text %q", isErr, text)
+	}
+	if asks := a.taskSpecAsks("62"); len(asks) != 0 {
+		t.Errorf("asks of 62: %+v, want none", asks)
+	}
+}
+
+// publishedOwn is startOwn with the agent's first page published, which ends the task as done, and the agent working on.
+func (a *app) publishedOwn(id string) string {
+	a.t.Helper()
+	text, svc := a.startOwn(id), a.service()
+	page := task.PublishInput{Line: "Looked around", EntryURL: "https://portal.example.com/results/" + id + "/1", Digest: "page-" + id}
+	if _, err := svc.Publish(context.Background(), domain.TaskID(id), page); err != nil {
+		a.t.Fatal(err)
+	}
+	if _, err := svc.Report(context.Background(), domain.TaskID(id), task.Report{Kind: task.Working, Run: 1}); err != nil {
+		a.t.Fatal(err)
+	}
+	if got := a.loadTask(id); got.State != domain.Done {
+		a.t.Fatalf("task %s is %s after it published and its agent worked on, want done", id, got.State)
+	}
+	return text
 }
 
 func TestTheCardSaysHowApplyMovesAccessFromTheGrantsItWrites(t *testing.T) {
