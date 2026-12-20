@@ -145,3 +145,20 @@ func TestAPromptTaskNamesItsOwnSpecChoiceThisTaskOnceOnEachRow(t *testing.T) {
 		t.Errorf("a request an ask entry holds offers %v, not one This task", got)
 	}
 }
+
+func TestTheBlockedFoldIsOneLineOpenOnlyWhileTheTaskRuns(t *testing.T) {
+	for _, live := range []bool{true, false} {
+		v := runView{Live: live, Blocked: blockedOf(blockedHostsList(3), blockedSpecTask, nil)}
+		var out strings.Builder
+		if err := blockedBox(v).Render(context.Background(), &out); err != nil {
+			t.Fatal(err)
+		}
+		html := out.String()
+		if !strings.Contains(html, "3 requests were blocked · host-0.example.com, host-1.example.com, 1 more") {
+			t.Errorf("live %v: the fold's line is missing:\n%s", live, html)
+		}
+		if open := strings.Contains(html, `<details id="blocked" class="os-conversation-activity mo-blocked" open>`); open != live {
+			t.Errorf("live %v: open %v", live, open)
+		}
+	}
+}
