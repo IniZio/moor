@@ -2,6 +2,7 @@ package runner
 
 import (
 	"errors"
+	"io"
 	"time"
 
 	"github.com/IniZio/moor/internal/wire"
@@ -11,6 +12,26 @@ import (
 var ErrUpdated = errors.New("runner: a new build is in place, restart to run it")
 
 const defaultBootWait = 2 * time.Minute
+
+// closeWait bounds how long an update waits for the portal to close the stream it answered.
+const closeWait = 5 * time.Second
+
+// awaitClose waits until the opener closes st, which it does once it has the reply. The restart after an update ends
+// the link, and a link that ends while the opener still waits on its own request's write fails the call, though the
+// runner took it. A link that drops, or an opener that keeps the stream open, ends the wait at wait.
+func awaitClose(st Stream, wait time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, st)
+		close(done)
+	}()
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+	}
+}
 
 // Staged is a checked build beside the running one. Apply swaps it in. Discard removes it.
 type Staged struct {
@@ -34,6 +55,7 @@ func (r *Runner) update(st Stream) error {
 	if err := reply(st, struct{}{}); err != nil {
 		r.cfg.Log.Warn("update reply", "err", err)
 	}
+	awaitClose(st, closeWait)
 	_ = st.Close()
 	r.cfg.Log.Info("updated, restarting", "build", u.Build)
 	r.restart(ErrUpdated)
