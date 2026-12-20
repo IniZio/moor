@@ -21,13 +21,13 @@ func TestAPersonWithNoTaskGetsThePromiseTheBoxAndExamples(t *testing.T) {
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK,
 		`Give an agent a job on a repository`, `a fresh sandbox with the repository checked out`,
-		`What should the agent do?`, `>Start</button>`, `name="repository" value="github.com/example-org/shop-web"`, `example-org/shop-web</span></button>`,
+		`What should the agent do?`, `>Start</button>`, `name="repository" value="github.com/example-org/shop-web"`, "example-org/shop-web"+pickedEnd,
 		`aria-controls="sfpanel"`, `aria-label="More options"`, `id="sfpanel"`, `name="harness"`, `>GitHub access</label>`,
 		`id="ideas"`, `Explain how sign-in works in this repository`, `Find the flaky tests and say why each one flakes`,
 		`Upgrade one outdated dependency and open a pull request`,
 		`hx-trigger="task-started from:body, sse:tasks"`, `hx-select="#main"`, `sse-connect="/api/tasks/events?since=`)
 	r.lacks(t, `id="filters"`, `id="rows"`, `placeholder="Search tasks"`, `Try one:`, `How it works`, `aria-label="Saved tasks"`, `class="side"`,
-		`No tasks yet.`, `aria-label="State"`, `aria-label="Repository"`, "src=\"http", "https://", `<option value="github.com/example-org/shop-web">`)
+		`No tasks yet.`, `aria-label="State"`, "src=\"http", "https://", `<option value="github.com/example-org/shop-web">`)
 }
 
 func TestTheTaskBoxExplainsWhenSettingsAllowNoRepository(t *testing.T) {
@@ -52,7 +52,7 @@ func TestStartedTasksShowAsOneColumnOfRowsWithTheirState(t *testing.T) {
 		`hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit"`, `hx-get="/api/tasks"`,
 		`hx-include="#filters"`, `hx-trigger="sse:tasks, task-started from:body"`, `hx-vals="js:{limit: Math.max(document.querySelectorAll(&#39;#rows [data-row]&#39;).length, 50)}"`)
 	r.lacks(t, `<b>field</b>`, `second line`, `No tasks yet.`, `How it works`, `Try one:`, `Give an agent a job on a repository`, `class="side"`, `#1:`, `#2:`, `0s`,
-		`aria-label="queued"`, `aria-label="State"`, `aria-label="Repository"`, `aria-label="Started by"`, `aria-label="Produced"`, `class="trow"`)
+		`aria-label="queued"`, `aria-label="State"`, `aria-label="Started by"`, `aria-label="Produced"`, `class="trow"`)
 	if strings.Index(r.body, "Fix links") > strings.Index(r.body, "Add a coupon") {
 		t.Error("the newest task is not on top")
 	}

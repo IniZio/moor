@@ -11,13 +11,10 @@
   .mo-home .os-link-chip-label { flex: none; }
   .mo-home .os-link-chip-meta { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .mo-home .os-composer { position: relative; z-index: 1; }
-  .mo-home .os-composer:has(.mo-pick-list) { z-index: var(--os-z-pop); }
   .mo-home .os-composer-note { padding-inline: 4px; }
   .mo-sf-stack .mo-pick { min-inline-size: 0; }
   /* In the hero box Start sits in the end slot beside the repository button. */
   .os-composer-end > .mo-foot { display: contents; }
-  .mo-repo { min-inline-size: 0; max-inline-size: 100%; }
-  .mo-repo-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mo-home .mo-ideas { justify-content: center; }
   .mo-home .mo-first { text-align: center; }
   .mo-home .mo-first .os-empty-state-title { display: none; }

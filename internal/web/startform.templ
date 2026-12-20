@@ -50,7 +50,7 @@ templ taskBox(menu repoMenu, oob bool) {
 					@heroFoot(menu)
 				} else if len(menu.Seen) > 0 {
 					<div class="os-composer-start" data-toolbar>
-						@repoPick(menu, false)
+						@repoPick(menu)
 						@moreButton()
 					</div>
 					@startFoot(menu, false)
@@ -68,8 +68,10 @@ templ taskBox(menu repoMenu, oob bool) {
 	</form>
 }
 
-// repoPick is the button that names the chosen repository and, open, the search over the installed list.
-templ repoPick(menu repoMenu, open bool) {
+// repoPick is the package's search select: the button that names the chosen repository, and the popup it opens with
+// the search over the installed list. The button keeps its id across the swap a pick makes, so htmx gives focus back to
+// the new one.
+templ repoPick(menu repoMenu) {
 	<span class={ pickWrapClass(menu) } id="rpick">
 		if menu.Picked != (domain.Repo{}) {
 			<input type="hidden" name="repository" value={ menu.Picked.String() }/>
@@ -81,31 +83,24 @@ templ repoPick(menu repoMenu, open bool) {
 			<input type="hidden" name="hero" value="1"/>
 		}
 		<button
-			class="os-button mo-repo"
-			data-variant={ repoVariant(menu.Hero) }
-			data-size="sm"
 			type="button"
-			aria-haspopup="listbox"
-			aria-expanded={ strconv.FormatBool(open) }
-			aria-label="Repositories"
-			hx-get={ pickHref(!open) }
-			hx-include={ pickInclude }
-			hx-target="#rpick"
-			hx-swap="outerHTML"
+			id="rtrigger"
+			class="os-button os-search-select-trigger"
+			data-variant="quiet"
+			data-size="sm"
+			popovertarget="rpop"
+			role="combobox"
+			aria-haspopup="dialog"
+			aria-expanded="false"
+			aria-controls="rpop"
+			aria-label="Repository"
 		>
-			@osIcon("chevron-down")
-			<span class="mo-repo-name">{ menu.label() }</span>
+			<span class="os-search-select-value mo-mono" data-placeholder?={ menu.Picked == (domain.Repo{}) }>{ menu.label() }</span>
+			<svg class="os-icon os-search-select-chevron" aria-hidden="true" data-glyph="chevron-down"><use href={ osSprite + "chevron-down" }></use></svg>
 		</button>
-		if open {
-			<span
-				class={ pickListClass(menu) }
-				hx-get="/api/repositories/pick"
-				hx-trigger="click[!event.target.closest('#rpick')] from:body, keyup[key=='Escape'] from:body"
-				hx-include={ pickInclude }
-				hx-target="#rpick"
-				hx-swap="outerHTML"
-			>
-				if menu.searchable() {
+		<div id="rpop" class="os-search-select-popup" popover role="dialog" aria-label="Repository" tabindex="-1">
+			if menu.searchable() {
+				<div class="os-search-select-search">
 					// form="rsearch" names no form on purpose: it detaches the search from the form around the picker, so Enter in it submits nothing.
 					<input
 						class="os-input"
@@ -113,63 +108,82 @@ templ repoPick(menu repoMenu, open bool) {
 						type="text"
 						form="rsearch"
 						name="q"
+						role="combobox"
+						aria-expanded="true"
+						aria-haspopup="listbox"
+						aria-autocomplete="list"
+						aria-controls="rlist"
 						aria-label="Search repositories"
 						placeholder={ "Search " + menu.holds() + " repositories" }
 						autocomplete="off"
-						autofocus
 						hx-get="/api/repositories/pick/list"
 						hx-trigger="input changed delay:150ms"
 						hx-include={ pickInclude }
 						hx-target="#rlist"
 						hx-swap="innerHTML"
 					/>
-				}
-				<span class="mo-pick-rows" id="rlist" role="listbox">
-					@repoRows(menu, "")
-				</span>
-			</span>
-		}
+				</div>
+			}
+			<div id="rlist" class="os-search-select-list" role="listbox" aria-label="Repository" tabindex="-1">
+				@repoRows(menu, "")
+			</div>
+			@pickLines(menu, "", false)
+		</div>
 	</span>
 }
 
+// repoRows is the rows of the repositories whose name holds q.
 templ repoRows(menu repoMenu, q string) {
-	{{ rows, total := menu.matches(q) }}
-	if total == 0 {
-		{{ none := menu.missing(q) }}
-		<p class="mo-pick-note">
-			{ none.Line }
-			if none.Link != "" {
-				<a href={ templ.URL(none.Link) } target="_blank" rel="noopener noreferrer">Open the install screen on { none.Name }</a>
-			}
-		</p>
-	}
+	{{ rows, _ := menu.matches(q) }}
 	for _, r := range rows {
 		<button
 			type="button"
+			tabindex="-1"
 			role="option"
 			aria-selected={ strconv.FormatBool(r == menu.Picked) }
-			class="os-menu-item mo-pick-row"
-			data-tone="default"
+			class="os-search-select-item"
 			hx-get="/api/repositories/pick"
 			hx-vals={ pickVals(r) }
 			hx-include={ pickInclude }
 			hx-target="#rpick"
 			hx-swap="outerHTML"
 		>
-			<span class="mo-pick-tick" aria-hidden="true">
+			<span class="os-search-select-tick" aria-hidden="true">
 				if r == menu.Picked {
 					@osIcon("tick")
 				}
 			</span>
-			<span class="os-menu-label mo-mono">{ string(r.Path) }</span>
+			<span class="os-search-select-label mo-mono">{ string(r.Path) }</span>
 			if menu.readOnly(r) {
-				<span class="mo-pick-flag">read only</span>
+				<span class="os-search-select-note">read only</span>
 			}
 		</button>
 	}
-	if total > len(rows) {
-		<p class="mo-pick-note">Showing { strconv.Itoa(len(rows)) } of { grouped(total) }. Type to narrow.</p>
-	}
+}
+
+// pickLines is the lines under the list: what a search that found nothing says, and how many of the matches it shows.
+// A search answers them out of band, beside the rows it swaps into the list.
+templ pickLines(menu repoMenu, q string, oob bool) {
+	{{ rows, total := menu.matches(q) }}
+	<div id="rempty" class="os-search-select-empty" { oobAttrs(oob)... }>
+		if total == 0 {
+			{{ none := menu.missing(q) }}
+			{ none.Line }
+			if none.Link != "" {
+				<a href={ templ.URL(none.Link) } target="_blank" rel="noopener noreferrer">Open the install screen on { none.Name }</a>
+			}
+		}
+	</div>
+	<div id="rstatus" class="os-search-select-status" role="status" aria-live="polite" { oobAttrs(oob)... }>
+		if total > len(rows) {
+			Showing { strconv.Itoa(len(rows)) } of { grouped(total) }. Type to narrow.
+		}
+	</div>
+}
+
+templ pickFound(menu repoMenu, q string) {
+	@repoRows(menu, q)
+	@pickLines(menu, q, true)
 }
 
 // startFoot is Start for a repository a task can start on, and the reason in its place when one cannot.
@@ -193,8 +207,8 @@ templ startFoot(menu repoMenu, oob bool) {
 	</div>
 }
 
-templ pickResponse(menu repoMenu, open bool) {
-	@repoPick(menu, open)
+templ pickResponse(menu repoMenu) {
+	@repoPick(menu)
 	@startFoot(menu, true)
 }
 

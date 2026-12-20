@@ -26,38 +26,9 @@
   .mo-idea { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .mo-first { padding-block: 12px 0; max-inline-size: 70ch; }
 
-  /* The repository picker: a button that names the repository, and its list. */
-  .mo-pick { position: relative; display: inline-flex; }
-  /* The chevron sits before the label in the markup and follows it on the page. */
-  .mo-repo { flex-direction: row-reverse; font-family: var(--moor-font-mono); }
-  .mo-pick-list {
-    position: absolute;
-    inset-block-start: 100%;
-    inset-inline-end: 0;
-    z-index: 20;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    inline-size: 400px;
-    max-inline-size: calc(100vw - 32px);
-    margin-block-start: 4px;
-    padding: 4px;
-    box-sizing: border-box;
-    border-radius: 10px;
-    background: var(--os-raised);
-    box-shadow: var(--os-shadow-float);
-  }
-  /* In a saved task's Run menu the list opens in line: it fills the menu, so the search and the rows share one width. */
-  .mo-pick-inline.mo-pick { display: flex; flex-direction: column; align-items: flex-start; inline-size: 100%; min-inline-size: 0; }
-  .mo-pick-inline.mo-pick-list { position: static; align-items: stretch; inline-size: 100%; min-inline-size: 0; margin-block-start: 4px; box-shadow: none; padding: 0; }
-  .mo-pick-rows { display: flex; flex-direction: column; min-inline-size: 0; max-block-size: 320px; overflow-x: hidden; overflow-y: auto; }
-  .mo-pick-row .os-menu-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-  .mo-pick-row { cursor: pointer; }
-  .mo-pick-row:hover, .mo-pick-row[aria-selected='true'] { background: var(--os-hover); }
-  .mo-pick-tick { flex: none; display: grid; place-items: center; inline-size: 14px; }
-  .mo-pick-flag { flex: none; font-size: 12px; color: var(--os-faint); }
-  .mo-pick-note { margin: 0; padding: 8px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
-  .mo-pick-note a { display: block; margin-block-start: 4px; color: var(--os-text); }
+  /* The repository picker: the package's search select. In a saved task's Run menu its button spans the menu. */
+  .mo-pick-inline, .mo-pick-inline .os-search-select-trigger { inline-size: 100%; }
+  .mo-pick-inline .os-search-select-trigger { justify-content: space-between; }
 
   /* ---------- Filters: the saved task, the search, the count ---------- */
   .mo-filters { display: flex; align-items: center; gap: 8px; block-size: 32px; padding-inline: 8px; }
@@ -91,10 +62,6 @@
     .mo-start [data-variant='inline'] .os-composer-input { flex-basis: 100%; }
     .mo-start [data-variant='inline'] .os-composer-start { flex: 1 1 0; min-inline-size: 0; flex-wrap: nowrap; }
     .mo-start [data-variant='inline'] .mo-pick { flex: 0 1 auto; min-inline-size: 0; }
-    /* On a phone the list hangs from the whole box, not from the picker inside it, so it is as wide as the box. */
-    .mo-start .os-composer { position: relative; }
-    .mo-start .mo-pick { position: static; }
-    .mo-start .mo-pick-list { inset-inline: 0; inline-size: auto; max-inline-size: none; }
     .mo-filters { block-size: auto; min-block-size: 44px; flex-wrap: wrap; padding-block: 4px; }
     .mo-search { flex: 1 1 100%; inline-size: auto; order: 3; }
   }

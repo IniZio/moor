@@ -162,7 +162,7 @@ func TestTheRunMenuSearchesTheRepositoriesTheSavedTaskOffers(t *testing.T) {
 	}
 	_, body = pageAt(t, deps, "/api/repositories/pick/list?q=docs")
 	hasAll(t, body, "example-org/docs-site")
-	_, body = pageAt(t, deps, "/api/repositories/pick?open=1&spec=Anywhere")
+	_, body = pageAt(t, deps, "/api/repositories/pick?spec=Anywhere")
 	hasAll(t, body, `name="spec" value="Anywhere"`, `hx-include="#rpick [type=hidden]"`)
 }
 
@@ -174,7 +174,7 @@ func TestTheRepositoryMenuSearchesFromEightRepositoriesUp(t *testing.T) {
 			repos = append(repos, domain.Repo{Host: "github.com", Path: domain.RepoPath(fmt.Sprintf("example-org/svc-%02d", i))})
 		}
 		deps.Repos = repos
-		_, body := pageAt(t, deps, "/api/repositories/pick?open=1")
+		_, body := pageAt(t, deps, "/api/repositories/pick")
 		searches := strings.Contains(body, `aria-label="Search repositories"`)
 		if searches != (n >= 8) {
 			t.Errorf("with %d repositories the menu has a search field: %v", n, searches)

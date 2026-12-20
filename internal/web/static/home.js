@@ -119,7 +119,7 @@
   });
   document.addEventListener('keydown', (e) => {
     if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
-    if (e.key === 'Escape' && !panel()?.hidden && !e.defaultPrevented && !document.querySelector('#rpick .mo-pick-list')) {
+    if (e.key === 'Escape' && !panel()?.hidden && !e.defaultPrevented && !document.querySelector('#rpop:popover-open')) {
       e.preventDefault();
       typed = false;
       open(false, true);
