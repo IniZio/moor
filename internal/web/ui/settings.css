@@ -111,6 +111,8 @@
   /* Where the table hides Saved by and When, they show as a line under the note, which takes the changes toggle too. */
   .mo-st-vmeta { display: none; }
   @media (640px <= width < 900px) {
+    .mo-st-vers td[data-part='line'] { overflow: visible; }
+    .mo-st-vers td[data-part='line'] > span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; }
     .mo-st-vmeta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
     .mo-st-vmeta > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
     .mo-st-vmeta [data-diff-toggle] { flex: none; margin-inline-start: -8px; }

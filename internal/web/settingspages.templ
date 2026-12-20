@@ -149,7 +149,7 @@ templ settingsVersionRows(r settingsVersion) {
 		</td>
 		<td data-part="line" data-truncate>
 			if r.Note != "" {
-				{ r.Note }
+				<span>{ r.Note }</span>
 			} else {
 				<span class="mo-sv-muted">No note</span>
 			}
