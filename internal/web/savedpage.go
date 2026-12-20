@@ -30,10 +30,14 @@ type versionRow struct {
 type savedPageView struct {
 	Page                page
 	Slug, Name, Version string
-	Tab                 string
-	Starts              startsView
-	RunsOn, Agent       string
-	AgentDefault        bool
+	// VersionN is the version the page was read at: the base a delete names. CanDelete is false for a service token,
+	// which only reads.
+	VersionN      int
+	CanDelete     bool
+	Tab           string
+	Starts        startsView
+	RunsOn, Agent string
+	AgentDefault  bool
 	// AgentKey says whose agent key the saved task's runs use, empty when its agent needs none.
 	AgentKey            string
 	RunsOnTitle         string
@@ -99,6 +103,7 @@ func (s *server) savedTaskPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.savedPageOf(ctx, slug, cur, spec, entries)
 	v.Page, v.Tab = s.pageData(r), tab
+	v.CanDelete = personOf(ctx).Kind() != domain.PersonService
 	if v.Run != nil {
 		v.Run.EditHref = v.EditHref
 		v.Menu.Open = r.URL.Query().Get("run") == "1"
@@ -111,7 +116,7 @@ func (s *server) savedTaskPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) savedPageOf(ctx context.Context, slug string, cur domain.SettingsVersion, spec domain.TaskSpec, entries []domain.SettingsEntry) savedPageView {
-	v := savedPageView{Slug: slug, Name: string(spec.Name), Version: "v" + fmt.Sprint(cur.N), EditHref: "/task-specs/" + slug, VersionsN: len(entries)}
+	v := savedPageView{Slug: slug, Name: string(spec.Name), Version: "v" + fmt.Sprint(cur.N), VersionN: cur.N, EditHref: "/task-specs/" + slug, VersionsN: len(entries)}
 	v.Starts = s.startsShort(spec)
 	v.StartsDetail = s.startsDetail(spec)
 	v.RunsOn, _ = repoNames(spec.Repositories)
