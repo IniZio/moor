@@ -48,7 +48,7 @@ templ yamlLead(lead string, problems int, oob bool) {
 }
 
 templ yamlActions(base int, blocked bool) {
-	<input id="yamlnote" class="os-input mo-st-save-note" data-size="sm" name="note" form="yamlform" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off"/>
+	<input id="yamlnote" class="os-input os-top-bar-note mo-st-save-note" data-size="sm" name="note" form="yamlform" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off"/>
 	<button type="button" class="os-button" data-variant="quiet" data-size="sm" hx-post="/api/settings/check" hx-include="#yamlform" hx-target="#errs" hx-swap="outerHTML">Check</button>
 	@yamlSave(base, blocked, false)
 }

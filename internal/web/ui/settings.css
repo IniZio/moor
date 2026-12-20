@@ -85,15 +85,9 @@
   .mo-st-addrow > td { background: var(--os-hover); }
   .mo-st-addrow .os-input, .mo-st-addrow .os-select { inline-size: 100%; }
   .mo-st-savebar { margin-block-start: 16px; }
-  .mo-st-save-note { inline-size: 240px; min-inline-size: 140px; }
-  /* In a top bar the actions take the room the lead leaves, so the note gives way first, down to 140px; then
-     "Settings" shortens, and the status last. */
-  @media (width >= 640px) {
-    .os-top-bar-inner:has(.mo-st-save-note) > .os-top-bar-end { flex: 1 1 0; justify-content: flex-end; }
-    .os-top-bar-inner:has(.mo-st-save-note) > .os-top-bar-end > .os-button { flex-shrink: 0; }
-    .os-top-bar .mo-st-save-note { flex: 0 1 240px; inline-size: 0; }
-    .os-top-bar-inner:has(.mo-st-save-note) .mo-sv-lead { flex-shrink: 0.01; }
-  }
+  .mo-st-savebar .mo-st-save-note { inline-size: 240px; min-inline-size: 140px; }
+  /* The package's top bar note is a status text; this one is a field, so it stops at 240px and reads as typed text. */
+  .os-top-bar-note.mo-st-save-note { max-inline-size: 240px; color: var(--os-text); text-align: start; }
   .mo-st-note-phone { display: none; }
   .errs:not(:empty) { padding: 8px 8px 0; }
 
@@ -137,9 +131,6 @@
   .mo-st-facts dt { font-size: 12px; line-height: 18px; color: var(--os-muted); white-space: nowrap; }
   .mo-st-facts dd { margin: 0; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mo-st-chev [aria-expanded='true'] .os-icon { rotate: 180deg; }
-  /* The search field's focus ring and the Add buttons' rings draw outside their boxes, so the dialog body and the list
-     scroll with a 4px gutter that keeps the rings in view and the content at the sheet's inset. */
-  .os-dialog-body:has(> .mo-st-pick) { margin: 12px -4px -4px; padding: 4px; }
   .mo-st-pick ul { list-style: none; margin: 4px -4px -4px; padding: 4px; max-block-size: 232px; overflow-y: auto; }
   .mo-st-pick li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 36px; box-shadow: inset 0 -1px 0 var(--os-line-row); font-size: 13px; }
   .mo-st-pick li[hidden] { display: none; }
