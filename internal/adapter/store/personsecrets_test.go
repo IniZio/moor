@@ -76,3 +76,23 @@ func TestRewritingPeopleMovesTheirSecrets(t *testing.T) {
 		t.Fatalf("mia@example.com's secrets %v, %v", got, err)
 	}
 }
+
+func TestRewritingPeopleOntoOneWhoHoldsTheSameKeyKeepsTheirsAndDropsTheOld(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	later := specAt.Add(time.Hour)
+	setOwn(t, s, "mia@example.com,1001", ownSealed("anthropic", specAt))
+	setOwn(t, s, "mia@example.com,1001", ownSealed("grok", specAt))
+	setOwn(t, s, "mia@example.com", ownSealed("anthropic", later))
+	_, err := s.RewritePeople(ctx, func(p domain.Person) (domain.Person, error) { return p.EmailCutover(), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]time.Time{"anthropic": later, "grok": specAt}
+	if got, err := s.PersonSecrets(ctx, "mia@example.com"); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("mia's secrets %v, %v, want %v", got, err, want)
+	}
+	if got, err := s.PersonSecrets(ctx, "mia@example.com,1001"); err != nil || len(got) != 0 {
+		t.Fatalf("the old key keeps %v, %v", got, err)
+	}
+}

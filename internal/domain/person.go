@@ -93,6 +93,22 @@ func (p Person) Forge() (host, id string, ok bool) {
 	return host, id, true
 }
 
+// EmailCutover is p under OIDC sign-in, whose person is their email: a name the sign-in proxy gave as email and id
+// becomes the email, the proxy's agent user becomes the agent service, and every other shape stays, so a second
+// cutover changes nothing.
+func (p Person) EmailCutover() Person {
+	switch {
+	case p.Kind() != PersonNamed:
+		return p
+	case p == agentName:
+		return ServicePerson(agentName)
+	}
+	if email, _, ok := strings.Cut(string(p), ","); ok && strings.Contains(email, "@") {
+		return Person(email)
+	}
+	return p
+}
+
 // Cutover is p under own sign-in: the proxy's agent user becomes the agent service, any other name the proxy gave
 // becomes owner, and every other shape stays, so a second cutover changes nothing.
 func (p Person) Cutover(owner Person) Person {

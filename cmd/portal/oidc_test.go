@@ -11,11 +11,18 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/oauth2-proxy/mockoidc"
 
+	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/signin"
 )
 
 // oidcPortal is a portal whose people sign in through a mock OpenID provider, on a clock the test moves.
 func oidcPortal(t *testing.T) (*app, *mockoidc.MockOIDC, *testClock) {
+	t.Helper()
+	return oidcPortalOn(t, pgtest.SchemaDSN(t))
+}
+
+// oidcPortalOn is oidcPortal on the database dsn names, which other portals may share.
+func oidcPortalOn(t *testing.T, dsn string) (*app, *mockoidc.MockOIDC, *testClock) {
 	t.Helper()
 	m, err := mockoidc.Run()
 	if err != nil {
@@ -23,7 +30,7 @@ func oidcPortal(t *testing.T) (*app, *mockoidc.MockOIDC, *testClock) {
 	}
 	t.Cleanup(func() { _ = m.Shutdown() })
 	clk := &testClock{t: time.Now().UTC()}
-	a := newApp(t, func(c *config) {
+	a := newAppOn(t, dsn, func(c *config) {
 		c.publicURL = "https://portal.example.test"
 		c.signIn = signInConfig{mode: signInOIDC, clock: clk.Now, oidc: oidcConfigOf(m)}
 		if err := c.signIn.check(); err != nil {
