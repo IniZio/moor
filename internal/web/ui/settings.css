@@ -7,14 +7,9 @@
   .mo-set { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-block-size: calc(100dvh - var(--os-h-title-bar) - 18px); }
   .mo-set-sub { display: none; } .mo-set-lead-tabs { display: contents; }
   .mo-set-nav { position: sticky; inset-block-start: var(--os-h-title-bar); align-self: start; padding: 2px 8px 16px; }
-  .mo-set-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+  .mo-set-nav ul { list-style: none; margin: 0; padding: 0; }
   .mo-set-nav ul + ul { margin-block-start: 12px; }
-  .mo-set-label { padding: 0 8px 4px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
-  .mo-set-nav a { display: flex; align-items: center; gap: 8px; block-size: 28px; padding-inline: 8px; border-radius: 6px; color: var(--os-text); font-size: 13px; line-height: 18px; text-decoration: none; }
-  .mo-set-nav a:hover { background: var(--os-hover); }
-  .mo-set-nav a[aria-current] { background: var(--os-selected); color: var(--os-ink); font-weight: var(--os-weight-strong); }
-  .mo-set-nav a:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
-  .mo-set-note { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; font: 400 12px/16px var(--k-font-text); color: var(--os-muted); font-variant-numeric: tabular-nums; }
+  .mo-set-index .mo-set-note { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; font: 400 12px/16px var(--k-font-text); color: var(--os-muted); font-variant-numeric: tabular-nums; }
   .mo-set > .mo-set-main { min-inline-size: 0; box-shadow: inset 1px 0 0 var(--os-line-row); }
   /* The list as a page of its own, where a phone's Settings tab leads: a full-width row per section, its note, an arrow. */
   .mo-set-index ul { list-style: none; margin: 0; padding: 0; }

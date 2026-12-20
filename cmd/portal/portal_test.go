@@ -174,7 +174,7 @@ func TestTabs(t *testing.T) {
 		"/repositories":         "Repositories",
 	} {
 		r := a.do(get("Mia", path))
-		current := `href="` + path + `" aria-current="page"><span>` + name + "</span>"
+		current := `href="` + path + `" aria-current="page"><span class="os-sidebar-text">` + name + "</span>"
 		r.has(t, http.StatusOK, `aria-label="moor"`, `<span class="os-sidebar-text">Tasks</span>`, inbox, inboxBadge, rail, ">"+name+"</h1>", `aria-label="Settings"`, current,
 			`class="os-breadcrumb-link" href="/repositories">Settings</a>`, `aria-label="Mia"`, `aria-haspopup="menu"`)
 		if got := strings.Count(r.body, "</h1>"); got != 1 {

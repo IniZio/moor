@@ -89,7 +89,8 @@ func (t taskScope) addPort(s *server, m *mcp.Server) {
 func (t taskScope) addStart(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "box_start", Description: "Start one of this task's Boxes, making it when the task has none by that name, " +
 		"and wait until it is set up. A setup that runs longer than 4 minutes goes on after the answer says so: call box_start " +
-		"with the same name again to wait for it. A task has at most 4 Boxes, stopped ones included."},
+		"with the same name again to wait for it, and the answer says whether the setup worked and how long it took, or " +
+		"why it failed. A task has at most 4 Boxes, stopped ones included."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in startArgs) (*mcp.CallToolResult, any, error) {
 			name, why, err := s.liveBox(ctx, t.task, in.Name)
 			if why != "" || err != nil {
@@ -143,12 +144,14 @@ func startText(name domain.BoxName, got wire.BoxAnswer, why string, took time.Du
 		return toolRefusal(strings.TrimSuffix(got.Reason, "\n") + "\n")
 	case got.SetupFailed != "":
 		return toolRefusal(fmt.Sprintf("%s started but its setup failed, its last lines:\n%s\n", name, strings.TrimRight(got.SetupFailed, "\n")))
+	case got.Setup != nil && got.Setup.Failed != "":
+		return toolRefusal(fmt.Sprintf("%s runs, but its setup failed, its last lines:\n%s\n", name, strings.TrimRight(got.Setup.Failed, "\n")))
 	case got.StateFailed != "":
 		return toolRefusal(fmt.Sprintf("%s runs, but later tasks cannot start from its state:\n%s\n", name, strings.TrimRight(got.StateFailed, "\n")))
 	case got.Box == wire.BoxRunning:
-		return toolText(fmt.Sprintf("%s already running, %s\n", name, tree))
+		return toolText(fmt.Sprintf("%s already running, %s\n", name, tree) + setupText(got.Setup))
 	}
-	text := fmt.Sprintf("%s ready in %.1fs, %s\n", name, took.Seconds(), tree)
+	text := fmt.Sprintf("%s ready in %.1fs, %s\n", name, took.Seconds(), tree) + setupText(got.Setup)
 	if got.Restarted {
 		text += "Box restarted, earlier processes are gone\n"
 	}
@@ -156,6 +159,15 @@ func startText(name domain.BoxName, got wire.BoxAnswer, why string, took time.Du
 		text += got.PutBack + "\n"
 	}
 	return toolText(text)
+}
+
+// setupText says a setup that worked took as long as it did, for the call that finds the Box up after the start that
+// ran it ended: that start may have ended while no call of the desk waited.
+func setupText(s *wire.BoxSetup) string {
+	if s == nil {
+		return ""
+	}
+	return fmt.Sprintf("Its setup worked, it took %s.\n", s.Took.Round(time.Second))
 }
 
 // tellWhile runs work, and while it runs tells a desk that asked for progress every so often that it still waits: a

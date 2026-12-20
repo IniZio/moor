@@ -127,26 +127,10 @@ type BoxOutcome struct {
 	StateFailed string
 	Reach       string
 	Tree        string
-}
-
-// boxCall is a Box start under way, which every command that asks for the Box meanwhile waits on.
-type boxCall struct {
-	done chan struct{}
-	out  BoxOutcome
-	err  error
-}
-
-// running is true while the start is under way, and false for none or one whose answer waits for a caller.
-func (bc *boxCall) running() bool {
-	if bc == nil {
-		return false
-	}
-	select {
-	case <-bc.done:
-		return false
-	default:
-		return true
-	}
+	// Setup is how the setup of the Box's current run went, told on every start while it runs: the start that ran it
+	// may have ended with nobody waiting, or its answer gone to a caller that had left.
+	Setup    *wire.BoxSetup
+	setupRan bool
 }
 
 // holder is the link of a running task's machine, which this replica must hold for the task's Boxes to be asked of.
@@ -163,49 +147,6 @@ func (c *Control) holder(ctx context.Context, id domain.TaskID) (*holding, error
 		return nil, fmt.Errorf("box of %s: the link moved off this replica: %w", id, domain.ErrLinkMoving)
 	}
 	return h, nil
-}
-
-// EnsureBox gives a running task's desk its Box of that name, starting it when it does not run, and blocks until the
-// runner answers. A fresh Box not yet made has no warm state and no setup. Commands that ask while a start is under
-// way wait on that start, so the Box is made and set up once. A caller that gives up leaves the start to finish: its
-// rows are written all the same, and the next call finds it.
-func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (BoxOutcome, error) {
-	h, err := c.holder(ctx, id)
-	if err != nil {
-		return BoxOutcome{}, err
-	}
-	k := boxKey{id, name}
-	h.mu.Lock()
-	if h.boxCalls == nil {
-		h.boxCalls = map[boxKey]*boxCall{}
-	}
-	bc := h.boxCalls[k]
-	if bc == nil {
-		bc = &boxCall{done: make(chan struct{})}
-		h.boxCalls[k] = bc
-		h.wg.Go(func() {
-			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id, name, fresh, reason)
-			bc.out.Reach = reachOf(name)
-			h.mu.Lock()
-			if bc.err != nil {
-				delete(h.boxCalls, k)
-			}
-			h.mu.Unlock()
-			close(bc.done)
-		})
-	}
-	h.mu.Unlock()
-	select {
-	case <-bc.done:
-		h.mu.Lock()
-		if h.boxCalls[k] == bc {
-			delete(h.boxCalls, k)
-		}
-		h.mu.Unlock()
-		return bc.out, bc.err
-	case <-ctx.Done():
-		return BoxOutcome{}, fmt.Errorf("box %s of %s: still starting: %w", name, id, ctx.Err())
-	}
 }
 
 // startBox sends box.start under the Box's lock, so no tick stops the Box meanwhile, and records how it went.
@@ -455,6 +396,7 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.B
 	}
 	if out.Started {
 		res.Result, res.Restarted = BoxStartedNow, prior == domain.BoxReady || prior == domain.BoxStopped
+		res.setupRan = res.SetupFailed != "" || prior != domain.BoxReady && prior != domain.BoxStopped && !start.Fresh && start.Spec != nil && start.Spec.Setup != ""
 	}
 	return res, nil
 }
