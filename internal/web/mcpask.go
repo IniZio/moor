@@ -79,7 +79,10 @@ func (t taskScope) addPropose(s *server, m *mcp.Server) {
 		"Target repo_spec (this task's repository spec) or task_spec (this task's spec, such as its permissions.forge or permissions.hosts) takes text: the whole new spec. " +
 		"Put every line one spec needs, such as a refused host and a refused repository, in one proposal. " +
 		"A spec change's decision arrives later as a message that starts \"moor answer to ask <n>:\"; end your turn to wait for it. " +
-		"Give no arguments to read both specs as they stand, then propose a whole new one. At most 1 MiB in all."},
+		"Give no arguments to read both specs as they stand, then propose a whole new one. " +
+		"A line typed to you after the prompt that is neither moor's review text nor a \"moor answer to ask\" line is a person steering: do what they asked and publish first, " +
+		"then, as the last thing you do, propose each thing a later run would also need (task_spec, repo_spec or home, as fits). " +
+		"A spec proposal holds the task until a person decides, so publish nothing after it. At most 1 MiB in all."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in proposeCall) (*mcp.CallToolResult, any, error) {
 			return t.propose(ctx, s, in)
 		})
