@@ -74,9 +74,12 @@
     const rows = document.getElementById(button.getAttribute('aria-controls'));
     const open = rows.hidden;
     rows.hidden = !open;
-    button.closest('tr').toggleAttribute('data-open', open);
-    button.setAttribute('aria-expanded', String(open));
-    button.textContent = open ? 'Hide changes' : 'Show changes';
+    const row = button.closest('tr');
+    row.toggleAttribute('data-open', open);
+    for (const each of row.querySelectorAll('[data-diff-toggle]')) {
+      each.setAttribute('aria-expanded', String(open));
+      each.textContent = open ? 'Hide changes' : 'Show changes';
+    }
   };
 
   for (const type of ['input', 'change']) {
