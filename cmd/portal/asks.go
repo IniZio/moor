@@ -342,16 +342,20 @@ func (a asks) proposeSpec(ctx context.Context, in domain.Ask, t domain.Task) (do
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
 	}
-	problems, err := a.repoSpecs.Check(ctx, in.Spec.Text)
+	text, err := proposedText(cur.Text, in)
+	if err != nil {
+		return domain.Ask{}, err
+	}
+	problems, err := a.repoSpecs.Check(ctx, text)
 	switch {
 	case err != nil:
 		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
 	case len(problems) > 0:
 		return domain.Ask{}, fmt.Errorf("%w: the proposed repo spec has problems: %s", domain.ErrRefused, problemsLine(problems))
-	case in.Spec.Text == cur.Text:
+	case text == cur.Text:
 		return domain.Ask{}, fmt.Errorf("%w: the proposed repo spec is the same as v%d", domain.ErrRefused, cur.N)
 	}
-	in.Spec = &domain.SpecChange{Base: cur.N, Text: in.Spec.Text}
+	in.Spec, in.SpecEdits = &domain.SpecChange{Base: cur.N, Text: text}, nil
 	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
 		in.Expires = time.Now().Add(a.expiry)
 	}

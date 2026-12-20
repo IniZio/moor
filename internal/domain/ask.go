@@ -65,6 +65,9 @@ type Ask struct {
 	Branch, Change string
 	// Spec is set on a proposal of the task's repository spec, which a person applies or drops here.
 	Spec *SpecChange
+	// SpecEdits stand in for Spec.Text on a proposal as it arrives: the portal applies them to the newest text of the
+	// spec and keeps the result as Spec.Text, so a kept ask has none.
+	SpecEdits []SpecEdit
 	// Expires is when an unanswered ask ends unanswered, and is zero when nothing ends it.
 	Expires time.Time
 	// Delivery is how the answer reaches the agent; Undelivered says why typing it failed last.
@@ -123,6 +126,15 @@ type SpecChange struct {
 	File string
 	Base int
 	Text string
+}
+
+// SpecEdit is one change to a spec by key. Key is a dotted path of mapping keys, such as prompt or permissions.hosts.
+// Value is the YAML text of the key's whole new value, which replaces what the key holds or adds the key; Remove drops
+// the key instead. It gives one of the two.
+type SpecEdit struct {
+	Key    string
+	Value  string
+	Remove bool
 }
 
 // ApplyAnswer and DropAnswer settle a repository spec proposal. StaleAnswer is what Apply leaves when the spec moved
