@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -161,7 +162,26 @@ func TestTheRunMenuSearchesTheRepositoriesTheSavedTaskOffers(t *testing.T) {
 	_, body = pageAt(t, deps, "/api/repositories/pick/list?q=docs")
 	hasAll(t, body, "example-org/docs-site")
 	_, body = pageAt(t, deps, "/api/repositories/pick?open=1&spec=Anywhere")
-	hasAll(t, body, `placeholder="Search 2 repositories"`, `name="spec" value="Anywhere"`, `hx-include="#rpick [type=hidden]"`)
+	hasAll(t, body, `name="spec" value="Anywhere"`, `hx-include="#rpick [type=hidden]"`)
+}
+
+func TestTheRepositoryMenuSearchesFromEightRepositoriesUp(t *testing.T) {
+	deps := savedTaskDeps(anywhereSpec)
+	for _, n := range []int{1, 7, 8, 65} {
+		var repos installed
+		for i := range n {
+			repos = append(repos, domain.Repo{Host: "github.com", Path: domain.RepoPath(fmt.Sprintf("example-org/svc-%02d", i))})
+		}
+		deps.Repos = repos
+		_, body := pageAt(t, deps, "/api/repositories/pick?open=1")
+		searches := strings.Contains(body, `aria-label="Search repositories"`)
+		if searches != (n >= 8) {
+			t.Errorf("with %d repositories the menu has a search field: %v", n, searches)
+		}
+		if n >= 8 && !strings.Contains(body, fmt.Sprintf(`placeholder="Search %d repositories"`, n)) {
+			t.Errorf("with %d repositories the search does not say how many it holds: %s", n, body)
+		}
+	}
 }
 
 var anywhereSpec = domain.SpecFile{
