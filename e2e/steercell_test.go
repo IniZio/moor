@@ -26,7 +26,9 @@ const steerReview = "Check the page against README.md. Fix what fails: the page 
 type steerCell struct{ harness, review string }
 
 func TestSteerCellClaudePlain(t *testing.T) { steerCell{harness: "claude"}.run(t) }
+func TestSteerCellGrokPlain(t *testing.T)   { steerCell{harness: "grok"}.run(t) }
 func TestSteerCellGrokReview(t *testing.T)  { steerCell{harness: "grok", review: steerReview}.run(t) }
+
 func TestSteerCellClaudeReview(t *testing.T) {
 	steerCell{harness: "claude", review: steerReview}.run(t)
 }
@@ -93,9 +95,11 @@ func (c steerCell) start(t *testing.T) askRun {
 	t.Cleanup(db.Close)
 	id, err := db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = task.New(db, clock{}, task.Config{}).StartByPerson(context.Background(), task.StartInput{ID: id,
+	_, err = task.New(db, clock{}, task.Config{}).StartByPerson(context.Background(), task.StartInput{
+		ID:   id,
 		Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: steerPrompt, ReviewPrompt: c.review,
-		By: "Mia", Harness: c.harness, Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
+		By: "Mia", Harness: c.harness, Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}},
+	})
 	must(t, err)
 	t.Logf("portal=http://%s task=%s prefix=%s cell=%+v", pt.addr, id, prefix, c)
 	return askRun{pt: pt, db: db, id: id, desk: prefix + "-" + string(id) + "-desk"}
