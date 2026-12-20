@@ -202,7 +202,7 @@ templ machineRows(rows []machineRowView) {
 templ machinesRefreshed(rows []machineRowView) {
 	@machineRows(rows)
 	@leadOOB(machinesLead(rows))
-	@settingsNote("machines", machinesNote(rows), true)
+	@settingsNote("machines", machinesNote(rows), true, false)
 }
 
 templ leadOOB(text string) {

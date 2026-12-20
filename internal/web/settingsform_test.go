@@ -134,7 +134,7 @@ func TestGeneralShowsTheDefaultAgentAsARowInTheSettingsFrame(t *testing.T) {
 	}
 	h, _, _ := rowRig(t, doc)
 	body := call(h, http.MethodGet, "/settings", nil).Body.String()
-	hasAll(t, body, `href="/settings" aria-current="page"><span>General</span>`, "Organisation settings · v1", "v1 · saved by", "Default agent",
+	hasAll(t, body, `href="/settings" aria-current="page"><span class="os-sidebar-text">General</span>`, "Organisation settings · v1", "v1 · saved by", "Default agent",
 		`<option value="grok" selected>grok</option>`, `<option value="claude">claude</option>`, "A/B tests", `href="/settings/yaml"`, "Open in YAML",
 		"launcher: claude 50, grok 50", "1 fixed case, Dependency check on example-org/shop-web and the 2 most recent tasks", `name="form" value="general"`,
 		`data-savebar hidden`, `name="note"`, "Save v2")
@@ -260,7 +260,7 @@ func TestNetworkShowsBranchesHostsAndPresetAsRows(t *testing.T) {
 	t.Parallel()
 	h, _, _ := rowRig(t, networkDoc(t))
 	body := call(h, http.MethodGet, "/settings/network", nil).Body.String()
-	hasAll(t, body, `href="/settings/network" aria-current="page"><span>Network</span>`, "Protected branches", `name="branch" value="release/**" checked`,
+	hasAll(t, body, `href="/settings/network" aria-current="page"><span class="os-sidebar-text">Network</span>`, "Protected branches", `name="branch" value="release/**" checked`,
 		`aria-label="Remove release/**"`, "Allowed hosts", `name="rule" value="npm" checked`, "registry.npmjs.org", "No key", ">GET<", "api.github.com",
 		"<span>GitHub App</span>", "Open in YAML", "all methods", "Add host", "Read with no key", `<option value="all" selected>Every group</option>`,
 		`name="form" value="network"`, `id="chiptpl"`)

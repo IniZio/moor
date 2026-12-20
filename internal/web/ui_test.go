@@ -26,11 +26,11 @@ func TestTheSettingsListMarksOnlyTheCurrentSectionAndNamesTheVersion(t *testing.
 		t.Errorf("%d sections are current, want 1: %s", n, html)
 	}
 	for _, want := range []string{
-		`aria-label="Settings"`, `href="/settings/network" aria-current="page"><span>Network</span>`, `href="/repositories"><span>Repositories</span>`,
-		`href="/machines"><span>Machines</span>`, `href="/settings/connections"><span>Connections</span>`, `href="/settings/yaml"><span>As YAML</span>`,
-		"Organisation settings · v3", `<span id="setnote-history" class="mo-set-note">3</span></a>`,
-		`<span id="setnote-machines" class="mo-set-note">3 online</span>`,
-		`<span id="setnote-connections" class="mo-set-note"><span class="mo-st-warn">1 missing</span></span>`,
+		`aria-label="Settings"`, `href="/settings/network" aria-current="page"><span class="os-sidebar-text">Network</span>`, `href="/repositories"><span class="os-sidebar-text">Repositories</span>`,
+		`href="/machines"><span class="os-sidebar-text">Machines</span>`, `href="/settings/connections"><span class="os-sidebar-text">Connections</span>`, `href="/settings/yaml"><span class="os-sidebar-text">As YAML</span>`,
+		"Organisation settings · v3", `<span id="setnote-history" class="os-sidebar-count">3</span></a>`,
+		`<span id="setnote-machines" class="os-sidebar-count">3 online</span>`,
+		`<span id="setnote-connections" class="os-sidebar-count"><span class="mo-st-warn">1 missing</span></span>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the section list lacks %q: %s", want, html)

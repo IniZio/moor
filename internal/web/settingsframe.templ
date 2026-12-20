@@ -90,8 +90,8 @@ templ settingsFrameSub(p page, cur string, sub templ.Component) {
 templ settingsNav(p page, cur string, index bool) {
 	<nav class={ templ.KV("mo-set-nav", !index), templ.KV("mo-set-index", index) } aria-label="Settings">
 		if p.Own {
-			<ul aria-label="You">
-				<li class="mo-set-label" aria-hidden="true">You</li>
+			<ul { navClass(index, "", "os-sidebar-list")... } aria-label="You">
+				<li { navClass(index, "mo-set-label", "os-sidebar-label")... } aria-hidden="true">You</li>
 				for _, s := range settingsSections {
 					if s.You {
 						@settingsNavItem(s, cur, p.Notes[s.Key], index)
@@ -99,16 +99,16 @@ templ settingsNav(p page, cur string, index bool) {
 				}
 			</ul>
 		}
-		<ul aria-label="Organisation">
-			<li class="mo-set-label" aria-hidden="true">Organisation</li>
+		<ul { navClass(index, "", "os-sidebar-list")... } aria-label="Organisation">
+			<li { navClass(index, "mo-set-label", "os-sidebar-label")... } aria-hidden="true">Organisation</li>
 			for _, s := range settingsSections {
 				if !s.Team && !s.You {
 					@settingsNavItem(s, cur, p.Notes[s.Key], index)
 				}
 			}
 		</ul>
-		<ul aria-label={ teamLabel(p.Settings) }>
-			<li class="mo-set-label" aria-hidden="true">{ teamLabel(p.Settings) }</li>
+		<ul { navClass(index, "", "os-sidebar-list")... } aria-label={ teamLabel(p.Settings) }>
+			<li { navClass(index, "mo-set-label", "os-sidebar-label")... } aria-hidden="true">{ teamLabel(p.Settings) }</li>
 			for _, s := range settingsSections {
 				if s.Team {
 					if s.Key == "history" && p.Settings > 0 {
@@ -124,10 +124,10 @@ templ settingsNav(p page, cur string, index bool) {
 
 templ settingsNavItem(s settingsSection, cur string, note sectionNote, index bool) {
 	<li>
-		<a href={ templ.SafeURL(s.Href) } { currentPage(s.Key == cur)... }>
-			<span>{ s.Label }</span>
+		<a { navClass(index, "", "os-sidebar-link")... } href={ templ.SafeURL(s.Href) } { currentPage(s.Key == cur)... }>
+			<span { navClass(index, "", "os-sidebar-text")... }>{ s.Label }</span>
 			if note.Text != "" || !s.Team {
-				@settingsNote(s.Key, note, false)
+				@settingsNote(s.Key, note, false, index)
 			}
 			if index {
 				@osIcon("chevron-right")
@@ -144,8 +144,8 @@ templ settingsIndex(p page) {
 }
 
 // settingsNote is a section's count in the list, which a save or a refresh of the section draws again in place.
-templ settingsNote(key string, note sectionNote, oob bool) {
-	<span id={ "setnote-" + key } class="mo-set-note" { oobAttrs(oob)... }>
+templ settingsNote(key string, note sectionNote, oob, index bool) {
+	<span id={ "setnote-" + key } { navClass(index, "mo-set-note", "os-sidebar-count")... } { oobAttrs(oob)... }>
 		if note.Bad {
 			<span class="mo-st-bad">{ note.Text }</span>
 		} else if note.Warn {
