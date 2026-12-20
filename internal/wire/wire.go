@@ -4,6 +4,7 @@ package wire
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 // Proto is the link protocol version this build speaks. MinProto is the oldest a runner of this build falls back to
@@ -380,7 +381,9 @@ type BoxStartReply struct {
 // Restarted that the Box ran before in this task so its processes are gone, and SetupFailed is the tail of the setup
 // line this start ran and saw fail. A 503 is a start cut short that carries on: the desk asks again. Name is the Box's
 // domain.BoxName Field, Reach the ssh target the desk runs its commands on and Tree its work tree in the Box. PutBack
-// is told as SetupFailed is. StateFailed is why a Prepare task's state is not offered, told on every start.
+// is told as SetupFailed is. StateFailed is why a Prepare task's state is not offered, told on every start. Setup is
+// how the setup of the Box's current run went, told on every start while it runs, as a caller that left a long start
+// meanwhile may never have heard it.
 type BoxAnswer struct {
 	Name        string    `json:"name,omitempty"`
 	Reach       string    `json:"reach,omitempty"`
@@ -391,6 +394,13 @@ type BoxAnswer struct {
 	SetupFailed string    `json:"setup_failed,omitempty"`
 	PutBack     string    `json:"put_back,omitempty"`
 	StateFailed string    `json:"state_failed,omitempty"`
+	Setup       *BoxSetup `json:"setup,omitempty"`
+}
+
+// BoxSetup is how a Box's setup went: Took is the whole start, and Failed the tail of the output when it failed.
+type BoxSetup struct {
+	Took   time.Duration `json:"took"`
+	Failed string        `json:"failed,omitempty"`
 }
 
 type BoxResult string
