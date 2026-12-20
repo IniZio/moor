@@ -587,7 +587,7 @@ func settingsHistoryPage(p page, v settingsHistoryView) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<table class=\"os-table mo-st-vers\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" aria-label=\"Versions\"><colgroup><col width=\"120\"><col><col width=\"148\"><col width=\"120\"><col width=\"230\"></colgroup> <thead><tr><th scope=\"col\">Version</th><th scope=\"col\">What changed</th><th scope=\"col\">Saved by</th><th scope=\"col\">When</th><th scope=\"col\" data-align=\"end\"><span class=\"os-visually-hidden\">Actions</span></th></tr></thead> <tbody>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<table class=\"os-table mo-st-vers\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" aria-label=\"Versions\"><colgroup><col width=\"120\"><col><col data-hide=\"below-1200\" width=\"148\"><col data-hide=\"below-900\" width=\"120\"><col width=\"180\"></colgroup> <thead><tr><th scope=\"col\">Version</th><th scope=\"col\">What changed</th><th scope=\"col\">Saved by</th><th scope=\"col\">When</th><th scope=\"col\" data-align=\"end\"><span class=\"os-visually-hidden\">Actions</span></th></tr></thead> <tbody>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
