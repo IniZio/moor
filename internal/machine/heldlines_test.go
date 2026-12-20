@@ -10,10 +10,11 @@ import (
 )
 
 // heldRig starts a person's task on a runner of proto, with a line typed while it was queued.
-func heldRig(t *testing.T, proto int) *keepRig {
+func heldRig(t *testing.T, proto int, typedAtOnce bool) *keepRig {
 	t.Helper()
 	k := newKeepRig(t)
 	k.h.slots, k.h.proto = 1, proto
+	k.link.typedAtOnce = typedAtOnce
 	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
 	ctx := context.Background()
 	if _, err := k.svc.StartByPerson(ctx, task.StartInput{ID: "t1", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Prompt: "p", By: "ann"}); err != nil {
@@ -31,7 +32,7 @@ func heldRig(t *testing.T, proto int) *keepRig {
 }
 
 func TestTheStartCarriesTheLinesTypedWhileTheTaskWasQueued(t *testing.T) {
-	k := heldRig(t, wire.Proto)
+	k := heldRig(t, wire.Proto, false)
 	if len(k.link.starts) != 1 {
 		t.Fatalf("%d starts", len(k.link.starts))
 	}
@@ -48,7 +49,7 @@ func TestTheStartCarriesTheLinesTypedWhileTheTaskWasQueued(t *testing.T) {
 }
 
 func TestARunnerBeforeHeldLinesGetsTheLineOnceUpAndItIsNotedOut(t *testing.T) {
-	k := heldRig(t, wire.ProtoBoxShell)
+	k := heldRig(t, wire.ProtoBoxShell, false)
 	if got := k.link.starts[0].Held; len(got) != 0 {
 		t.Fatalf("an older runner's start held %+v", got)
 	}
@@ -57,5 +58,15 @@ func TestARunnerBeforeHeldLinesGetsTheLineOnceUpAndItIsNotedOut(t *testing.T) {
 	}
 	if held := domain.HeldLines(k.mem.Events("t1")); len(held) != 0 {
 		t.Fatalf("still held: %+v", held)
+	}
+}
+
+func TestAHeldLineTheRunnerTypesAtOnceIsNotedOut(t *testing.T) {
+	k := heldRig(t, wire.Proto, true)
+	if len(k.link.sends) != 1 || k.link.sends[0].ID != "line-a" {
+		t.Fatalf("sent %+v, want the held line by its id", k.link.sends)
+	}
+	if held := domain.HeldLines(k.mem.Events("t1")); len(held) != 0 {
+		t.Fatalf("the runner typed it, yet it is still held: %+v", held)
 	}
 }
