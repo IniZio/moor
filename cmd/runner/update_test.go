@@ -446,3 +446,27 @@ func TestABuildNamedInTheWelcomeDuringABootDoesNotHoldTheLink(t *testing.T) {
 	}
 	g.portal.Drop()
 }
+
+// The runner that takes an update keeps the link until the portal has its answer and closes the stream: a link that
+// ended first could fail the portal's call, which then counts the update refused, though the runner took it.
+func TestAnUpdatedRunnerRestartsOnlyOnceThePortalClosedTheAnsweredStream(t *testing.T) {
+	g := newRig(t)
+	up := installedAt(t, "1.0.0-nightly.1")
+	rel := newRelease(t, "1.0.0-nightly.2")
+	s, done := g.startUpdating(up, time.Second, g.host)
+	st, err := s.Open(g.ctx, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil)
+	if err != nil {
+		t.Fatalf("a good update: %v", err)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("the runner ended with %v while the portal still held the answered stream", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := st.Close(); err != nil {
+		t.Fatalf("closing the answered stream: %v", err)
+	}
+	if err := ended(t, g.ctx, done); !errors.Is(err, runner.ErrUpdated) {
+		t.Fatalf("the old build ended with %v, want ErrUpdated", err)
+	}
+}
