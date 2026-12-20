@@ -41,6 +41,15 @@
 })();
 
 (() => {
+  // Enter in the Run menu's pull request link presses Start; Enter anywhere else in the menu does nothing.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.target.id !== 'runinput') return;
+    e.preventDefault();
+    e.target.closest('#runmenu').querySelector('[hx-post]').click();
+  });
+})();
+
+(() => {
   // The conversation opens at its end and stays there as items arrive, unless the reader scrolled up.
   let pinned = true;
   const scrollers = () => {
