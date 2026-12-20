@@ -36,6 +36,10 @@ func (s sessionless) Type(context.Context, domain.TaskID, string, string) (strin
 	return "", s.err
 }
 
+func (s sessionless) TypeHeld(context.Context, domain.TaskID, string, string) (string, error) {
+	return "", s.err
+}
+
 func (s sessionless) ToolsListed(context.Context, domain.TaskID, string) error { return s.err }
 
 type oneTask struct {

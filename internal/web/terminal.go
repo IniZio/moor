@@ -26,6 +26,9 @@ type Terminals interface {
 	// Type says what the line waits for when the runner held it, domain.HeldStart or domain.HeldScreen, empty when it
 	// went in. line names a person's line, which the runner notes by it once it went in.
 	Type(ctx context.Context, id domain.TaskID, text, line string) (string, error)
+	// TypeHeld types a person's held line as Type does, and notes it out when it went in at once, which the runner
+	// does not.
+	TypeHeld(ctx context.Context, id domain.TaskID, text, line string) (string, error)
 	// ToolsListed tells the runner that the MCP client of the task's launch listed the moor tools.
 	ToolsListed(ctx context.Context, id domain.TaskID, launch string) error
 }

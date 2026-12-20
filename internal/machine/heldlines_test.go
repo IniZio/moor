@@ -2,6 +2,7 @@ package machine
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -68,5 +69,38 @@ func TestAHeldLineTheRunnerTypesAtOnceIsNotedOut(t *testing.T) {
 	}
 	if held := domain.HeldLines(k.mem.Events("t1")); len(held) != 0 {
 		t.Fatalf("the runner typed it, yet it is still held: %+v", held)
+	}
+}
+
+// lateLine types a line held while t1 started after the start that carries held lines went, with the runner typing it at
+// once or holding it. It says what the line waits for and whether it is still held.
+func lateLine(t *testing.T, atOnce bool) (string, bool) {
+	t.Helper()
+	k := heldRig(t, wire.Proto, false)
+	ctx := context.Background()
+	d := domain.MessageData{Role: domain.RolePerson, By: "ann", Text: "also run the linter", Source: domain.SourceTyped, ID: "line-b", Held: domain.HeldStart}
+	if _, err := k.svc.RecordMessage(ctx, "t1", d); err != nil {
+		t.Fatal(err)
+	}
+	k.link.typedAtOnce = atOnce
+	k.h.c.mu.Lock()
+	k.h.c.links[k.h.id] = k.h
+	k.h.c.mu.Unlock()
+	waits, err := k.h.c.TypeHeld(ctx, "t1", d.Text, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := domain.HeldLines(k.mem.Events("t1"))
+	return waits, slices.ContainsFunc(held, func(l domain.HeldLine) bool { return l.ID == "line-b" })
+}
+
+// A line held while the task started can reach the runner after the start that carries held lines went: the replica
+// types it, and notes it out itself when the runner typed it at once, as the runner notes only the lines it held.
+func TestALateHeldLineIsNotedOutOnlyWhenTheRunnerTypedItAtOnce(t *testing.T) {
+	if waits, still := lateLine(t, true); waits != "" || still {
+		t.Errorf("typed at once: waits %q, still held %v, want the line out", waits, still)
+	}
+	if waits, still := lateLine(t, false); waits != domain.HeldStart || !still {
+		t.Errorf("held by the runner: waits %q, still held %v, want it held until the runner types it", waits, still)
 	}
 }

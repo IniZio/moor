@@ -1,10 +1,12 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -107,5 +109,41 @@ func TestTheHeldNoteIsDrawnUnderTheLine(t *testing.T) {
 	html := renderOf(t, messageRow(threadItem{Kind: itemPerson, Paras: []string{"x"}, Note: "Not sent: the task ended."}))
 	if !strings.Contains(html, `<small class="mo-held-note">Not sent: the task ended.</small>`) {
 		t.Errorf("html %s", html)
+	}
+}
+
+// comesUp is a task whose agent comes up between the load that holds a typed line and the next.
+type comesUp struct {
+	TaskReader
+	mu    sync.Mutex
+	loads int
+}
+
+func (c *comesUp) Load(context.Context, domain.TaskID) (domain.Task, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.loads++
+	if c.loads == 1 {
+		return domain.Task{ID: "7", State: domain.Starting}, nil
+	}
+	return domain.Task{ID: "7", State: domain.Running}, nil
+}
+
+func TestALineHeldAsTheAgentCameUpAndTypedAtOnceIsNotedOut(t *testing.T) {
+	k, m := &keyboard{}, &msgLog{}
+	d := msgDeps(&questions{}, k, m)
+	d.Tasks = &comesUp{}
+	srv := askServer(t, d)
+	if code := typeLine(t, srv, "Mia", "skip the legacy package"); code != http.StatusNoContent {
+		t.Fatalf("status %d", code)
+	}
+	got := m.got()
+	if len(got) != 1 || got[0].Held != domain.HeldStart {
+		t.Fatalf("rows %+v", got)
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(k.lines) != 1 || len(k.noted) != 1 || k.noted[0] != got[0].ID {
+		t.Fatalf("typed %q and noted out %q, want the held line typed and noted out by its id %q", k.lines, k.noted, got[0].ID)
 	}
 }

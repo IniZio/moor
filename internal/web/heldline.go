@@ -56,7 +56,7 @@ func (s *server) handLate(ctx context.Context, id domain.TaskID, d domain.Messag
 	if _, here, err := s.deps.Terms.TermHolder(ctx, id); err != nil || !here {
 		return
 	}
-	if _, err := s.deps.Terms.Type(ctx, id, d.Text, d.ID); err != nil && !errors.Is(err, domain.ErrNoSession) {
+	if _, err := s.deps.Terms.TypeHeld(ctx, id, d.Text, d.ID); err != nil && !errors.Is(err, domain.ErrNoSession) {
 		slog.WarnContext(ctx, "type a held line", "task", id, "err", err)
 	}
 }
