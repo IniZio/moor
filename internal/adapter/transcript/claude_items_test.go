@@ -75,3 +75,19 @@ func TestAHarnessWithNoReaderHasNoParser(t *testing.T) {
 		t.Error("grok has a reader")
 	}
 }
+
+// A background command's end, as Claude Code 2.1.326 typed it into a session on a task, is a finished step, not a
+// person's line.
+func TestABackgroundCommandsNotificationIsAFinishedStepNotAPersonsLine(t *testing.T) {
+	raw, err := os.ReadFile("testdata/claude_notification.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := newClaudeParser().Line(splitLines(raw)[0])
+	summary := `Background command "sleep 25; cd /workspace/shop-web && npm test 2>&1 | grep -E '^# (pass|fail)|-1 !== 5'" completed (exit code 0)`
+	want := []Item{{domain.KindTool, domain.ToolData{
+		ID: "notify-n1", Name: "BackgroundTask", Status: domain.ToolCompleted, Title: shorten(summary), Detail: summary,
+		Started: at("2026-12-20T11:58:41Z"), Ended: at("2026-12-20T11:58:41Z"),
+	}}}
+	diff(t, got, want)
+}
