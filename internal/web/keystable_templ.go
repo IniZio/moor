@@ -41,7 +41,7 @@ func keysTable(v connectionsView, name, stored string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"><colgroup><col width=\"180\"><col><col width=\"220\"><col width=\"200\"><col width=\"140\"></colgroup> <thead><tr><th scope=\"col\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"><colgroup><col width=\"180\"><col><col width=\"188\"><col data-hide=\"tablet\" width=\"232\"><col width=\"140\"></colgroup> <thead><tr><th scope=\"col\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
