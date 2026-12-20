@@ -56,6 +56,13 @@ const (
 // oneTarget is the refusal of a call that names no single document.
 const oneTarget = "give one target: home with files, or repo_spec or task_spec with edits or text\n"
 
+// noChange is the refusal of a call that names a document but no change to it, by what that document takes.
+var noChange = map[string]string{
+	targetHome:     "give files: each file whole, by its path from the home's root\n",
+	targetRepoSpec: "give edits or text: edits change some keys, text is the whole spec\n",
+	targetTaskSpec: "give edits or text: edits change some keys, text is the whole spec\n",
+}
+
 // editsOrText is the refusal of a spec proposal that gives both of its two ways to say the change.
 const editsOrText = "give edits or text, not both: edits change some keys, text is the whole spec\n"
 
@@ -111,6 +118,8 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	switch {
 	case ok && in.isSpec() && in.Text != nil && len(in.Edits) > 0 && len(in.Files) == 0:
 		return toolRefusal(editsOrText), nil, nil
+	case ok && in.Text == nil && len(in.Edits) == 0 && len(in.Files) == 0 && noChange[in.Target] != "":
+		return toolRefusal(noChange[in.Target]), nil, nil
 	case !ok || !in.whole():
 		return toolRefusal(oneTarget), nil, nil
 	case in.Target == "":

@@ -22,7 +22,7 @@
   call that needs a login in the Box shell. They lack the Box's browser: install one there and show the error if it will not start.
 - The network goes through the organisation's proxy. Language and OS package registries, container registries and
   toolchain downloads are open unless the organisation closed them: try a host, do not guess. A refused request gets a
-  403 that says why; never work around or retry it. To lift it, call the `propose` tool with no arguments to read both specs, then with `why` (title line, then why), `target` and `text`: the whole spec with your change.
+  403 that says why; never work around or retry it. To lift it, call the `propose` tool with no arguments to read both specs, then with `why` (title line, then why), `target` and `edits`: each key you change with its new value, or remove; `text` only to rewrite the whole spec.
   A refusal's narrowest `permissions.hosts` or `permissions.forge` line goes in this task's spec, `target` `task_spec`, every refused line in one proposal; once a person applies it, this run reaches them. `setup`, `etc_hosts` or `read` you proved in the Box, or a `secrets` block with no value, go in the repository's spec, `target` `repo_spec`. Name the refusal in your result.
 - The proxy refuses a push to the default branch (but a fast-forward touching only paths `permissions.push_default` lists), a branch delete, a tag push and a merge; push to a new branch of the task's repository
   or of one its spec grants push on. gh and curl reach GitHub's API for the task's repository with no login: the proxy adds it and

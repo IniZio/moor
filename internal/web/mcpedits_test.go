@@ -55,7 +55,7 @@ func TestProposeRefusesEditsGivenWithTextOrFilesOrForTheHomeBeforeAnythingIsKept
 		"edits for the home":              {map[string]any{"why": "w", "target": "home", "edits": editArgs()}, "give one target"},
 		"edits and files for the home":    {map[string]any{"why": "w", "target": "home", "files": noteFiles[:1], "edits": editArgs()}, "give one target"},
 		"edits with no target":            {map[string]any{"why": "w", "edits": editArgs()}, "give one target"},
-		"an empty list of edits and none": {map[string]any{"why": "w", "target": "task_spec", "edits": []any{}}, "give one target"},
+		"an empty list of edits and none": {map[string]any{"why": "w", "target": "task_spec", "edits": []any{}}, "give edits or text"},
 	}
 	for name, c := range cases {
 		p := newProposals()
