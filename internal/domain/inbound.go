@@ -11,6 +11,9 @@ import (
 var (
 	// ErrBadLink is a Run whose text is not a link the spec's event source reads.
 	ErrBadLink = errors.New("not a link the event source reads")
+	// ErrBadRunInput is a Run of a spec that starts on a pull request or by hand whose text is neither a pull request
+	// link nor a repository.
+	ErrBadRunInput = errors.New("neither a pull request link nor a repository")
 	// ErrNoSpec is a Run of a spec the team's home does not have, or whose file is broken.
 	ErrNoSpec = errors.New("no such saved task")
 	// ErrRunUnsupported is a Run the product does not start yet.
