@@ -356,7 +356,7 @@ templ repositoryBody(v repoRowView) {
 		<p class="mo-st-foot">No machines yet. Each machine builds the Box once it is added in <a class="mo-st-link" href="/machines">Machines</a>.</p>
 	} else {
 		<table class="os-table mo-st-builds" data-row-actions="always" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Boxes">
-			<colgroup><col width="244"/><col/><col width="148"/><col width="72"/><col width="72"/><col width="48"/><col width="48"/></colgroup>
+			<colgroup><col width="244"/><col/><col data-hide="below-1200" width="148"/><col data-hide="below-1200" width="72"/><col data-hide="below-1200" width="72"/><col width="48"/><col width="48"/></colgroup>
 			<thead>
 				<tr>
 					<th scope="col">Machine</th>
@@ -389,12 +389,18 @@ templ buildRows(id string, m repoMachineView, setup string) {
 			</span>
 		</td>
 		<td class="mo-st-box" data-part={ boxPart(m.Kind) } data-kind="muted" data-state={ m.Kind } data-truncate title={ m.Detail }>
-			if m.Kind != "" {
-				@stateGlyph(m.Kind, m.Kind)
-			}
-			<span class="mo-st-box-line">{ m.Line }</span>
+			<span class="mo-st-cell">
+				if m.Kind != "" {
+					@stateGlyph(m.Kind, m.Kind)
+				}
+				if word, why, ok := strings.Cut(m.Line, ": "); ok {
+					<span class="mo-st-box-line">{ word }</span><span class="mo-st-box-line mo-st-why">{ ": " + why }</span>
+				} else {
+					<span class="mo-st-box-line">{ m.Line }</span>
+				}
+			</span>
 		</td>
-		<td data-truncate>
+		<td class="mo-st-from" data-truncate>
 			if m.Branch != "" {
 				<span class="mo-mono">{ m.Branch + " " }<span class="mo-sv-muted">{ "@ " + m.Sha }</span></span>
 			}

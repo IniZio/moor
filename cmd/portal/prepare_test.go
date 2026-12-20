@@ -33,7 +33,7 @@ func TestPrepareNowStartsATaskThePageLinksAndSaysWhyItsStateWasNotSaved(t *testi
 	r := newWarmRigWith(t, func(c *config) { c.prepareTasks = true }, nil, map[domain.Repo]string{shopWeb: "setup: make setup\n"})
 	r.buildNow("Mia").has(t, http.StatusOK, "Preparing on host-a.")
 	row := r.shopRow()
-	if !strings.Contains(row, "Preparing: an agent runs the setup command") || !strings.Contains(row, `href="/tasks/1"`) {
+	if !strings.Contains(row, `>Preparing</span><span class="mo-st-box-line mo-st-why">: an agent runs the setup command`) || !strings.Contains(row, `href="/tasks/1"`) {
 		t.Fatalf("the page does not show the Prepare task: %s", row)
 	}
 	r.buildNow("Ken").has(t, http.StatusOK, "Already preparing on host-a.")
@@ -46,7 +46,7 @@ func TestPrepareNowStartsATaskThePageLinksAndSaysWhyItsStateWasNotSaved(t *testi
 	if code != http.StatusOK || !strings.Contains(box.SetupFailed, "runner is too old") {
 		t.Fatalf("%d, %+v, want a runner with no warm.save to say so", code, box)
 	}
-	if row := r.shopRow(); !strings.Contains(row, "Failed: the state could not be saved") || !strings.Contains(row, `href="/tasks/1"`) {
+	if row := r.shopRow(); !strings.Contains(row, `>Failed</span><span class="mo-st-box-line mo-st-why">: the state could not be saved`) || !strings.Contains(row, `href="/tasks/1"`) {
 		t.Errorf("the page after it: %s", row)
 	}
 	if _, err := tasks.Cancel(t.Context(), "1"); err != nil {

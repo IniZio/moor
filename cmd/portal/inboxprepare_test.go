@@ -23,7 +23,9 @@ func prepareFailedRig(t *testing.T) *warmRig {
 	if code, box := askBox(r.replica, "1"); code != http.StatusOK || !strings.Contains(box.SetupFailed, "runner is too old") {
 		t.Fatalf("%d, %+v, want a runner with no warm.save to say so", code, box)
 	}
-	eventually(t, "the failed state", func() bool { return strings.Contains(r.shopRow(), "Failed: the state could not be saved") })
+	eventually(t, "the failed state", func() bool {
+		return strings.Contains(r.shopRow(), `>Failed</span><span class="mo-st-box-line mo-st-why">: the state could not be saved`)
+	})
 	tasks, db := r.tasks()
 	if _, err := tasks.Cancel(t.Context(), "1"); err != nil {
 		t.Fatal(err)

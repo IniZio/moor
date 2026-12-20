@@ -156,11 +156,13 @@ templ machineRows(rows []machineRowView) {
 				</span>
 			</td>
 			<td class="mo-st-state" data-part={ machineStatePart(v) } data-kind="muted" data-tone={ v.Tone }>
-				@stateGlyph(v.Kind, "")
-				<span class="mo-st-state-word">{ v.State }</span>
-				if v.Detail != "" {
-					{ " · " + v.Detail }
-				}
+				<span class="mo-st-cell">
+					@stateGlyph(v.Kind, "")
+					<span class="mo-st-state-word">{ v.State }</span>
+					if v.Detail != "" {
+						<span class="mo-st-why">{ " · " + v.Detail }</span>
+					}
+				</span>
 			</td>
 			<td data-align="end" data-kind="numeric">
 				if v.Tasks > 0 {
@@ -214,7 +216,7 @@ templ machinesScreen(v machinesView) {
 		@settingsFrame(v.Page, "machines") {
 			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
 				<table class="os-table mo-st-machines" data-row-actions="always" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Machines">
-					<colgroup><col width="180"/><col/><col width="56"/><col width="152"/><col width="148"/><col width="80"/><col width="48"/></colgroup>
+					<colgroup><col width="180"/><col/><col width="56"/><col data-hide="below-1200" width="152"/><col data-hide="below-1200" width="148"/><col width="80"/><col width="48"/></colgroup>
 					<thead>
 						<tr>
 							<th scope="col">Machine</th>
