@@ -54,7 +54,7 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 		return domain.Ask{}, err
 	}
 	kept, keptErr := keepsSession(ctx, a.db, t)
-	text := in.Spec.Text
+	text, editErr := proposedText(cur.Text, in, yamlfile.ApplyEdits)
 	var invalid *domain.InvalidSettingsError
 	switch err := a.taskSpecs.CheckFile(cur.File, text); {
 	case keptErr != nil:
@@ -63,6 +63,8 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 		return domain.Ask{}, fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
 	case t.Spec != nil && t.SpecVersion == 0:
 		return domain.Ask{}, fmt.Errorf("%w: this task started from %s in the organisation's home, not from a version kept in moor, so it takes no proposal", domain.ErrRefused, cur.File)
+	case editErr != nil:
+		return domain.Ask{}, editErr
 	case errors.As(err, &invalid):
 		return domain.Ask{}, fmt.Errorf("%w: the proposed task spec has problems: %s", domain.ErrRefused, problemsLine(invalid.Problems))
 	case err != nil:
@@ -76,13 +78,26 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 		}
 	}
 	in.Task = id
-	in.Spec = &domain.SpecChange{File: cur.File, Base: cur.N, Text: text}
+	in.Spec, in.SpecEdits = &domain.SpecChange{File: cur.File, Base: cur.N, Text: text}, nil
 	// An older build reads this ask as a proposal whose page is the task's own, and applies nothing.
 	in.Change = "/tasks/" + string(id)
 	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
 		in.Expires = time.Now().Add(a.expiry)
 	}
 	return a.raise(ctx, in)
+}
+
+// proposedText is the whole text a proposal of a spec whose newest text is cur gives: its Spec.Text, or cur with its
+// SpecEdits applied by apply, and cur itself with the error for edits that do not apply.
+func proposedText(cur string, in domain.Ask, apply func([]byte, []domain.SpecEdit) ([]byte, error)) (string, error) {
+	if len(in.SpecEdits) == 0 {
+		return in.Spec.Text, nil
+	}
+	out, err := apply([]byte(cur), in.SpecEdits)
+	if err != nil {
+		return cur, fmt.Errorf("%w: the edits do not apply: %w", domain.ErrRefused, err)
+	}
+	return string(out), nil
 }
 
 // firstOwnSpec stores cur, a task's own spec made from its row, as its version 1, or reads the one another call stored.

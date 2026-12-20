@@ -1,4 +1,3 @@
-internal/web/mcpask.go permissions.forge # names the YAML key the propose tool edits
 internal/web/mcpask.go spec # propose tool text only the agent reads; repo_spec and task_spec are the tool's targets
 internal/web/mcpforge.go spec # tool description only the agent reads
 internal/web/mcppersonask.go spec # tool description only the agent reads

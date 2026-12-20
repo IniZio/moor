@@ -21,7 +21,7 @@ func TestAPromptTaskRefusedAHostAndAForgeReadProposesBothInOneSpecAndAnApplyGran
 	a.report(tk, "61", advisoryReport)
 	a.report(tk, "61", docsReport)
 	read, isErr := a.propose("61", nil)
-	if want := "this task's spec, task/61 v1, follows. To change it, call propose again with why, target task_spec and the whole spec with your change as text.\n---\n" + v1 + "---\n"; isErr || !strings.HasSuffix(read, want) {
+	if want := "this task's spec, task/61 v1, follows. To change it, call propose again with why, target task_spec and edits, each a key and its whole new value as YAML, such as edits: [{\"key\": \"permissions.hosts\", \"value\": \"[api.example.com]\"}]. Give text only to rewrite the whole spec.\n```yaml\n" + v1 + "```\n"; isErr || !strings.HasSuffix(read, want) {
 		t.Fatalf("error %v, the read:\n%s", isErr, read)
 	}
 	v2 := strings.Replace(withDocs(t, v1), "permissions:\n", "permissions:\n  hosts: ["+advisoryHost+"]\n", 1)

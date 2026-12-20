@@ -21,12 +21,20 @@ type proposedFile struct {
 	Text string `json:"text" jsonschema:"the whole new text of the file"`
 }
 
-// proposeArgs are one proposal: the one document it changes, target, and its whole new text, or for the organisation home the
-// files it adds or replaces. The tool's schema shows these alone.
+// proposedEdit is one keyed change of a spec, as the model sends it: domain.SpecEdit.
+type proposedEdit struct {
+	Key    string `json:"key" jsonschema:"a dotted path of mapping keys, such as prompt, permissions.hosts or on.schedule"`
+	Value  string `json:"value,omitempty" jsonschema:"YAML text of the key's whole new value, a scalar, block scalar, list or mapping; it replaces what the key holds or adds the key"`
+	Remove bool   `json:"remove,omitempty" jsonschema:"true to drop the key, in place of value"`
+}
+
+// proposeArgs are one proposal: the one document it changes, target, and its whole new text or its keyed edits, or for the
+// organisation home the files it adds or replaces. The tool's schema shows these alone.
 type proposeArgs struct {
 	Why    string         `json:"why,omitempty" jsonschema:"the title line, then why the change is worth making"`
 	Target string         `json:"target,omitempty" jsonschema:"the document the proposal changes: home, repo_spec (this task's repository spec) or task_spec (this task's spec)"`
-	Text   *string        `json:"text,omitempty" jsonschema:"for repo_spec or task_spec: the whole new spec with your change; call propose with no arguments to read both"`
+	Text   *string        `json:"text,omitempty" jsonschema:"for repo_spec or task_spec, only to rewrite the whole spec: its whole new text; change keys with edits"`
+	Edits  []proposedEdit `json:"edits,omitempty" jsonschema:"for repo_spec or task_spec: the keys to change, each set to its whole new value or removed; every other line stays as it is"`
 	Files  []proposedFile `json:"files,omitempty" jsonschema:"for home: files of the organisation home to add or replace, each whole"`
 }
 
@@ -46,7 +54,25 @@ const (
 )
 
 // oneTarget is the refusal of a call that names no single document.
-const oneTarget = "give one target: home with files, or repo_spec or task_spec with text\n"
+const oneTarget = "give one target: home with files, or repo_spec or task_spec with edits or text\n"
+
+// noChange is the refusal of a call that names a document but no change to it, by what that document takes.
+var noChange = map[string]string{
+	targetHome:     "give files: each file whole, by its path from the home's root\n",
+	targetRepoSpec: "give edits or text: edits change some keys, text is the whole spec\n",
+	targetTaskSpec: "give edits or text: edits change some keys, text is the whole spec\n",
+}
+
+// editsOrText is the refusal of a spec proposal that gives both of its two ways to say the change.
+const editsOrText = "give edits or text, not both: edits change some keys, text is the whole spec\n"
+
+// editsExample is the edits of one key, as the model sends them.
+const editsExample = `[{"key": "permissions.hosts", "value": "[api.example.com]"}]`
+
+// editsHint is how the read of a spec says to change it: by edits of its keys, key the example's.
+func editsHint(key string) string {
+	return `edits, each a key and its whole new value as YAML, such as edits: [{"key": "` + key + `", "value": "[api.example.com]"}]. Give text only to rewrite the whole spec`
+}
 
 // shape is the call as one proposal, or false for a call that gives more than one document.
 func (c proposeCall) shape() (proposeArgs, bool) {
@@ -55,7 +81,7 @@ func (c proposeCall) shape() (proposeArgs, bool) {
 		if text == nil {
 			continue
 		}
-		if in.Target != "" || in.Text != nil {
+		if in.Target != "" || in.Text != nil || len(in.Edits) > 0 {
 			return in, false
 		}
 		in.Target, in.Text = target, text
@@ -76,10 +102,10 @@ func (t taskScope) addPropose(s *server, m *mcp.Server) {
 	schema.AdditionalProperties = nil
 	mcp.AddTool(m, &mcp.Tool{Name: "propose", InputSchema: schema, Description: "Propose a change a person applies or drops. " +
 		"Give why, target and the change. Target home takes files: each file whole, by its path from the home's root; moor opens a pull request and you carry on. " +
-		"Target repo_spec (this task's repository spec) or task_spec (this task's spec, such as its permissions.forge or permissions.hosts) takes text: the whole new spec. " +
+		"Target repo_spec (this task's repository spec) or task_spec (this task's spec): change keys with edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; give text, never with edits, only to rewrite the whole spec. " +
 		"Put every line one spec needs, such as a refused host and a refused repository, in one proposal. " +
 		"A spec change's decision arrives later as a message that starts \"moor answer to ask <n>:\"; end your turn to wait for it. " +
-		"Give no arguments to read both specs as they stand, then propose a whole new one. " +
+		"Give no arguments to read both specs as they stand. " +
 		"At most 1 MiB in all."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in proposeCall) (*mcp.CallToolResult, any, error) {
 			return t.propose(ctx, s, in)
@@ -90,6 +116,10 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	in, ok := call.shape()
 	files, size := in.parts()
 	switch {
+	case ok && in.isSpec() && in.Text != nil && len(in.Edits) > 0 && len(in.Files) == 0:
+		return toolRefusal(editsOrText), nil, nil
+	case ok && in.Text == nil && len(in.Edits) == 0 && len(in.Files) == 0 && noChange[in.Target] != "":
+		return toolRefusal(noChange[in.Target]), nil, nil
 	case !ok || !in.whole():
 		return toolRefusal(oneTarget), nil, nil
 	case in.Target == "":
@@ -104,9 +134,10 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	ask := domain.Ask{Key: proposalKey(call), Kind: domain.AskPropose, Text: in.Why}
 	switch in.Target {
 	case targetTaskSpec:
-		return t.proposeTaskSpec(ctx, s, ask, *in.Text)
+		ask.Spec, ask.SpecEdits = in.specChange()
+		return t.proposeTaskSpec(ctx, s, ask)
 	case targetRepoSpec:
-		ask.Spec = &domain.SpecChange{Text: *in.Text}
+		ask.Spec, ask.SpecEdits = in.specChange()
 	}
 	got, err := s.deps.Asks.Propose(ctx, t.task, t.token, ask, files)
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
@@ -128,25 +159,45 @@ func (in proposeArgs) parts() (files []domain.ProposedFile, size int) {
 	if in.Text != nil {
 		size += len(*in.Text)
 	}
+	for _, e := range in.Edits {
+		size += len(e.Key) + len(e.Value)
+	}
 	return files, size
 }
 
-// whole tells whether the proposal gives what its target takes and nothing else: files for the home, text for a spec,
-// and neither with no target, which reads the specs.
+// isSpec tells whether the proposal's target is one of the two specs.
+func (in proposeArgs) isSpec() bool {
+	return in.Target == targetRepoSpec || in.Target == targetTaskSpec
+}
+
+// specChange is the change to a spec the proposal gives: its text, or its edits for the portal to apply to the
+// spec's newest text.
+func (in proposeArgs) specChange() (*domain.SpecChange, []domain.SpecEdit) {
+	if in.Text != nil {
+		return &domain.SpecChange{Text: *in.Text}, nil
+	}
+	edits := make([]domain.SpecEdit, len(in.Edits))
+	for i, e := range in.Edits {
+		edits[i] = domain.SpecEdit{Key: e.Key, Value: e.Value, Remove: e.Remove}
+	}
+	return &domain.SpecChange{}, edits
+}
+
+// whole tells whether the proposal gives what its target takes and nothing else: files for the home, text or edits for a
+// spec, and nothing with no target, which reads the specs.
 func (in proposeArgs) whole() bool {
 	switch in.Target {
 	case "":
-		return in.Text == nil && len(in.Files) == 0
+		return in.Text == nil && len(in.Edits) == 0 && len(in.Files) == 0
 	case targetHome:
-		return in.Text == nil && len(in.Files) > 0
+		return in.Text == nil && len(in.Edits) == 0 && len(in.Files) > 0
 	case targetRepoSpec, targetTaskSpec:
-		return in.Text != nil && len(in.Files) == 0
+		return (in.Text != nil) != (len(in.Edits) > 0) && len(in.Files) == 0
 	}
 	return false
 }
 
-func (t taskScope) proposeTaskSpec(ctx context.Context, s *server, ask domain.Ask, text string) (*mcp.CallToolResult, any, error) {
-	ask.Spec = &domain.SpecChange{Text: text}
+func (t taskScope) proposeTaskSpec(ctx context.Context, s *server, ask domain.Ask) (*mcp.CallToolResult, any, error) {
 	got, err := s.deps.Asks.ProposeTaskSpec(ctx, t.task, t.token, ask)
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
@@ -177,7 +228,7 @@ func (t taskScope) readSpec(ctx context.Context, s *server) (*mcp.CallToolResult
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	out := fmt.Sprintf("repository spec v%d follows. To change it, call propose again with why, target repo_spec and the whole spec with your change as text.\n---\n%s---\nThe keys of a repository spec, each optional:\n%s", v.N, text, keys.String())
+	out := fmt.Sprintf("repository spec v%d follows. To change it, call propose again with why, target repo_spec and %s.\n```yaml\n%s```\nThe keys of a repository spec, each optional:\n%s", v.N, editsHint("hosts"), text, keys.String())
 	own, err := s.deps.Asks.TaskSpec(ctx, t.task, t.token)
 	if errors.Is(err, domain.ErrRefused) {
 		return toolText(out), nil, nil
@@ -185,7 +236,7 @@ func (t taskScope) readSpec(ctx context.Context, s *server) (*mcp.CallToolResult
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
 	}
-	return toolText(out + fmt.Sprintf("this task's spec, %s v%d, follows. To change it, call propose again with why, target task_spec and the whole spec with your change as text.\n---\n%s---\n", own.File, own.N, own.Text)), nil, nil
+	return toolText(out + fmt.Sprintf("this task's spec, %s v%d, follows. To change it, call propose again with why, target task_spec and %s.\n```yaml\n%s```\n", own.File, own.N, editsHint("permissions.hosts"), own.Text)), nil, nil
 }
 
 type askArgs struct {
