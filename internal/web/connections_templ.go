@@ -275,7 +275,7 @@ func connectionsList(v connectionsView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "\" aria-label=\"Connections\"><table class=\"os-table mo-st-conn\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Connections\"><colgroup><col width=\"150\"><col><col width=\"300\"><col width=\"120\"><col width=\"140\"></colgroup> <thead><tr><th scope=\"col\">Name</th><th scope=\"col\">Used for</th><th scope=\"col\">Value</th><th scope=\"col\">Stored by</th><th scope=\"col\"><span class=\"os-visually-hidden\">Actions</span></th></tr></thead> <tbody>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "\" aria-label=\"Connections\"><table class=\"os-table mo-st-conn\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Connections\"><colgroup><col width=\"150\"><col data-hide=\"below-1200\"><col width=\"188\"><col data-hide=\"below-1200\" width=\"232\"><col width=\"140\"></colgroup> <thead><tr><th scope=\"col\">Name</th><th scope=\"col\">Used for</th><th scope=\"col\">Value</th><th scope=\"col\">Stored by</th><th scope=\"col\"><span class=\"os-visually-hidden\">Actions</span></th></tr></thead> <tbody>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -276,7 +276,7 @@ func (h repoHead) tabHref(tab string) string {
 
 // repoBar is the top bar of a repository's tab: the trail to Repositories, the tabs, and the tab's own controls.
 func repoBar(h repoHead, end templ.Component) bar {
-	return bar{Title: h.Row.Name, Trail: append(append([]navLink{}, settingsTrail...), navLink{Href: "/repositories", Label: "Repositories"}), Lead: repoLead(h), End: end, Flush: true}
+	return bar{Title: h.Row.Name, Trail: append(append([]navLink{}, settingsTrail...), navLink{Href: "/repositories", Label: "Repositories"}), Lead: repoLead(h), End: end, Flush: true, Back: "/repositories"}
 }
 
 // repoLead is the tabs in the top bar; a phone drops them there and shows them in repoSub.
@@ -286,12 +286,8 @@ templ repoLead(h repoHead) {
 	</span>
 }
 
-// repoSub is the phone row under the top bar: the way back to Repositories, and the tabs.
+// repoSub is the phone row under the top bar: the tabs. The bar's arrow is the way back to Repositories.
 templ repoSub(h repoHead) {
-	<a class="mo-set-back" href="/repositories">
-		@osIcon("chevron-left")
-		Repositories
-	</a>
 	@repoTabs(h)
 }
 

@@ -41,7 +41,7 @@ templ connectionsSaved(v connectionsView, msg string) {
 templ connectionsList(v connectionsView) {
 	<section id={ v.ID } aria-label="Connections">
 		<table class="os-table mo-st-conn" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Connections">
-			<colgroup><col width="150"/><col/><col width="300"/><col width="120"/><col width="140"/></colgroup>
+			<colgroup><col width="150"/><col data-hide="below-1200"/><col width="188"/><col data-hide="below-1200" width="232"/><col width="140"/></colgroup>
 			<thead>
 				<tr>
 					<th scope="col">Name</th>
