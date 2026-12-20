@@ -39,9 +39,6 @@ func (p personScope) addTryTools(s *server, m *mcp.Server) {
 }
 
 func (p personScope) tryStart(ctx context.Context, s *server, in tryStartArgs) (*mcp.CallToolResult, any, error) {
-	if p.person.Kind() == domain.PersonService {
-		return toolRefusal(msgOnlyPeople + "\n"), nil, nil
-	}
 	if !validKey(in.Key) {
 		return toolRefusal(msgBadKey + "\n"), nil, nil
 	}

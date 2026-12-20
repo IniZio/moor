@@ -121,7 +121,7 @@ func TestTheSameRetryKeyReturnsTheSameTryAndStartsNothing(t *testing.T) {
 	}
 }
 
-func TestTheTaskScopeDoesNotListTryStartAndAnAutomationUserIsRefusedIt(t *testing.T) {
+func TestTheTaskScopeDoesNotListTryStartAndAServiceTokenStartsATry(t *testing.T) {
 	t.Parallel()
 	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
@@ -139,11 +139,11 @@ func TestTheTaskScopeDoesNotListTryStartAndAnAutomationUserIsRefusedIt(t *testin
 		t.Errorf("a person's scope lists %v, want try_start", names)
 	}
 	svc := mia.mint("nightly")
-	if text, isErr := r.tryStart(svc, savedTry); !isErr || text != "Only a person can do this, not a service token.\n" {
+	if text, isErr := r.tryStart(svc, savedTry); isErr || !strings.Contains(text, "try 1 started on Dependency check: spec v1 against v2\n") {
 		t.Errorf("a service token: error %v, %q", isErr, text)
 	}
-	if got := r.ids(); !slices.Equal(got, before) {
-		t.Errorf("tasks %v after the refused calls, want %v", got, before)
+	if got := r.ids(); len(got) != len(before)+2 {
+		t.Errorf("tasks %v after a service token's Try, want %v and one per arm", got, before)
 	}
 }
 
