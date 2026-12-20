@@ -70,6 +70,18 @@
   .mo-st-state[data-tone='warn'] .mo-st-state-word { color: var(--moor-needs); font-weight: var(--os-weight-strong); }
   .mo-st-state[data-tone='off'] .mo-st-state-word { color: var(--os-muted); }
   .mo-st-note { font-size: var(--os-text-small); line-height: var(--os-lh-small); }
+  /* Beside the table's columns a state keeps its glyph and word whole, and its reason ends in an ellipsis. A Box's
+     long branch clips in its cell, and the notes and the build output under a row wrap inside the pane. */
+  @media (width >= 640px) {
+    .mo-st-cell { display: flex; align-items: center; min-inline-size: 0; white-space: nowrap; }
+    .mo-st-cell > * { flex: none; }
+    .mo-st-cell > .mo-st-why { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+    .mo-st-builds td.mo-st-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    :is(.mo-st-machines, .mo-st-builds) tr[data-detail] > td { white-space: normal; overflow-wrap: anywhere; }
+    .mo-st-builds .mo-term-strip { block-size: auto; flex-wrap: wrap; padding-block: 6px; white-space: normal; }
+    .mo-st-builds .mo-term-title { overflow-wrap: anywhere; }
+    .mo-st-builds .mo-term-line { overflow-wrap: anywhere; }
+  }
   .mo-st-enrol { display: grid; grid-template-columns: minmax(0, 1fr); }
   .mo-st-cmdbox { display: flex; align-items: start; gap: 8px; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--os-hover); box-shadow: inset 0 0 0 1px var(--os-line-row); }
   .mo-st-cmdbox code { flex: 1; min-inline-size: 0; padding-block: 4px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 20px; color: var(--os-ink); user-select: all; }
