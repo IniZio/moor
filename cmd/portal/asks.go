@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/task"
@@ -342,7 +343,7 @@ func (a asks) proposeSpec(ctx context.Context, in domain.Ask, t domain.Task) (do
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
 	}
-	text, err := proposedText(cur.Text, in)
+	text, err := proposedText(cur.Text, in, yamlfile.EditRepoSpec)
 	if err != nil {
 		return domain.Ask{}, err
 	}

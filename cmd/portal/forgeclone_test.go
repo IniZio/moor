@@ -195,8 +195,8 @@ func startOn(t *testing.T, p *replica, grants ...domain.ForgeGrant) (domain.Task
 func specRead(t *testing.T, read string) (string, string) {
 	t.Helper()
 	head, rest, ok := strings.Cut(read[strings.Index(read, "this task's spec, "):], " follows.")
-	_, body, ok2 := strings.Cut(rest, "\n---\n")
-	text, _, ok3 := strings.Cut(body, "---\n")
+	_, body, ok2 := strings.Cut(rest, "\n```yaml\n")
+	text, _, ok3 := strings.Cut(body, "```\n")
 	if !ok || !ok2 || !ok3 {
 		t.Fatalf("no task spec in what propose read:\n%s", read)
 	}
@@ -241,7 +241,7 @@ func TestAForgeCloneRefusalTellsTheAgentHowToReadTheSpecItProposesAndTheProposal
 	}
 	for _, want := range []string{
 		"Narrowest line: task spec permissions.forge: {example-org/docs-site: [read]}\n",
-		"call it with no arguments to read the spec, then again with why, target task_spec and the whole spec with that line as text.",
+		"call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value.",
 	} {
 		if !strings.Contains(refusal, want) {
 			t.Fatalf("the refusal lacks %q:\n%s", want, refusal)

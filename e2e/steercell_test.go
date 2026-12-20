@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +43,15 @@ func (c steerCell) run(t *testing.T) {
 	t.Logf("rows:\n%s", steerRows(t, r))
 	if c.harness == "claude" {
 		t.Logf("claude transcript:\n%s", claudeTools(r.desk))
+	}
+	t.Logf("propose calls and answers:\n%s", proposeTrail(r.desk))
+	if base, err := r.db.LatestTaskSpec(t.Context(), domain.OwnSpecFile(r.id)); err == nil {
+		t.Logf("base spec v%d:\n%s", base.N, base.Text)
+	}
+	for _, a := range asks {
+		if a.TaskSpec != nil {
+			t.Logf("proposed spec of ask %d:\n%s", a.ID, a.TaskSpec.Text)
+		}
 	}
 	if first := firstLine(page); !strings.Contains(strings.ToLower(first), "marigold") {
 		t.Errorf("the page's first line is %q, want marigold", first)
@@ -103,6 +113,30 @@ func (c steerCell) start(t *testing.T) askRun {
 	must(t, err)
 	t.Logf("portal=http://%s task=%s prefix=%s cell=%+v", pt.addr, id, prefix, c)
 	return askRun{pt: pt, db: db, id: id, desk: prefix + "-" + string(id) + "-desk"}
+}
+
+// proposeMarks are what the arguments of a propose call and its answers hold.
+var proposeMarks = regexp.MustCompile(`\\?"why\\?"|Proposed a|has problems|give one target|edits or text|do not apply|the same as v`)
+
+// proposeTrail is each place in the harness's session files under the desk's home that holds a propose call's
+// arguments or its answer, with what is around it, in the files' order.
+func proposeTrail(desk string) string {
+	out, err := exec.Command("docker", "exec", desk, "sh", "-c",
+		"find /home/node/.grok/agent-host/sessions /home/node/.claude/projects -type f \\( -name '*.jsonl' -o -name 'session.sqlite*' \\) -exec cat {} + 2>/dev/null").Output()
+	if err != nil && len(out) == 0 {
+		return "no session files: " + err.Error()
+	}
+	var b strings.Builder
+	last := -1
+	for _, m := range proposeMarks.FindAllIndex(out, -1) {
+		if m[0] < last {
+			continue
+		}
+		from, to := max(0, m[0]-80), min(len(out), m[0]+500)
+		fmt.Fprintf(&b, "... %s\n", strings.ReplaceAll(string(out[from:to]), "\n", " "))
+		last = to
+	}
+	return b.String()
 }
 
 // steerRows is the task's event rows that tell the story: messages, publishes, asks, moor tool calls and turn notes.

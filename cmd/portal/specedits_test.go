@@ -17,7 +17,7 @@ func TestATaskSpecProposalByEditsKeepsTheSameChangeAsTheWholeTextWould(t *testin
 	if other := a.startOwn("62"); other != v1 {
 		t.Fatalf("two own specs differ: %q and %q", v1, other)
 	}
-	want := strings.Replace(withDocs(t, v1), "prompt: |2-", "prompt: |-", 1)
+	want := withDocs(t, v1)
 	byEdits, isErr := a.propose("61", map[string]any{"why": "Read the docs", "target": "task_spec", "edits": []any{docsEdit()}})
 	byText, isErrText := a.propose("62", map[string]any{"why": "Read the docs", "target": "task_spec", "text": want})
 	if isErr || isErrText || !strings.HasPrefix(byEdits, "Proposed a change to this task's spec over v1.") || !strings.HasPrefix(byText, "Proposed a change to this task's spec over v1.") {
@@ -95,5 +95,43 @@ func TestARepoSpecProposalByEditsSetsTheSetupKeyAndKeepsTheHostsAsTheyWere(t *te
 	same, isErr := a.propose("41", map[string]any{"why": "Hosts", "target": "repo_spec", "edits": []any{map[string]any{"key": "setup", "remove": true}}})
 	if !isErr || !strings.Contains(same, "the same as v1") {
 		t.Errorf("a removal of a key that is not there: error %v, text %q", isErr, same)
+	}
+}
+
+func TestASpecWrappedInTheDashesOfAnOldReadIsRefusedAsTwoDocumentsAndTheReadHasNone(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	v1 := a.startOwn("61")
+	read, isErr := a.propose("61", nil)
+	if isErr || strings.Contains(read, "\n---\n") {
+		t.Errorf("error %v, the read holds a line of dashes, which a copy takes for a second document:\n%s", isErr, read)
+	}
+	text, isErr := a.propose("61", map[string]any{"why": "Read the docs", "target": "task_spec", "text": "---\n" + withDocs(t, v1) + "---\n"})
+	if want := "the proposed task spec has problems: line 11: a second YAML document starts here, and only one is read\n"; !isErr || text != want {
+		t.Errorf("error %v, text %q, want %q", isErr, text, want)
+	}
+}
+
+func TestARepoSpecProposalByEditsLeavesOutAStoredSecretKeyAndNeverWritesOrEchoesASecret(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	a.saveSpec(shopWeb, 0, oldSpec)
+	text, isErr := a.propose("41", map[string]any{"why": "Name the setup", "target": "repo_spec", "edits": []any{map[string]any{"key": "setup", "value": "make setup"}}})
+	if isErr || !strings.HasPrefix(text, "Proposed a repository spec change over v1.") {
+		t.Fatalf("error %v, text %q", isErr, text)
+	}
+	want := strings.Replace(oldSpec, "    secret: stored\n", "", 1) + "setup: make setup\n"
+	if asks := a.asksOf("41"); len(asks) != 1 || asks[0].RepoSpec == nil || asks[0].RepoSpec.Text != want {
+		t.Fatalf("asks %+v, want one with %q", asks, want)
+	}
+	const value = "hunter2-not-a-real-secret"
+	text, isErr = a.propose("41", map[string]any{"why": "Set it", "target": "repo_spec", "edits": []any{map[string]any{"key": "secrets.quay.secret", "value": value}}})
+	if !isErr || !strings.Contains(text, secretRefusal) || strings.Contains(text, value) {
+		t.Errorf("error %v, text %q, want the secret refusal without the value", isErr, text)
+	}
+	for _, ask := range a.asksOf("41") {
+		if ask.RepoSpec != nil && strings.Contains(ask.RepoSpec.Text, value) {
+			t.Errorf("an ask keeps the value: %+v", ask)
+		}
 	}
 }

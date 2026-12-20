@@ -54,7 +54,7 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 		return domain.Ask{}, err
 	}
 	kept, keptErr := keepsSession(ctx, a.db, t)
-	text, editErr := proposedText(cur.Text, in)
+	text, editErr := proposedText(cur.Text, in, yamlfile.ApplyEdits)
 	var invalid *domain.InvalidSettingsError
 	switch err := a.taskSpecs.CheckFile(cur.File, text); {
 	case keptErr != nil:
@@ -88,18 +88,14 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 }
 
 // proposedText is the whole text a proposal of a spec whose newest text is cur gives: its Spec.Text, or cur with its
-// SpecEdits applied, and cur itself with the error for edits that do not apply. Edits that leave cur as the document would
-// be written anyway give cur, so a proposal that changes nothing is the same as the current version.
-func proposedText(cur string, in domain.Ask) (string, error) {
+// SpecEdits applied by apply, and cur itself with the error for edits that do not apply.
+func proposedText(cur string, in domain.Ask, apply func([]byte, []domain.SpecEdit) ([]byte, error)) (string, error) {
 	if len(in.SpecEdits) == 0 {
 		return in.Spec.Text, nil
 	}
-	out, err := yamlfile.ApplyEdits([]byte(cur), in.SpecEdits)
+	out, err := apply([]byte(cur), in.SpecEdits)
 	if err != nil {
 		return cur, fmt.Errorf("%w: the edits do not apply: %w", domain.ErrRefused, err)
-	}
-	if same, err := yamlfile.ApplyEdits([]byte(cur), nil); err == nil && string(same) == string(out) {
-		return cur, nil
 	}
 	return string(out), nil
 }

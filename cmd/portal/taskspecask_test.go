@@ -120,7 +120,7 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	githubRules(r)
 	v1 := r.startOwn("61")
 	read, isErr := r.propose("61", nil)
-	if isErr || !strings.Contains(read, "this task's spec, task/61 v1, follows") || !strings.Contains(read, "\n---\n"+v1+"---\n") {
+	if isErr || !strings.Contains(read, "this task's spec, task/61 v1, follows") || !strings.Contains(read, "\n```yaml\n"+v1+"```\n") {
 		t.Fatalf("error %v, the read:\n%s", isErr, read)
 	}
 	v2 := withDocs(t, v1)
