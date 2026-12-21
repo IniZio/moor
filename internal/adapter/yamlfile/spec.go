@@ -76,7 +76,7 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 		s.ReviewPrompt = w.prompt(n, "review")
 	}
 	s.Harness = w.harness(o)
-	s.Forge, s.Hosts = w.permissions(o)
+	s.Forge, s.Hosts, s.Tasks = w.permissions(o)
 	s.Results = w.results(o)
 	s.Notify = w.notify(o)
 	return s
@@ -126,16 +126,18 @@ func (w *walker) results(o *object) domain.ResultWords {
 }
 
 // permissions reads the optional permissions key: its forge entries, a map from "." or a repository to its actions,
-// and its hosts, listed as a repo spec lists them. None, or an empty block, grants nothing.
-func (w *walker) permissions(o *object) ([]domain.ForgeGrant, []domain.HostAllow) {
+// its hosts, listed as a repo spec lists them, and the saved tasks its runs may start. None, or an empty block, grants
+// nothing.
+func (w *walker) permissions(o *object) ([]domain.ForgeGrant, []domain.HostAllow, []domain.SpecName) {
 	n, ok := o.get("permissions")
 	if !ok || isNull(n) {
-		return nil, nil
+		return nil, nil, nil
 	}
-	p := w.object(n, "permissions", []string{"forge", "hosts", "push_default"})
+	p := w.object(n, "permissions", []string{"forge", "hosts", "push_default", "tasks"})
 	if p == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
+	tasks := w.startableTasks(p)
 	var hosts []domain.HostAllow
 	if h, ok := p.get("hosts"); ok {
 		hosts = w.repoHosts(h, domain.TaskHostRefusal)
@@ -144,14 +146,14 @@ func (w *walker) permissions(o *object) ([]domain.ForgeGrant, []domain.HostAllow
 	if f, ok := p.get("forge"); ok && !isNull(f) {
 		if f.Kind == yaml.SequenceNode {
 			w.fail(f, "permissions.forge is a map from a repository, or \".\" for the one the run starts on, to its actions: forge: {\".\": [%s]}", strings.Join(w.forgeTexts(f), ", "))
-			return nil, hosts
+			return nil, hosts, tasks
 		}
 		grants = w.forge(f)
 	}
 	if d, ok := p.get("push_default"); ok && !isNull(d) {
 		w.pushDefault(d, grants)
 	}
-	return grants, hosts
+	return grants, hosts, tasks
 }
 
 // keyNames is true when key, a permissions map key, names the repository of g: "." for the started one.

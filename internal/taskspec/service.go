@@ -130,7 +130,7 @@ func (s *Service) Save(ctx context.Context, in domain.TaskSpecSave) (domain.Sett
 		return domain.SettingsSaved{}, &domain.StaleSettingsError{Newest: cur.N}
 	}
 	if in.Text != "" {
-		if err := s.CheckFile(in.File, in.Text); err != nil {
+		if err := s.CheckSaved(ctx, in.File, in.Text); err != nil {
 			return domain.SettingsSaved{}, err
 		}
 	}

@@ -207,7 +207,7 @@ func taskConfig() task.Config {
 
 // readers reads the events of tasks for the screens' titles: pull requests, which needs no App, and the portal's own.
 func readers() domain.EventReaders {
-	return domain.EventReaders{github.Source: &github.Adapter{}, inbound.Source: inbound.Reader{}}
+	return domain.EventReaders{github.Source: &github.Adapter{}, inbound.Source: inbound.Reader{}, domain.TaskSource: inbound.TaskReader{}}
 }
 
 // mount serves GitHub's webhook beside next, authenticated by its signature and by no person.

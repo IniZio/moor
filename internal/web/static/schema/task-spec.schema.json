@@ -186,6 +186,13 @@
           },
           "type": "object",
           "description": "Per repository, the paths a run may push straight to the default branch, fast-forward only."
+        },
+        "tasks": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Saved tasks its runs may start, by name. A task started this way starts nothing."
         }
       },
       "additionalProperties": false,

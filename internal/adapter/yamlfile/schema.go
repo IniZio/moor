@@ -184,6 +184,7 @@ type permissions struct {
 	Hosts       []repoHostDoc       `json:"hosts,omitempty" jsonschema_description:"Hosts its runs may reach with no key. A host alone may only be read."`
 	Forge       forgeDoc            `json:"forge,omitempty"`
 	PushDefault map[string][]string `json:"push_default,omitempty" jsonschema_description:"Per repository, the paths a run may push straight to the default branch, fast-forward only."`
+	Tasks       []string            `json:"tasks,omitempty" jsonschema_description:"Saved tasks its runs may start, by name. A task started this way starts nothing."`
 }
 
 type forgeDoc struct{}

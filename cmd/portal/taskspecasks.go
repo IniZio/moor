@@ -56,7 +56,7 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	kept, keptErr := keepsSession(ctx, a.db, t)
 	text, editErr := proposedText(cur.Text, in, yamlfile.ApplyEdits)
 	var invalid *domain.InvalidSettingsError
-	switch err := a.taskSpecs.CheckFile(cur.File, text); {
+	switch err := a.taskSpecs.CheckSaved(ctx, cur.File, text); {
 	case keptErr != nil:
 		return domain.Ask{}, keptErr
 	case !kept:

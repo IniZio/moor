@@ -119,6 +119,8 @@ type TaskSpec struct {
 	Forge []ForgeGrant
 	// Hosts is the spec's permissions.hosts, read as a repo spec's hosts are. None adds no host to its tasks' Boxes.
 	Hosts []HostAllow
+	// Tasks is the spec's permissions.tasks: the saved tasks its runs may start, by name. None lets its runs start none.
+	Tasks []SpecName
 	// Results are the words its tasks' case tables write in their Result column, each with its outcome, in the spec's
 	// order. None gives its tasks DefaultResultWords.
 	Results ResultWords

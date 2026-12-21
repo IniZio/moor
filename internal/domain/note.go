@@ -85,6 +85,10 @@ const (
 	// PhaseSlackFailed says the post of the ended task to its repository's Slack channel failed, and why. A task has at
 	// most one, since its end is announced once.
 	PhaseSlackFailed = "Slack not posted"
+	// PhaseTaskStarted says the task started another, by its detail: its number and the saved task's name.
+	PhaseTaskStarted = "started task"
+	// PhaseTaskRefused says the task asked to start a task and was refused, with the reason as the detail.
+	PhaseTaskRefused = "task start refused"
 	// PhaseLineOut says the runner typed in a line a person typed that it held. Its detail is the line's MessageData.ID.
 	PhaseLineOut = "line out"
 )

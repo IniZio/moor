@@ -139,6 +139,28 @@ func (s *Store) LiveInGroup(ctx context.Context, repo domain.Repo, spec domain.S
 	return live, nil
 }
 
+// StartedBy lists the tasks the task parent started, oldest first: the tasks of the task source whose event context
+// names it.
+func (s *Store) StartedBy(ctx context.Context, parent domain.TaskID) ([]domain.Task, error) {
+	rows, err := s.db.Query(ctx, selectTask+"WHERE event_source = $1 AND event_context->>'parent' = $2 ORDER BY created_at, id", string(domain.TaskSource), string(parent))
+	if err != nil {
+		return nil, fmt.Errorf("tasks started by %s: %w", parent, err)
+	}
+	defer rows.Close()
+	var out []domain.Task
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("tasks started by %s: %w", parent, err)
+	}
+	return out, nil
+}
+
 // HasNewer tells whether a task of the same work as t, past waiting, was created after it. The order is the one
 // that names the task that replaced a superseded one: creation time, then the id's length and the id.
 func (s *Store) HasNewer(ctx context.Context, t domain.Task) (bool, error) {
