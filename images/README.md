@@ -63,8 +63,10 @@ and checksum.
   or `trust extract` when the image has one. Node, uv, Deno, `curlimages/curl` and Eclipse Temurin read their own roots.
   So does the AWS common runtime, which the AWS CLI uses for S3 transfers.
   So it also sets `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`, `REQUESTS_CA_BUNDLE`, `PIP_CERT`, `AWS_CA_BUNDLE`,
-  `NODE_EXTRA_CA_CERTS`, `DENO_TLS_CA_STORE` and a PKCS12 store in `JAVA_TOOL_OPTIONS`. It restores the store's exact
-  bytes after a build step and when a container is deleted. So a built image holds the same bundle as one built outside the Box. A
+  `NODE_EXTRA_CA_CERTS`, `DENO_TLS_CA_STORE` and a PKCS12 store in `JAVA_TOOL_OPTIONS`. A `docker exec` process gets the
+  same variables. Docker hands it the image's environment, not the first process's, so the wrapper adds them on `runc exec`.
+  It restores the store's exact bytes after a build step and when a container is deleted. So a built image holds the
+  same bundle as one built outside the Box. A
   `commit` or `export` of a running container carries the CA. If the install fails, the container refuses to start and
   docker or podman prints `moor: could not add the proxy CA to <image>: <reason>` (the reason also reaches runc's stderr). This differs from Dagger, which starts without the CA.
   The wrapper also raises the container's `oom_score_adj` to 800, as `ns-shell` does for agent shells. The Box's own Docker
