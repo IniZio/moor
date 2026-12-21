@@ -279,6 +279,13 @@ func savedSpecJSON(saved domain.SettingsSaved) map[string]any {
 	return out
 }
 
+func savedSpecText(saved domain.SettingsSaved) string {
+	if saved.MergedOnto > 0 {
+		return "Saved as v" + strconv.Itoa(saved.Version.N) + ". v" + strconv.Itoa(saved.MergedOnto) + "'s changes are kept. " + taskSpecLive
+	}
+	return "Saved v" + strconv.Itoa(saved.Version.N) + ". " + taskSpecLive
+}
+
 func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug string, saved domain.SettingsSaved) {
 	if !isHTMX(r) {
 		writeJSON(w, http.StatusOK, savedSpecJSON(saved))
@@ -290,10 +297,7 @@ func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug stri
 		return
 	}
 	w.Header().Set("HX-Trigger", "spec-saved")
-	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". " + taskSpecLive
-	if saved.MergedOnto > 0 {
-		msg = "Saved as v" + strconv.Itoa(saved.Version.N) + ". v" + strconv.Itoa(saved.MergedOnto) + "'s changes are kept. " + taskSpecLive
-	}
+	msg := savedSpecText(saved)
 	if isFormSave(r) {
 		w.Header().Set("HX-Reswap", "none")
 		render(w, r, http.StatusOK, specFormSaved(saved.Version.N, msg))

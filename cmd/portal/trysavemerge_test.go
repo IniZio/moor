@@ -44,3 +44,49 @@ func TestSavingAnEditorDraftOnAMovedBaseSaysWhatItKept(t *testing.T) {
 		t.Errorf("the spec after the save: v%d %q", cur.Version, cur.Text)
 	}
 }
+
+func TestATrysPageOverAMovedBaseOffersTheVersionTheSaveWouldMake(t *testing.T) {
+	t.Parallel()
+	r := newTryRigWith(t, "")
+	mia := r.as(homeWriter)
+	mia.call(draftTry(depMajors)).has(t, http.StatusCreated)
+	mia.call(putDepSpec(1, moved)).has(t, http.StatusOK, `"version":2`)
+
+	page := mia.call(get("", "/tries/1"))
+	page.has(t, http.StatusOK, "Save as version 3")
+	page.lacks(t, saveV2, "saved as version")
+}
+
+func TestATrysPageAfterAMergedSaveSaysWhichVersionItWasSavedAsAndOffersNoSave(t *testing.T) {
+	t.Parallel()
+	r := newTryRigWith(t, "")
+	mia := r.as(homeWriter)
+	mia.call(draftTry(depMajors)).has(t, http.StatusCreated)
+	mia.call(putDepSpec(1, moved)).has(t, http.StatusOK, `"version":2`)
+	mia.call(saveTry(trySave1)).has(t, http.StatusOK, `"version":3`, `"merged_onto":2`)
+
+	page := mia.call(get("", "/tries/1"))
+	page.has(t, http.StatusOK, "The candidate is saved as version 3.")
+	page.lacks(t, "Save as version")
+
+	later := strings.Replace(moved, "Check the dependencies.", "Check the dependencies, quietly.", 1)
+	mia.call(putDepSpec(3, later)).has(t, http.StatusOK, `"version":4`)
+	again := mia.call(get("", "/tries/1"))
+	again.has(t, http.StatusOK, "The candidate is saved as version 3.")
+	again.lacks(t, "Save as version")
+}
+
+func TestAMergedTrySaveFromThePageToastsWhatItKeptAndShowsTheDraftSaved(t *testing.T) {
+	t.Parallel()
+	r := newTryRigWith(t, "")
+	mia := r.as(homeWriter)
+	mia.call(draftTry(depMajors)).has(t, http.StatusCreated)
+	mia.call(putDepSpec(1, moved)).has(t, http.StatusOK, `"version":2`)
+
+	saved := mia.call(req{method: http.MethodPost, path: trySave1, headers: map[string]string{"HX-Request": "true"}})
+	saved.has(t, http.StatusOK, "Saved as v3. v2&#39;s changes are kept.", "The candidate is saved as version 3.")
+	saved.lacks(t, "Save as version")
+	if got := saved.header.Get("HX-Reswap"); got != "none" {
+		t.Errorf("HX-Reswap = %q, want none so the toast and the saved line swap out of band", got)
+	}
+}

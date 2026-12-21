@@ -111,15 +111,22 @@ func (s *server) armsHead(ctx context.Context, t domain.HomeTry, v *compareView)
 	if c.Text == "" {
 		return
 	}
-	n := c.Base + 1
-	_, isService := personOf(ctx).Service()
-	switch text, err := s.deps.TaskSpecs.VersionText(ctx, file, n); {
-	case err == nil && text == c.Text:
-		v.SavedAs = n
-	case !isService:
-		v.SaveAs = n
+	hist, err := s.deps.TaskSpecs.History(ctx, file)
+	if err != nil || len(hist) == 0 {
+		return
+	}
+	for _, e := range hist {
+		if strings.HasPrefix(e.Note, tryNotePrefix(t.ID)) {
+			v.SavedAs = e.N
+			return
+		}
+	}
+	if _, isService := personOf(ctx).Service(); !isService {
+		v.SaveAs = hist[0].N + 1
 	}
 }
+
+func tryNotePrefix(id domain.TryID) string { return fmt.Sprintf("from Try #%d,", id) }
 
 // tryFile is the file of the saved task a spec Try ran, empty when it cannot be read.
 func (s *server) tryFile(ctx context.Context, t domain.HomeTry) string {
@@ -146,7 +153,7 @@ func (s *server) saveTryDraft(w http.ResponseWriter, r *http.Request) {
 		refusal(w, r, http.StatusUnprocessableEntity, fmt.Sprintf("Try #%d has no draft to save.", t.ID))
 		return
 	}
-	note := fmt.Sprintf("from Try #%d, started by %s", t.ID, t.By)
+	note := fmt.Sprintf("%s started by %s", tryNotePrefix(t.ID), t.By)
 	saved, ok := s.saveSpec(w, r, domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: note, By: personOf(r.Context())}, Merge: true})
 	switch {
 	case !ok:
@@ -156,7 +163,8 @@ func (s *server) saveTryDraft(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("HX-Reswap", "none")
 		render(w, r, http.StatusOK, toastResponse(toastInfo, "No changes to save."))
 	default:
-		w.Header().Set("HX-Redirect", fmt.Sprintf("/tries/%d", t.ID))
+		w.Header().Set("HX-Reswap", "none")
+		render(w, r, http.StatusOK, trySavedResponse(savedSpecText(saved), strconv.FormatInt(int64(t.ID), 10), saved.Version.N))
 	}
 }
 
