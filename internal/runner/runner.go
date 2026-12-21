@@ -68,6 +68,9 @@ type Config struct {
 	CloneWait time.Duration
 	// Memory reads the host's available memory in bytes. Nil reads MemAvailable from /proc/meminfo.
 	Memory func() (uint64, error)
+	// CPUStat reads the host's /proc/stat text. Nil reads the file. CPUEvery is how often; zero is defaultCPUEvery.
+	CPUStat  func() (string, error)
+	CPUEvery time.Duration
 	// TailEvery is how often the log of an agent that works is read for rows to show as they come. Zero is DefaultTailEvery.
 	TailEvery time.Duration
 	// TurnSettle is how long a turn end waits for the log to tell the agent's last message when it has not. Zero is DefaultTurnSettle.
@@ -93,6 +96,7 @@ type Runner struct {
 	jobs     map[string]*job
 	// kept are the warm keys logged as busy on this link.
 	kept map[string]bool
+	cpu  cpuWindow
 }
 
 // job is what one process adds to a task the host holds: a lock that orders its ops and the
@@ -170,6 +174,9 @@ func (r *Runner) Run(ctx context.Context) error {
 	defer r.restart(nil)
 	r.ctx = ctx
 	defer r.wg.Wait()
+	sampling, stopSampling := context.WithCancel(ctx)
+	defer stopSampling()
+	r.wg.Go(func() { r.sampleCPU(sampling) })
 	b := backoff.NewExponentialBackOff()
 	b.MaxInterval = maxDialWait
 	_, err := backoff.Retry(ctx, func() (struct{}, error) { return struct{}{}, r.linkOnce(ctx) },
