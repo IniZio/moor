@@ -118,10 +118,10 @@ audit:
 	go mod tidy -diff
 
 test: $(CSS)
-	go test -race -count=1 ./...
+	sh scripts/no-leftovers.sh go test -race -count=1 ./...
 
 test-no-portal: $(CSS)
-	go test -race -count=1 $$(go list ./... | grep -Ev '/cmd/portal$$|/internal/adapter/store(/|$$)')
+	sh scripts/no-leftovers.sh go test -race -count=1 $$(go list ./... | grep -Ev '/cmd/portal$$|/internal/adapter/store(/|$$)')
 
 # Store tests need a Postgres. make test skips them, test-store runs them and fails on any skip.
 test-store: $(CSS)

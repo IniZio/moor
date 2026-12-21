@@ -9,7 +9,7 @@ status=0
 trap 'if [ "$status" -eq 0 ]; then rm -f "$log"; fi' EXIT
 
 cd "$root"
-go test -race -count=1 -v ./internal/adapter/store/... ./cmd/portal/... >"$log" 2>&1 || status=$?
+sh "$root/scripts/no-leftovers.sh" go test -race -count=1 -v ./internal/adapter/store/... ./cmd/portal/... >"$log" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then
 	sh "$root/scripts/fail-blocks.sh" "$log" >&2
 	echo "test-store: failed, the full log is $log" >&2
