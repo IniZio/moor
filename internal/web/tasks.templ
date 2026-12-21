@@ -200,7 +200,13 @@ templ taskRow(r rowView, repo bool) {
 		</td>
 		<td data-part="title" data-truncate>
 			<span class="os-table-title" data-strong data-covers="row" data-labels="inline">
+				if r.Under {
+					<span class="mo-task-under" aria-label="started by the task above">@osIcon("corner-down-left")</span>
+				}
 				<a class="os-table-title-text" href={ templ.URL(r.Href) } title={ r.Title }>{ r.Title }</a>
+				if r.From != "" {
+					<span class="os-table-labels"><span class="mo-task-saved">{ r.From }</span></span>
+				}
 				if r.Draft != "" {
 					<span class="os-table-labels"><span class="mo-task-saved">Try</span></span>
 				}

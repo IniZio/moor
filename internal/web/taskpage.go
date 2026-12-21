@@ -65,6 +65,7 @@ func groupsOf(rows []rowView, by taskLayout) []groupView {
 		out = groupsByState(rows)
 	}
 	for i := range out {
+		out[i].Rows = nested(out[i].Rows)
 		out[i].Note = groupNote(out[i].Rows, by)
 		if by == layoutRepo {
 			out[i].Class = "repo"
@@ -231,6 +232,7 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter, by taskLayout) (li
 	s.markWaits(ctx, list.Items, v.Rows)
 	s.markHeldRows(ctx, list.Items, v.Rows)
 	s.markAsked(ctx, list.Items, v.Rows)
+	s.markStarters(ctx, list.Items, v.Rows)
 	v.Empty = "No tasks yet."
 	if f.Text != "" {
 		v.Empty = "No task matches the search."
@@ -238,6 +240,8 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter, by taskLayout) (li
 	v.Fresh = len(list.Items) == 0 && unfiltered(f)
 	if by != layoutFlat {
 		v.Groups = groupsOf(v.Rows, by)
+	} else {
+		v.Rows = nested(v.Rows)
 	}
 	return v, nil
 }

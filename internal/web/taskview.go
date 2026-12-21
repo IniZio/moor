@@ -28,6 +28,11 @@ type rowView struct {
 	Page int
 	// Asking is a task that waits on an answer to a question, and Asked that the viewer is among those it went to.
 	Asking, Asked bool
+	// Parent is the task that started this one, and ParentSaved its saved task's name. Under says the row is drawn under
+	// that task, which is among the rows; From says where a row whose starter is not among them came from.
+	Parent, ParentSaved string
+	Under               bool
+	From                string
 }
 
 // needsYou tells a task that holds for the viewer: a running task whose agent shows a prompt only a person can answer,

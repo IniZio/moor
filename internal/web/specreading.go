@@ -42,6 +42,7 @@ var readers = []reader{
 	{"permissions.forge", "GitHub access", readGitHub},
 	{"permissions.hosts", "Hosts it may reach", readHosts},
 	{"permissions.push_default", "May push to the default branch", readPushDefault},
+	{"permissions.tasks", "May start", readTasks},
 	{"results", "Results", readResults},
 	{"notify", "Also tells", readNotify},
 	{"prompt", "Prompt", func(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {
@@ -154,6 +155,14 @@ func readPushDefault(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult
 			text, mono := grantRepo(g)
 			lines = append(lines, readLine{Text: text, Note: "only " + strings.Join(g.DefaultPaths, ", "), Mono: mono})
 		}
+	}
+	return lines, nil
+}
+
+func readTasks(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {
+	var lines []readLine
+	for _, name := range spec.Tasks {
+		lines = append(lines, readLine{Text: string(name)})
 	}
 	return lines, nil
 }
