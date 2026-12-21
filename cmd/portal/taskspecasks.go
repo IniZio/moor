@@ -72,6 +72,13 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	case text == cur.Text:
 		return domain.Ask{}, fmt.Errorf("%w: the proposed task spec is the same as v%d", domain.ErrRefused, max(cur.N, 1))
 	}
+	var unknown *domain.InvalidSettingsError
+	switch err := a.taskSpecs.CheckTasks(ctx, cur.File, text); {
+	case errors.As(err, &unknown):
+		return domain.Ask{}, fmt.Errorf("%w: the proposed task spec has problems: %s", domain.ErrRefused, problemsLine(unknown.Problems))
+	case err != nil:
+		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
+	}
 	if cur.N == 0 {
 		if cur, err = a.firstOwnSpec(ctx, t, cur); err != nil {
 			return domain.Ask{}, err

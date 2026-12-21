@@ -76,6 +76,58 @@ func (s *Service) CheckFile(file, text string) error {
 	return nil
 }
 
+// CheckTasks refuses text, a saved spec's, when its permissions.tasks names a task that is no saved task of the
+// organisation, with one problem for each name. A task's own spec, which no saved task starts from, is not checked.
+func (s *Service) CheckTasks(ctx context.Context, file, text string) error {
+	if strings.HasPrefix(file, domain.OwnSpecDir) {
+		return nil
+	}
+	spec, err := s.parser.Parse(text)
+	if err != nil || len(spec.Tasks) == 0 {
+		return nil
+	}
+	live, err := s.Live(ctx)
+	if err != nil {
+		return err
+	}
+	var saved []string
+	for _, l := range live {
+		if other, err := s.parser.Parse(l.Text); err == nil {
+			saved = append(saved, string(other.Name))
+		}
+	}
+	var problems []domain.SettingsProblem
+	for _, name := range spec.Tasks {
+		if !slices.Contains(saved, string(name)) {
+			problems = append(problems, domain.SettingsProblem{Line: lineOf(text, string(name)), Message: noSavedTask(name, saved)})
+		}
+	}
+	if len(problems) > 0 {
+		return &domain.InvalidSettingsError{Problems: problems}
+	}
+	return nil
+}
+
+func noSavedTask(name domain.SpecName, saved []string) string {
+	msg := fmt.Sprintf("permissions.tasks: no saved task is named %q.", string(name))
+	if len(saved) == 0 {
+		return msg + " The organisation has no saved task yet."
+	}
+	return msg + " Saved tasks: " + strings.Join(saved, ", ") + "."
+}
+
+// lineOf is the first line of text that holds name, counting from 1 after the permissions.tasks key, or 0 when none does.
+func lineOf(text, name string) int {
+	after := false
+	for i, line := range strings.Split(text, "\n") {
+		after = after || strings.Contains(line, "tasks:")
+		if after && strings.Contains(line, name) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
 // Own reads a task's own spec, with its prompts as literal text.
 func (s *Service) Own(text string) (domain.OwnSpec, error) {
 	spec, err := s.parser.ParseOwn(text)
@@ -131,6 +183,9 @@ func (s *Service) Save(ctx context.Context, in domain.TaskSpecSave) (domain.Sett
 	}
 	if in.Text != "" {
 		if err := s.CheckFile(in.File, in.Text); err != nil {
+			return domain.SettingsSaved{}, err
+		}
+		if err := s.CheckTasks(ctx, in.File, in.Text); err != nil {
 			return domain.SettingsSaved{}, err
 		}
 	}
