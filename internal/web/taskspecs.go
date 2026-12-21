@@ -17,6 +17,8 @@ type TaskSpecService interface {
 	Current(ctx context.Context, file string) (domain.SettingsVersion, error)
 	// Check parses a document and gives a *domain.InvalidSettingsError for one it refuses.
 	Check(text string) (domain.TaskSpec, error)
+	// CheckSaved is every check a save of text to file must pass, with a *domain.InvalidSettingsError for a refusal.
+	CheckSaved(ctx context.Context, file, text string) error
 	Save(ctx context.Context, in domain.TaskSpecSave) (domain.SettingsSaved, error)
 	History(ctx context.Context, file string) ([]domain.SettingsEntry, error)
 	// SaveAs saves the newest text of a task's own spec as version 1 of the saved task slug.
@@ -289,7 +291,8 @@ func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug stri
 }
 
 func (s *server) checkTaskSpec(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := s.taskSpecFile(w, r); !ok {
+	_, file, ok := s.taskSpecFile(w, r)
+	if !ok {
 		return
 	}
 	in, ok := readSave(w, r)
@@ -298,7 +301,7 @@ func (s *server) checkTaskSpec(w http.ResponseWriter, r *http.Request) {
 	}
 	var problems []domain.SettingsProblem
 	var invalid *domain.InvalidSettingsError
-	if _, err := s.deps.TaskSpecs.Check(in.Text); errors.As(err, &invalid) {
+	if err := s.deps.TaskSpecs.CheckSaved(r.Context(), file, in.Text); errors.As(err, &invalid) {
 		problems = invalid.Problems
 	} else if err != nil {
 		serverError(w, r, err)
