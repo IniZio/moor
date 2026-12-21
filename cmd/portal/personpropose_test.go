@@ -70,7 +70,7 @@ func TestThePersonProposeToolTakesEditsOrTextAndRefusesNeitherAndBothInTheTasksW
 		"neither": {map[string]any{"task": "pr-evidence", "note": "Say it plainly"}, "give edits or text: edits change some keys, text is the whole spec\n"},
 		"both":    {map[string]any{"task": "pr-evidence", "note": "Say it plainly", "text": evidenceSpec, "edits": promptEdit("x")}, "give edits or text, not both: edits change some keys, text is the whole spec\n"},
 		"no note": {map[string]any{"task": "pr-evidence", "edits": promptEdit("x")}, "a proposal needs its note: the title line, then the reason\n"},
-		"unknown": {map[string]any{"task": "ghost", "note": "Say it plainly", "edits": promptEdit("x")}, "no saved task is named \"ghost\"\n"},
+		"unknown": {map[string]any{"task": "ghost", "note": "Say it plainly", "edits": promptEdit("x")}, "no saved task is named \"ghost\". Saved tasks: PR evidence.\n"},
 	} {
 		if text, isErr := p.proposes(p.svc, c.args); !isErr || text != c.want {
 			t.Errorf("%s: error %v, %q, want a refusal %q", name, isErr, text, c.want)
