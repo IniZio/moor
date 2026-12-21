@@ -175,7 +175,7 @@ func (s *server) putTaskSpec(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.saveTaskSpec(w, r, slug, domain.TaskSpecSave{File: file, SettingsSave: in})
+	s.saveTaskSpec(w, r, slug, domain.TaskSpecSave{File: file, SettingsSave: in, Merge: true})
 }
 
 // deleteTaskSpec saves a version with no text on the base in ?base=, so a delete is stale like any save. A browser
@@ -270,9 +270,18 @@ func (s *server) staleTaskSpec(w http.ResponseWriter, r *http.Request, file stri
 	})
 }
 
+// savedSpecJSON is a task spec save's JSON answer, with the version a save merged onto when its base was older.
+func savedSpecJSON(saved domain.SettingsSaved) map[string]any {
+	out := map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged}
+	if saved.MergedOnto > 0 {
+		out["merged_onto"] = saved.MergedOnto
+	}
+	return out
+}
+
 func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug string, saved domain.SettingsSaved) {
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusOK, map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged})
+		writeJSON(w, http.StatusOK, savedSpecJSON(saved))
 		return
 	}
 	if saved.Unchanged {
@@ -282,6 +291,9 @@ func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug stri
 	}
 	w.Header().Set("HX-Trigger", "spec-saved")
 	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". " + taskSpecLive
+	if saved.MergedOnto > 0 {
+		msg = "Saved as v" + strconv.Itoa(saved.Version.N) + ". v" + strconv.Itoa(saved.MergedOnto) + "'s changes are kept. " + taskSpecLive
+	}
 	if isFormSave(r) {
 		w.Header().Set("HX-Reswap", "none")
 		render(w, r, http.StatusOK, specFormSaved(saved.Version.N, msg))

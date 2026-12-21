@@ -134,7 +134,7 @@ func (s *server) tryFile(ctx context.Context, t domain.HomeTry) string {
 }
 
 // saveTryDraft saves a spec Try's draft as the next version of its saved task on the Try's baseline, as the editor
-// saves, so a baseline that is no longer the newest version is stale.
+// saves: a baseline that is no longer the newest version is merged onto it when the changes are apart, else stale.
 func (s *server) saveTryDraft(w http.ResponseWriter, r *http.Request) {
 	t, _, ok := s.loadTry(w, r)
 	if !ok {
@@ -147,11 +147,11 @@ func (s *server) saveTryDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	note := fmt.Sprintf("from Try #%d, started by %s", t.ID, t.By)
-	saved, ok := s.saveSpec(w, r, domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: note, By: personOf(r.Context())}})
+	saved, ok := s.saveSpec(w, r, domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: note, By: personOf(r.Context())}, Merge: true})
 	switch {
 	case !ok:
 	case !isHTMX(r):
-		writeJSON(w, http.StatusOK, map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged})
+		writeJSON(w, http.StatusOK, savedSpecJSON(saved))
 	case saved.Unchanged:
 		w.Header().Set("HX-Reswap", "none")
 		render(w, r, http.StatusOK, toastResponse(toastInfo, "No changes to save."))
