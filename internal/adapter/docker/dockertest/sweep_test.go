@@ -56,6 +56,7 @@ func startOwner(t *testing.T, name, key string) *exec.Cmd {
 	run := exec.Command(os.Args[0], "-test.run=^TestOwnerMakesObjects$")
 	run.Env = append(os.Environ(), helperEnv+"="+name, helperKeyEnv+"="+key)
 	run.Stderr = os.Stderr
+	DieWithParent(run)
 	out, err := run.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

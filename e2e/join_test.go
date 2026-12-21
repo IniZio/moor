@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/docker/dockertest"
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
@@ -29,6 +30,7 @@ func runInShell(t *testing.T, dir, name, bin string, args ...string) *shell {
 	must(t, err)
 	s.cmd = exec.Command(bin, args...)
 	s.cmd.Stdout, s.cmd.Stderr = f, f
+	dockertest.DieWithParent(s.cmd)
 	must(t, s.cmd.Start())
 	go func() { s.done <- s.cmd.Wait(); _ = f.Close() }()
 	t.Cleanup(func() {
