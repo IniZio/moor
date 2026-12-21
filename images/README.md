@@ -48,7 +48,10 @@ and checksum.
   relay looks nothing up. So the proxies sit at fixed addresses of a subnet chosen per task.
 - **Nested containers need no proxy settings.** The relay answers every name with 198.18.0.1, a benchmark address
   no host uses. In rootless Docker's own network namespace, the Box redirects TCP 443 and 80 to that address to the
-  Box egress proxy. It takes TLS by its server name and plain HTTP by its Host, decrypts it, and judges each request
+  Box egress proxy. A bridged container's connections cross that namespace's nat `PREROUTING`. A container on
+  `--network host`, such as an Android emulator, connects from that namespace itself, so its connections cross nat
+  `OUTPUT`. The Box adds the same two rules to both chains. Only connections to 198.18.0.1 match, so the inner
+  Docker's own pulls, which go through `HTTPS_PROXY`, pass untouched. It takes TLS by its server name and plain HTTP by its Host, decrypts it, and judges each request
   as it judges the shell's. Every nested container trusts its certificate (see the next item), so a stack started with
   `docker compose up` works unchanged. A redirected request never gets a credential or the task token, since a
   container runs code the agent did not write.
