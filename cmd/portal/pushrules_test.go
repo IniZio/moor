@@ -12,8 +12,10 @@ import (
 func ruled(t *testing.T, id string, actions ...domain.ForgeAction) domain.Task {
 	t.Helper()
 	task := fromSpec(seeded(id, 1, domain.Running, "Mia"), "maps")
-	repos, err := domain.ResolveGrants([]domain.ForgeGrant{{Here: true, Actions: actions,
-		Pushes: []domain.PushRule{{Branches: []string{"main"}, Paths: []string{"docs/**"}}}}}, task.Repo)
+	repos, err := domain.ResolveGrants([]domain.ForgeGrant{{
+		Here: true, Actions: actions,
+		Pushes: []domain.PushRule{{Branches: []string{"main"}, Paths: []string{"docs/**"}}},
+	}}, task.Repo)
 	if err != nil {
 		t.Fatal(err)
 	}

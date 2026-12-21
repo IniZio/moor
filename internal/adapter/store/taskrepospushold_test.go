@@ -16,8 +16,10 @@ type oldRow struct {
 
 func TestARulesOnlyGrantIsNoPushToAReaderThatKnowsNoRules(t *testing.T) {
 	started := domain.Repo{Host: "github.com", Path: "oursky/os-agent"}
-	only, err := domain.ResolveGrants([]domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead},
-		Pushes: []domain.PushRule{{Branches: []string{"docs"}, Paths: []string{"notes/**"}}}}}, started)
+	only, err := domain.ResolveGrants([]domain.ForgeGrant{{
+		Here: true, Actions: []domain.ForgeAction{domain.ForgeRead},
+		Pushes: []domain.PushRule{{Branches: []string{"docs"}, Paths: []string{"notes/**"}}},
+	}}, started)
 	if err != nil {
 		t.Fatal(err)
 	}
