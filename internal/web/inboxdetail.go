@@ -57,6 +57,8 @@ func (c inboxCard) happened() string {
 		return "Blocked: " + method + " " + c.Hosts[0].Name + path
 	case c.Kind == domain.InboxQuestion:
 		return c.Agent + " asks: " + c.Head
+	case c.Kind == domain.InboxProposal && c.Subject != "":
+		return c.Agent + " proposes a change to " + c.Subject
 	case c.Kind == domain.InboxProposal:
 		return c.Agent + " proposes: " + c.Head
 	case c.Kind == domain.InboxPrompt:
@@ -128,6 +130,10 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 		return nil
 	}
 	d := &inboxDetail{inboxCard: cards[i], Next: nextKey(cards, i)}
+	if d.Subject != "" {
+		d.Fields = []inboxField{{Name: "Saved task", Value: d.Subject}, {Name: "Proposed by", Value: d.Agent}}
+		return d
+	}
 	if s.deps.Tasks == nil {
 		return d
 	}

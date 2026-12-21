@@ -97,6 +97,9 @@ func (p personScope) addTools(_ context.Context, s *server, m *mcp.Server) {
 			return p.result(p.in(ctx), s, in)
 		})
 	p.addAskTools(s, m)
+	if s.deps.Asks != nil && s.deps.TaskSpecs != nil {
+		p.addProposeTool(s, m)
+	}
 	p.addTryTools(s, m)
 }
 

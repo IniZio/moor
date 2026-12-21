@@ -128,7 +128,7 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 		v.State, v.Note = askStale, fmt.Sprintf("stale: %s moved on past v%d", what, a.Spec.Base)
 	case a.Expired(now):
 		v.State, v.Note = askUnanswered, "nobody answered in time"
-	case !a.Answered && a.Spec.File != "" && !t.State.Live() && !a.Kind.AfterEnd():
+	case !a.Answered && a.Spec.File != "" && !a.Taskless() && !t.State.Live() && !a.Kind.AfterEnd():
 		v.State, v.Note = askUnanswered, "unanswered: the task ended, so its change can no longer be applied"
 	case !a.Answered:
 		v.State, v.Base, v.Options = askSpec, a.Spec.Base, []string{domain.ApplyAnswer, domain.DropAnswer}

@@ -48,6 +48,10 @@ func SavedSpecFile(slug string) (string, error) {
 	return SavedSpecDir + slug + ".yaml", nil
 }
 
+func SavedName(file string) SpecName {
+	return SpecName(strings.TrimSuffix(strings.TrimPrefix(file, SavedSpecDir), ".yaml"))
+}
+
 // OwnSpecFile is the file of the spec task id started with when no saved spec started it.
 func OwnSpecFile(id TaskID) string { return OwnSpecDir + string(id) }
 

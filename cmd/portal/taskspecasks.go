@@ -53,24 +53,12 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	kept, keptErr := keepsSession(ctx, a.db, t)
-	text, editErr := proposedText(cur.Text, in, yamlfile.ApplyEdits)
-	var invalid *domain.InvalidSettingsError
-	switch err := a.taskSpecs.CheckSaved(ctx, cur.File, text); {
-	case keptErr != nil:
-		return domain.Ask{}, keptErr
-	case !kept:
-		return domain.Ask{}, fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
-	case t.Spec != nil && t.SpecVersion == 0:
-		return domain.Ask{}, fmt.Errorf("%w: this task started from %s in the organisation's home, not from a version kept in moor, so it takes no proposal", domain.ErrRefused, cur.File)
-	case editErr != nil:
-		return domain.Ask{}, editErr
-	case errors.As(err, &invalid):
-		return domain.Ask{}, fmt.Errorf("%w: the proposed task spec has problems: %s", domain.ErrRefused, problemsLine(invalid.Problems))
-	case err != nil:
-		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
-	case text == cur.Text:
-		return domain.Ask{}, fmt.Errorf("%w: the proposed task spec is the same as v%d", domain.ErrRefused, max(cur.N, 1))
+	if err := a.takesProposal(ctx, t, cur); err != nil {
+		return domain.Ask{}, err
+	}
+	text, err := a.checkedText(ctx, cur, in)
+	if err != nil {
+		return domain.Ask{}, err
 	}
 	if cur.N == 0 {
 		if cur, err = a.firstOwnSpec(ctx, t, cur); err != nil {
@@ -84,6 +72,63 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
 		in.Expires = time.Now().Add(a.expiry)
 	}
+	return a.raise(ctx, in)
+}
+
+// takesProposal refuses a task that ended, or that started from the home's spec, a proposal of its spec cur.
+func (a asks) takesProposal(ctx context.Context, t domain.Task, cur domain.StoredSpec) error {
+	kept, err := keepsSession(ctx, a.db, t)
+	switch {
+	case err != nil:
+		return err
+	case !kept:
+		return fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
+	case t.Spec != nil && t.SpecVersion == 0:
+		return fmt.Errorf("%w: this task started from %s in the organisation's home, not from a version kept in moor, so it takes no proposal", domain.ErrRefused, cur.File)
+	}
+	return nil
+}
+
+// checkedText is the text a proposal over cur gives once it passes the checks of a save.
+func (a asks) checkedText(ctx context.Context, cur domain.StoredSpec, in domain.Ask) (string, error) {
+	text, err := proposedText(cur.Text, in, yamlfile.ApplyEdits)
+	if err != nil {
+		return "", err
+	}
+	var invalid *domain.InvalidSettingsError
+	switch err := a.taskSpecs.CheckSaved(ctx, cur.File, text); {
+	case errors.As(err, &invalid):
+		return "", fmt.Errorf("%w: the proposed task spec has problems: %s", domain.ErrRefused, problemsLine(invalid.Problems))
+	case err != nil:
+		return "", err //nolint:wrapcheck // the service names the spec
+	case text == cur.Text:
+		return "", fmt.Errorf("%w: the proposed task spec is the same as v%d", domain.ErrRefused, max(cur.N, 1))
+	}
+	return text, nil
+}
+
+// ProposeSavedTask keeps a person's agent's proposal of a saved task as an ask with no task.
+func (a asks) ProposeSavedTask(ctx context.Context, in domain.Ask) (domain.Ask, error) {
+	list, err := a.db.Asks(ctx, "")
+	if err != nil {
+		return domain.Ask{}, err //nolint:wrapcheck // the store names the ask
+	}
+	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == in.Key }); i >= 0 {
+		return list[i], nil
+	}
+	cur, err := a.taskSpecs.Current(ctx, in.Spec.File)
+	if err != nil {
+		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
+	}
+	if cur.Text == "" {
+		return domain.Ask{}, fmt.Errorf("%w: no saved task is named %q", domain.ErrRefused, domain.SavedName(in.Spec.File))
+	}
+	text, err := a.checkedText(ctx, domain.StoredSpec{File: in.Spec.File, SettingsVersion: cur}, in)
+	if err != nil {
+		return domain.Ask{}, err
+	}
+	in.Task = ""
+	in.Spec, in.SpecEdits = &domain.SpecChange{File: in.Spec.File, Base: cur.N, Text: text}, nil
 	return a.raise(ctx, in)
 }
 
@@ -147,10 +192,14 @@ func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, 
 // applySavedSpec saves the change ask proposes of the saved spec t, an ended task, started from as the version after its
 // base, and tells of it unless the ask reverts.
 func (a asks) applySavedSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) error {
-	c := ask.Spec
-	if err := savedGrantRefusal(a.taskSpecs, t, c.Text, sight); err != nil {
+	if err := savedGrantRefusal(a.taskSpecs, t, ask.Spec.Text, sight); err != nil {
 		return err
 	}
+	return a.saveProposedSpec(ctx, ask, by, sight)
+}
+
+func (a asks) saveProposedSpec(ctx context.Context, ask domain.Ask, by domain.Person, sight domain.Sight) error {
+	c := ask.Spec
 	saved, err := a.taskSpecs.Save(ctx, domain.TaskSpecSave{File: c.File, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: strings.TrimSpace(ask.Text), By: by}})
 	if err == nil && !saved.Unchanged && !ask.Kind.Reverts() && a.specSaved != nil {
 		a.specSaved(ctx, c.File, saved.Version, by, sight)
