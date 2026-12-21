@@ -288,15 +288,20 @@ func forgeActions(spec domain.TaskSpec) (short, long []string) {
 			if !known {
 				w = [2]string{string(a), string(a)}
 			}
-			if !slices.Contains(short, w[0]) {
-				short, long = append(short, w[0]), append(long, w[1])
-			}
+			short, long = addWords(short, long, w)
 		}
 		for _, r := range g.Pushes {
-			short, long = append(short, "push to "+r.String()), append(long, "push to "+r.String())
+			short, long = addWords(short, long, [2]string{"push to " + r.String(), "push to " + r.String()})
 		}
 	}
 	return short, long
+}
+
+func addWords(short, long []string, w [2]string) ([]string, []string) {
+	if slices.Contains(short, w[0]) {
+		return short, long
+	}
+	return append(short, w[0]), append(long, w[1])
 }
 
 // hostWhat says what a task may ask of a host, one entry at a time as "GET and HEAD, any path", or reads when it lists
