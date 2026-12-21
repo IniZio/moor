@@ -78,6 +78,9 @@ type Policy struct {
 	Pushes      []PushTarget
 	// DefaultPush are the task spec's push_default grants: the only way a push may update a default branch.
 	DefaultPush []DefaultPush
+	// OwnPulls are the URLs of the pull requests that earlier tasks of the task's saved task opened on its repository:
+	// the only ones, besides those it opens itself, that the task may close.
+	OwnPulls []string
 }
 
 // DefaultPush is a task spec's grant to fast-forward one repository's default branch with changes only to paths
