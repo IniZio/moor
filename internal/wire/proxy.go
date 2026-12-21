@@ -13,6 +13,10 @@ type ProxyAccess struct {
 	TaskToken string `json:"task_token,omitempty"`
 }
 
+// PushRulesHeader is set to 1 on each call a proxy that judges push rules makes to the portal. The portal gives a proxy
+// that does not set it, of an earlier release, no push on a repository whose grant has a push rule.
+const PushRulesHeader = "Moor-Push-Rules"
+
 // Policy answers GET /internal/policy/{task}: one settings version's rules for the asking proxy, without any
 // secret, the task's repository, which {repo} stands for, and its read set, which {allowed} binds to. Hosts
 // and entries are in the document's own text, and an allow of ["*"] lets every request through.
@@ -46,6 +50,15 @@ type DefaultPush struct {
 	Host  string   `json:"host"`
 	Path  string   `json:"path"`
 	Paths []string `json:"paths"`
+	// Rules are the push rules on the repository. A proxy of an earlier release reads none.
+	Rules []PushRule `json:"rules,omitempty"`
+	Only  bool       `json:"only,omitempty"`
+}
+
+// PushRule allows a push to each branch it names, changing only paths a glob of Paths matches, or any path with none.
+type PushRule struct {
+	Branches []string `json:"branches"`
+	Paths    []string `json:"paths,omitempty"`
 }
 
 // PushTarget is a repository a task may push to besides its own, with its default branch, empty when unknown.

@@ -215,28 +215,11 @@ func (w *walker) forge(f *yaml.Node) []domain.ForgeGrant {
 			}
 			g.Repo = r
 		}
-		g.Actions = w.actions(val)
+		g.Actions, g.Pushes = w.grantItems(val)
 		out = append(out, g)
 	}
 	if err := domain.ValidateGrants(out); err != nil {
 		w.fail(f, "%v", err)
-	}
-	return out
-}
-
-func (w *walker) actions(n *yaml.Node) []domain.ForgeAction {
-	var out []domain.ForgeAction
-	for _, item := range w.list(n, "forge") {
-		text, ok := w.text(item, "a GitHub access name")
-		if !ok {
-			continue
-		}
-		a, err := domain.ParseForgeAction(text)
-		if err != nil {
-			w.fail(item, "%v", err)
-			continue
-		}
-		out = append(out, a)
 	}
 	return out
 }

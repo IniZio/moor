@@ -77,13 +77,14 @@ func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port
 	}
 	defaultBranch := defaultBranchOf(pol, path)
 	grant, granted := grantedDefault(pol, path)
-	statuses, list := judgePush(req.Commands, pol, defaultBranch, granted)
-	if i := slices.IndexFunc(req.Commands, func(c *packp.Command) bool { return toDefault(c, defaultBranch) }); len(list) == 0 && granted && i >= 0 {
+	statuses, list := judgePush(req.Commands, pol, defaultBranch, grant, granted)
+	if ruled := ruledCommands(req.Commands, defaultBranch, grant, granted); len(list) == 0 && len(ruled) > 0 {
 		var f refused
+		var at int
 		var no bool
-		body, f, no = p.judgeDefault(r, p.authorizer(pol, rule, v.bound), grant, req.Commands[i], body)
+		body, f, at, no = p.judgeRuled(r, p.authorizer(pol, rule, v.bound), grant, ruled, body)
 		if no {
-			statuses, list = otherwise(len(req.Commands), i, f.detail), []refused{f}
+			statuses, list = otherwise(len(req.Commands), at, f.detail), []refused{f}
 		}
 	}
 	if len(list) > 0 {
@@ -142,11 +143,11 @@ func readCommands(body io.Reader) ([]byte, *packp.ReferenceUpdateRequest, error)
 
 // judgePush gives the status git prints for each command, empty when it may go, and the distinct refusals in
 // order. When any command is refused the whole push is, so the others say so.
-func judgePush(cmds []*packp.Command, pol *domain.Policy, defaultBranch string, granted bool) ([]string, []refused) {
+func judgePush(cmds []*packp.Command, pol *domain.Policy, defaultBranch string, grant domain.DefaultPush, granted bool) ([]string, []refused) {
 	statuses := make([]string, len(cmds))
 	var list []refused
 	for i, c := range cmds {
-		f, no := refusal(c, pol, defaultBranch, granted)
+		f, no := refusal(c, pol, defaultBranch, grant, granted)
 		statuses[i] = f.detail
 		if no && !slices.Contains(list, f) {
 			list = append(list, f)
@@ -171,23 +172,31 @@ func defaultBranchOf(pol *domain.Policy, path string) string {
 }
 
 // refusal says why one command may not go, and false when it may, with defaultBranch as the pushed repository's. An
-// update of the default branch goes on to checkDefault when granted is set. Ref names compare without case, as some
-// forges fold it.
-func refusal(c *packp.Command, pol *domain.Policy, defaultBranch string, granted bool) (refused, bool) {
+// update of a branch that a rule of grant names goes on to checkRuled. Ref names compare without case, as some forges
+// fold it.
+func refusal(c *packp.Command, pol *domain.Policy, defaultBranch string, grant domain.DefaultPush, granted bool) (refused, bool) {
+	_, named := scopeOf(c, defaultBranch, grant, granted)
 	switch {
 	case c.Name.IsTag():
 		return refused{domain.DenyPush, pushTag}, true
 	case c.Name.IsBranch() && c.Action() == packp.Delete:
 		return refused{domain.DenyPush, pushDelete}, true
-	case toDefault(c, defaultBranch) && granted && c.Action() == packp.Update:
+	case named && !toDefault(c, defaultBranch) && protectedAt(pol, c.Name.Short()) >= 0:
+		branch := c.Name.Short()
+		return refused{domain.DenyProtected, protectedMessage(branch, pol.ProtectedBranches[protectedAt(pol, branch)])}, true
+	case named && c.Action() == packp.Update:
 		return refused{}, false
 	case toDefault(c, defaultBranch):
 		return refused{domain.DenyPush, pushDefault}, true
+	case named:
+		return refused{domain.DenyPush, fmt.Sprintf("pushing to %s is allowed by the push rule of the task spec on %s only as an update of a branch that exists", shown(c.Name.Short()), grant.Repo.Path)}, true
+	case granted && grant.Only:
+		return refused{domain.DenyPush, fmt.Sprintf("pushing to %s is not allowed: the push rules of the task spec on %s allow only %s", shown(c.Name.Short()), grant.Repo.Path, shown(strings.Join(grant.Names(), ", ")))}, true
 	case defaultBranch == "" && (strings.EqualFold(c.Name.String(), "refs/heads/main") || strings.EqualFold(c.Name.String(), "refs/heads/master")):
 		return refused{domain.DenyPush, pushUnread}, true
 	case c.Name.IsBranch():
 		branch := c.Name.Short()
-		if i := slices.IndexFunc(pol.ProtectedBranches, func(p domain.BranchPattern) bool { return branchMatches(p, branch) }); i >= 0 {
+		if i := protectedAt(pol, branch); i >= 0 {
 			return refused{domain.DenyProtected, protectedMessage(branch, pol.ProtectedBranches[i])}, true
 		}
 	}
@@ -197,6 +206,11 @@ func refusal(c *packp.Command, pol *domain.Policy, defaultBranch string, granted
 // toDefault is true for a command on defaultBranch, the pushed repository's default branch when it could be read.
 func toDefault(c *packp.Command, defaultBranch string) bool {
 	return defaultBranch != "" && strings.EqualFold(c.Name.String(), plumbing.NewBranchReferenceName(defaultBranch).String())
+}
+
+// protectedAt is the index of the first pattern of the settings' protected_branches that branch matches, or -1.
+func protectedAt(pol *domain.Policy, branch string) int {
+	return slices.IndexFunc(pol.ProtectedBranches, func(p domain.BranchPattern) bool { return branchMatches(p, branch) })
 }
 
 // protectedMessage names the branch and the pattern.

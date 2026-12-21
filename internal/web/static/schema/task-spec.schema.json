@@ -162,14 +162,57 @@
         "forge": {
           "additionalProperties": {
             "items": {
-              "type": "string",
-              "enum": [
-                "read",
-                "push",
-                "pull_request",
-                "comment",
-                "review",
-                "label"
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "push",
+                    "pull_request",
+                    "comment",
+                    "review",
+                    "label"
+                  ]
+                },
+                {
+                  "properties": {
+                    "push": {
+                      "properties": {
+                        "branches": {
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "description": "Branches a run may push to, fast-forward only."
+                        },
+                        "paths": {
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "type": "array",
+                          "minItems": 1,
+                          "description": "Paths a push may change, from the repository's root. Leave out for any."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "branches"
+                      ],
+                      "description": "Push to those branches, and no others unless plain push is listed too."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "push"
+                  ],
+                  "description": "A push rule."
+                }
               ]
             },
             "type": "array",
@@ -185,7 +228,7 @@
             "type": "array"
           },
           "type": "object",
-          "description": "Per repository, the paths a run may push straight to the default branch, fast-forward only."
+          "description": "Old spelling of a push rule; still read. Per repository, the paths a run may push straight to the default branch, fast-forward only."
         },
         "tasks": {
           "items": {

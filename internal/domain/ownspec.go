@@ -45,7 +45,11 @@ func writePermissions(b *strings.Builder, grants []ForgeGrant) {
 	}
 	b.WriteString("permissions:\n  forge:\n")
 	for _, g := range grants {
-		writeEntry(b, g.key(), mapped(g.Actions, func(a ForgeAction) string { return string(a) }))
+		items := mapped(g.Actions, func(a ForgeAction) string { return string(a) })
+		for _, r := range g.Pushes {
+			items = append(items, "{push: {branches: ["+strings.Join(mapped(r.Branches, strconv.Quote), ", ")+"]"+pathsPart(r.Paths)+"}}")
+		}
+		writeEntry(b, g.key(), items)
 	}
 	if slices.ContainsFunc(grants, func(g ForgeGrant) bool { return len(g.DefaultPaths) > 0 }) {
 		b.WriteString("  push_default:\n")
@@ -55,6 +59,13 @@ func writePermissions(b *strings.Builder, grants []ForgeGrant) {
 			writeEntry(b, g.key(), mapped(g.DefaultPaths, strconv.Quote))
 		}
 	}
+}
+
+func pathsPart(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	return ", paths: [" + strings.Join(mapped(paths, strconv.Quote), ", ") + "]"
 }
 
 // writeEntry writes one map entry of the permissions block: key and its list.

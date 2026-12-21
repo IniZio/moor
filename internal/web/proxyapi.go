@@ -16,11 +16,12 @@ import (
 )
 
 // ProxyAPI answers a task's proxies. The token names the task and the proxy, and each call with a token
-// that is not the task's, or of a task that no longer runs, fails with domain.ErrBadToken.
+// that is not the task's, or of a task that no longer runs, fails with domain.ErrBadToken. pushRules is set when the
+// proxy states it judges push rules, as one of an earlier release does not.
 type ProxyAPI interface {
-	Policy(ctx context.Context, task domain.TaskID, token string) (domain.Policy, error)
+	Policy(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.Policy, error)
 	// Value takes the repository, owner/name, that the request's entry bound when it is not the task's own.
-	Value(ctx context.Context, task domain.TaskID, token, credential, repository string) (domain.CredentialValue, error)
+	Value(ctx context.Context, task domain.TaskID, token, credential, repository string, pushRules bool) (domain.CredentialValue, error)
 	Blocked(ctx context.Context, task domain.TaskID, token string, h domain.BlockedHit) error
 	Output(ctx context.Context, task domain.TaskID, token string, d domain.OutputData) error
 	ModelLimit(ctx context.Context, task domain.TaskID, token string, l task.Limit) error
@@ -50,6 +51,11 @@ func (s *server) proxyRoutes(r chi.Router) {
 	r.Get("/internal/tasks/{id}/shadow", s.proxyShadow)
 }
 
+// judgesPushRules is true when the calling proxy states it judges push rules.
+func judgesPushRules(r *http.Request) bool {
+	return r.Header.Get(wire.PushRulesHeader) == "1"
+}
+
 func bearer(r *http.Request) string {
 	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 }
@@ -75,7 +81,7 @@ func proxyError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (s *server) proxyPolicy(w http.ResponseWriter, r *http.Request) {
-	p, err := s.deps.Proxies.Policy(r.Context(), domain.TaskID(chi.URLParam(r, "task")), bearer(r))
+	p, err := s.deps.Proxies.Policy(r.Context(), domain.TaskID(chi.URLParam(r, "task")), bearer(r), judgesPushRules(r))
 	if err != nil {
 		proxyError(w, r, err)
 		return
@@ -86,7 +92,11 @@ func (s *server) proxyPolicy(w http.ResponseWriter, r *http.Request) {
 func defaultPushesOf(list []domain.DefaultPush) []wire.DefaultPush {
 	var out []wire.DefaultPush
 	for _, g := range list {
-		out = append(out, wire.DefaultPush{Host: string(g.Repo.Host), Path: string(g.Repo.Path), Paths: g.Paths})
+		w := wire.DefaultPush{Host: string(g.Repo.Host), Path: string(g.Repo.Path), Paths: g.Paths, Only: g.Only}
+		for _, r := range g.Rules {
+			w.Rules = append(w.Rules, wire.PushRule{Branches: r.Branches, Paths: r.Paths})
+		}
+		out = append(out, w)
 	}
 	return out
 }
@@ -174,7 +184,7 @@ func (s *server) proxyValue(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Repository = string(repo.Path)
 	}
-	v, err := s.deps.Proxies.Value(r.Context(), domain.TaskID(in.Task), bearer(r), in.Credential, in.Repository)
+	v, err := s.deps.Proxies.Value(r.Context(), domain.TaskID(in.Task), bearer(r), in.Credential, in.Repository, judgesPushRules(r))
 	if err != nil {
 		proxyError(w, r, err)
 		return

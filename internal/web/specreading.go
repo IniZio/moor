@@ -42,6 +42,7 @@ var readers = []reader{
 	{"permissions.forge", "GitHub access", readGitHub},
 	{"permissions.hosts", "Hosts it may reach", readHosts},
 	{"permissions.push_default", "May push to the default branch", readPushDefault},
+	{"permissions.forge", "May push to a branch", readPushRules},
 	{"permissions.tasks", "May start", readTasks},
 	{"results", "Results", readResults},
 	{"notify", "Also tells", readNotify},
@@ -154,6 +155,18 @@ func readPushDefault(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult
 		if len(g.DefaultPaths) > 0 {
 			text, mono := grantRepo(g)
 			lines = append(lines, readLine{Text: text, Note: "only " + strings.Join(g.DefaultPaths, ", "), Mono: mono})
+		}
+	}
+	return lines, nil
+}
+
+// readPushRules reads the push rules, one line each: the repository, and its branches with the paths they are held to.
+func readPushRules(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {
+	var lines []readLine
+	for _, g := range spec.Forge {
+		text, mono := grantRepo(g)
+		for _, r := range g.Pushes {
+			lines = append(lines, readLine{Text: text, Note: r.String(), Mono: mono})
 		}
 	}
 	return lines, nil
