@@ -22,7 +22,7 @@ const CloneMethod Method = "forge_clone"
 var reasonResources = map[DenyReason]Resource{
 	DenyHost: ResourceHost, DenyRequest: ResourceHost, DenyAsk: ResourceHost,
 	DenyForge: ResourceForge, DenyGraphQL: ResourceForge, DenyMerge: ResourceForge, DenyPush: ResourceForge,
-	DenyProtected: ResourceForge, DenyShadow: ResourceForge,
+	DenyProtected: ResourceForge, DenyShadow: ResourceForge, DenyPullOwn: ResourceForge,
 }
 
 // Classified is the hit with the resource it was refused and the grant it lacks: its host for a host, read for a

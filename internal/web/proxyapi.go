@@ -107,6 +107,7 @@ func policyOf(p domain.Policy) wire.Policy {
 		out.Pushes = append(out.Pushes, wire.PushTarget{Host: string(t.Repo.Host), Path: string(t.Repo.Path), DefaultBranch: t.DefaultBranch})
 	}
 	out.DefaultPush = defaultPushesOf(p.DefaultPush)
+	out.OwnPulls = p.OwnPulls
 	for i, r := range p.Rules {
 		w := wire.PolicyRule{Name: r.Name, Credential: r.Credential, Set: p.Set[r.Credential], GraphQLMutations: r.GraphQLMutations, Allow: entryTexts(r.Allow.Entries), Ask: entryTexts(r.Ask)}
 		for _, h := range r.Hosts {

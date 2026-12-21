@@ -51,9 +51,11 @@ const (
 	// DenyForge is a call to a repository the task's forge actions do not grant: a fetch off its read set, or a call
 	// the forge asked a credential for.
 	DenyForge DenyReason = "forge_not_granted"
+	// DenyPullOwn is an edit, close or reopen of a pull request that no moor task opened, which no rule can allow.
+	DenyPullOwn DenyReason = "pull_not_own"
 )
 
-var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow, DenyForge}
+var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow, DenyForge, DenyPullOwn}
 
 // Policy is what one proxy of a task enforces, read from one settings version: the rules, which credentials
 // of theirs are set, the task's repository, which {repo} stands for, and its read set's members, which {allowed}
@@ -78,6 +80,9 @@ type Policy struct {
 	Pushes      []PushTarget
 	// DefaultPush are the task spec's push_default grants: the only way a push may update a default branch.
 	DefaultPush []DefaultPush
+	// OwnPulls are the URLs of the pull requests that moor's tasks opened on the task's repository:
+	// the only ones, besides those it opens itself, that the task may close.
+	OwnPulls []string
 }
 
 // DefaultPush is a task spec's grant to fast-forward one repository's default branch with changes only to paths

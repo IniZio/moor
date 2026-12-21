@@ -281,6 +281,7 @@ func notAllowable(b domain.BlockedRequest, own bool) string {
 
 var notAllowableText = map[domain.DenyReason]string{
 	domain.DenyMerge:     "Merging is never allowed",
+	domain.DenyPullOwn:   "A task changes only pull requests moor opened",
 	domain.DenyGraphQL:   "Edit graphql_mutations in settings",
 	domain.DenyProtected: "A protected branch takes no push from a task: edit protected_branches in settings",
 	domain.DenyShadow:    "A Try only reads GitHub",
