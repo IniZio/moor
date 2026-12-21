@@ -304,6 +304,9 @@ func shownRepo(repo Repo) string {
 	return string(repo.Path)
 }
 
+// PushesOwn is true when the task's grant on its own repository gives push, plain or by a push rule.
+func (t Task) PushesOwn() bool { return slices.Contains(t.Grant(t.Repo), ForgePush) }
+
 // Grant is the actions the task may do on repo, none for a repository it was not granted.
 func (t Task) Grant(repo Repo) []ForgeAction {
 	if i := slices.IndexFunc(t.Repos, func(r TaskRepo) bool { return sameRepo(r.Repo, repo) }); i >= 0 {

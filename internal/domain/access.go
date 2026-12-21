@@ -78,6 +78,9 @@ type Policy struct {
 	// SpecVersion is the version of the task's own spec its forge grants come from.
 	SpecVersion int
 	Pushes      []PushTarget
+	// NoOwnPush is set when the task's grant on its own repository gives no push, plain or by a rule. A portal of an
+	// earlier release sends none, and a push there goes on as before.
+	NoOwnPush bool
 	// DefaultPush are the task spec's push_default grants: the only way a push may update a default branch.
 	DefaultPush []DefaultPush
 	// OwnPulls are the URLs of the pull requests that moor's tasks opened on the task's repository:
@@ -150,6 +153,19 @@ func (p Policy) Pushable(path string) (PushTarget, bool) {
 		return PushTarget{}, false
 	}
 	return p.Pushes[i], true
+}
+
+// PushGranted is false for owner/name path, compared without case, when the task's grants name that repository, as
+// its own or a member of its read set, and give no push there. A repository they do not name is left to the rules.
+func (p Policy) PushGranted(path string) bool {
+	if _, ok := p.Pushable(path); ok {
+		return true
+	}
+	if strings.EqualFold(path, string(p.Repo.Path)) {
+		return !p.NoOwnPush
+	}
+	_, listed := p.Lists(path)
+	return !listed
 }
 
 // Lists is the member of the task's read set on its forge whose owner/name is path, compared without case.

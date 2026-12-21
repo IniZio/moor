@@ -75,18 +75,7 @@ func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port
 		r.ContentLength = int64(len(section))
 		return nil, nil
 	}
-	defaultBranch := defaultBranchOf(pol, path)
-	grant, granted := grantedDefault(pol, path)
-	statuses, list := judgePush(req.Commands, pol, defaultBranch, grant, granted)
-	if ruled := ruledCommands(req.Commands, defaultBranch, grant, granted); len(list) == 0 && len(ruled) > 0 {
-		var f refused
-		var at int
-		var no bool
-		body, f, at, no = p.judgeRuled(r, p.authorizer(pol, rule, v.bound), grant, ruled, body)
-		if no {
-			statuses, list = otherwise(len(req.Commands), at, f.detail), []refused{f}
-		}
-	}
+	body, statuses, list := p.judgeCommands(r, pol, v, path, req, body)
 	if len(list) > 0 {
 		refuse(list...)
 		return pushRefused(r, req, statuses, list, host, port), nil
@@ -96,6 +85,26 @@ func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port
 		io.Closer
 	}{io.MultiReader(bytes.NewReader(section), body), r.Body}
 	return nil, req
+}
+
+// judgeCommands judges the commands of a push: the status line of each and the refusals, none when the push may go.
+// The body goes back as it is left, for a judgement that read from it.
+func (p *Proxy) judgeCommands(r *http.Request, pol *domain.Policy, v verdict, path string, req *packp.ReferenceUpdateRequest, body io.Reader) (io.Reader, []string, []refused) {
+	defaultBranch := defaultBranchOf(pol, path)
+	grant, granted := grantedDefault(pol, path)
+	statuses, list := ungranted(req.Commands, pol, pushed("POST", path))
+	if len(list) == 0 {
+		statuses, list = judgePush(req.Commands, pol, defaultBranch, grant, granted)
+	}
+	ruled := ruledCommands(req.Commands, defaultBranch, grant, granted)
+	if len(list) > 0 || len(ruled) == 0 {
+		return body, statuses, list
+	}
+	body, f, at, no := p.judgeRuled(r, p.authorizer(pol, *v.pass, v.bound), grant, ruled, body)
+	if no {
+		return body, otherwise(len(req.Commands), at, f.detail), []refused{f}
+	}
+	return body, statuses, list
 }
 
 // plainBody is the request's body with any gzip undone. The request then goes on without the encoding.
@@ -158,6 +167,23 @@ func judgePush(cmds []*packp.Command, pol *domain.Policy, defaultBranch string, 
 			if statuses[i] == "" {
 				statuses[i] = pushOther
 			}
+		}
+	}
+	return statuses, list
+}
+
+// ungranted refuses each command of a push to repo, owner/name, when the task's grants name it and give no push there.
+func ungranted(cmds []*packp.Command, pol *domain.Policy, repo string) ([]string, []refused) {
+	if repo == "" || pol.PushGranted(repo) {
+		return nil, nil
+	}
+	statuses := make([]string, len(cmds))
+	var list []refused
+	for i, c := range cmds {
+		f := refused{domain.DenyPush, fmt.Sprintf("pushing to %s is not allowed: the forge grant of the task spec on %s has no push", shown(c.Name.Short()), shown(repo))}
+		statuses[i] = f.detail
+		if !slices.Contains(list, f) {
+			list = append(list, f)
 		}
 	}
 	return statuses, list

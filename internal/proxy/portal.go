@@ -149,6 +149,7 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 	p.Ungranted = ungrantedOf(w.Ungranted)
 	p.Pushes = pushesOf(w.Pushes)
 	p.DefaultPush = defaultPushesOf(w.DefaultPush)
+	p.NoOwnPush = w.NoOwnPush
 	p.OwnPulls = slices.Clone(w.OwnPulls)
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)
