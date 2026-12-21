@@ -422,8 +422,8 @@ func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
 	}
 	who, last := proposal(spec)
 	return "moor refused " + action + " " + target + "\n" +
-		"forge " + repo.String() + ": " + who + " declares no forge permissions on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
-		"Narrowest line: task spec permissions.forge: {" + key + ": [read]}\n" +
+		"forge " + repo.String() + ": " + who + " gives no GitHub access on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
+		"Narrowest line: permissions.forge: {" + key + ": [read]}\n" +
 		last + " List every refusal in this task: the refused tool\n"
 }
 
@@ -431,9 +431,9 @@ func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
 // own spec, or none from a portal that names none, reads as this task's spec.
 func proposal(spec SpecName) (who, last string) {
 	if spec == "" || strings.HasPrefix(string(spec), OwnSpecDir) {
-		return "this task's spec", "Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value."
+		return "this task", "Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value."
 	}
-	return "task spec " + string(spec), "Propose it with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value."
+	return "the saved task " + string(spec), "Propose it with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value."
 }
 
 // ForgeRefusalIn finds the four lines of a forge refusal in a client's output, where git puts "remote: " before each,

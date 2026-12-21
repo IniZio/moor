@@ -79,9 +79,9 @@ func (s scope) what() string {
 
 func (s scope) by() string {
 	if s.old {
-		return "the push_default grant of the task spec on " + string(s.grant.Repo.Path)
+		return "this task's permissions.push_default on " + string(s.grant.Repo.Path)
 	}
-	return "the push rule of the task spec on " + string(s.grant.Repo.Path)
+	return "this task's push rule on " + string(s.grant.Repo.Path)
 }
 
 // ruled is a command of a push that goes on to checkRuled, with where it stands in the push.

@@ -97,7 +97,7 @@ func (r twoRepoRun) refusesSecretLib(t *testing.T) {
 	out := inBox(t, r.box, "git ls-remote http://"+r.src.addr+"/example-org/secret-lib.git 2>&1; echo rc=$?")
 	lines, ok := domain.ForgeRefusalIn(out)
 	if strings.HasSuffix(out, "rc=0") || !ok || !strings.Contains(lines, "forge github.com/example-org/secret-lib:") ||
-		!strings.Contains(lines, "Narrowest line: task spec permissions.forge: {example-org/secret-lib: [read]}") {
+		!strings.Contains(lines, "Narrowest line: permissions.forge: {example-org/secret-lib: [read]}") {
 		t.Errorf("the read of secret-lib printed:\n%s", out)
 	}
 }
