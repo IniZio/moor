@@ -1,16 +1,27 @@
 #!/bin/sh
 umask 022
 real=/usr/local/libexec/runc-real
-cmd='' b='' prev='' glob='' id='' log=''
+cmd='' b='' prev='' glob='' id='' log='' p=''
 for a; do
-  case $prev in --bundle | -b) b=$a ;; --log) [ -n "$cmd" ] || log=$a ;; esac
-  case $a in create | run | delete) [ -n "$cmd" ] || cmd=$a ;; esac
+  case $prev in --bundle | -b) b=$a ;; --log) [ -n "$cmd" ] || log=$a ;; --process | -p) [ "$cmd" != exec ] || p=$a ;; esac
+  case $a in create | run | delete | exec) [ -n "$cmd" ] || cmd=$a ;; esac
   [ -n "$cmd" ] || glob="$glob $a"
   prev=$a id=$a
 done
-if [ "$cmd" = delete ]; then
+if [ "$cmd" = delete ] || [ "$cmd" = exec ]; then
   b=$($real $glob state "$id" 2>/dev/null | jq -r .bundle) || b=
   [ -n "$b" ] && [ -f "$b/moor-ca/state" ] || exec $real "$@"
+fi
+caenv='def caenv($add): (. // []) as $e | ($add | map(sub("=.*"; ""))) as $names
+  | [$e[] | select(sub("=.*"; "") as $n | $names | any(.[]; . == $n) | not)]
+  + [$add[] | if startswith("JAVA_TOOL_OPTIONS=") then
+      "JAVA_TOOL_OPTIONS=" + ([$e[] | select(startswith("JAVA_TOOL_OPTIONS=")) | ltrimstr("JAVA_TOOL_OPTIONS=")] + [ltrimstr("JAVA_TOOL_OPTIONS=")] | join(" "))
+    else . end];'
+# docker exec hands runc a process file with the image's environment, not the container's, so it gets the list too.
+if [ "$cmd" = exec ]; then
+  [ -n "$p" ] && [ -f "$b/moor-ca/env" ] || exec $real "$@"
+  jq --slurpfile add "$b/moor-ca/env" "$caenv .env |= caenv(\$add[0])" "$p" >"$p.moor" && mv "$p.moor" "$p"
+  exec $real "$@"
 fi
 [ -n "$cmd" ] && [ -f "$b/config.json" ] && [ -f /ca/ca.crt ] || exec $real "$@"
 root=$(jq -r .root.path "$b/config.json")
@@ -116,12 +127,13 @@ install() {
   [ -f $p12 ] || { openssl pkcs12 -export -nokeys -jdktrust anyExtendedKeyUsage -in /ca/bundle.pem -passout pass:changeit -out $p12.$$ && chmod 644 $p12.$$ && mv $p12.$$ $p12; }
   [ -d "$root$own" ] || { mkdir -p "$root$own" && echo >$s/made-own; }
   cp $p12 "$root$own/bundle.p12"
-  jq --arg own $own --arg anchor "$anchor/moor-proxy.crt" --arg store "$bundle" '
-    .process.oomScoreAdj = ([.process.oomScoreAdj // 0, 800] | max) | .process.env as $e
-    | ([$e[] | select(startswith("JAVA_TOOL_OPTIONS=")) | ltrimstr("JAVA_TOOL_OPTIONS=")] + ["-Djavax.net.ssl.trustStore=\($own)/bundle.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12"] | join(" ")) as $java
-    | .process.env = ([$e[] | select(test("^(SSL_CERT_FILE|CURL_CA_BUNDLE|GIT_SSL_CAINFO|REQUESTS_CA_BUNDLE|PIP_CERT|AWS_CA_BUNDLE|NODE_EXTRA_CA_CERTS|JAVA_TOOL_OPTIONS|DENO_TLS_CA_STORE)=") | not)]
-      + (["SSL_CERT_FILE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE", "PIP_CERT", "AWS_CA_BUNDLE"] | map(. + "=" + $store))
-      + ["NODE_EXTRA_CA_CERTS=\($anchor)", "DENO_TLS_CA_STORE=system", "JAVA_TOOL_OPTIONS=\($java)"])
+  jq -n --arg own $own --arg anchor "$anchor/moor-proxy.crt" --arg store "$bundle" '
+    (["SSL_CERT_FILE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE", "PIP_CERT", "AWS_CA_BUNDLE"] | map(. + "=" + $store))
+    + ["NODE_EXTRA_CA_CERTS=\($anchor)", "DENO_TLS_CA_STORE=system",
+      "JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=\($own)/bundle.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12"]
+  ' >$s/env
+  jq --slurpfile add $s/env "$caenv"'
+    .process.oomScoreAdj = ([.process.oomScoreAdj // 0, 800] | max) | .process.env |= caenv($add[0])
   ' "$b/config.json" >"$b/config.json.moor" && mv "$b/config.json.moor" "$b/config.json"
 }
 
