@@ -130,6 +130,22 @@ func TestAStartedTaskReadsAsStartedByATaskAndTheStartingTaskNotesIt(t *testing.T
 	}
 }
 
+func TestARefusedStartNotesTheNameItAskedForApartFromTheReason(t *testing.T) {
+	w := newStartWorld("Project map")
+	if _, err := w.start(caller(), "Regression check", "x"); !errors.Is(err, domain.ErrRefused) {
+		t.Fatalf("err = %v, want a refusal", err)
+	}
+	notes := w.notes["41"]
+	if len(notes) != 1 {
+		t.Fatalf("notes %q, want one", notes)
+	}
+	phase, detail := domain.NotePhase(notes[0])
+	name, reason := domain.ReadRefusedStart(detail)
+	if phase != domain.PhaseTaskRefused || name != "Regression check" || !strings.Contains(reason, "does not list") {
+		t.Errorf("note %q reads as %q: name %q, reason %q, want the asked name and the reason apart", notes[0], phase, name, reason)
+	}
+}
+
 func TestAStartRefusesWhatTheSavedTaskDoesNotList(t *testing.T) {
 	for name, c := range map[string]struct {
 		world *startWorld

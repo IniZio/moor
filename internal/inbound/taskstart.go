@@ -25,7 +25,7 @@ func (s *Service) StartForTask(ctx context.Context, caller domain.Task, name, in
 	}
 	got, err := s.startFor(ctx, caller, name, strings.TrimSpace(input))
 	if errors.Is(err, domain.ErrRefused) {
-		if noteErr := s.d.Callers.Note(ctx, caller.ID, domain.NoteText(domain.PhaseTaskRefused, strings.TrimPrefix(err.Error(), domain.ErrRefused.Error()+": "))); noteErr != nil {
+		if noteErr := s.d.Callers.Note(ctx, caller.ID, domain.NoteText(domain.PhaseTaskRefused, domain.RefusedStartDetail(name, strings.TrimPrefix(err.Error(), domain.ErrRefused.Error()+": ")))); noteErr != nil {
 			s.d.Log.Warn("note a refused task start", "task", caller.ID, "err", noteErr)
 		}
 	}

@@ -82,6 +82,40 @@ func TestARefusedStartIsARowThatSaysWhyAndLinksNowhere(t *testing.T) {
 	}
 }
 
+func TestARefusedStartThatNamesTheSavedTaskIsTitledForIt(t *testing.T) {
+	for name, c := range map[string]struct{ asked, title string }{
+		"a name":        {"Project map", "Did not start Project map"},
+		"no name":       {"", "Did not start a task"},
+		"a name in <b>": {"<b>map</b>", "Did not start <b>map</b>"},
+	} {
+		detail := domain.RefusedStartDetail(c.asked, tooManyStarts)
+		rows := (&script{id: "41"}).note(sec(5), domain.PhaseTaskRefused, detail).rows
+		got := startedRowsOf(rows, knownTasks{}.get, start)
+		want := []startedRow{{Title: c.title, Refused: tooManyStarts}}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: rows = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+func TestARefusedStartTitleShowsOnThePageWithItsReasonUnderIt(t *testing.T) {
+	s := &server{deps: Deps{Tasks: knownTasks{}, Now: func() time.Time { return start }}}
+	task := taskOfSaved("41", "Regression check", domain.Done)
+	rows := (&script{id: "41"}).setUp().note(min2(1, 0), domain.PhaseTaskRefused, domain.RefusedStartDetail("Project map", tooManyStarts)).rows
+	v := s.run(context.Background(), task, rows)
+	s.markStarts(context.Background(), &v, task, rows)
+	var html strings.Builder
+	if err := runBody(v, "activity").Render(context.Background(), &html); err != nil {
+		t.Fatal(err)
+	}
+	out := html.String()
+	made := out[strings.Index(out, "What the task made"):]
+	wantIn(t, "what the task made", made, "Did not start Project map", tooManyStarts)
+	if strings.Contains(made, "&#34;Project map&#34;") || strings.Contains(made, "Did not start a task") {
+		t.Errorf("the row shows the stored detail raw or the old title: %s", made)
+	}
+}
+
 func TestATaskThatStartedNothingHasNoStartedRows(t *testing.T) {
 	rows := (&script{id: "41"}).setUp().rows
 	if got := startedRowsOf(rows, knownTasks{}.get, start); len(got) != 0 {
