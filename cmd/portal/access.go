@@ -188,16 +188,22 @@ func (a proxyAPI) buildPolicy(ctx context.Context, id domain.TaskID, token strin
 	return p.WithPreset(), err
 }
 
+// kindFor is kind, with the task as a proxy that judges no push rule must be given it when pushRules is unset.
+func (a proxyAPI) kindFor(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.ProxyKind, domain.Task, error) {
+	kind, t, err := a.kind(ctx, task, token)
+	if err == nil && !pushRules {
+		t = t.WithoutPushRules()
+	}
+	return kind, t, err
+}
+
 func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.Policy, error) {
 	if domain.IsWarmBuild(task) {
 		return a.buildPolicy(ctx, task, token)
 	}
-	kind, t, err := a.kind(ctx, task, token)
+	kind, t, err := a.kindFor(ctx, task, token, pushRules)
 	if err != nil {
 		return domain.Policy{}, err
-	}
-	if !pushRules {
-		t = t.WithoutPushRules()
 	}
 	p, err := taskPolicy(ctx, a.svc, a.reads, kind, a.portal, t)
 	if err != nil {
@@ -309,12 +315,9 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 		}
 		return a.svc.BuildValue(ctx, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 	}
-	kind, t, err := a.kind(ctx, task, token)
+	kind, t, err := a.kindFor(ctx, task, token, pushRules)
 	if err != nil {
 		return domain.CredentialValue{}, err
-	}
-	if !pushRules {
-		t = t.WithoutPushRules()
 	}
 	reads, err := a.reads.For(ctx, t.Repo, t.HomeCommit)
 	if err != nil {
