@@ -261,6 +261,7 @@ func (p *Proxy) call(ctx context.Context, method, path string, body, out any) er
 	}
 	req.Header.Set("Authorization", "Bearer "+p.cfg.Token)
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(wire.PushRulesHeader, "1")
 	resp, err := p.cfg.Client.Do(req)
 	if err != nil {
 		return fmt.Errorf("portal %s: %w", path, err)

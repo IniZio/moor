@@ -188,13 +188,16 @@ func (a proxyAPI) buildPolicy(ctx context.Context, id domain.TaskID, token strin
 	return p.WithPreset(), err
 }
 
-func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) (domain.Policy, error) {
+func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.Policy, error) {
 	if domain.IsWarmBuild(task) {
 		return a.buildPolicy(ctx, task, token)
 	}
 	kind, t, err := a.kind(ctx, task, token)
 	if err != nil {
 		return domain.Policy{}, err
+	}
+	if !pushRules {
+		t = t.WithoutPushRules()
 	}
 	p, err := taskPolicy(ctx, a.svc, a.reads, kind, a.portal, t)
 	if err != nil {
@@ -294,7 +297,7 @@ func (a proxyAPI) defaultBranch(ctx context.Context, task domain.TaskID, repo do
 	return branch, err //nolint:wrapcheck // the store names the task
 }
 
-func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credential, repository string) (domain.CredentialValue, error) {
+func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credential, repository string, pushRules bool) (domain.CredentialValue, error) {
 	if domain.IsWarmBuild(task) {
 		w, err := a.build(ctx, task, token)
 		if err != nil {
@@ -309,6 +312,9 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 	kind, t, err := a.kind(ctx, task, token)
 	if err != nil {
 		return domain.CredentialValue{}, err
+	}
+	if !pushRules {
+		t = t.WithoutPushRules()
 	}
 	reads, err := a.reads.For(ctx, t.Repo, t.HomeCommit)
 	if err != nil {

@@ -13,6 +13,10 @@ type ProxyAccess struct {
 	TaskToken string `json:"task_token,omitempty"`
 }
 
+// PushRulesHeader is set to 1 on each call a proxy that judges push rules makes to the portal. The portal gives a proxy
+// that does not set it, of an earlier release, no push on a repository whose grant has a push rule.
+const PushRulesHeader = "Moor-Push-Rules"
+
 // Policy answers GET /internal/policy/{task}: one settings version's rules for the asking proxy, without any
 // secret, the task's repository, which {repo} stands for, and its read set, which {allowed} binds to. Hosts
 // and entries are in the document's own text, and an allow of ["*"] lets every request through.
