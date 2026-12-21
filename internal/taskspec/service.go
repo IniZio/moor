@@ -116,7 +116,7 @@ func (s *Service) PermissionsOnly(ctx context.Context, file string, base int, te
 }
 
 // Save stores the document as a new version of the spec in in.File, refusing a base that is not the newest version
-// with a *domain.StaleSettingsError. An empty text deletes the spec: it is saved as a version with no text, which
+// with a *domain.StaleSettingsError, unless in.Merge is set and the changes from that base merge onto the newest text. An empty text deletes the spec: it is saved as a version with no text, which
 // keeps the history, and Live no longer lists the spec. A text equal to the newest version makes no version.
 func (s *Service) Save(ctx context.Context, in domain.TaskSpecSave) (domain.SettingsSaved, error) {
 	if err := domain.ValidSpecFile(in.File); err != nil {
@@ -126,8 +126,9 @@ func (s *Service) Save(ctx context.Context, in domain.TaskSpecSave) (domain.Sett
 	if err != nil {
 		return domain.SettingsSaved{}, err
 	}
-	if cur.N != in.Base {
-		return domain.SettingsSaved{}, &domain.StaleSettingsError{Newest: cur.N}
+	in, merged, err := s.rebased(ctx, in, cur)
+	if err != nil {
+		return domain.SettingsSaved{}, err
 	}
 	if in.Text != "" {
 		if err := s.CheckSaved(ctx, in.File, in.Text); err != nil {
@@ -144,7 +145,34 @@ func (s *Service) Save(ctx context.Context, in domain.TaskSpecSave) (domain.Sett
 	if err != nil {
 		return domain.SettingsSaved{}, fmt.Errorf("save task spec: %w", err)
 	}
-	return domain.SettingsSaved{Version: v}, nil
+	return domain.SettingsSaved{Version: v, MergedOnto: merged}, nil
+}
+
+// rebased is in on the newest version cur: in itself when its base is cur, else its changes from its base applied onto
+// cur's text, with cur as the base and the version merged onto. A save that did not ask to merge, or whose changes clash
+// with cur's or merge into a text the checks refuse, is stale.
+func (s *Service) rebased(ctx context.Context, in domain.TaskSpecSave, cur domain.SettingsVersion) (domain.TaskSpecSave, int, error) {
+	if in.Base == cur.N {
+		return in, 0, nil
+	}
+	stale := &domain.StaleSettingsError{Newest: cur.N}
+	if !in.Merge || in.Base == 0 || in.Base > cur.N || in.Text == "" || cur.Text == "" {
+		return in, 0, stale
+	}
+	base, err := s.VersionText(ctx, in.File, in.Base)
+	if err != nil {
+		return in, 0, stale
+	}
+	text, clean := merge(base, in.Text, cur.Text)
+	if !clean || s.CheckSaved(ctx, in.File, text) != nil {
+		return in, 0, stale
+	}
+	note := fmt.Sprintf("merged onto v%d", cur.N)
+	if in.Note != "" {
+		note = in.Note + ", " + note
+	}
+	in.Base, in.Text, in.Note = cur.N, text, note
+	return in, cur.N, nil
 }
 
 // SaveAs saves the newest text of task id's own spec as version 1 of the saved task slug, noted as saved from the

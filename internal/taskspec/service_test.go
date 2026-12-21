@@ -356,3 +356,83 @@ func TestSaveAsTakesLowercaseLettersDigitsAndDashesOnly(t *testing.T) {
 		}
 	}
 }
+
+const (
+	mergeBase  = "name: Review\nrepositories:\n  - example-org/shop-web\n  - example-org/shop-api\non:\n  workflow_dispatch: {}\nprompt: Review it.\n"
+	mergeNoAPI = "name: Review\nrepositories:\n  - example-org/shop-web\non:\n  workflow_dispatch: {}\nprompt: Review it.\n"
+	mergeTwice = "name: Review\nrepositories:\n  - example-org/shop-web\n  - example-org/shop-api\non:\n  workflow_dispatch: {}\nprompt: Review it twice.\n"
+	mergeBoth  = "name: Review\nrepositories:\n  - example-org/shop-web\non:\n  workflow_dispatch: {}\nprompt: Review it twice.\n"
+	mergeOther = "name: Review\nrepositories:\n  - example-org/shop-web\n  - example-org/shop-api\non:\n  workflow_dispatch: {}\nprompt: Review it once.\n"
+)
+
+func saveMerging(s *taskspec.Service, base int, text, note string) (domain.SettingsSaved, error) {
+	saved, err := s.Save(context.Background(), domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: base, Text: text, Note: note, By: "mia"}, Merge: true})
+	if err != nil {
+		return saved, fmt.Errorf("save: %w", err)
+	}
+	return saved, nil
+}
+
+func TestADraftOnAnOlderBaseIsMergedOntoTheNewestWhenTheChangesAreApart(t *testing.T) {
+	s, m := fixture()
+	mustSave(t, s, file, 0, mergeBase)
+	mustSave(t, s, file, 1, mergeNoAPI)
+	got, err := saveMerging(s, 1, mergeTwice, "from Try #1")
+	if err != nil || got.Version.N != 3 || got.MergedOnto != 2 || got.Version.Text != mergeBoth {
+		t.Fatalf("got %+v, %v; want v3 with both changes merged onto v2", got, err)
+	}
+	if note := got.Version.Note; !strings.Contains(note, "from Try #1") || !strings.Contains(note, "merged onto v2") {
+		t.Errorf("the note is %q, want the person's note and that it merged onto v2", note)
+	}
+	if cur, _ := s.Current(context.Background(), file); cur.N != 3 || cur.Text != mergeBoth || m.writes != 3 {
+		t.Errorf("the newest is v%d %q after %d writes", cur.N, cur.Text, m.writes)
+	}
+}
+
+func TestADraftThatChangesTheSameLineAsTheNewestIsRefusedAsStale(t *testing.T) {
+	s, m := fixture()
+	mustSave(t, s, file, 0, mergeBase)
+	mustSave(t, s, file, 1, mergeOther)
+	_, err := saveMerging(s, 1, mergeTwice, "")
+	var stale *domain.StaleSettingsError
+	if !errors.As(err, &stale) || stale.Newest != 2 {
+		t.Fatalf("got %v, want a stale refusal naming v2", err)
+	}
+	if cur, _ := s.Current(context.Background(), file); cur.N != 2 || m.writes != 2 {
+		t.Errorf("the newest is v%d after %d writes, want v2 and the two earlier writes", cur.N, m.writes)
+	}
+}
+
+func TestAMergedTextThatFailsTheChecksIsRefusedAsStaleAndNothingIsSaved(t *testing.T) {
+	s, m := fixture()
+	mustSave(t, s, file, 0, specA)
+	mustSave(t, s, file, 1, specA+"harness: claude\n")
+	draft := "name: Review\nharness: grok\non:\n  workflow_dispatch: {}\nprompt: Review it.\n"
+	if _, err := s.Check(draft); err != nil {
+		t.Fatalf("the draft was meant to pass the checks on its own: %v", err)
+	}
+	_, err := saveMerging(s, 1, draft, "")
+	var stale *domain.StaleSettingsError
+	if !errors.As(err, &stale) || stale.Newest != 2 || m.writes != 2 {
+		t.Fatalf("got %v after %d writes, want a stale refusal naming v2 and nothing saved", err, m.writes)
+	}
+}
+
+func TestAMergeThatLeavesTheNewestTextSavesNothing(t *testing.T) {
+	s, m := fixture()
+	mustSave(t, s, file, 0, mergeBase)
+	mustSave(t, s, file, 1, mergeTwice)
+	got, err := saveMerging(s, 1, mergeTwice, "")
+	if err != nil || !got.Unchanged || got.Version.N != 2 || m.writes != 2 {
+		t.Fatalf("got %+v, %v after %d writes, want unchanged at v2", got, err, m.writes)
+	}
+}
+
+func TestASaveThatDoesNotAskToMergeStaysStale(t *testing.T) {
+	s, _ := fixture()
+	mustSave(t, s, file, 0, mergeBase)
+	mustSave(t, s, file, 1, mergeNoAPI)
+	if _, err := save(s, file, 1, mergeTwice); !errors.Is(err, domain.ErrStaleSettings) {
+		t.Fatalf("got %v, want a stale refusal", err)
+	}
+}

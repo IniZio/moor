@@ -105,6 +105,8 @@ type SettingsSaved struct {
 	Version   SettingsVersion
 	Unchanged bool
 	Dropped   string
+	// MergedOnto is the newest version the save was merged onto when its base was older, or zero.
+	MergedOnto int
 }
 
 type DiffKind uint8

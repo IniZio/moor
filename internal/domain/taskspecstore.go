@@ -86,6 +86,9 @@ type TaskSpecWrite struct {
 type TaskSpecSave struct {
 	File string
 	SettingsSave
+	// Merge lets a base that is no longer the newest version save when the person's changes from it merge onto the
+	// newest text without a clash. A proposal's Apply leaves it off: it is stale once the spec moved.
+	Merge bool
 }
 
 // StoredSpec is the newest version of the task spec in File, and its pause when one stops its automatic starts.
