@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/docker/dockertest"
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
@@ -147,6 +148,7 @@ func watchCreates(t *testing.T, prefix string) *creates {
 	c := &creates{}
 	cmd := exec.Command("docker", "events", "--filter", "label=moor.product="+prefix, "--filter", "type=container", "--filter", "event=create",
 		"--format", `{{index .Actor.Attributes "moor.part"}}`)
+	dockertest.DieWithParent(cmd)
 	out, err := cmd.StdoutPipe()
 	must(t, err)
 	must(t, cmd.Start())
