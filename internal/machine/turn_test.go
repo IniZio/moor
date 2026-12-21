@@ -12,7 +12,7 @@ import (
 
 func (s readStore) Machine(ctx context.Context, id domain.RunnerID) (domain.Machine, error) {
 	on, _ := s.TasksOn(ctx, id)
-	return domain.Machine{ID: id, Running: len(on)}, nil
+	return domain.Machine{ID: id, Name: s.name, Running: len(on)}, nil
 }
 
 func (s readStore) WaitingTasks(_ context.Context, limit int) ([]domain.TaskID, error) {

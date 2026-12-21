@@ -23,7 +23,8 @@ const (
 // readStore is the machine's Store as far as reconcile reads it: the tasks in memory, none placed.
 type readStore struct {
 	Store
-	mem *tasktest.Memory
+	mem  *tasktest.Memory
+	name string
 }
 
 func (s readStore) Load(ctx context.Context, id domain.TaskID) (domain.Task, error) {
