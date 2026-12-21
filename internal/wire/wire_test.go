@@ -18,6 +18,8 @@ var fence = wire.Fence{Task: "t1", Run: 2, Gen: 3}
 
 var repo = wire.Repo{Host: "forge.example", Path: "acme/app"}
 
+var noneFree = 0.0
+
 var warm = wire.WarmState{Key: "k1", Image: "moor-warm:3f9a2c", Volume: "moor-warm-3f9a2c", BuiltAt: time.Date(2026, 11, 27, 9, 30, 0, 0, time.UTC), Commit: "8d1e04"}
 
 var messages = []struct {
@@ -37,6 +39,7 @@ var messages = []struct {
 	{"runner.status reply", &wire.RunnerStatusReply{Build: "b1", Proto: 1, Slots: 4, Tasks: 1}, "build proto slots tasks"},
 	{"runner.report", &wire.RunnerReport{}, ""},
 	{"runner.report reply", &wire.RunnerReportReply{MemAvailable: 20}, "mem_available"},
+	{"runner.report reply with processors", &wire.RunnerReportReply{MemAvailable: 20, CPUFree: &noneFree}, "cpu_free mem_available"},
 	{"task.start", &wire.TaskStart{
 		Fence: fence, Repo: repo, Commit: "abc", Setup: "make setup", Prompt: "show it", ReviewPrompt: "check it", Skills: []string{"drive"},
 		Spec:    &wire.Spec{Name: "pr-evidence", File: "specs/pr-evidence.yaml"},
@@ -113,6 +116,23 @@ func TestErrorMatchesOnCodeAlone(t *testing.T) {
 	}
 	if errors.Is(err, &wire.Error{Code: wire.CodeBusy}) {
 		t.Error("an error of another code must not match")
+	}
+}
+
+func TestAnOldRunnersReportReadsAsFreeProcessorsNotKnownAndNoneFreeStaysZero(t *testing.T) {
+	var old wire.RunnerReportReply
+	if err := json.Unmarshal([]byte(`{"mem_available":20}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.CPUFree != nil {
+		t.Fatalf("a reply with no cpu_free reads as %v free, want not known", *old.CPUFree)
+	}
+	var none wire.RunnerReportReply
+	if err := json.Unmarshal([]byte(`{"mem_available":20,"cpu_free":0}`), &none); err != nil {
+		t.Fatal(err)
+	}
+	if none.CPUFree == nil || *none.CPUFree != 0 {
+		t.Fatalf("a reply of cpu_free 0 reads as %v, want known and zero", none.CPUFree)
 	}
 }
 

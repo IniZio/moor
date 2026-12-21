@@ -64,8 +64,9 @@ type fakeLink struct {
 	flip     bool
 	boxErr   *wire.Error
 	startErr *wire.Error
-	// mem is the memory the runner reports available, and reportErr, when set, answers runner.report.
+	// mem is the memory and cpu the free processors the runner reports, nil for not known, and reportErr, when set, answers runner.report.
 	mem       uint64
+	cpu       *float64
 	reportErr *wire.Error
 }
 
@@ -117,6 +118,7 @@ func (l *fakeLink) report(out any) (Stream, error) {
 		return nil, l.reportErr
 	}
 	out.(*wire.RunnerReportReply).MemAvailable = l.mem
+	out.(*wire.RunnerReportReply).CPUFree = l.cpu
 	return nopStream{}, nil
 }
 

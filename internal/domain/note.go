@@ -69,6 +69,8 @@ const (
 	PhaseGitCache = "git cache"
 	// PhaseLowMemory says a machine with a free slot did not take the queued task, as its host is short of memory.
 	PhaseLowMemory = "queued for memory"
+	// PhaseLowCPU says a machine with a free slot did not take the queued task, as its host has too few free processors.
+	PhaseLowCPU = "queued for processors"
 	// PhaseQueuedForRunner says a machine with a free slot did not take the queued task, as its runner cannot lay out
 	// the work trees the task's start record keeps.
 	PhaseQueuedForRunner = "queued for a newer runner"

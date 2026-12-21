@@ -28,8 +28,7 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if len(ids) > 0 && h.shortOfMemory(ctx) {
-		h.noteShort(ctx, ids)
+	if len(ids) > 0 && h.heldBack(ctx, ids) {
 		return nil
 	}
 	for _, id := range ids {
@@ -47,37 +46,50 @@ func (h *holding) place(ctx context.Context) error {
 // agent sessions dropped, and a PR-evidence task's app stack and browser take about this much.
 const memoryFloor = 4 << 30
 
-// shortOfMemory tells whether the runner's host has less than memoryFloor available. A runner before runner.report is
-// asked no more on this link, and one whose report fails takes the task, as a machine did before the floor.
-func (h *holding) shortOfMemory(ctx context.Context) bool {
+// cpuFloor is the fewest free processors a host takes a new task with. On 2026-12-20 at load 64 the task containers of
+// a 12-processor host got about 1.15, and the page waits of regression cases timed out. A check's dev server and
+// browser need about two.
+const cpuFloor = 2
+
+// shortOf asks the runner's host what it is short of, as the phase of a note and its detail, with an empty phase when
+// it is short of nothing. A runner before runner.report is asked no more on this link, and one whose report fails takes
+// the task, as a machine did before the floors. Free processors not known are no shortage.
+func (h *holding) shortOf(ctx context.Context) (phase, detail string) {
 	if h.noReport.Load() {
-		return false
+		return "", ""
 	}
 	var rep wire.RunnerReportReply
 	err := tickCall(ctx, h.link, wire.KindRunnerReport, wire.RunnerReport{}, &rep)
 	switch {
 	case errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}):
 		h.noReport.Store(true)
-		return false
 	case err != nil:
-		h.log.Warn("memory not read, placing as before", "err", err)
-		return false
+		h.log.Warn("host not read, placing as before", "err", err)
+	case rep.MemAvailable < memoryFloor:
+		return domain.PhaseLowMemory, string(h.id) + " has under " + strconv.Itoa(memoryFloor>>30) + " GiB available"
+	case rep.CPUFree != nil && *rep.CPUFree < cpuFloor:
+		return domain.PhaseLowCPU, string(h.id) + " has under " + strconv.Itoa(cpuFloor) + " processors free"
 	}
-	return rep.MemAvailable < memoryFloor
+	return "", ""
 }
 
-// noteShort notes on each task this machine would have taken that its host is short of memory. The note reads the
-// same on every tick, so a task gets it once.
-func (h *holding) noteShort(ctx context.Context, ids []domain.TaskID) {
-	text := domain.NoteText(domain.PhaseLowMemory, string(h.id)+" has under "+strconv.Itoa(memoryFloor>>30)+" GiB available")
+// heldBack tells whether the host is short of something, and if so notes it on each task this machine would have taken.
+// The note reads the same on every tick, so a task gets it once.
+func (h *holding) heldBack(ctx context.Context, ids []domain.TaskID) bool {
+	phase, detail := h.shortOf(ctx)
+	if phase == "" {
+		return false
+	}
+	text := domain.NoteText(phase, detail)
 	for _, id := range ids {
 		t, err := h.c.cfg.Store.Load(ctx, id)
 		if err != nil {
-			h.log.Warn("low memory not noted", "task", id, "err", err)
+			h.log.Warn("shortage not noted", "task", id, "err", err)
 			continue
 		}
 		h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: text})
 	}
+	return true
 }
 
 // freeSlots is the one count of free slots, for a task and a Box alike: each starting, running or delivering task holds

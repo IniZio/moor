@@ -170,7 +170,7 @@ type holding struct {
 	gitTidying  atomic.Bool
 	noGitCache  atomic.Bool
 	gitTidiedAt time.Time
-	// noReport is set once the runner refused runner.report as unknown; its host's memory is not read on this link.
+	// noReport is set once the runner refused runner.report as unknown; its host's memory and processors are not read on this link.
 	noReport atomic.Bool
 }
 

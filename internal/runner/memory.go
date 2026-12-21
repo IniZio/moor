@@ -10,7 +10,7 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// report answers with the host's available memory. The runner runs on the host, not in a container, and a container
+// report answers with the host's available memory and free processors. The runner runs on the host, not in a container, and a container
 // without lxcfs reads the host's /proc/meminfo too, so the number is the host's.
 func (r *Runner) report(st Stream) error {
 	if err := decode(st, &wire.RunnerReport{}); err != nil {
@@ -24,7 +24,11 @@ func (r *Runner) report(st Stream) error {
 	if err != nil {
 		return err
 	}
-	return reply(st, wire.RunnerReportReply{MemAvailable: mem})
+	rep := wire.RunnerReportReply{MemAvailable: mem}
+	if free, ok := r.cpu.free(); ok {
+		rep.CPUFree = &free
+	}
+	return reply(st, rep)
 }
 
 func hostMemory() (uint64, error) {
