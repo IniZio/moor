@@ -1,0 +1,36 @@
+package web
+
+// startedRow is a task another task started, or the task that started this one, drawn as one row that links to it.
+// Refused is why a start the agent asked for did not happen, and such a row links nowhere.
+type startedRow struct {
+	ID, Href, Lead, Title, Meta string
+	Glyph, State                string
+	Refused                     string
+}
+
+// startedList is one started row on its own, as the line that says which task started this one.
+templ startedList(st startedRow) {
+	<div class="os-list" role="list" aria-label="Started by">
+		<div class="os-list-item" role="listitem">
+			@startedItem(st)
+		</div>
+	</div>
+}
+
+// startedItem is the row: the state glyph, the saved task's name and number, then its state, or why it did not start.
+templ startedItem(st startedRow) {
+	if st.Refused != "" {
+		<span class="os-list-row" data-layout="stacked">
+			<span class="os-list-leading">@osIcon("circle-x")</span>
+			<span class="os-list-title">{ st.Lead }{ st.Title }</span>
+			<span class="os-list-summary">{ st.Refused }</span>
+		</span>
+	} else {
+		<a class="os-list-row" href={ templ.URL(st.Href) }>
+			<span class="os-list-leading">@stateGlyph(st.Glyph, st.State)</span>
+			<span class="os-list-title">{ st.Lead }{ st.Title } <span class="os-text" data-tone="muted">{ "#" + st.ID }</span></span>
+			<span class="os-list-meta">{ st.Meta }</span>
+			<span class="os-list-trailing">@osIcon("chevron-right")</span>
+		</a>
+	}
+}

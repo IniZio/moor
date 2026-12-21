@@ -52,6 +52,7 @@
   .mo-task-repo { color: var(--os-text); }
   .mo-task-who { font-size: 12px; }
   .mo-task-age { font-variant-numeric: tabular-nums; }
+  .mo-task-under { display: inline-flex; flex: none; margin-right: 4px; color: var(--os-muted); transform: scaleX(-1); }
   .mo-task-saved { flex: none; font: 400 11px/16px var(--moor-font-mono); color: var(--os-muted); }
   .mo-empty { margin: 0; padding: 16px 8px; color: var(--os-muted); }
   .mo-older { display: block; padding: 12px 8px; text-align: center; color: var(--os-muted); text-decoration: none; }

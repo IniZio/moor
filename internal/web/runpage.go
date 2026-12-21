@@ -64,6 +64,7 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 // lock, compared with task lockWith when that is set.
 func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRow, lockWith string) runView {
 	v := s.run(ctx, t, rows)
+	s.markStarts(ctx, &v, t, rows)
 	v.Actions.SaveAs = s.deps.TaskSpecs != nil && t.SpecVersion > 0
 	if v.Locked = sightOf(ctx).Refusal(t.Repo); v.Locked != "" {
 		v.Actions = actionsView{SaveAs: v.Actions.SaveAs}
