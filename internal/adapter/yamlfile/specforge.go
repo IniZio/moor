@@ -53,6 +53,9 @@ func (w *walker) pushRule(item *yaml.Node) (domain.PushRule, bool) {
 	}
 	if paths, ok := p.get("paths"); ok {
 		rule.Paths = w.texts(paths, "paths", "a path glob")
+		if paths.Kind == yaml.SequenceNode && len(paths.Content) == 0 {
+			w.fail(paths, "push lists no paths: leave paths out for any path, or give at least one, such as paths: [docs/**]")
+		}
 	}
 	return rule, true
 }

@@ -194,7 +194,7 @@ func (forgeDoc) JSONSchema() *jsonschema.Schema {
 	rule := withDesc(obj(props{
 		{"push", withDesc(obj(props{
 			{"branches", withDesc(&jsonschema.Schema{Type: "array", MinItems: ptr(uint64(1)), UniqueItems: true, Items: &jsonschema.Schema{Type: "string", MinLength: ptr(uint64(1))}}, "Branches a run may push to, fast-forward only.")},
-			{"paths", withDesc(&jsonschema.Schema{Type: "array", Items: &jsonschema.Schema{Type: "string", MinLength: ptr(uint64(1))}}, "Paths a push may change, from the repository's root. Leave out for any.")},
+			{"paths", withDesc(&jsonschema.Schema{Type: "array", MinItems: ptr(uint64(1)), Items: &jsonschema.Schema{Type: "string", MinLength: ptr(uint64(1))}}, "Paths a push may change, from the repository's root. Leave out for any.")},
 		}, "branches"), "Push to those branches, and no others unless plain push is listed too.")},
 	}, "push"), "A push rule.")
 	return &jsonschema.Schema{
