@@ -181,6 +181,9 @@ func refusal(c *packp.Command, pol *domain.Policy, defaultBranch string, grant d
 		return refused{domain.DenyPush, pushTag}, true
 	case c.Name.IsBranch() && c.Action() == packp.Delete:
 		return refused{domain.DenyPush, pushDelete}, true
+	case named && !toDefault(c, defaultBranch) && protectedAt(pol, c.Name.Short()) >= 0:
+		branch := c.Name.Short()
+		return refused{domain.DenyProtected, protectedMessage(branch, pol.ProtectedBranches[protectedAt(pol, branch)])}, true
 	case named && c.Action() == packp.Update:
 		return refused{}, false
 	case toDefault(c, defaultBranch):
@@ -193,7 +196,7 @@ func refusal(c *packp.Command, pol *domain.Policy, defaultBranch string, grant d
 		return refused{domain.DenyPush, pushUnread}, true
 	case c.Name.IsBranch():
 		branch := c.Name.Short()
-		if i := slices.IndexFunc(pol.ProtectedBranches, func(p domain.BranchPattern) bool { return branchMatches(p, branch) }); i >= 0 {
+		if i := protectedAt(pol, branch); i >= 0 {
 			return refused{domain.DenyProtected, protectedMessage(branch, pol.ProtectedBranches[i])}, true
 		}
 	}
@@ -203,6 +206,11 @@ func refusal(c *packp.Command, pol *domain.Policy, defaultBranch string, grant d
 // toDefault is true for a command on defaultBranch, the pushed repository's default branch when it could be read.
 func toDefault(c *packp.Command, defaultBranch string) bool {
 	return defaultBranch != "" && strings.EqualFold(c.Name.String(), plumbing.NewBranchReferenceName(defaultBranch).String())
+}
+
+// protectedAt is the index of the first pattern of the settings' protected_branches that branch matches, or -1.
+func protectedAt(pol *domain.Policy, branch string) int {
+	return slices.IndexFunc(pol.ProtectedBranches, func(p domain.BranchPattern) bool { return branchMatches(p, branch) })
 }
 
 // protectedMessage names the branch and the pattern.
