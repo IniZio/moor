@@ -19,6 +19,9 @@ import (
 
 var version = "dev"
 
+// answerWindow is how long a call that answered as the stop began has to send its answer before every stream ends.
+const answerWindow = time.Second
+
 // shutdownGrace is the longest the portal drains after SIGTERM, which the stop rule bounds at 30 seconds.
 const shutdownGrace = 30 * time.Second
 
@@ -53,7 +56,7 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler, grace tim
 	streams, endStreams := context.WithCancel(context.Background())
 	defer endStreams()
 	srv := web.HTTPServer(handler, streams, web.RequestDeadline)
-	srv.RegisterOnShutdown(endStreams)
+	srv.RegisterOnShutdown(func() { time.AfterFunc(answerWindow, endStreams) })
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	log.Printf("portal %s listening on %s", version, ln.Addr())

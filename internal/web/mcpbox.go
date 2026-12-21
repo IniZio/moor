@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -120,7 +119,9 @@ func (s *server) startAtLink(ctx context.Context, req *mcp.CallToolRequest, id d
 		query, reason = "fresh=1", reason+" --fresh"
 	}
 	ask, _ := json.Marshal(map[string]string{"Reason": reason})
-	waited, stop := context.WithTimeout(ctx, cmp.Or(s.cfg.BoxWait, 4*time.Minute))
+	timed, stopTimer := context.WithTimeout(ctx, cmp.Or(s.cfg.BoxWait, 4*time.Minute))
+	defer stopTimer()
+	waited, stop := s.untilStopping(timed)
 	defer stop()
 	var body []byte
 	var why string
@@ -129,7 +130,7 @@ func (s *server) startAtLink(ctx context.Context, req *mcp.CallToolRequest, id d
 		body, why, cut = s.atLink(waited, id, boxAsk{method: http.MethodPost, name: name, query: query, body: ask, here: s.startHere})
 		why = cutLine(why, cut, "box_start it again\n")
 	})
-	goesOn := why != "" && errors.Is(waited.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+	goesOn := why != "" && waited.Err() != nil && ctx.Err() == nil
 	return body, why, goesOn
 }
 
@@ -168,6 +169,20 @@ func setupText(s *wire.BoxSetup) string {
 		return ""
 	}
 	return fmt.Sprintf("Its setup worked, it took %s.\n", s.Took.Round(time.Second))
+}
+
+// untilStopping is ctx, which also ends once this replica begins to stop, so a call that waits answers while its
+// connection still stands.
+func (s *server) untilStopping(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	go func() {
+		select {
+		case <-s.cfg.Stopping:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
 }
 
 // tellWhile runs work, and while it runs tells a desk that asked for progress every so often that it still waits: a

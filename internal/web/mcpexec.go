@@ -74,6 +74,8 @@ func (t taskScope) addExecWait(s *server, m *mcp.Server) {
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
+			// A wait cut short by a stopping replica read no output, and the next must not show again what this one did.
+			got.Bytes = max(got.Bytes, in.AfterBytes)
 			return toolText(execText(name, got, in.AfterBytes, time.Since(began))), nil, nil
 		})
 }
@@ -123,14 +125,24 @@ func (s *server) execCall(ctx context.Context, id domain.TaskID, raw string, wai
 }
 
 // waitExec runs a wait or kill where the task's link is, telling a desk that asked for progress that it still waits.
+// A wait this replica stops during answers as one whose time ran out with the exec running.
 func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, id domain.TaskID, name domain.BoxName, a execAsk, again string) (wire.BoxExecResult, string, error) {
 	var got wire.BoxExecResult
 	var why string
 	var err error
+	waited, stop := s.untilStopping(ctx)
+	defer stop()
 	tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), fmt.Sprintf("exec %d in Box %s running", a.N, name), func() {
-		why, err = s.execOp(ctx, id, name, a, &got, again)
+		why, err = s.execOp(waited, id, name, a, &got, again)
 	})
-	return got, why, err
+	switch {
+	case (why == "" && err == nil) || waited.Err() == nil || ctx.Err() != nil:
+		return got, why, err
+	case a.Op == "kill":
+		return got, "this portal replica stopped before the kill ended\n" + again, nil
+	}
+	e := domain.Exec{Box: name, N: a.N}
+	return wire.BoxExecResult{BoxExecStarted: wire.BoxExecStarted{N: e.N, Log: e.Log(), RC: e.RC()}}, "", nil
 }
 
 // execOp asks the replica that holds the task's link to run a, and reads its answer into out. An ask cut short ends
