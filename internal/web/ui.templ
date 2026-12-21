@@ -3,7 +3,11 @@ package web
 import "github.com/IniZio/moor/internal/domain"
 
 // navLink is one entry of the rail or a tab strip; Key is what a page passes as the current one. Glyph is the rail's icon.
-type navLink struct{ Key, Href, Label, Glyph string }
+type navLink struct {
+	Key, Href, Label, Glyph string
+	// Wide keeps the destination out of a phone's bottom bar, which has room for five.
+	Wide bool
+}
 
 type btnKind int
 

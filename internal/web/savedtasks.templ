@@ -17,13 +17,18 @@ templ startsIcon(glyph string) {
 	}
 }
 
-templ savedRows(rows []savedRow) {
+templ savedRows(rows []savedRow, watching bool) {
 	if len(rows) == 0 {
 		<p class="mo-sv-note">Nothing saved yet: a saved task is a stored prompt with its triggers and access, which people start again and again.</p>
 	} else {
 		<table class="os-table mo-sv-table" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Saved tasks">
 			<colgroup>
-				<col width="232"/><col width="156"/><col data-hide="below-900" width="148"/><col/><col width="48"/><col data-hide="below-1200" width="184"/><col width="80"/>
+				<col width="232"/><col width="156"/><col data-hide="below-900" width="132"/><col/><col width="48"/><col data-hide="below-1200" width="168"/>
+				if watching {
+					<col data-hide="below-900" width="128"/><col width="108"/>
+				} else {
+					<col width="80"/>
+				}
 			</colgroup>
 			<thead>
 				<tr>
@@ -33,19 +38,24 @@ templ savedRows(rows []savedRow) {
 					<th scope="col">Last run</th>
 					<th scope="col" data-align="end"><span class="os-visually-hidden">Age</span></th>
 					<th scope="col">Next</th>
-					<th scope="col" data-align="end"><span class="os-visually-hidden">Run</span></th>
+					if watching {
+						<th scope="col">Watched by</th>
+						<th scope="col" data-align="end"><span class="os-visually-hidden">You watch, Run</span></th>
+					} else {
+						<th scope="col" data-align="end"><span class="os-visually-hidden">Run</span></th>
+					}
 				</tr>
 			</thead>
 			<tbody>
 				for _, r := range rows {
-					@savedTaskRow(r)
+					@savedTaskRow(r, watching)
 				}
 			</tbody>
 		</table>
 	}
 }
 
-templ savedTaskRow(r savedRow) {
+templ savedTaskRow(r savedRow, watching bool) {
 	<tr data-interactive>
 		<td data-part="title" data-truncate>
 			<span class="os-table-title" data-strong data-covers="row" data-labels="inline">
@@ -98,10 +108,22 @@ templ savedTaskRow(r savedRow) {
 				{ r.Next }
 			}
 		</td>
+		if watching {
+			<td data-kind="muted" data-part="meta" data-truncate>
+				if r.Watch.Scope != "" {
+					@watchedBy(r.Watch)
+				}
+			</td>
+		}
 		<td data-align="end" data-part="trailing">
-			if r.Starts.Text != "" {
-				<a class="os-button" data-size="sm" href={ templ.URL(r.Run) } aria-label={ "Run " + r.Name }>Run</a>
-			}
+			<span class="inline-flex items-center gap-3">
+				if watching && r.Watch.Scope != "" {
+					@watchSwitch(r.Watch)
+				}
+				if r.Starts.Text != "" {
+					<a class={ "os-button", templ.KV("max-phone:hidden", watching) } data-size="sm" href={ templ.URL(r.Run) } aria-label={ "Run " + r.Name }>Run</a>
+				}
+			</span>
 		</td>
 	</tr>
 }
@@ -129,7 +151,10 @@ templ savedTasksPage(v savedTasksView) {
 					{ domain.NoInstallation }
 				</p>
 			}
-			@savedRows(v.Rows)
+			if v.Watching {
+				<span hidden hx-get="/task-specs" hx-trigger="watches from:body" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></span>
+			}
+			@savedRows(v.Rows, v.Watching)
 		</div>
 	}
 }

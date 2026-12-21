@@ -25,6 +25,8 @@ type savedRow struct {
 	Paused bool
 	Starts startsView
 	Last   *lastRun
+	// Watch is who watches the saved task, empty for a file that holds none.
+	Watch watchCell
 }
 
 type savedTasksView struct {
@@ -37,6 +39,8 @@ type savedTasksView struct {
 	// CanNew says the page offers New saved task, which needs the editor it leads to. New is that control as it is drawn.
 	CanNew bool
 	New    newTaskForm
+	// Watching says the list shows who watches each saved task, which takes a Notify.
+	Watching bool
 }
 
 // newTaskForm is the New saved task control: open with the name typed and what is wrong with it after a refusal.
@@ -88,7 +92,11 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 	if err != nil {
 		return savedTasksView{}, err
 	}
-	v := savedTasksView{Page: s.pageData(r), Rows: make([]savedRow, len(entries)), CanNew: s.deps.TaskSpecs != nil, NoInstall: len(seen) == 0}
+	v := savedTasksView{Page: s.pageData(r), Rows: make([]savedRow, len(entries)), CanNew: s.deps.TaskSpecs != nil, NoInstall: len(seen) == 0, Watching: s.deps.Notify != nil}
+	book, err := s.watchBookOf(ctx)
+	if err != nil {
+		return v, err
+	}
 	lasts, err := s.lastListings(ctx, len(entries))
 	if err != nil {
 		return v, err
@@ -105,6 +113,7 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 			row.Last = &last
 			v.Ran += btoi(now.Sub(l.Task.CreatedAt) < 24*time.Hour)
 		}
+		row.Watch = book.savedCell(e, row.Starts)
 		v.Rows[i] = row
 	}
 	return v, nil

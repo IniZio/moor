@@ -1,0 +1,119 @@
+package web
+
+import (
+	"strconv"
+	"strings"
+)
+
+// watchSwitch is the viewer's switch for a repository or a saved task. It sends the level route the menus use, and the
+// page reads itself again when it hears the answer.
+templ watchSwitch(c watchCell) {
+	<label class="os-switch" title={ c.pick().label() }>
+		<span class="os-switch-track">
+			<input class="os-switch-input" type="checkbox" role="switch" aria-label={ "Watch " + c.Label } checked?={ c.On } hx-put="/api/notify/levels" hx-vals={ c.pick().vals("") } hx-params="level,scope,label" hx-trigger="change" hx-swap="none"/>
+			<span class="os-switch-thumb"></span>
+		</span>
+	</label>
+}
+
+// watchedBy names who watches. Nobody is drawn as a warning where a run can start with no person.
+templ watchedBy(c watchCell) {
+	if c.nobody() {
+		<span class="mo-sv-paused">
+			<svg class="os-icon mo-sv-warn ms-0 me-1" aria-hidden="true" data-glyph="alert"><use href={ osSprite + "alert" }></use></svg>
+			Nobody
+		</span>
+	} else if len(c.Watchers) == 0 {
+		<span class="mo-sv-neverran">Nobody</span>
+	} else {
+		<span title={ c.watchedBy() }>{ c.watchedBy() }</span>
+	}
+}
+
+templ repoWatchLeadText(v repoWatchView) {
+	<span class="mo-sv-lead">
+		{ repoWatchLead(v) }
+		if v.Nobody > 0 {
+			· { strconv.Itoa(v.Nobody) } nobody watches
+		}
+	</span>
+}
+
+templ repoWatchActions() {
+	<div class="os-input-group mo-st-filter" data-size="sm">
+		<span class="os-input-group-start">
+			@osIcon("search")
+		</span>
+		<input class="os-input-group-control" type="search" aria-label="Filter repositories" placeholder="Filter" autocomplete="off" data-filter="#watchrows"/>
+	</div>
+	<a class="os-button mo-sv-edit" data-variant="quiet" data-size="sm" href={ templ.URL(sectionHref("repositories")) }>
+		@osIcon("settings")
+		<span>Settings</span>
+	</a>
+}
+
+templ repoWatchScreen(v repoWatchView) {
+	@layout(v.Page, "repos", bar{Title: "Repositories", Lead: repoWatchLeadText(v), End: repoWatchActions()}) {
+		<div class="mo-sv">
+			<span hidden hx-get="/repos" hx-trigger="watches from:body" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></span>
+			if len(v.Rows) == 0 {
+				<p class="mo-sv-note">No task has run on a repository yet.</p>
+			} else {
+				<table class="os-table mo-sv-table" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Repositories">
+					<colgroup>
+						<col width="300"/><col data-hide="below-900" width="112"/><col/><col width="56"/><col width="48"/>
+					</colgroup>
+					<thead>
+						<tr>
+							<th scope="col">Repository</th>
+							<th scope="col">Tasks</th>
+							<th scope="col">Watched by</th>
+							<th scope="col" data-align="end"><span class="os-visually-hidden">You watch</span></th>
+							<th scope="col" data-align="end"><span class="os-visually-hidden">Settings</span></th>
+						</tr>
+					</thead>
+					<tbody id="watchrows">
+						for _, r := range v.Rows {
+							<tr data-interactive data-name={ strings.ToLower(r.Name) }>
+								<td data-part="title" data-truncate>
+									<span class="os-table-title" data-strong>
+										<span class="os-table-title-text mo-mono" title={ r.Name }>{ r.Name }</span>
+									</span>
+								</td>
+								<td data-part="meta" data-kind="muted">{ r.Tasks }</td>
+								<td data-part="line" data-truncate data-kind="muted">
+									@watchedBy(r.Cell)
+								</td>
+								<td data-align="end" data-part="trailing">
+									@watchSwitch(r.Cell)
+								</td>
+								<td data-align="end">
+									if r.Settings != "" {
+										<a class="os-icon-button" data-size="sm" href={ templ.URL(r.Settings) } aria-label={ "Settings of " + r.Name } title="Repository settings">
+											@osIcon("settings")
+										</a>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			}
+			if v.Push {
+				<div class="flex items-center gap-3 px-3 py-3 text-sm text-muted">
+					<label class="os-switch">
+						<span class="os-switch-track">
+							<input class="os-switch-input" type="checkbox" role="switch" id="push" aria-label="Browser notifications" disabled/>
+							<span class="os-switch-thumb"></span>
+						</span>
+					</label>
+					<span>Browser notifications</span>
+					<span class="text-faint" id="pushnote" role="status"></span>
+				</div>
+			}
+		</div>
+		if v.Push {
+			<script src="/static/notify.js"></script>
+		}
+	}
+}

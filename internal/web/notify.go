@@ -173,7 +173,8 @@ func (s *server) notifyRoutes(r chi.Router) {
 		return
 	}
 	r.Put("/api/notify/levels", s.putLevel)
-	r.Get("/inbox/watching", s.watchingPage)
+	r.Get("/repos", s.repoWatchPage)
+	r.Get("/inbox/watching", watchingRedirect)
 	if s.deps.Push != nil {
 		r.Get("/api/push/key", s.pushKey)
 		r.Post("/api/push/subscription", s.pushSubscribe)

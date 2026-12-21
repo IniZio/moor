@@ -54,10 +54,6 @@ templ inboxEnd(v inboxView) {
 	if v.List == "waiting" {
 		@inboxMarkAll(v.MarkAll, false)
 	}
-	<a class="os-button mo-inbox-watch" data-variant="quiet" data-size="sm" href="/inbox/watching" aria-label={ "Watching " + strconv.Itoa(v.Watching) }>
-		@osIcon("eye")
-		<span>Watching { strconv.Itoa(v.Watching) }</span>
-	</a>
 }
 
 // inboxMarkAll marks done the ended tasks listed in vals, in one request. It is quiet, and shown only while there are some.
@@ -146,7 +142,7 @@ templ inboxPane(d *inboxDetail, open, oob bool) {
 				<div class="mo-dl-empty">
 					<p class="mo-dl-empty-title">Nothing waits on you.</p>
 					<p class="mo-dl-empty-text">Questions, proposals and blocked requests from tasks you started or watch land here.</p>
-					<a class="os-button" data-variant="default" data-size="md" href="/inbox/watching">Watching</a>
+					<a class="os-button" data-variant="default" data-size="md" href="/repos">Repositories</a>
 				</div>
 			</div>
 		</div>

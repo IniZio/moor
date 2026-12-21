@@ -82,7 +82,6 @@ type inboxView struct {
 	Page          page
 	List          string
 	Waiting, Done int
-	Watching      int
 	Cards         []inboxCard
 	Rows          []inboxRow
 	// Sel is the waiting item the detail shows, nil when nothing waits; Opened says the address names it, so a phone
@@ -218,7 +217,7 @@ func (s *server) inboxPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	v := inboxView{Page: s.pageData(r), List: "waiting", Waiting: len(box.Waiting), Done: len(box.Done), Watching: len(s.watchesOf(r.Context()))}
+	v := inboxView{Page: s.pageData(r), List: "waiting", Waiting: len(box.Waiting), Done: len(box.Done)}
 	v.Page.Inbox = &v.Waiting
 	if r.URL.Query().Get("list") == "done" {
 		v.List = "done"

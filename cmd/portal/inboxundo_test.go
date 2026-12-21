@@ -61,13 +61,14 @@ func TestMarkDoneOnOneCardOffersUndoThatPutsTheCardBackWithTheBadge(t *testing.T
 func TestStopWatchingOffersUndoThatWatchesAgainAndWatchingOffersNone(t *testing.T) {
 	t.Parallel()
 	a := inboxApp(t)
+	runningPlain(t, a, "")
 	scope := domain.RepoScope(shopWeb)
 	watch := putWatch(a, "Ken", scope, "all", "")
 	watch.has(t, http.StatusOK, "You watch")
 	watch.lacks(t, "os-toast-action")
 	stop := putWatch(a, "Ken", scope, "participating", "")
 	stop.has(t, http.StatusOK, "You no longer watch example-org/shop-web", "os-toast-action")
-	inboxOf(a, "Ken").has(t, http.StatusOK, `href="/inbox/watching" aria-label="Watching 0"`)
+	a.do(get("Ken", "/repos")).lacks(t, "&#34;level&#34;:&#34;participating&#34;")
 
 	method, path, form := undoButton(t, stop.body)
 	if method != http.MethodPut || path != "/api/notify/levels" {
@@ -77,7 +78,7 @@ func TestStopWatchingOffersUndoThatWatchesAgainAndWatchingOffersNone(t *testing.
 	again := a.do(req{method: method, path: path, person: "Ken", headers: map[string]string{"HX-Request": "true"}, form: form})
 	again.has(t, http.StatusOK, "You watch example-org/shop-web")
 	again.lacks(t, "os-toast-action")
-	inboxOf(a, "Ken").has(t, http.StatusOK, `href="/inbox/watching" aria-label="Watching 1"`)
+	a.do(get("Ken", "/repos")).has(t, http.StatusOK, "&#34;level&#34;:&#34;participating&#34;")
 }
 
 func TestAnswersAndDecisionsFromTheInboxOfferNoUndo(t *testing.T) {

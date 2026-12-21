@@ -61,12 +61,12 @@ func TestAProposalApplyRefusedIsOffWithItsReasonAboveTheChangeAndDropStaysLive(t
 	}
 }
 
-func TestTheEmptyInboxPaneSaysWhatLandsHereAndTheWatchingLink(t *testing.T) {
+func TestTheEmptyInboxPaneSaysWhatLandsHereAndLinksToRepositories(t *testing.T) {
 	var b strings.Builder
 	if err := inboxPane(nil, false, false).Render(context.Background(), &b); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Nothing waits on you.", "Questions, proposals and blocked requests from tasks you started or watch land here.", "/inbox/watching"} {
+	for _, want := range []string{"Nothing waits on you.", "Questions, proposals and blocked requests from tasks you started or watch land here.", `href="/repos"`, ">Repositories<"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("the empty pane draws %s, want %q", b.String(), want)
 		}
