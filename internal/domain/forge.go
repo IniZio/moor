@@ -262,7 +262,7 @@ func GrantsOf(repos []TaskRepo, started Repo) []ForgeGrant {
 		if len(r.Actions) == 0 {
 			continue
 		}
-		g := ForgeGrant{Repo: r.Repo, Actions: slices.Clone(r.plainActions()), DefaultPaths: slices.Clone(r.DefaultPaths), Pushes: unionRules(nil, r.Pushes)}
+		g := ForgeGrant{Repo: r.Repo, Actions: slices.Clone(r.PlainActions()), DefaultPaths: slices.Clone(r.DefaultPaths), Pushes: unionRules(nil, r.Pushes)}
 		if sameRepo(r.Repo, started) {
 			g = ForgeGrant{Here: true, Actions: g.Actions, DefaultPaths: g.DefaultPaths, Pushes: g.Pushes}
 		}
@@ -271,12 +271,29 @@ func GrantsOf(repos []TaskRepo, started Repo) []ForgeGrant {
 	return out
 }
 
-// plainActions are the actions the spec lists as they are: Actions, less the push that only its rules give.
-func (r TaskRepo) plainActions() []ForgeAction {
+// PlainActions are the actions the spec lists as they are: Actions, less the push that only its rules give. A stored
+// row keeps these, so a portal of an earlier release, which reads no rule, reads no push from a rule.
+func (r TaskRepo) PlainActions() []ForgeAction {
 	if !r.RuleOnly {
 		return r.Actions
 	}
 	return without(r.Actions, []ForgeAction{ForgePush})
+}
+
+// WithoutPushRules is t as a proxy that judges no push rule, one of an earlier release, must be given it: read and
+// no push on each repository whose grant has a push rule, plain push beside it too, since that proxy would let a push
+// through where the rule does not reach.
+func (t Task) WithoutPushRules() Task {
+	repos := slices.Clone(t.Repos)
+	for i, r := range repos {
+		if len(r.Pushes) == 0 {
+			continue
+		}
+		repos[i].Actions = union([]ForgeAction{ForgeRead}, without(r.Actions, []ForgeAction{ForgePush}))
+		repos[i].Pushes, repos[i].RuleOnly = nil, false
+	}
+	t.Repos = repos
+	return t
 }
 
 // shownRepo is how a person reads repo: owner/name on the default forge, else with its host.

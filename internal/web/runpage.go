@@ -235,7 +235,7 @@ func jsonRepositoriesOf(t domain.Task, rows []domain.EventRow) []jsonTaskRepo {
 	trees := treeRepos(t)
 	out := make([]jsonTaskRepo, len(t.Repos))
 	for i, r := range t.Repos {
-		out[i] = jsonTaskRepo{Repository: r.Repo.String(), Actions: append([]domain.ForgeAction{}, r.Actions...), PushDefault: slices.Clone(r.DefaultPaths)}
+		out[i] = jsonTaskRepo{Repository: r.Repo.String(), Actions: append([]domain.ForgeAction{}, r.PlainActions()...), PushDefault: slices.Clone(r.DefaultPaths)}
 		for _, p := range r.Pushes {
 			out[i].PushRules = append(out[i].PushRules, jsonPushRule{Branches: p.Branches, Paths: p.Paths})
 		}

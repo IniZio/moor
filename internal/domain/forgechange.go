@@ -36,7 +36,7 @@ func (t Task) AccessChange(grants []ForgeGrant) ([]TaskRepo, []GrantChange, erro
 	var out []GrantChange
 	for _, r := range next {
 		was, wasPaths, wasRules := t.plainGrant(r.Repo), t.defaultPaths(r.Repo), ruleTexts(t.pushRules(r.Repo))
-		now, rules := r.plainActions(), ruleTexts(r.Pushes)
+		now, rules := r.PlainActions(), ruleTexts(r.Pushes)
 		c := GrantChange{
 			Repo: r.Repo, Added: without(now, was), Removed: without(was, now),
 			AddedPaths: without(r.DefaultPaths, wasPaths), RemovedPaths: without(wasPaths, r.DefaultPaths),
@@ -48,7 +48,7 @@ func (t Task) AccessChange(grants []ForgeGrant) ([]TaskRepo, []GrantChange, erro
 	}
 	for _, r := range t.Repos {
 		if len(r.Actions)+len(r.DefaultPaths)+len(r.Pushes) > 0 && !slices.ContainsFunc(next, func(n TaskRepo) bool { return sameRepo(n.Repo, r.Repo) }) {
-			out = append(out, GrantChange{Repo: r.Repo, Removed: slices.Clone(r.plainActions()), RemovedPaths: slices.Clone(r.DefaultPaths), RemovedPushes: ruleTexts(r.Pushes)})
+			out = append(out, GrantChange{Repo: r.Repo, Removed: slices.Clone(r.PlainActions()), RemovedPaths: slices.Clone(r.DefaultPaths), RemovedPushes: ruleTexts(r.Pushes)})
 		}
 	}
 	return next, out, nil
@@ -136,7 +136,7 @@ func actionList(actions []ForgeAction) string {
 
 func (t Task) plainGrant(repo Repo) []ForgeAction {
 	if i := slices.IndexFunc(t.Repos, func(r TaskRepo) bool { return sameRepo(r.Repo, repo) }); i >= 0 {
-		return t.Repos[i].plainActions()
+		return t.Repos[i].PlainActions()
 	}
 	return nil
 }
