@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,7 +29,7 @@ const ghDoc = `rules:
     credential: github
     inject: {header: Authorization, form: "token {secret}"}
     allow: ["GET /repos/{repo}/**", "GET|POST /repos/{repo}/pulls", "POST /graphql"]
-    graphql_mutations: [createPullRequest, addComment]
+    graphql_mutations: [createPullRequest, addComment, closePullRequest]
     box_env: {GH_TOKEN: placeholder, GH_REPO: "{repo}"}
   other:
     hosts: [other-api.test]
@@ -39,12 +41,13 @@ var ghSecret = map[string]string{"github/value": ghKey}
 
 var (
 	typeAlias   = regexp.MustCompile(`(\w+): __type\(`)
+	nodeLookup  = regexp.MustCompile(`\bnode\(id:`)
 	searchAlias = regexp.MustCompile(`(?:(\w+)\s*:\s*)?\bsearch\(`)
 )
 
 type ghCall struct{ Host, Path, Auth, Body string }
 
-// fakeGraph answers the calls gh makes for one pull request, #1, and records each.
+// fakeGraph answers the calls gh makes for a pull request, #1 unless a query asks for another number, and records each.
 type fakeGraph struct {
 	mu    sync.Mutex
 	calls []ghCall
@@ -58,15 +61,15 @@ func (f *fakeGraph) recorded() []ghCall {
 
 func (f *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b, _ := io.ReadAll(r.Body)
-	var env struct{ Query string }
+	var env struct {
+		Query     string
+		Variables map[string]any
+	}
 	_ = json.Unmarshal(b, &env)
 	f.mu.Lock()
 	f.calls = append(f.calls, ghCall{r.Host, r.URL.Path, r.Header.Get("Authorization"), string(b)})
 	f.mu.Unlock()
-	pr := map[string]any{
-		"id": "PR_1", "number": 1, "title": "Fix the checkout", "state": "OPEN", "url": "https://github.com/example-org/shop-web/pull/1",
-		"headRefName": "fix-checkout", "baseRefName": "main", "headRepositoryOwner": map[string]any{"login": "example-org"},
-	}
+	pr := asked(pullFor(cmp.Or(numberIn(env.Variables), 1)), env.Query)
 	page := map[string]any{"totalCount": 0, "nodes": []any{}, "pageInfo": map[string]any{"hasNextPage": false}}
 	repo := map[string]any{
 		"id": "R_1", "name": "shop-web", "owner": map[string]any{"login": "example-org"}, "viewerPermission": "WRITE",
@@ -96,6 +99,10 @@ func (f *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, m := range searchAlias.FindAllStringSubmatch(env.Query, -1) {
 			data[cmp.Or(m[1], "search")] = map[string]any{"issueCount": 0, "totalCount": 0, "nodes": []any{}, "edges": []any{}, "pageInfo": page["pageInfo"]}
 		}
+	case nodeLookup.MatchString(env.Query):
+		data = map[string]any{"node": nodePull(env.Variables["id"])}
+	case strings.Contains(env.Query, "closePullRequest"):
+		data = map[string]any{"closePullRequest": map[string]any{"pullRequest": pr}}
 	case strings.Contains(env.Query, "createPullRequest"):
 		data = map[string]any{"createPullRequest": map[string]any{"pullRequest": pr}}
 	case strings.Contains(env.Query, "addComment"):
@@ -104,6 +111,44 @@ func (f *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data = map[string]any{"repository": repo}
 	}
 	reply(w, map[string]any{"data": data})
+}
+
+// pullFor is the open pull request the fake holds at number; its id names the number, as the node lookup reads it back.
+func pullFor(number int) map[string]any {
+	return map[string]any{
+		"id": "PR_" + strconv.Itoa(number), "number": number, "title": "Fix the checkout", "state": "OPEN", "url": pullURL(number),
+		"headRefName": "fix-checkout", "baseRefName": "main", "headRepositoryOwner": map[string]any{"login": "example-org"},
+	}
+}
+
+// numberIn is the pull request number a query's variables carry, gh names it number or pr_number by the query.
+func numberIn(vars map[string]any) int {
+	for name, v := range vars {
+		if n, ok := v.(float64); ok && strings.HasSuffix(name, "number") {
+			return int(n)
+		}
+	}
+	return 0
+}
+
+// asked drops the fields the query does not name, since gh refuses an answer with a field it did not ask for.
+func asked(pr map[string]any, query string) map[string]any {
+	maps.DeleteFunc(pr, func(name string, _ any) bool { return !regexp.MustCompile(`\b` + name + `\b`).MatchString(query) })
+	return pr
+}
+
+func pullURL(number int) string {
+	return "https://github.com/example-org/shop-web/pull/" + strconv.Itoa(number)
+}
+
+// nodePull answers the proxy's lookup of a pull request by node id, which GitHub answers with null for an id it lacks.
+func nodePull(id any) any {
+	s, _ := id.(string)
+	n, err := strconv.Atoi(strings.TrimPrefix(s, "PR_"))
+	if err != nil {
+		return nil
+	}
+	return map[string]any{"__typename": "PullRequest", "url": pullURL(n)}
 }
 
 func reply(w http.ResponseWriter, v any) {
@@ -130,13 +175,14 @@ func TestGhInTheBoxWorksOnTheTasksRepositoryAndAMergeIsRefused(t *testing.T) {
 	pt.start(t)
 	pt.saveSettings(t, src.settings(ghDoc, ""), checkoutSecret, ghSecret)
 	mid := joined(t, pt, runnerBin, dir+"/runner.key")
-	args := withProxyImage(src.runnerArgs(), proxyImage)
-	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", dir + "/runner.key", "-prefix", prefix}, args...)...)
-	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, mid) == "linked" })
 	db, err := store.Open(context.Background(), dsn)
 	must(t, err)
 	defer db.Close()
 	svc := task.New(db, clock{}, standinTasks)
+	// It ends before the runner links, so it holds no machine and the task under test is the only one that runs.
+	earlierTaskOpened(t, db, svc, ownPull)
+	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", dir + "/runner.key", "-prefix", prefix}, withProxyImage(src.runnerArgs(), proxyImage)...)...)
+	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, mid) == "linked" })
 	id, err := db.NextTaskID(context.Background())
 	must(t, err)
 	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Open a draft pull request", By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
@@ -161,6 +207,27 @@ func TestGhInTheBoxWorksOnTheTasksRepositoryAndAMergeIsRefused(t *testing.T) {
 
 	mustRun(t, "docker", "rm", "-f", fwd)
 	cancelled(t, svc, id, prefix)
+}
+
+const (
+	// ownPull is a pull request an earlier task opened, foreignPull one nobody at moor did.
+	ownPull     = 7
+	foreignPull = 9
+)
+
+// earlierTaskOpened records a pull request on the task's repository as an earlier task's, as the product does when its
+// agent reports one, and ends that task.
+func earlierTaskOpened(t *testing.T, db *store.Store, svc *task.Service, number int) {
+	t.Helper()
+	ctx := context.Background()
+	id, err := db.NextTaskID(ctx)
+	must(t, err)
+	_, err = svc.StartByPerson(ctx, task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Open a pull request", By: "Mia"})
+	must(t, err)
+	_, err = svc.RecordOutput(ctx, id, domain.OutputData{Kind: domain.OutputPullRequest, URL: pullURL(number), Title: "Fix the checkout"})
+	must(t, err)
+	_, err = svc.Cancel(ctx, id)
+	must(t, err)
 }
 
 func withProxyImage(args []string, image string) []string {
@@ -212,6 +279,40 @@ func ghMergeRefused(t *testing.T, gh func(string) string, fake *fakeGraph, pt *p
 	}
 }
 
+func ghCloseOwnOnly(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
+	own := strconv.Itoa(ownPull)
+	if out := gh("gh pr close " + own + ` --comment "superseded"`); !strings.HasSuffix(out, "rc=0") {
+		t.Errorf("gh pr close of a pull request moor opened answered:\n%s", out)
+	}
+	if !hasCall(fake, func(c ghCall) bool {
+		return strings.Contains(c.Body, "addComment") && strings.Contains(c.Body, "superseded")
+	}) {
+		t.Errorf("the fake GitHub got no comment before the close")
+	}
+	if !hasCall(fake, func(c ghCall) bool {
+		return strings.Contains(c.Body, "closePullRequest") && strings.Contains(c.Body, "PR_"+own)
+	}) {
+		t.Errorf("the fake GitHub got no closePullRequest for #%d", ownPull)
+	}
+	foreign := strconv.Itoa(foreignPull)
+	out := gh("gh pr close " + foreign)
+	if strings.HasSuffix(out, "rc=0") || !strings.Contains(out, "A task closes only pull requests that moor opened") {
+		t.Errorf("gh pr close of another's pull request answered:\n%s", out)
+	}
+	if hasCall(fake, func(c ghCall) bool {
+		return strings.Contains(c.Body, "closePullRequest") && strings.Contains(c.Body, "PR_"+foreign)
+	}) {
+		t.Errorf("a closePullRequest for #%d reached the fake GitHub", foreignPull)
+	}
+	var snap struct {
+		Blocked []blockedRow `json:"blocked_requests"`
+	}
+	eventually(t, 30*time.Second, "the blocked close", func() bool {
+		pt.call(t, "GET", "/api/tasks/"+string(id), nil, &snap)
+		return slices.ContainsFunc(snap.Blocked, func(b blockedRow) bool { return b.Reason == string(domain.DenyPullState) })
+	})
+}
+
 func ghPlaceholderStays(t *testing.T, gh func(string) string, fake *fakeGraph) {
 	gh("gh api https://other-api.test/hello")
 	if !hasCall(fake, func(c ghCall) bool { return c.Host == "other-api.test" && c.Auth == "" }) {
@@ -225,6 +326,7 @@ func ghPlaceholderStays(t *testing.T, gh func(string) string, fake *fakeGraph) {
 func ghQueries(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
 	t.Run("gh reads the task's repository through GraphQL", func(t *testing.T) { ghReadsOurs(t, gh) })
 	t.Run("gh is refused another repository through GraphQL", func(t *testing.T) { ghRefusedOthers(t, gh, fake, pt, id) })
+	t.Run("gh pr close closes a pull request moor opened and is refused another", func(t *testing.T) { ghCloseOwnOnly(t, gh, fake, pt, id) })
 	t.Run("gh searches the task's repository and is refused another", func(t *testing.T) { ghSearches(t, gh, fake, pt, id) })
 }
 
