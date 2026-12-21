@@ -40,14 +40,20 @@ func TestAPushToTheTasksOwnRepositoryGrantedNoPushIsRefusedWithTheGrantNamed(t *
 		t.Errorf("the server saw %q, want only the ref advertisement", got)
 	}
 	waitFor(t, "both refusals reported", func() bool {
-		var details []string
-		for _, b := range g.portal.reports() {
-			if b.Reason == "push_not_allowed" {
-				details = append(details, b.Detail)
-			}
-		}
+		details := pushNotAllowedDetails(g.portal.reports())
 		return slices.Contains(details, refusedNoPush("cases")) && slices.Contains(details, refusedNoPush("fix"))
 	})
+}
+
+// pushNotAllowedDetails is the detail of each report that gave push_not_allowed as its reason.
+func pushNotAllowedDetails(reports []wire.BlockedReport) []string {
+	var details []string
+	for _, b := range reports {
+		if b.Reason == "push_not_allowed" {
+			details = append(details, b.Detail)
+		}
+	}
+	return details
 }
 
 func TestAPushToARepositoryGrantedPushPassesWhenTheOwnRepositoryHasNone(t *testing.T) {
