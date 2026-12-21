@@ -8,6 +8,9 @@ import (
 
 templ specSaved(text string, base int, msg string, v docView) {
 	@docBox(text, base, nil, v.Links, v.ReadOnly != "", false)
+	if v.Reading != nil {
+		@specReadingAside(v.Reading, true)
+	}
 	@toast(toastOK, msg, true)
 }
 
@@ -83,9 +86,14 @@ templ specEditor(v docView, try specTryView, run *specEntry, menu repoMenu, entr
 		}
 		<div class="group/ed grid grid-cols-1 gap-3 has-[aside>div]:grid-cols-history">
 			<div class="flex min-w-0 flex-col gap-3">
-				<form id="spec-form" hx-put={ v.SaveURL } hx-target="#editorbox" hx-swap="outerHTML">
-					@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "", false)
-				</form>
+				<div class="mo-rd-wrap">
+					<form id="spec-form" hx-put={ v.SaveURL } hx-target="#editorbox" hx-swap="outerHTML">
+						@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "", false)
+					</form>
+					if v.Reading != nil {
+						@specReadingAside(v.Reading, false)
+					}
+				</div>
 				{ children... }
 				<div id="diffpane" class="empty:hidden">
 					if open != nil {
@@ -108,4 +116,40 @@ templ taskSpecPage(p page, v docView, try specTryView, run *specEntry, menu repo
 templ specTried(id, msg string) {
 	<span id="tried" hx-swap-oob="true">Started <a class={ lnkClass } href={ templ.URL("/tries/" + id) }>{ "Try #" + id }</a>. </span>
 	@toast(toastOK, msg, true)
+}
+
+// specReadingAside is the saved task in plain words beside its editor, one row for each field it sets. Clicking a row puts
+// the editor's cursor on that key, and the row is lit while the cursor is in its field (assets/cm.js). A save draws it
+// again. It is hidden while a version's diff takes the editor's place, and has no row when the text does not read.
+templ specReadingAside(r *specReading, oob bool) {
+	<aside id="reading" class="mo-sv-side mo-rd group-has-[[id=diffpane]>*]/ed:hidden" aria-label="What this saved task does" { oobAttrs(oob)... }>
+		for _, row := range r.Rows {
+			<section class="mo-sv-block" data-key={ row.Key }>
+				<h3 class="mo-sv-block-label">
+					<button type="button" class="mo-rd-label">{ row.Label }</button>
+					<span class="mo-rd-key">{ row.Key }</span>
+				</h3>
+				<div class="mo-sv-block-value">
+					for _, l := range row.Lines {
+						<p>
+							<span class={ templ.KV("mo-mono", l.Mono), templ.KV("mo-sv-muted", l.Muted) }>{ l.Text }</span>
+							if l.Note != "" {
+								<span class="mo-sv-muted">{ " · " + l.Note }</span>
+							}
+						</p>
+					}
+					if len(row.Words) > 0 {
+						<p class="flex flex-wrap gap-x-3 gap-y-0.5">
+							for _, w := range row.Words {
+								<span class="inline-flex items-center gap-1 whitespace-nowrap" title={ w.Word + " counts as " + w.Outcome }>
+									@stateGlyph(w.Glyph, "")
+									{ w.Word }
+								</span>
+							}
+						</p>
+					}
+				</div>
+			</section>
+		}
+	</aside>
 }
