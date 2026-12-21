@@ -27,7 +27,7 @@ WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,w
 CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
 CI_CHECKS := $(if $(STORE_TESTS),$(patsubst test,test-no-portal,$(CHECKS)),$(CHECKS))
 
-.PHONY: setup tailwind idiomorph os-ui generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: setup tailwind idiomorph os-ui generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -108,6 +108,7 @@ lint: $(CSS)
 
 lint-selftest:
 	sh lint/selftest.sh
+	sh scripts/host-slot-selftest.sh
 
 format:
 	golangci-lint fmt ./...
@@ -152,8 +153,11 @@ push-images:
 # Docker tests start real task containers. make test skips them, test-docker runs them and fails on any skip.
 DOCKER_TEST_PKGS := ./internal/adapter/docker/... ./cmd/runner/... ./e2e/...
 TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
-test-docker: IMAGE_TAG = $(TEST_IMAGE_TAG)
-test-docker: $(CSS)
+HOST_SLOT := sh scripts/host-slot.sh $(MAKE)
+test-docker:
+	@$(HOST_SLOT) test-docker-held
+test-docker-held: IMAGE_TAG = $(TEST_IMAGE_TAG)
+test-docker-held: $(CSS)
 	@trap 'for i in $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
 	(go build ./cmd/portal ./cmd/runner && go test -race -count=1 -run '^$$' -exec true $(DOCKER_TEST_PKGS)) >/dev/null 2>&1 & warm=$$!; \
 	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) && { wait $$warm || :; } && \
