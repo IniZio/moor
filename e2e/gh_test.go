@@ -29,7 +29,7 @@ const ghDoc = `rules:
     credential: github
     inject: {header: Authorization, form: "token {secret}"}
     allow: ["GET /repos/{repo}/**", "GET|POST /repos/{repo}/pulls", "POST /graphql"]
-    graphql_mutations: [createPullRequest, addComment, closePullRequest]
+    graphql_mutations: [createPullRequest, addComment, closePullRequest, updatePullRequest]
     box_env: {GH_TOKEN: placeholder, GH_REPO: "{repo}"}
   other:
     hosts: [other-api.test]
@@ -101,16 +101,38 @@ func (f *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case nodeLookup.MatchString(env.Query):
 		data = map[string]any{"node": nodePull(env.Variables["id"])}
-	case strings.Contains(env.Query, "closePullRequest"):
-		data = map[string]any{"closePullRequest": map[string]any{"pullRequest": pr}}
-	case strings.Contains(env.Query, "createPullRequest"):
-		data = map[string]any{"createPullRequest": map[string]any{"pullRequest": pr}}
+	case pullWrite(env.Query) != "":
+		data = pullWriteAnswer(env.Query, pr, page["pageInfo"])
 	case strings.Contains(env.Query, "addComment"):
 		data = map[string]any{"addComment": map[string]any{"commentEdge": map[string]any{"node": map[string]any{"url": "https://github.com/example-org/shop-web/pull/1#issuecomment-1"}}}}
 	default:
 		data = map[string]any{"repository": repo}
 	}
 	reply(w, map[string]any{"data": data})
+}
+
+// pullWrite names the mutation, or the lookup gh pr edit makes before one, that the pull request answers.
+func pullWrite(query string) string {
+	for _, name := range []string{"projectItems", "updatePullRequest", "closePullRequest", "createPullRequest"} {
+		if strings.Contains(query, name) {
+			return name
+		}
+	}
+	return ""
+}
+
+// pullWriteAnswer is what the fake answers for pullWrite's name: gh pr edit reads no more of its update than the
+// payload's type, and no project items.
+func pullWriteAnswer(query string, pr map[string]any, pageInfo any) map[string]any {
+	switch name := pullWrite(query); name {
+	case "projectItems":
+		items := map[string]any{"totalCount": 0, "nodes": []any{}, "pageInfo": pageInfo}
+		return map[string]any{"repository": map[string]any{"pullRequest": map[string]any{"projectItems": items}}}
+	case "updatePullRequest":
+		return map[string]any{name: map[string]any{"__typename": "UpdatePullRequestPayload"}}
+	default:
+		return map[string]any{name: map[string]any{"pullRequest": pr}}
+	}
 }
 
 // pullFor is the open pull request the fake holds at number; its id names the number, as the node lookup reads it back.
@@ -279,7 +301,26 @@ func ghMergeRefused(t *testing.T, gh func(string) string, fake *fakeGraph, pt *p
 	}
 }
 
-func ghCloseOwnOnly(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
+func ghEditAndCloseOwnOnly(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
+	ghChangeOwn(t, gh, fake)
+	ghChangeForeignRefused(t, gh, fake)
+	var snap struct {
+		Blocked []blockedRow `json:"blocked_requests"`
+	}
+	eventually(t, 30*time.Second, "the blocked edit and close", func() bool {
+		pt.call(t, "GET", "/api/tasks/"+string(id), nil, &snap)
+		return slices.ContainsFunc(snap.Blocked, func(b blockedRow) bool { return b.Reason == string(domain.DenyPullOwn) })
+	})
+}
+
+// sentFor is true when the fake got the mutation for the pull request numbered number.
+func sentFor(fake *fakeGraph, mutation string, number int) bool {
+	return hasCall(fake, func(c ghCall) bool {
+		return strings.Contains(c.Body, mutation) && strings.Contains(c.Body, "PR_"+strconv.Itoa(number))
+	})
+}
+
+func ghChangeOwn(t *testing.T, gh func(string) string, fake *fakeGraph) {
 	own := strconv.Itoa(ownPull)
 	if out := gh("gh pr close " + own + ` --comment "superseded"`); !strings.HasSuffix(out, "rc=0") {
 		t.Errorf("gh pr close of a pull request moor opened answered:\n%s", out)
@@ -289,28 +330,29 @@ func ghCloseOwnOnly(t *testing.T, gh func(string) string, fake *fakeGraph, pt *p
 	}) {
 		t.Errorf("the fake GitHub got no comment before the close")
 	}
-	if !hasCall(fake, func(c ghCall) bool {
-		return strings.Contains(c.Body, "closePullRequest") && strings.Contains(c.Body, "PR_"+own)
-	}) {
+	if !sentFor(fake, "closePullRequest", ownPull) {
 		t.Errorf("the fake GitHub got no closePullRequest for #%d", ownPull)
 	}
+	if out := gh("gh pr edit " + own + ` --title "Better"`); !strings.HasSuffix(out, "rc=0") {
+		t.Errorf("gh pr edit of a pull request moor opened answered:\n%s", out)
+	}
+	if !sentFor(fake, "updatePullRequest", ownPull) {
+		t.Errorf("the fake GitHub got no updatePullRequest for #%d", ownPull)
+	}
+}
+
+func ghChangeForeignRefused(t *testing.T, gh func(string) string, fake *fakeGraph) {
 	foreign := strconv.Itoa(foreignPull)
-	out := gh("gh pr close " + foreign)
-	if strings.HasSuffix(out, "rc=0") || !strings.Contains(out, "A task closes only pull requests that moor opened") {
-		t.Errorf("gh pr close of another's pull request answered:\n%s", out)
+	for _, line := range []string{"gh pr close " + foreign, "gh pr edit " + foreign + ` --title "Better"`} {
+		if out := gh(line); strings.HasSuffix(out, "rc=0") || !strings.Contains(out, "A task edits or closes only pull requests that moor opened") {
+			t.Errorf("%s answered:\n%s", line, out)
+		}
 	}
-	if hasCall(fake, func(c ghCall) bool {
-		return strings.Contains(c.Body, "closePullRequest") && strings.Contains(c.Body, "PR_"+foreign)
-	}) {
-		t.Errorf("a closePullRequest for #%d reached the fake GitHub", foreignPull)
+	for _, mutation := range []string{"closePullRequest", "updatePullRequest"} {
+		if sentFor(fake, mutation, foreignPull) {
+			t.Errorf("a %s for #%d reached the fake GitHub", mutation, foreignPull)
+		}
 	}
-	var snap struct {
-		Blocked []blockedRow `json:"blocked_requests"`
-	}
-	eventually(t, 30*time.Second, "the blocked close", func() bool {
-		pt.call(t, "GET", "/api/tasks/"+string(id), nil, &snap)
-		return slices.ContainsFunc(snap.Blocked, func(b blockedRow) bool { return b.Reason == string(domain.DenyPullState) })
-	})
 }
 
 func ghPlaceholderStays(t *testing.T, gh func(string) string, fake *fakeGraph) {
@@ -326,7 +368,7 @@ func ghPlaceholderStays(t *testing.T, gh func(string) string, fake *fakeGraph) {
 func ghQueries(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
 	t.Run("gh reads the task's repository through GraphQL", func(t *testing.T) { ghReadsOurs(t, gh) })
 	t.Run("gh is refused another repository through GraphQL", func(t *testing.T) { ghRefusedOthers(t, gh, fake, pt, id) })
-	t.Run("gh pr close closes a pull request moor opened and is refused another", func(t *testing.T) { ghCloseOwnOnly(t, gh, fake, pt, id) })
+	t.Run("gh pr edit and gh pr close change a pull request moor opened and are refused another", func(t *testing.T) { ghEditAndCloseOwnOnly(t, gh, fake, pt, id) })
 	t.Run("gh searches the task's repository and is refused another", func(t *testing.T) { ghSearches(t, gh, fake, pt, id) })
 }
 

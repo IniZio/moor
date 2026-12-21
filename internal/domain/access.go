@@ -51,11 +51,11 @@ const (
 	// DenyForge is a call to a repository the task's forge actions do not grant: a fetch off its read set, or a call
 	// the forge asked a credential for.
 	DenyForge DenyReason = "forge_not_granted"
-	// DenyPullState is a close or reopen of a pull request that no moor task opened, which no rule can allow.
-	DenyPullState DenyReason = "pull_state_not_allowed"
+	// DenyPullOwn is an edit, close or reopen of a pull request that no moor task opened, which no rule can allow.
+	DenyPullOwn DenyReason = "pull_not_own"
 )
 
-var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow, DenyForge, DenyPullState}
+var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow, DenyForge, DenyPullOwn}
 
 // Policy is what one proxy of a task enforces, read from one settings version: the rules, which credentials
 // of theirs are set, the task's repository, which {repo} stands for, and its read set's members, which {allowed}

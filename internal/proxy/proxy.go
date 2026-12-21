@@ -222,7 +222,7 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	if v.pass == nil {
 		return r, p.refuse(r, pol, host, port, v)
 	}
-	if refused := p.guardPullState(passed{ctx, r, pol, host, port, v}, gql); refused != nil {
+	if refused := p.guardPullEdit(passed{ctx, r, pol, host, port, v}, gql); refused != nil {
 		return r, refused
 	}
 	switch {

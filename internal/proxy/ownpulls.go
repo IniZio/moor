@@ -18,16 +18,17 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// closeOwnMessage is the advice a close or reopen of another's pull request meets.
-const closeOwnMessage = "A task closes only pull requests that moor opened on this repository. " +
-	"Leave this one open and say so on your page."
+// editOwnMessage is the advice an edit or close of another's pull request meets.
+const editOwnMessage = "A task edits or closes only pull requests that moor opened on this repository. " +
+	"Leave this one as it is and say so on your page."
 
-// stateMutations change a pull request's state: true always, false only when the input sets state.
-var stateMutations = map[string]bool{"closePullRequest": true, "reopenPullRequest": true, "updatePullRequest": false}
+// pullEdits change a pull request itself. A comment, a review or a label is no edit: it leaves the pull request's
+// own fields alone.
+var pullEdits = []string{"closePullRequest", "reopenPullRequest", "updatePullRequest", "markPullRequestReadyForReview", "convertPullRequestToDraft"}
 
-// stateTargets lists the node ids of the pull requests whose state a GraphQL mutation the judge passed changes. field
-// names a mutation whose target the request does not let the proxy read.
-func stateTargets(body []byte) (ids []string, field string) {
+// editTargets lists the node ids of the pull requests a GraphQL mutation the judge passed edits. field names a
+// mutation whose target the request does not let the proxy read.
+func editTargets(body []byte) (ids []string, field string) {
 	op, doc, vars, why := readOperation(body)
 	if why != "" || op.Operation != ast.Mutation {
 		return nil, ""
@@ -37,7 +38,7 @@ func stateTargets(body []byte) (ids []string, field string) {
 		return nil, ""
 	}
 	for _, f := range fields {
-		id, ok := stateTarget(f, op, vars)
+		id, ok := editTarget(f, op, vars)
 		if !ok {
 			return nil, f.Name
 		}
@@ -48,18 +49,14 @@ func stateTargets(body []byte) (ids []string, field string) {
 	return ids, ""
 }
 
-// stateTarget is the node id of the pull request whose state the field changes, empty when it changes none.
-func stateTarget(f *ast.Field, op *ast.OperationDefinition, vars map[string]json.RawMessage) (string, bool) {
-	always, listed := stateMutations[f.Name]
-	if !listed {
+// editTarget is the node id of the pull request the field edits, empty when it edits none.
+func editTarget(f *ast.Field, op *ast.OperationDefinition, vars map[string]json.RawMessage) (string, bool) {
+	if !slices.Contains(pullEdits, f.Name) {
 		return "", true
 	}
 	in, ok := inputObject(f, op, vars)
 	if !ok {
 		return "", false
-	}
-	if _, sets := in["state"]; !always && !sets {
-		return "", true
 	}
 	id, _ := in["pullRequestId"].(string)
 	return id, id != ""
@@ -125,26 +122,13 @@ func compositeOf(v *ast.Value, op *ast.OperationDefinition, vars map[string]json
 	return object, true
 }
 
-// restPull is the address of the pull request PATCH /repos/{owner}/{name}/pulls/{number} edits.
+// restPull is the address of the pull request PATCH /repos/{owner}/{name}/pulls/{number} edits, whatever the body sets.
 func restPull(method, path string) (string, bool) {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	if method != http.MethodPatch || len(parts) != 5 || parts[0] != "repos" || parts[3] != "pulls" {
 		return "", false
 	}
 	return "https://github.com/" + parts[1] + "/" + parts[2] + "/pull/" + parts[4], true
-}
-
-// setsState says whether a REST edit's JSON body sets state. ok is false for a body that is not one JSON object.
-func setsState(body []byte) (sets, ok bool) {
-	if len(bytes.TrimSpace(body)) == 0 {
-		return false, true
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(body, &fields) != nil || fields == nil {
-		return false, false
-	}
-	_, sets = fields["state"]
-	return sets, true
 }
 
 // owns is true when address names one of own's pull requests: host, owner and name compare without case.
@@ -179,13 +163,13 @@ type passed struct {
 	v    verdict
 }
 
-// guardPullState refuses a request to GitHub's API that closes or reopens a pull request neither the task nor an
+// guardPullEdit refuses a request to GitHub's API that edits, closes or reopens a pull request neither the task nor an
 // earlier moor task opened, whatever the rules say. It fails closed.
-func (p *Proxy) guardPullState(in passed, gql []byte) *http.Response {
+func (p *Proxy) guardPullEdit(in passed, gql []byte) *http.Response {
 	if in.host != githubAPI || in.pol.ReadOnly {
 		return nil
 	}
-	targets, detail := p.stateChanged(in, gql)
+	targets, detail := p.editedPulls(in, gql)
 	own := append(slices.Clone(in.pol.OwnPulls), p.madePulls()...)
 	if detail == "" && !slices.ContainsFunc(targets, func(t string) bool { return !owns(t, own) }) {
 		return nil
@@ -193,16 +177,15 @@ func (p *Proxy) guardPullState(in passed, gql []byte) *http.Response {
 	if detail == "" {
 		detail = "the pull request is not one moor opened"
 	}
-	return p.refuse(in.r, in.pol, in.host, in.port, verdict{reason: domain.DenyPullState, detail: detail, rule: in.v.pass.Name, advice: closeOwnMessage})
+	return p.refuse(in.r, in.pol, in.host, in.port, verdict{reason: domain.DenyPullOwn, detail: detail, rule: in.v.pass.Name, advice: editOwnMessage})
 }
 
-// stateChanged lists the addresses of the pull requests whose state the request changes. detail says why the proxy
-// could not tell.
-func (p *Proxy) stateChanged(in passed, gql []byte) ([]string, string) {
+// editedPulls lists the addresses of the pull requests the request edits. detail says why the proxy could not tell.
+func (p *Proxy) editedPulls(in passed, gql []byte) ([]string, string) {
 	if gql == nil {
-		return restStateChanged(in.r)
+		return restEdited(in.r)
 	}
-	ids, field := stateTargets(gql)
+	ids, field := editTargets(gql)
 	if field != "" {
 		return nil, "mutation " + field + " names its pull request by a value the proxy cannot read"
 	}
@@ -218,19 +201,8 @@ func (p *Proxy) stateChanged(in passed, gql []byte) ([]string, string) {
 	return out, ""
 }
 
-func restStateChanged(r *http.Request) ([]string, string) {
-	address, ok := restPull(r.Method, r.URL.EscapedPath())
-	if !ok || r.Body == nil {
-		return nil, ""
-	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxGraphQL+1))
-	_ = r.Body.Close()
-	r.Body = io.NopCloser(bytes.NewReader(body))
-	sets, read := setsState(body)
-	switch {
-	case err != nil || len(body) > maxGraphQL || !read:
-		return nil, "the pull request edit's body is not a JSON object the proxy can read"
-	case sets:
+func restEdited(r *http.Request) ([]string, string) {
+	if address, ok := restPull(r.Method, r.URL.EscapedPath()); ok {
 		return []string{address}, ""
 	}
 	return nil, ""

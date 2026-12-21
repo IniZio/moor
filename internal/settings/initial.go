@@ -15,7 +15,7 @@ protected_branches:
 credentials:
   github:
     github_app: {app_id: 12345}
-# Hosts tasks may reach, and the key each one uses; a task closes only pull requests moor opened.
+# Hosts tasks may reach, and the key each one uses; a task edits or closes only pull requests moor opened.
 rules:
   npm:
     hosts: [registry.npmjs.org]

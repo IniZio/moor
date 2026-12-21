@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -65,10 +66,11 @@ func (f *pullForge) seen() (lookups, taken []string) {
 
 const (
 	ownPull     = "https://github.com/Example-Org/shop-web/pull/12"
-	pullNotOurs = "pull_state_not_allowed"
+	pullNotOurs = "pull_not_own"
 	ghClose     = `mutation PullRequestClose($input:ClosePullRequestInput!){closePullRequest(input: $input){pullRequest{id}}}`
 	ghReopen    = `mutation PullRequestReopen($input:ReopenPullRequestInput!){reopenPullRequest(input: $input){pullRequest{id}}}`
 	ghEdit      = `mutation PullRequestUpdate($input:UpdatePullRequestInput!){updatePullRequest(input: $input){__typename}}`
+	ghDraft     = `mutation ConvertPullRequestToDraft($input:ConvertPullRequestToDraftInput!){convertPullRequestToDraft(input: $input){pullRequest{id}}}`
 )
 
 // pullNodes are the pull requests GitHub knows: PR_old an earlier task opened, PR_human someone
@@ -81,6 +83,10 @@ var pullNodes = map[string]string{
 }
 
 var closeList = []string{"createPullRequest", "updatePullRequest", "closePullRequest", "reopenPullRequest", "addComment"}
+
+// editList adds the other edits of a pull request and the writes that leave one's own fields alone.
+var editList = append(slices.Clone(closeList), "markPullRequestReadyForReview", "convertPullRequestToDraft",
+	"addPullRequestReview", "addLabelsToLabelable")
 
 // pullRig runs the proxy for a task on example-org/shop-web where an earlier task opened ownPull, with a GitHub rule that
 // passes the listed mutations and PATCH of a pull request.
@@ -203,21 +209,63 @@ func TestAnEditThatSetsStateIsJudgedAsAClose(t *testing.T) {
 	}
 }
 
-func TestAnEditThatLeavesStatePassesOnAnyPullRequest(t *testing.T) {
-	g, f := pullRig(t, closeList)
-	for _, body := range [][]byte{
-		gql(t, ghEdit, input(map[string]any{"pullRequestId": "PR_human", "title": "Better title", "body": "More"})),
-		gql(t, `mutation { updatePullRequest(input: {pullRequestId: "PR_human", title: "Better title"}) { __typename } }`, nil),
+func TestAnEditThatLeavesStateIsRefusedOnAPullRequestMoorDidNotOpen(t *testing.T) {
+	for name, body := range map[string][]byte{
+		"as a variable": gql(t, ghEdit, input(map[string]any{"pullRequestId": "PR_human", "title": "Better title", "body": "More"})),
+		"inline":        gql(t, `mutation { updatePullRequest(input: {pullRequestId: "PR_human", title: "Better title"}) { __typename } }`, nil),
 	} {
-		if code, reason := g.call(t, "POST", "/graphql", body); code != http.StatusOK {
-			t.Fatalf("edit: %d %s", code, reason)
+		t.Run(name, func(t *testing.T) {
+			g, f := pullRig(t, closeList)
+			code, reason := g.call(t, "POST", "/graphql", body)
+			refusedUnseen(t, f, code, reason)
+		})
+	}
+}
+
+func TestAnEditOfAPullRequestMoorOpenedIsForwarded(t *testing.T) {
+	g, f := pullRig(t, closeList)
+	for _, in := range []map[string]any{
+		{"pullRequestId": "PR_old", "title": "Better title", "body": "More"},
+		{"pullRequestId": "PR_old", "state": "CLOSED"},
+	} {
+		if code, reason := g.call(t, "POST", "/graphql", gql(t, ghEdit, input(in))); code != http.StatusOK {
+			t.Fatalf("edit of moor's own %v: %d %s", in, code, reason)
 		}
 	}
-	if code, reason := g.call(t, "POST", "/graphql", gql(t, ghEdit, input(map[string]any{"pullRequestId": "PR_old", "state": "CLOSED"}))); code != http.StatusOK {
-		t.Fatalf("closing moor's own by an edit: %d %s", code, reason)
-	}
-	if lookups, taken := f.seen(); len(taken) != 3 || len(lookups) != 1 {
+	if lookups, taken := f.seen(); len(taken) != 2 || len(lookups) != 1 {
 		t.Fatalf("GitHub took %v and was asked %v", taken, lookups)
+	}
+}
+
+func TestReadyAndDraftAreEditsOfAPullRequest(t *testing.T) {
+	for _, c := range []struct{ name, query string }{{"ready for review", ghReady}, {"back to draft", ghDraft}} {
+		t.Run(c.name, func(t *testing.T) {
+			g, f := pullRig(t, editList)
+			code, reason := g.call(t, "POST", "/graphql", gql(t, c.query, input(map[string]any{"pullRequestId": "PR_human"})))
+			refusedUnseen(t, f, code, reason)
+			if code, reason := g.call(t, "POST", "/graphql", gql(t, c.query, input(map[string]any{"pullRequestId": "PR_old"}))); code != http.StatusOK {
+				t.Fatalf("moor's own: %d %s", code, reason)
+			}
+			if _, taken := f.seen(); len(taken) != 1 {
+				t.Fatalf("GitHub took %v: want only moor's own", taken)
+			}
+		})
+	}
+}
+
+func TestACommentAReviewAndALabelPassOnAnyPullRequestWithNoLookup(t *testing.T) {
+	g, f := pullRig(t, editList)
+	for _, body := range [][]byte{
+		gql(t, `mutation { addComment(input: {subjectId: "PR_human", body: "Hi"}) { clientMutationId } }`, nil),
+		gql(t, `mutation { addPullRequestReview(input: {pullRequestId: "PR_human", body: "Hi"}) { clientMutationId } }`, nil),
+		gql(t, `mutation { addLabelsToLabelable(input: {labelableId: "PR_human", labelIds: ["L_1"]}) { clientMutationId } }`, nil),
+	} {
+		if code, reason := g.call(t, "POST", "/graphql", body); code != http.StatusOK {
+			t.Fatalf("%s: %d %s", body, code, reason)
+		}
+	}
+	if lookups, taken := f.seen(); len(taken) != 3 || len(lookups) != 0 {
+		t.Fatalf("GitHub took %v and was asked %v: want all three and no lookup", taken, lookups)
 	}
 }
 
@@ -258,17 +306,19 @@ func TestACloseWhoseTargetCannotBeKnownIsRefused(t *testing.T) {
 	})
 }
 
-func TestARESTStateChangeIsJudgedAsAClose(t *testing.T) {
+func TestARESTEditIsJudgedAsAClose(t *testing.T) {
 	g, f := pullRig(t, closeList)
 	if code, reason := g.call(t, "PATCH", "/repos/example-org/shop-web/pulls/12", []byte(`{"state":"closed"}`)); code != http.StatusOK {
 		t.Fatalf("moor's own: %d %s", code, reason)
 	}
-	if code, reason := g.call(t, "PATCH", "/repos/example-org/shop-web/pulls/14", []byte(`{"title":"x"}`)); code != http.StatusOK {
-		t.Fatalf("an edit that leaves state: %d %s", code, reason)
+	if code, reason := g.call(t, "PATCH", "/repos/example-org/shop-web/pulls/12", []byte(`{"title":"x"}`)); code != http.StatusOK {
+		t.Fatalf("moor's own, an edit that leaves state: %d %s", code, reason)
 	}
-	code, reason := g.call(t, "PATCH", "/repos/example-org/shop-web/pulls/14", []byte(`{"state":"closed"}`))
-	if _, taken := f.seen(); code != http.StatusForbidden || reason != pullNotOurs || len(taken) != 2 {
-		t.Fatalf("someone else's: %d %q, GitHub took %v", code, reason, taken)
+	for _, body := range []string{`{"state":"closed"}`, `{"title":"x"}`, `{"base":"main","draft":false}`} {
+		code, reason := g.call(t, "PATCH", "/repos/example-org/shop-web/pulls/14", []byte(body))
+		if _, taken := f.seen(); code != http.StatusForbidden || reason != pullNotOurs || len(taken) != 2 {
+			t.Fatalf("someone else's %s: %d %q, GitHub took %v", body, code, reason, taken)
+		}
 	}
 }
 

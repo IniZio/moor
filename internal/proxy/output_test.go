@@ -201,12 +201,12 @@ func TestEachForgeWriteTheForgeTakesIsReportedAsAnOutputWithItsLink(t *testing.T
 	}
 }
 
-func TestARefusedOrFailedWriteOrAnEditOfAnotherPullRequestRecordsNothing(t *testing.T) {
+func TestARefusedOrFailedWriteRecordsNothingAndSoDoesARefusedEditOfAnotherPullRequest(t *testing.T) {
 	g := newForgeRig(t)
 	if code := g.send(t, "POST", "/graphql", ghGraphQL(t, `mutation { mergePullRequest(input: {pullRequestId: "PR_1"}) { clientMutationId } }`, nil)); code != http.StatusForbidden {
 		t.Fatalf("a merge: %d", code)
 	}
-	if code := g.send(t, "PATCH", "/repos/example-org/shop-web/pulls/90", []byte(`{"title":"x"}`)); code/100 != 2 {
+	if code := g.send(t, "PATCH", "/repos/example-org/shop-web/pulls/90", []byte(`{"title":"x"}`)); code != http.StatusForbidden {
 		t.Fatalf("an edit of a pull request the task did not make: %d", code)
 	}
 	g.forge.mu.Lock()
