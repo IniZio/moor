@@ -36,8 +36,8 @@ type Policy struct {
 	// DefaultPush are the task spec's push_default grants. A proxy of an earlier release reads none, and refuses every
 	// push to a default branch as before.
 	DefaultPush []DefaultPush `json:"default_push,omitempty"`
-	// OwnPulls are the URLs of the pull requests the task may close besides those it opens. A proxy of an earlier
-	// release reads none.
+	// OwnPulls are the URLs of the pull requests moor's tasks opened on the task's repository, which the task may close
+	// besides those it opens. A proxy of an earlier release reads none.
 	OwnPulls []string `json:"own_pulls,omitempty"`
 }
 

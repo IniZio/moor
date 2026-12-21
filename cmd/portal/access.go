@@ -201,25 +201,47 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 		return domain.Policy{}, err
 	}
 	if kind == domain.BoxProxy {
-		if p, err = a.withRepoSpec(ctx, p, t); err != nil {
+		if p, err = a.boxPolicy(ctx, p, t); err != nil {
 			return domain.Policy{}, err
 		}
-		hosts, err := grantedHosts(ctx, a.db, t)
-		if err != nil {
-			return domain.Policy{}, err
-		}
-		blocked, err := a.svc.BlockedRequests(ctx, task)
-		if err != nil {
-			return domain.Policy{}, err //nolint:wrapcheck // the service names the task
-		}
-		p = p.WithTaskHosts(domain.WithSpecAllows(hosts, blocked)).WithTaskAllows(blocked)
-		p.ReadOnly = t.Measured()
 	}
 	p.Ungranted.Spec, p.SpecVersion = t.SpecRef(), t.SpecVersion
+	if p.OwnPulls, err = a.ownPulls(ctx, t); err != nil {
+		return domain.Policy{}, err
+	}
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
 	p.Pushes = a.pushTargets(ctx, t)
 	p.DefaultPush = t.DefaultPushes()
 	return p.WithPreset(), err
+}
+
+// boxPolicy is p with what only a Box's proxy carries: the repository's own spec, the hosts t is granted and the requests
+// a person allowed after they were blocked.
+func (a proxyAPI) boxPolicy(ctx context.Context, p domain.Policy, t domain.Task) (domain.Policy, error) {
+	p, err := a.withRepoSpec(ctx, p, t)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	hosts, err := grantedHosts(ctx, a.db, t)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	blocked, err := a.svc.BlockedRequests(ctx, t.ID)
+	if err != nil {
+		return domain.Policy{}, err //nolint:wrapcheck // the service names the task
+	}
+	p = p.WithTaskHosts(domain.WithSpecAllows(hosts, blocked)).WithTaskAllows(blocked)
+	p.ReadOnly = t.Measured()
+	return p, nil
+}
+
+// ownPulls are the pull requests moor's tasks opened on t's repository. A draft and a task a Try measured get none,
+// since a Try's pull requests live on a shadow forge.
+func (a proxyAPI) ownPulls(ctx context.Context, t domain.Task) ([]string, error) {
+	if t.DraftOf != "" || t.Measured() {
+		return nil, nil
+	}
+	return a.db.OpenedPulls(ctx, t.Repo) //nolint:wrapcheck // the store names the repository
 }
 
 // pushTargets are the repositories besides its own that t's grants give push on, each with its default branch.
