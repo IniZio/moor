@@ -35,7 +35,10 @@ type config struct {
 	// keepWindow is how long a done or failed task keeps its containers, so a person can reopen or look.
 	keepWindow time.Duration
 	// keepEnded is how many ended tasks a machine keeps the containers of; past it, those that ended earliest go.
-	keepEnded    int
+	keepEnded int
+	// cpuFloor is the fewest free processors a machine's host has when it takes a new task; zero holds none for processors.
+	cpuFloor     int
+	cpuFloorText string
 	prepareTasks bool
 	// timeLimit is how long a task may run before it fails.
 	timeLimit time.Duration
@@ -106,8 +109,8 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	if err := fs.Parse(args); err != nil {
 		return config{}, fmt.Errorf("%w\n%s", err, usage)
 	}
-	if c.keepEnded, err = strconv.Atoi(keepEnded); err != nil || c.keepEnded <= 0 {
-		return config{}, fmt.Errorf("keep-ended must be a whole number above zero, such as %d", machine.DefaultKeepEnded)
+	if err = c.readHostLimits(keepEnded); err != nil {
+		return config{}, err
 	}
 	if err = c.readOperations(keep, limit, expiry, stuck); err != nil {
 		return config{}, err
@@ -129,7 +132,21 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	return c, nil
 }
 
+// readHostLimits reads what the operator sets about a host's load: how many ended tasks a machine keeps, and how many
+// processors it must have free to take a new task.
+func (c *config) readHostLimits(keepEnded string) error {
+	var err error
+	if c.keepEnded, err = strconv.Atoi(keepEnded); err != nil || c.keepEnded <= 0 {
+		return fmt.Errorf("keep-ended must be a whole number above zero, such as %d", machine.DefaultKeepEnded)
+	}
+	if c.cpuFloor, err = strconv.Atoi(c.cpuFloorText); err != nil || c.cpuFloor < 0 {
+		return fmt.Errorf("cpu-floor must be a whole number, zero or more, such as %d", machine.DefaultCPUFloor)
+	}
+	return nil
+}
+
 func (c *config) bindRunners(fs *flag.FlagSet, getenv func(string) string) {
+	fs.StringVar(&c.cpuFloorText, "cpu-floor", orDefault(getenv("PORTAL_CPU_FLOOR"), strconv.Itoa(machine.DefaultCPUFloor)), "how many processors a machine's host must have free to take a new task, a queued task waiting otherwise; 0 holds none for processors (PORTAL_CPU_FLOOR)")
 	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
 	fs.StringVar(&c.runnerReleaseURL, "runner-release-url", getenv("PORTAL_RUNNER_RELEASE_URL"), "where runner releases live, such as https://github.com/example-org/moor/releases/download, each release under v<version> (PORTAL_RUNNER_RELEASE_URL); without it no runner updates itself")
 	fs.BoolVar(&c.prepareTasks, "prepare-tasks", getenv("PORTAL_PREPARE_TASKS") == "true", "prepare a repository by a task whose agent sees setup run, not by a background build (PORTAL_PREPARE_TASKS=true); every runner must serve warm.save")

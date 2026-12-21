@@ -124,6 +124,7 @@ func (pt *portal) start(t *testing.T) {
 	env := []string{
 		"PORTAL_LISTEN=" + pt.addr, "PORTAL_DATABASE_URL=" + pt.dsn, "PORTAL_USER_HEADER=" + userHeader,
 		"PORTAL_SECRET_KEY=" + secretKey, "PORTAL_PUBLIC_URL=http://" + pt.addr,
+		"PORTAL_CPU_FLOOR=0",
 	}
 	env = append(env, pt.env...)
 	track(t, func(k *tracked) {
