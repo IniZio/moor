@@ -85,7 +85,11 @@ func caller() domain.Task {
 
 func (w *startWorld) start(from domain.Task, name, input string) (domain.StartedTask, error) {
 	svc := inbound.New(inbound.Deps{Specs: w, Allowed: w, Numbers: w, Tasks: w, Branches: w, Callers: w})
-	return svc.StartForTask(context.Background(), from, name, input)
+	got, err := svc.StartForTask(context.Background(), from, name, input)
+	if err != nil {
+		return got, fmt.Errorf("start %q: %w", name, err)
+	}
+	return got, nil
 }
 
 func TestATaskStartsAListedSavedTaskOnItsOwnRepositoryUnderTheSavedTasksGrants(t *testing.T) {
@@ -111,7 +115,14 @@ func TestATaskStartsAListedSavedTaskOnItsOwnRepositoryUnderTheSavedTasksGrants(t
 	case len(in.Forge) != 1 || len(in.Forge[0].Actions) != 2 || in.By != "" || in.TokenOwner != "" || in.CancelInProgress:
 		t.Errorf("forge %+v by %q owner %q, want the saved task's own grants and nobody's name", in.Forge, in.By, in.TokenOwner)
 	}
-	if id, ok := (domain.Task{Event: &in.Event}).StartedByTask(); !ok || id != "41" {
+}
+
+func TestAStartedTaskReadsAsStartedByATaskAndTheStartingTaskNotesIt(t *testing.T) {
+	w := newStartWorld("Project map")
+	if _, err := w.start(caller(), "Project map", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := (domain.Task{Event: &w.started[0].Event}).StartedByTask(); !ok || id != "41" {
 		t.Errorf("the started task reads as started by %q, %v", id, ok)
 	}
 	if notes := w.notes["41"]; len(notes) != 1 || !strings.Contains(notes[0], domain.PhaseTaskStarted) || !strings.Contains(notes[0], "100") {
@@ -192,9 +203,16 @@ func TestTheSameSavedTaskRepositoryAndInputWhileOneRunsReturnsItAndCountsNoStart
 	if len(w.started) != 1 || len(w.notes["41"]) != 1 {
 		t.Errorf("started %d tasks and %d notes, want one of each", len(w.started), len(w.notes["41"]))
 	}
+}
+
+func TestARepeatOfARunningStartCountsNoStartAndAnswersAtTheLimit(t *testing.T) {
+	w := newStartWorld("Project map")
+	if _, err := w.start(caller(), "Project map", "need A"); err != nil {
+		t.Fatal(err)
+	}
 	for i := range 2 {
 		if _, err := w.start(caller(), "Project map", fmt.Sprint("other ", i)); err != nil {
-			t.Fatalf("a repeat counted as a start: %v", err)
+			t.Fatalf("start %d: %v", i, err)
 		}
 	}
 	if again, err := w.start(caller(), "Project map", "need A"); err != nil || !again.Running {

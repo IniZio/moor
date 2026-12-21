@@ -111,3 +111,16 @@ func TestTheSameStartWhileItRunsReturnsTheRunningTaskAndTheStartedTaskStartsNoth
 		t.Errorf("a started task's start: error %v, text %q, want a refusal", isErr, text)
 	}
 }
+
+func TestAProposalThatListsATaskNoSavedTaskHasIsRefusedAndOneThatListsASavedTaskIsKept(t *testing.T) {
+	t.Parallel()
+	a := startApp(t)
+	text, isErr := a.propose("71", map[string]any{"why": "Map more", "target": "task_spec", "edits": []map[string]any{{"key": "permissions.tasks", "value": "[ghost]"}}})
+	if !isErr || !strings.Contains(text, "no saved task is named \"ghost\"") {
+		t.Fatalf("error %v, text %q, want the unknown name refused", isErr, text)
+	}
+	text, isErr = a.propose("71", map[string]any{"why": "Map more", "target": "task_spec", "edits": []map[string]any{{"key": "permissions.tasks", "value": "[project-map, regression-check]"}}})
+	if isErr {
+		t.Errorf("a proposal that lists saved tasks was refused: %q", text)
+	}
+}
