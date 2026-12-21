@@ -145,6 +145,7 @@ func TestATaskRunsOnARealRunnerOutlivesAPortalRestartAndIsCancelled(t *testing.T
 }
 
 func taskIs(t *testing.T, db *store.Store, id domain.TaskID, want domain.State) func() bool {
+	showTaskIfFailed(t, db, id)
 	return func() bool {
 		got, err := db.Load(context.Background(), id)
 		must(t, err)
@@ -153,6 +154,22 @@ func taskIs(t *testing.T, db *store.Store, id domain.TaskID, want domain.State) 
 		}
 		return got.State == want
 	}
+}
+
+// showTaskIfFailed logs the task's state and notes when the test fails, so a wait that timed out says why the task
+// did not move: a queued task's note names what kept each machine from taking it.
+func showTaskIfFailed(t *testing.T, db *store.Store, id domain.TaskID) {
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		got, err := db.Load(context.Background(), id)
+		if err != nil {
+			t.Logf("task %s not read: %v", id, err)
+			return
+		}
+		t.Logf("task %s is %s, its notes:\n%s", id, got.State, strings.Join(taskNotes(t, db, id), "\n"))
+	})
 }
 
 // sessionHasThePromptAndTheBox reads the environment of the harness the runner started in the desk, and what it heard.
