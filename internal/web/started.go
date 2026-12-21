@@ -22,7 +22,8 @@ type taskStartsView struct {
 // loadTask reads a task by number, for the rows that name the tasks a task started or the one that started it.
 type loadTask func(domain.TaskID) (domain.Task, error)
 
-// startRecord is a note a task wrote when it started a saved task, or asked to and was refused.
+// startRecord is a note a task wrote when it started a saved task, or asked to and was refused. name is the saved task
+// it started, or the one it asked for, which a note written before the name was kept leaves empty.
 type startRecord struct {
 	id            domain.TaskID
 	name, refused string
@@ -40,7 +41,8 @@ func taskStartNotes(rows []domain.EventRow) []startRecord {
 		phase, detail := domain.NotePhase(d.Text)
 		switch phase {
 		case domain.PhaseTaskRefused:
-			out = append(out, startRecord{refused: detail})
+			asked, reason := domain.ReadRefusedStart(detail)
+			out = append(out, startRecord{name: asked, refused: reason})
 		case domain.PhaseTaskStarted:
 			num, name, _ := strings.Cut(strings.TrimPrefix(detail, "#"), " ")
 			if id := domain.TaskID(num); !seen[id] {
@@ -87,7 +89,7 @@ func startedRowsOf(rows []domain.EventRow, load loadTask, now time.Time) []start
 	var out []startedRow
 	for _, n := range taskStartNotes(rows) {
 		if n.refused != "" {
-			out = append(out, startedRow{Title: "Did not start a task", Refused: n.refused})
+			out = append(out, startedRow{Title: "Did not start " + cmp.Or(n.name, "a task"), Refused: n.refused})
 			continue
 		}
 		t, err := load(n.id)

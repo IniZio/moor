@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // The phases a note row names. A note's text is its phase, or its phase, ": " and a detail, such as
 // "checked out: main at 5f0e2b1". The Run page reads the steps of Set up and Review from them.
@@ -90,7 +93,8 @@ const (
 	PhaseSlackFailed = "Slack not posted"
 	// PhaseTaskStarted says the task started another, by its detail: its number and the saved task's name.
 	PhaseTaskStarted = "started task"
-	// PhaseTaskRefused says the task asked to start a task and was refused, with the reason as the detail.
+	// PhaseTaskRefused says the task asked to start a task and was refused. Its detail is RefusedStartDetail: the name it
+	// asked for, then the reason.
 	PhaseTaskRefused = "task start refused"
 	// PhaseLineOut says the runner typed in a line a person typed that it held. Its detail is the line's MessageData.ID.
 	PhaseLineOut = "line out"
@@ -117,6 +121,33 @@ func NoteText(phase, detail string) string {
 		return phase
 	}
 	return phase + ": " + detail
+}
+
+// RefusedStartDetail is the detail of a PhaseTaskRefused note: the saved task's name the task asked for, quoted, then ": "
+// and the reason. An empty name is left out, so the detail is the reason alone, as notes were before the name was kept.
+func RefusedStartDetail(asked, reason string) string {
+	if asked == "" {
+		return reason
+	}
+	return strconv.Quote(asked) + ": " + reason
+}
+
+// ReadRefusedStart splits the detail of a PhaseTaskRefused note into the saved task's name the task asked for and the
+// reason. A detail that does not open with a quoted name is all reason, with no name.
+func ReadRefusedStart(detail string) (asked, reason string) {
+	quoted, err := strconv.QuotedPrefix(detail)
+	if err != nil {
+		return "", detail
+	}
+	rest, ok := strings.CutPrefix(detail[len(quoted):], ": ")
+	if !ok {
+		return "", detail
+	}
+	asked, err = strconv.Unquote(quoted)
+	if err != nil {
+		return "", detail
+	}
+	return asked, rest
 }
 
 // NotePhase splits the text of a note into its phase and detail. A text with no detail has an empty one.
