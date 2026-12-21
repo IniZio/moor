@@ -1,6 +1,6 @@
 import { Decoration, EditorView, GutterMarker, drawSelection, keymap, lineNumberMarkers, lineNumbers } from '@codemirror/view';
 import { Compartment, EditorState, RangeSet, StateEffect, StateField } from '@codemirror/state';
-import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { HighlightStyle, ensureSyntaxTree, indentUnit, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { yaml } from '@codemirror/lang-yaml';
 import { autocompletion } from '@codemirror/autocomplete';
@@ -66,6 +66,49 @@ async function hint(view, url) {
   }
 }
 
+const unquote = (s) => s.replace(/^(['"])(.*)\1$/, '$2');
+
+function tree(state) {
+  return ensureSyntaxTree(state, state.doc.length, 100) || syntaxTree(state);
+}
+
+function keyName(state, pair) {
+  const k = pair.getChild('Key');
+  return k && unquote(state.doc.sliceString(k.from, k.to));
+}
+
+// pathAt is the keys from the top of the document to the cursor, such as ['permissions', 'forge'].
+function pathAt(state, pos) {
+  const line = state.doc.lineAt(pos);
+  const first = line.from + line.text.length - line.text.trimStart().length;
+  const at = Math.max(pos, first);
+  const path = [];
+  for (let n = tree(state).resolveInner(at, at === first ? 1 : -1); n; n = n.parent) {
+    const name = n.name === 'Pair' && keyName(state, n);
+    if (name) path.unshift(name);
+  }
+  return path;
+}
+
+// keyAt is where the key at a path starts, or null when the document has none.
+function keyAt(state, path) {
+  let map = tree(state).topNode.getChild('Document')?.getChild('BlockMapping');
+  let pair = null;
+  for (const seg of path) {
+    pair = map && map.getChildren('Pair').find((p) => keyName(state, p) === seg);
+    if (!pair) return null;
+    map = pair.getChild('BlockMapping');
+  }
+  return pair && pair.getChild('Key').from;
+}
+
+function markReading(view) {
+  const rows = document.querySelectorAll('#reading [data-key]');
+  if (!rows.length) return;
+  const path = pathAt(view.state, view.state.selection.main.head);
+  for (const row of rows) row.toggleAttribute('data-on', row.dataset.key.split('.').every((k, i) => path[i] === k));
+}
+
 const quiet = HighlightStyle.define([{ tag: tags.comment, color: 'var(--faint)' }]);
 
 function open(host) {
@@ -89,6 +132,7 @@ function open(host) {
       autocompletion(),
       hints.of([]),
       EditorView.updateListener.of((u) => {
+        if (u.selectionSet || u.docChanged) markReading(u.view);
         if (!u.docChanged) return;
         field.value = u.state.doc.toString() + '\n';
         field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -123,5 +167,19 @@ function start(root) {
 }
 
 document.addEventListener('htmx:load', (e) => start(e.target));
-document.addEventListener('htmx:afterSettle', (e) => markLines(e.detail?.requestConfig?.elt?.id !== 'doc'));
+document.addEventListener('htmx:afterSettle', (e) => {
+  markLines(e.detail?.requestConfig?.elt?.id !== 'doc');
+  const host = document.querySelector('.cm-host');
+  if (host && host.view) markReading(host.view);
+});
+document.addEventListener('click', (e) => {
+  const row = e.target.closest('#reading [data-key]');
+  const host = document.querySelector('.cm-host');
+  if (!row || !host || !host.view) return;
+  const at = keyAt(host.view.state, row.dataset.key.split('.'));
+  if (at === null) return;
+  host.view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+  host.scrollIntoView({ block: 'nearest' });
+  host.view.focus({ preventScroll: true });
+});
 start(document);

@@ -128,6 +128,22 @@
   .mo-sv-block-value .mo-sv-result { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
   .mo-sv-block-value .mo-sv-result .mo-sv-muted { margin-inline-start: auto; font-size: 13px; line-height: 18px; }
 
+  /* The reading beside a saved task's YAML: the editor with the aside beside it from 900px, above it under that. A row's
+     key wraps onto its own line when the label leaves it no room, so it always shows whole. The row the cursor is in
+     is lit. */
+  .mo-rd-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+  .mo-rd { order: -1; border-radius: var(--os-radius-control, 8px); }
+  @media (width >= 900px) {
+    .mo-rd-wrap:has(> .mo-rd:not(:empty)) { grid-template-columns: minmax(0, 1fr) 320px; }
+    .mo-rd { order: 0; }
+  }
+  .mo-rd:empty { display: none; }
+  .mo-rd .mo-sv-block { cursor: pointer; border-radius: 6px; padding-inline: 8px; margin-inline: -8px; }
+  .mo-rd .mo-sv-block:hover, .mo-rd .mo-sv-block[data-on] { background: var(--os-hover); }
+  .mo-rd .mo-sv-block-label { flex-wrap: wrap; column-gap: 8px; block-size: auto; min-block-size: 24px; }
+  .mo-rd-label { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: start; }
+  .mo-rd-key { margin-inline-start: auto; min-inline-size: 0; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); overflow-wrap: anywhere; }
+
   /* ---------- Versions ---------- */
   .mo-sv-vtop { display: flex; align-items: center; justify-content: space-between; gap: 12px; block-size: 40px; font-size: 12px; line-height: 16px; }
 

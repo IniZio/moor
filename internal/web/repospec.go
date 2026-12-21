@@ -45,6 +45,8 @@ type docView struct {
 	ReadOnly string
 	// Form links the saved task form, and Note says why the form cannot show the document.
 	Form, Note string
+	// Reading is the saved task read back in plain words beside its editor, nil for a document that has none.
+	Reading *specReading
 }
 
 const repoSpecBlurb = "Extra hosts, keys and the setup command for tasks on this repository. It adds to Settings and removes nothing."

@@ -92,6 +92,7 @@ func (s *server) taskSpecViewOf(r *http.Request, slug string, cur domain.Setting
 	if _, isService := personOf(r.Context()).Service(); isService {
 		v.ReadOnly = msgServiceReadOnly
 	}
+	v.Reading = s.readingOf(cur.Text)
 	return v
 }
 
