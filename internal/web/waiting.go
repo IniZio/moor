@@ -41,6 +41,7 @@ var waitShort = map[domain.WaitKind]string{
 	domain.WaitUpdating:   "queued for machines to update",
 	domain.WaitModelLimit: "waiting for the usage limit",
 	domain.WaitPerson:     "needs you",
+	domain.WaitBehindRun:  "waiting for its turn",
 }
 
 // waitOf is a wait that waits for waits because of head, with more under it. Its plain line says each once.
@@ -88,7 +89,7 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 		return v
 	case domain.WaitUpdating:
 		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms), "")
-	case domain.WaitModelLimit, domain.WaitPerson:
+	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun:
 	}
 	return nil
 }
@@ -172,6 +173,9 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if t.State != domain.Queued {
 		return nil
 	}
+	if ahead, ok := s.runAhead(ctx, t); ok {
+		return behindView(t, ahead)
+	}
 	ms, err := s.deps.Machines.Machines(ctx)
 	if err != nil {
 		return nil
@@ -184,6 +188,25 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 		return nil
 	}
 	return waitViewOf(w)
+}
+
+// runAhead is the run that holds a queued task that another task started, which is not placed while an older run of its
+// saved task works on its repository. A task nothing holds, or one whose run ahead cannot be read, has none.
+func (s *server) runAhead(ctx context.Context, t domain.Task) (domain.Task, bool) {
+	if _, byTask := t.StartedByTask(); !byTask {
+		return domain.Task{}, false
+	}
+	ahead, found, err := s.deps.Tasks.RunAhead(ctx, t)
+	return ahead, err == nil && found
+}
+
+// behindView says a started task waits for the run ahead of it to end, and links that run.
+func behindView(t, ahead domain.Task) *waitView {
+	who := string(ahead.Spec.Name) + " #" + string(ahead.ID)
+	head := "Another run of " + string(ahead.Spec.Name) + " is working on " + t.Repo.Name() + ":"
+	v := waitOf(domain.WaitBehindRun, "Waiting for "+who+" to end.", head, "This task starts when it ends. Runs of one saved task on a repository start in the order they were started.")
+	v.Tasks = []string{string(ahead.ID)}
+	return v.saying("Waiting for " + who + " to end. " + head)
 }
 
 func waitTag(v *waitView) string {
@@ -203,9 +226,14 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 		return
 	}
 	for i, it := range items {
-		if it.Task.State == domain.Queued {
-			rows[i].Wait = waitShort[rowWait(ms, s.now())]
+		if it.Task.State != domain.Queued {
+			continue
 		}
+		if ahead, ok := s.runAhead(ctx, it.Task); ok {
+			rows[i].Wait = "waiting for " + string(ahead.Spec.Name) + " #" + string(ahead.ID) + " to end"
+			continue
+		}
+		rows[i].Wait = waitShort[rowWait(ms, s.now())]
 	}
 }
 

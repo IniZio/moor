@@ -161,6 +161,33 @@ func (s *Store) StartedBy(ctx context.Context, parent domain.TaskID) ([]domain.T
 	return out, nil
 }
 
+// RunAhead is the oldest live task of the saved task and repository of t made before it, of any source. It reads that
+// saved task's tasks on the repository by the event key's prefix and keeps the first before t, in the order of HasNewer.
+func (s *Store) RunAhead(ctx context.Context, t domain.Task) (domain.Task, bool, error) {
+	if t.Spec == nil {
+		return domain.Task{}, false, nil
+	}
+	t.CreatedAt = t.CreatedAt.Truncate(time.Microsecond)
+	rows, err := s.db.Query(ctx, selectLiveOf, string(t.Repo.Host), string(t.Repo.Path), string(t.Spec.Name), liveStates())
+	if err != nil {
+		return domain.Task{}, false, fmt.Errorf("the run ahead of %s: %w", t.ID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		o, err := scanTask(rows)
+		if err != nil {
+			return domain.Task{}, false, err
+		}
+		if o.ID != t.ID && o.MadeBefore(t) {
+			return o, true, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return domain.Task{}, false, fmt.Errorf("the run ahead of %s: %w", t.ID, err)
+	}
+	return domain.Task{}, false, nil
+}
+
 // HasNewer tells whether a task of the same work as t, past waiting, was created after it. The order is the one
 // that names the task that replaced a superseded one: creation time, then the id's length and the id.
 func (s *Store) HasNewer(ctx context.Context, t domain.Task) (bool, error) {
@@ -193,6 +220,8 @@ var (
 	selectByKey = selectTask + selectKeyed + " AND event_rev = $6"
 	selectLive  = selectTask + selectKeyed + " AND state = ANY($6) ORDER BY created_at, id"
 )
+
+var selectLiveOf = selectTask + "WHERE repo_host = $1 AND repo_path = $2 AND spec_name = $3 AND event_source IS NOT NULL AND state = ANY($4) ORDER BY created_at, length(id), id"
 
 func liveStates() []string {
 	var names []string

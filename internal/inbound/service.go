@@ -34,6 +34,8 @@ type Deps struct {
 	Branches Branches
 	// Callers serves a task's start of a saved task. Left nil, a task starts none.
 	Callers Callers
+	// Ahead names the run a started task waits behind. Left nil, an answer names none.
+	Ahead Ahead
 	// Tries keeps the Trys started; nil when the portal keeps none.
 	Tries Tries
 	// OwnKey refuses a person a start by hand on a harness, empty for the default, whose agent key they lack, as

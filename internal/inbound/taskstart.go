@@ -16,8 +16,9 @@ import (
 // StartForTask starts the saved task name on the repository of caller, a task whose saved task lists name in
 // permissions.tasks, with input after the saved task's prompt. The started task is an event task of the task source and
 // runs under its own saved task's grants. A task that a task started starts nothing, and a task starts at most
-// domain.MaxTaskStarts. A start of the same saved task and input while one runs returns that task and starts none.
-// A refusal is a domain.ErrRefused and is noted on caller.
+// domain.MaxTaskStarts. A start of the same saved task and input while one runs returns that task and starts none. The
+// answer names the older run of that saved task that holds the started task in the queue. A refusal is a
+// domain.ErrRefused and is noted on caller.
 func (s *Service) StartForTask(ctx context.Context, caller domain.Task, name, input string) (domain.StartedTask, error) {
 	if s.d.Callers == nil {
 		return domain.StartedTask{}, fmt.Errorf("%w: this portal lets no task start a task", domain.ErrRefused)
@@ -49,7 +50,8 @@ func (s *Service) startFor(ctx context.Context, caller domain.Task, name, input 
 		return domain.StartedTask{}, fmt.Errorf("live tasks of %s: %w", file.Spec.Name, err)
 	}
 	if len(live) > 0 {
-		return domain.StartedTask{Task: live[0], Running: true}, nil
+		behind, err := s.behind(ctx, live[0])
+		return domain.StartedTask{Task: live[0], Running: true, Behind: behind}, err
 	}
 	started, err := s.d.Callers.StartedBy(ctx, caller.ID)
 	if err != nil {
@@ -65,7 +67,20 @@ func (s *Service) startFor(ctx context.Context, caller domain.Task, name, input 
 	if err := s.d.Callers.Note(ctx, caller.ID, domain.NoteText(domain.PhaseTaskStarted, fmt.Sprintf("#%s %s", out.Task.ID, file.Spec.Name))); err != nil {
 		s.d.Log.Warn("note a task start", "task", caller.ID, "err", err)
 	}
-	return domain.StartedTask{Task: out.Task}, nil
+	behind, err := s.behind(ctx, out.Task)
+	return domain.StartedTask{Task: out.Task, Behind: behind}, err
+}
+
+// behind is the run that holds the queued task t, nil for a task that nothing holds.
+func (s *Service) behind(ctx context.Context, t domain.Task) (*domain.Task, error) {
+	if t.State != domain.Queued || s.d.Ahead == nil {
+		return nil, nil
+	}
+	ahead, found, err := s.d.Ahead.RunAhead(ctx, t)
+	if err != nil || !found {
+		return nil, err //nolint:wrapcheck // the store's own error
+	}
+	return &ahead, nil
 }
 
 // listedFor is the saved task name, once the saved task caller runs from lists it.

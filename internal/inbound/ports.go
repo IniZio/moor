@@ -68,6 +68,11 @@ type Callers interface {
 	Note(ctx context.Context, id domain.TaskID, text string) error
 }
 
+// Ahead finds the run that holds a queued task back.
+type Ahead interface {
+	RunAhead(ctx context.Context, t domain.Task) (domain.Task, bool, error)
+}
+
 // Numbers hands out task ids.
 type Numbers interface {
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
