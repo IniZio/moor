@@ -121,7 +121,11 @@ func pushesOf(list []wire.PushTarget) []domain.PushTarget {
 func defaultPushesOf(list []wire.DefaultPush) []domain.DefaultPush {
 	var out []domain.DefaultPush
 	for _, g := range list {
-		out = append(out, domain.DefaultPush{Repo: domain.Repo{Host: domain.RepoHost(g.Host), Path: domain.RepoPath(g.Path)}, Paths: slices.Clone(g.Paths)})
+		d := domain.DefaultPush{Repo: domain.Repo{Host: domain.RepoHost(g.Host), Path: domain.RepoPath(g.Path)}, Paths: slices.Clone(g.Paths), Only: g.Only}
+		for _, r := range g.Rules {
+			d.Rules = append(d.Rules, domain.PushRule{Branches: slices.Clone(r.Branches), Paths: slices.Clone(r.Paths)})
+		}
+		out = append(out, d)
 	}
 	return out
 }

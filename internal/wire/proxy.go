@@ -43,6 +43,15 @@ type DefaultPush struct {
 	Host  string   `json:"host"`
 	Path  string   `json:"path"`
 	Paths []string `json:"paths"`
+	// Rules are the push rules on the repository. A proxy of an earlier release reads none.
+	Rules []PushRule `json:"rules,omitempty"`
+	Only  bool       `json:"only,omitempty"`
+}
+
+// PushRule allows a push to each branch it names, changing only paths a glob of Paths matches, or any path with none.
+type PushRule struct {
+	Branches []string `json:"branches"`
+	Paths    []string `json:"paths,omitempty"`
 }
 
 // PushTarget is a repository a task may push to besides its own, with its default branch, empty when unknown.

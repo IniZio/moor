@@ -86,7 +86,11 @@ func (s *server) proxyPolicy(w http.ResponseWriter, r *http.Request) {
 func defaultPushesOf(list []domain.DefaultPush) []wire.DefaultPush {
 	var out []wire.DefaultPush
 	for _, g := range list {
-		out = append(out, wire.DefaultPush{Host: string(g.Repo.Host), Path: string(g.Repo.Path), Paths: g.Paths})
+		w := wire.DefaultPush{Host: string(g.Repo.Host), Path: string(g.Repo.Path), Paths: g.Paths, Only: g.Only}
+		for _, r := range g.Rules {
+			w.Rules = append(w.Rules, wire.PushRule{Branches: r.Branches, Paths: r.Paths})
+		}
+		out = append(out, w)
 	}
 	return out
 }

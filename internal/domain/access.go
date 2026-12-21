@@ -85,6 +85,37 @@ type Policy struct {
 type DefaultPush struct {
 	Repo  Repo
 	Paths []string
+	Rules []PushRule
+	// Only is set when the rules are the whole of the push the task has on Repo: it pushes no other branch.
+	Only bool
+}
+
+// PathsFor says what a push to branch may change under the grant. ok is false when no rule of it names the branch;
+// any is true when a rule names it and gives no paths. isDefault is whether branch is the default branch, which
+// Paths cover. Branch names compare without case, as the proxy compares refs.
+func (p DefaultPush) PathsFor(branch string, isDefault bool) (paths []string, any, ok bool) {
+	if isDefault && len(p.Paths) > 0 {
+		paths, ok = slices.Clone(p.Paths), true
+	}
+	for _, r := range p.Rules {
+		if !slices.ContainsFunc(r.Branches, func(b string) bool { return strings.EqualFold(b, branch) }) {
+			continue
+		}
+		ok = true
+		if len(r.Paths) == 0 {
+			any = true
+		}
+		paths = union(paths, r.Paths)
+	}
+	return paths, any, ok
+}
+
+func (p DefaultPush) Names() []string {
+	var out []string
+	for _, r := range p.Rules {
+		out = union(out, r.Branches)
+	}
+	return out
 }
 
 // DefaultPushOf is the push_default grant on repo, compared without case, and false when there is none.

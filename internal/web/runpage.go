@@ -212,9 +212,15 @@ type jsonTaskRepo struct {
 	Repository string               `json:"repository"`
 	Actions    []domain.ForgeAction `json:"actions"`
 	// PushDefault are the push_default globs that let a push fast-forward the repository's default branch.
-	PushDefault []string      `json:"push_default,omitempty"`
-	Commit      string        `json:"commit,omitempty"`
-	Checkout    *jsonCheckout `json:"checkout,omitempty"`
+	PushDefault []string       `json:"push_default,omitempty"`
+	PushRules   []jsonPushRule `json:"push_rules,omitempty"`
+	Commit      string         `json:"commit,omitempty"`
+	Checkout    *jsonCheckout  `json:"checkout,omitempty"`
+}
+
+type jsonPushRule struct {
+	Branches []string `json:"branches"`
+	Paths    []string `json:"paths,omitempty"`
 }
 
 type jsonCheckout struct {
@@ -230,6 +236,9 @@ func jsonRepositoriesOf(t domain.Task, rows []domain.EventRow) []jsonTaskRepo {
 	out := make([]jsonTaskRepo, len(t.Repos))
 	for i, r := range t.Repos {
 		out[i] = jsonTaskRepo{Repository: r.Repo.String(), Actions: append([]domain.ForgeAction{}, r.Actions...), PushDefault: slices.Clone(r.DefaultPaths)}
+		for _, p := range r.Pushes {
+			out[i].PushRules = append(out[i].PushRules, jsonPushRule{Branches: p.Branches, Paths: p.Paths})
+		}
 		if c, ok := tl.checkouts[t.Layout().Dir(r.Repo)]; ok && slices.Contains(trees, r.Repo) {
 			out[i].Checkout = &jsonCheckout{Ref: c.ref, Commit: c.commit, Failed: c.failed}
 		}

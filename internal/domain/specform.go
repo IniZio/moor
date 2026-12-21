@@ -38,6 +38,9 @@ func FormOf(spec TaskSpec) (SpecForm, string) {
 		if !g.Here {
 			return f, "It gives GitHub access on " + string(g.Repo.Path) + ", and the form shows access on the repository a task runs on only."
 		}
+		if len(g.Pushes) > 0 {
+			return f, "It gives push rules in its GitHub access, and the form shows plain access only."
+		}
 		f.Access = g.Actions
 	}
 	for _, h := range spec.Hosts {

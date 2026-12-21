@@ -29,7 +29,7 @@ const maxGrantedPack = 64 << 20
 // fetchTimeout bounds the fetch of the default branch's head that a granted push is compared with.
 const fetchTimeout = 2 * time.Minute
 
-// grantedDefault is the task spec's push_default grant on the repository at path, false when there is none.
+// grantedDefault is the task spec's push_default grant and push rules on the repository at path, false when there is none.
 func grantedDefault(pol *domain.Policy, path string) (domain.DefaultPush, bool) {
 	name := pushed("POST", path)
 	repo := pol.Repo
@@ -49,38 +49,97 @@ func pushedURL(r *http.Request) string {
 	return u.String()
 }
 
-// judgeDefault reads the pack of a push that updates the default branch with c, and judges c by checkDefault. It gives
-// the pack for the push to go on with.
-func (p *Proxy) judgeDefault(r *http.Request, authorize func(*http.Request) error, grant domain.DefaultPush, c *packp.Command, body io.Reader) (io.Reader, refused, bool) {
+// scope is what a push to one branch may change under a grant, and how its refusals say so.
+type scope struct {
+	grant domain.DefaultPush
+	// branch is the pushed branch, and old is set when the grant's push_default paths cover it as the default branch.
+	branch string
+	old    bool
+	paths  []string
+	any    bool
+}
+
+// scopeOf is what a push command on a branch may change, and whether a rule of grant names the branch at all. A branch
+// the grant's rules name is judged by them, the default branch or not: only its name decides.
+func scopeOf(c *packp.Command, defaultBranch string, grant domain.DefaultPush, granted bool) (scope, bool) {
+	if !granted || !c.Name.IsBranch() {
+		return scope{}, false
+	}
+	isDefault := toDefault(c, defaultBranch)
+	paths, anyPath, ok := grant.PathsFor(c.Name.Short(), isDefault)
+	return scope{grant: grant, branch: c.Name.Short(), old: isDefault && len(grant.Paths) > 0, paths: paths, any: anyPath}, ok
+}
+
+func (s scope) what() string {
+	if s.old {
+		return "pushing to the default branch"
+	}
+	return "pushing to " + shown(s.branch)
+}
+
+func (s scope) by() string {
+	if s.old {
+		return "the push_default grant of the task spec on " + string(s.grant.Repo.Path)
+	}
+	return "the push rule of the task spec on " + string(s.grant.Repo.Path)
+}
+
+// ruled is a command of a push that goes on to checkRuled, with where it stands in the push.
+type ruled struct {
+	at int
+	c  *packp.Command
+	s  scope
+}
+
+func ruledCommands(cmds []*packp.Command, defaultBranch string, grant domain.DefaultPush, granted bool) []ruled {
+	var out []ruled
+	for i, c := range cmds {
+		if s, ok := scopeOf(c, defaultBranch, grant, granted); ok && c.Action() == packp.Update {
+			out = append(out, ruled{i, c, s})
+		}
+	}
+	return out
+}
+
+// judgeRuled reads the pack of a push that updates branches a rule names, and judges each by checkRuled. It gives the
+// pack for the push to go on with, and the place in the push of the command it refused.
+func (p *Proxy) judgeRuled(r *http.Request, authorize func(*http.Request) error, grant domain.DefaultPush, cmds []ruled, body io.Reader) (io.Reader, refused, int, bool) {
 	pack, err := io.ReadAll(io.LimitReader(body, maxGrantedPack+1))
 	if err == nil && len(pack) > maxGrantedPack {
 		err = errors.New("its pack is larger than 64 MiB")
 	}
 	if err != nil {
-		return bytes.NewReader(pack), refused{domain.DenyPush, uncheckable(grant, err)}, true
+		return bytes.NewReader(pack), refused{domain.DenyPush, uncheckable(cmds[0].s, err)}, cmds[0].at, true
 	}
-	f, no := p.checkDefault(r, pushedURL(r), authorize, grant, c, pack)
-	return bytes.NewReader(pack), f, no
+	for _, u := range cmds {
+		if f, no := p.checkRuled(r, pushedURL(r), authorize, u.s, u.c, pack); no {
+			return bytes.NewReader(pack), f, u.at, true
+		}
+	}
+	return bytes.NewReader(pack), refused{}, 0, false
 }
 
-// checkDefault judges c, an update of the default branch that grant may allow: the forge's head must be c's old
-// commit, c's new commit must descend from it, and every path changed between the two must match a glob of the grant.
+// checkRuled judges c, an update of a branch that a rule may allow: the forge's head must be c's old commit, c's new
+// commit must descend from it, and every path changed between the two must match a glob of the rule, when it has any.
 // It reads the old commit's trees from the forge with the rule's credential, as authorize sets it, and the new ones
 // from pack, the push's own.
-func (p *Proxy) checkDefault(r *http.Request, repoURL string, authorize func(*http.Request) error, grant domain.DefaultPush, c *packp.Command, pack []byte) (refused, bool) {
+func (p *Proxy) checkRuled(r *http.Request, repoURL string, authorize func(*http.Request) error, s scope, c *packp.Command, pack []byte) (refused, bool) {
 	oldC, newC, err := p.commits(r, repoURL, authorize, c, pack)
 	if err != nil {
-		return refused{domain.DenyPush, uncheckable(grant, err)}, true
+		return refused{domain.DenyPush, uncheckable(s, err)}, true
 	}
 	if ff, err := oldC.IsAncestor(newC); err != nil || !ff {
-		return refused{domain.DenyPush, fmt.Sprintf("pushing to the default branch is allowed by the push_default grant of the task spec on %s only as a fast-forward of %s", grant.Repo.Path, c.Old)}, true
+		return refused{domain.DenyPush, fmt.Sprintf("%s is allowed by %s only as a fast-forward of %s", s.what(), s.by(), c.Old)}, true
+	}
+	if s.any {
+		return refused{}, false
 	}
 	changes, err := diffTrees(oldC, newC)
 	if err != nil {
-		return refused{domain.DenyPush, uncheckable(grant, err)}, true
+		return refused{domain.DenyPush, uncheckable(s, err)}, true
 	}
-	if name, off := offPaths(changes, grant.Paths); off {
-		return refused{domain.DenyPush, fmt.Sprintf("pushing to the default branch changes %s, which no path of the push_default grant of the task spec on %s matches: %s", shown(name), grant.Repo.Path, strings.Join(grant.Paths, ", "))}, true
+	if name, off := offPaths(changes, s.paths); off {
+		return refused{domain.DenyPush, fmt.Sprintf("%s changes %s, which no path of %s matches: %s", s.what(), shown(name), s.by(), strings.Join(s.paths, ", "))}, true
 	}
 	return refused{}, false
 }
@@ -205,9 +264,9 @@ func matchesAny(globs []string, path string) bool {
 	return false
 }
 
-// uncheckable is the refusal of a push to the default branch the proxy could not judge against grant.
-func uncheckable(grant domain.DefaultPush, err error) string {
-	return fmt.Sprintf("pushing to the default branch could not be checked against the push_default grant of the task spec on %s: %s", grant.Repo.Path, shown(err.Error()))
+// uncheckable is the refusal of a push the proxy could not judge against the grant of s.
+func uncheckable(s scope, err error) string {
+	return fmt.Sprintf("%s could not be checked against %s: %s", s.what(), s.by(), shown(err.Error()))
 }
 
 // otherwise gives n statuses: detail for command i, and the others refused with it.

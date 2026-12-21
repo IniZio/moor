@@ -292,6 +292,9 @@ func forgeActions(spec domain.TaskSpec) (short, long []string) {
 				short, long = append(short, w[0]), append(long, w[1])
 			}
 		}
+		for _, r := range g.Pushes {
+			short, long = append(short, "push to "+r.String()), append(long, "push to "+r.String())
+		}
 	}
 	return short, long
 }
