@@ -63,7 +63,9 @@ type Proxy struct {
 	mu     sync.Mutex
 	values map[valueKey]cached
 	// made holds the pull requests the task made, by node id and by address.
-	made   map[string]domain.OutputData
+	made map[string]domain.OutputData
+	// pulls holds the address of each pull request node id the proxy looked up.
+	pulls  map[string]string
 	mitm   *goproxy.ConnectAction
 	home   *home
 	ready  chan struct{}
@@ -109,7 +111,7 @@ func New(cfg Config) *Proxy {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	p := &Proxy{cfg: cfg, values: map[valueKey]cached{}, made: map[string]domain.OutputData{}, home: homeOf(cfg), ready: make(chan struct{})}
+	p := &Proxy{cfg: cfg, values: map[valueKey]cached{}, made: map[string]domain.OutputData{}, pulls: map[string]string{}, home: homeOf(cfg), ready: make(chan struct{})}
 	gp := goproxy.NewProxyHttpServer()
 	gp.ConnectDial = nil
 	gp.Logger = slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug)
@@ -219,6 +221,9 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	v, gql := judge(r, pol, host, port, path, nested(ctx, r))
 	if v.pass == nil {
 		return r, p.refuse(r, pol, host, port, v)
+	}
+	if refused := p.guardPullState(passed{ctx, r, pol, host, port, v}, gql); refused != nil {
+		return r, refused
 	}
 	switch {
 	case v.shadow:

@@ -134,6 +134,8 @@ func (b BlockedRequest) ReasonText() string {
 		return "write refused: a Try only reads the forge"
 	case DenyForge:
 		return "forge not granted: the task's forge actions grant no read"
+	case DenyPullState:
+		return "closing a pull request moor did not open is never allowed"
 	}
 	return string(b.Reason)
 }
