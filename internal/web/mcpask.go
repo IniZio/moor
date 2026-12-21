@@ -304,7 +304,7 @@ func toolRefusalOf(err error, tool string) (*mcp.CallToolResult, error) {
 }
 
 // proposalKey is the same for the same call, so a call repeated finds its ask again.
-func proposalKey(in proposeCall) string {
+func proposalKey(in any) string {
 	b, _ := json.Marshal(in)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])[:16]

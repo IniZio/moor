@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -43,6 +44,7 @@ type inboxCard struct {
 	Agent string
 	// Source is the task or saved task the item is about, a link unless it is the person's own task.
 	Source, SourceHref string
+	Subject            string
 	Repo, Age          string
 	TaskID, AskID      string
 	Head               string
@@ -126,7 +128,12 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	in := domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}
+	for _, a := range read.Asks {
+		if a.From != "" {
+			maps.Copy(names, s.namesOf(ctx, a.From))
+		}
+	}
+	in := domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Saved: read.Saved, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}
 	in.Prompts = s.promptsOf(ctx, tasks, me, aud.Watches[me])
 	in.Prepares = s.prepareFailures(ctx)
 	return domain.InboxOf(in), names, nil
@@ -262,6 +269,9 @@ func (s *server) cardsOf(ctx context.Context, box domain.Inbox, names personName
 
 // cardOf draws a waiting item. A question or change the agent can no longer take is only opened, as its task ended.
 func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNames, now time.Time) inboxCard {
+	if it.Ask != nil && it.Ask.Taskless() {
+		return s.savedCardOf(ctx, it, names, now)
+	}
 	t := it.Task
 	row := s.rowFor(domain.TaskListing{Task: t}, names)
 	tag := inboxTags[it.Kind]
@@ -295,6 +305,19 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 	default:
 		c.Head, c.Body = domain.FirstLine(a.Text), homeChangeNote(*a)
 	}
+	return c
+}
+
+func (s *server) savedCardOf(ctx context.Context, it domain.InboxItem, names personNames, now time.Time) inboxCard {
+	a := *it.Ask
+	tag := inboxTags[it.Kind]
+	name := string(it.Task.Spec.Name)
+	c := inboxCard{
+		Key: itemKey(it), Kind: it.Kind, Title: name, Glyph: "needs", At: hhmm(it.At), Agent: names.label(a.From), Tag: tag.Word, Class: tag.Class,
+		Subject: name, Age: ago(now, it.At), AskID: strconv.FormatInt(a.ID, 10), Why: it.Why, Watch: it.Watch, Act: actOpen,
+		Href: savedTaskHref(a.Spec.File), Open: "Open saved task",
+	}
+	s.fillSpec(ctx, &c, it.Task, a, names, now)
 	return c
 }
 
@@ -352,7 +375,12 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 
 func (s *server) rowOfDone(it domain.InboxItem, me domain.Person, names personNames, now time.Time) inboxRow {
 	t := it.Task
-	row := s.rowFor(domain.TaskListing{Task: t}, names)
+	var row rowView
+	if it.Ask != nil && it.Ask.Taskless() {
+		row = rowView{Title: string(t.Spec.Name), Href: savedTaskHref(it.Ask.Spec.File)}
+	} else {
+		row = s.rowFor(domain.TaskListing{Task: t}, names)
+	}
 	tag := inboxTags[it.Kind]
 	out := inboxRow{Tag: tag.Word, Class: tag.Class, Sub: row.Title, Repo: row.Repo, Age: ago(now, it.DoneAt), Href: row.Href}
 	a := it.Ask
@@ -445,6 +473,7 @@ func (s *server) inboxRoutes(r chi.Router) {
 	r.Get("/inbox", s.inboxPage)
 	r.Get("/inbox/count", s.inboxCount)
 	r.With(s.onTask(changeTask)).Post("/inbox/tasks/{id}/asks/{ask}/answer", s.inboxAnswer)
+	r.With(peopleOnly).Post("/inbox/asks/{ask}/answer", s.inboxAnswer)
 	r.With(s.onTask(seeTask)).Post("/inbox/tasks/{id}/done", s.inboxDone)
 	r.Post("/inbox/done", s.inboxDoneAll)
 	r.Post("/inbox/done/undo", s.inboxUndoDone)
@@ -453,5 +482,8 @@ func (s *server) inboxRoutes(r chi.Router) {
 }
 
 func inboxURL(card inboxCard, path string) string {
+	if card.TaskID == "" {
+		return "/inbox" + path
+	}
 	return "/inbox/tasks/" + url.PathEscape(card.TaskID) + path
 }

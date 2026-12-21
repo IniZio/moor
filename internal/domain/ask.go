@@ -52,6 +52,7 @@ func (k AskKind) Reverts() bool { return askKinds[k].reverts }
 type Ask struct {
 	ID             int64
 	Task           TaskID
+	From           Person
 	Key            string
 	Kind           AskKind
 	Text           string
@@ -151,6 +152,9 @@ const (
 	RevertAnswer = "Revert"
 	KeepAnswer   = "Keep the change"
 )
+
+// Taskless tells whether the ask is a proposal of a saved task by a person's agent, which has no task and names From.
+func (a Ask) Taskless() bool { return a.Task == "" && a.Spec != nil }
 
 // Revert tells whether the ask is a held-out revert. Every proposal of an agent has its forge page.
 func (a Ask) Revert() bool { return a.Kind == AskPropose && a.Change == "" && a.Spec == nil }

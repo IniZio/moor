@@ -15,7 +15,7 @@ import (
 const repoSpecDoc = "repo_spec"
 
 // askColumns read a proposal's document from doc, or from the columns a build from before doc wrote.
-const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, ` +
+const askColumns = `id, COALESCE(task_id, ''), proposed_by, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, ` +
 	`COALESCE(doc, task_spec_file, CASE WHEN repo_spec_base IS NOT NULL THEN '` + repoSpecDoc + `' END), COALESCE(doc_base, task_spec_base, repo_spec_base), ` +
 	`COALESCE(doc_text, task_spec_text, repo_spec_text), expires_at, delivery, undelivered, answered_at, decision`
 
@@ -26,7 +26,7 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var answer, doc, docText *string
 	var docBase *int
 	var expires, answeredAt *time.Time
-	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
+	if err := row.Scan(&a.ID, &a.Task, &a.From, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
 		&doc, &docBase, &docText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &a.Decision); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
@@ -87,23 +87,26 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 		expires = &a.Expires
 	}
 	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change, doc, doc_base, doc_text, expires_at, delivery,
-		repo_spec_base, repo_spec_text, task_spec_file, task_spec_base, task_spec_text)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) ON CONFLICT (task_id, call_key) DO NOTHING`,
+		repo_spec_base, repo_spec_text, task_spec_file, task_spec_base, task_spec_text, proposed_by)
+		VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) ON CONFLICT DO NOTHING`,
 		string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change, doc, docBase, docText, expires, string(a.Delivery),
-		specBase, specText, taskFile, taskBase, taskText)
+		specBase, specText, taskFile, taskBase, taskText, string(a.From))
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("add ask of %s: %w", a.Task, err)
 	}
-	got, err := s.askRows(ctx, "WHERE task_id = $1 AND call_key = $2", string(a.Task), a.Key)
+	got, err := s.askRows(ctx, "WHERE "+ofTask+" AND call_key = $2", string(a.Task), a.Key)
 	if err != nil || len(got) == 0 {
 		return domain.Ask{}, errors.Join(err, domain.ErrNotFound)
 	}
 	return got[0], nil
 }
 
+// ofTask matches the asks of task $1, those of no task for an empty one.
+const ofTask = `task_id IS NOT DISTINCT FROM NULLIF($1, '')`
+
 // Asks lists a task's asks, oldest first.
 func (s *Store) Asks(ctx context.Context, task domain.TaskID) ([]domain.Ask, error) {
-	return s.askRows(ctx, "WHERE task_id = $1 ORDER BY id", string(task))
+	return s.askRows(ctx, "WHERE "+ofTask+" ORDER BY id", string(task))
 }
 
 // SupersedeAsks closes every open ask of the task, whose agent's session died, and counts them. A proposal stays.
@@ -120,11 +123,11 @@ func (s *Store) SupersedeAsks(ctx context.Context, task domain.TaskID) (int64, e
 func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, answer, decision string, by domain.Person) (domain.Ask, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now(), decision = $5,
 		delivery = CASE WHEN $5 = '' THEN delivery ELSE $6 END
-		WHERE task_id = $1 AND id = $2 AND answer IS NULL AND superseded_at IS NULL`, string(task), id, answer, string(by), decision, string(domain.AnswerDue))
+		WHERE `+ofTask+` AND id = $2 AND answer IS NULL AND superseded_at IS NULL`, string(task), id, answer, string(by), decision, string(domain.AnswerDue))
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", id, task, err)
 	}
-	got, err := s.askRows(ctx, "WHERE task_id = $1 AND id = $2", string(task), id)
+	got, err := s.askRows(ctx, "WHERE "+ofTask+" AND id = $2", string(task), id)
 	switch {
 	case err != nil:
 		return domain.Ask{}, err

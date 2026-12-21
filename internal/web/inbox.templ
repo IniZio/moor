@@ -170,8 +170,10 @@ templ inboxItem(d inboxDetail) {
 			</a>
 		</span>
 		<div class="mo-dl-crumb">
-			<span class="mo-mono mo-dl-crumb-repo" title={ d.Repo }>{ shortRepo(d.Repo) }</span>
-			<span class="mo-dl-slash" aria-hidden="true">/</span>
+			if d.Repo != "" {
+				<span class="mo-mono mo-dl-crumb-repo" title={ d.Repo }>{ shortRepo(d.Repo) }</span>
+				<span class="mo-dl-slash" aria-hidden="true">/</span>
+			}
 			<a class="mo-dl-crumb-task" href={ templ.URL(d.Href) }>{ d.Title }</a>
 		</div>
 		<div class="mo-dl-tools">

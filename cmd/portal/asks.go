@@ -283,6 +283,9 @@ func (a asks) raise(ctx context.Context, in domain.Ask) (domain.Ask, error) {
 	if err != nil {
 		return got, err //nolint:wrapcheck // the store names the task
 	}
+	if got.Taskless() {
+		return got, nil
+	}
 	if err := a.record(ctx, in.Task, got, domain.AskCreated); err != nil || !got.Open() {
 		return got, err
 	}
@@ -377,6 +380,9 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	if err := a.specRefusal(ask, answer); err != nil {
 		return ask, err
 	}
+	if ask.Taskless() {
+		return a.decideSavedTask(ctx, ask, answer, by, sight)
+	}
 	t, err := a.db.Load(ctx, ask.Task)
 	if err != nil {
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
@@ -405,6 +411,25 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		line += " " + next
 	}
 	return a.answerSpec(ctx, t, ask, answer, line, by)
+}
+
+// decideSavedTask applies or drops a proposal of a saved task that has no task; no agent waits on it.
+func (a asks) decideSavedTask(ctx context.Context, ask domain.Ask, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
+	if answer == domain.ApplyAnswer {
+		err := a.saveProposedSpec(ctx, ask, by, sight)
+		var stale *domain.StaleSettingsError
+		var invalid *domain.InvalidSettingsError
+		switch {
+		case errors.As(err, &stale):
+			got, keepErr := a.db.AnswerAsk(ctx, "", ask.ID, domain.StaleAnswer, "", by)
+			return got, errors.Join(keepErr, fmt.Errorf("ask %d: %w: stale, task spec %s moved on to v%d: %w", ask.ID, domain.ErrRefused, ask.Spec.File, stale.Newest, stale))
+		case errors.As(err, &invalid):
+			return ask, fmt.Errorf("%w: the saved task now refuses the proposed text: %s", domain.ErrRefused, problemsLine(invalid.Problems))
+		case err != nil:
+			return ask, err
+		}
+	}
+	return a.db.AnswerAsk(ctx, "", ask.ID, answer, "", by) //nolint:wrapcheck // the store names the ask
 }
 
 // staleSpec keeps an Apply on a spec that moved on past the proposal's base as stale, and refuses it.
