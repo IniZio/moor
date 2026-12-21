@@ -74,7 +74,6 @@ func (t taskScope) addExecWait(s *server, m *mcp.Server) {
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
-			// A wait cut short by a stopping replica read no output, and the next must not show again what this one did.
 			got.Bytes = max(got.Bytes, in.AfterBytes)
 			return toolText(execText(name, got, in.AfterBytes, time.Since(began))), nil, nil
 		})
