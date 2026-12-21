@@ -137,10 +137,7 @@ func (w *walker) permissions(o *object) ([]domain.ForgeGrant, []domain.HostAllow
 	if p == nil {
 		return nil, nil, nil
 	}
-	var tasks []domain.SpecName
-	if t, ok := p.get("tasks"); ok && !isNull(t) {
-		tasks = w.startableTasks(t)
-	}
+	tasks := w.startableTasks(p)
 	var hosts []domain.HostAllow
 	if h, ok := p.get("hosts"); ok {
 		hosts = w.repoHosts(h, domain.TaskHostRefusal)
@@ -157,28 +154,6 @@ func (w *walker) permissions(o *object) ([]domain.ForgeGrant, []domain.HostAllow
 		w.pushDefault(d, grants)
 	}
 	return grants, hosts, tasks
-}
-
-// startableTasks reads permissions.tasks: the names of saved tasks, each once. Whether each is a saved task is for
-// the save to check, which knows the organisation's saved tasks.
-func (w *walker) startableTasks(n *yaml.Node) []domain.SpecName {
-	var out []domain.SpecName
-	for _, item := range w.list(n, "permissions.tasks") {
-		text, ok := w.text(item, "a name in permissions.tasks")
-		if !ok {
-			continue
-		}
-		name, err := domain.ParseSpecName(text)
-		switch {
-		case err != nil:
-			w.fail(item, "permissions.tasks: %v", err)
-		case slices.Contains(out, name):
-			w.fail(item, "permissions.tasks lists %q twice", text)
-		default:
-			out = append(out, name)
-		}
-	}
-	return out
 }
 
 // keyNames is true when key, a permissions map key, names the repository of g: "." for the started one.
