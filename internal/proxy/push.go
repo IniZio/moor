@@ -180,7 +180,7 @@ func ungranted(cmds []*packp.Command, pol *domain.Policy, repo string) ([]string
 	statuses := make([]string, len(cmds))
 	var list []refused
 	for i, c := range cmds {
-		f := refused{domain.DenyPush, fmt.Sprintf("pushing to %s is not allowed: the forge grant of the task spec on %s has no push", shown(c.Name.Short()), shown(repo))}
+		f := refused{domain.DenyPush, fmt.Sprintf("pushing to %s is not allowed: this task's GitHub access on %s has no push, so add push under permissions.forge for %s", shown(c.Name.Short()), shown(repo), shown(repo))}
 		statuses[i] = f.detail
 		if !slices.Contains(list, f) {
 			list = append(list, f)
@@ -215,9 +215,9 @@ func refusal(c *packp.Command, pol *domain.Policy, defaultBranch string, grant d
 	case toDefault(c, defaultBranch):
 		return refused{domain.DenyPush, pushDefault}, true
 	case named:
-		return refused{domain.DenyPush, fmt.Sprintf("pushing to %s is allowed by the push rule of the task spec on %s only as an update of a branch that exists", shown(c.Name.Short()), grant.Repo.Path)}, true
+		return refused{domain.DenyPush, fmt.Sprintf("pushing to %s is allowed by this task's push rule on %s only as an update of a branch that exists", shown(c.Name.Short()), grant.Repo.Path)}, true
 	case granted && grant.Only:
-		return refused{domain.DenyPush, fmt.Sprintf("pushing to %s is not allowed: the push rules of the task spec on %s allow only %s", shown(c.Name.Short()), grant.Repo.Path, shown(strings.Join(grant.Names(), ", ")))}, true
+		return refused{domain.DenyPush, fmt.Sprintf("pushing to %s is not allowed: this task's push rules on %s allow only %s, so add the branch under push in permissions.forge for %s", shown(c.Name.Short()), grant.Repo.Path, shown(strings.Join(grant.Names(), ", ")), grant.Repo.Path)}, true
 	case defaultBranch == "" && (strings.EqualFold(c.Name.String(), "refs/heads/main") || strings.EqualFold(c.Name.String(), "refs/heads/master")):
 		return refused{domain.DenyPush, pushUnread}, true
 	case c.Name.IsBranch():

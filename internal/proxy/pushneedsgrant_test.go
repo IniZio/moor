@@ -15,7 +15,7 @@ import (
 )
 
 func refusedNoPush(branch string) string {
-	return fmt.Sprintf("pushing to %s is not allowed: the forge grant of the task spec on example-org/shop-web has no push", branch)
+	return fmt.Sprintf("pushing to %s is not allowed: this task's GitHub access on example-org/shop-web has no push, so add push under permissions.forge for example-org/shop-web", branch)
 }
 
 func TestAPushToTheTasksOwnRepositoryGrantedNoPushIsRefusedWithTheGrantNamed(t *testing.T) {

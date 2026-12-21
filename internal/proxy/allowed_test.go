@@ -169,7 +169,7 @@ func TestAFetchOfAnotherRepositoryWithNoAllowedEntrySaysWhatToAddInSettings(t *t
 	g.portal.set(gitOnly(1, host, "example-org/ui-kit"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	for repo, want := range map[string]string{
-		"example-org/lib": "Narrowest line: task spec permissions.forge: {example-org/lib: [read]}",
+		"example-org/lib": "Narrowest line: permissions.forge: {example-org/lib: [read]}",
 		"example-org/ui-kit": "example-org/ui-kit is in this task's read set, but no git rule names {allowed}, so the task cannot fetch it. " +
 			"Add \"GET /{allowed}.git/info/refs\" and \"POST /{allowed}.git/git-upload-pack\" to the allow of rule github-git in Settings.",
 	} {
