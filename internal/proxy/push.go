@@ -77,7 +77,10 @@ func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port
 	}
 	defaultBranch := defaultBranchOf(pol, path)
 	grant, granted := grantedDefault(pol, path)
-	statuses, list := judgePush(req.Commands, pol, defaultBranch, grant, granted)
+	statuses, list := ungranted(req.Commands, pol, pushed("POST", path))
+	if len(list) == 0 {
+		statuses, list = judgePush(req.Commands, pol, defaultBranch, grant, granted)
+	}
 	if ruled := ruledCommands(req.Commands, defaultBranch, grant, granted); len(list) == 0 && len(ruled) > 0 {
 		var f refused
 		var at int
@@ -158,6 +161,23 @@ func judgePush(cmds []*packp.Command, pol *domain.Policy, defaultBranch string, 
 			if statuses[i] == "" {
 				statuses[i] = pushOther
 			}
+		}
+	}
+	return statuses, list
+}
+
+// ungranted refuses each command of a push to repo, owner/name, when the task's grants name it and give no push there.
+func ungranted(cmds []*packp.Command, pol *domain.Policy, repo string) ([]string, []refused) {
+	if repo == "" || pol.PushGranted(repo) {
+		return nil, nil
+	}
+	statuses := make([]string, len(cmds))
+	var list []refused
+	for i, c := range cmds {
+		f := refused{domain.DenyPush, fmt.Sprintf("pushing to %s is not allowed: the forge grant of the task spec on %s has no push", shown(c.Name.Short()), shown(repo))}
+		statuses[i] = f.detail
+		if !slices.Contains(list, f) {
+			list = append(list, f)
 		}
 	}
 	return statuses, list

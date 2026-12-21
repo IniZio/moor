@@ -429,7 +429,8 @@
     "ungranted": {
       "spec": "task/41",
       "credentials": null
-    }
+    },
+    "no_own_push": true
   },
   "51": {
     "version": 4,
@@ -862,7 +863,8 @@
       "spec": "cve-sweep",
       "credentials": null
     },
-    "spec_version": 1
+    "spec_version": 1,
+    "no_own_push": true
   },
   "61": {
     "version": 4,
@@ -1301,6 +1303,7 @@
         }
       ]
     },
-    "spec_version": 1
+    "spec_version": 1,
+    "no_own_push": true
   }
 }

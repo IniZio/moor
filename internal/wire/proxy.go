@@ -37,6 +37,9 @@ type Policy struct {
 	SpecVersion int `json:"spec_version,omitempty"`
 	// Pushes are read by no proxy of an earlier release, which refuses those pushes as before.
 	Pushes []PushTarget `json:"pushes,omitempty"`
+	// NoOwnPush is set when the task's grant on its own repository gives no push, plain or by a rule. A portal of an
+	// earlier release sends none and a proxy of one reads none, and a push there goes on as before.
+	NoOwnPush bool `json:"no_own_push,omitempty"`
 	// DefaultPush are the task spec's push_default grants. A proxy of an earlier release reads none, and refuses every
 	// push to a default branch as before.
 	DefaultPush []DefaultPush `json:"default_push,omitempty"`
