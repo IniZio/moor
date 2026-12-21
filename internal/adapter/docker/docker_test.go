@@ -225,6 +225,7 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("box cannot reach the desk proxy", func(t *testing.T) { boxCannotReachDeskProxy(t, d, key.Task) })
 	t.Run("stand-in runs three commands in the box", func(t *testing.T) { standIn(t, d, key.Task) })
 	t.Run("nested container fetches and writes a bind mount", func(t *testing.T) { nested(t, d, key.Task) })
+	t.Run("a nested container on the host network fetches through the redirect", func(t *testing.T) { nestedHostNetwork(t, d, key.Task) })
 	t.Run("a nested container with no proxy settings is refused an unlisted host", func(t *testing.T) { nestedRefused(t, d, key.Task, blocked) })
 	t.Run("a tool go install writes is on the PATH of a Box shell", func(t *testing.T) { goInstalledToolOnPath(t, d, key.Task) })
 	t.Run("a screenshot the Box takes opens on the desk at the same path", func(t *testing.T) { screenshotOnDesk(t, d, key.Task) })
@@ -356,17 +357,6 @@ func nestedRefused(t *testing.T, d *Docker, task domain.TaskID, blocked *blocked
 		time.Sleep(250 * time.Millisecond)
 	}
 	t.Fatal("the egress proxy never reported the nested container's refused connection")
-}
-
-func nested(t *testing.T, d *Docker, task domain.TaskID) {
-	out, err := inBox(d, task, `mkdir -p /workspace/nested && docker run --rm -u "$(id -u):$(id -g)" -v /workspace/nested:/out `+
-		nestedImage+` -s -o /out/page -w '%{http_code}' https://registry.npmjs.org/`)
-	if err != nil || !strings.HasSuffix(out, "200") {
-		t.Fatalf("nested fetch: %v: %s", err, out)
-	}
-	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/nested/page"); owner != BoxUID {
-		t.Fatalf("the nested container's file is owned by %s outside the namespace, want %s", owner, BoxUID)
-	}
 }
 
 // specHosts are the names a spec gives the Box: one for the Box itself and one for another machine.

@@ -70,8 +70,10 @@ EOF
   for i in $(seq 1 300); do [ -S $run/docker.sock ] && break; sleep 0.2; done
   px=${HTTPS_PROXY##*@}; px=${px%%:*}
   ns="nsenter -U -n --preserve-credentials -t $(cat $run/docker.pid)"
-  $ns iptables -w -t nat -I PREROUTING -d 198.18.0.1 -p tcp --dport 443 -j DNAT --to-destination $px:8443 \
-    && $ns iptables -w -t nat -I PREROUTING -d 198.18.0.1 -p tcp --dport 80 -j DNAT --to-destination $px:8088 \
-    && touch $run/redirect-ready
+  for chain in PREROUTING OUTPUT; do
+    $ns iptables -w -t nat -I $chain -d 198.18.0.1 -p tcp --dport 443 -j DNAT --to-destination $px:8443 \
+      && $ns iptables -w -t nat -I $chain -d 198.18.0.1 -p tcp --dport 80 -j DNAT --to-destination $px:8088 || exit 1
+  done
+  touch $run/redirect-ready
 ) &
 exec dockerd-entrypoint.sh dockerd ${BOX_DNS:+--dns $BOX_DNS} ${EXTRA_DOCKERD:-} --host=unix://$run/docker.sock --host-gateway-ip=10.0.2.2 --mtu=1280 --default-network-opt bridge=com.docker.network.driver.mtu=1280 --bip=192.168.231.1/24 --default-address-pool base=10.231.0.0/16,size=24
