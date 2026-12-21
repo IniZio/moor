@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,7 +29,7 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if len(ids) > 0 && h.heldBack(ctx, ids) {
+	if len(ids) > 0 && h.heldBack(ctx, m, ids) {
 		return nil
 	}
 	for _, id := range ids {
@@ -54,7 +55,8 @@ const cpuFloor = 2
 // shortOf asks the runner's host what it is short of, as the phase of a note and its detail, with an empty phase when
 // it is short of nothing. A runner before runner.report is asked no more on this link, and one whose report fails takes
 // the task, as a machine did before the floors. Free processors not known are no shortage.
-func (h *holding) shortOf(ctx context.Context) (phase, detail string) {
+func (h *holding) shortOf(ctx context.Context, m domain.Machine) (phase, detail string) {
+	who := cmp.Or(m.Name, string(h.id))
 	if h.noReport.Load() {
 		return "", ""
 	}
@@ -66,17 +68,17 @@ func (h *holding) shortOf(ctx context.Context) (phase, detail string) {
 	case err != nil:
 		h.log.Warn("host not read, placing as before", "err", err)
 	case rep.MemAvailable < memoryFloor:
-		return domain.PhaseLowMemory, string(h.id) + " has under " + strconv.Itoa(memoryFloor>>30) + " GiB available"
+		return domain.PhaseLowMemory, who + " has under " + strconv.Itoa(memoryFloor>>30) + " GiB available"
 	case rep.CPUFree != nil && *rep.CPUFree < cpuFloor:
-		return domain.PhaseLowCPU, string(h.id) + " has under " + strconv.Itoa(cpuFloor) + " processors free"
+		return domain.PhaseLowCPU, who + " has under " + strconv.Itoa(cpuFloor) + " processors free"
 	}
 	return "", ""
 }
 
 // heldBack tells whether the host is short of something, and if so notes it on each task this machine would have taken.
 // The note reads the same on every tick, so a task gets it once.
-func (h *holding) heldBack(ctx context.Context, ids []domain.TaskID) bool {
-	phase, detail := h.shortOf(ctx)
+func (h *holding) heldBack(ctx context.Context, m domain.Machine, ids []domain.TaskID) bool {
+	phase, detail := h.shortOf(ctx, m)
 	if phase == "" {
 		return false
 	}
