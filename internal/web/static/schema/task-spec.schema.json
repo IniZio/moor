@@ -3,14 +3,14 @@
   "properties": {
     "name": {
       "type": "string",
-      "description": "The spec's name, as people call it."
+      "description": "What people call this saved task."
     },
     "repositories": {
       "items": {
         "type": "string"
       },
       "type": "array",
-      "description": "Repositories the saved task applies to, as owner/name. Leave out for every allowed repository."
+      "description": "Repositories it may run on, as owner/name. Leave out for every repository in Settings."
     },
     "on": {
       "properties": {
@@ -120,7 +120,7 @@
       "additionalProperties": false,
       "type": "object",
       "minProperties": 1,
-      "description": "What starts a task: at least one event."
+      "description": "What starts a run: pull requests, a schedule, or a person with Run."
     },
     "concurrency": {
       "properties": {
@@ -131,7 +131,7 @@
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "What happens when a task starts while another of this saved task runs."
+      "description": "What happens when a run starts while another one is still going."
     },
     "permissions": {
       "properties": {
@@ -157,7 +157,7 @@
             "description": "A host, or a host with the entries it allows."
           },
           "type": "array",
-          "description": "Hosts the task may reach with no credential, as repository settings list them. A host alone allows GET and HEAD; on GitHub's hosts, name the requests, such as \"GET /advisories/**\"."
+          "description": "Hosts its runs may reach with no key. A host alone may only be read."
         },
         "forge": {
           "additionalProperties": {
@@ -185,25 +185,25 @@
             "type": "array"
           },
           "type": "object",
-          "description": "Paths a push may change on a repository's default branch, per repository: \".\" or owner/name, which forge must give push. Such a push must be a fast-forward. * is text within one segment, ** any segments."
+          "description": "Per repository, the paths a run may push straight to the default branch, fast-forward only."
         }
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "What the saved task's runs may do. Leave out for nothing: no GitHub access and no host."
+      "description": "What its runs may do on GitHub and which hosts they may reach. Leave out for nothing."
     },
     "prompt": {
       "type": "string",
-      "description": "What the agent is asked to do. ${{ ... }} expressions are filled in per run."
+      "description": "What the agent is asked to do. ${{ … }} is filled in for each run."
     },
     "review": {
       "type": "string",
-      "description": "What the agent is asked to check once the task is done."
+      "description": "What the agent checks in its own work before it ends."
     },
     "harness": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{0",
-      "description": "The agent a task runs, such as claude or grok: 1 to 32 of a-z, 0-9 and -. Leave it out for the one Settings names."
+      "description": "The agent that runs it, such as claude or grok. Leave out for the one in Settings."
     },
     "notify": {
       "items": {
@@ -214,7 +214,7 @@
         "description": "A place a run's results are told."
       },
       "type": "array",
-      "description": "Where the portal tells each run's new rows to fix or check, beyond its page: slack posts them to the channel the repository's settings name under slack. Leave it out to tell nowhere."
+      "description": "Where new rows to fix or check are posted besides the run page: slack."
     },
     "results": {
       "additionalProperties": {
@@ -234,7 +234,7 @@
       "type": "object",
       "maxProperties": 20,
       "minProperties": 1,
-      "description": "The words a run writes in a case table's Result column, each with what moor makes of it: pass, fail, look (a person should look), blocked (could not judge; needs a section headed by the case id) or skip (not judged here). The counts name the words in this order. Leave it out for Pass, Fail, Looks off, Blocked and Skipped."
+      "description": "The words the report's Result column uses, and what each counts as: pass, fail, look, blocked or skip."
     }
   },
   "additionalProperties": false,

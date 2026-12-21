@@ -142,16 +142,16 @@ type repoSecret struct {
 }
 
 type specDoc struct {
-	Name         string       `json:"name" jsonschema_description:"The spec's name, as people call it."`
-	Repositories []string     `json:"repositories,omitempty" jsonschema_description:"Repositories the saved task applies to, as owner/name. Leave out for every allowed repository."`
-	On           onDoc        `json:"on" jsonschema_description:"What starts a task: at least one event."`
-	Concurrency  concurrency  `json:"concurrency,omitempty" jsonschema_description:"What happens when a task starts while another of this saved task runs."`
-	Permissions  *permissions `json:"permissions,omitempty" jsonschema_description:"What the saved task's runs may do. Leave out for nothing: no GitHub access and no host."`
-	Prompt       string       `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ ... }} expressions are filled in per run."`
-	Review       string       `json:"review,omitempty" jsonschema_description:"What the agent is asked to check once the task is done."`
-	Harness      string       `json:"harness,omitempty" jsonschema_description:"The agent a task runs, such as claude or grok: 1 to 32 of a-z, 0-9 and -. Leave it out for the one Settings names." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
-	Notify       []notifyDoc  `json:"notify,omitempty" jsonschema_description:"Where the portal tells each run's new rows to fix or check, beyond its page: slack posts them to the channel the repository's settings name under slack. Leave it out to tell nowhere."`
-	Results      resultsDoc   `json:"results,omitempty" jsonschema_description:"The words a run writes in a case table's Result column, each with what moor makes of it: pass, fail, look (a person should look), blocked (could not judge; needs a section headed by the case id) or skip (not judged here). The counts name the words in this order. Leave it out for Pass, Fail, Looks off, Blocked and Skipped."`
+	Name         string       `json:"name" jsonschema_description:"What people call this saved task."`
+	Repositories []string     `json:"repositories,omitempty" jsonschema_description:"Repositories it may run on, as owner/name. Leave out for every repository in Settings."`
+	On           onDoc        `json:"on" jsonschema_description:"What starts a run: pull requests, a schedule, or a person with Run."`
+	Concurrency  concurrency  `json:"concurrency,omitempty" jsonschema_description:"What happens when a run starts while another one is still going."`
+	Permissions  *permissions `json:"permissions,omitempty" jsonschema_description:"What its runs may do on GitHub and which hosts they may reach. Leave out for nothing."`
+	Prompt       string       `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ … }} is filled in for each run."`
+	Review       string       `json:"review,omitempty" jsonschema_description:"What the agent checks in its own work before it ends."`
+	Harness      string       `json:"harness,omitempty" jsonschema_description:"The agent that runs it, such as claude or grok. Leave out for the one in Settings." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
+	Notify       []notifyDoc  `json:"notify,omitempty" jsonschema_description:"Where new rows to fix or check are posted besides the run page: slack."`
+	Results      resultsDoc   `json:"results,omitempty" jsonschema_description:"The words the report's Result column uses, and what each counts as: pass, fail, look, blocked or skip."`
 }
 
 type notifyDoc struct{}
@@ -181,9 +181,9 @@ func (resultsDoc) JSONSchema() *jsonschema.Schema {
 }
 
 type permissions struct {
-	Hosts       []repoHostDoc       `json:"hosts,omitempty" jsonschema_description:"Hosts the task may reach with no credential, as repository settings list them. A host alone allows GET and HEAD; on GitHub's hosts, name the requests, such as \"GET /advisories/**\"."`
+	Hosts       []repoHostDoc       `json:"hosts,omitempty" jsonschema_description:"Hosts its runs may reach with no key. A host alone may only be read."`
 	Forge       forgeDoc            `json:"forge,omitempty"`
-	PushDefault map[string][]string `json:"push_default,omitempty" jsonschema_description:"Paths a push may change on a repository's default branch, per repository: \".\" or owner/name, which forge must give push. Such a push must be a fast-forward. * is text within one segment, ** any segments."`
+	PushDefault map[string][]string `json:"push_default,omitempty" jsonschema_description:"Per repository, the paths a run may push straight to the default branch, fast-forward only."`
 }
 
 type forgeDoc struct{}
@@ -192,7 +192,7 @@ func (forgeDoc) JSONSchema() *jsonschema.Schema {
 	actions := []any{"read", "push", "pull_request", "comment", "review", "label"}
 	return &jsonschema.Schema{
 		Type:        "object",
-		Description: "Actions per repository: \".\" for the task's own, or owner/name. Each asks its token areas; pull_request needs push.",
+		Description: "GitHub access per repository: \".\" is the one the run started on. pull_request needs push.",
 		AdditionalProperties: &jsonschema.Schema{
 			Type: "array", UniqueItems: true, Items: &jsonschema.Schema{Type: "string", Enum: actions},
 		},
@@ -230,7 +230,7 @@ func (onDoc) JSONSchema() *jsonschema.Schema {
 			}))}},
 		}))},
 	})
-	o.Description = "What starts a task: at least one event."
+	o.Description = "What starts a run: pull requests, a schedule, or a person with Run."
 	o.MinProperties = ptr(uint64(1))
 	return o
 }
