@@ -100,10 +100,12 @@ type Deps struct {
 	TaskTokens TaskTokens
 	Asks       Asks
 	// Notify and Push serve levels, the Inbox and Web Push. Left nil, the portal offers none.
-	Notify       Notify
-	Push         Pusher
-	Boxes        Boxes
-	Forge        Forge
+	Notify Notify
+	Push   Pusher
+	Boxes  Boxes
+	Forge  Forge
+	// TaskStarts starts the saved tasks a task's saved task lists. Left nil, the desk is not offered the task_start tool.
+	TaskStarts   TaskStarts
 	Blocked      BlockedRequests
 	Repositories RepositoryService
 	// App is the GitHub App's public name. Left nil, the repositories screen links no install page.

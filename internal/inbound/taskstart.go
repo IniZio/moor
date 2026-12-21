@@ -1,0 +1,155 @@
+package inbound
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+)
+
+// StartForTask starts the saved task name on the repository of caller, a task whose saved task lists name in
+// permissions.tasks, with input after the saved task's prompt. The started task is an event task of the task source and
+// runs under its own saved task's grants. A task that a task started starts nothing, and a task starts at most
+// domain.MaxTaskStarts. A start of the same saved task and input while one runs returns that task and starts none.
+// A refusal is a domain.ErrRefused and is noted on caller.
+func (s *Service) StartForTask(ctx context.Context, caller domain.Task, name, input string) (domain.StartedTask, error) {
+	if s.d.Callers == nil {
+		return domain.StartedTask{}, fmt.Errorf("%w: this portal lets no task start a task", domain.ErrRefused)
+	}
+	got, err := s.startFor(ctx, caller, name, strings.TrimSpace(input))
+	if errors.Is(err, domain.ErrRefused) {
+		if noteErr := s.d.Callers.Note(ctx, caller.ID, domain.NoteText(domain.PhaseTaskRefused, strings.TrimPrefix(err.Error(), domain.ErrRefused.Error()+": "))); noteErr != nil {
+			s.d.Log.Warn("note a refused task start", "task", caller.ID, "err", noteErr)
+		}
+	}
+	return got, err
+}
+
+func refusal(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", domain.ErrRefused, fmt.Sprintf(format, args...))
+}
+
+func (s *Service) startFor(ctx context.Context, caller domain.Task, name, input string) (domain.StartedTask, error) {
+	if _, byTask := caller.StartedByTask(); byTask {
+		return domain.StartedTask{}, refusal("this task was started by a task, and a task started this way starts nothing")
+	}
+	file, err := s.listedFor(ctx, caller, name)
+	if err != nil {
+		return domain.StartedTask{}, err
+	}
+	group := domain.TaskStartGroup(input)
+	live, err := s.d.Callers.LiveInGroup(ctx, caller.Repo, file.Spec.Name, domain.TaskSource, group)
+	if err != nil {
+		return domain.StartedTask{}, fmt.Errorf("live tasks of %s: %w", file.Spec.Name, err)
+	}
+	if len(live) > 0 {
+		return domain.StartedTask{Task: live[0], Running: true}, nil
+	}
+	started, err := s.d.Callers.StartedBy(ctx, caller.ID)
+	if err != nil {
+		return domain.StartedTask{}, fmt.Errorf("tasks started by %s: %w", caller.ID, err)
+	}
+	if len(started) >= domain.MaxTaskStarts {
+		return domain.StartedTask{}, refusal("this run has started %d tasks already, the most a run starts", len(started))
+	}
+	out, err := s.startSaved(ctx, caller, file, input, group)
+	if err != nil {
+		return domain.StartedTask{}, err
+	}
+	if err := s.d.Callers.Note(ctx, caller.ID, domain.NoteText(domain.PhaseTaskStarted, fmt.Sprintf("#%s %s", out.Task.ID, file.Spec.Name))); err != nil {
+		s.d.Log.Warn("note a task start", "task", caller.ID, "err", err)
+	}
+	return domain.StartedTask{Task: out.Task}, nil
+}
+
+// listedFor is the saved task name, once the saved task caller runs from lists it.
+func (s *Service) listedFor(ctx context.Context, caller domain.Task, name string) (domain.SpecFile, error) {
+	files, err := s.d.Specs.TaskSpecs(ctx)
+	if err != nil {
+		return domain.SpecFile{}, fmt.Errorf("task specs: %w", err)
+	}
+	if caller.Spec == nil {
+		return domain.SpecFile{}, refusal("this task did not start from a saved task, so it has no saved task that lists a task to start")
+	}
+	own := slices.IndexFunc(files, func(f domain.SpecFile) bool { return f.Valid() && f.File == caller.Spec.File })
+	if own < 0 {
+		return domain.SpecFile{}, refusal("no saved task %q is left to say which tasks this task may start", caller.Spec.Name)
+	}
+	listed := files[own].Spec.Tasks
+	if !slices.Contains(listed, domain.SpecName(name)) {
+		if len(listed) == 0 {
+			return domain.SpecFile{}, refusal("the saved task %q lists no task this task may start", caller.Spec.Name)
+		}
+		return domain.SpecFile{}, refusal("the saved task %q does not list %q. It lists: %s", caller.Spec.Name, name, joinNames(listed))
+	}
+	i := slices.IndexFunc(files, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == name })
+	if i < 0 {
+		return domain.SpecFile{}, refusal("no saved task is named %q any more", name)
+	}
+	return files[i], nil
+}
+
+func joinNames(names []domain.SpecName) string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = strconv.Quote(string(n))
+	}
+	return strings.Join(out, ", ")
+}
+
+func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domain.SpecFile, input string, group domain.EventGroup) (task.Outcome, error) {
+	var denied *domain.NotAllowedError
+	if err := s.allowed(ctx, file.Spec, caller.Repo); errors.As(err, &denied) {
+		return task.Outcome{}, refusal("%s", denied.Error())
+	} else if err != nil {
+		return task.Outcome{}, err
+	}
+	occ, err := s.repoEvent(ctx, file, caller.Repo, "", "")
+	if err != nil {
+		return task.Outcome{}, err
+	}
+	prompts, err := file.Spec.Fill(occ.Incoming.Payload, nil)
+	if errors.Is(err, domain.ErrNoField) {
+		return task.Outcome{}, refusal("the saved task %q needs more than a repository to start, so a task cannot start it", file.Spec.Name)
+	} else if err != nil {
+		return task.Outcome{}, fmt.Errorf("fill the prompt: %w", err)
+	}
+	if input != "" {
+		prompts.Prompt += "\n\n" + input
+	}
+	id, err := s.d.Numbers.NextTaskID(ctx)
+	if err != nil {
+		return task.Outcome{}, fmt.Errorf("task number: %w", err)
+	}
+	from, err := json.Marshal(domain.TaskStartContext{Parent: caller.ID, Saved: file.Spec.Name, Input: input})
+	if err != nil {
+		return task.Outcome{}, fmt.Errorf("encode the event of %s: %w", id, err)
+	}
+	occ.Event = domain.Event{Source: domain.TaskSource, Group: group, Rev: domain.Revision("task-" + string(id)), Context: from}
+	in := eventInput(id, &occ, file, prompts, "")
+	in.CancelInProgress = false
+	out, err := s.d.Tasks.StartByEvent(ctx, in)
+	if err != nil {
+		return task.Outcome{}, fmt.Errorf("start %s: %w", file.Spec.Name, err)
+	}
+	s.d.Stop(ctx, append(slices.Clip(out.Effects), task.Effect{Kind: task.Started, Task: out.Task.ID}))
+	return out, nil
+}
+
+// TaskReader reads the events of tasks that a task started for the screens: the task that asked for them.
+type TaskReader struct{}
+
+func (TaskReader) ReadEvent(ev domain.Event) (domain.EventText, bool) {
+	var c domain.TaskStartContext
+	if ev.Source != domain.TaskSource || json.Unmarshal(ev.Context, &c) != nil || c.Parent == "" {
+		return domain.EventText{}, false
+	}
+	by := "task #" + string(c.Parent)
+	return domain.EventText{Subject: "started by " + by, Starter: by, URL: "/tasks/" + string(c.Parent)}, true
+}

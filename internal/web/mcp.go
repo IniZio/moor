@@ -60,6 +60,9 @@ func (t taskScope) addTools(ctx context.Context, s *server, m *mcp.Server) {
 	if s.deps.Forge != nil {
 		t.addForgeClone(s, m)
 	}
+	if s.deps.TaskStarts != nil {
+		t.addTaskStart(s, m)
+	}
 }
 
 // refusedText is the list as the agent reads it, each row with the reason in the words the Run page uses.

@@ -59,6 +59,15 @@ type Starter interface {
 	StartByEvent(ctx context.Context, in task.EventInput) (task.Outcome, error)
 }
 
+// Callers reads and notes the tasks that start tasks, and the tasks they started.
+type Callers interface {
+	// StartedBy lists the tasks the task parent started, whatever their state.
+	StartedBy(ctx context.Context, parent domain.TaskID) ([]domain.Task, error)
+	LiveInGroup(ctx context.Context, repo domain.Repo, spec domain.SpecName, source domain.EventSource, group domain.EventGroup) ([]domain.Task, error)
+	// Note adds a note to the task's rows.
+	Note(ctx context.Context, id domain.TaskID, text string) error
+}
+
 // Numbers hands out task ids.
 type Numbers interface {
 	NextTaskID(ctx context.Context) (domain.TaskID, error)

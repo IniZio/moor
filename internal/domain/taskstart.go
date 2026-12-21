@@ -1,0 +1,48 @@
+package domain
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+)
+
+// TaskSource is the source of the event of a task that another task started. Its Context is a TaskStartContext.
+const TaskSource EventSource = "task"
+
+// MaxTaskStarts is how many tasks one task may start in its run.
+const MaxTaskStarts = 3
+
+// TaskStartContext is the context of the event of a task another task started: who started it, which saved task, and the
+// text that followed its prompt. It is where the parent id lives, since a started task is an ordinary event task.
+type TaskStartContext struct {
+	Parent TaskID   `json:"parent"`
+	Saved  SpecName `json:"saved"`
+	Input  string   `json:"input,omitempty"`
+}
+
+// StartedByTask tells whether another task started the task, and which.
+func (t Task) StartedByTask() (TaskID, bool) {
+	if t.Event == nil || t.Event.Source != TaskSource {
+		return "", false
+	}
+	var c TaskStartContext
+	if json.Unmarshal(t.Event.Context, &c) != nil || c.Parent == "" {
+		return "", true
+	}
+	return c.Parent, true
+}
+
+// TaskStartGroup is the event group of a start of a saved task with input: the same input is the same group, so a
+// start while one runs finds it.
+func TaskStartGroup(input string) EventGroup {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(input)))
+	return EventGroup("input-" + hex.EncodeToString(sum[:])[:16])
+}
+
+// StartedTask is the answer to a task's start of a saved task: the task, and whether it was running already so the
+// start made none.
+type StartedTask struct {
+	Task    Task
+	Running bool
+}
