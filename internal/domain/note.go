@@ -76,6 +76,9 @@ const (
 	PhaseQueuedForRunner = "queued for a newer runner"
 	// PhaseQueuedForMachine says another machine left the queued task, which prepares the machine its detail names.
 	PhaseQueuedForMachine = "queued for its machine"
+	// PhaseQueuedBehind says a task that another task started waits for the run of the same saved task on the same
+	// repository that was made before it. Its detail is that saved task's name and the run's number.
+	PhaseQueuedBehind = "queued behind"
 	// PhaseCheckFailed says the check on the task's commit could not be made or changed, with GitHub's reason. A task
 	// has at most one, since the check is a side show that never holds the task or its comment.
 	PhaseCheckFailed = "check failed"

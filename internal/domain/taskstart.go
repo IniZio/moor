@@ -33,6 +33,18 @@ func (t Task) StartedByTask() (TaskID, bool) {
 	return c.Parent, true
 }
 
+// MadeBefore tells whether t was made before o: by creation time, then the length of the id and the id, the order the
+// store lists the tasks of one work in.
+func (t Task) MadeBefore(o Task) bool {
+	if !t.CreatedAt.Equal(o.CreatedAt) {
+		return t.CreatedAt.Before(o.CreatedAt)
+	}
+	if len(t.ID) != len(o.ID) {
+		return len(t.ID) < len(o.ID)
+	}
+	return t.ID < o.ID
+}
+
 // TaskStartGroup is the event group of a start of a saved task with input: the same input is the same group, so a
 // start while one runs finds it.
 func TaskStartGroup(input string) EventGroup {
@@ -40,9 +52,11 @@ func TaskStartGroup(input string) EventGroup {
 	return EventGroup("input-" + hex.EncodeToString(sum[:])[:16])
 }
 
-// StartedTask is the answer to a task's start of a saved task: the task, and whether it was running already so the
-// start made none.
+// StartedTask is the answer to a task's start of a saved task: the task, whether it was running already so the
+// start made none, and the run it waits behind.
 type StartedTask struct {
 	Task    Task
 	Running bool
+	// Behind is the older run of the same saved task on the same repository that holds Task in the queue, nil when none does.
+	Behind *Task
 }

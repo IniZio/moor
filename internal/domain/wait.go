@@ -18,6 +18,8 @@ const (
 	WaitModelLimit WaitKind = "model_limit"
 	// WaitPerson is a running task whose agent shows a dialog or a prompt only a person can answer.
 	WaitPerson WaitKind = "needs_person"
+	// WaitBehindRun is a task that another task started, queued while an older run of its saved task lives on its repository.
+	WaitBehindRun WaitKind = "behind_run"
 )
 
 // Wait says why a waiting task is not placed. Kind is empty when nothing holds it back, such as a linked machine

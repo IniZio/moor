@@ -31,6 +31,7 @@ type Store interface {
 	QueuedPrepares(ctx context.Context, id domain.RunnerID) ([]domain.TaskID, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)
+	RunAhead(ctx context.Context, t domain.Task) (domain.Task, bool, error)
 	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
 }
 

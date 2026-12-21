@@ -26,7 +26,8 @@ type startSavedArgs struct {
 func (t taskScope) addTaskStart(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "task_start", Description: "Start a saved task that this task's saved task lists in permissions.tasks, " +
 		"on this task's repository and with that saved task's own grants. Give input to follow its prompt. It returns the started task's number and address. " +
-		"A task started this way starts nothing, a run starts at most 3 tasks, and the same name and input while one runs returns that task."},
+		"A task started this way starts nothing, a run starts at most 3 tasks, and the same name and input while one runs returns that task. " +
+		"It waits while another run of that saved task is working on the repository, and the answer says which."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in startSavedArgs) (*mcp.CallToolResult, any, error) {
 			return t.startSaved(ctx, s, in)
 		})
@@ -46,7 +47,15 @@ func (t taskScope) startSaved(ctx context.Context, s *server, in startSavedArgs)
 		at = strings.TrimRight(s.cfg.PublicURL, "/") + at
 	}
 	if got.Running {
-		return toolText(fmt.Sprintf("task %s is running already for that input on %s: %s\nnothing started\n", got.Task.ID, got.Task.Repo.Path, at)), nil, nil
+		return toolText(fmt.Sprintf("task %s is running already for that input on %s: %s\n%snothing started\n", got.Task.ID, got.Task.Repo.Path, at, queuedBehind(got))), nil, nil
 	}
-	return toolText(fmt.Sprintf("started task %s on %s: %s\n", got.Task.ID, got.Task.Repo.Path, at)), nil, nil
+	return toolText(fmt.Sprintf("started task %s on %s: %s\n%s", got.Task.ID, got.Task.Repo.Path, at, queuedBehind(got))), nil, nil
+}
+
+// queuedBehind is the line that says the started task waits for the run ahead of it, and is empty when it waits for none.
+func queuedBehind(got domain.StartedTask) string {
+	if got.Behind == nil {
+		return ""
+	}
+	return fmt.Sprintf("queued behind %s #%s, which is working on this repository; task %s starts when it ends\n", got.Behind.Spec.Name, got.Behind.ID, got.Task.ID)
 }

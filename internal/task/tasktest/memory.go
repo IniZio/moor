@@ -94,6 +94,25 @@ func (m *Memory) HasNewer(_ context.Context, t domain.Task) (bool, error) {
 	return false, nil
 }
 
+// RunAhead is the oldest live task of the saved task and repository of t made before it, in the order of HasNewer.
+func (m *Memory) RunAhead(_ context.Context, t domain.Task) (domain.Task, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best *domain.Task
+	for _, o := range m.tasks {
+		if t.Spec == nil || o.Spec == nil || o.Spec.Name != t.Spec.Name || o.Repo != t.Repo || !o.State.Live() || o.ID == t.ID || !o.MadeBefore(t) {
+			continue
+		}
+		if best == nil || o.MadeBefore(*best) {
+			best = &o
+		}
+	}
+	if best == nil {
+		return domain.Task{}, false, nil
+	}
+	return clone(*best), true, nil
+}
+
 func idAfter(a, b domain.TaskID) bool {
 	if len(a) != len(b) {
 		return len(a) > len(b)

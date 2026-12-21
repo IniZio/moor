@@ -46,6 +46,9 @@ func (h *holding) passes(ctx context.Context, id domain.TaskID) bool {
 	if err != nil {
 		return false
 	}
+	if h.waitsBehind(ctx, t) {
+		return true
+	}
 	if t.Prepare != nil && t.Prepare.Machine != h.id {
 		h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseQueuedForMachine, "waits for "+string(t.Prepare.Machine)+", the machine it prepares")})
 		return true

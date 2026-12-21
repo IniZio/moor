@@ -16,6 +16,7 @@ type Store interface {
 	ByKey(ctx context.Context, key domain.TaskKey) (domain.Task, error)
 	LiveInGroup(ctx context.Context, repo domain.Repo, spec domain.SpecName, source domain.EventSource, group domain.EventGroup) ([]domain.Task, error)
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)
+	RunAhead(ctx context.Context, t domain.Task) (domain.Task, bool, error)
 	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
 	HasNote(ctx context.Context, id domain.TaskID, text string) (bool, error)
 	Save(ctx context.Context, w domain.TaskWrite) (domain.Task, error)
@@ -54,6 +55,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Subject) {
 		{"notes", notes},
 		{"live tasks in a group", liveInGroup},
 		{"a newer task of the same work", hasNewer},
+		{"the run ahead of a task", runAhead},
 		{"returned values are copies", copies},
 	}
 	for _, c := range cases {
