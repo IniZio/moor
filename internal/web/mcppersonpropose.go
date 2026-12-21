@@ -12,7 +12,7 @@ import (
 )
 
 type personProposeArgs struct {
-	Task  string         `json:"task" jsonschema:"the saved task's name, such as pr-evidence"`
+	Task  string         `json:"task" jsonschema:"the saved task, by its name or its slug, such as PR evidence or pr-evidence"`
 	Note  string         `json:"note,omitempty" jsonschema:"the title line, then why the change is worth making"`
 	Text  *string        `json:"text,omitempty" jsonschema:"only to rewrite the whole saved task: its whole new text; change keys with edits"`
 	Edits []proposedEdit `json:"edits,omitempty" jsonschema:"the keys to change, each set to its whole new value or removed; every other line stays as it is"`
@@ -25,7 +25,7 @@ func (p personScope) addProposeTool(s *server, m *mcp.Server) {
 	}
 	schema.AdditionalProperties = nil
 	mcp.AddTool(m, &mcp.Tool{Name: "propose", InputSchema: schema, Description: "Propose a change to a saved task, which a person applies or drops. " +
-		"Give task, note and the change: edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; " +
+		"Give task, by its name or slug, note and the change: edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; " +
 		"give text, never with edits, only to rewrite the whole saved task. The answer gives the address to pass to the person. At most 1 MiB in all."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in personProposeArgs) (*mcp.CallToolResult, any, error) {
 			return p.propose(p.in(ctx), s, in)
@@ -45,11 +45,11 @@ func (p personScope) propose(ctx context.Context, s *server, in personProposeArg
 	case size > maxProposal:
 		return toolRefusal("a proposal holds at most 1 MiB, and this one holds more\n"), nil, nil
 	}
-	name := strings.TrimSpace(in.Task)
-	file, err := domain.SavedSpecFile(name)
-	if err != nil {
-		return toolRefusal(fmt.Sprintf("no saved task is named %q\n", name)), nil, nil
+	file, refusal, err := s.savedTaskFile(ctx, in.Task)
+	if refusal != "" || err != nil {
+		return toolRefusal(refusal), nil, err
 	}
+	name := domain.SavedName(file)
 	ask := domain.Ask{Key: proposalKey(struct {
 		By domain.Person
 		personProposeArgs

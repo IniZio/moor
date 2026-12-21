@@ -44,6 +44,8 @@ type personRig struct {
 	asks  *questions
 	kb    *keyboard
 	specs TaskSpecService
+	// source lists the saved tasks by name, none by default.
+	source SpecSource
 }
 
 func newPersonRig() *personRig {
@@ -158,7 +160,7 @@ func (g *personRig) handler(t *testing.T, services ServiceTokens) http.Handler {
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
 		SignIn: fakeSignIn{g: g}, Services: services, Tasks: fakeTasks{g: g}, Start: flaky{g: g}, Repos: fakeRepos{},
 		TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Terms: g.kb, Forge: &fakeForge{},
-		Asks: g.asks, Act: liveSteer{g: g}, TaskSpecs: g.specs, Messages: g.svc,
+		Asks: g.asks, Act: liveSteer{g: g}, TaskSpecs: g.specs, Messages: g.svc, Specs: g.source,
 	})
 	if err != nil {
 		t.Fatal(err)
