@@ -3,6 +3,7 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -59,6 +60,23 @@ func (t Task) WaitsForPerson() bool { return t.State == Waiting && t.Awaits == A
 // BoxesStop tells a task whose machine stops its Boxes, keeping their files: a done task, kept for its keep window, and
 // one that waits for the tasks it started. box_start starts one again.
 func (t Task) BoxesStop() bool { return t.State == Done || t.WaitsForStarted() }
+
+// ReasonStartsEnded is why a task that waited for the tasks it started runs again: its state row says so, and until a
+// note says its line went out, it is the stored fact that the line is still owed.
+const ReasonStartsEnded = "the tasks it started have ended"
+
+// AfterWake is the rows after the newest state row of rows, when that row woke the task from its wait for the tasks it
+// started; false when the newest state row is another, or none is in rows.
+func AfterWake(rows []EventRow) ([]EventRow, bool) {
+	for i := len(rows) - 1; i >= 0; i-- {
+		var d StateData
+		if rows[i].Kind != KindState || json.Unmarshal(rows[i].Data, &d) != nil {
+			continue
+		}
+		return rows[i+1:], d.From == Waiting.String() && d.To == Running.String() && d.Reason == ReasonStartsEnded
+	}
+	return nil, false
+}
 
 // StartsEndedPrefix starts the line typed into a task's terminal once every task it started has ended, and the answer
 // of a wait for tasks that had all ended already.

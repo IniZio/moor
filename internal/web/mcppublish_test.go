@@ -146,3 +146,20 @@ func TestThePublishToolTellsTheAgentItsTasksResultWords(t *testing.T) {
 		}
 	}
 }
+
+// A task that waits for the tasks it started holds no slot, so its publish gets the refusal its other tools get, before
+// any file is read from its desk.
+func TestAPublishWhileTheTaskWaitsForTheTasksItStartedIsRefusedBeforeAnyUpload(t *testing.T) {
+	waiting := domain.Task{ID: "7", State: domain.Waiting, Awaits: domain.AwaitsStarted}
+	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
+		Results: gatherNowhere{}, FileResults: true, TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{},
+		Terms: holderTerms{}, Tasks: oneTask{t: waiting},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, isErr := callTool(t, timedServer(t, h), "publish", map[string]any{"path": "/share/page", "line": "Two files"})
+	if !isErr || text != startsWaitRefusal {
+		t.Errorf("error %v, %q, want %q", isErr, text, startsWaitRefusal)
+	}
+}

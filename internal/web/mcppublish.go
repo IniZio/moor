@@ -100,11 +100,19 @@ func (f folderPublish) deskPath() string {
 }
 
 // publishFolder makes the next version of a task's result from the files at a path on its desk: it has the files put
-// in the blob store, then publishes their manifest. The publish tool and the publish command both end here. while
+// in the blob store, then publishes their manifest. A task that waits for the tasks it started is refused before any
+// upload, as its other tools are. The publish tool and the publish command both end here. while
 // runs the upload and then the post, which waits out a source that is down, so a caller can tell its reader what is
 // under way. A refusal of the files is why, a sentence for the
 // agent; any other failure is err, and files is the count the version holds.
 func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderPublish, while func(what string, do func())) (got ResultReceipt, files int, why string, err error) {
+	t, err := s.deps.Tasks.Load(ctx, id)
+	if err != nil {
+		return ResultReceipt{}, 0, "", fmt.Errorf("read task %s: %w", id, err)
+	}
+	if t.WaitsForStarted() {
+		return ResultReceipt{}, 0, startsWaitRefusal, nil
+	}
 	var m domain.ResultManifest
 	while("uploading "+in.deskPath(), func() { m, why, err = s.gather(ctx, id, gatherAsk{Path: in.deskPath(), Entry: in.Entry}) })
 	if why != "" || err != nil {
