@@ -22,6 +22,14 @@ func (r *Runner) ensureBox(ctx context.Context, j *job, f wire.Fence, name domai
 	if err != nil {
 		return got, err
 	}
+	filled, err := r.fillBox(ctx, j, f, name, b, fresh)
+	got.CheckedOut, got.Commit, got.PutBack = filled.CheckedOut, filled.Commit, filled.PutBack
+	return got, err
+}
+
+// fillBox checks the repository out in the running Box and sets it up, and says what each step did.
+func (r *Runner) fillBox(ctx context.Context, j *job, f wire.Fence, name domain.BoxName, b wire.BoxSpec, fresh bool) (wire.BoxStartReply, error) {
+	var got wire.BoxStartReply
 	r.send(j, f, domain.PhaseBox)
 	if b.Repo == (wire.Repo{}) {
 		return got, nil
@@ -47,15 +55,17 @@ func (r *Runner) ensureBox(ctx context.Context, j *job, f wire.Fence, name domai
 	return got, err
 }
 
-// runBox makes the Box when the host has none, starts it when stopped, and leaves a running one as it is.
+// runBox makes the Box when the host has none, starts it when stopped, and brings up one that runs or was only created.
+// A start with a spec is one the portal never saw end, so a Box it finds running or created may be one a runner restart
+// cut midway, and Up converges it to what a whole start leaves.
 func (r *Runner) runBox(ctx context.Context, j *job, f wire.Fence, name domain.BoxName, b wire.BoxSpec, fresh bool) (wire.BoxStartReply, error) {
 	var got wire.BoxStartReply
 	h, _, err := r.held(ctx, f.Task)
 	if err != nil {
 		return got, err
 	}
-	switch boxState(h, name) {
-	case Missing:
+	switch state := boxState(h, name); state {
+	case Missing, created, running:
 		box := Box{Fence: f, Name: asField(name), Fresh: fresh, Proxies: b.Proxies, Env: b.BoxEnv, Warm: b.Warm, EtcHosts: b.EtcHosts, Save: b.Save, Note: r.upNote(j, f)}
 		if fresh {
 			box.Warm = nil
@@ -66,8 +76,7 @@ func (r *Runner) runBox(ctx context.Context, j *job, f wire.Fence, name domain.B
 		if err := r.cfg.Host.Up(ctx, box); err != nil {
 			return got, fmt.Errorf("runner: up the Box of %s: %w", f.Task, err)
 		}
-		got.Created, got.Started = true, true
-	case running:
+		got.Created, got.Started = state != running, state != running
 	default:
 		if got.Started, err = r.cfg.Host.StartBox(ctx, f, name, b.EtcHosts); err != nil {
 			return got, fmt.Errorf("runner: start Box %s of %s: %w", name, f.Task, err)
@@ -76,8 +85,11 @@ func (r *Runner) runBox(ctx context.Context, j *job, f wire.Fence, name domain.B
 	return got, nil
 }
 
-// running is the state the host gives a running container.
-const running = "running"
+// running and created are the states the host gives a running container and one made but never started.
+const (
+	running = "running"
+	created = "created"
+)
 
 // asField is the name as the port's structs carry it: empty for MainBox, as the rows and link messages do.
 func asField(name domain.BoxName) domain.BoxName { return domain.BoxName(name.Field()) }
@@ -207,11 +219,9 @@ func (r *Runner) boxStart(st Stream) error {
 		return err
 	}
 	if s.Spec != nil {
-		done, err := r.boot()
-		if err != nil {
+		if err := r.boot(); err != nil {
 			return err
 		}
-		defer done()
 	}
 	j := r.job(s.Task)
 	ctx, end := r.cancellable(j)

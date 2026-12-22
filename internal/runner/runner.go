@@ -57,8 +57,6 @@ type Config struct {
 	Linked func()
 	// GitCache is how a task start and a warm build use the mirror of their repository on this machine.
 	GitCache GitCache
-	// BootWait bounds how long an update waits for the boots and warm builds in flight. Zero is two minutes.
-	BootWait time.Duration
 	// HeldDir keeps the lines held for a blocked agent, one file per task, so a restart types them still. Empty keeps
 	// them in memory only.
 	HeldDir string
@@ -86,9 +84,7 @@ type Runner struct {
 	cfg     Config
 	ctx     context.Context
 	restart context.CancelCauseFunc
-	// boots is held for reading by each start and warm build in flight, and for writing by an update about to swap the build.
-	// updating is set from when an update waits for them, so none begins meanwhile.
-	boots    sync.RWMutex
+	// updating is set once an update swapped the build, so no start or warm build begins before the restart.
 	updating atomic.Bool
 	wg       sync.WaitGroup
 	hub      hub
@@ -159,9 +155,6 @@ func New(cfg Config) *Runner {
 	}
 	if cfg.CloneURL == "" {
 		cfg.CloneURL = DefaultCloneURL
-	}
-	if cfg.BootWait == 0 {
-		cfg.BootWait = defaultBootWait
 	}
 	return &Runner{cfg: cfg, jobs: map[string]*job{}, kept: map[string]bool{}, hub: hub{subs: map[chan wire.TaskWatchLine]struct{}{}}}
 }
