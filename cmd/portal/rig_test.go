@@ -83,8 +83,9 @@ type fakeHost struct {
 	// mirrors are the git mirrors the host lists, and mirrorsRemoved the removals asked, in order.
 	mirrors        []runner.GitMirror
 	mirrorsRemoved [][]domain.Repo
-	// execLooked, when set, hears of each look at a running exec.
+	// execLooked, when set, hears of each look at a running exec. execEnded ends exec 2 with exit code 0.
 	execLooked chan struct{}
+	execEnded  bool
 	// shells are the Box shells opened.
 	shells []*echoTTY
 }

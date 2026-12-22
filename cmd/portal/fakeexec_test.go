@@ -51,14 +51,17 @@ func (h *fakeHost) StartExec(context.Context, string, domain.BoxName, string, st
 	return 2, nil
 }
 
-// LookExec finds exec 2 running, and tells looked, when set, of each look.
+// LookExec finds exec 2 running until execEnded, and tells looked, when set, of each look.
 func (h *fakeHost) LookExec(_ context.Context, _ string, _ domain.BoxName, n int) (runner.ExecLook, error) {
 	if n != 2 {
 		return runner.ExecLook{State: domain.ExecUnknown}, nil
 	}
 	h.mu.Lock()
-	looked := h.execLooked
+	looked, ended := h.execLooked, h.execEnded
 	h.mu.Unlock()
+	if ended {
+		return runner.ExecLook{State: domain.ExecEnded}, nil
+	}
 	if looked != nil {
 		select {
 		case looked <- struct{}{}:
