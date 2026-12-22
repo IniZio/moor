@@ -98,6 +98,24 @@
                           "required": {
                             "type": "boolean",
                             "description": "Whether a value must be given."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "string",
+                              "choice",
+                              "boolean",
+                              "number"
+                            ],
+                            "description": "The kind of value. Leave out for string."
+                          },
+                          "options": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array",
+                            "minItems": 1,
+                            "description": "The values a choice allows."
                           }
                         },
                         "additionalProperties": false,

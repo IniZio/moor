@@ -33,7 +33,7 @@ func (s *Service) RunWith(ctx context.Context, spec, input string, on domain.Run
 		s.startAtNewest(ctx, specs)
 		file = specs[0]
 	}
-	return s.once(ctx, file, runKind{}, input, by, sight)
+	return s.once(ctx, file, runKind{inputs: on.Inputs}, input, by, sight)
 }
 
 // specOn is the saved spec as RunOn picks it.
@@ -57,16 +57,18 @@ func (s *Service) specOn(ctx context.Context, spec string, on domain.RunOn) (dom
 
 // runKind is what sets a task apart from a plain Run. A draft names the saved spec its text is of. A measured task,
 // one a Try starts, is a piece of work of its own, so it supersedes no task and no task supersedes it, and it reads
-// each repository in heads, other than its own, at the commit heads gives.
+// each repository in heads, other than its own, at the commit heads gives. Inputs are the saved task's inputs the
+// person gave by name, which the task's event keeps.
 type runKind struct {
 	draftOf  domain.SpecName
 	measured bool
 	heads    map[domain.Repo]domain.Commit
+	inputs   map[string]string
 }
 
 // once starts the one task of a Run, or of a Try as kind says.
 func (s *Service) once(ctx context.Context, file domain.SpecFile, kind runKind, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
-	occ, err := s.runEvent(ctx, file, strings.TrimSpace(input))
+	occ, err := s.runEvent(ctx, file, strings.TrimSpace(input), kind.inputs)
 	if err != nil {
 		return task.Outcome{}, err
 	}
@@ -82,9 +84,12 @@ func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKin
 		return task.Outcome{}, &domain.CannotActError{Why: why}
 	}
 	occ.Actor = string(by)
-	prompts, err := file.Spec.Fill(occ.Incoming.Payload, nil)
+	prompts, err := file.Spec.FillInputs(occ.Incoming.Payload, kind.inputs)
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("fill the prompt: %w", err)
+	}
+	if occ.Event.Context, err = domain.WithInputs(occ.Event.Context, kind.inputs); err != nil {
+		return task.Outcome{}, err //nolint:wrapcheck // the domain's own words
 	}
 	id, err := s.d.Numbers.NextTaskID(ctx)
 	if err != nil {
@@ -107,8 +112,8 @@ func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKin
 	return out, nil
 }
 
-// runEvent reads what a person gave Run into the event it stands for.
-func (s *Service) runEvent(ctx context.Context, file domain.SpecFile, input string) (domain.Occurrence, error) {
+// runEvent reads what a person gave Run into the event it stands for, with the inputs they gave by name.
+func (s *Service) runEvent(ctx context.Context, file domain.SpecFile, input string, inputs map[string]string) (domain.Occurrence, error) {
 	if file.Spec.On.PullRequest == nil {
 		repo, err := domain.ParseRepoLink(input)
 		if err != nil {
@@ -121,14 +126,14 @@ func (s *Service) runEvent(ctx context.Context, file domain.SpecFile, input stri
 	case err == nil:
 		return occ, nil
 	case file.Spec.On.WorkflowDispatch != nil && errors.Is(err, domain.ErrBadLink):
-		return s.repoForLink(ctx, file, input)
+		return s.repoForLink(ctx, file, input, inputs)
 	}
 	return occ, fmt.Errorf("read the link: %w", err)
 }
 
 // repoForLink reads the input of a pull request spec started by hand, which is no pull request link, as a
 // repository. A prompt that cannot be filled without a pull request still asks for a link.
-func (s *Service) repoForLink(ctx context.Context, file domain.SpecFile, input string) (domain.Occurrence, error) {
+func (s *Service) repoForLink(ctx context.Context, file domain.SpecFile, input string, inputs map[string]string) (domain.Occurrence, error) {
 	repo, err := domain.ParseRepoLink(input)
 	if err != nil {
 		return domain.Occurrence{}, fmt.Errorf("%w: %q: %w", domain.ErrBadRunInput, input, err)
@@ -137,7 +142,7 @@ func (s *Service) repoForLink(ctx context.Context, file domain.SpecFile, input s
 	if err != nil {
 		return occ, err
 	}
-	if _, err := file.Spec.Fill(occ.Incoming.Payload, nil); errors.Is(err, domain.ErrNoField) {
+	if _, err := file.Spec.FillInputs(occ.Incoming.Payload, inputs); errors.Is(err, domain.ErrNoField) {
 		return domain.Occurrence{}, fmt.Errorf("read the link: %w: %q is a repository and the prompt needs a pull request: %w", domain.ErrBadLink, input, err)
 	}
 	return occ, nil

@@ -234,6 +234,8 @@ func (onDoc) JSONSchema() *jsonschema.Schema {
 				{"description", &jsonschema.Schema{Type: "string", Description: "What the input is for."}},
 				{"default", &jsonschema.Schema{Description: "The value when none is given."}},
 				{"required", &jsonschema.Schema{Type: "boolean", Description: "Whether a value must be given."}},
+				{"type", &jsonschema.Schema{Type: "string", Enum: []any{"string", "choice", "boolean", "number"}, Description: "The kind of value. Leave out for string."}},
+				{"options", withDesc(list(&jsonschema.Schema{Type: "string"}), "The values a choice allows.")},
 			}))}},
 		}))},
 	})

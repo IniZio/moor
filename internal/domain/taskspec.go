@@ -76,12 +76,14 @@ type ScheduleOn struct {
 	Timezone string
 }
 
-// Input is a run input in the shape GitHub Actions has. Nothing reads it yet.
+// Input is a run input in the shape GitHub Actions has. Options are the values a choice allows.
 type Input struct {
 	Name        string
 	Description string
 	Default     *string
 	Required    bool
+	Type        InputType
+	Options     []string
 }
 
 // DispatchOn lets a person start a task with Run, and keeps the inputs the spec declared.
@@ -194,7 +196,10 @@ func (o On) validate() error {
 	if err := o.PullRequest.validate(); err != nil {
 		return err
 	}
-	return o.WorkflowDispatch.validate()
+	if err := o.WorkflowDispatch.validate(); err != nil {
+		return err
+	}
+	return o.unattended()
 }
 
 func (p *PullRequestOn) validate() error {
@@ -222,6 +227,9 @@ func (d *DispatchOn) validate() error {
 	for _, in := range d.Inputs {
 		if CheckInputName(in.Name) != nil || seen[in.Name] {
 			return fmt.Errorf("invalid or repeated input name %q", in.Name)
+		}
+		if err := in.Check(); err != nil {
+			return err
 		}
 		seen[in.Name] = true
 	}

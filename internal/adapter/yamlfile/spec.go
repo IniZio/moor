@@ -406,7 +406,7 @@ func (w *walker) input(name string, n *yaml.Node) domain.Input {
 	if isNull(n) {
 		return in
 	}
-	o := w.object(n, "input "+name, []string{"description", "default", "required"})
+	o := w.object(n, "input "+name, []string{"description", "default", "required", "type", "options"})
 	if o == nil {
 		return in
 	}
@@ -418,6 +418,16 @@ func (w *walker) input(name string, n *yaml.Node) domain.Input {
 	}
 	if v, ok := o.get("required"); ok {
 		in.Required = w.flag(v, "required")
+	}
+	if v, ok := o.get("type"); ok {
+		typ, _ := w.text(v, "type")
+		in.Type = domain.InputType(typ)
+	}
+	if v, ok := o.get("options"); ok {
+		in.Options = w.texts(v, "options", "an option")
+	}
+	if err := in.Check(); err != nil {
+		w.fail(n, "%v", err)
 	}
 	return in
 }

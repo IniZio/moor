@@ -19,7 +19,7 @@ type fakeTaskStarts struct {
 	err   error
 }
 
-func (f *fakeTaskStarts) StartForTask(_ context.Context, caller domain.Task, name, input string) (domain.StartedTask, error) {
+func (f *fakeTaskStarts) StartForTask(_ context.Context, caller domain.Task, name, input string, _ map[string]string) (domain.StartedTask, error) {
 	f.asked = append(f.asked, fmt.Sprintf("%s %s %q", caller.ID, name, input))
 	return f.reply, f.err
 }

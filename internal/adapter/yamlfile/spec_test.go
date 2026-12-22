@@ -166,7 +166,7 @@ var specErrorCases = []errorCase{
 	{"model host in permissions", skeleton + "permissions:\n  hosts: [api.anthropic.com]\n", 6, "api.anthropic.com is a model vendor's host"},
 	{"forge host alone in permissions", skeleton + "permissions:\n  hosts:\n    - github.com\n", 7, "github.com is GitHub's host: list the requests the task makes on it"},
 	{"host listed twice in permissions", skeleton + "permissions:\n  hosts: [a.example.org, a.example.org]\n", 6, "listed twice"},
-	{"unknown input key", "name: a\non:\n  workflow_dispatch:\n    inputs:\n      env:\n        type: choice\nprompt: p\n", 6, `unknown key "type"`},
+	{"unknown input key", "name: a\non:\n  workflow_dispatch:\n    inputs:\n      env:\n        kind: x\nprompt: p\n", 6, `unknown key "kind"`},
 	{"unknown dispatch key", "name: a\non:\n  workflow_dispatch:\n    branches: x\nprompt: p\n", 4, `unknown key "branches"`},
 	{"repeated key", "name: a\nname: b\non:\n  workflow_dispatch:\nprompt: p\n", 2, `"name" is repeated`},
 	{"key that is not text", "[a]: b\n", 1, "not text"},

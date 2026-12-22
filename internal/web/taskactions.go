@@ -106,16 +106,17 @@ func (s *server) repostTask(w http.ResponseWriter, r *http.Request) {
 // reRunRefused is the toast for a task that has not ended.
 const reRunRefused = "Only a task that has ended can be re-run."
 
-// reRunSpec runs an ended event task's spec again on the same pull request or repository, as a Run by the person who
-// pressed Re-run. Run reads the spec and the pull request's head afresh, so the new task follows the home and the
-// branch and replays no old prompt.
+// reRunSpec runs an ended event task's spec again on the same pull request or repository, with the inputs it was given
+// by name, as a Run by the person who pressed Re-run. Run reads the spec and the pull request's head afresh, so the new
+// task follows the home and the branch and replays no old prompt.
 func (s *server) reRunSpec(w http.ResponseWriter, r *http.Request, old domain.Task) {
 	if old.State.Live() {
 		s.reply(w, r, http.StatusConflict, reRunRefused, task.Outcome{})
 		return
 	}
 	input, where := s.runInputOf(old)
-	out, err := s.deps.Run.RunWith(r.Context(), string(old.Spec.Name), input, domain.RunOn{Harness: s.reHarness(r, old)}, personOf(r.Context()), sightOf(r.Context()))
+	on := domain.RunOn{Harness: s.reHarness(r, old), Inputs: domain.EventInputs(old.Event.Context)}
+	out, err := s.deps.Run.RunWith(r.Context(), string(old.Spec.Name), input, on, personOf(r.Context()), sightOf(r.Context()))
 	if refuseMissingKey(w, r, err) {
 		return
 	}

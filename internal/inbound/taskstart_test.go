@@ -85,7 +85,7 @@ func caller() domain.Task {
 
 func (w *startWorld) start(from domain.Task, name, input string) (domain.StartedTask, error) {
 	svc := inbound.New(inbound.Deps{Specs: w, Allowed: w, Numbers: w, Tasks: w, Branches: w, Callers: w})
-	got, err := svc.StartForTask(context.Background(), from, name, input)
+	got, err := svc.StartForTask(context.Background(), from, name, input, nil)
 	if err != nil {
 		return got, fmt.Errorf("start %q: %w", name, err)
 	}

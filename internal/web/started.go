@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -128,6 +129,19 @@ func startInput(t domain.Task) string {
 	return strings.TrimSpace(c.Input)
 }
 
+// inputsGiven is the paragraph that names the inputs a task was given by name, under the name of who gave them, one per
+// line in the order of their names; none when it was given none.
+func inputsGiven(inputs map[string]string, from string) []string {
+	if len(inputs) == 0 {
+		return nil
+	}
+	lines := []string{"Inputs from " + from + ":"}
+	for _, name := range slices.Sorted(maps.Keys(inputs)) {
+		lines = append(lines, name+": "+inputs[name])
+	}
+	return []string{strings.Join(lines, "\n")}
+}
+
 // labelInput reads a prompt as paragraphs, with the input that ends it set apart under the name of who gave it. A prompt
 // that does not end in the input is read as it is.
 func labelInput(prompt, input, from string) []string {
@@ -163,7 +177,7 @@ func (s *server) markStarts(ctx context.Context, v *runView, t domain.Task, rows
 	v.Facts.By, v.Subject = by, ""
 	if first := v.Thread.Items; len(first) > 0 && first[0].Kind == itemSource && t.Spec != nil {
 		first[0].Line = string(t.Spec.Name) + " · " + by
-		first[0].Paras = labelInput(t.Prompt, startInput(t), by)
+		first[0].Paras = append(labelInput(t.Prompt, startInput(t), by), inputsGiven(domain.EventInputs(t.Event.Context), by)...)
 	}
 }
 
