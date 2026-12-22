@@ -422,7 +422,7 @@ func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
 	}
 	who, last := proposal(spec)
 	return "moor refused " + action + " " + target + "\n" +
-		"forge " + repo.String() + ": " + who + " gives no GitHub access on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
+		"repository " + repo.String() + ": " + who + " gives no GitHub access on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
 		"Narrowest line: permissions.forge: {" + key + ": [read]}\n" +
 		last + " List every refusal in this task: the refused tool\n"
 }

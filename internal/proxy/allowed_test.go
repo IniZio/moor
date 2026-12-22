@@ -97,7 +97,7 @@ func TestARepositoryTakenOffTheListIsRefusedAtTheNextPolicy(t *testing.T) {
 	g.portal.set(readPolicy(2, host))
 	waitFor(t, "the fetch refused", func() bool {
 		resp, body := do(t, g.client, "GET", refs, nil)
-		return resp.StatusCode == http.StatusForbidden && strings.Contains(body, "forge github.com/example-org/ui-kit:")
+		return resp.StatusCode == http.StatusForbidden && strings.Contains(body, "repository github.com/example-org/ui-kit:")
 	})
 }
 

@@ -57,11 +57,11 @@ func HostRefusal(spec SpecName, method Method, url string, host HostPort, path s
 // and HEAD on any path, off the forge, and else the method and path.
 func hostsLine(method Method, host HostPort, path string) string {
 	if (method == "GET" || method == "HEAD") && !slices.Contains(forgeHosts, host.Host) {
-		return "task spec permissions.hosts: [" + host.String() + "]"
+		return "permissions.hosts: [" + host.String() + "]"
 	}
 	entry := string(method) + " " + path
 	if _, err := ParseEntry(entry); err != nil || strings.ContainsAny(path, "*{}") {
 		return "none, a hosts line cannot name the path " + path
 	}
-	return "task spec permissions.hosts: {" + host.String() + ": [" + strconv.Quote(entry) + "]}"
+	return "permissions.hosts: {" + host.String() + ": [" + strconv.Quote(entry) + "]}"
 }

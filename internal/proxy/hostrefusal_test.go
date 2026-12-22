@@ -19,7 +19,7 @@ func TestARefusedHTTPSTunnelFinishesTLSAndAnswersEachRequestWithTheFourLines(t *
 	resp, body := do(t, g.client, "GET", "https://unlisted.example/a?q=1", nil)
 	want := "moor refused GET https://unlisted.example/a\n" +
 		"host unlisted.example: no task, repository or org rule allows GET /a on it\n" +
-		"Narrowest line: task spec permissions.hosts: [unlisted.example]\n" + proposeOwn
+		"Narrowest line: permissions.hosts: [unlisted.example]\n" + proposeOwn
 	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "host_not_allowed" || body != want {
 		t.Fatalf("a tunnel to an unlisted host on 443: %s, reason %q:\n%s\nwant the four lines:\n%s", resp.Status, resp.Header.Get("X-Deny-Reason"), body, want)
 	}

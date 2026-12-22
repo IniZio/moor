@@ -106,7 +106,7 @@ func refusalListed(t *testing.T, pt *portal, src repoSource, id domain.TaskID) {
 		listed = callTool(t, mcpEndpoint(pt, id), taskToken(t, id), "refused", nil)
 		return strings.Contains(listed, src.addr)
 	})
-	if !strings.Contains(listed, "forge not granted") {
+	if !strings.Contains(listed, "GitHub access not granted") {
 		t.Errorf("the refused tool lists:\n%s", listed)
 	}
 }

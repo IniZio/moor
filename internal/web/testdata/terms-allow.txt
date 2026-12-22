@@ -8,13 +8,11 @@ internal/domain/ask.go spec # sentences typed to the agent once a person has ans
 internal/domain/experiment.go can be harness # names the harness YAML field
 internal/domain/forge.go forge # refusal text typed to the agent, and errors that name the permissions.forge key
 internal/domain/forge.go spec # refusal text typed to the agent
-internal/domain/hostrefusal.go task spec permissions.hosts # line typed to the agent that names the YAML path
 internal/domain/ownspec.go forge: # YAML key the stored task writes
 internal/domain/ownspec.go harness: # YAML key the stored task writes
 internal/adapter/yamlfile/spec.go permissions.forge # names the YAML key
 internal/adapter/yamlfile/spec.go forge: { # names the permissions.forge YAML key in its example
 internal/domain/blockedhosts.go a Try only reads the forge # refusal reason the agent reads through the refused tool
-internal/domain/blockedhosts.go forge not granted: the task's forge actions # refusal reason the agent reads; it points at the forge key
 internal/web/connections.go Webhook secret # GitHub names this field a webhook secret, and the page shows the name GitHub shows
 internal/web/proxyapi.go no such credential # answer of the proxy API that a machine reads
 internal/domain/repospec.go secret %q is repeated # names the secrets block of the repository settings YAML
