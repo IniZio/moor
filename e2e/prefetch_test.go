@@ -151,7 +151,7 @@ func (r *prefetchRig) refusedFree(t *testing.T) {
 	}
 	out := inBox(t, r.prefix+"-"+string(id)+"-box", "git clone -q http://"+r.src.addr+"/example-org/shop-app.git /tmp/app 2>&1; echo rc=$?")
 	lines, ok := domain.ForgeRefusalIn(out)
-	if strings.HasSuffix(out, "rc=0") || !ok || !strings.Contains(lines, "forge github.com/example-org/shop-app:") {
+	if strings.HasSuffix(out, "rc=0") || !ok || !strings.Contains(lines, "repository github.com/example-org/shop-app:") {
 		t.Errorf("the clone printed:\n%s", out)
 	}
 	_, err := task.New(r.db, clock{}, standinTasks).Cancel(context.Background(), id)

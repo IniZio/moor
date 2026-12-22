@@ -86,7 +86,7 @@ func TestAFetchGetsTheGitHubCredentialOnlyForARepositoryThePolicyGrants(t *testi
 		t.Fatalf("the proxy asked for %v, want the github credential for the granted ui-kit", asked)
 	}
 	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/shop-web.git/info/refs?service=git-upload-pack", nil)
-	if resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || !strings.Contains(body, "forge github.com/example-org/shop-web:") || len(g.portal.askedFor()) != 1 {
+	if resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || !strings.Contains(body, "repository github.com/example-org/shop-web:") || len(g.portal.askedFor()) != 1 {
 		t.Fatalf("a fetch of the ungranted shop-web: %s %s, asked %v", resp.Status, body, g.portal.askedFor())
 	}
 }

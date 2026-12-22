@@ -122,7 +122,7 @@ func TestARedirectedTLSRequestToAnUnlistedHostGetsTheFourLinesAndIsReported(t *t
 	resp, body := do(t, c, "GET", "https://unlisted.test/page", nil)
 	want := "moor refused GET https://unlisted.test/page\n" +
 		"host unlisted.test: no task, repository or org rule allows GET /page on it\n" +
-		"Narrowest line: task spec permissions.hosts: [unlisted.test]\n" + proposeOwn
+		"Narrowest line: permissions.hosts: [unlisted.test]\n" + proposeOwn
 	if resp.StatusCode != http.StatusForbidden || body != want {
 		t.Fatalf("a redirected request to an unlisted host: %s:\n%s\nwant the four lines:\n%s", resp.Status, body, want)
 	}

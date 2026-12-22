@@ -97,7 +97,7 @@ func TestAForgeRefusalNamesTheTasksSpecAndOnlyAnOwnSpecsTaskIsToldToProposeAChan
 	for _, c := range cases {
 		path := string(c.repo.Path)
 		want := "moor refused git clone https://github.com/" + path + ".git\n" +
-			"forge github.com/" + path + ": " + c.who + " gives no GitHub access on " + path + ", so it cannot read " + path + "\n" +
+			"repository github.com/" + path + ": " + c.who + " gives no GitHub access on " + path + ", so it cannot read " + path + "\n" +
 			"Narrowest line: permissions.forge: {" + path + ": [read]}\n" + c.last
 		if got := domain.ForgeRefusal(c.repo, c.spec, "git clone", "https://github.com/"+path+".git"); got != want {
 			t.Errorf("%s:\n%s\nwant:\n%s", c.name, got, want)

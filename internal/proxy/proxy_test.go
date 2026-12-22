@@ -288,10 +288,10 @@ func TestAnUnlistedHostOrRequestIsRefusedWithItsReasonAndReported(t *testing.T) 
 	cases := []struct{ method, url, reason, lines string }{
 		{"GET", "http://" + plain + "/a?token=x", "host_not_allowed", "moor refused GET http://" + plain + "/a\n" +
 			"host " + plain + ": no task, repository or org rule allows GET /a on it\n" +
-			"Narrowest line: task spec permissions.hosts: [" + plain + "]\n" + proposeOwn},
+			"Narrowest line: permissions.hosts: [" + plain + "]\n" + proposeOwn},
 		{"POST", "https://" + up + "/orders/example-org/shop-web/7", "request_not_allowed", "moor refused POST https://" + up + "/orders/example-org/shop-web/7\n" +
 			"host " + up + ": no task, repository or org rule allows POST /orders/example-org/shop-web/7 on it\n" +
-			"Narrowest line: task spec permissions.hosts: {" + up + ": [\"POST /orders/example-org/shop-web/7\"]}\n" + proposeOwn},
+			"Narrowest line: permissions.hosts: {" + up + ": [\"POST /orders/example-org/shop-web/7\"]}\n" + proposeOwn},
 	}
 	for _, c := range cases {
 		resp, body := do(t, g.client, c.method, c.url, nil)

@@ -24,7 +24,7 @@ func TestAHostRefusalNamesTheHostAndTheNarrowestHostsLine(t *testing.T) {
 			"https://example.com/a", "/a",
 			"moor refused GET https://example.com/a\n" +
 				"host example.com: no task, repository or org rule allows GET /a on it\n" +
-				"Narrowest line: task spec permissions.hosts: [example.com]\n" + ownLast,
+				"Narrowest line: permissions.hosts: [example.com]\n" + ownLast,
 		},
 		{
 			"a POST, which needs its path", "cve-sweep", "POST",
@@ -32,7 +32,7 @@ func TestAHostRefusalNamesTheHostAndTheNarrowestHostsLine(t *testing.T) {
 			"https://api.osv.dev/v1/query", "/v1/query",
 			"moor refused POST https://api.osv.dev/v1/query\n" +
 				"host api.osv.dev: no task, repository or org rule allows POST /v1/query on it\n" +
-				"Narrowest line: task spec permissions.hosts: {api.osv.dev: [\"POST /v1/query\"]}\n" + savedLast,
+				"Narrowest line: permissions.hosts: {api.osv.dev: [\"POST /v1/query\"]}\n" + savedLast,
 		},
 		{
 			"a GET on the forge, where a host line names its path", "", "GET",
@@ -40,7 +40,7 @@ func TestAHostRefusalNamesTheHostAndTheNarrowestHostsLine(t *testing.T) {
 			"https://api.github.com/user", "/user",
 			"moor refused GET https://api.github.com/user\n" +
 				"host api.github.com: no task, repository or org rule allows GET /user on it\n" +
-				"Narrowest line: task spec permissions.hosts: {api.github.com: [\"GET /user\"]}\n" + ownLast,
+				"Narrowest line: permissions.hosts: {api.github.com: [\"GET /user\"]}\n" + ownLast,
 		},
 		{
 			"another port", "task/7", "HEAD",
@@ -48,7 +48,7 @@ func TestAHostRefusalNamesTheHostAndTheNarrowestHostsLine(t *testing.T) {
 			"https://example.com:8443/", "/",
 			"moor refused HEAD https://example.com:8443/\n" +
 				"host example.com:8443: no task, repository or org rule allows HEAD / on it\n" +
-				"Narrowest line: task spec permissions.hosts: [example.com:8443]\n" + ownLast,
+				"Narrowest line: permissions.hosts: [example.com:8443]\n" + ownLast,
 		},
 		{
 			"a path no line can name", "task/7", "POST",

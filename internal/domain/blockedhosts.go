@@ -133,7 +133,7 @@ func (b BlockedRequest) ReasonText() string {
 	case DenyShadow:
 		return "write refused: a Try only reads the forge"
 	case DenyForge:
-		return "forge not granted: the task's forge actions grant no read"
+		return "GitHub access not granted: this task's GitHub access grants no read"
 	case DenyPullOwn:
 		return "changing a pull request moor did not open is never allowed"
 	}
