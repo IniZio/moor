@@ -131,7 +131,7 @@ func rowOf(it domain.TaskListing, now time.Time, n personNames) rowView {
 	if t.Spec != nil {
 		r.Spec = string(t.Spec.Name)
 	}
-	r.Asking = t.State == domain.Waiting
+	r.Asking = t.WaitsForPerson()
 	r.Chips, r.Draft, r.Page = chipsOf(it), draftOf(t), it.Page
 	if g := r.Group; (g == domain.GroupDone || g == domain.GroupFailed) && !t.EndedAt.IsZero() {
 		r.Took = lasted(t.CreatedAt, t.EndedAt)

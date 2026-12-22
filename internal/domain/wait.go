@@ -20,6 +20,8 @@ const (
 	WaitPerson WaitKind = "needs_person"
 	// WaitBehindRun is a task that another task started, queued while an older run of its saved task lives on its repository.
 	WaitBehindRun WaitKind = "behind_run"
+	// WaitStarted is a task that waits for the tasks it started to end, then for a free slot to carry on.
+	WaitStartedTasks WaitKind = "started_tasks"
 )
 
 // Wait says why a waiting task is not placed. Kind is empty when nothing holds it back, such as a linked machine

@@ -131,7 +131,7 @@ func (h *holding) act(ctx context.Context, hd held) error {
 	f := hd.lt.Fence
 	switch hd.v {
 	case keep:
-		if hd.t.State == domain.Done {
+		if hd.t.BoxesStop() {
 			return h.stopBox(ctx, hd.lt)
 		}
 		return nil
@@ -172,9 +172,7 @@ func (c *Control) expire(ctx context.Context) error {
 	now := c.cfg.Clock.Now()
 	var errs []error
 	for _, m := range ms {
-		if m.Running > 0 {
-			errs = append(errs, c.expireOn(ctx, m.ID, now))
-		}
+		errs = append(errs, c.expireOn(ctx, m.ID, now))
 	}
 	return errors.Join(errs...)
 }

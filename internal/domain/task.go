@@ -85,7 +85,9 @@ type Task struct {
 	// Experiments names each settings experiment the task is in and its arm; its lock copies them at first start.
 	Experiments map[string]string
 	State       State
-	Version     int64
+	// Awaits is what a waiting task waits for. It is the zero value on a task in any other state.
+	Awaits  Awaits
+	Version int64
 	// Ref and Commit are what the task checks out, from its event: the ref fetched first and the commit. Both are
 	// empty on a task that checks out its repository's default branch.
 	Ref      string

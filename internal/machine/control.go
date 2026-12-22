@@ -69,6 +69,9 @@ type ControlConfig struct {
 	Tick     time.Duration
 	// Holder is the name this replica gives itself in the machines whose links it holds.
 	Holder string
+	// StartsEnded, when set, reads how the tasks a task started came out: the line typed into its terminal, and whether
+	// they have all ended. Unset, a task waiting for the tasks it started waits until its time runs out.
+	StartsEnded func(ctx context.Context, id domain.TaskID) (line string, ended bool, err error)
 	// KeepEnded is how many ended tasks a machine keeps the containers of; zero takes DefaultKeepEnded.
 	KeepEnded int
 	// CPUFloor is the fewest free processors a host takes a new task with; nil takes DefaultCPUFloor and zero holds no

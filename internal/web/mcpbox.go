@@ -241,6 +241,9 @@ func (s *server) runningTask(ctx context.Context, id domain.TaskID) (domain.Task
 	if err != nil {
 		return t, "", fmt.Errorf("read task %s: %w", id, err)
 	}
+	if t.WaitsForStarted() {
+		return t, startsWaitRefusal, nil
+	}
 	if t.State.HasSession() {
 		return t, "", nil
 	}

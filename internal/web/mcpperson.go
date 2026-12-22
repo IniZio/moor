@@ -188,6 +188,9 @@ func noResultText(t domain.Task) string {
 	case domain.Queued:
 		return fmt.Sprintf("task %s is queued: waiting for a machine. Read again later.\n", t.ID)
 	case domain.Waiting:
+		if t.WaitsForStarted() {
+			return fmt.Sprintf("task %s is waiting for the tasks it started, no result yet. Read again later.\n", t.ID)
+		}
 		return fmt.Sprintf("task %s is waiting for a person's answer, no result yet. Read again later.\n", t.ID)
 	case domain.Starting, domain.Running, domain.Delivering:
 		return fmt.Sprintf("task %s is %s, no result yet. Read again later.\n", t.ID, t.State)

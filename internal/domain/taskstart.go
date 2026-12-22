@@ -52,6 +52,13 @@ func TaskStartGroup(input string) EventGroup {
 	return EventGroup("input-" + hex.EncodeToString(sum[:])[:16])
 }
 
+// StartsWait is the answer to a task's wait for the tasks it started: Line, how they came out, when they had all ended so
+// the task goes on at once, or else Live, those it now waits for.
+type StartsWait struct {
+	Line string
+	Live []Task
+}
+
 // StartedTask is the answer to a task's start of a saved task: the task, whether it was running already so the
 // start made none, and the run it waits behind.
 type StartedTask struct {

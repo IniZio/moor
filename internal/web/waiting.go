@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"html"
 	"io"
@@ -28,6 +29,8 @@ type waitView struct {
 	Lead   string
 	In     *settingsSection
 	Screen string
+	// Short is the row tail and tag where waitShort words the kind too broadly, such as which tasks it waits for.
+	Short string
 	// Mine tells a prompt only a person can answer that reaches the viewer, who alone sees it as needing them, and
 	// Others one that waits for the person who started the task, someone else.
 	Mine, Others bool
@@ -35,13 +38,14 @@ type waitView struct {
 
 // waitShort is the reason as the row tail and the tag beside the run title say it.
 var waitShort = map[domain.WaitKind]string{
-	domain.WaitNoMachine:  "queued for a machine",
-	domain.WaitDraining:   "queued for a machine",
-	domain.WaitSlotsTaken: "queued for a free slot",
-	domain.WaitUpdating:   "queued for machines to update",
-	domain.WaitModelLimit: "waiting for the usage limit",
-	domain.WaitPerson:     "needs you",
-	domain.WaitBehindRun:  "waiting for its turn",
+	domain.WaitNoMachine:    "queued for a machine",
+	domain.WaitDraining:     "queued for a machine",
+	domain.WaitSlotsTaken:   "queued for a free slot",
+	domain.WaitUpdating:     "queued for machines to update",
+	domain.WaitModelLimit:   "waiting for the usage limit",
+	domain.WaitPerson:       "needs you",
+	domain.WaitBehindRun:    "waiting for its turn",
+	domain.WaitStartedTasks: "waiting for its started tasks",
 }
 
 // waitOf is a wait that waits for waits because of head, with more under it. Its plain line says each once.
@@ -89,7 +93,7 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 		return v
 	case domain.WaitUpdating:
 		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms), "")
-	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun:
+	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks:
 	}
 	return nil
 }
@@ -213,7 +217,7 @@ func waitTag(v *waitView) string {
 	if v == nil || v.Others {
 		return ""
 	}
-	return waitShort[v.Kind]
+	return cmp.Or(v.Short, waitShort[v.Kind])
 }
 
 // markWaits puts the short reason in the tail of each row whose task waits, from one read of the machines.

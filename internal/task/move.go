@@ -43,6 +43,9 @@ func (e env) move(t domain.Task, sig domain.Signal, reason string) (domain.Task,
 	}
 	from := t.State
 	t.State = to
+	if to != domain.Waiting {
+		t.Awaits = domain.AwaitsPerson
+	}
 	e.stamp(&t, from, reason)
 	rows := []row{{domain.KindState, domain.StateData{From: from.String(), To: to.String(), Reason: reason}}}
 	if to == domain.Failed {
@@ -74,7 +77,7 @@ func (e env) stamp(t *domain.Task, from domain.State, reason string) {
 		}
 	case domain.Waiting:
 		t.Deadline, t.EndedAt, t.KeepUntil = time.Time{}, time.Time{}, time.Time{}
-		if t.StartedBy.Kind() == domain.PersonEvent {
+		if t.StartedBy.Kind() == domain.PersonEvent || t.Awaits == domain.AwaitsStarted {
 			t.Deadline = e.after(e.cfg.AskExpiry)
 		}
 	case domain.Queued, domain.Starting, domain.Delivering:

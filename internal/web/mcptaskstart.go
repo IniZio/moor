@@ -14,6 +14,8 @@ import (
 // domain.ErrRefused, with the reason, for a start that is refused.
 type TaskStarts interface {
 	StartForTask(ctx context.Context, caller domain.Task, name, input string) (domain.StartedTask, error)
+	// WaitForStarted has caller wait for the tasks it started, or says how they came out when none still runs.
+	WaitForStarted(ctx context.Context, caller domain.Task) (domain.StartsWait, error)
 }
 
 type startSavedArgs struct {

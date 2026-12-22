@@ -66,6 +66,13 @@ type Callers interface {
 	LiveInGroup(ctx context.Context, repo domain.Repo, spec domain.SpecName, source domain.EventSource, group domain.EventGroup) ([]domain.Task, error)
 	// Note adds a note to the task's rows.
 	Note(ctx context.Context, id domain.TaskID, text string) error
+	// Versions lists a task's result versions in order.
+	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
+}
+
+// Waits moves a task to wait for the tasks it started, as task.Service.WaitForStarted does.
+type Waits interface {
+	WaitForStarted(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 }
 
 // Ahead finds the run that holds a queued task back.

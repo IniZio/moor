@@ -36,6 +36,8 @@ func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, err
 			return decision{task: t}, nil
 		case t.State == domain.Running && stuck(t, e.now):
 			return s.stuck(ctx, e, t)
+		case t.WaitsForStarted():
+			return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: "the tasks it started did not all end in time"})
 		case t.State == domain.Waiting:
 			return e.run(t, op{signal: domain.AskExpired, settled: []domain.State{domain.Unanswered}, reason: "nobody answered the ask in time"})
 		case t.State == domain.Running && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):

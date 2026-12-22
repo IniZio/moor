@@ -47,8 +47,12 @@ func utcClock(t, now time.Time) string {
 	return hhmm(t) + " UTC"
 }
 
-// heldWait is what holds a running task back: an agent that needs a person first, then a model usage limit.
+// heldWait is what holds a task with a session back: the tasks it started, an agent that needs a person, then a model
+// usage limit.
 func (s *server) heldWait(ctx context.Context, t domain.Task) *waitView {
+	if v := s.startsWait(ctx, t); v != nil {
+		return v
+	}
 	if v := s.personWait(ctx, t); v != nil {
 		return v
 	}
@@ -64,9 +68,7 @@ func (s *server) markHeldRows(ctx context.Context, items []domain.TaskListing, r
 			continue
 		}
 		rows[i].Group = groupWaiting
-		if !v.Others {
-			rows[i].Wait = waitShort[v.Kind]
-		}
+		rows[i].Wait = waitTag(v)
 	}
 }
 

@@ -262,7 +262,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Result, v.Earlier = resultOf(t, tl, links.files, links.public)
 	v.Live, v.NotStarted = t.State.Live(), notStarted(t.State)
 	v.Queued, v.AgentRuns = t.State == domain.Queued, agentRuns(t, tl, v.Thread)
-	v.Asking = t.State == domain.Waiting
+	v.Asking = t.WaitsForPerson()
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
 	v.Answer = answerOf(tl, v.Actions.Repost)
 	v.Slack = slackOf(tl)

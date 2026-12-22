@@ -32,6 +32,8 @@ const (
 	// Blocked says the agent shows a dialog or a prompt only a person can answer. Text is the screen's last lines, and an
 	// empty one says the agent is ready again.
 	Blocked
+	// StartsEnded says every task a waiting task started has ended and its machine gave it a slot again.
+	StartsEnded
 )
 
 // Report is one runner message. Run fences it: a report for an older run is refused, not applied.
@@ -56,6 +58,7 @@ var (
 		BoxRecreated: env.boxRecreated,
 		PartLost:     env.partLost,
 		BoxMoved:     env.boxMoved,
+		StartsEnded:  env.startsEnded,
 	}
 	storeReports = map[ReportKind]func(*Service, context.Context, env, domain.Task, Report) (decision, error){
 		HarnessExited: (*Service).harnessExited,

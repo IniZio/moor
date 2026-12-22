@@ -36,6 +36,8 @@ type Deps struct {
 	Callers Callers
 	// Ahead names the run a started task waits behind. Left nil, an answer names none.
 	Ahead Ahead
+	// Waits moves a task to wait for the tasks it started. Left nil, a task waits for none.
+	Waits Waits
 	// Tries keeps the Trys started; nil when the portal keeps none.
 	Tries Tries
 	// OwnKey refuses a person a start by hand on a harness, empty for the default, whose agent key they lack, as
