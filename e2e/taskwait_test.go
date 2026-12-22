@@ -76,19 +76,24 @@ func (r *waitRig) run(t *testing.T) domain.TaskID {
 
 // A task that started another and waits for it holds no slot and no Box: the one slot of its machine runs the started
 // task, its Box stops, its page says which task it waits for, and once that task ends its machine types the line of
-// how it ended into its terminal and it runs again in the same run, ahead of a task queued meanwhile.
+// how it ended into its terminal and it runs again in the same run, ahead of a task queued meanwhile, starts its Box
+// again and runs a command in it.
 func TestATaskWaitsForTheTaskItStartedWithoutHoldingItsSlot(t *testing.T) {
 	r := newWaitRig(t)
 	parent := r.run(t)
+	var third domain.TaskID
+	t.Cleanup(func() { r.cancelLeft(t, parent, third) })
 	desk := r.prefix + "-" + string(parent) + "-desk"
 	got := playTools(t, desk, call("box_start", map[string]any{"name": "main"})+call("task_start", map[string]any{"name": "map"})+call("task_wait", nil)+
-		"wait "+domain.StartsEndedPrefix+"\n"+held, 3)
+		"wait "+domain.StartsEndedPrefix+"\n"+call("box_start", map[string]any{"name": "main"})+
+		call("box_exec", map[string]any{"name": "main", "command": "echo after-the-wake"})+held, 3)
 	wantText(t, "task_start", got[1], `^started task \d+ on example-org/shop-web`)
 	child := domain.TaskID(regexp.MustCompile(`^started task (\d+)`).FindStringSubmatch(got[1].text)[1])
 	wantText(t, "task_wait", got[2], `^Waiting for map #`+string(child)+` http\S+/tasks/`+string(child)+`\. End your turn now\.`)
 	t.Logf("task_start answered %q\ntask_wait answered %q", got[1].text, got[2].text)
 	r.waitingHoldsNoSlot(t, parent, child)
-	third, err := r.db.NextTaskID(context.Background())
+	var err error
+	third, err = r.db.NextTaskID(context.Background())
 	must(t, err)
 	_, err = r.svc.StartByPerson(context.Background(), task.StartInput{ID: third, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Third", By: "Mia"})
 	must(t, err)
@@ -102,6 +107,13 @@ func TestATaskWaitsForTheTaskItStartedWithoutHoldingItsSlot(t *testing.T) {
 	if s := screen(t, r.pt, parent); !strings.Contains(s, line) {
 		t.Errorf("the starter's terminal shows:\n%s\nwant %q", s, line)
 	}
+	var woke []answer
+	standinWait(t, desk, 3*time.Minute, "the woken starter's Box start and command", func() bool {
+		woke = answers(playOut(t, desk))
+		return len(woke) >= 5
+	})
+	wantText(t, "box_start after the wake", woke[3], "^main ready")
+	wantText(t, "box_exec after the wake", woke[4], "after-the-wake")
 	if st, err := r.db.Load(context.Background(), third); err != nil || st.State != domain.Queued {
 		t.Errorf("the third task is %s, %v; want queued while the starter holds the one slot", st.State, err)
 	}
@@ -111,6 +123,23 @@ func TestATaskWaitsForTheTaskItStartedWithoutHoldingItsSlot(t *testing.T) {
 		must(t, err)
 	}
 	eventually(t, 2*time.Minute, "the tasks' containers, networks and volumes removed", func() bool { return len(remaining(t, r.prefix)) == 0 })
+}
+
+// cancelLeft cancels the tasks a test that stopped early left running, the starter's started tasks with them, so their
+// containers go before the runner stops.
+func (r *waitRig) cancelLeft(t *testing.T, parent, third domain.TaskID) {
+	t.Helper()
+	started, _ := r.db.StartedBy(context.Background(), parent)
+	ids := []domain.TaskID{parent, third}
+	for _, s := range started {
+		ids = append(ids, s.ID)
+	}
+	for _, id := range ids {
+		if id != "" {
+			_, _ = r.svc.Cancel(context.Background(), id)
+		}
+	}
+	waitFor(2*time.Minute, func() bool { return len(remaining(t, r.prefix)) == 0 })
 }
 
 // waitingHoldsNoSlot checks the starter waits for child with its Box stopped, while child runs on the one slot, and that
