@@ -149,8 +149,8 @@ func TestEveryRouteButTheHealthChecksNeedsAPerson(t *testing.T) {
 	}
 	for _, path := range []string{"/healthz", "/readyz", "/static/app.css", "/static/htmx.min.js", "/static/editor.js", "/static/editor-cm.js"} {
 		r := a.do(get("", path))
-		if r.code == http.StatusNotFound && strings.HasPrefix(path, "/static/") {
-			t.Fatalf("%s answers 404: a static file is built, not committed: run make generate", path)
+		if r.code == http.StatusNotFound && path == "/static/app.css" {
+			t.Fatalf("%s answers 404: static/app.css is built, not committed: run make generate", path)
 		}
 		r.has(t, http.StatusOK)
 	}
