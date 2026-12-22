@@ -56,6 +56,7 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 
 // startArms starts the tasks of a Try that is whole and has no kept twin, and keeps the Try.
 func (s *Service) startArms(ctx context.Context, in domain.TryStart, by domain.Person, sight domain.Sight) (domain.TryID, error) {
+	sent := in.Digest()
 	arms, err := s.armsOf(ctx, &in, sight)
 	if err != nil {
 		return 0, fmt.Errorf("try: %w", err)
@@ -64,7 +65,7 @@ func (s *Service) startArms(ctx context.Context, in domain.TryStart, by domain.P
 	if err := s.armsStartable(ctx, arms, by, in.Inputs); err != nil {
 		return 0, err
 	}
-	t := domain.HomeTry{TryStart: in, By: by}
+	t := domain.HomeTry{TryStart: in, Sent: sent, By: by}
 	var failed error
 	run := &tryRun{events: map[string]domain.Occurrence{}}
 	if err := s.pinHeads(ctx, in, arms, run, sight); err != nil {
@@ -144,7 +145,7 @@ func (s *Service) armInputs(ctx context.Context, arms func(context.Context, doma
 }
 
 // keptTry is the Try the person already started with the start's key, 0 for a start with no key or a key that has
-// started none. A key that started another Try refuses the start.
+// started none. A key whose Try was started with anything else refuses the start.
 func (s *Service) keptTry(ctx context.Context, in domain.TryStart, by domain.Person) (domain.TryID, error) {
 	if in.Key == "" {
 		return 0, nil
@@ -155,7 +156,7 @@ func (s *Service) keptTry(ctx context.Context, in domain.TryStart, by domain.Per
 		return 0, nil
 	case err != nil:
 		return 0, fmt.Errorf("try of key: %w", err)
-	case !in.Retries(kept.TryStart):
+	case kept.Sent != in.Digest():
 		return 0, &domain.BadTryError{Why: "this key already started a Try with other arguments. Use a new key to start another", Arg: "key"}
 	}
 	return kept.ID, nil
