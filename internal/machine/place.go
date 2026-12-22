@@ -22,16 +22,20 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read machine: %w", err)
 	}
-	free := h.wake(ctx, h.slotsFree(m))
-	if free <= 0 || !m.DrainingSince.IsZero() {
+	free := h.slotsFree(m)
+	if free <= 0 {
 		return nil
 	}
-	ids, err := h.startable(ctx, free)
+	wakes := h.wakeable(ctx, free)
+	ids, err := h.placeable(ctx, m, free-len(wakes))
 	if err != nil {
 		return err
 	}
-	if len(ids) > 0 && h.heldBack(ctx, m, ids) {
+	if len(wakes)+len(ids) == 0 || h.heldBack(ctx, m, append(wokenIDs(wakes), ids...)) {
 		return nil
+	}
+	for _, w := range wakes {
+		h.wake(ctx, w)
 	}
 	for _, id := range ids {
 		out, err := h.c.cfg.Tasks.Report(ctx, id, task.Report{Kind: task.SlotTaken, Runner: h.id})

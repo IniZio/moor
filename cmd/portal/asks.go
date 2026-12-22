@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -42,8 +43,8 @@ func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain
 	if !a.tokens.VerifyTask(id, token) {
 		return domain.Ask{}, domain.ErrBadToken
 	}
-	if err := a.notWaitingForStarted(ctx, id); err != nil {
-		return domain.Ask{}, err
+	if t, err := a.db.Load(ctx, id); err != nil || t.WaitsForStarted() {
+		return domain.Ask{}, cmp.Or(err, domain.ErrWaitsForStarted) //nolint:wrapcheck // the store names the task
 	}
 	in.Task = id
 	_, known, err := a.prior(ctx, id, in.Key, domain.AskQuestion)
@@ -273,18 +274,6 @@ func (a asks) opening(ctx context.Context, id domain.TaskID, token, key string) 
 		return nil, domain.Task{}, domain.ErrWaitsForStarted
 	}
 	return nil, t, nil
-}
-
-// notWaitingForStarted refuses an ask of a task that waits for the tasks it started, before the ask is kept.
-func (a asks) notWaitingForStarted(ctx context.Context, id domain.TaskID) error {
-	t, err := a.db.Load(ctx, id)
-	if err != nil {
-		return fmt.Errorf("ask for %s: %w", id, err)
-	}
-	if t.WaitsForStarted() {
-		return domain.ErrWaitsForStarted
-	}
-	return nil
 }
 
 func deref(a *domain.Ask) domain.Ask {

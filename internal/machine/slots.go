@@ -8,41 +8,69 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// wake continues, oldest first, the tasks on this machine that wait for the tasks they started, once those all ended,
-// while it has free slots, ahead of any queued task. It gives the slots left.
-func (h *holding) wake(ctx context.Context, free int) int {
-	if h.c.cfg.StartsEnded == nil || free <= 0 {
-		return free
+// wakeLine is a task on this machine that waited for the tasks it started, which have all ended, and the line of how
+// they did.
+type wakeLine struct {
+	t    domain.Task
+	line string
+}
+
+// wakeable is, oldest first and at most free, the tasks on this machine that wait for the tasks they started once those
+// all ended. They go ahead of any queued task.
+func (h *holding) wakeable(ctx context.Context, free int) []wakeLine {
+	if h.c.cfg.StartsEnded == nil {
+		return nil
 	}
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
 		h.log.Warn("waiting tasks not woken", "err", err)
-		return free
+		return nil
 	}
+	var out []wakeLine
 	for _, t := range on {
-		if free > 0 && t.WaitsForStarted() && h.woke(ctx, t) {
-			free--
+		if len(out) < free && t.WaitsForStarted() {
+			out = h.appendEnded(ctx, out, t)
 		}
 	}
-	return free
+	return out
 }
 
-// woke types the line of how the tasks t started came out into its terminal once they all ended, then moves t back to
-// running, and tells whether it did. A line not typed leaves t waiting for the next tick.
-func (h *holding) woke(ctx context.Context, t domain.Task) bool {
+// appendEnded adds t to out with its line once the tasks it started have all ended.
+func (h *holding) appendEnded(ctx context.Context, out []wakeLine, t domain.Task) []wakeLine {
 	line, ended, err := h.c.cfg.StartsEnded(ctx, t.ID)
 	if err != nil {
 		h.log.Warn("started tasks not read", "task", t.ID, "err", err)
 	}
 	if err != nil || !ended {
-		return false
+		return out
 	}
-	if err := call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: line}, &wire.TermSendReply{}); err != nil {
-		h.log.Warn("the line of its started tasks not typed", "task", t.ID, "err", err)
-		return false
+	return append(out, wakeLine{t: t, line: line})
+}
+
+func wokenIDs(ws []wakeLine) []domain.TaskID {
+	out := make([]domain.TaskID, len(ws))
+	for i, w := range ws {
+		out[i] = w.t.ID
 	}
-	h.report(ctx, t.ID, task.Report{Kind: task.StartsEnded, Run: t.Run})
-	return true
+	return out
+}
+
+// wake types the line of how the tasks a task started came out into its terminal, then moves it back to running. A line
+// not typed leaves it waiting for the next tick.
+func (h *holding) wake(ctx context.Context, w wakeLine) {
+	if err := call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(w.t.ID), Text: w.line}, &wire.TermSendReply{}); err != nil {
+		h.log.Warn("the line of its started tasks not typed", "task", w.t.ID, "err", err)
+		return
+	}
+	h.report(ctx, w.t.ID, task.Report{Kind: task.StartsEnded, Run: w.t.Run})
+}
+
+// placeable is the queued tasks a machine with free slots takes now, oldest first: none while it drains.
+func (h *holding) placeable(ctx context.Context, m domain.Machine, free int) ([]domain.TaskID, error) {
+	if free <= 0 || !m.DrainingSince.IsZero() {
+		return nil, nil
+	}
+	return h.startable(ctx, free)
 }
 
 // freeSlots is the one count of free slots, for a task and a Box alike: each starting, running or delivering task holds
