@@ -65,3 +65,29 @@ func TestAMachineShortOfMemoryAndProcessorsSaysMemoryFirst(t *testing.T) {
 		t.Fatalf("want the memory note alone: %+v", k.mem.Events("t1"))
 	}
 }
+
+func TestAMachineTakesTheTaskWhenItsPortalHoldsNoneForProcessors(t *testing.T) {
+	k := memRig(t)
+	k.h.c.cfg.CPUFloor = new(0)
+	k.link.cpu = procs(0.5)
+	k.place()
+	if got := k.load("t1"); got.State != domain.Running {
+		t.Fatalf("with a floor of zero and 0.5 processors free the task is %s, want running", got.State)
+	}
+	if n := k.notes("t1", domain.PhaseLowCPU); n != 0 {
+		t.Fatalf("the task has %d low-processor notes under a floor of zero, want none", n)
+	}
+}
+
+func TestAHigherFloorHoldsTheTaskAndNamesItself(t *testing.T) {
+	k := memRig(t)
+	k.h.c.cfg.CPUFloor = new(4)
+	k.link.cpu = procs(3)
+	k.place()
+	if got := k.load("t1"); got.State != domain.Queued {
+		t.Fatalf("with 3 processors free under a floor of 4 the task is %s, want queued", got.State)
+	}
+	if got := k.noteTexts("t1"); len(got) != 1 || got[0] != "queued for processors: r1 has under 4 processors free" {
+		t.Fatalf("notes = %q", got)
+	}
+}

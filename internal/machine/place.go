@@ -47,10 +47,10 @@ func (h *holding) place(ctx context.Context) error {
 // agent sessions dropped, and a PR-evidence task's app stack and browser take about this much.
 const memoryFloor = 4 << 30
 
-// cpuFloor is the fewest free processors a host takes a new task with. On 2026-12-20 at load 64 the task containers of
-// a 12-processor host got about 1.15, and the page waits of regression cases timed out. A check's dev server and
-// browser need about two.
-const cpuFloor = 2
+// DefaultCPUFloor is the fewest free processors a host takes a new task with, unless the operator sets another. On
+// 2026-12-20 at load 64 the task containers of a 12-processor host got about 1.15, and the page waits of regression
+// cases timed out. A check's dev server and browser need about two.
+const DefaultCPUFloor = 2
 
 // shortOf asks the runner's host what it is short of, as the phase of a note and its detail, with an empty phase when
 // it is short of nothing. A runner before runner.report is asked no more on this link, and one whose report fails takes
@@ -69,8 +69,8 @@ func (h *holding) shortOf(ctx context.Context, m domain.Machine) (phase, detail 
 		h.log.Warn("host not read, placing as before", "err", err)
 	case rep.MemAvailable < memoryFloor:
 		return domain.PhaseLowMemory, who + " has under " + strconv.Itoa(memoryFloor>>30) + " GiB available"
-	case rep.CPUFree != nil && *rep.CPUFree < cpuFloor:
-		return domain.PhaseLowCPU, who + " has under " + strconv.Itoa(cpuFloor) + " processors free"
+	case rep.CPUFree != nil && *rep.CPUFree < float64(*h.c.cfg.CPUFloor):
+		return domain.PhaseLowCPU, who + " has under " + strconv.Itoa(*h.c.cfg.CPUFloor) + " processors free"
 	}
 	return "", ""
 }

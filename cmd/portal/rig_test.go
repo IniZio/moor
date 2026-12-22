@@ -398,8 +398,10 @@ type machineRig struct {
 	sessions *fakeSessions
 	// slots are the runner's slots, 1 when unset.
 	slots int
-	done  chan error
-	stop  context.CancelFunc
+	// cpuStat, when set, is the /proc/stat the runner reads every few milliseconds, in place of the host's.
+	cpuStat func() (string, error)
+	done    chan error
+	stop    context.CancelFunc
 }
 
 // enrol adds a machine as Mia on r and joins it with a fresh key under name.
@@ -416,7 +418,11 @@ func (m *machineRig) run(t *testing.T, addr string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	agent := link.AgentConfig{URL: "ws://" + addr + "/runner/link", Runner: domain.RunnerID(m.id), Key: m.key, Build: "test"}
-	r := runner.New(runner.Config{Dial: dialer(agent), Host: m.host, Sessions: m.sessions, Machine: m.id, Slots: max(m.slots, 1), TailEvery: 20 * time.Millisecond, Memory: func() (uint64, error) { return 64 << 30, nil }})
+	cfg := runner.Config{Dial: dialer(agent), Host: m.host, Sessions: m.sessions, Machine: m.id, Slots: max(m.slots, 1), TailEvery: 20 * time.Millisecond, Memory: func() (uint64, error) { return 64 << 30, nil }}
+	if m.cpuStat != nil {
+		cfg.CPUStat, cfg.CPUEvery = m.cpuStat, 5*time.Millisecond
+	}
+	r := runner.New(cfg)
 	m.done, m.stop = make(chan error, 1), cancel
 	go func() { m.done <- r.Run(ctx) }()
 	t.Cleanup(func() {

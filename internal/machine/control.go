@@ -71,7 +71,10 @@ type ControlConfig struct {
 	Holder string
 	// KeepEnded is how many ended tasks a machine keeps the containers of; zero takes DefaultKeepEnded.
 	KeepEnded int
-	Log       *slog.Logger
+	// CPUFloor is the fewest free processors a host takes a new task with; nil takes DefaultCPUFloor and zero holds no
+	// task for processors.
+	CPUFloor *int
+	Log      *slog.Logger
 }
 
 const defaultTick = 2 * time.Second
@@ -100,6 +103,9 @@ func NewControl(cfg ControlConfig) *Control {
 	}
 	if cfg.KeepEnded == 0 {
 		cfg.KeepEnded = DefaultKeepEnded
+	}
+	if cfg.CPUFloor == nil {
+		cfg.CPUFloor = new(DefaultCPUFloor)
 	}
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.DiscardHandler)
