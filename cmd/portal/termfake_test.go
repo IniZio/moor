@@ -128,7 +128,7 @@ func (t *echoTTY) Close() error {
 const fakeLaunch = "L1"
 
 // Start lists the portal's MCP tools as a harness does once it is up, so the runner types the task's prompt.
-func (s *fakeSessions) Start(_ context.Context, t wire.TaskStart) error {
+func (s *fakeSessions) Start(_ context.Context, t wire.TaskStart, _ string) error {
 	s.mu.Lock()
 	if s.prompts == nil {
 		s.prompts = map[string]string{}

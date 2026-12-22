@@ -171,6 +171,7 @@ func (r *Runner) watch(f wire.Fence) {
 // desk cannot be reached, until its launch is replaced or removed.
 func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 	on := func(s SessionState) {
+		r.knowHarness(j, s.Harness)
 		r.launched(j, s)
 		s = r.numberTurn(j, f, r.settle(ctx, j, f.Task, s))
 		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn, Text: s.Text}
@@ -242,6 +243,16 @@ func (r *Runner) usage(ctx context.Context, j *job, task string) *wire.Usage {
 		return nil
 	}
 	return &wire.Usage{Steps: u.Steps, Tokens: u.Tokens, Model: u.Model}
+}
+
+// knowHarness records the task's harness, from its start or its session's label. An empty name changes nothing.
+func (r *Runner) knowHarness(j *job, harness string) {
+	if harness == "" {
+		return
+	}
+	r.mu.Lock()
+	j.harness = harness
+	r.mu.Unlock()
 }
 
 func (r *Runner) unwatch(task string) {
