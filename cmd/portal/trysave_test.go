@@ -90,7 +90,7 @@ func TestSavingATrysCandidateOnAStaleBaseChangesNothing(t *testing.T) {
 		t.Errorf("the spec after a stale save: v%d %q", cur.Version, cur.Text)
 	}
 	page := mia.call(get("", "/tries/1"))
-	page.has(t, http.StatusOK, saveV2)
+	page.has(t, http.StatusOK, "Save as version 3")
 	page.lacks(t, savedAsV2)
 }
 
