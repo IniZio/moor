@@ -76,12 +76,16 @@ func (s *server) deskBox(here func(http.ResponseWriter, *http.Request, domain.Ta
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "read the ask: " + err.Error()})
 			return
 		}
-		s.awaitLink(w, r, id, body, "/internal/box/"+string(id)+"/"+string(name), here)
+		// A replica that begins to stop ends the ask, as it ends the Box waits of its MCP tools, so it answers while its
+		// connection still stands.
+		waited, stop := s.untilStopping(r.Context())
+		defer stop()
+		s.awaitLink(w, r.WithContext(waited), id, body, "/internal/box/"+string(id)+"/"+string(name), here)
 	}
 }
 
 // awaitLink runs the ask where the task's link is, looking again while a running task's runner redials, up to the
-// bound.
+// bound or the end of r's context, and then gives the last answer it met.
 func (s *server) awaitLink(w http.ResponseWriter, r *http.Request, id domain.TaskID, body []byte, path string, here func(http.ResponseWriter, *http.Request, domain.TaskID)) {
 	bound := time.NewTimer(cmp.Or(s.cfg.RelinkWait, 30*time.Second))
 	defer bound.Stop()
@@ -97,12 +101,12 @@ func (s *server) awaitLink(w http.ResponseWriter, r *http.Request, id domain.Tas
 		}
 		select {
 		case <-bound.C:
-			s.lastAnswer(w, r, id, err)
-			return
 		case <-r.Context().Done():
-			return
 		case <-time.After(relinkPoll):
+			continue
 		}
+		s.lastAnswer(w, r.WithContext(context.WithoutCancel(r.Context())), id, err)
+		return
 	}
 }
 
