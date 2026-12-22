@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -41,13 +42,7 @@ func (f *pullForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"message":"Server Error"}`, http.StatusBadGateway)
 			return
 		}
-		for id, node := range f.nodes {
-			if strings.Contains(string(body), id) {
-				_, _ = io.WriteString(w, `{"data":{"node":`+node+`}}`)
-				return
-			}
-		}
-		_, _ = io.WriteString(w, `{"data":{"node":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a node"}]}`)
+		_, _ = io.WriteString(w, f.lookup(body))
 		return
 	}
 	f.taken = append(f.taken, r.Method+" "+r.URL.Path)
@@ -56,6 +51,39 @@ func (f *pullForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = io.WriteString(w, `{"data":{}}`)
+}
+
+// lookup is the answer to a lookup of a pull request by node id, or by repository and number.
+func (f *pullForge) lookup(body []byte) string {
+	if pull, ok := f.byNumber(body); ok {
+		return `{"data":{"repository":{"pullRequest":` + pull + `}}}`
+	}
+	for id, node := range f.nodes {
+		if strings.Contains(string(body), id) {
+			return `{"data":{"node":` + node + `}}`
+		}
+	}
+	return `{"data":{"node":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a node"}]}`
+}
+
+// byNumber answers a lookup of a pull request by its repository and number from the node at that address.
+func (f *pullForge) byNumber(body []byte) (string, bool) {
+	var q struct {
+		Variables struct {
+			Owner, Name string
+			Number      int
+		}
+	}
+	if json.Unmarshal(body, &q) != nil || q.Variables.Number == 0 {
+		return "", false
+	}
+	address := fmt.Sprintf("https://github.com/%s/%s/pull/%d", q.Variables.Owner, q.Variables.Name, q.Variables.Number)
+	for _, node := range f.nodes {
+		if strings.Contains(strings.ToLower(node), `"url":"`+strings.ToLower(address)+`"`) {
+			return node, true
+		}
+	}
+	return "null", true
 }
 
 func (f *pullForge) seen() (lookups, taken []string) {
@@ -80,6 +108,8 @@ var pullNodes = map[string]string{
 	"PR_human":     `{"__typename":"PullRequest","url":"https://github.com/example-org/shop-web/pull/14"}`,
 	"PR_elsewhere": `{"__typename":"PullRequest","url":"https://github.com/other-org/shop-web/pull/12"}`,
 	"I_issue":      `{"__typename":"Issue","url":"https://github.com/example-org/shop-web/issues/12"}`,
+	"PR_bot":       `{"__typename":"PullRequest","url":"https://github.com/example-org/shop-web/pull/16","viewerDidAuthor":true}`,
+	"PR_peer":      `{"__typename":"PullRequest","url":"https://github.com/example-org/shop-web/pull/18","viewerDidAuthor":false}`,
 }
 
 var closeList = []string{"createPullRequest", "updatePullRequest", "closePullRequest", "reopenPullRequest", "addComment"}
@@ -334,5 +364,69 @@ func TestAReopenIsJudgedAsAClose(t *testing.T) {
 	refusedUnseen(t, f, code, reason)
 	if code, reason := g.call(t, "POST", "/graphql", gql(t, ghReopen, input(map[string]any{"pullRequestId": "PR_old"}))); code != http.StatusOK {
 		t.Fatalf("reopen moor's own: %d %s", code, reason)
+	}
+}
+
+func TestATaskChangesAPullRequestItsGitHubAccountAuthoredOffTheRecordWithOneLookup(t *testing.T) {
+	g, f := pullRig(t, closeList)
+	if code, reason := g.call(t, "POST", "/graphql", gql(t, ghClose, input(map[string]any{"pullRequestId": "PR_bot"}))); code != http.StatusOK {
+		t.Fatalf("close: %d %s", code, reason)
+	}
+	if code, reason := g.call(t, "POST", "/graphql", gql(t, ghEdit, input(map[string]any{"pullRequestId": "PR_bot", "title": "Superseded"}))); code != http.StatusOK {
+		t.Fatalf("edit: %d %s", code, reason)
+	}
+	if code, reason := g.call(t, "PATCH", "/repos/example-org/shop-web/pulls/16", []byte(`{"state":"open"}`)); code != http.StatusOK {
+		t.Fatalf("REST: %d %s", code, reason)
+	}
+	if lookups, taken := f.seen(); len(taken) != 3 || len(lookups) != 1 || lookups[0] != "token "+value {
+		t.Fatalf("GitHub took %v and was asked %v: want all three and one lookup with the task's credential", taken, lookups)
+	}
+}
+
+func TestAPullRequestOffTheRecordItsAccountDidNotAuthorIsRefused(t *testing.T) {
+	for _, id := range []string{"PR_peer", "PR_human"} {
+		t.Run(id, func(t *testing.T) {
+			g, f := pullRig(t, closeList)
+			code, reason := g.call(t, "POST", "/graphql", gql(t, ghClose, input(map[string]any{"pullRequestId": id})))
+			refusedUnseen(t, f, code, reason)
+		})
+	}
+}
+
+func TestAPullRequestItsAccountAuthoredIsRefusedWhenGitHubCannotSay(t *testing.T) {
+	for _, c := range []struct{ name, method, path string }{
+		{"by node id", "POST", "/graphql"},
+		{"by REST", "PATCH", "/repos/example-org/shop-web/pulls/16"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g, f := pullRig(t, closeList)
+			f.mu.Lock()
+			f.broken = true
+			f.mu.Unlock()
+			body := []byte(`{"state":"closed"}`)
+			if c.method == "POST" {
+				body = gql(t, ghClose, input(map[string]any{"pullRequestId": "PR_bot"}))
+			}
+			code, reason := g.call(t, c.method, c.path, body)
+			refusedUnseen(t, f, code, reason)
+		})
+	}
+}
+
+func TestARESTEditOffTheRecordPassesOnlyWhenItsAccountAuthoredIt(t *testing.T) {
+	g, f := pullRig(t, closeList)
+	for range 2 {
+		if code, reason := g.call(t, "PATCH", "/repos/Example-Org/shop-web/pulls/16", []byte(`{"state":"closed"}`)); code != http.StatusOK {
+			t.Fatalf("authored: %d %s", code, reason)
+		}
+	}
+	for _, n := range []string{"18", "14", "99"} {
+		code, reason := g.call(t, "PATCH", "/repos/example-org/shop-web/pulls/"+n, []byte(`{"state":"closed"}`))
+		if _, taken := f.seen(); code != http.StatusForbidden || reason != pullNotOurs || len(taken) != 2 {
+			t.Fatalf("#%s: %d %q, GitHub took %v", n, code, reason, taken)
+		}
+	}
+	if lookups, _ := f.seen(); len(lookups) != 4 {
+		t.Fatalf("GitHub was asked %d times: want one lookup per pull request", len(lookups))
 	}
 }
