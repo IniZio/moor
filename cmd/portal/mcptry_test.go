@@ -110,7 +110,7 @@ func TestTheSameRetryKeyReturnsTheSameTryAndStartsNothing(t *testing.T) {
 
 	other := withKey(map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}, "spec_text": depMajors + "# again\n"}, "nightly-try")
 	text, isErr := r.tryStart(mia.session(), other)
-	if want := "key: this key already started a Try with other arguments. Use a new key to start another\n"; !isErr || text != want {
+	if want := "key: this key already started Try #1 with different values. Use a new key to start another\n"; !isErr || text != want {
 		t.Errorf("the key with other arguments: error %v, %q, want %q", isErr, text, want)
 	}
 	if text, isErr := r.tryStart(mia.session(), withKey(savedTry, strings.Repeat("k", 129))); !isErr || text != msgBadKeyText {
