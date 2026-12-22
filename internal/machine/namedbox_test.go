@@ -322,15 +322,47 @@ func TestAReopenedKeptTaskHoldsASlotAgain(t *testing.T) {
 	}
 }
 
-func TestANamedBoxOnAMachineWhoseUpdateIsOutIsRefusedWithoutAStart(t *testing.T) {
+// A named Box asked for while the machine's update is out waits for the link the update brings back, as the desk's ask
+// does while a runner redials, and is not refused.
+func TestANamedBoxOnAMachineWhoseUpdateIsOutWaitsForTheLinkWithoutAStart(t *testing.T) {
 	k, l := namedRig(t)
 	k.h.c.cfg.Store = updatingStore{readStore{mem: k.mem}}
-	out := k.ensureNamed("web", false)
-	want := "this machine is updating, so it starts no Box web now; try again in a minute or two"
-	if out.Result != BoxStartFailed || out.Reason != want {
-		t.Fatalf("a Box start during an update got %+v, want refused: %q", out, want)
+	out, err := k.h.c.EnsureBox(context.Background(), "t1", "web", false, "")
+	if !errors.Is(err, domain.ErrLinkMoving) || out.Result == BoxStartFailed {
+		t.Fatalf("a Box start during an update got %+v, %v, want the link moving", out, err)
 	}
 	if slices.Contains(sentNames(l.sent()), "web") || len(k.namedRows()) != 0 {
-		t.Fatalf("the refused Box was sent %v or written %v", sentNames(l.sent()), k.namedRows())
+		t.Fatalf("the Box was sent %v or written %v during the update", sentNames(l.sent()), k.namedRows())
+	}
+}
+
+// A Box start the runner answers busy, as while it restarts for an update, or that the link cut, fails no Box: the
+// ask waits for the link and asks again, and the start then goes on.
+func TestABoxStartAnsweredBusyOrCutWaitsForTheLinkAndFailsNoBox(t *testing.T) {
+	for what, cut := range map[string]error{
+		"busy":      &wire.Error{Code: wire.CodeBusy, Msg: "this machine is restarting for an update"},
+		"cancelled": &wire.Error{Code: wire.CodeCancelled, Msg: "the runner is ending"},
+		"cut":       errors.New("link: the session closed"),
+	} {
+		for _, name := range []domain.BoxName{domain.MainBox, "web"} {
+			t.Run(what+" "+string(name), func(t *testing.T) { askedAgainAfter(t, cut, name) })
+		}
+	}
+}
+
+func askedAgainAfter(t *testing.T, cut error, name domain.BoxName) {
+	k, l := namedRig(t)
+	l.err = cut
+	if _, err := k.h.c.EnsureBox(context.Background(), "t1", name, false, ""); !errors.Is(err, domain.ErrLinkMoving) {
+		t.Fatalf("%v, want the link moving", err)
+	}
+	l.mu.Lock()
+	l.err = nil
+	l.mu.Unlock()
+	if out := k.ensureNamed(name, false); out.Result != BoxStartedNow {
+		t.Fatalf("asked again: %+v", out)
+	}
+	if rows := k.namedRows(); slices.ContainsFunc(rows, func(r string) bool { return strings.Contains(r, ":"+string(domain.BoxFailed)+":") }) {
+		t.Fatalf("rows %v hold a failed Box", rows)
 	}
 }

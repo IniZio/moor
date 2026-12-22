@@ -344,7 +344,8 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 func (h *fakeHost) withParts(held runner.Held, want []string) runner.Held {
 	held.Parts = slices.Clone(held.Parts)
 	for _, p := range want {
-		if slices.ContainsFunc(held.Parts, func(x runner.Part) bool { return x.Name == p }) {
+		if i := slices.IndexFunc(held.Parts, func(x runner.Part) bool { return x.Name == p }); i >= 0 {
+			held.Parts[i].State = "running"
 			continue
 		}
 		held.Parts = append(held.Parts, runner.Part{Name: p, Container: "c-" + held.Fence.Task + "-" + p, State: "running"})

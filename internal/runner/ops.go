@@ -133,11 +133,9 @@ func (r *Runner) start(st Stream) error {
 	if err := decode(st, &s); err != nil {
 		return err
 	}
-	done, err := r.boot()
-	if err != nil {
+	if err := r.boot(); err != nil {
 		return err
 	}
-	defer done()
 	j := r.job(s.Task)
 	ctx, end := r.cancellable(j)
 	defer end()
@@ -181,7 +179,7 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 		out.Commit, err = r.readerCheckout(ctx, j, s)
 	default:
 		var got wire.BoxStartReply
-		got, err = r.ensureBox(ctx, j, s.Fence, domain.MainBox, boxSpecOf(s), false)
+		got, err = r.fillBox(ctx, j, s.Fence, domain.MainBox, boxSpecOf(s), false)
 		out.Commit = got.Commit
 	}
 	if err != nil {
@@ -353,11 +351,9 @@ func (r *Runner) warmBuild(st Stream) error {
 	if err := decode(st, &b); err != nil {
 		return err
 	}
-	done, err := r.boot()
-	if err != nil {
+	if err := r.boot(); err != nil {
 		return err
 	}
-	defer done()
 	ctx := r.ctx
 	if b.BudgetSeconds > 0 {
 		var cancel context.CancelFunc

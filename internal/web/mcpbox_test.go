@@ -46,7 +46,7 @@ func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 // its server's timeouts at 100ms.
 func mcpPortal(t *testing.T, boxes Boxes, state domain.State) *httptest.Server {
 	t.Helper()
-	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret", BoxProgress: 20 * time.Millisecond}, Deps{
+	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret", BoxProgress: 20 * time.Millisecond, RelinkWait: 300 * time.Millisecond}, Deps{
 		Boxes: boxes, TaskTokens: taskTokens{"7": "task.seven", "8": "task.eight"}, Blocked: noBlocked{},
 		Terms: holderTerms{}, Tasks: oneTask{t: domain.Task{ID: "7", State: state}},
 	})

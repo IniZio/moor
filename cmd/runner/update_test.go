@@ -112,12 +112,11 @@ func files(t *testing.T, u updater) []string {
 }
 
 // startUpdating runs a runner of up's build with self-update on, as serve does, against the rig's portal.
-func (g *rig) startUpdating(up updater, bootWait time.Duration, h runner.Host) (*link.Session, <-chan error) {
+func (g *rig) startUpdating(up updater, h runner.Host) (*link.Session, <-chan error) {
 	g.t.Helper()
 	agent := g.portal.Agent()
 	agent.Build = up.build
 	cfg := runnerConfig(agent, h, sessions{connect: g.desks.connect, attach: g.ttys.attach, clear: g.clear, argv: []string{"harness"}}, "")
-	cfg.BootWait = bootWait
 	done := make(chan error, 1)
 	go func() { done <- runUpdating(g.ctx, cfg, up) }()
 	s, err := g.portal.Next(g.ctx)
@@ -142,7 +141,7 @@ func TestAGoodBuildTakesOverAndReadoptsTheRunningTask(t *testing.T) {
 	g := newRig(t)
 	up := installedAt(t, "1.0.0-nightly.1")
 	rel := newRelease(t, "1.0.0-nightly.2")
-	s, done := g.startUpdating(up, time.Second, g.host)
+	s, done := g.startUpdating(up, g.host)
 	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +158,7 @@ func TestAGoodBuildTakesOverAndReadoptsTheRunningTask(t *testing.T) {
 		t.Fatalf("the previous binary kept is %s", got)
 	}
 
-	s, done = g.startUpdating(up.as("1.0.0-nightly.2"), time.Second, g.host)
+	s, done = g.startUpdating(up.as("1.0.0-nightly.2"), g.host)
 	var st wire.RunnerStatusReply
 	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Build != "1.0.0-nightly.2" {
 		t.Fatalf("status of the new build %+v, %v", st, err)
@@ -179,7 +178,7 @@ func TestABadChecksumIsRefusedAndTheOldBuildKeepsServing(t *testing.T) {
 	g := newRig(t)
 	up := installedAt(t, "1.0.0-nightly.1")
 	rel := newRelease(t, "1.0.0-nightly.2")
-	s, _ := g.startUpdating(up, time.Second, g.host)
+	s, _ := g.startUpdating(up, g.host)
 	bad := rel.update("1.0.0-nightly.2")
 	bad.SHA256 = strings.Repeat("0", 64)
 	if err := call(g.ctx, s, wire.KindUpdate, bad, nil); !errors.Is(err, &wire.Error{Code: wire.CodeRefused}) || !strings.Contains(err.Error(), "sha256") {
@@ -204,7 +203,7 @@ func TestABuildThatRejectsTheRunnersFlagsIsRefusedAndTheOldBuildStays(t *testing
 	rel := newReleaseOf(t, "1.0.0-nightly.2", "#!/bin/sh\n"+
 		"for a; do [ \"$a\" = -harness ] && { echo 'runner err=\"flags: flag provided but not defined: -harness\"' >&2; exit 1; }; done\n"+
 		"echo 1.0.0-nightly.2\n")
-	s, _ := g.startUpdating(up, time.Second, g.host)
+	s, _ := g.startUpdating(up, g.host)
 	err := call(g.ctx, s, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil)
 	if !errors.Is(err, &wire.Error{Code: wire.CodeRefused}) || !strings.Contains(err.Error(), "not defined: -harness") {
 		t.Fatalf("an update to a build that rejects -harness: %v", err)
@@ -287,72 +286,13 @@ func TestABuildThatNeverLinksIsRolledBackAndNotTriedAgain(t *testing.T) {
 		t.Fatalf("the trial is still pending after the rollback: %v", err)
 	}
 
-	s, _ := g.startUpdating(up, time.Second, g.host)
+	s, _ := g.startUpdating(up, g.host)
 	err = call(g.ctx, s, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil)
 	if !errors.Is(err, &wire.Error{Code: wire.CodeRefused}) || !strings.Contains(err.Error(), "rolled back") {
 		t.Fatalf("the rolled back build named again: %v", err)
 	}
 	if got := buildOf(t, up.exe); got != "1.0.0-nightly.1" {
 		t.Fatalf("the binary in place is %s", got)
-	}
-}
-
-// gatedHost holds every boot until open is closed.
-type gatedHost struct {
-	*fakeHost
-	open chan struct{}
-}
-
-func (h gatedHost) Up(ctx context.Context, b runner.Box) error {
-	<-h.open
-	return h.fakeHost.Up(ctx, b)
-}
-
-func TestAnUpdateWaitsForABootAndKeepsTheBuildWhileOneRunsOn(t *testing.T) {
-	g := newRig(t)
-	up := installedAt(t, "1.0.0-nightly.1")
-	rel := newRelease(t, "1.0.0-nightly.2")
-	h := gatedHost{fakeHost: g.host, open: make(chan struct{})}
-	s, _ := g.startUpdating(up, 300*time.Millisecond, h)
-	booted := make(chan error, 1)
-	go func() { booted <- call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil) }()
-	time.Sleep(100 * time.Millisecond)
-	if err := call(g.ctx, s, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil); !errors.Is(err, &wire.Error{Code: wire.CodeBusy}) {
-		t.Fatalf("an update during a boot: %v", err)
-	}
-	close(h.open)
-	if err := <-booted; err != nil {
-		t.Fatalf("the boot the update waited on: %v", err)
-	}
-	if got := buildOf(t, up.exe); got != "1.0.0-nightly.1" || len(files(t, up)) != 1 {
-		t.Fatalf("the binary in place is %s beside %v", got, files(t, up))
-	}
-}
-
-func (h gatedHost) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {
-	<-h.open
-	return h.fakeHost.BuildWarm(ctx, b)
-}
-
-func TestAnUpdateWaitsForAWarmBuildAndKeepsTheBuildWhileOneRunsOn(t *testing.T) {
-	g := newRig(t)
-	up := installedAt(t, "1.0.0-nightly.1")
-	rel := newRelease(t, "1.0.0-nightly.2")
-	h := gatedHost{fakeHost: g.host, open: make(chan struct{})}
-	s, _ := g.startUpdating(up, 300*time.Millisecond, h)
-	built := make(chan error, 1)
-	go func() { built <- call(g.ctx, s, wire.KindWarmBuild, warmBuildMsg(), nil) }()
-	time.Sleep(100 * time.Millisecond)
-	err := call(g.ctx, s, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil)
-	if !errors.Is(err, &wire.Error{Code: wire.CodeBusy}) || !strings.Contains(err.Error(), "warm build") {
-		t.Fatalf("an update during a warm build: %v", err)
-	}
-	close(h.open)
-	if err := <-built; err != nil {
-		t.Fatalf("the warm build the update waited on: %v", err)
-	}
-	if got := buildOf(t, up.exe); got != "1.0.0-nightly.1" || len(files(t, up)) != 1 {
-		t.Fatalf("the binary in place is %s beside %v", got, files(t, up))
 	}
 }
 
@@ -378,7 +318,7 @@ func TestABuildNamedInTheWelcomeIsTakenBeforeTheLinkServes(t *testing.T) {
 	up := installedAt(t, "1.0.0-nightly.1")
 	rel := newRelease(t, "1.0.0-nightly.2")
 	g.portal.Offer(rel.update("1.0.0-nightly.2"))
-	s, done := g.startUpdating(up, time.Second, g.host)
+	s, done := g.startUpdating(up, g.host)
 	if err := ended(t, g.ctx, done); !errors.Is(err, runner.ErrUpdated) {
 		t.Fatalf("the old build ended with %v, want ErrUpdated", err)
 	}
@@ -389,7 +329,7 @@ func TestABuildNamedInTheWelcomeIsTakenBeforeTheLinkServes(t *testing.T) {
 		t.Fatalf("the binary in place is %s", got)
 	}
 
-	s, _ = g.startUpdating(up.as("1.0.0-nightly.2"), time.Second, g.host)
+	s, _ = g.startUpdating(up.as("1.0.0-nightly.2"), g.host)
 	var st wire.RunnerStatusReply
 	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Build != "1.0.0-nightly.2" {
 		t.Fatalf("status of the new build %+v, %v", st, err)
@@ -403,7 +343,7 @@ func TestABuildNamedInTheWelcomeThatCannotBeTakenLeavesTheLinkServing(t *testing
 	up.supervised = false
 	rel := newRelease(t, "1.0.0-nightly.2")
 	g.portal.Offer(rel.update("1.0.0-nightly.2"))
-	s, _ := g.startUpdating(up, time.Second, g.host)
+	s, _ := g.startUpdating(up, g.host)
 	var st wire.RunnerStatusReply
 	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Build != "1.0.0-nightly.1" {
 		t.Fatalf("status of the build that could not update %+v, %v", st, err)
@@ -414,46 +354,13 @@ func TestABuildNamedInTheWelcomeThatCannotBeTakenLeavesTheLinkServing(t *testing
 	g.portal.Drop()
 }
 
-// A boot in flight when the welcome names a new build leaves the update to the offer over the link, which waits for the
-// boot. The relink itself never waits for it.
-func TestABuildNamedInTheWelcomeDuringABootDoesNotHoldTheLink(t *testing.T) {
-	g := newRig(t)
-	up := installedAt(t, "1.0.0-nightly.1")
-	rel := newRelease(t, "1.0.0-nightly.2")
-	h := gatedHost{fakeHost: g.host, open: make(chan struct{})}
-	const bootWait = 10 * time.Second
-	s, _ := g.startUpdating(up, bootWait, h)
-	go func() { _ = call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil) }()
-	time.Sleep(100 * time.Millisecond)
-
-	g.portal.Offer(rel.update("1.0.0-nightly.2"))
-	g.portal.Drop()
-	s, err := g.portal.Next(g.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := time.Now()
-	var st wire.RunnerStatusReply
-	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Build != "1.0.0-nightly.1" {
-		t.Fatalf("status after the relink %+v, %v", st, err)
-	}
-	if waited := time.Since(start); waited > bootWait/2 {
-		t.Fatalf("the relink waited %s for the boot", waited)
-	}
-	close(h.open)
-	if got := buildOf(t, up.exe); got != "1.0.0-nightly.1" || len(files(t, up)) != 1 {
-		t.Fatalf("the binary in place is %s beside %v", got, files(t, up))
-	}
-	g.portal.Drop()
-}
-
 // The runner that takes an update keeps the link until the portal has its answer and closes the stream: a link that
 // ended first could fail the portal's call, which then counts the update refused, though the runner took it.
 func TestAnUpdatedRunnerRestartsOnlyOnceThePortalClosedTheAnsweredStream(t *testing.T) {
 	g := newRig(t)
 	up := installedAt(t, "1.0.0-nightly.1")
 	rel := newRelease(t, "1.0.0-nightly.2")
-	s, done := g.startUpdating(up, time.Second, g.host)
+	s, done := g.startUpdating(up, g.host)
 	st, err := s.Open(g.ctx, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil)
 	if err != nil {
 		t.Fatalf("a good update: %v", err)

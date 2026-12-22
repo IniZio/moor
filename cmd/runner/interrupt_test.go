@@ -105,35 +105,27 @@ func TestASecondRunnerRestartMidStartFailsTheStartWithTheReason(t *testing.T) {
 	}
 }
 
-func TestAStartWhileAnUpdateWaitsForABootIsRefusedAsBusyAndTheUpdateGoesOn(t *testing.T) {
+// A start that comes once an update swapped the build, while the runner waits to restart into it, is refused as busy,
+// which the portal sends again on the next link.
+func TestAStartAfterAnUpdateSwappedTheBuildIsRefusedAsBusy(t *testing.T) {
 	g := newRig(t)
 	up := installedAt(t, "1.0.0-nightly.1")
 	rel := newRelease(t, "1.0.0-nightly.2")
-	g.host.checkoutGate, g.host.checkoutBegun = make(chan struct{}), make(chan struct{}, 1)
-	s, done := g.startUpdating(up, 10*time.Second, g.host)
-	booted := make(chan error, 1)
-	go func() { booted <- call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil) }()
-	<-g.host.checkoutBegun
-	updated := make(chan error, 1)
-	go func() { updated <- call(g.ctx, s, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil) }()
-	time.Sleep(300 * time.Millisecond)
-
+	s, done := g.startUpdating(up, g.host)
+	st, err := s.Open(g.ctx, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil)
+	if err != nil {
+		t.Fatalf("the update: %v", err)
+	}
 	ctx, cancel := context.WithTimeout(g.ctx, 2*time.Second)
 	defer cancel()
 	if err := call(ctx, s, wire.KindTaskStart, startMsg("t2", 1, 1), nil); !errors.Is(err, &wire.Error{Code: wire.CodeBusy}) {
-		t.Fatalf("a start while the update waits: %v", err)
+		t.Fatalf("a start after the update swapped the build: %v", err)
 	}
-	close(g.host.checkoutGate)
-	if err := <-booted; err != nil {
-		t.Fatalf("the boot the update waited on: %v", err)
-	}
-	if err := <-updated; err != nil {
-		t.Fatalf("the update: %v", err)
-	}
+	_ = st.Close()
 	if err := ended(t, g.ctx, done); !errors.Is(err, runner.ErrUpdated) {
 		t.Fatalf("the runner ended with %v, want it updated", err)
 	}
-	if held, _ := g.host.List(g.ctx); len(held) != 1 || held[0].Fence.Task != "t1" {
-		t.Fatalf("the host holds %+v, want only t1", held)
+	if held, _ := g.host.List(g.ctx); len(held) != 0 {
+		t.Fatalf("the host holds %+v, want nothing started", held)
 	}
 }

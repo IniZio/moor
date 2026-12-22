@@ -97,6 +97,18 @@ func (d *Docker) up(ctx context.Context, s Spec) error {
 	if err := d.converge(ctx, l, staleParts(s.parts(), s.Key, have)); err != nil {
 		return err
 	}
+	return d.readyBox(ctx, l)
+}
+
+// readyBox gives the spec's Box to the agent, on every Up, as a runner restart may have cut the one that created it
+// before it did, and waits for every part.
+func (d *Docker) readyBox(ctx context.Context, l layout) error {
+	ps := l.spec.parts()
+	if i := slices.IndexFunc(ps, isBox); i >= 0 {
+		if err := d.giveToAgent(ctx, d.name(l.spec.Key.Task, string(ps[i])), l.spec.EtcHosts); err != nil {
+			return err
+		}
+	}
 	return d.waitReady(ctx, l)
 }
 

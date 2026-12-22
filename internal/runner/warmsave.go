@@ -58,11 +58,9 @@ func (r *Runner) warmCheck(st Stream) error {
 // onLaunch runs do under the task's op lock while the host runs the launch f. A stop of the task cuts it short, and an
 // update of the runner waits for it.
 func (r *Runner) onLaunch(f wire.Fence, do func(ctx context.Context, j *job) error) error {
-	done, err := r.boot()
-	if err != nil {
+	if err := r.boot(); err != nil {
 		return err
 	}
-	defer done()
 	j := r.job(f.Task)
 	ctx, end := r.cancellable(j)
 	defer end()

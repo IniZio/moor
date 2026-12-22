@@ -11,8 +11,6 @@ import (
 // ErrUpdated is how Run ends once a new build is swapped in, for the service manager to start it.
 var ErrUpdated = errors.New("runner: a new build is in place, restart to run it")
 
-const defaultBootWait = 2 * time.Minute
-
 // closeWait bounds how long an update waits for the portal to close the stream it answered.
 const closeWait = 5 * time.Second
 
@@ -39,8 +37,9 @@ type Staged struct {
 	Discard func()
 }
 
-// update swaps the build the portal names over the link in once no boot or warm build is in flight, then ends Run. One
-// still in flight after the wait keeps this build, so neither is cut midway: the portal names the build again later.
+// update swaps in the build the portal names over the link at once, then ends Run. A boot or warm build in flight is cut:
+// each step of one converges from what the host shows, a setup line runs on in its Box, and the portal asks for each
+// again on the next link.
 func (r *Runner) update(st Stream) error {
 	var u wire.Update
 	if err := decode(st, &u); err != nil {
@@ -49,7 +48,7 @@ func (r *Runner) update(st Stream) error {
 	if u.Build == r.cfg.Build {
 		return reply(st, struct{}{})
 	}
-	if err := r.swapIn(u, r.cfg.BootWait); err != nil {
+	if err := r.swapIn(u); err != nil {
 		return err
 	}
 	if err := reply(st, struct{}{}); err != nil {
@@ -63,13 +62,12 @@ func (r *Runner) update(st Stream) error {
 }
 
 // updateFirst swaps in the build the welcome names before the link serves anything, so a deploy that brings a new build
-// drops the link once. It waits for no boot, since the machine has no link meanwhile: a boot in flight or a refusal
-// leaves the update to the offer over the link, which waits for the boot and records why.
+// drops the link once. A refusal leaves the update to the offer over the link, which records why.
 func (r *Runner) updateFirst(u *wire.Update) bool {
 	if u == nil || u.Build == r.cfg.Build {
 		return false
 	}
-	if err := r.swapIn(*u, 0); err != nil {
+	if err := r.swapIn(*u); err != nil {
 		r.cfg.Log.Info("update left to the link", "build", u.Build, "err", err)
 		return false
 	}
@@ -78,8 +76,8 @@ func (r *Runner) updateFirst(u *wire.Update) bool {
 	return true
 }
 
-// swapIn stages u and swaps it in once the boots in flight end within wait. On success no boot starts again.
-func (r *Runner) swapIn(u wire.Update, wait time.Duration) error {
+// swapIn stages u and swaps it in. From then on no boot starts in this process.
+func (r *Runner) swapIn(u wire.Update) error {
 	if r.cfg.Update == nil {
 		return &wire.Error{Code: wire.CodeRefused, Msg: "this runner does not update itself"}
 	}
@@ -88,44 +86,22 @@ func (r *Runner) swapIn(u wire.Update, wait time.Duration) error {
 		return &wire.Error{Code: wire.CodeRefused, Msg: err.Error()}
 	}
 	r.updating.Store(true)
-	if !r.bootsDone(wait) {
-		r.updating.Store(false)
-		staged.Discard()
-		return &wire.Error{Code: wire.CodeBusy, Msg: "a task was still booting or a warm build running after " + wait.String() + ", so the build stays"}
-	}
 	if err := staged.Apply(); err != nil {
-		r.boots.Unlock()
 		r.updating.Store(false)
 		return &wire.Error{Code: wire.CodeInternal, Msg: err.Error()}
 	}
 	return nil
 }
 
-// bootsDone takes the boots lock, so no boot or warm build starts after it, and keeps it until the process ends.
-func (r *Runner) bootsDone(wait time.Duration) bool {
-	deadline := time.Now().Add(wait)
-	for !r.boots.TryLock() {
-		if time.Now().After(deadline) {
-			return false
-		}
-		select {
-		case <-r.ctx.Done():
-			return false
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
-	return true
-}
-
 var errUpdating = &wire.Error{Code: wire.CodeBusy, Msg: "this machine is restarting for an update"}
 
-// boot holds off an update until the start or warm build that calls it ends, through the release it gives. Once an
-// update waits or has swapped the build, none begins: blocking would hold the process from its restart.
-func (r *Runner) boot() (func(), error) {
-	if r.updating.Load() || !r.boots.TryRLock() {
-		return nil, errUpdating
+// boot refuses a start or warm build once an update has swapped the build: the process is about to restart, and the
+// portal sends a busy one again on the next link.
+func (r *Runner) boot() error {
+	if r.updating.Load() {
+		return errUpdating
 	}
-	return r.boots.RUnlock, nil
+	return nil
 }
 
 func (r *Runner) linked() {

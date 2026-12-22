@@ -140,9 +140,11 @@ func TestTheContainersLineOfATaskThatNeverStartedABoxHasNoBoxClause(t *testing.T
 }
 
 type fakeBoxes struct {
-	token   string
-	reply   wire.BoxAnswer
-	err     error
+	token string
+	reply wire.BoxAnswer
+	err   error
+	// errs answer the first starts, one each, before err does.
+	errs    []error
 	asked   []domain.TaskID
 	names   []domain.BoxName
 	fresh   []bool
@@ -161,6 +163,11 @@ func (b *fakeBoxes) VerifyTask(_ domain.TaskID, token string) bool { return toke
 
 func (b *fakeBoxes) EnsureBox(_ context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error) {
 	b.asked, b.names, b.fresh, b.reasons = append(b.asked, id), append(b.names, name), append(b.fresh, fresh), append(b.reasons, reason)
+	if len(b.errs) > 0 {
+		err := b.errs[0]
+		b.errs = b.errs[1:]
+		return wire.BoxAnswer{}, err
+	}
 	return b.reply, b.err
 }
 
