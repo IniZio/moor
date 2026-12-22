@@ -21,7 +21,7 @@ type op struct {
 func (e env) run(t domain.Task, o op) (decision, error) {
 	next, rows, err := e.move(t, o.signal, o.reason)
 	if err != nil {
-		if slices.Contains(o.settled, t.State) && domain.Handles(e.flow(t), o.signal) {
+		if t.Takes(o.signal) && slices.Contains(o.settled, t.State) && domain.Handles(e.flow(t), o.signal) {
 			return decision{task: t, effects: o.fx(t)}, nil
 		}
 		return decision{}, err
@@ -37,7 +37,7 @@ func (o op) fx(t domain.Task) []Effect {
 }
 
 func (e env) move(t domain.Task, sig domain.Signal, reason string) (domain.Task, []row, error) {
-	to, err := domain.Next(e.flow(t), t.State, sig)
+	to, err := t.NextOn(e.flow(t), sig)
 	if err != nil {
 		return t, nil, fmt.Errorf("task %s: %w", t.ID, err)
 	}

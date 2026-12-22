@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strings"
 )
 
@@ -15,6 +16,37 @@ const (
 	// stop with their files kept, while its desk stays.
 	AwaitsStarted Awaits = "started"
 )
+
+// what is what a task waiting for a waits for, as a refusal names it.
+func (a Awaits) what() string {
+	if a == AwaitsStarted {
+		return "the tasks it started"
+	}
+	return "a person"
+}
+
+// waitSignals is the signals of one kind of wait. A waiting task takes one only while it waits for that, so an answer
+// cannot end a wait for the tasks it started, nor their end a wait for a person: only the wake, which checks for a free
+// slot, or an end takes a task out of a wait for the tasks it started.
+var waitSignals = map[Signal]Awaits{Asked: AwaitsPerson, Answered: AwaitsPerson, AskExpired: AwaitsPerson, StartsEnded: AwaitsStarted}
+
+// Takes tells whether t takes signal on at all: a waiting task takes no signal of a wait other than its own.
+func (t Task) Takes(on Signal) bool {
+	w, ok := waitSignals[on]
+	return t.State != Waiting || !ok || w == t.Awaits
+}
+
+// NextOn gives the state t moves to on a signal, as Next does, once t takes it at all.
+func (t Task) NextOn(flow Flow, on Signal) (State, error) {
+	if !t.Takes(on) {
+		return t.State, fmt.Errorf("%w: %s on a task that waits for %s", ErrRefused, on, t.Awaits.what())
+	}
+	return Next(flow, t.State, on)
+}
+
+// ErrWaitsForStarted refuses the agent of a task that waits for the tasks it started a tool, an ask or a proposal: the
+// task holds no slot, so it runs nothing, and its agent should end its turn until the line of how they ended arrives.
+var ErrWaitsForStarted = fmt.Errorf("%w: this task waits for the tasks it started and holds no machine slot meanwhile: end your turn, and a line that starts %q arrives when they end", ErrRefused, StartsEndedPrefix)
 
 // WaitsForStarted tells a task that waits for the tasks it started to end.
 func (t Task) WaitsForStarted() bool { return t.State == Waiting && t.Awaits == AwaitsStarted }

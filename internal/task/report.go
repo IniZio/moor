@@ -250,7 +250,7 @@ func (e env) partLost(t domain.Task, r Report) (decision, error) {
 }
 
 func (e env) boxRecreated(t domain.Task, r Report) (decision, error) {
-	if _, err := domain.Next(e.flow(t), t.State, domain.BoxRecreated); err != nil {
+	if _, err := t.NextOn(e.flow(t), domain.BoxRecreated); err != nil {
 		return decision{}, fmt.Errorf("task %s: %w", t.ID, err)
 	}
 	if r.Gen <= t.Gen {

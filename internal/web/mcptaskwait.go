@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -31,6 +32,9 @@ func (t taskScope) waitStarted(ctx context.Context, s *server) (*mcp.CallToolRes
 	if caller.WaitsForPerson() {
 		return toolRefusal("this task waits for a person's answer; wait for the tasks it started once the answer arrives\n"), nil, nil
 	}
+	if open, err := s.hasOpenAsk(ctx, caller.ID); err != nil || open {
+		return toolRefusal("this task has an open ask; wait for the tasks it started once its answer arrives\n"), nil, err
+	}
 	got, err := s.deps.TaskStarts.WaitForStarted(ctx, caller)
 	if res, err := toolRefusalOf(err, "task_wait"); res != nil || err != nil {
 		return res, nil, err
@@ -44,6 +48,18 @@ func (t taskScope) waitStarted(ctx context.Context, s *server) (*mcp.CallToolRes
 	}
 	return toolText(fmt.Sprintf("Waiting for %s. End your turn now. This task holds no machine slot while it waits, and its Boxes stop with their files kept. "+
 		"When the last one ends, a line that starts %q arrives in your terminal.\n", strings.Join(names, ", "), domain.StartsEndedPrefix)), nil, nil
+}
+
+// hasOpenAsk tells whether the task has an ask that waits for a person. A portal that keeps no asks has none.
+func (s *server) hasOpenAsk(ctx context.Context, id domain.TaskID) (bool, error) {
+	if s.deps.Asks == nil {
+		return false, nil
+	}
+	list, err := s.deps.Asks.List(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("asks of %s: %w", id, err)
+	}
+	return slices.ContainsFunc(list, domain.Ask.Open), nil
 }
 
 // startedName is a task another started as a page names it: its saved task's name and its number.
@@ -65,7 +81,7 @@ func (s *server) taskURL(id domain.TaskID) string {
 }
 
 // startsWaitRefusal is why a task waiting for the tasks it started is refused a tool: it holds no slot, so it runs nothing.
-var startsWaitRefusal = fmt.Sprintf("this task waits for the tasks it started and holds no machine slot meanwhile: end your turn, and a line that starts %q arrives when they end\n", domain.StartsEndedPrefix)
+var startsWaitRefusal = strings.TrimPrefix(domain.ErrWaitsForStarted.Error(), domain.ErrRefused.Error()+": ") + "\n"
 
 // startsWait is the wait of a task for the tasks it started, linking those that still run. One whose started tasks
 // cannot be read, or have all ended so it waits for a free slot to carry on, says so without links.

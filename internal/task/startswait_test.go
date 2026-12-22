@@ -64,3 +64,30 @@ func TestATaskWaitingForAPersonIsNotWokenByItsStartedTasks(t *testing.T) {
 		t.Fatalf("a task a person started stopped waiting for its ask: %s", got.State)
 	}
 }
+
+func TestOnlyTheWakeOrAnEndTakesATaskOutOfItsWaitForStartedTasks(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Plain, domain.Running)
+	h.ok(h.svc.WaitForStarted(h.ctx(), id))
+	moves := []struct {
+		name string
+		move func() (task.Outcome, error)
+	}{
+		{"an ask", func() (task.Outcome, error) { return h.svc.Asked(h.ctx(), id) }},
+		{"the last answer", func() (task.Outcome, error) { return h.svc.Answered(h.ctx(), id, "ann", 0) }},
+		{"an answer with asks open", func() (task.Outcome, error) { return h.svc.Answered(h.ctx(), id, "ann", 1) }},
+		{"a relaunch that closed its asks", func() (task.Outcome, error) { return h.svc.AsksSuperseded(h.ctx(), id) }},
+	}
+	for _, m := range moves {
+		if _, err := m.move(); !errors.Is(err, domain.ErrRefused) {
+			t.Errorf("%s: err = %v, want refused", m.name, err)
+		}
+		if got := h.get(id); !got.WaitsForStarted() {
+			t.Fatalf("%s moved the task to %s waiting for %q", m.name, got.State, got.Awaits)
+		}
+	}
+	h.ok(h.svc.Report(h.ctx(), id, task.Report{Kind: task.StartsEnded, Run: h.get(id).Run}))
+	if got := h.get(id); got.State != domain.Running {
+		t.Fatalf("the wake left the task %s", got.State)
+	}
+}
