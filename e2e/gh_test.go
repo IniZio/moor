@@ -170,7 +170,7 @@ func nodePull(id any) any {
 	if err != nil {
 		return nil
 	}
-	return map[string]any{"__typename": "PullRequest", "url": pullURL(n)}
+	return map[string]any{"__typename": "PullRequest", "url": pullURL(n), "viewerDidAuthor": n == botPull}
 }
 
 func reply(w http.ResponseWriter, v any) {
@@ -232,9 +232,11 @@ func TestGhInTheBoxWorksOnTheTasksRepositoryAndAMergeIsRefused(t *testing.T) {
 }
 
 const (
-	// ownPull is a pull request an earlier task opened, foreignPull one nobody at moor did.
+	// ownPull is a pull request an earlier task opened, foreignPull one nobody at moor did, and botPull one the bot
+	// account opened that no task recorded.
 	ownPull     = 7
 	foreignPull = 9
+	botPull     = 11
 )
 
 // earlierTaskOpened records a pull request on the task's repository as an earlier task's, as the product does when its
@@ -355,6 +357,15 @@ func ghChangeForeignRefused(t *testing.T, gh func(string) string, fake *fakeGrap
 	}
 }
 
+func ghCloseAuthored(t *testing.T, gh func(string) string, fake *fakeGraph) {
+	if out := gh("gh pr close " + strconv.Itoa(botPull)); !strings.HasSuffix(out, "rc=0") {
+		t.Errorf("gh pr close of a pull request the bot account authored answered:\n%s", out)
+	}
+	if !sentFor(fake, "closePullRequest", botPull) {
+		t.Errorf("the fake GitHub got no closePullRequest for #%d", botPull)
+	}
+}
+
 func ghPlaceholderStays(t *testing.T, gh func(string) string, fake *fakeGraph) {
 	gh("gh api https://other-api.test/hello")
 	if !hasCall(fake, func(c ghCall) bool { return c.Host == "other-api.test" && c.Auth == "" }) {
@@ -369,6 +380,7 @@ func ghQueries(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal
 	t.Run("gh reads the task's repository through GraphQL", func(t *testing.T) { ghReadsOurs(t, gh) })
 	t.Run("gh is refused another repository through GraphQL", func(t *testing.T) { ghRefusedOthers(t, gh, fake, pt, id) })
 	t.Run("gh pr edit and gh pr close change a pull request moor opened and are refused another", func(t *testing.T) { ghEditAndCloseOwnOnly(t, gh, fake, pt, id) })
+	t.Run("gh pr close changes a pull request the bot account authored that no task recorded", func(t *testing.T) { ghCloseAuthored(t, gh, fake) })
 	t.Run("gh searches the task's repository and is refused another", func(t *testing.T) { ghSearches(t, gh, fake, pt, id) })
 }
 

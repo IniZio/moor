@@ -164,14 +164,14 @@ type passed struct {
 }
 
 // guardPullEdit refuses a request to GitHub's API that edits, closes or reopens a pull request neither the task nor an
-// earlier moor task opened, whatever the rules say. It fails closed.
+// earlier moor task opened, nor GitHub says the task's own account authored, whatever the rules say. It fails closed.
 func (p *Proxy) guardPullEdit(in passed, gql []byte) *http.Response {
 	if in.host != githubAPI || in.pol.ReadOnly {
 		return nil
 	}
 	targets, detail := p.editedPulls(in, gql)
 	own := append(slices.Clone(in.pol.OwnPulls), p.madePulls()...)
-	if detail == "" && !slices.ContainsFunc(targets, func(t string) bool { return !owns(t, own) }) {
+	if detail == "" && !slices.ContainsFunc(targets, func(t string) bool { return !owns(t, own) && !p.authored(in, t) }) {
 		return nil
 	}
 	if detail == "" {
@@ -233,28 +233,95 @@ func (p *Proxy) pullAddress(in passed, id string) (string, error) {
 	if ok {
 		return address, nil
 	}
-	address, err := p.lookupPull(in, id)
+	pull, err := p.lookupPull(in, id)
 	if err != nil {
 		return "", err
 	}
 	p.mu.Lock()
-	p.pulls[id] = address
+	p.pulls[id] = pull.URL
+	if key, ok := pullKey(pull.URL); ok {
+		p.author[key] = pull.Authored
+	}
 	p.mu.Unlock()
-	return address, nil
+	return pull.URL, nil
 }
 
-const nodeQuery = `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { url } } }`
+// authored is true when GitHub says the account the task's credential acts as authored the pull request at address:
+// as the node lookup answered, or else as a lookup by repository and number answers. Anything else is false.
+func (p *Proxy) authored(in passed, address string) bool {
+	key, ok := pullKey(address)
+	if !ok {
+		return false
+	}
+	p.mu.Lock()
+	yes, known := p.author[key]
+	p.mu.Unlock()
+	if known {
+		return yes
+	}
+	segs := strings.Split(key, "/")
+	n, _ := strconv.Atoi(segs[3])
+	var a struct {
+		Data struct {
+			Repository *struct {
+				PullRequest *pullFacts `json:"pullRequest"`
+			} `json:"repository"`
+		} `json:"data"`
+	}
+	if err := p.ask(in, numberQuery, map[string]any{"owner": segs[1], "name": segs[2], "number": n}, &a); err != nil {
+		p.cfg.Log.Warn("pull request author lookup", "err", err)
+		return false
+	}
+	r := a.Data.Repository
+	if r == nil || r.PullRequest == nil {
+		return false
+	}
+	p.mu.Lock()
+	p.author[key] = r.PullRequest.Authored
+	p.mu.Unlock()
+	return r.PullRequest.Authored
+}
+
+// pullFacts is what a lookup reads of a pull request. A missing viewerDidAuthor reads as false.
+type pullFacts struct {
+	URL      string `json:"url"`
+	Authored bool   `json:"viewerDidAuthor"`
+}
+
+const (
+	nodeQuery   = `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { url viewerDidAuthor } } }`
+	numberQuery = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { url viewerDidAuthor } } }`
+)
 
 var errNotPull = errors.New("the node is not a pull request")
 
-func (p *Proxy) lookupPull(in passed, id string) (string, error) {
-	body, err := json.Marshal(map[string]any{"query": nodeQuery, "variables": map[string]string{"id": id}})
+func (p *Proxy) lookupPull(in passed, id string) (pullFacts, error) {
+	var a struct {
+		Data struct {
+			Node *struct {
+				Typename string `json:"__typename"`
+				pullFacts
+			} `json:"node"`
+		} `json:"data"`
+	}
+	if err := p.ask(in, nodeQuery, map[string]any{"id": id}, &a); err != nil {
+		return pullFacts{}, err
+	}
+	if n := a.Data.Node; n != nil && n.Typename == "PullRequest" && n.URL != "" {
+		return n.pullFacts, nil
+	}
+	return pullFacts{}, errNotPull
+}
+
+// ask sends query to GitHub's GraphQL API with the credential the request itself would carry, and reads its answer.
+func (p *Proxy) ask(in passed, query string, vars map[string]any, answer any) error {
+	body, err := json.Marshal(map[string]any{"query": query, "variables": vars})
 	if err != nil {
-		return "", fmt.Errorf("lookup body: %w", err)
+		return fmt.Errorf("lookup body: %w", err)
 	}
 	req, err := http.NewRequestWithContext(in.r.Context(), http.MethodPost, in.r.URL.Scheme+"://"+in.r.URL.Host+graphQLPath, bytes.NewReader(body))
 	if err != nil {
-		return "", fmt.Errorf("lookup request: %w", err)
+		return fmt.Errorf("lookup request: %w", err)
 	}
 	req.Header = in.r.Header.Clone()
 	for _, h := range []string{"Accept-Encoding", "Content-Length", "Proxy-Authorization"} {
@@ -264,29 +331,18 @@ func (p *Proxy) lookupPull(in passed, id string) (string, error) {
 	req, refused := p.pass(in.ctx, req, in.pol, in.host, in.port, in.v)
 	if refused != nil {
 		_ = refused.Body.Close()
-		return "", fmt.Errorf("lookup credential: %d", refused.StatusCode)
+		return fmt.Errorf("lookup credential: %d", refused.StatusCode)
 	}
 	resp, err := p.roundTrip(req, in.ctx)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("lookup answered %d", resp.StatusCode)
+		return fmt.Errorf("lookup answered %d", resp.StatusCode)
 	}
-	var a struct {
-		Data struct {
-			Node *struct {
-				Typename string `json:"__typename"`
-				URL      string `json:"url"`
-			} `json:"node"`
-		} `json:"data"`
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(answer); err != nil {
+		return fmt.Errorf("lookup answer: %w", err)
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(&a); err != nil {
-		return "", fmt.Errorf("lookup answer: %w", err)
-	}
-	if n := a.Data.Node; n != nil && n.Typename == "PullRequest" && n.URL != "" {
-		return n.URL, nil
-	}
-	return "", errNotPull
+	return nil
 }

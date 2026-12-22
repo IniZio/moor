@@ -83,8 +83,8 @@ type Policy struct {
 	NoOwnPush bool
 	// DefaultPush are the task spec's push_default grants: the only way a push may update a default branch.
 	DefaultPush []DefaultPush
-	// OwnPulls are the URLs of the pull requests that moor's tasks opened on the task's repository:
-	// the only ones, besides those it opens itself, that the task may close.
+	// OwnPulls are the URLs of the pull requests that moor's tasks opened on the task's repository: besides those it
+	// opens itself and those GitHub says its own account authored, the only ones the task may close.
 	OwnPulls []string
 }
 
