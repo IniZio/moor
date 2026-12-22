@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -183,13 +184,45 @@ func TestAProposalOverAVersionThatMovedOnIsStaleAtApplyAndSavesNothing(t *testin
 	}
 }
 
-func TestAProposalOfASavedTaskNobodyWatchesReachesThePeopleWhoPushToItsRepository(t *testing.T) {
+// savedByAna saves v2 of pr-evidence as ana, so she is one of the people who saved it.
+func (p *proposeRig) savedByAna() {
+	p.t.Helper()
+	people, err := p.store().KnownPeople(context.Background())
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	i := slices.IndexFunc(people, func(x domain.Person) bool { return strings.HasSuffix(string(x), "/3001") })
+	if i < 0 {
+		p.t.Fatalf("ana is not known among %v", people)
+	}
+	text := strings.Replace(evidenceSpec, "Show evidence for", "Show the evidence for", 1)
+	if _, err := p.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: proposedSaved, Base: 1, Text: text, By: people[i]}); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+const proposedOverV2 = "Proposed a change to saved task pr-evidence over v2. A person applies or drops it at /inbox?item=ask-1\n"
+
+func TestAProposalOfASavedTaskNobodyWatchesReachesThePeopleWhoSavedIt(t *testing.T) {
+	t.Parallel()
+	p := newProposeRig(t, false)
+	p.seed(fromSavedSpec(on(seeded("31", 5, domain.Done, "Kim"), docsSite), "pr-evidence"))
+	p.savedByAna()
+	if text, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Say it plainly", "edits": promptEdit("Show plain evidence.")}); isErr || text != proposedOverV2 {
+		t.Fatalf("error %v, %q", isErr, text)
+	}
+	p.ana.call(get("", "/inbox")).has(t, http.StatusOK, waiting(1), "nightly proposes a change to pr-evidence", "You saved pr-evidence")
+	p.ben.call(get("", "/inbox")).has(t, http.StatusOK, waiting(0))
+}
+
+func TestASaverStillOpensAProposalWithNoTaskAfterItsSavedTaskRunsOnAnotherRepository(t *testing.T) {
 	t.Parallel()
 	p := newProposeRig(t, false)
 	p.seed(fromSavedSpec(on(seeded("31", 5, domain.Done, "Kim"), shopWeb), "pr-evidence"))
-	if text, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Say it plainly", "edits": promptEdit("Show plain evidence.")}); isErr || text != proposedAnswer {
-		t.Fatalf("error %v, %q", isErr, text)
+	p.savedByAna()
+	if _, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Say it plainly", "edits": promptEdit("Show plain evidence.")}); isErr {
+		t.Fatal("refused")
 	}
-	p.ana.call(get("", "/inbox")).has(t, http.StatusOK, waiting(1), "nightly proposes a change to pr-evidence", "You can push to shop-web")
-	p.ben.call(get("", "/inbox")).has(t, http.StatusOK, waiting(0))
+	p.seed(fromSavedSpec(on(seeded("32", 0, domain.Done, "Kim"), docsSite), "pr-evidence"))
+	p.ana.call(get("", "/inbox?item=ask-1")).has(t, http.StatusOK, waiting(1), "Say it plainly", "You saved pr-evidence", "Apply to v3", `hx-post="/inbox/asks/1/answer"`)
 }
