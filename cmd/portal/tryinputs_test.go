@@ -95,6 +95,36 @@ func TestATryFormFromThePageHasTheSameFieldsAsRunThroughTheSameComponent(t *test
 	}
 }
 
+func TestAKeyThatStartedATryWithSomeInputsRefusesOtherInputsAndGivesTheSameTryForTheSame(t *testing.T) {
+	t.Parallel()
+	r := newTryRigWith(t, "")
+	r.saveDepInputs()
+	mia := r.as(homeWriter)
+	b, _ := json.Marshal(map[string]any{"base": 2, "text": depInputsDraft})
+	mia.call(req{method: http.MethodPut, path: "/api/task-specs/" + depSlug, json: true, body: string(b)}).has(t, http.StatusOK, `"version":3`)
+	startWith := func(note string) map[string]any {
+		return withKey(map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}, "spec_version": 3, "base_version": 2, "inputs": map[string]string{"note": note}}, "freeze")
+	}
+	args := startWith("before the freeze")
+
+	first, isErr := r.tryStart(mia.session(), args)
+	if isErr || !strings.HasPrefix(first, "try 1 started") {
+		t.Fatalf("try_start with a key: error %v, %q", isErr, first)
+	}
+	ids := r.ids()
+	if again, isErr := r.tryStart(mia.session(), args); isErr || again != first {
+		t.Errorf("the same start again: error %v, %q, want the first answer %q", isErr, again, first)
+	}
+	other := startWith("after the freeze")
+	want := "key: this key already started a Try with other arguments. Use a new key to start another\n"
+	if text, isErr := r.tryStart(mia.session(), other); !isErr || text != want {
+		t.Errorf("the key with other inputs: error %v, %q, want %q", isErr, text, want)
+	}
+	if got := r.ids(); len(got) != len(ids) {
+		t.Errorf("tasks %v after the same key twice, want the first Try's %v", got, ids)
+	}
+}
+
 func TestAPersonsAgentStartsATryWithInputsByNameAndIsRefusedForAMissingOne(t *testing.T) {
 	t.Parallel()
 	r := newTryRigWith(t, "")

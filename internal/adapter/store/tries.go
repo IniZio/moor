@@ -73,9 +73,9 @@ func (s *Store) AddTry(ctx context.Context, t domain.HomeTry) (domain.TryID, err
 	var id int64
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		c := changeColumns(t.Change)
-		if err := tx.QueryRow(ctx, `INSERT INTO tries (spec, home_ref, base_ref, spec_text, spec_version, base_version, runs, created_by, retry_key)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')) RETURNING id`,
-			t.Spec, c.homeRef, c.baseRef, c.specText, c.specVersion, c.baseVersion, t.N, string(t.By), t.Key).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO tries (spec, home_ref, base_ref, spec_text, spec_version, base_version, runs, created_by, retry_key, sent_digest)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), NULLIF($10, '')) RETURNING id`,
+			t.Spec, c.homeRef, c.baseRef, c.specText, c.specVersion, c.baseVersion, t.N, string(t.By), t.Key, t.Sent).Scan(&id); err != nil {
 			return fmt.Errorf("write: %w", err)
 		}
 		for i, tt := range t.Tasks {
@@ -109,17 +109,17 @@ func (s *Store) TryByKey(ctx context.Context, by domain.Person, key string) (dom
 func (s *Store) LoadTry(ctx context.Context, id domain.TryID) (domain.HomeTry, error) {
 	t := domain.HomeTry{ID: id}
 	var c tryColumns
-	var key *string
-	err := s.db.QueryRow(ctx, `SELECT spec, home_ref, base_ref, spec_text, spec_version, base_version, runs, created_by, created_at, retry_key
+	var key, sent *string
+	err := s.db.QueryRow(ctx, `SELECT spec, home_ref, base_ref, spec_text, spec_version, base_version, runs, created_by, created_at, retry_key, sent_digest
 		FROM tries WHERE id = $1`, int64(id)).
-		Scan(&t.Spec, &c.homeRef, &c.baseRef, &c.specText, &c.specVersion, &c.baseVersion, &t.N, &t.By, &t.Created, &key)
+		Scan(&t.Spec, &c.homeRef, &c.baseRef, &c.specText, &c.specVersion, &c.baseVersion, &t.N, &t.By, &t.Created, &key, &sent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, domain.ErrNotFound
 	}
 	if err != nil {
 		return t, fmt.Errorf("try %d: %w", id, err)
 	}
-	t.Created, t.Change, t.Key = t.Created.UTC(), c.change(), deref(key)
+	t.Created, t.Change, t.Key, t.Sent = t.Created.UTC(), c.change(), deref(key), deref(sent)
 	rows, err := s.db.Query(ctx, "SELECT task_id, arm, case_input FROM try_tasks WHERE try_id = $1 ORDER BY seq", int64(id))
 	if err != nil {
 		return t, fmt.Errorf("try %d tasks: %w", id, err)

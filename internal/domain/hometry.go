@@ -1,6 +1,9 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -140,21 +143,23 @@ func (s TryStart) Check() error {
 	return &BadTryError{Why: why, Arg: arg}
 }
 
-// Retries tells whether s, sent again with the key of the Try kept as kept, asks for that Try: the same spec, cases,
-// runs and change. A baseline s leaves open is the one the kept Try settled on.
-func (s TryStart) Retries(kept TryStart) bool {
-	if s.Spec != kept.Spec || s.N != kept.N || !slices.Equal(s.Cases, kept.Cases) {
-		return false
+// Digest names the start as its caller sent it: its spec, cases, runs, change and inputs. A start sent again with a
+// key asks for the Try the key made only when the two digests are the same.
+func (s TryStart) Digest() string {
+	inputs := s.Inputs
+	if len(inputs) == 0 {
+		inputs = nil
 	}
-	switch c := s.Change.(type) {
-	case SpecVersions:
-		k, ok := kept.Change.(SpecVersions)
-		return ok && c.Text == k.Text && c.Version == k.Version && (c.Base == 0 || c.Base == k.Base)
-	case HomeRefs:
-		k, ok := kept.Change.(HomeRefs)
-		return ok && c == k
-	}
-	return false
+	// Strings, ints and a map of strings always encode.
+	b, _ := json.Marshal(struct {
+		Spec   string
+		Cases  []string
+		N      int
+		Change TryChange
+		Inputs map[string]string
+	}{s.Spec, s.Cases, s.N, s.Change, inputs})
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // Plan is the tasks to start, in order: each run of each case, the candidate then the baseline, so both arms meet
@@ -174,6 +179,9 @@ func (s TryStart) Plan() []TryTask {
 // HomeTry is a started Try and the tasks it started, in start order.
 type HomeTry struct {
 	TryStart
+	// Sent is the Digest of the start as its caller sent it, before the Try named its baseline; empty for a Try kept
+	// before Tries kept one.
+	Sent    string
 	ID      TryID
 	By      Person
 	Created time.Time
