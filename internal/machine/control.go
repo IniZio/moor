@@ -217,8 +217,8 @@ func (c *Control) Serve(ctx context.Context, p Peer, l Link) error {
 	return nil
 }
 
-// tick keeps the link only while its generation is the newest, then settles what the runner holds
-// and offers it waiting tasks. A store error skips the tick and keeps the link.
+// tick keeps the link only while its generation is the newest, then settles what the runner holds, types again any
+// line a wake owes, and offers it waiting tasks. A store error skips the tick and keeps the link.
 func (h *holding) tick(ctx context.Context) bool {
 	ok, err := h.c.cfg.Store.Heard(ctx, h.id, h.gen, h.c.cfg.Clock.Now())
 	switch {
@@ -232,6 +232,7 @@ func (h *holding) tick(ctx context.Context) bool {
 	if err := h.reconcile(ctx); err != nil {
 		h.log.Warn("reconcile", "err", err)
 	}
+	h.retypeWakeLines(ctx)
 	if err := h.place(ctx); err != nil {
 		h.log.Warn("place", "err", err)
 	}

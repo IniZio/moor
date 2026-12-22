@@ -26,5 +26,5 @@ func (e env) startsEnded(t domain.Task, _ Report) (decision, error) {
 	if !t.WaitsForStarted() {
 		return decision{}, fmt.Errorf("task %s: %w: a %s task does not wait for the tasks it started", t.ID, domain.ErrRefused, t.State)
 	}
-	return e.run(t, op{signal: domain.StartsEnded, reason: "the tasks it started have ended"})
+	return e.run(t, op{signal: domain.StartsEnded, reason: domain.ReasonStartsEnded})
 }
