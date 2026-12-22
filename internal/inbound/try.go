@@ -157,7 +157,7 @@ func (s *Service) keptTry(ctx context.Context, in domain.TryStart, by domain.Per
 	case err != nil:
 		return 0, fmt.Errorf("try of key: %w", err)
 	case kept.Sent != in.Digest():
-		return 0, &domain.BadTryError{Why: "this key already started a Try with other arguments. Use a new key to start another", Arg: "key"}
+		return 0, &domain.BadTryError{Why: fmt.Sprintf("this key already started Try #%d with different values. Use a new key to start another", kept.ID), Arg: "key"}
 	}
 	return kept.ID, nil
 }

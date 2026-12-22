@@ -116,7 +116,7 @@ func TestAKeyThatStartedATryWithSomeInputsRefusesOtherInputsAndGivesTheSameTryFo
 		t.Errorf("the same start again: error %v, %q, want the first answer %q", isErr, again, first)
 	}
 	other := startWith("after the freeze")
-	want := "key: this key already started a Try with other arguments. Use a new key to start another\n"
+	want := "key: this key already started Try #1 with different values. Use a new key to start another\n"
 	if text, isErr := r.tryStart(mia.session(), other); !isErr || text != want {
 		t.Errorf("the key with other inputs: error %v, %q, want %q", isErr, text, want)
 	}
