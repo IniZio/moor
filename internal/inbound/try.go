@@ -60,7 +60,8 @@ func (s *Service) startArms(ctx context.Context, in domain.TryStart, by domain.P
 	if err != nil {
 		return 0, fmt.Errorf("try: %w", err)
 	}
-	if err := s.armKeys(ctx, arms, by); err != nil {
+	arms = withInputs(arms, in.Inputs)
+	if err := s.armsStartable(ctx, arms, by, in.Inputs); err != nil {
 		return 0, err
 	}
 	t := domain.HomeTry{TryStart: in, By: by}
@@ -92,6 +93,15 @@ func (s *Service) startArms(ctx context.Context, in domain.TryStart, by domain.P
 	return id, failed
 }
 
+// armsStartable refuses a Try before any of its tasks starts when an arm cannot start: its agent's key is not its
+// starter's, or the inputs given do not fit it.
+func (s *Service) armsStartable(ctx context.Context, arms func(context.Context, domain.TryArm) (tryArm, error), by domain.Person, inputs map[string]string) error {
+	if err := s.armKeys(ctx, arms, by); err != nil {
+		return err
+	}
+	return s.armInputs(ctx, arms, inputs)
+}
+
 // armKeys refuses a Try before any of its tasks starts when an arm runs an agent whose key its starter lacks.
 func (s *Service) armKeys(ctx context.Context, arms func(context.Context, domain.TryArm) (tryArm, error), by domain.Person) error {
 	if s.d.OwnKey == nil {
@@ -104,6 +114,30 @@ func (s *Service) armKeys(ctx context.Context, arms func(context.Context, domain
 		}
 		if err := s.d.OwnKey(ctx, by, arm.file.Spec.Harness); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// withInputs gives every arm the inputs the Try was given, the same for both.
+func withInputs(arms func(context.Context, domain.TryArm) (tryArm, error), given map[string]string) func(context.Context, domain.TryArm) (tryArm, error) {
+	return func(ctx context.Context, name domain.TryArm) (tryArm, error) {
+		arm, err := arms(ctx, name)
+		arm.kind.inputs = given
+		return arm, err
+	}
+}
+
+// armInputs refuses a Try before any of its tasks starts when the inputs it was given cannot start an arm, as a Run
+// with them would be refused.
+func (s *Service) armInputs(ctx context.Context, arms func(context.Context, domain.TryArm) (tryArm, error), given map[string]string) error {
+	for _, a := range domain.TryArms {
+		arm, err := arms(ctx, a)
+		if err != nil {
+			return fmt.Errorf("try: %w", err)
+		}
+		if _, err := domain.ResolveInputs(arm.file.Spec.DispatchInputs(), given); err != nil {
+			return fmt.Errorf("try: %w", err)
 		}
 	}
 	return nil

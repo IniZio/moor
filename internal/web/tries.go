@@ -75,12 +75,14 @@ func (s *server) startTry(w http.ResponseWriter, r *http.Request) {
 		SpecVersion int      `json:"spec_version"`
 		BaseVersion int      `json:"base_version"`
 		Runs        int      `json:"runs"`
+		// Inputs are the saved task's inputs by name, given to both arms.
+		Inputs map[string]string `json:"inputs"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, "the body is not the JSON of a Try: spec, cases, runs, and home_ref and base_ref or spec_text or spec_version and base_version", http.StatusBadRequest)
 		return
 	}
-	start, err := tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs)
+	start, err := tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs, in.Inputs)
 	if err != nil {
 		s.tryRefused(w, r, err)
 		return
@@ -90,12 +92,12 @@ func (s *server) startTry(w http.ResponseWriter, r *http.Request) {
 
 // tryStartOf reads the fields a Try's page form and its MCP tool take into the Try to start, with no key. Runs left
 // out is one.
-func tryStartOf(spec string, cases []string, fields domain.TryFields, runs int) (domain.TryStart, error) {
+func tryStartOf(spec string, cases []string, fields domain.TryFields, runs int, inputs map[string]string) (domain.TryStart, error) {
 	change, err := fields.Change()
 	if err != nil {
 		return domain.TryStart{}, fmt.Errorf("read the Try: %w", err)
 	}
-	return domain.TryStart{Spec: spec, Cases: cases, Change: change, N: max(runs, 1)}, nil
+	return domain.TryStart{Spec: spec, Cases: cases, Change: change, N: max(runs, 1), Inputs: inputs}, nil
 }
 
 // startTryOf starts the Try and answers with where to read it, or why it did not start.
@@ -103,7 +105,9 @@ func (s *server) startTryOf(w http.ResponseWriter, r *http.Request, in domain.Tr
 	ctx := r.Context()
 	id, err := s.deps.HomeTries.StartTry(ctx, in, personOf(ctx), sightOf(ctx))
 	if id == 0 {
-		s.tryRefused(w, r, err)
+		if !inputsRefused(w, r, err, tryInputs, in.Inputs) {
+			s.tryRefused(w, r, err)
+		}
 		return
 	}
 	n := strconv.FormatInt(int64(id), 10)

@@ -41,6 +41,9 @@ type TryStart struct {
 	// Key is the caller's own name for this start, empty for none: the same person's start sent again with the same
 	// key is the Try it made, not a second one.
 	Key string
+	// Inputs are the saved task's inputs given by name, the same for both arms. An arm resolves them as a Run does, with
+	// its own spec's defaults.
+	Inputs map[string]string
 }
 
 // TryChange is what a Try's two arms differ in: HomeRefs or SpecVersions, never both.

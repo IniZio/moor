@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,7 +51,7 @@ func (in Input) refuses(v string) string {
 			return fmt.Sprintf("%q is not true or false", v)
 		}
 	case InputNumber:
-		if _, err := strconv.ParseFloat(v, 64); err != nil {
+		if n, err := strconv.ParseFloat(v, 64); err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
 			return fmt.Sprintf("%q is not a number", v)
 		}
 	case InputString:
@@ -81,10 +82,12 @@ func (in Input) describe() string {
 	return in.Name + " (" + what + ")"
 }
 
-// InputsError is a start refused for its inputs. Why names the input at fault and what it allows, and Declared is every
-// input the saved task declares, so the one who started it can correct the start.
+// InputsError is a start refused for its inputs. Why names the input at fault and what it allows, Input is the name of
+// that input, empty when no one declared input is at fault, and Declared is every input the saved task declares, so the
+// one who started it can correct the start.
 type InputsError struct {
 	Why      string
+	Input    string
 	Declared []Input
 }
 
@@ -103,12 +106,12 @@ func (e *InputsError) Error() string {
 // else empty text, as GitHub Actions gives. It refuses a name the saved task does not declare, a required input with
 // neither a value nor a default, and a value its type does not allow, with an *InputsError.
 func ResolveInputs(declared []Input, given map[string]string) (map[string]string, error) {
-	fail := func(format string, args ...any) error {
-		return &InputsError{Why: fmt.Sprintf(format, args...), Declared: declared}
+	fail := func(input, format string, args ...any) error {
+		return &InputsError{Why: fmt.Sprintf(format, args...), Input: input, Declared: declared}
 	}
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		if !slices.ContainsFunc(declared, func(in Input) bool { return in.Name == name }) {
-			return nil, fail("there is no input %q", name)
+			return nil, fail("", "there is no input %q", name)
 		}
 	}
 	values := make(map[string]string, len(declared))
@@ -116,12 +119,12 @@ func ResolveInputs(declared []Input, given map[string]string) (map[string]string
 		v, ok := given[in.Name]
 		switch {
 		case ok && in.refuses(v) != "":
-			return nil, fail("input %q: %s", in.Name, in.refuses(v))
+			return nil, fail(in.Name, "input %q: %s", in.Name, in.refuses(v))
 		case ok:
 		case in.Default != nil:
 			v = *in.Default
 		case in.Required:
-			return nil, fail("input %q is required", in.Name)
+			return nil, fail(in.Name, "input %q is required", in.Name)
 		}
 		values[in.Name] = v
 	}
@@ -131,15 +134,19 @@ func ResolveInputs(declared []Input, given map[string]string) (map[string]string
 // FillInputs fills both prompts from the event's raw JSON payload and the inputs a start gave, each declared input
 // resolved by ResolveInputs.
 func (s TaskSpec) FillInputs(payload json.RawMessage, given map[string]string) (Prompts, error) {
-	var declared []Input
-	if d := s.On.WorkflowDispatch; d != nil {
-		declared = d.Inputs
-	}
-	values, err := ResolveInputs(declared, given)
+	values, err := ResolveInputs(s.DispatchInputs(), given)
 	if err != nil {
 		return Prompts{}, err
 	}
 	return s.Fill(payload, values)
+}
+
+// DispatchInputs are the inputs the saved task declares, in the order it declares them, none when it declares none.
+func (s TaskSpec) DispatchInputs() []Input {
+	if d := s.On.WorkflowDispatch; d != nil {
+		return d.Inputs
+	}
+	return nil
 }
 
 // unattended refuses a required input with no default on a saved task that a schedule or a pull request starts, since
@@ -183,6 +190,9 @@ func WithInputs(context json.RawMessage, inputs map[string]string) (json.RawMess
 		if err := json.Unmarshal(context, &doc); err != nil {
 			return nil, fmt.Errorf("the event context is not a JSON object: %w", err)
 		}
+	}
+	if doc == nil { // a JSON null leaves the map nil
+		doc = map[string]json.RawMessage{}
 	}
 	raw, err := json.Marshal(inputs)
 	if err != nil {

@@ -1,0 +1,76 @@
+package web
+
+import "github.com/IniZio/moor/internal/domain"
+
+// inputFields are the fields of a saved task's inputs, in a box that oob draws over the box of the same id. The fields
+// sit in no form: form="rsearch" names none on purpose, which detaches them from the saved task's form around them, as
+// the Run menu's other fields are, and the button that starts the run includes them.
+templ inputFields(v inputsView, oob bool) {
+	if len(v.Fields) > 0 {
+		<div id={ v.ID } class={ v.Class } { oobAttrs(oob)... }>
+			for _, f := range v.Fields {
+				@inputFieldRow(f)
+			}
+		</div>
+	}
+}
+
+// inputsRefusal is the fields drawn again with the words of the refusal beside the field at fault, and msg as a toast
+// when there is one.
+templ inputsRefusal(v inputsView, msg string) {
+	@inputFields(v, true)
+	if msg != "" {
+		@toast(toastWarn, msg, true)
+	}
+}
+
+templ inputFieldRow(f inputField) {
+	<div class="os-field">
+		<label class="os-field-label" for={ f.ID }>{ f.Name }</label>
+		switch f.Kind {
+			case domain.InputChoice:
+				<span class="os-select">
+					<select class="os-select-control" data-size="sm" id={ f.ID } name={ inputPrefix + f.Name } form="rsearch" required?={ f.Required } aria-describedby={ f.Describe() } aria-invalid?={ f.Error != "" }>
+						for _, o := range f.Options {
+							<option value={ o } selected?={ o == f.Value }>{ o }</option>
+						}
+					</select>
+					<span class="os-select-glyph">
+						@osIcon("chevron-down")
+					</span>
+				</span>
+			case domain.InputBoolean:
+				<input type="hidden" name={ inputPrefix + f.Name } value="false" form="rsearch"/>
+				<span class="os-checkbox">
+					<span class="os-checkbox-box">
+						<input class="os-checkbox-input" type="checkbox" id={ f.ID } name={ inputPrefix + f.Name } value="true" form="rsearch" checked?={ f.Checked } aria-describedby={ f.Describe() } aria-invalid?={ f.Error != "" }/>
+						<svg class="os-icon os-checkbox-tick" aria-hidden="true" data-glyph="tick"><use href={ osSprite + "tick" }></use></svg>
+					</span>
+				</span>
+			default:
+				<input
+					class="os-input"
+					data-size="sm"
+					type="text"
+					id={ f.ID }
+					name={ inputPrefix + f.Name }
+					form="rsearch"
+					value={ f.Value }
+					required?={ f.Required }
+					autocomplete="off"
+					inputmode={ inputMode(f.Kind) }
+					aria-describedby={ f.Describe() }
+					aria-invalid?={ f.Error != "" }
+				/>
+		}
+		if f.Description != "" {
+			<p class="os-field-help" id={ f.ID + "-help" }>{ f.Description }</p>
+		}
+		if f.Error != "" {
+			<p class="os-field-error" id={ f.ID + "-error" } role="alert">
+				@osIcon("circle-alert")
+				{ f.Error }
+			</p>
+		}
+	</div>
+}
