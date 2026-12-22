@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 )
@@ -61,6 +63,13 @@ func (t Task) BoxesStop() bool { return t.State == Done || t.WaitsForStarted() }
 // StartsEndedPrefix starts the line typed into a task's terminal once every task it started has ended, and the answer
 // of a wait for tasks that had all ended already.
 const StartsEndedPrefix = "moor: the tasks this task started have ended:"
+
+// StartsEndedLineID names the line of how the tasks a task started came out, typed into run of it, so a runner types it
+// once however often the wake is sent again. A later wait of the same run ends with other tasks in the line, so another id.
+func StartsEndedLineID(run int64, line string) string {
+	sum := sha256.Sum256([]byte(line))
+	return fmt.Sprintf("starts-ended-%d-%s", run, hex.EncodeToString(sum[:8]))
+}
 
 // StartsEndedLine is how the tasks a task started came out, as the one line typed into its terminal, and whether every one
 // of them has ended. results holds the newest standing result of each that published one. A task that started none has

@@ -56,9 +56,10 @@ func wokenIDs(ws []wakeLine) []domain.TaskID {
 }
 
 // wake types the line of how the tasks a task started came out into its terminal, then moves it back to running. A line
-// not typed leaves it waiting for the next tick.
+// not typed, or a move not written, leaves it waiting for the next tick, which sends the line again under the same id, so
+// the runner drops it if it typed it already.
 func (h *holding) wake(ctx context.Context, w wakeLine) {
-	if err := call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(w.t.ID), Text: w.line}, &wire.TermSendReply{}); err != nil {
+	if err := call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(w.t.ID), Text: w.line, ID: domain.StartsEndedLineID(w.t.Run, w.line)}, &wire.TermSendReply{}); err != nil {
 		h.log.Warn("the line of its started tasks not typed", "task", w.t.ID, "err", err)
 		return
 	}
