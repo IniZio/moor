@@ -129,6 +129,10 @@
 @utility h-diff {
   height: calc(100vh - 162px);
 }
+/* A menu on a phone, under the top bar: the height left above the 56px tab bar, with an 8px gap, so a tall one scrolls. */
+@utility max-h-phone-pop {
+  max-height: calc(100dvh - var(--os-h-title-bar) - 4px - 56px - 8px - var(--os-safe-bottom));
+}
 
 @layer base {
   html { color-scheme: light dark; background: var(--color-bg); color: var(--color-text); }

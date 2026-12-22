@@ -58,7 +58,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 				Run
 				@osIcon("chevron-down")
 			</summary>
-			<div class={ popBox + " w-95 gap-1.5 p-2.5 max-sm:fixed max-sm:inset-x-2 max-sm:w-auto" }>
+			<div class={ popBox + " w-95 gap-1.5 p-2.5 max-sm:fixed max-sm:inset-x-2 max-sm:top-(--os-h-title-bar) max-sm:max-h-phone-pop max-sm:w-auto max-sm:overflow-y-auto" }>
 				<label for="runinput">{ runLabel(e.Spec) }</label>
 				if e.Spec.On.PullRequest != nil {
 					// form="rsearch" names no form on purpose: it detaches the field from the saved task's form around this menu.
