@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -91,12 +92,12 @@ func (s *server) awaitLink(w http.ResponseWriter, r *http.Request, id domain.Tas
 			return
 		}
 		if !s.relinking(r.Context(), id, err) {
-			s.boxError(w, r, id, err)
+			s.lastAnswer(w, r, id, err)
 			return
 		}
 		select {
 		case <-bound.C:
-			s.boxError(w, r, id, err)
+			s.lastAnswer(w, r, id, err)
 			return
 		case <-r.Context().Done():
 			return
@@ -109,18 +110,82 @@ func (s *server) awaitLink(w http.ResponseWriter, r *http.Request, id domain.Tas
 const relinkPoll = 250 * time.Millisecond
 
 // toLink runs the ask here when this replica holds the task's link and hops it to the holder otherwise. It answers
-// nothing when the link is not where it looked, so the ask can look again.
+// nothing when the link is not where it looked, or when the ask met the link moving, so the ask can look again: an
+// answer marked relink is held back here as a hop holds back the holder's.
 func (s *server) toLink(w http.ResponseWriter, r *http.Request, id domain.TaskID, path string, here func(http.ResponseWriter, *http.Request, domain.TaskID)) error {
 	holder, isHere, err := s.deps.Terms.TermHolder(r.Context(), id)
 	switch {
 	case err != nil:
 		return fmt.Errorf("the link of %s: %w", id, err)
 	case isHere:
-		here(w, r, id)
+		rw := &relinkWriter{w: w, header: http.Header{}}
+		here(rw, r, id)
+		if rw.held != nil {
+			return rw.held
+		}
 		return nil
 	default:
 		return s.hop(w, r, holder, path)
 	}
+}
+
+// lastAnswer answers an ask that looks no more: an answer held back as it is, any other failure as boxError words it.
+func (s *server) lastAnswer(w http.ResponseWriter, r *http.Request, id domain.TaskID, err error) {
+	var held *heldAnswer
+	if !errors.As(err, &held) {
+		s.boxError(w, r, id, err)
+		return
+	}
+	maps.Copy(w.Header(), held.header)
+	w.WriteHeader(held.code)
+	_, _ = w.Write(held.body.Bytes())
+}
+
+// heldAnswer is an answer to an ask run here that its handler marked relink: the task's link is moving.
+type heldAnswer struct {
+	code   int
+	header http.Header
+	body   bytes.Buffer
+}
+
+func (a *heldAnswer) Error() string { return "the task's link moved while the ask ran" }
+func (a *heldAnswer) Unwrap() error { return domain.ErrLinkMoving }
+
+// relinkWriter passes an answer through to w unless its handler marks it relink, which it holds back instead.
+type relinkWriter struct {
+	w      http.ResponseWriter
+	header http.Header
+	held   *heldAnswer
+	sent   bool
+}
+
+func (rw *relinkWriter) Header() http.Header { return rw.header }
+
+// Unwrap lets http.NewResponseController reach w, as startHere lifts its deadlines through it.
+func (rw *relinkWriter) Unwrap() http.ResponseWriter { return rw.w }
+
+func (rw *relinkWriter) WriteHeader(code int) {
+	switch {
+	case rw.sent || rw.held != nil:
+	case rw.header.Get(relinkHeader) != "":
+		rw.held = &heldAnswer{code: code, header: rw.header}
+	default:
+		maps.Copy(rw.w.Header(), rw.header)
+		rw.w.WriteHeader(code)
+		rw.sent = true
+	}
+}
+
+func (rw *relinkWriter) Write(p []byte) (int, error) {
+	rw.WriteHeader(http.StatusOK)
+	if rw.held != nil {
+		return rw.held.body.Write(p) //nolint:wrapcheck // a bytes.Buffer never fails
+	}
+	n, err := rw.w.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("write the answer: %w", err)
+	}
+	return n, nil
 }
 
 // relinking tells whether err is a running task's runner link gone missing, as while the portal rolls out.

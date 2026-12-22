@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -73,5 +74,32 @@ func TestABoxAskedWhenTheRunnerStaysAwaySaysItIsReconnecting(t *testing.T) {
 	body := w.Body.String()
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(body, "reconnecting") || strings.Contains(body, "no live session") || len(b.asked) != 0 {
 		t.Fatalf("got %d %s", w.Code, body)
+	}
+}
+
+// errRestarting is how a Box start comes back from a machine that restarts for an update while it starts.
+var errRestarting = fmt.Errorf("box of 7: %w: box.start: busy: this machine is restarting for an update", domain.ErrLinkMoving)
+
+func TestABoxStartThatMeetsAnUpdateIsAskedAgainOnceTheLinkIsBack(t *testing.T) {
+	for _, path := range []string{"/internal/tasks/7/box", "/internal/tasks/7/boxes/web"} {
+		b := &fakeBoxes{token: "task.ok", reply: wire.BoxAnswer{Box: wire.BoxStarted}, errs: []error{errRestarting, errRestarting}}
+		w := askBox(relinkServer(t, b, 10*time.Second, ""), path, "task.ok")
+		if w.Code != http.StatusOK || len(b.asked) != 3 {
+			t.Fatalf("%s: got %d %s after %d starts, want the Box on the third", path, w.Code, w.Body.String(), len(b.asked))
+		}
+	}
+}
+
+func TestABoxStartThatMeetsAnUpdatePastTheBoundSaysTheRunnerIsReconnecting(t *testing.T) {
+	b := &fakeBoxes{token: "task.ok", err: errRestarting}
+	const bound = 300 * time.Millisecond
+	began := time.Now()
+	w := askBox(relinkServer(t, b, bound, ""), "/internal/tasks/7/box", "task.ok")
+	took, body := time.Since(began), w.Body.String()
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(body, "reconnecting") || strings.Contains(body, "did not answer") {
+		t.Fatalf("got %d %s", w.Code, body)
+	}
+	if took < bound || took > bound+2*relinkPoll+time.Second || len(b.asked) < 2 {
+		t.Fatalf("answered after %s and %d starts, want past the bound of %s with the start asked again", took, len(b.asked), bound)
 	}
 }

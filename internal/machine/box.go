@@ -171,8 +171,12 @@ func (h *holding) startRunning(ctx context.Context, t domain.Task, name domain.B
 	if !h.boxOps() {
 		return BoxOutcome{Result: BoxWasRunning}, nil
 	}
-	if no, err := h.sideRefusal(ctx, t, name); no != "" || err != nil {
-		return BoxOutcome{Result: BoxStartFailed, Reason: no}, err
+	no, err := h.sideRefusal(ctx, t, name)
+	switch {
+	case err != nil:
+		return BoxOutcome{}, err
+	case no != "":
+		return BoxOutcome{Result: BoxStartFailed, Reason: no}, nil
 	}
 	start, prior, failed, err := h.boxStartOf(ctx, t, name, fresh, reason)
 	if failed != nil || err != nil {
@@ -254,7 +258,7 @@ func (h *holding) sideRefusal(ctx context.Context, t domain.Task, name domain.Bo
 }
 
 // noRoomFor is why the machine has no slot for a Box of t that does not run yet, empty when it has one. The main Box
-// runs in its task's slot. A machine whose update is out takes no Box, as placement gives it no task.
+// runs in its task's slot. A machine whose update is out starts no Box until its next link, which the ask waits for.
 func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxName) (string, error) {
 	if name == domain.MainBox {
 		return "", nil
@@ -272,7 +276,7 @@ func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxN
 		return "", fmt.Errorf("box of %s: read machine: %w", t.ID, err)
 	}
 	if m.Update.State == domain.UpdateUpdating {
-		return fmt.Sprintf("this machine is updating, so it starts no Box %s now; try again in a minute or two", name), nil
+		return "", fmt.Errorf("box %s of %s: the machine restarts for an update: %w", name, t.ID, domain.ErrLinkMoving)
 	}
 	extra := extraBoxes(listed.Tasks)
 	if freeSlots(h.slots, m, extra) > 0 {
@@ -371,7 +375,9 @@ func (h *holding) firstLine(ctx context.Context, t domain.Task, name domain.BoxN
 	return line, nil, nil
 }
 
-// sendBoxStart asks the runner and records the answer. A link cut short records nothing: the runner may carry on.
+// sendBoxStart asks the runner and records the answer. A busy answer, as from a runner that restarts for an update, or a
+// link cut short records nothing and says the link is moving, so the ask waits for the next link and asks again, which
+// joins what the runner carried on with, as a task start sent again does.
 func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.BoxName, prior domain.BoxState, start wire.BoxStart) (BoxOutcome, error) {
 	var out wire.BoxStartReply
 	err := call(ctx, h.link, wire.KindBoxStart, start, &out)
@@ -381,7 +387,7 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.B
 		h.boxMoved(ctx, t, name, domain.BoxFailed, we.Msg)
 		return BoxOutcome{Result: BoxStartFailed, Reason: we.Msg}, nil
 	case err != nil:
-		return BoxOutcome{}, fmt.Errorf("box of %s: %w", t.ID, err)
+		return BoxOutcome{}, fmt.Errorf("box of %s: %w: %w", t.ID, domain.ErrLinkMoving, err)
 	}
 	stateFailed, err := h.settleState(ctx, t, name, start, out)
 	if err != nil {
