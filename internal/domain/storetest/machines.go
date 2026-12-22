@@ -44,7 +44,7 @@ type MachineStore interface {
 	RevokeMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	// RemoveMachine removes a revoked machine and one that never joined. It returns domain.ErrNotRevoked for any other.
 	RemoveMachine(ctx context.Context, id domain.RunnerID) error
-	// WaitingTasks lists up to limit waiting tasks, oldest first.
+	// WaitingTasks lists up to limit waiting tasks in queue order, which machine.Store says.
 	WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error)
 	// DeliveringTasks lists the tasks that owe a delivery, oldest first.
 	DeliveringTasks(ctx context.Context) ([]domain.TaskID, error)

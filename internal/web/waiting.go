@@ -191,7 +191,22 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if err != nil {
 		return nil
 	}
-	return waitViewOf(w)
+	return s.waitedFor(ctx, t, waitViewOf(w))
+}
+
+// waitedFor says under v that the task that started t waits for it, which is why t goes ahead of older queued tasks.
+// A task whose starter cannot be read, or does not wait for the tasks it started, says nothing more.
+func (s *server) waitedFor(ctx context.Context, t domain.Task, v *waitView) *waitView {
+	parent, byTask := t.StartedByTask()
+	if v == nil || !byTask || parent == "" {
+		return v
+	}
+	p, err := s.deps.Tasks.Load(ctx, parent)
+	if err != nil || !p.WaitsForStarted() {
+		return v
+	}
+	v.More = "#" + string(parent) + " waits for this task, so it goes ahead of older queued tasks."
+	return v
 }
 
 // runAhead is the run that holds a queued task that another task started, which is not placed while an older run of its

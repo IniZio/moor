@@ -175,8 +175,23 @@ func (s *Store) exec(ctx context.Context, what, sql string, args ...any) (int64,
 	return tag.RowsAffected(), nil
 }
 
+// waitedAt is, for each queued task that a task waiting for the tasks it started waits for, the age of the oldest
+// such waiter: the tasks a waiter started, by their event's parent, and those its "started task" notes name.
+const waitedAt = `WITH waiters AS (SELECT t.id, t.created_at FROM tasks t WHERE ` + waitsForStarted + `),
+waited AS (
+	SELECT q.id AS task, w.created_at FROM waiters w
+	JOIN tasks q ON q.state = 'queued' AND q.event_source = $2 AND q.event_context->>'parent' = w.id
+	UNION ALL
+	SELECT substring(e.data->>'text' FROM $3), w.created_at FROM waiters w
+	JOIN task_events e ON e.task_id = w.id AND e.kind = $4 AND e.data->>'text' ~ $3)
+SELECT task, min(created_at) AS at FROM waited GROUP BY task`
+
+// WaitingTasks lists up to limit queued tasks in queue order: each at its age, or at the age of the oldest task that
+// waits for it when that is older, since that task's report waits on it. It is one query per call.
 func (s *Store) WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error) {
-	rows, err := s.db.Query(ctx, "SELECT id FROM tasks WHERE state = 'queued' ORDER BY created_at, id LIMIT $1", limit)
+	rows, err := s.db.Query(ctx, "WITH a AS ("+waitedAt+") SELECT t.id FROM tasks t LEFT JOIN a ON a.task = t.id "+
+		"WHERE t.state = 'queued' ORDER BY LEAST(t.created_at, a.at), t.created_at, t.id LIMIT $1",
+		limit, string(domain.TaskSource), startedNote, string(domain.KindNote))
 	if err != nil {
 		return nil, fmt.Errorf("waiting tasks: %w", err)
 	}

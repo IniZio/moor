@@ -9,7 +9,7 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// startable is up to free waiting tasks, oldest first, that this machine's runner can start. One whose start record
+// startable is up to free waiting tasks, in queue order, that this machine's runner can start. One whose start record
 // needs a newer runner is noted and left queued for one, and the tasks after it are offered.
 func (h *holding) startable(ctx context.Context, free int) ([]domain.TaskID, error) {
 	passed := map[domain.TaskID]bool{}

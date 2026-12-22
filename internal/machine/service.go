@@ -119,7 +119,9 @@ func (s *Service) WaitingFor(ctx context.Context) (domain.Wait, error) {
 			return domain.Wait{}, fmt.Errorf("tasks on %s: %w", id, err)
 		}
 		for _, t := range on {
-			w.Holders = append(w.Holders, t.ID)
+			if !t.WaitsForStarted() {
+				w.Holders = append(w.Holders, t.ID)
+			}
 		}
 	}
 	return w, nil

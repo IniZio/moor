@@ -119,7 +119,7 @@ func (h *holding) owedLine(ctx context.Context, t domain.Task) (wakeLine, bool) 
 	return wakeLine{t: t, line: line}, true
 }
 
-// placeable is the queued tasks a machine with free slots takes now, oldest first: none while it drains.
+// placeable is the queued tasks a machine with free slots takes now, in queue order: none while it drains.
 func (h *holding) placeable(ctx context.Context, m domain.Machine, free int) ([]domain.TaskID, error) {
 	if free <= 0 || !m.DrainingSince.IsZero() {
 		return nil, nil
