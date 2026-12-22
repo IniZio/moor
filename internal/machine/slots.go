@@ -55,15 +55,20 @@ func wokenIDs(ws []wakeLine) []domain.TaskID {
 	return out
 }
 
-// wake types the line of how the tasks a task started came out into its terminal, then moves it back to running. A line
-// not typed, or a move not written, leaves it waiting for the next tick, which sends the line again under the same id, so
-// the runner drops it if it typed it already.
+// wake moves a task that waited for the tasks it started back to running, then types the line of how they came out into
+// its terminal, so the agent acts on the line only once its tools work again. A move not written leaves it waiting for
+// the next tick and types nothing. The line goes under an id, so a runner that typed it drops a repeat. A line the link
+// does not take is lost, as an answer to an ask is, and logged.
 func (h *holding) wake(ctx context.Context, w wakeLine) {
-	if err := call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(w.t.ID), Text: w.line, ID: domain.StartsEndedLineID(w.t.Run, w.line)}, &wire.TermSendReply{}); err != nil {
-		h.log.Warn("the line of its started tasks not typed", "task", w.t.ID, "err", err)
+	out, err := h.c.cfg.Tasks.Report(ctx, w.t.ID, task.Report{Kind: task.StartsEnded, Run: w.t.Run, Runner: h.id})
+	if err != nil || len(out.Events) == 0 {
+		h.log.Info("not woken", "task", w.t.ID, "err", err)
 		return
 	}
-	h.report(ctx, w.t.ID, task.Report{Kind: task.StartsEnded, Run: w.t.Run})
+	send := wire.TermSend{Task: string(w.t.ID), Text: w.line, ID: domain.StartsEndedLineID(w.t.Run, w.line)}
+	if err := call(ctx, h.link, wire.KindTermSend, send, &wire.TermSendReply{}); err != nil {
+		h.log.Warn("the line of its started tasks not typed", "task", w.t.ID, "err", err)
+	}
 }
 
 // placeable is the queued tasks a machine with free slots takes now, oldest first: none while it drains.
