@@ -118,36 +118,7 @@ func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (
 	if err != nil {
 		return domain.InboxRead{}, fmt.Errorf("inbox tasks of %s: %w", p, err)
 	}
-	saved, err := s.reposOfSaved(ctx, asks)
-	return domain.InboxRead{Tasks: tasks, Asks: asks, Saved: saved, Blocked: blocked, Decided: decided, DecidedTasks: decidedTasks}, err
-}
-
-func (s *Store) reposOfSaved(ctx context.Context, asks []domain.Ask) (map[string]domain.Repo, error) {
-	var files []string
-	for _, a := range asks {
-		if a.Taskless() && a.Spec != nil {
-			files = append(files, a.Spec.File)
-		}
-	}
-	if len(files) == 0 {
-		return nil, nil
-	}
-	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (spec_file) spec_file, repo_host, repo_path FROM tasks WHERE spec_file = ANY($1)
-		ORDER BY spec_file, created_at DESC`, files)
-	if err != nil {
-		return nil, fmt.Errorf("repositories of the saved tasks %v: %w", files, err)
-	}
-	defer rows.Close()
-	out := map[string]domain.Repo{}
-	for rows.Next() {
-		var file string
-		var repo domain.Repo
-		if err := rows.Scan(&file, &repo.Host, &repo.Path); err != nil {
-			return nil, fmt.Errorf("repositories of the saved tasks %v: %w", files, err)
-		}
-		out[file] = repo
-	}
-	return out, rows.Err() //nolint:wrapcheck // the rows name nothing more
+	return domain.InboxRead{Tasks: tasks, Asks: asks, Blocked: blocked, Decided: decided, DecidedTasks: decidedTasks}, nil
 }
 
 // decidedSince reads the requests decided from since on, with their tasks, for the Inbox's Done list.

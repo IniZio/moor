@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -66,6 +67,7 @@ func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audi
 	people := slices.Concat(starters, known, slices.Collect(maps.Values(authors)))
 	names := s.namesOf(ctx, people...)
 	pushers := map[domain.Repo][]domain.Person{}
+	savers := map[string][]domain.Person{}
 	return domain.Audience{
 		Watches: watches,
 		Author:  func(t domain.Task) domain.Person { return authors[t.ID] },
@@ -78,7 +80,31 @@ func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audi
 		Named: func(a domain.Ask) []domain.Person {
 			return domain.Mentions(a.Text, people, func(p domain.Person) []string { return []string{string(p), names.login(p)} })
 		},
+		Savers: func(file string) []domain.Person {
+			if _, ok := savers[file]; !ok {
+				savers[file] = s.saversOf(ctx, file)
+			}
+			return savers[file]
+		},
 	}, names, nil
+}
+
+// saversOf lists who saved each version of the saved task in file, none when the portal keeps no saved tasks or the
+// history does not read.
+func (s *server) saversOf(ctx context.Context, file string) []domain.Person {
+	if s.deps.TaskSpecs == nil {
+		return nil
+	}
+	entries, err := s.deps.TaskSpecs.History(ctx, file)
+	if err != nil {
+		slog.Warn("notify: read who saved a saved task", "file", file, "err", err)
+		return nil
+	}
+	out := make([]domain.Person, len(entries))
+	for i, e := range entries {
+		out[i] = e.SavedBy
+	}
+	return out
 }
 
 // toLine words who an ask reaches, as to: Mia, Ken (watching this saved task) · Ana (started it).

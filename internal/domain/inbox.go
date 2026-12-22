@@ -73,7 +73,6 @@ func (b Inbox) Notices() []TaskID {
 type InboxRead struct {
 	Tasks   []Task
 	Asks    []Ask
-	Saved   map[string]Repo
 	Blocked []BlockedRequest
 	// Decided are the refused requests decided since the window, and DecidedTasks their tasks, which Tasks may lack as
 	// a task whose requests were decided is no reason for the Inbox to list it.
@@ -87,7 +86,6 @@ type InboxInput struct {
 	Me      Person
 	Tasks   []Task
 	Asks    []Ask
-	Saved   map[string]Repo
 	Blocked []BlockedRequest
 	// Decided and DecidedTasks are the requests someone decided and their tasks, for Done.
 	Decided      []BlockedRequest
@@ -119,7 +117,7 @@ func InboxOf(in InboxInput) Inbox {
 	for i := range in.Asks {
 		t, ok := tasks[in.Asks[i].Task]
 		if in.Asks[i].Taskless() {
-			t, ok = in.savedTask(in.Asks[i]), true
+			t, ok = savedTask(in.Asks[i]), true
 		}
 		if ok {
 			out.add(in.askItem(t, &in.Asks[i]))
@@ -147,9 +145,9 @@ func (out *Inbox) add(it InboxItem, ok bool) {
 	}
 }
 
-// savedTask stands in for the task of a proposal with none: its saved task, on the repository its newest task ran on.
-func (in InboxInput) savedTask(a Ask) Task {
-	return Task{Repo: in.Saved[a.Spec.File], Spec: &Spec{Name: SavedName(a.Spec.File), File: a.Spec.File}}
+// savedTask stands in for the task of a proposal with none: its saved task, on no repository.
+func savedTask(a Ask) Task {
+	return Task{Spec: &Spec{Name: SavedName(a.Spec.File), File: a.Spec.File}}
 }
 
 // askItem is ask a of t as an item: waiting while it holds something for Me, done once Me answered it.
@@ -351,6 +349,8 @@ func youWhy(r Recipient) string {
 		return "The agent named you"
 	case r.Why == "wrote its pull request":
 		return "You wrote its pull request"
+	case strings.HasPrefix(r.Why, "saved "):
+		return "You saved " + strings.TrimPrefix(r.Why, "saved ")
 	case strings.HasPrefix(r.Why, "push on "):
 		return "You can push to " + strings.TrimPrefix(r.Why, "push on ")
 	}

@@ -133,7 +133,7 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 			maps.Copy(names, s.namesOf(ctx, a.From))
 		}
 	}
-	in := domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Saved: read.Saved, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}
+	in := domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}
 	in.Prompts = s.promptsOf(ctx, tasks, me, aud.Watches[me])
 	in.Prepares = s.prepareFailures(ctx)
 	return domain.InboxOf(in), names, nil

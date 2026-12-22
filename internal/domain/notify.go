@@ -31,8 +31,8 @@ type Recipient struct {
 	Watch  Watch
 }
 
-// AskReach is an ask's to line. Nobody is true when no one's level covers a spec's ask and the people with push on
-// its repository got it instead.
+// AskReach is an ask's to line. Nobody is true when nobody watches what a spec's ask is about and others got it
+// instead: the people who saved its saved task for an ask with no task, else the people with push on its repository.
 type AskReach struct {
 	To     []Recipient
 	Nobody bool
@@ -56,6 +56,8 @@ type Audience struct {
 	// Author is the person who wrote the pull request a task ran for, empty for a task with none or an author never
 	// seen here. It may be nil.
 	Author func(Task) Person
+	// Savers are the people who saved a version of the saved task in file. It may be nil.
+	Savers func(file string) []Person
 }
 
 // author is who wrote the pull request of t, empty when unknown.
@@ -98,7 +100,7 @@ func PromptReach(t Task, p Person, w Watches) (Recipient, bool) {
 }
 
 // AskTo says who ask a of task t reaches: its starter when StarterAnswers, the author of its pull request, those the
-// ask names, and whoever watches its saved task or its repository.
+// ask names, and whoever watches its saved task or its repository; when that is nobody, those instead says.
 func (aud Audience) AskTo(t Task, a Ask) AskReach {
 	named := aud.Named(a)
 	var d AskReach
@@ -107,14 +109,41 @@ func (aud Audience) AskTo(t Task, a Ask) AskReach {
 			d.To = append(d.To, r)
 		}
 	}
-	if len(d.To) == 0 && (t.Spec != nil || t.Prepare != nil) {
-		for _, p := range aud.Push(t.Repo) {
-			d.To = append(d.To, Recipient{Person: p, Why: "push on " + repoName(t.Repo)})
-		}
-		d.Nobody = true
+	if len(d.To) == 0 {
+		d.To, d.Nobody = aud.instead(t, a)
 	}
 	slices.SortFunc(d.To, func(x, y Recipient) int { return strings.Compare(string(x.Person), string(y.Person)) })
 	return d
+}
+
+// instead is who an ask that reaches nobody goes to, and whether it goes to anyone instead: for an ask with no task,
+// the people who saved its saved task, never a service or the agent; for one of a saved task or a Prepare, the people
+// with push on its repository.
+func (aud Audience) instead(t Task, a Ask) ([]Recipient, bool) {
+	var out []Recipient
+	switch {
+	case a.Taskless():
+		for _, p := range aud.savers(a.Spec.File) {
+			out = append(out, Recipient{Person: p, Why: "saved " + string(SavedName(a.Spec.File))})
+		}
+	case t.Spec != nil || t.Prepare != nil:
+		for _, p := range aud.Push(t.Repo) {
+			out = append(out, Recipient{Person: p, Why: "push on " + repoName(t.Repo)})
+		}
+	default:
+		return nil, false
+	}
+	return out, true
+}
+
+// savers are the people who saved a version of the saved task in file, once each, without those who do not decide.
+func (aud Audience) savers(file string) []Person {
+	if aud.Savers == nil {
+		return nil
+	}
+	out := slices.DeleteFunc(slices.Clone(aud.Savers(file)), func(p Person) bool { return !p.Decides() })
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // BlockedTo says who the refused requests of t reach: its starter and its watchers, not its pull request's author.
