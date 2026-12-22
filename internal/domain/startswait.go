@@ -57,7 +57,7 @@ func (t Task) WaitsForStarted() bool { return t.State == Waiting && t.Awaits == 
 func (t Task) WaitsForPerson() bool { return t.State == Waiting && t.Awaits == AwaitsPerson }
 
 // BoxesStop tells a task whose machine stops its Boxes, keeping their files: a done task, kept for its keep window, and
-// one that waits for the tasks it started. Its next command starts a Box again.
+// one that waits for the tasks it started. box_start starts one again.
 func (t Task) BoxesStop() bool { return t.State == Done || t.WaitsForStarted() }
 
 // StartsEndedPrefix starts the line typed into a task's terminal once every task it started has ended, and the answer

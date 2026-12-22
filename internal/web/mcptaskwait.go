@@ -18,7 +18,7 @@ func (t taskScope) addTaskWait(s *server, m *mcp.Server) {
 		"It returns at once. When this task started none, or all have ended, the answer says how each ended. " +
 		"Otherwise end your turn: while this task waits it holds no machine slot and its Boxes stop with their files kept, " +
 		"and when the last one ends a line that starts \"" + domain.StartsEndedPrefix + "\" arrives in your terminal, " +
-		"giving each task's name, number, how it ended, its result line and its result address. Your next command starts a Box again."},
+		"giving each task's name, number, how it ended, its result line and its result address. Its Boxes stay stopped: box_start one before a command in it."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 			return t.waitStarted(ctx, s)
 		})
