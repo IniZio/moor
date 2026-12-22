@@ -10,7 +10,7 @@ import (
 // TaskSource is the source of the event of a task that another task started. Its Context is a TaskStartContext.
 const TaskSource EventSource = "task"
 
-// MaxTaskStarts is how many tasks one task may start in its run.
+// MaxTaskStarts is how many tasks task_start hands one task in its run, started by it or running already.
 const MaxTaskStarts = 3
 
 // TaskStartContext is the context of the event of a task another task started: who started it, which saved task, and the

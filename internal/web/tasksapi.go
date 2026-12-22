@@ -36,7 +36,8 @@ type TaskReader interface {
 	ByKey(ctx context.Context, key domain.TaskKey) (domain.Task, error)
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)
 	RunAhead(ctx context.Context, t domain.Task) (domain.Task, bool, error)
-	// StartedBy lists the tasks the task parent started, oldest first.
+	// StartedBy lists the tasks task_start handed the task parent, oldest first: those it started, and those running
+	// already that a start answered with.
 	StartedBy(ctx context.Context, parent domain.TaskID) ([]domain.Task, error)
 	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
 	// EventsAfter lists up to limit event rows of a task above seq, in seq order.
