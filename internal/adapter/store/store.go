@@ -140,13 +140,15 @@ func (s *Store) LiveInGroup(ctx context.Context, repo domain.Repo, spec domain.S
 	return live, nil
 }
 
+// startedNote matches a "started task" note and captures the id of the task it names.
+var startedNote = "^" + regexp.QuoteMeta(domain.NoteText(domain.PhaseTaskStarted, "#")) + "([^ ]+)"
+
 // StartedBy lists the tasks task_start handed the task parent, oldest first: the tasks of the task source whose event
 // context names it, and those its "started task" notes name, which a start answered with a task already running.
 func (s *Store) StartedBy(ctx context.Context, parent domain.TaskID) ([]domain.Task, error) {
-	noted := "^" + regexp.QuoteMeta(domain.NoteText(domain.PhaseTaskStarted, "#")) + "([^ ]+)"
 	rows, err := s.db.Query(ctx, selectTask+`WHERE (event_source = $1 AND event_context->>'parent' = $2)
 	OR id IN (SELECT substring(data->>'text' FROM $3) FROM task_events WHERE task_id = $2 AND kind = $4 AND data->>'text' ~ $3)
-	ORDER BY created_at, id`, string(domain.TaskSource), string(parent), noted, string(domain.KindNote))
+	ORDER BY created_at, id`, string(domain.TaskSource), string(parent), startedNote, string(domain.KindNote))
 	if err != nil {
 		return nil, fmt.Errorf("tasks started by %s: %w", parent, err)
 	}

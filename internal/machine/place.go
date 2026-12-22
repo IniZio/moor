@@ -12,7 +12,7 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// place offers waiting tasks, oldest first, to a machine that takes new tasks and has free slots, after it woke the tasks
+// place offers waiting tasks, in queue order, to a machine that takes new tasks and has free slots, after it woke the tasks
 // on it that waited for the tasks they started. A draining machine wakes those, as it must finish them, but takes no new
 // task. A machine whose update is out takes none and wakes none, as its runner refuses starts until it restarts.
 // The claim is the task service's slot-taken report: its write checks the task's version under a row
