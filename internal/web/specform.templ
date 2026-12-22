@@ -144,7 +144,8 @@ templ tryRow(v specTryView, include, what string) {
 				}
 			</select>
 		}
-		<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post={ v.URL } hx-include={ include } hx-swap="none">Start the Try</button>
+		@inputFields(inputsViewOf(tryInputs, v.Inputs, nil, nil), false)
+		<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post={ v.URL } hx-include={ tryInclude(include, v) } hx-swap="none">Start the Try</button>
 		<span class="basis-full text-sm text-muted"><span id="tried"></span>Try runs this { what } against the saved version, once each, and saves nothing.</span>
 	</div>
 }

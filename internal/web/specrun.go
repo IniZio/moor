@@ -65,8 +65,8 @@ func runRefusal(err error) (string, int) {
 	return "", 0
 }
 
-// readRun reads what a person typed into the Run form, from a JSON body or from the form htmx sends. Only the JSON body
-// gives inputs by name.
+// readRun reads what a person typed into the Run form, from a JSON body or from the form htmx sends, which gives each
+// input under its name after inputs.
 func readRun(w http.ResponseWriter, r *http.Request) (input string, on domain.RunOn, ok bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
@@ -86,7 +86,7 @@ func readRun(w http.ResponseWriter, r *http.Request) (input string, on domain.Ru
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
 		return "", on, false
 	}
-	return r.PostForm.Get("input"), domain.RunOn{Harness: strings.TrimSpace(r.PostForm.Get("harness")), HomeRef: r.PostForm.Get("home_ref")}, true
+	return r.PostForm.Get("input"), domain.RunOn{Harness: strings.TrimSpace(r.PostForm.Get("harness")), HomeRef: r.PostForm.Get("home_ref"), Inputs: formInputs(r.PostForm)}, true
 }
 
 // specNameOf reads the spec's name from the path, which chi leaves escaped when the request had its own escapes.
@@ -110,7 +110,7 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := s.deps.Run.RunWith(r.Context(), specNameOf(r), input, on, personOf(r.Context()), sightOf(r.Context()))
-	if refuseMissingKey(w, r, err) {
+	if refuseMissingKey(w, r, err) || inputsRefused(w, r, err, runInputs, on.Inputs) {
 		return
 	}
 	if msg, status := runRefusal(err); status != 0 {

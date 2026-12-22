@@ -14,15 +14,16 @@ import (
 
 // tryStartArgs are the fields of the Try page's form, under its names, and a key.
 type tryStartArgs struct {
-	Spec        string   `json:"spec" jsonschema:"the saved task spec to try, by name"`
-	Cases       []string `json:"cases" jsonschema:"what to run it on, one run per case and arm: a repository such as example-org/shop-web, or a pull request link"`
-	SpecVersion int      `json:"spec_version,omitempty" jsonschema:"the saved version to try as the candidate; give this or spec_text"`
-	SpecText    string   `json:"spec_text,omitempty" jsonschema:"an unsaved draft of the spec to try as the candidate; give this or spec_version"`
-	BaseVersion int      `json:"base_version,omitempty" jsonschema:"the saved version to compare against; left out, the live one"`
-	HomeRef     string   `json:"home_ref,omitempty" jsonschema:"for a Try of the organisation home instead of the spec: the ref the candidate runs at"`
-	BaseRef     string   `json:"base_ref,omitempty" jsonschema:"for a Try of the organisation home: the ref the baseline runs at; left out, the newest home"`
-	Runs        int      `json:"runs,omitempty" jsonschema:"how many times each case runs per arm, 1 to 5; left out, 1"`
-	Key         string   `json:"key,omitempty" jsonschema:"your own name for this start: the same key with the same arguments gives the Try it made, however often you send it"`
+	Spec        string            `json:"spec" jsonschema:"the saved task spec to try, by name"`
+	Cases       []string          `json:"cases" jsonschema:"what to run it on, one run per case and arm: a repository such as example-org/shop-web, or a pull request link"`
+	SpecVersion int               `json:"spec_version,omitempty" jsonschema:"the saved version to try as the candidate; give this or spec_text"`
+	SpecText    string            `json:"spec_text,omitempty" jsonschema:"an unsaved draft of the spec to try as the candidate; give this or spec_version"`
+	BaseVersion int               `json:"base_version,omitempty" jsonschema:"the saved version to compare against; left out, the live one"`
+	HomeRef     string            `json:"home_ref,omitempty" jsonschema:"for a Try of the organisation home instead of the spec: the ref the candidate runs at"`
+	BaseRef     string            `json:"base_ref,omitempty" jsonschema:"for a Try of the organisation home: the ref the baseline runs at; left out, the newest home"`
+	Runs        int               `json:"runs,omitempty" jsonschema:"how many times each case runs per arm, 1 to 5; left out, 1"`
+	Inputs      map[string]string `json:"inputs,omitempty" jsonschema:"the saved task's inputs by name, as text; both arms get the same values, and an input a saved task requires and gives no default must be here"`
+	Key         string            `json:"key,omitempty" jsonschema:"your own name for this start: the same key with the same arguments gives the Try it made, however often you send it"`
 }
 
 // addTryTools gives a person's own agent the Try page's button, when the portal keeps Tries.
@@ -42,7 +43,7 @@ func (p personScope) tryStart(ctx context.Context, s *server, in tryStartArgs) (
 	if !validKey(in.Key) {
 		return toolRefusal(msgBadKey + "\n"), nil, nil
 	}
-	start, err := tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs)
+	start, err := tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs, in.Inputs)
 	start.Key = strings.TrimSpace(in.Key)
 	if err != nil {
 		return tryToolRefusal(err)

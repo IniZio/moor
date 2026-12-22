@@ -18,6 +18,16 @@ type specTryView struct {
 	URL         string
 	PullRequest bool
 	Repos       []domain.Repo
+	// Inputs are the inputs the saved task declares, which the Try's fields give to both arms.
+	Inputs []domain.Input
+}
+
+// tryInclude is the fields a Try posts: those of include, and the inputs' when the saved task declares any.
+func tryInclude(include string, v specTryView) string {
+	if len(v.Inputs) == 0 {
+		return include
+	}
+	return include + ", #" + tryInputs.ID
 }
 
 func (s *server) specTryOf(ctx context.Context, slug string, cur domain.SettingsVersion) specTryView {
@@ -26,7 +36,7 @@ func (s *server) specTryOf(ctx context.Context, slug string, cur domain.Settings
 	}
 	v := specTryView{URL: taskSpecURL(slug) + "/try", Repos: s.repoMenu(ctx).Repos}
 	if spec, err := s.deps.TaskSpecs.Check(cur.Text); err == nil {
-		v.PullRequest, v.Repos = spec.On.PullRequest != nil, runRepos(spec, v.Repos)
+		v.PullRequest, v.Repos, v.Inputs = spec.On.PullRequest != nil, runRepos(spec, v.Repos), spec.DispatchInputs()
 	}
 	return v
 }
@@ -37,13 +47,13 @@ func (s *server) trySpecDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	text, input, ok := readSpecTry(w, r)
+	try, ok := readSpecTry(w, r)
 	if !ok {
 		return
 	}
 	if isFormSave(r) {
 		base, _ := strconv.Atoi(r.PostForm.Get("base"))
-		if text, ok = s.formText(w, r, slug, file, base); !ok {
+		if try.Text, ok = s.formText(w, r, slug, file, base); !ok {
 			return
 		}
 	}
@@ -57,25 +67,31 @@ func (s *server) trySpecDraft(w http.ResponseWriter, r *http.Request) {
 		refusal(w, r, http.StatusUnprocessableEntity, "The Try cannot start: "+slug+" has no live version to try against.")
 		return
 	}
-	s.startTryOf(w, r, domain.TryStart{Spec: string(live.Name), Cases: []string{input}, Change: domain.SpecVersions{Text: text}, N: 1})
+	s.startTryOf(w, r, domain.TryStart{Spec: string(live.Name), Cases: []string{try.Input}, Change: domain.SpecVersions{Text: try.Text}, N: 1, Inputs: try.Inputs})
 }
 
-// readSpecTry reads the draft and the case from a JSON body or from the form htmx sends.
-func readSpecTry(w http.ResponseWriter, r *http.Request) (text, input string, ok bool) {
+// specTry is what a draft Try is read from: the draft, the case and the inputs given to both arms.
+type specTry struct {
+	Text, Input string
+	Inputs      map[string]string
+}
+
+// readSpecTry reads the draft, the case and the inputs from a JSON body or from the form htmx sends.
+func readSpecTry(w http.ResponseWriter, r *http.Request) (specTry, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		var in struct{ Text, Input string }
+		var in specTry
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			http.Error(w, "the body is not the JSON of a draft Try: text, input", http.StatusBadRequest)
-			return "", "", false
+			http.Error(w, "the body is not the JSON of a draft Try: text, input, and inputs as an object of text values", http.StatusBadRequest)
+			return specTry{}, false
 		}
-		return in.Text, in.Input, true
+		return in, true
 	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
-		return "", "", false
+		return specTry{}, false
 	}
-	return r.PostForm.Get("text"), r.PostForm.Get("input"), true
+	return specTry{Text: r.PostForm.Get("text"), Input: r.PostForm.Get("input"), Inputs: formInputs(r.PostForm)}, true
 }
 
 func problemLines(problems []domain.SettingsProblem) string {

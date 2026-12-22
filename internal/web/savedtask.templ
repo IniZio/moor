@@ -68,6 +68,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 				} else {
 					@repoPick(menu)
 				}
+				@inputFields(inputsViewOf(runInputs, e.Spec.DispatchInputs(), nil, nil), false)
 				<span class="os-select">
 					// form="rsearch" names no form on purpose: it detaches the select from the saved task's form around this menu.
 					<select class="os-select-control" data-size="sm" name="harness" form="rsearch" aria-label="Agent">
@@ -85,7 +86,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 					hx-post={ runURL(e) }
 					hx-include="closest details"
 					hx-vals="js:{input: (document.getElementById('runinput') || document.querySelector('#runmenu [name=repository]')).value}"
-					hx-params="input,harness"
+					hx-params={ inputsParams(e.Spec) }
 					hx-swap="none"
 					hx-on::after-request="if (event.detail.xhr.status < 400) this.closest('details').open = false"
 				>Start</button>

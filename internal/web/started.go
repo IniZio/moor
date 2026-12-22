@@ -129,13 +129,17 @@ func startInput(t domain.Task) string {
 	return strings.TrimSpace(c.Input)
 }
 
-// inputsGiven is the paragraph that names the inputs a task was given by name, under the name of who gave them, one per
-// line in the order of their names; none when it was given none.
+// inputsGiven is the paragraph that names the inputs a task was given by name, under the name of the task that gave
+// them when one did, one per line in the order of their names; none when it was given none.
 func inputsGiven(inputs map[string]string, from string) []string {
 	if len(inputs) == 0 {
 		return nil
 	}
-	lines := []string{"Inputs from " + from + ":"}
+	head := "Inputs:"
+	if from != "" {
+		head = "Inputs from " + from + ":"
+	}
+	lines := []string{head}
 	for _, name := range slices.Sorted(maps.Keys(inputs)) {
 		lines = append(lines, name+": "+inputs[name])
 	}
@@ -163,21 +167,28 @@ func (s *server) taskLoader(ctx context.Context) loadTask {
 }
 
 // markStarts puts on the page the tasks t started and the task that started it, and names that task and the input it
-// gave where the page says who started t.
+// gave where the page says who started t. Whoever started t, the page lists the inputs t was given by name.
 func (s *server) markStarts(ctx context.Context, v *runView, t domain.Task, rows []domain.EventRow) {
 	load, now := s.taskLoader(ctx), s.now()
 	v.Started = startedRowsOf(rows, load, now)
 	if slices.ContainsFunc(v.Started, func(r startedRow) bool { return r.Refused == "" }) {
 		v.Produced.None = ""
 	}
-	if v.StartedBy = startedByRowOf(t, load, now); v.StartedBy == nil {
+	by := ""
+	if v.StartedBy = startedByRowOf(t, load, now); v.StartedBy != nil {
+		by = v.StartedBy.Title + " #" + v.StartedBy.ID
+		v.Facts.By, v.Subject = by, ""
+	}
+	first := v.Thread.Items
+	if len(first) == 0 || first[0].Kind != itemSource || t.Spec == nil {
 		return
 	}
-	by := v.StartedBy.Title + " #" + v.StartedBy.ID
-	v.Facts.By, v.Subject = by, ""
-	if first := v.Thread.Items; len(first) > 0 && first[0].Kind == itemSource && t.Spec != nil {
+	if by != "" {
 		first[0].Line = string(t.Spec.Name) + " · " + by
-		first[0].Paras = append(labelInput(t.Prompt, startInput(t), by), inputsGiven(domain.EventInputs(t.Event.Context), by)...)
+		first[0].Paras = labelInput(t.Prompt, startInput(t), by)
+	}
+	if t.Event != nil {
+		first[0].Paras = append(first[0].Paras, inputsGiven(domain.EventInputs(t.Event.Context), by)...)
 	}
 }
 
