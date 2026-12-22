@@ -57,6 +57,7 @@ func TestTheReaderCheckoutFetchesTheDeclaredSubmoduleAndRefusesOneOutsideTheRead
 	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(app))) == 0 })
 
 	lib := tasks.start(t, "example-org/shop-lib")
+	showTaskIfFailed(t, db, lib)
 	eventually(t, 3*time.Minute, "the failed checkout's note", func() bool {
 		return slices.ContainsFunc(taskNotes(t, db, lib), func(n string) bool {
 			return strings.HasPrefix(n, domain.PhaseCheckoutFailed+": ") && strings.HasSuffix(n, ": "+secretLibRefusal(src.addr))
