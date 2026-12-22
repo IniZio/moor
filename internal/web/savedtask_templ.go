@@ -677,7 +677,7 @@ func runMenu(e specEntry, menu repoMenu) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var33 = []any{popBox + " w-95 gap-1.5 p-2.5 max-sm:fixed max-sm:inset-x-2 max-sm:w-auto"}
+				var templ_7745c5c3_Var33 = []any{popBox + " w-95 gap-1.5 p-2.5 max-sm:fixed max-sm:inset-x-2 max-sm:top-(--os-h-title-bar) max-sm:max-h-phone-pop max-sm:w-auto max-sm:overflow-y-auto"}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var33...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
