@@ -203,7 +203,7 @@ func (s *Service) start(ctx context.Context, tx Tx, in domain.Inbound, h heard) 
 	var effects []task.Effect
 	var passed []string
 	for _, f := range matched {
-		prompts, err := f.Spec.Fill(in.Occurrence.Incoming.Payload, nil)
+		prompts, err := f.Spec.FillInputs(in.Occurrence.Incoming.Payload, nil)
 		if err != nil {
 			passed = append(passed, fmt.Sprintf("%s: %v", f.Spec.Name, err))
 			continue

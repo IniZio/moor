@@ -13,12 +13,25 @@ const TaskSource EventSource = "task"
 // MaxTaskStarts is how many tasks task_start hands one task in its run, started by it or running already.
 const MaxTaskStarts = 3
 
-// TaskStartContext is the context of the event of a task another task started: who started it, which saved task, and the
-// text that followed its prompt. It is where the parent id lives, since a started task is an ordinary event task.
+// TaskStartContext is the context of the event of a task another task started: who started it, which saved task, the
+// text that followed its prompt, and the inputs it gave by name. It is where the parent id lives, since a started task
+// is an ordinary event task.
 type TaskStartContext struct {
-	Parent TaskID   `json:"parent"`
-	Saved  SpecName `json:"saved"`
-	Input  string   `json:"input,omitempty"`
+	Parent TaskID            `json:"parent"`
+	Saved  SpecName          `json:"saved"`
+	Input  string            `json:"input,omitempty"`
+	Inputs map[string]string `json:"inputs,omitempty"`
+}
+
+// Group is the event group of the start: TaskStartGroup of its text, and of its inputs too when it gave any, so a start
+// with other inputs is another group.
+func (c TaskStartContext) Group() EventGroup {
+	key := strings.TrimSpace(c.Input)
+	if len(c.Inputs) > 0 {
+		raw, _ := json.Marshal(c.Inputs) //nolint:errchkjson // a map of text always encodes
+		key += "\x00" + string(raw)
+	}
+	return TaskStartGroup(key)
 }
 
 // StartedByTask tells whether another task started the task, and which.

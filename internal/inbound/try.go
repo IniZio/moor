@@ -153,7 +153,7 @@ func (s *Service) armEvent(ctx context.Context, arm tryArm, input string, run *t
 	occ, ok := run.events[key]
 	if !ok {
 		var err error
-		if occ, err = s.runEvent(ctx, arm.file, strings.TrimSpace(input)); err != nil {
+		if occ, err = s.runEvent(ctx, arm.file, strings.TrimSpace(input), arm.kind.inputs); err != nil {
 			return occ, err
 		}
 		run.events[key] = occ

@@ -14,16 +14,16 @@ import (
 )
 
 // StartForTask starts the saved task name on the repository of caller, a task whose saved task lists name in
-// permissions.tasks, with input after the saved task's prompt. The started task is an event task of the task source and
+// permissions.tasks, with input after the saved task's prompt and inputs, by name, checked against its declared inputs. The started task is an event task of the task source and
 // runs under its own saved task's grants. A task that a task started starts nothing, and a task starts at most
-// domain.MaxTaskStarts. A start of the same saved task and input while one runs returns that task and starts none. The
+// domain.MaxTaskStarts. A start of the same saved task, input and inputs while one runs returns that task and starts none. The
 // answer names the older run of that saved task that holds the started task in the queue. A refusal is a
 // domain.ErrRefused and is noted on caller.
-func (s *Service) StartForTask(ctx context.Context, caller domain.Task, name, input string) (domain.StartedTask, error) {
+func (s *Service) StartForTask(ctx context.Context, caller domain.Task, name, input string, inputs map[string]string) (domain.StartedTask, error) {
 	if s.d.Callers == nil {
 		return domain.StartedTask{}, fmt.Errorf("%w: this portal lets no task start a task", domain.ErrRefused)
 	}
-	got, err := s.startFor(ctx, caller, name, strings.TrimSpace(input))
+	got, err := s.startFor(ctx, caller, name, domain.TaskStartContext{Parent: caller.ID, Saved: domain.SpecName(name), Input: strings.TrimSpace(input), Inputs: inputs})
 	if errors.Is(err, domain.ErrRefused) {
 		if noteErr := s.d.Callers.Note(ctx, caller.ID, domain.NoteText(domain.PhaseTaskRefused, domain.RefusedStartDetail(name, strings.TrimPrefix(err.Error(), domain.ErrRefused.Error()+": ")))); noteErr != nil {
 			s.d.Log.Warn("note a refused task start", "task", caller.ID, "err", noteErr)
@@ -36,7 +36,7 @@ func refusal(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", domain.ErrRefused, fmt.Sprintf(format, args...))
 }
 
-func (s *Service) startFor(ctx context.Context, caller domain.Task, name, input string) (domain.StartedTask, error) {
+func (s *Service) startFor(ctx context.Context, caller domain.Task, name string, start domain.TaskStartContext) (domain.StartedTask, error) {
 	if _, byTask := caller.StartedByTask(); byTask {
 		return domain.StartedTask{}, refusal("this task was started by a task, and a task started this way starts nothing")
 	}
@@ -44,7 +44,7 @@ func (s *Service) startFor(ctx context.Context, caller domain.Task, name, input 
 	if err != nil {
 		return domain.StartedTask{}, err
 	}
-	group := domain.TaskStartGroup(input)
+	group := start.Group()
 	live, err := s.d.Callers.LiveInGroup(ctx, caller.Repo, file.Spec.Name, domain.TaskSource, group)
 	if err != nil {
 		return domain.StartedTask{}, fmt.Errorf("live tasks of %s: %w", file.Spec.Name, err)
@@ -61,7 +61,7 @@ func (s *Service) startFor(ctx context.Context, caller domain.Task, name, input 
 	if len(started) >= domain.MaxTaskStarts {
 		return domain.StartedTask{}, refusal("this run has started %d tasks already, the most a run starts", len(started))
 	}
-	out, err := s.startSaved(ctx, caller, file, input, group)
+	out, err := s.startSaved(ctx, caller, file, start, group)
 	if err != nil {
 		return domain.StartedTask{}, err
 	}
@@ -137,7 +137,7 @@ func joinNames(names []domain.SpecName) string {
 	return strings.Join(out, ", ")
 }
 
-func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domain.SpecFile, input string, group domain.EventGroup) (task.Outcome, error) {
+func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domain.SpecFile, start domain.TaskStartContext, group domain.EventGroup) (task.Outcome, error) {
 	var denied *domain.NotAllowedError
 	if err := s.allowed(ctx, file.Spec, caller.Repo); errors.As(err, &denied) {
 		return task.Outcome{}, refusal("%s", denied.Error())
@@ -148,20 +148,15 @@ func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domai
 	if err != nil {
 		return task.Outcome{}, err
 	}
-	prompts, err := file.Spec.Fill(occ.Incoming.Payload, nil)
-	if errors.Is(err, domain.ErrNoField) {
-		return task.Outcome{}, refusal("the saved task %q needs more than a repository to start, so a task cannot start it", file.Spec.Name)
-	} else if err != nil {
-		return task.Outcome{}, fmt.Errorf("fill the prompt: %w", err)
-	}
-	if input != "" {
-		prompts.Prompt += "\n\n" + input
+	prompts, err := startPrompts(file.Spec, occ, start)
+	if err != nil {
+		return task.Outcome{}, err
 	}
 	id, err := s.d.Numbers.NextTaskID(ctx)
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("task number: %w", err)
 	}
-	from, err := json.Marshal(domain.TaskStartContext{Parent: caller.ID, Saved: file.Spec.Name, Input: input})
+	from, err := json.Marshal(start)
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("encode the event of %s: %w", id, err)
 	}
@@ -174,6 +169,26 @@ func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domai
 	}
 	s.d.Stop(ctx, append(slices.Clip(out.Effects), task.Effect{Kind: task.Started, Task: out.Task.ID}))
 	return out, nil
+}
+
+// startPrompts are the prompts of the saved task spec a task starts on the event occ: filled with the inputs the start
+// gave, with the text it gave after the prompt. Inputs the saved task does not allow, and a prompt that needs more than a
+// repository, refuse the start.
+func startPrompts(spec domain.TaskSpec, occ domain.Occurrence, start domain.TaskStartContext) (domain.Prompts, error) {
+	prompts, err := spec.FillInputs(occ.Incoming.Payload, start.Inputs)
+	var bad *domain.InputsError
+	switch {
+	case errors.As(err, &bad):
+		return prompts, refusal("%s", bad.Error())
+	case errors.Is(err, domain.ErrNoField):
+		return prompts, refusal("the saved task %q needs more than a repository to start, so a task cannot start it", spec.Name)
+	case err != nil:
+		return prompts, fmt.Errorf("fill the prompt: %w", err)
+	}
+	if start.Input != "" {
+		prompts.Prompt += "\n\n" + start.Input
+	}
+	return prompts, nil
 }
 
 // TaskReader reads the events of tasks that a task started for the screens: the task that asked for them.
