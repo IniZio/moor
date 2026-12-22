@@ -173,7 +173,7 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 		Raised: domain.RaisedCounts(cases, in.Words), Counts: domain.WordCounts(cases, in.Words), Worst: domain.WorstOutcome(cases),
 	}}
 	if review {
-		if _, err := domain.Next(e.flow(t), t.State, domain.Published); err != nil {
+		if _, err := t.NextOn(e.flow(t), domain.Published); err != nil {
 			return decision{}, fmt.Errorf("task %s: %w", t.ID, err)
 		}
 		return decision{task: t, rows: []row{published}, result: &v, page: in.Page, withdraw: withdraw, effects: e.owed(t, v, v.N)}, nil
@@ -276,7 +276,7 @@ func (s *Service) ReviewTurn(ctx context.Context, id domain.TaskID) (Outcome, er
 		if err != nil || !owed {
 			return decision{task: t}, err
 		}
-		if _, err := domain.Next(e.flow(t), t.State, domain.ReviewSent); err != nil {
+		if _, err := t.NextOn(e.flow(t), domain.ReviewSent); err != nil {
 			return decision{}, fmt.Errorf("task %s: %w", id, err)
 		}
 		fx := Effect{Kind: SendReviewTurn, Task: t.ID, Runner: t.Runner, Run: t.Run, Gen: t.Gen, Version: 1}

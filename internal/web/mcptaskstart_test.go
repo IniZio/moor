@@ -15,6 +15,7 @@ import (
 type fakeTaskStarts struct {
 	asked []string
 	reply domain.StartedTask
+	wait  domain.StartsWait
 	err   error
 }
 

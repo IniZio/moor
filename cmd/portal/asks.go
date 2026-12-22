@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -41,6 +42,9 @@ func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, re
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
 	if !a.tokens.VerifyTask(id, token) {
 		return domain.Ask{}, domain.ErrBadToken
+	}
+	if t, err := a.db.Load(ctx, id); err != nil || t.WaitsForStarted() {
+		return domain.Ask{}, cmp.Or(err, domain.ErrWaitsForStarted) //nolint:wrapcheck // the store names the task
 	}
 	in.Task = id
 	_, known, err := a.prior(ctx, id, in.Key, domain.AskQuestion)
@@ -265,6 +269,9 @@ func (a asks) opening(ctx context.Context, id domain.TaskID, token, key string) 
 	}
 	if t.Measured() {
 		return nil, domain.Task{}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused)
+	}
+	if t.WaitsForStarted() {
+		return nil, domain.Task{}, domain.ErrWaitsForStarted
 	}
 	return nil, t, nil
 }

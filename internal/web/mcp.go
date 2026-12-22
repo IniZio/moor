@@ -62,6 +62,7 @@ func (t taskScope) addTools(ctx context.Context, s *server, m *mcp.Server) {
 	}
 	if s.deps.TaskStarts != nil {
 		t.addTaskStart(s, m)
+		t.addTaskWait(s, m)
 	}
 }
 

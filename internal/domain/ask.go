@@ -100,10 +100,15 @@ const (
 // AnswerPrefix starts the line that types ask id's answer, so the agent matches an answer to its ask.
 func AnswerPrefix(id int64) string { return fmt.Sprintf("moor answer to ask %d:", id) }
 
-// AnswerLine is the answer as the one line typed into the agent's terminal: each line break becomes ⏎, a tab a space,
-// and other control characters go, since a break would send the line early and an escape would end the paste.
+// AnswerLine is the answer as the one line typed into the agent's terminal, as TypedLine makes it.
 func (a Ask) AnswerLine() string {
-	text := strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ", "\t", " ").Replace(strings.TrimSpace(cmp.Or(a.Decision, a.Answer)))
+	return AnswerPrefix(a.ID) + " " + TypedLine(cmp.Or(a.Decision, a.Answer))
+}
+
+// TypedLine is text as one line typed into the agent's terminal: each line break becomes ⏎, a tab a space, and other
+// control characters go, since a break would send the line early and an escape would end the paste. A long text is cut.
+func TypedLine(text string) string {
+	text = strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ", "\t", " ").Replace(strings.TrimSpace(text))
 	text = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return -1
@@ -117,7 +122,7 @@ func (a Ask) AnswerLine() string {
 		}
 		text = text[:cut] + answerCut
 	}
-	return AnswerPrefix(a.ID) + " " + text
+	return text
 }
 
 // SpecChange is the whole new text of a spec an agent proposes, over version Base: its task's repository spec, or with

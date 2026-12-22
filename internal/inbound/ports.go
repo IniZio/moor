@@ -61,11 +61,19 @@ type Starter interface {
 
 // Callers reads and notes the tasks that start tasks, and the tasks they started.
 type Callers interface {
-	// StartedBy lists the tasks the task parent started, whatever their state.
+	// StartedBy lists the tasks task_start handed the task parent, whatever their state: those it started, and those
+	// running already that a start answered with.
 	StartedBy(ctx context.Context, parent domain.TaskID) ([]domain.Task, error)
 	LiveInGroup(ctx context.Context, repo domain.Repo, spec domain.SpecName, source domain.EventSource, group domain.EventGroup) ([]domain.Task, error)
 	// Note adds a note to the task's rows.
 	Note(ctx context.Context, id domain.TaskID, text string) error
+	// Versions lists a task's result versions in order.
+	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
+}
+
+// Waits moves a task to wait for the tasks it started, as task.Service.WaitForStarted does.
+type Waits interface {
+	WaitForStarted(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 }
 
 // Ahead finds the run that holds a queued task back.

@@ -146,7 +146,7 @@ func btoi(b bool) int {
 // lastRunAt is a saved task's newest task as its row shows it, with the question it waits on when it does.
 func (s *server) lastRunAt(ctx context.Context, l domain.TaskListing, now time.Time) (lastRun, error) {
 	ask := ""
-	if l.Task.State == domain.Waiting && s.deps.Asks != nil {
+	if l.Task.WaitsForPerson() && s.deps.Asks != nil {
 		var err error
 		if ask, err = s.openAskLine(ctx, l.Task.ID); err != nil {
 			return lastRun{}, err

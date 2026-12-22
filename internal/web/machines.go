@@ -54,7 +54,7 @@ func jsonUpdateOf(u domain.MachineUpdate) jsonUpdate {
 
 func (s *server) jsonMachineOf(r *http.Request, m domain.Machine, n personNames) jsonMachine {
 	out := jsonMachine{
-		ID: string(m.ID), Name: m.Name, State: string(m.State(s.now())), Running: m.Running,
+		ID: string(m.ID), Name: m.Name, State: string(m.State(s.now())), Running: m.Unfinished(),
 		EnrolledBy: string(m.EnrolledBy), EnrolledByLogin: n.login(m.EnrolledBy), Build: m.Build, UpdateNote: updateText(m.Update), Update: jsonUpdateOf(m.Update),
 		Controls: m.EnrolledBy == personOf(r.Context()),
 	}

@@ -21,7 +21,7 @@ type op struct {
 func (e env) run(t domain.Task, o op) (decision, error) {
 	next, rows, err := e.move(t, o.signal, o.reason)
 	if err != nil {
-		if slices.Contains(o.settled, t.State) && domain.Handles(e.flow(t), o.signal) {
+		if t.Takes(o.signal) && slices.Contains(o.settled, t.State) && domain.Handles(e.flow(t), o.signal) {
 			return decision{task: t, effects: o.fx(t)}, nil
 		}
 		return decision{}, err
@@ -37,12 +37,15 @@ func (o op) fx(t domain.Task) []Effect {
 }
 
 func (e env) move(t domain.Task, sig domain.Signal, reason string) (domain.Task, []row, error) {
-	to, err := domain.Next(e.flow(t), t.State, sig)
+	to, err := t.NextOn(e.flow(t), sig)
 	if err != nil {
 		return t, nil, fmt.Errorf("task %s: %w", t.ID, err)
 	}
 	from := t.State
 	t.State = to
+	if to != domain.Waiting {
+		t.Awaits = domain.AwaitsPerson
+	}
 	e.stamp(&t, from, reason)
 	rows := []row{{domain.KindState, domain.StateData{From: from.String(), To: to.String(), Reason: reason}}}
 	if to == domain.Failed {
@@ -74,7 +77,7 @@ func (e env) stamp(t *domain.Task, from domain.State, reason string) {
 		}
 	case domain.Waiting:
 		t.Deadline, t.EndedAt, t.KeepUntil = time.Time{}, time.Time{}, time.Time{}
-		if t.StartedBy.Kind() == domain.PersonEvent {
+		if t.StartedBy.Kind() == domain.PersonEvent || t.Awaits == domain.AwaitsStarted {
 			t.Deadline = e.after(e.cfg.AskExpiry)
 		}
 	case domain.Queued, domain.Starting, domain.Delivering:

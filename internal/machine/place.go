@@ -12,8 +12,9 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// place offers waiting tasks, oldest first, to a machine that takes new tasks and has free slots. A machine whose
-// update is out takes none, as its runner refuses starts until it restarts.
+// place offers waiting tasks, oldest first, to a machine that takes new tasks and has free slots, after it woke the tasks
+// on it that waited for the tasks they started. A draining machine wakes those, as it must finish them, but takes no new
+// task. A machine whose update is out takes none and wakes none, as its runner refuses starts until it restarts.
 // The claim is the task service's slot-taken report: its write checks the task's version under a row
 // lock, so when two replicas claim one task the state machine refuses the second.
 func (h *holding) place(ctx context.Context) error {
@@ -21,16 +22,20 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read machine: %w", err)
 	}
-	free := freeSlots(h.slots, m, h.namedBoxes)
-	if !m.DrainingSince.IsZero() || !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating || free <= 0 {
+	free := h.slotsFree(m)
+	if free <= 0 {
 		return nil
 	}
-	ids, err := h.startable(ctx, free)
+	wakes := h.wakeable(ctx, free)
+	ids, err := h.placeable(ctx, m, free-len(wakes))
 	if err != nil {
 		return err
 	}
-	if len(ids) > 0 && h.heldBack(ctx, m, ids) {
+	if len(wakes)+len(ids) == 0 || h.heldBack(ctx, m, append(wokenIDs(wakes), ids...)) {
 		return nil
+	}
+	for _, w := range wakes {
+		h.wake(ctx, w)
 	}
 	for _, id := range ids {
 		out, err := h.c.cfg.Tasks.Report(ctx, id, task.Report{Kind: task.SlotTaken, Runner: h.id})
@@ -93,10 +98,6 @@ func (h *holding) heldBack(ctx context.Context, m domain.Machine, ids []domain.T
 	}
 	return true
 }
-
-// freeSlots is the one count of free slots, for a task and a Box alike: each starting, running or delivering task holds
-// one, a kept done task none, and each running Box other than a task's main one holds one more.
-func freeSlots(slots int, m domain.Machine, extra int) int { return slots - m.Running - extra }
 
 // launch starts the task on the runner unless a start of it is already in flight from this link.
 func (h *holding) launch(ctx context.Context, t domain.Task) {

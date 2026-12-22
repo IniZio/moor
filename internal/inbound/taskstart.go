@@ -50,6 +50,7 @@ func (s *Service) startFor(ctx context.Context, caller domain.Task, name, input 
 		return domain.StartedTask{}, fmt.Errorf("live tasks of %s: %w", file.Spec.Name, err)
 	}
 	if len(live) > 0 {
+		s.handOver(ctx, caller, live[0], file.Spec.Name)
 		behind, err := s.behind(ctx, live[0])
 		return domain.StartedTask{Task: live[0], Running: true, Behind: behind}, err
 	}
@@ -64,11 +65,29 @@ func (s *Service) startFor(ctx context.Context, caller domain.Task, name, input 
 	if err != nil {
 		return domain.StartedTask{}, err
 	}
-	if err := s.d.Callers.Note(ctx, caller.ID, domain.NoteText(domain.PhaseTaskStarted, fmt.Sprintf("#%s %s", out.Task.ID, file.Spec.Name))); err != nil {
-		s.d.Log.Warn("note a task start", "task", caller.ID, "err", err)
-	}
+	s.noteStarted(ctx, caller, out.Task.ID, file.Spec.Name)
 	behind, err := s.behind(ctx, out.Task)
 	return domain.StartedTask{Task: out.Task, Behind: behind}, err
+}
+
+// handOver notes on caller the running task t a start answered with, once, as a task it started: its wait and its page
+// then cover t as they cover a task it started itself.
+func (s *Service) handOver(ctx context.Context, caller, t domain.Task, name domain.SpecName) {
+	handed, err := s.d.Callers.StartedBy(ctx, caller.ID)
+	if err != nil {
+		s.d.Log.Warn("tasks started by the caller not read", "task", caller.ID, "err", err)
+	}
+	if err == nil && !slices.ContainsFunc(handed, func(h domain.Task) bool { return h.ID == t.ID }) {
+		s.noteStarted(ctx, caller, t.ID, name)
+	}
+}
+
+// noteStarted notes on caller that a start handed it task id of the saved task name: the data its wait, its wake and its
+// page read the tasks it started from.
+func (s *Service) noteStarted(ctx context.Context, caller domain.Task, id domain.TaskID, name domain.SpecName) {
+	if err := s.d.Callers.Note(ctx, caller.ID, domain.NoteText(domain.PhaseTaskStarted, fmt.Sprintf("#%s %s", id, name))); err != nil {
+		s.d.Log.Warn("note a task start", "task", caller.ID, "err", err)
+	}
 }
 
 // behind is the run that holds the queued task t, nil for a task that nothing holds.

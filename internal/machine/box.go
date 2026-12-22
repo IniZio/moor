@@ -72,7 +72,7 @@ func (h *holding) stopBox(ctx context.Context, lt wire.ListedTask) error {
 		defer m.Unlock()
 	}
 	t, err := h.c.cfg.Store.Load(ctx, domain.TaskID(lt.Task))
-	if err != nil || t.State != domain.Done || t.Run != lt.Run {
+	if err != nil || !t.BoxesStop() || t.Run != lt.Run {
 		return nil //nolint:nilerr // the next tick reads it again
 	}
 	err = tickCall(ctx, h.link, wire.KindBoxStop, wire.BoxStop{Fence: fenceOf(t)}, nil)

@@ -34,6 +34,10 @@ const (
 	AskExpired
 	// DeliveryFailed says the result could not be posted and nothing tries again: the agent is done.
 	DeliveryFailed
+	// WaitStarted says the agent waits for the tasks it started to end.
+	WaitStarted
+	// StartsEnded says every task a waiting task started has ended and the task has a slot again.
+	StartsEnded
 )
 
 var signalNames = map[Signal]string{
@@ -58,6 +62,8 @@ var signalNames = map[Signal]string{
 	AskExpired:    "ask expired",
 
 	DeliveryFailed: "delivery failed",
+	WaitStarted:    "wait started",
+	StartsEnded:    "starts ended",
 }
 
 func (s Signal) String() string {
@@ -131,6 +137,9 @@ var rules = []rule{
 	{Waiting, RunnerRevoked, Failed, always},
 	{Waiting, NewerRev, Superseded, byEvent},
 	{Waiting, Cancel, Cancelled, always},
+	{Running, WaitStarted, Waiting, always},
+	{Waiting, StartsEnded, Running, always},
+	{Waiting, TimeLimit, Failed, always},
 	{Running, SessionEnded, Failed, always},
 	{Running, TimeLimit, Failed, always},
 	{Running, PartLost, Failed, always},

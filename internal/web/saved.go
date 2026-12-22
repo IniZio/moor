@@ -409,7 +409,7 @@ func lastRunOf(l domain.TaskListing, ask string, now time.Time) lastRun {
 	t := l.Task
 	run := lastRun{Age: shortAgo(now, t.CreatedAt), Href: "/tasks/" + string(t.ID), Line: cmp.Or(l.Result.Counts, l.Result.Line)}
 	switch g := t.State.Group(); {
-	case t.State == domain.Waiting:
+	case t.WaitsForPerson():
 		run.Glyph, run.Word, run.Tone, run.Line = "needs", "Needs you", "wait", cmp.Or(ask, run.Line, "Waiting for an answer")
 	case g == domain.GroupFailed:
 		run.Glyph, run.Word, run.Tone, run.Line = "failed", "Failed", "bad", cmp.Or(domain.FirstLine(t.Failure), run.Line)

@@ -11,19 +11,26 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// onMachine is the states in which a task holds a slot on its machine.
+// onMachine is the states in which a task is on its machine.
 const onMachine = "('starting', 'running', 'waiting', 'delivering')"
+
+// waitsForStarted is a task that waits for the tasks it started: on its machine, which must finish it, but holding no slot.
+const waitsForStarted = "(t.state = 'waiting' AND t.awaits = '" + string(domain.AwaitsStarted) + "')"
+
+// holdsSlot is the tasks on their machine that hold a slot there: all but one that waits for the tasks it started.
+const holdsSlot = "t.state IN " + onMachine + " AND NOT " + waitsForStarted
 
 const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubkey, m.build, m.link_gen, m.holder_addr,
 	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content, m.layout, m.join_expires_at,
-	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND t.state IN ` + onMachine + `)
+	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `),
+	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + waitsForStarted + `)
 FROM machines m `
 
 func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var m domain.Machine
 	var heard, draining, revoked, since, joinBy *time.Time
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Running)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Running, &m.Waiting)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan machine: %w", err)
 	}

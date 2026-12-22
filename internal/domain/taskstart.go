@@ -10,7 +10,7 @@ import (
 // TaskSource is the source of the event of a task that another task started. Its Context is a TaskStartContext.
 const TaskSource EventSource = "task"
 
-// MaxTaskStarts is how many tasks one task may start in its run.
+// MaxTaskStarts is how many tasks task_start hands one task in its run, started by it or running already.
 const MaxTaskStarts = 3
 
 // TaskStartContext is the context of the event of a task another task started: who started it, which saved task, and the
@@ -50,6 +50,13 @@ func (t Task) MadeBefore(o Task) bool {
 func TaskStartGroup(input string) EventGroup {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(input)))
 	return EventGroup("input-" + hex.EncodeToString(sum[:])[:16])
+}
+
+// StartsWait is the answer to a task's wait for the tasks it started: Line, how they came out, when they had all ended so
+// the task goes on at once, or else Live, those it now waits for.
+type StartsWait struct {
+	Line string
+	Live []Task
 }
 
 // StartedTask is the answer to a task's start of a saved task: the task, whether it was running already so the
