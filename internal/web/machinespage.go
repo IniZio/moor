@@ -125,7 +125,7 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 	state := m.State(now)
 	v := machineRowView{
 		ID: string(m.ID), Name: displayName(m), Joined: m.Name != "", Class: string(state), Update: updateText(m.Update),
-		Refused: m.Update.State == domain.UpdateRefused, Tasks: m.Running, Build: m.Build, By: n.label(m.EnrolledBy), ByFull: n.of(m.EnrolledBy), You: m.EnrolledBy == person,
+		Refused: m.Update.State == domain.UpdateRefused, Tasks: m.Unfinished(), Build: m.Build, By: n.label(m.EnrolledBy), ByFull: n.of(m.EnrolledBy), You: m.EnrolledBy == person,
 	}
 	switch {
 	case state == domain.MachineLinked && m.Update.State == domain.UpdateUpdating:
@@ -137,13 +137,13 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 	v.Kind, v.Tone, v.State = look.kind, look.tone, look.word
 	switch v.Class {
 	case "online":
-		if m.Running == 0 {
+		if m.Unfinished() == 0 {
 			v.Kind, v.Detail = "queued", "idle"
 		}
 	case "draining":
 		v.Detail = "takes no new ones"
-		if m.Running > 0 {
-			v.Detail = "finishes " + plural(m.Running, "task") + ", takes no new ones"
+		if n := m.Unfinished(); n > 0 {
+			v.Detail = "finishes " + plural(n, "task") + ", takes no new ones"
 		}
 	case "joining":
 		v.Detail = joinLeft(m.JoinExpiresAt, now)

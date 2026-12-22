@@ -49,9 +49,10 @@ func (h *holding) woke(ctx context.Context, t domain.Task) bool {
 // one, a kept done task none, and each running Box other than a task's main one holds one more.
 func freeSlots(slots int, m domain.Machine, extra int) int { return slots - m.Running - extra }
 
-// openSlots is the slots the machine takes tasks into now: none while it drains, is revoked or updates.
-func (h *holding) openSlots(m domain.Machine) int {
-	if !m.DrainingSince.IsZero() || !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating {
+// slotsFree is the slots the machine gives tasks now: none while it is revoked or updates. A draining machine gives them
+// to the tasks on it that it must finish, and placement gives them no new task.
+func (h *holding) slotsFree(m domain.Machine) int {
+	if !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating {
 		return 0
 	}
 	return freeSlots(h.slots, m, h.namedBoxes)

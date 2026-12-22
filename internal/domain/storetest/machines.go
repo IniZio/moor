@@ -74,6 +74,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"tasks on machines", tasksOn},
 		{"Prepare tasks queued for a machine", queuedPrepares},
 		{"a task waiting for the tasks it started holds no slot", startsWaitHoldsNoSlot},
+		{"a machine counts the tasks waiting for the tasks they started", startsWaitCounted},
 		{"the update note is kept and replaced", updateNote},
 		{"the Box image content is kept and a change is told", boxContent},
 		{"a machine's layout is unknown until noted, and a change is told", machineLayout},
@@ -473,5 +474,25 @@ func updateNote(t *testing.T, s MachineStore) {
 	must(t, s.NoteUpdate(context.Background(), "m1", domain.MachineUpdate{}))
 	if m := machine(t, s, "m1"); m.Update != (domain.MachineUpdate{}) {
 		t.Errorf("a cleared update reads %+v", m.Update)
+	}
+}
+
+func startsWaitCounted(t *testing.T, s MachineStore) {
+	ctx := context.Background()
+	joined(t, s, "m1", "host-a")
+	starter := onMachine("p1", domain.Waiting, "m1", 1)
+	starter.Awaits = domain.AwaitsStarted
+	for _, task := range []domain.Task{starter, onMachine("r1", domain.Running, "m1", 2)} {
+		if _, err := s.Save(ctx, domain.TaskWrite{Task: task, Create: true, Events: eventsFrom(task.ID, 1, 1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := s.Machine(ctx, "m1")
+	if err != nil || m.Running != 1 || m.Waiting != 1 || m.Unfinished() != 2 {
+		t.Errorf("m1 runs %d and waits on %d, %v; want 1 and 1", m.Running, m.Waiting, err)
+	}
+	all, err := s.Machines(ctx)
+	if err != nil || len(all) != 1 || all[0].Waiting != 1 {
+		t.Errorf("machines %+v, %v; want m1 with one waiting task", all, err)
 	}
 }

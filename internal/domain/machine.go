@@ -65,9 +65,17 @@ type Machine struct {
 	BoxImage, BoxContent string
 	// Layout is where the machine's runner lays a task's work trees out, and so where its warm builds set up.
 	Layout MachineLayout
-	// Running counts the tasks on this machine that are starting, running or delivering.
+	// Running counts the tasks on this machine that hold a slot: those starting, running, delivering or waiting for a
+	// person.
 	Running int
+	// Waiting counts the tasks on this machine that wait for the tasks they started. They hold no slot, but the machine
+	// must still finish them.
+	Waiting int
 }
+
+// Unfinished is how many tasks the machine must still finish: those that hold a slot and those that wait for the tasks
+// they started.
+func (m Machine) Unfinished() int { return m.Running + m.Waiting }
 
 // UpdateState is where the last update the portal offered a machine stands. The empty state is no update due.
 type UpdateState string

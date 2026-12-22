@@ -12,8 +12,9 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// place offers waiting tasks, oldest first, to a machine that takes new tasks and has free slots. A machine whose
-// update is out takes none, as its runner refuses starts until it restarts.
+// place offers waiting tasks, oldest first, to a machine that takes new tasks and has free slots, after it woke the tasks
+// on it that waited for the tasks they started. A draining machine wakes those, as it must finish them, but takes no new
+// task. A machine whose update is out takes none and wakes none, as its runner refuses starts until it restarts.
 // The claim is the task service's slot-taken report: its write checks the task's version under a row
 // lock, so when two replicas claim one task the state machine refuses the second.
 func (h *holding) place(ctx context.Context) error {
@@ -21,8 +22,8 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read machine: %w", err)
 	}
-	free := h.wake(ctx, h.openSlots(m))
-	if free <= 0 {
+	free := h.wake(ctx, h.slotsFree(m))
+	if free <= 0 || !m.DrainingSince.IsZero() {
 		return nil
 	}
 	ids, err := h.startable(ctx, free)
