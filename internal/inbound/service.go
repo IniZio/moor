@@ -24,6 +24,8 @@ type Deps struct {
 	SpecsAt func(ctx context.Context, ref string) ([]domain.SpecFile, error)
 	// NewestHome reads the home's newest commit, which a task starts at; nil for a home that is no repository.
 	NewestHome func(ctx context.Context) (domain.Commit, error)
+	// HomeRepo is the repository the home is fetched from, empty for a home that is no repository.
+	HomeRepo domain.Repo
 	// TryHome refuses a Try whose home change cannot change what its arms run, nil to refuse none.
 	TryHome func(ctx context.Context, refs domain.HomeRefs) error
 	// Saved reads the saved versions a spec Try runs; nil while saved tasks are read from the home.

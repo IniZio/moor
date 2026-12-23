@@ -20,7 +20,9 @@ type startWorld struct {
 	// runs reads the text a task runs, nil for the saved task's own list.
 	runs func(domain.Task) domain.TaskSpec
 	// grants are what Project map grants besides its own repository.
-	grants  []domain.ForgeGrant
+	grants []domain.ForgeGrant
+	// home is the repository the home is fetched from, empty for none.
+	home    domain.Repo
 	started []task.EventInput
 	tasks   []domain.Task
 	notes   map[domain.TaskID][]string
@@ -46,7 +48,12 @@ func (w *startWorld) RunText(_ context.Context, t domain.Task) (domain.TaskSpec,
 	return domain.TaskSpec{Name: "Regression check", Tasks: w.listed}, nil
 }
 
-func (w *startWorld) Allowed(context.Context) ([]domain.Repo, error) { return []domain.Repo{shop}, nil }
+func (w *startWorld) Allowed(context.Context) ([]domain.Repo, error) {
+	if w.home.Complete() {
+		return []domain.Repo{shop, w.home}, nil
+	}
+	return []domain.Repo{shop}, nil
+}
 
 func (w *startWorld) DefaultBranch(context.Context, domain.Repo) (string, error) { return "main", nil }
 
@@ -100,7 +107,7 @@ func caller() domain.Task {
 }
 
 func (w *startWorld) start(from domain.Task, name, input string) (domain.StartedTask, error) {
-	svc := inbound.New(inbound.Deps{Specs: w, Allowed: w, Numbers: w, Tasks: w, Branches: w, Callers: w, RunText: w.RunText})
+	svc := inbound.New(inbound.Deps{Specs: w, Allowed: w, Numbers: w, Tasks: w, Branches: w, Callers: w, RunText: w.RunText, HomeRepo: w.home})
 	got, err := svc.StartForTask(context.Background(), from, name, input, nil)
 	if err != nil {
 		return got, fmt.Errorf("start %q: %w", name, err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -97,10 +98,11 @@ func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKin
 	}
 	occ.Event.Rev = runRev(occ.Event.Rev, id)
 	in := eventInput(id, &occ, file, prompts, by)
+	in.Heads = kind.heads
 	if kind.measured {
 		in.ArmRun = id
+		s.pinHome(&in)
 	}
-	in.Heads = kind.heads
 	if in.DraftOf = kind.draftOf; kind.draftOf != "" || kind.measured {
 		in.CancelInProgress = false
 	}
@@ -110,6 +112,21 @@ func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKin
 	}
 	s.d.Stop(context.WithoutCancel(ctx), append(slices.Clip(out.Effects), task.Effect{Kind: task.Started, Task: out.Task.ID}))
 	return out, nil
+}
+
+// pinHome makes the home commit of a task a Try measures the pin of the home repository, in place of the head of its default
+// branch, also when the pins held none. The arm's copy of the home then starts where its saved tasks and skills were
+// read, which a branch of the home may be alone. A task on the home repository itself keeps its own commit.
+func (s *Service) pinHome(in *task.EventInput) {
+	home := s.d.HomeRepo
+	if !home.Complete() || home == in.Repo || in.HomeCommit == "" {
+		return
+	}
+	in.Heads = maps.Clone(in.Heads)
+	if in.Heads == nil {
+		in.Heads = map[domain.Repo]domain.Commit{}
+	}
+	in.Heads[home] = in.HomeCommit
 }
 
 // runEvent reads what a person gave Run into the event it stands for, with the inputs they gave by name.

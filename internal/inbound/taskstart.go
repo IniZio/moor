@@ -186,7 +186,7 @@ func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domai
 	in := eventInput(id, &occ, file, prompts, "")
 	in.CancelInProgress = false
 	if caller.Measured() {
-		armOf(caller, &in)
+		s.armOf(caller, &in)
 	}
 	out, err := s.d.Tasks.StartByEvent(ctx, in)
 	if err != nil {
@@ -197,13 +197,14 @@ func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domai
 }
 
 // armOf makes in a task of the arm caller belongs to: it takes the caller's arm run and home commit, the caller's pin of its
-// own repository, and the caller's pin of each other repository, as Task.Pins tells them. The task service keeps the pins
-// of the repositories the saved task names.
-func armOf(caller domain.Task, in *task.EventInput) {
+// own repository, and the caller's pin of each other repository, as Task.Pins tells them, but the home commit for the home
+// repository. The task service keeps the pins of the repositories the saved task names.
+func (s *Service) armOf(caller domain.Task, in *task.EventInput) {
 	heads := caller.Pins()
 	in.ArmRun, in.HomeCommit, in.Commit = caller.ArmRun, caller.HomeCommit, heads[caller.Repo]
 	delete(heads, caller.Repo)
 	in.Heads = heads
+	s.pinHome(in)
 }
 
 // startPrompts are the prompts of the saved task spec a task starts on the event occ: filled with the inputs the start
