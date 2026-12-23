@@ -182,7 +182,7 @@ func copiesOf(w wire.Policy, own domain.Repo) []domain.Copy {
 }
 
 func ruleOf(w wire.PolicyRule) (domain.Rule, error) {
-	r := domain.Rule{Name: w.Name, Credential: w.Credential, GraphQLMutations: w.GraphQLMutations}
+	r := domain.Rule{Name: w.Name, Credential: w.Credential, GraphQLMutations: w.GraphQLMutations, GraphQLListed: w.GraphQLListed}
 	for _, h := range w.Hosts {
 		hp, err := domain.ParseHostPort(h)
 		if err != nil {

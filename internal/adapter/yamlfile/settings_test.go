@@ -45,8 +45,9 @@ func TestParseSettingsExample(t *testing.T) {
 			{Methods: []domain.Method{"GET", "POST"}, Path: "/repos/{repo}/pulls"},
 			{Methods: []domain.Method{"POST"}, Path: "/graphql"},
 		}},
-		Ask:    []domain.Entry{{Methods: []domain.Method{"DELETE"}, Path: "/repos/{repo}/**"}},
-		BoxEnv: []domain.EnvVar{{Name: "GH_TOKEN", Value: "placeholder"}, {Name: "GH_REPO", Value: "{repo}"}},
+		Ask:           []domain.Entry{{Methods: []domain.Method{"DELETE"}, Path: "/repos/{repo}/**"}},
+		BoxEnv:        []domain.EnvVar{{Name: "GH_TOKEN", Value: "placeholder"}, {Name: "GH_REPO", Value: "{repo}"}},
+		GraphQLListed: true,
 	}
 	gh.GraphQLMutations = nil
 	if !reflect.DeepEqual(gh, wantGH) || len(s.Rules[2].GraphQLMutations) != 11 {

@@ -18,8 +18,11 @@ type Rule struct {
 	Allow      Access
 	Ask        []Entry
 	BoxEnv     []EnvVar
-	// GraphQLMutations are the mutations a GraphQL request to GitHub's API may make under this rule.
+	// GraphQLMutations are the mutations a GraphQL request may make under this rule.
 	GraphQLMutations []string
+	// GraphQLListed is true for a rule that has the graphql_mutations key, also with no names: the proxy reads each
+	// GraphQL request to its hosts. Requests to GitHub's API are read under any rule.
+	GraphQLListed bool
 }
 
 // Access is what a rule allows: any request (allow: "*") or the requests its entries match.
