@@ -49,7 +49,7 @@ func ParseOwnSpec(data []byte) (domain.OwnSpec, error) {
 	return spec, nil
 }
 
-var specKeys = []string{"name", "repositories", "on", "concurrency", "permissions", "prompt", "review", "harness", "results", "notify"}
+var specKeys = []string{"name", "repositories", "on", "concurrency", "boxes", "permissions", "prompt", "review", "harness", "results", "notify"}
 
 func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	var s domain.TaskSpec
@@ -71,6 +71,7 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	s.Repositories = w.specRepositories(o)
 	s.On = w.on(w.required(o, "on"))
 	s.Concurrency = w.concurrency(o)
+	s.Boxes = w.boxes(o)
 	s.Prompt = w.prompt(w.required(o, "prompt"), "prompt")
 	if n, ok := o.get("review"); ok {
 		s.ReviewPrompt = w.prompt(n, "review")
@@ -263,6 +264,21 @@ func (w *walker) concurrency(o *object) domain.Concurrency {
 	}
 	cancel, ok := c.get("cancel-in-progress")
 	return domain.Concurrency{CancelInProgress: ok && w.flag(cancel, "cancel-in-progress")}
+}
+
+// boxes reads the optional boxes key: a whole number from 1 to domain.MaxBoxes. Leaving the key out is how a saved task says
+// nothing, which the domain reads as 0.
+func (w *walker) boxes(o *object) int {
+	n, ok := o.get("boxes")
+	if !ok {
+		return 0
+	}
+	v, err := strconv.Atoi(n.Value)
+	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!int" || err != nil || v < 1 || v > domain.MaxBoxes {
+		w.fail(n, "boxes must be a whole number from 1 to %d: leave the key out to hold one Box", domain.MaxBoxes)
+		return 0
+	}
+	return v
 }
 
 func (w *walker) on(n *yaml.Node) domain.On {

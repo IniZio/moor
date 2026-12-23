@@ -44,6 +44,9 @@ func (g EventGroup) Measured() bool { return strings.Contains(string(g), tryMark
 // Measured tells whether a Try started the task. Such a task reads the forge and never writes to it.
 func (t Task) Measured() bool { return t.Event != nil && t.Event.Group.Measured() }
 
+// Slots is how many slots the task holds on its machine: its Boxes, and one for a task whose Boxes is 0.
+func (t Task) Slots() int { return max(t.Boxes, 1) }
+
 // Event is the integration event that started a task. Group and Context are opaque to the core.
 type Event struct {
 	Source  EventSource
@@ -78,6 +81,8 @@ type Task struct {
 	DraftOf SpecName
 	// Harness is the launcher in the desk image that runs the task. Empty only on a task from before it was stored.
 	Harness string
+	// Boxes is how many Boxes the task holds at once, as its saved task says. 0 when that does not say: Slots reads it as 1.
+	Boxes int
 	// SpecVersion is the version of SpecFileOf the task started under, 0 when it has none stored.
 	SpecVersion int
 	// Repos are the repositories the task reaches on its forge, with what its spec, or its starter for one run, granted.

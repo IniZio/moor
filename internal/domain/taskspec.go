@@ -113,6 +113,8 @@ type TaskSpec struct {
 	Repositories []Repo
 	On           On
 	Concurrency  Concurrency
+	// Boxes is how many Boxes a task of this saved task holds at once, 0 when its text does not say.
+	Boxes        int
 	Prompt       string
 	ReviewPrompt string
 	// Harness is the launcher the spec's tasks run, empty for the settings' default.
@@ -161,10 +163,17 @@ func (s TaskSpec) validateShape() error {
 	if err := s.Results.Validate(); err != nil {
 		return fmt.Errorf("%w: %s: %w", ErrBadTaskSpec, s.Name, err)
 	}
-	for _, check := range []func() error{s.validateRepositories, s.On.validate} {
+	for _, check := range []func() error{s.validateRepositories, s.validateBoxes, s.On.validate} {
 		if err := check(); err != nil {
 			return fmt.Errorf("%w: %s: %w", ErrBadTaskSpec, s.Name, err)
 		}
+	}
+	return nil
+}
+
+func (s TaskSpec) validateBoxes() error {
+	if s.Boxes < 0 || s.Boxes > MaxBoxes {
+		return fmt.Errorf("holds %d Boxes, from 0 to %d", s.Boxes, MaxBoxes)
 	}
 	return nil
 }

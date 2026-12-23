@@ -146,6 +146,7 @@ type specDoc struct {
 	Repositories []string     `json:"repositories,omitempty" jsonschema_description:"Repositories it may run on, as owner/name. Leave out for every repository in Settings."`
 	On           onDoc        `json:"on" jsonschema_description:"What starts a run: pull requests, a schedule, or a person with Run."`
 	Concurrency  concurrency  `json:"concurrency,omitempty" jsonschema_description:"What happens when a run starts while another one is still going."`
+	Boxes        int          `json:"boxes,omitempty" jsonschema_description:"How many Boxes a run holds at once, from 1 to 4. Leave out for one." jsonschema:"minimum=1,maximum=4"`
 	Permissions  *permissions `json:"permissions,omitempty" jsonschema_description:"What its runs may do on GitHub and which hosts they may reach. Leave out for nothing."`
 	Prompt       string       `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ … }} is filled in for each run."`
 	Review       string       `json:"review,omitempty" jsonschema_description:"What the agent checks in its own work before it ends."`

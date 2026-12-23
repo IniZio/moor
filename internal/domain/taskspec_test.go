@@ -23,6 +23,24 @@ func fullSpec() domain.TaskSpec {
 	}
 }
 
+func TestASavedTaskWithBoxesBeyondTheLimitIsRefused(t *testing.T) {
+	for boxes, ok := range map[int]bool{-1: false, 0: true, 1: true, domain.MaxBoxes: true, domain.MaxBoxes + 1: false} {
+		s := fullSpec()
+		s.Boxes = boxes
+		if err := s.Validate(); (err == nil) != ok {
+			t.Errorf("boxes %d: err = %v, want ok %v", boxes, err, ok)
+		}
+	}
+}
+
+func TestATaskHoldsAtLeastOneSlot(t *testing.T) {
+	for boxes, want := range map[int]int{0: 1, 1: 1, 2: 2, domain.MaxBoxes: domain.MaxBoxes} {
+		if got := (domain.Task{Boxes: boxes}).Slots(); got != want {
+			t.Errorf("boxes %d hold %d slots, want %d", boxes, got, want)
+		}
+	}
+}
+
 func TestTaskSpecValidate(t *testing.T) {
 	if err := fullSpec().Validate(); err != nil {
 		t.Fatalf("a full spec: %v", err)

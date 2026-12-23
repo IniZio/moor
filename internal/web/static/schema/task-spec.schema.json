@@ -151,6 +151,12 @@
       "type": "object",
       "description": "What happens when a run starts while another one is still going."
     },
+    "boxes": {
+      "type": "integer",
+      "maximum": 4,
+      "minimum": 1,
+      "description": "How many Boxes a run holds at once, from 1 to 4. Leave out for one."
+    },
     "permissions": {
       "properties": {
         "hosts": {

@@ -30,6 +30,8 @@ type EventInput struct {
 	DraftOf          domain.SpecName
 	// Harness names the launcher; empty takes the settings' default.
 	Harness string
+	// Boxes is how many Boxes the spec's tasks hold at once, 0 when it does not say.
+	Boxes int
 	// Forge is the spec's permissions.forge entries.
 	Forge []domain.ForgeGrant
 	// SpecVersion is the saved version of Spec the task starts from, 0 for a spec read from the home.
@@ -86,7 +88,7 @@ func eventTask(in EventInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, DraftOf: in.DraftOf, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Queued,
-		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Repos: repos, SpecVersion: in.SpecVersion,
+		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Boxes: in.Boxes, Repos: repos, SpecVersion: in.SpecVersion,
 	}, nil
 }
 
@@ -204,6 +206,7 @@ func inputDiffs(a, b domain.Task) []string {
 		{"spec", sameSpec(a.Spec, b.Spec)},
 		{"event", sameEvent(a.Event, b.Event)},
 		{"harness", a.Harness == b.Harness},
+		{"boxes", a.Boxes == b.Boxes},
 		{"forge", sameGrants(a.Repos, b.Repos)},
 		{"prepare", samePrepare(a.Prepare, b.Prepare)},
 	} {
