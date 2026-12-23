@@ -35,13 +35,13 @@ func TestAProxyThatOpenedACopyAddsOneNoteToTheTasksPage(t *testing.T) {
 	a := newApp(t)
 	a.seed(armOf("81", "81", true))
 	box := newTokens(a.key).mint("81", domain.BoxProxy)
-	a.do(copyReq(http.MethodPost, "81", box, openedPath, `{"took_ms":41000,"bytes":222298112}`)).has(t, http.StatusNoContent)
+	a.do(copyReq(http.MethodPost, "81", box, openedPath, `{"took_ms":41000,"bytes":212000000}`)).has(t, http.StatusNoContent)
 	if got, want := copyReadyNotes(t, a, "81"), []string{"copy of example-org/shop-web ready in 41 s, 212 MB"}; len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("notes %q, want %q", got, want)
 	}
 	// A repository its row names, in any case, has its own note, worded with the repository as the list spells it.
-	a.do(copyReq(http.MethodPost, "81", box, "/internal/tasks/%s/copies/GitHub.com/Example-Org/HOME/opened", `{"took_ms":2500,"bytes":1048576}`)).has(t, http.StatusNoContent)
-	if got := copyReadyNotes(t, a, "81"); len(got) != 2 || got[1] != "copy of example-org/home ready in 2.5 s, 1 MB" {
+	a.do(copyReq(http.MethodPost, "81", box, "/internal/tasks/%s/copies/GitHub.com/Example-Org/HOME/opened", `{"took_ms":2500,"bytes":1000000}`)).has(t, http.StatusNoContent)
+	if got := copyReadyNotes(t, a, "81"); len(got) != 2 || got[1] != "copy of example-org/home ready in 2.5 s, 1.0 MB" {
 		t.Errorf("notes %q, want a second, for the home repository", got)
 	}
 }
@@ -55,7 +55,7 @@ func TestACopyOpenedReportAddsNoNoteWhenItsTokenOrRepositoryIsRefusedOrItsBodyIs
 	other.Repos = append(other.Repos, domain.TaskRepo{Repo: domain.Repo{Host: "gitlab.com", Path: "example-org/tools"}, Actions: []domain.ForgeAction{domain.ForgeRead}})
 	a.seed(armOf("81", "81", false), other, plain)
 	tk := newTokens(a.key)
-	good := `{"took_ms":41000,"bytes":222298112}`
+	good := `{"took_ms":41000,"bytes":212000000}`
 	for name, c := range map[string]struct {
 		id, token, path, body string
 		want                  int

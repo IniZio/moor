@@ -12,9 +12,9 @@ func TestAnOpenedCopyIsNotedWithItsRepositoryItsTimeAndItsSize(t *testing.T) {
 		opened domain.CopyOpened
 		want   string
 	}{
-		"as the proxy reports it": {domain.CopyOpened{Took: 41 * time.Second, Bytes: 222298112}, "copy of acme/shop ready in 41 s, 212 MB"},
-		"a short, small copy":     {domain.CopyOpened{Took: 800 * time.Millisecond, Bytes: 300 << 10}, "copy of acme/shop ready in 0.8 s, under 1 MB"},
-		"a long, large copy":      {domain.CopyOpened{Took: 3*time.Minute + 5*time.Second, Bytes: 3 << 30}, "copy of acme/shop ready in 3 min 5 s, 3.0 GB"},
+		"as the proxy reports it": {domain.CopyOpened{Took: 41 * time.Second, Bytes: 212000000}, "copy of acme/shop ready in 41 s, 212 MB"},
+		"a short, small copy":     {domain.CopyOpened{Took: 800 * time.Millisecond, Bytes: 307200}, "copy of acme/shop ready in 0.8 s, 307 KB"},
+		"a long, large copy":      {domain.CopyOpened{Took: 3*time.Minute + 5*time.Second, Bytes: 3200000000}, "copy of acme/shop ready in 3 min 5 s, 3.2 GB"},
 	} {
 		if got := c.opened.Note(armShop); got != c.want {
 			t.Errorf("%s: note %q, want %q", name, got, c.want)

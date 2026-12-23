@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"fmt"
 	"slices"
 	"time"
 )
@@ -27,19 +26,7 @@ type CopyOpened struct {
 // Note is the text of the note that says the copy of repo is ready, such as "copy of acme/shop ready in 41 s, 212 MB". It
 // holds no phase and detail apart: the whole text is the note's phase.
 func (o CopyOpened) Note(repo Repo) string {
-	return "copy of " + shownRepo(repo) + " ready in " + gcDuration(o.Took.Seconds()) + ", " + copySize(o.Bytes)
-}
-
-// copySize is n bytes in the units a person reads a clone by: whole MB, or GB with a decimal from 1024 MB.
-func copySize(n int64) string {
-	mb := float64(max(n, 0)) / (1 << 20)
-	switch {
-	case mb < 1:
-		return "under 1 MB"
-	case mb < 1024:
-		return fmt.Sprintf("%.0f MB", mb)
-	}
-	return fmt.Sprintf("%.1f GB", mb/1024)
+	return "copy of " + shownRepo(repo) + " ready in " + gcDuration(o.Took.Seconds()) + ", " + gcBytes(o.Bytes)
 }
 
 // Copies are the copies of GitHub that a Try measures the task on: its own repository first, then each other repository its
