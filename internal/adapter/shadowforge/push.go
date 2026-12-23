@@ -2,7 +2,6 @@ package shadowforge
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -107,20 +106,12 @@ func (sh *Shadow) take(ctx context.Context, body io.Reader, protocol string) ([]
 
 // spool is the body of the push r as git reads it, kept in a file in the copy's folder so git can read it again.
 func (sh *Shadow) spool(r *http.Request) (io.Reader, *spool, error) {
-	in := r.Body
-	if r.Header.Get("Content-Encoding") == "gzip" {
-		gz, err := gzip.NewReader(r.Body)
-		if err != nil {
-			return nil, nil, fmt.Errorf("read the push: %w", err)
-		}
-		in = gz
-	}
 	f, err := os.CreateTemp(filepath.Dir(sh.git.repo), "push-*")
 	if err != nil {
 		return nil, nil, fmt.Errorf("keep the push: %w", err)
 	}
 	kept := &spool{f: f, left: sh.maxBody}
-	return io.TeeReader(in, kept), kept, nil
+	return io.TeeReader(r.Body, kept), kept, nil
 }
 
 // spool keeps a push's body as git reads it, so git can read it again, up to left bytes.
@@ -133,9 +124,6 @@ type spool struct {
 func (s *spool) Write(p []byte) (int, error) {
 	if s.left < int64(len(p)) {
 		s.left = -1
-		return len(p), nil
-	}
-	if s.left < 0 {
 		return len(p), nil
 	}
 	n, err := s.f.Write(p)
