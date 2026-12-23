@@ -208,6 +208,9 @@ type TryRow struct {
 	Minutes  float64
 	Asks     int
 	Refusals int
+	// Tasks is how many tasks the arm ran, the first task and each task started inside it. Usage, Minutes, Asks and
+	// Refusals sum over them; Verdict, Results and Lock are the first task's.
+	Tasks int
 }
 
 // Verdict is the first word of the result line when it says pass or fail, and else the task's state.
