@@ -25,7 +25,7 @@ type CopyOpened struct {
 }
 
 // The words a copy-ready note's text starts with and puts between the repository and the time, which Note writes and
-// IsCopyReadyNote reads.
+// ReadCopyNote reads.
 const (
 	copyNoteStart = "copy of "
 	copyNoteReady = " ready in "
@@ -37,11 +37,33 @@ func (o CopyOpened) Note(repo Repo) string {
 	return copyNoteStart + shownRepo(repo) + copyNoteReady + gcDuration(o.Took.Seconds()) + ", " + gcBytes(o.Bytes)
 }
 
-// IsCopyReadyNote is true when text is what Note writes: it starts with the words, holds no ": " to make a phase of it, and
-// has the ready words after the repository.
-func IsCopyReadyNote(text string) bool {
+// CopyNote is a copy-ready note read into its parts.
+type CopyNote struct {
+	// Text is the note as stored.
+	Text string
+	// Repo is the repository as the note shows it.
+	Repo string
+	// Took is how long the copy took, and is zero unless Timed.
+	Took time.Duration
+	// Timed is true when the note's time could be read.
+	Timed bool
+}
+
+// ReadCopyNote reads text as what Note writes: it starts with the words, holds no ": " to make a phase of it, and has the
+// ready words after the repository. A note whose time cannot be read is still a copy-ready note, with Timed false.
+func ReadCopyNote(text string) (CopyNote, bool) {
 	rest, ok := strings.CutPrefix(text, copyNoteStart)
-	return ok && !strings.Contains(text, ": ") && strings.Contains(rest, copyNoteReady)
+	if !ok || strings.Contains(text, ": ") {
+		return CopyNote{}, false
+	}
+	repo, tail, ok := strings.Cut(rest, copyNoteReady)
+	if !ok {
+		return CopyNote{}, false
+	}
+	took, _, _ := strings.Cut(tail, ", ")
+	n := CopyNote{Text: text, Repo: repo}
+	n.Took, n.Timed = parseGCDuration(took)
+	return n, true
 }
 
 // Copies are the copies of GitHub that a Try measures the task on: its own repository first, then each other repository its

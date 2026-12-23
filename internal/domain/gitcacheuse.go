@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // GitCacheState is how a start used its repository's mirror.
@@ -275,4 +277,50 @@ func gcDuration(sec float64) string {
 	default:
 		return fmt.Sprintf("%d h %d min", m/60, m%60)
 	}
+}
+
+// gcDurationUnits are the units gcDuration writes, largest first.
+var gcDurationUnits = []gcUnit{{"h", time.Hour}, {"min", time.Minute}, {"s", time.Second}}
+
+type gcUnit struct {
+	word string
+	size time.Duration
+}
+
+// parseGCDuration reads what gcDuration wrote: number and unit pairs, each unit smaller than the one before, with a
+// decimal only in a lone seconds count. It says false for anything else.
+func parseGCDuration(text string) (time.Duration, bool) {
+	words := strings.Fields(text)
+	if len(words) == 0 || len(words)%2 != 0 || len(words) > 4 {
+		return 0, false
+	}
+	var total time.Duration
+	prev := -1
+	for i := 0; i < len(words); i += 2 {
+		at := slices.IndexFunc(gcDurationUnits, func(u gcUnit) bool { return u.word == words[i+1] })
+		if at <= prev {
+			return 0, false
+		}
+		prev = at
+		n, ok := gcCount(words[i], len(words) == 2 && gcDurationUnits[at].word == "s")
+		if !ok {
+			return 0, false
+		}
+		total += time.Duration(math.Round(n * float64(gcDurationUnits[at].size)))
+	}
+	return total, true
+}
+
+// gcCount reads digits, with one point and digits after it when decimal is true.
+func gcCount(s string, decimal bool) (float64, bool) {
+	whole, frac, point := strings.Cut(s, ".")
+	if whole == "" || !gcDigits(whole) || !gcDigits(frac) || point && (!decimal || frac == "") {
+		return 0, false
+	}
+	n, err := strconv.ParseFloat(s, 64)
+	return n, err == nil
+}
+
+func gcDigits(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
 }

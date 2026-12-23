@@ -180,7 +180,8 @@ func withGitCache(t domain.Task, tl *timeline, steps []stepView) []stepView {
 }
 
 // withCopies puts a step for each copy-ready note after the last check-out step and the git cache step, in the order the
-// notes came. The step carries no times, so no other step's time moves.
+// notes came. The step is named for the repository, carries the note's time as its duration in the form the other steps
+// use, and has the note's text as its log. It has no clock time, so no other step's time moves.
 func withCopies(tl *timeline, steps []stepView) []stepView {
 	at := len(steps)
 	for i, st := range steps {
@@ -190,7 +191,11 @@ func withCopies(tl *timeline, steps []stepView) []stepView {
 	}
 	var copies []stepView
 	for _, n := range tl.copies {
-		copies = append(copies, stepView{Name: strings.ToUpper(n.text[:1]) + n.text[1:], Mark: domain.GroupDone})
+		s := stepView{Name: "Copy of " + n.Repo, Mark: domain.GroupDone, Log: []string{n.Text}}
+		if n.Timed {
+			s.Dur = words(n.Took)
+		}
+		copies = append(copies, s)
 	}
 	return slices.Insert(steps, at, copies...)
 }

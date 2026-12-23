@@ -94,7 +94,7 @@ type timeline struct {
 	notes     map[string]note
 	// copies are the notes that a copy of a repository is ready, in the order they came. A phase of one note would keep
 	// only the last, and a repository's copy can open twice.
-	copies []note
+	copies []domain.CopyNote
 	// layout is where the task's work trees live, and checkouts each tree's checkout by its directory below it.
 	layout    domain.Layout
 	checkouts map[string]checkout
@@ -199,8 +199,8 @@ func (tl *timeline) note(r domain.EventRow) {
 	if json.Unmarshal(r.Data, &d) != nil {
 		return
 	}
-	if domain.IsCopyReadyNote(d.Text) {
-		tl.copies = append(tl.copies, note{at: r.At, text: d.Text})
+	if c, ok := domain.ReadCopyNote(d.Text); ok {
+		tl.copies = append(tl.copies, c)
 		return
 	}
 	tl.phaseNote(r, d.Text)

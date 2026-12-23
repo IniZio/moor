@@ -4,15 +4,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
 const (
 	shopCopy = "copy of acme/shop ready in 41 s, 212 MB"
-	shopStep = "Copy of acme/shop ready in 41 s, 212 MB"
+	shopStep = "Copy of acme/shop"
 	homeCopy = "copy of acme/home ready in 2.5 s, 1.0 MB"
-	homeStep = "Copy of acme/home ready in 2.5 s, 1.0 MB"
+	homeStep = "Copy of acme/home"
 )
 
 // copyNamesOf are the names of the set-up steps that tell a copy is ready.
@@ -32,8 +33,43 @@ func TestACopyReadyNoteIsASetUpStepRightAfterTheCheckOutStep(t *testing.T) {
 	if i < 1 || steps[i-1].Name != "Check out example-org/shop-web" {
 		t.Fatalf("steps = %+v, want %q right after the check-out step", steps, shopStep)
 	}
-	if s := steps[i]; s.Mark != domain.GroupDone || s.Dur != "" || s.At != "" || len(s.Log) != 0 {
-		t.Errorf("the copy step = %+v, want done with no times and no log", s)
+	s := steps[i]
+	if s.Mark != domain.GroupDone || s.Dur != "41s" || s.At != "" || !slices.Equal(s.Log, []string{shopCopy}) {
+		t.Errorf("the copy step = %+v, want done, 41s, no clock time and the note's text as its log", s)
+	}
+	if s.Dur != words(41*time.Second) {
+		t.Errorf("the copy step's time %q is not the ledger's form %q", s.Dur, words(41*time.Second))
+	}
+}
+
+func TestACopyStepShowsItsTimeAsTheOtherStepsDo(t *testing.T) {
+	for note, want := range map[string]string{
+		"copy of acme/shop ready in 2.5 s, 1.0 MB":   words(2500 * time.Millisecond),
+		"copy of acme/shop ready in 3 min 5 s, 5 GB": "3m 05s",
+		"copy of acme/shop ready in 1 h, 5 GB":       "1h 00m",
+	} {
+		var got []stepView
+		for _, st := range setupWith(t, (&script{id: "145"}).setUp().note(sec(29), note, "")) {
+			if st.Name == shopStep {
+				got = append(got, st)
+			}
+		}
+		if len(got) != 1 || got[0].Dur != want || !slices.Equal(got[0].Log, []string{note}) {
+			t.Errorf("%q: steps %+v, want one with the time %q and the note as its log", note, got, want)
+		}
+	}
+}
+
+func TestACopyNoteWithATimeNoOneCanReadStillGetsItsRowWithNoTime(t *testing.T) {
+	note := "copy of acme/shop ready in soon, 212 MB"
+	var got []stepView
+	for _, st := range setupWith(t, (&script{id: "145"}).setUp().note(sec(29), note, "")) {
+		if st.Name == shopStep {
+			got = append(got, st)
+		}
+	}
+	if len(got) != 1 || got[0].Dur != "" || got[0].Mark != domain.GroupDone || got[0].At != "" || !slices.Equal(got[0].Log, []string{note}) {
+		t.Errorf("steps %+v, want one done row with no time and the note as its log", got)
 	}
 }
 
@@ -109,5 +145,8 @@ func TestTheActivityPaneHoldsTheCopyReadyRowOnce(t *testing.T) {
 	html := drawBody(t, v, "setup")
 	if n := strings.Count(html, shopStep); n != 1 {
 		t.Errorf("the page holds %q %d times:\n%s", shopStep, n, html)
+	}
+	if !strings.Contains(html, "41s") {
+		t.Errorf("the page holds no 41s for the copy:\n%s", html)
 	}
 }
