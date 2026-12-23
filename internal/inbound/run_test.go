@@ -73,6 +73,13 @@ func TestATaskStartedFromASavedTaskWithBoxesTwoIsStartedWithBoxesTwo(t *testing.
 	}
 }
 
+func TestAPlainRunStartsATaskWithNoArmRun(t *testing.T) {
+	w := &runWorld{spec: regressionSpec(domain.On{WorkflowDispatch: &domain.DispatchOn{}})}
+	if _, err := w.run("example-org/shop-web"); err != nil || len(w.started) != 1 || w.started[0].ArmRun != "" {
+		t.Fatalf("started %+v, %v, want one start with no arm run", w.started, err)
+	}
+}
+
 func TestAByHandRunOfAPullRequestTaskOnARepositoryStartsOnItsDefaultBranch(t *testing.T) {
 	for _, input := range []string{"example-org/shop-web", "https://github.com/example-org/shop-web", "github.com/example-org/shop-web"} {
 		w := &runWorld{spec: regressionSpec(domain.On{PullRequest: &domain.PullRequestOn{}, WorkflowDispatch: &domain.DispatchOn{}})}

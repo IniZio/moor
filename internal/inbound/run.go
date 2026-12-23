@@ -100,6 +100,9 @@ func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKin
 		occ.Event.Group = occ.Event.Group.ForTry(id)
 	}
 	in := eventInput(id, &occ, file, prompts, by)
+	if kind.measured {
+		in.ArmRun = id
+	}
 	in.Heads = kind.heads
 	if in.DraftOf = kind.draftOf; kind.draftOf != "" || kind.measured {
 		in.CancelInProgress = false
