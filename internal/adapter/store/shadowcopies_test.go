@@ -23,59 +23,49 @@ func createArmTask(t *testing.T, s *Store, id string, arm domain.TaskID, repo do
 	}
 }
 
-func wantShadow(t *testing.T, s *Store, id domain.TaskID, want domain.ShadowSaved) {
+func wantShadow(t *testing.T, s *Store, id domain.TaskID, want domain.ShadowMade) {
 	t.Helper()
-	ctx := context.Background()
-	if got, err := s.ShadowSaved(ctx, id); err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("task %s: ShadowSaved is %+v %v, want %+v", id, got, err, want)
-	}
-	if got, err := s.ShadowMade(ctx, id); err != nil || !reflect.DeepEqual(got, want.Made) {
-		t.Errorf("task %s: ShadowMade is %+v %v, want %+v", id, got, err, want.Made)
+	if got, err := s.ShadowMade(context.Background(), id); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("task %s: ShadowMade is %+v %v, want %+v", id, got, err, want)
 	}
 }
 
 // A task of an arm reads what its arm made in its own repository from the stored copy, whichever task of the arm
-// saved it, and reads its own row in the old table only when the arm has no copy of that repository.
-func TestATasksShadowComesFromItsArmsCopyOfItsOwnRepositoryBeforeTheOldRow(t *testing.T) {
+// saved it, and reads nothing when its arm holds no copy of that repository, as another arm's copy or the arm's copy of
+// another repository is not it.
+func TestATasksShadowComesFromItsArmsCopyOfItsOwnRepository(t *testing.T) {
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	docs := domain.Repo{Host: "forge.example", Path: "acme/docs"}
-	for _, id := range []string{"1", "3", "4"} {
+	for _, id := range []string{"1", "3", "4", "5"} {
 		createArmTask(t, s, id, domain.TaskID(id), shop)
 	}
 	createArmTask(t, s, "2", "1", shop)
-	old := domain.ShadowSaved{Made: domain.ShadowMade{Branches: []domain.ShadowBranch{{Name: "old"}}}, Bundle: []byte("old objects")}
 	fresh := domain.CopySaved{Made: domain.ShadowMade{Branches: []domain.ShadowBranch{{Name: "fresh"}}}, Bundle: []byte("fresh objects")}
-	for _, id := range []domain.TaskID{"1", "3"} {
-		if err := s.SaveShadow(ctx, id, old); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Task 1 has a row in each table, the copy under another spelling of its repository. Task 3 has an old row and a
-	// copy of another repository only. Task 4 has a copy and no old row.
+	// Arm 1 holds a copy of its repository under another spelling. Arm 3 holds a copy of another repository only. Arm 4
+	// holds a copy of its repository, and arm 5 none.
 	for arm, repo := range map[domain.TaskID]domain.Repo{"1": {Host: "Forge.Example", Path: "Acme/Shop"}, "3": docs, "4": shop} {
 		if _, err := s.SaveCopy(ctx, arm, repo, 0, fresh); err != nil {
 			t.Fatal(err)
 		}
 	}
-	made := domain.ShadowSaved{Made: fresh.Made, Bundle: fresh.Bundle}
-	for id, want := range map[domain.TaskID]domain.ShadowSaved{"1": made, "2": made, "3": old, "4": made} {
+	for id, want := range map[domain.TaskID]domain.ShadowMade{"1": fresh.Made, "2": fresh.Made, "3": {}, "4": fresh.Made, "5": {}} {
 		wantShadow(t, s, id, want)
 	}
 }
 
-// A task with a row in the old table only, and a task that no Try measures, read as before.
-func TestATaskWithOnlyAnOldShadowRowOrNoArmReadsTheOldRow(t *testing.T) {
+// A task whose only row is in the older table, shadow_made, reads as having made nothing, whether it has no arm run or
+// its arm holds no copy.
+func TestATaskWithOnlyARowOfTheOlderTableReadsAsNothing(t *testing.T) {
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	createArmTask(t, s, "1", "", shop)
 	createArmTask(t, s, "2", "2", shop)
-	old := domain.ShadowSaved{Made: domain.ShadowMade{Branches: []domain.ShadowBranch{{Name: "old"}}}, Bundle: []byte("old objects")}
-	for _, id := range []domain.TaskID{"1", "2"} {
-		if err := s.SaveShadow(ctx, id, old); err != nil {
+	for _, id := range []string{"1", "2"} {
+		if _, err := s.db.Exec(ctx, `INSERT INTO shadow_made (task_id, made, bundle) VALUES ($1, '{"Branches":[{"Name":"old"}]}', 'old objects')`, id); err != nil {
 			t.Fatal(err)
 		}
-		wantShadow(t, s, id, old)
+		wantNoShadow(t, s, domain.TaskID(id))
 	}
 	wantNoShadow(t, s, "3")
 }
