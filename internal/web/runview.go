@@ -1,7 +1,6 @@
 package web
 
 import (
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -350,22 +349,6 @@ func withdrawnNotes(tl *timeline) map[int]string {
 		}
 	}
 	return notes
-}
-
-// safeURL keeps a result page's address when it is a web address or a path on this site, and gives nothing for
-// any other, since an agent chose it and a page must not link a script or a local file.
-func safeURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	switch {
-	case (u.Scheme == "http" || u.Scheme == "https") && u.Host != "":
-		return raw
-	case u.Scheme == "" && u.Host == "" && strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//"):
-		return raw
-	}
-	return ""
 }
 
 // answerOf is the comment the task posted, or one it could not post when repost says so.
