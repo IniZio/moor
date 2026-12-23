@@ -8,8 +8,9 @@ const reportStyle = `
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;overflow-wrap:break-word}
-main{max-width:56rem;margin:0 auto;padding:2rem 1.25rem 4rem}
+main{max-width:72rem;margin:0 auto;padding:2rem 1.25rem 4rem}
 main>:first-child{margin-top:0}
+main>p,main>ul,main>ol,main>blockquote{max-width:56rem}
 h1,h2,h3,h4,h5,h6{margin:1.8em 0 .6em;line-height:1.25;font-weight:600}
 h1{font-size:1.9em;padding-bottom:.3em;border-bottom:1px solid var(--line)}
 h2{font-size:1.45em;padding-bottom:.3em;border-bottom:1px solid var(--line)}
