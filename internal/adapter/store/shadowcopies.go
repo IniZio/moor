@@ -48,51 +48,76 @@ func (s *Store) LoadCopy(ctx context.Context, arm domain.TaskID, repo domain.Rep
 
 // SaveCopy stores c as version read+1 of the repository's copy for the arm run when the stored version is read, and
 // gives that version. It gives a *domain.CopyMovedError with the stored version when it is not, and
-// domain.ErrShadowShrinks when c lacks something the stored copy has. The check and the write are one statement, so
-// two saves that read the same version cannot both win. The seed is kept from the first save that sends one.
+// domain.ErrShadowShrinks when c lacks something the stored copy has. The write is one statement that holds only
+// while the stored version is read, so two saves that read the same version cannot both win. The seed is kept from
+// the first save that sends one.
 func (s *Store) SaveCopy(ctx context.Context, arm domain.TaskID, repo domain.Repo, read int64, c domain.CopySaved) (int64, error) {
 	a, h, p := copyKey(arm, repo)
-	made, err := json.Marshal(c.Made)
-	if err != nil {
-		return 0, fmt.Errorf("the copy of %s for arm run %s: %w", repo, arm, err)
-	}
-	var seeded []byte
-	if c.Seeded != nil {
-		if seeded, err = json.Marshal(c.Seeded); err != nil {
-			return 0, fmt.Errorf("the copy of %s for arm run %s: %w", repo, arm, err)
+	seeded, made, err := copyDocs(c)
+	if err == nil {
+		var moved *domain.CopyMovedError
+		var version int64
+		if version, err = s.saveCopy(ctx, [3]string{a, h, p}, read, c, seeded, made); !errors.As(err, &moved) {
+			return version, wrapCopy(repo, arm, err)
 		}
+		return 0, moved
 	}
-	stored, kept, err := s.copyMade(ctx, a, h, p)
-	if err != nil {
-		return 0, fmt.Errorf("the copy of %s for arm run %s: %w", repo, arm, err)
+	return 0, wrapCopy(repo, arm, err)
+}
+
+func wrapCopy(repo domain.Repo, arm domain.TaskID, err error) error {
+	if err == nil {
+		return nil
 	}
-	if stored != read {
+	return fmt.Errorf("the copy of %s for arm run %s: %w", repo, arm, err)
+}
+
+// copyDocs is the JSON of the seed, nil when c has none, and of what the arm made.
+func copyDocs(c domain.CopySaved) (seeded, made []byte, err error) {
+	if made, err = json.Marshal(c.Made); err != nil {
+		return nil, nil, err //nolint:wrapcheck // the caller names the copy
+	}
+	if c.Seeded != nil {
+		seeded, err = json.Marshal(c.Seeded)
+	}
+	return seeded, made, err //nolint:wrapcheck // the caller names the copy
+}
+
+func (s *Store) saveCopy(ctx context.Context, key [3]string, read int64, c domain.CopySaved, seeded, made []byte) (int64, error) {
+	stored, kept, err := s.copyMade(ctx, key[0], key[1], key[2])
+	switch {
+	case err != nil:
+		return 0, err
+	case stored != read:
 		return 0, &domain.CopyMovedError{Stored: stored}
+	case stored > 0 && !c.Made.Covers(kept):
+		// A version's content never changes, so the stored copy at the version read is the one to compare, and the
+		// statement below still refuses if another save got in between.
+		return 0, domain.ErrShadowShrinks
 	}
-	// A version's content never changes, so the stored copy at the version read is the one to compare, and the
-	// statement below still refuses if another save got in between.
-	if stored > 0 && !c.Made.Covers(kept) {
-		return 0, fmt.Errorf("the copy of %s for arm run %s: %w", repo, arm, domain.ErrShadowShrinks)
+	version, err := s.writeCopy(ctx, key, read, seeded, made, c.Bundle)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return version, err
 	}
+	now, _, err := s.copyMade(ctx, key[0], key[1], key[2])
+	if err != nil {
+		return 0, err
+	}
+	return 0, &domain.CopyMovedError{Stored: now}
+}
+
+// writeCopy inserts the first version of a copy, or adds one to the version read, and gives pgx.ErrNoRows when
+// another save got there first.
+func (s *Store) writeCopy(ctx context.Context, key [3]string, read int64, seeded, made, bundle []byte) (int64, error) {
 	var version int64
 	if read == 0 {
-		err = s.db.QueryRow(ctx, `INSERT INTO shadow_copies (arm_run, repo_host, repo_path, version, seeded, made, bundle)
-			VALUES ($1, $2, $3, 1, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING version`, a, h, p, seeded, made, c.Bundle).Scan(&version)
-	} else {
-		err = s.db.QueryRow(ctx, `UPDATE shadow_copies SET version = version + 1, seeded = COALESCE(seeded, $4), made = $5, bundle = $6, saved_at = now()
-			WHERE arm_run = $1 AND repo_host = $2 AND repo_path = $3 AND version = $7 RETURNING version`, a, h, p, seeded, made, c.Bundle, read).Scan(&version)
+		err := s.db.QueryRow(ctx, `INSERT INTO shadow_copies (arm_run, repo_host, repo_path, version, seeded, made, bundle)
+			VALUES ($1, $2, $3, 1, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING version`, key[0], key[1], key[2], seeded, made, bundle).Scan(&version)
+		return version, err //nolint:wrapcheck // SaveCopy names the copy
 	}
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		now, _, err := s.copyMade(ctx, a, h, p)
-		if err != nil {
-			return 0, fmt.Errorf("the copy of %s for arm run %s: %w", repo, arm, err)
-		}
-		return 0, &domain.CopyMovedError{Stored: now}
-	case err != nil:
-		return 0, fmt.Errorf("the copy of %s for arm run %s: %w", repo, arm, err)
-	}
-	return version, nil
+	err := s.db.QueryRow(ctx, `UPDATE shadow_copies SET version = version + 1, seeded = COALESCE(seeded, $4), made = $5, bundle = $6, saved_at = now()
+		WHERE arm_run = $1 AND repo_host = $2 AND repo_path = $3 AND version = $7 RETURNING version`, key[0], key[1], key[2], seeded, made, bundle, read).Scan(&version)
+	return version, err //nolint:wrapcheck // SaveCopy names the copy
 }
 
 // copyMade is the stored version of a copy, 0 when there is none, with what its arm made.
