@@ -12,11 +12,14 @@ import (
 
 // armDetailRig is Try 1 of two arms, as countsRig is, with what a reader may not see: the candidate's copies hold in
 // shop-web branch deps/a with a pull request, and in shop-lib branch deps/c of two commits with a pull request of its own,
-// and 202, which task 201 started, kept a proposal that changes two files of the home. Task 301 is of no Try.
+// and 202, which task 201 started, kept a proposal that changes two files of the home and one that edits its own saved task,
+// Regression check, whose file name is not its name. Tasks 201 and 202 spent different amounts. Task 301 is of no Try.
 func armDetailRig(t *testing.T) *tryRig {
 	t.Helper()
 	r := newTryRig(t)
-	r.app.seed(armTaskAt("201", "201", 0, 20), startedInArm("202", "201", "201", 5, 15), armTaskAt("203", "203", 0, 8),
+	check := startedInArm("202", "201", "201", 5, 15)
+	check.Spec = &domain.Spec{Name: "Regression check", File: domain.SavedSpecDir + "regression-check.yaml"}
+	r.app.seed(armTaskAt("201", "201", 0, 20), check, armTaskAt("203", "203", 0, 8),
 		fromSpec(seeded("301", 1, domain.Done, "Mia"), "dependency-check"))
 	db, ctx := r.app.store(), context.Background()
 	web := domain.ShadowMade{
@@ -36,6 +39,15 @@ func armDetailRig(t *testing.T) *tryRig {
 	if _, _, err := db.KeepProposal(ctx, domain.KeptProposal{Task: "202", Key: "docs", Text: "Describe the secret case", Files: files}); err != nil {
 		t.Fatal(err)
 	}
+	edit := domain.KeptProposal{Task: "202", Key: "edit", Text: "Ask for a screenshot of each filter state", Spec: &domain.SpecChange{File: check.Spec.File, Base: 1, Text: "name: Regression check\n"}}
+	if _, _, err := db.KeepProposal(ctx, edit); err != nil {
+		t.Fatal(err)
+	}
+	for id, u := range map[domain.TaskID]domain.Usage{"201": {Steps: 12, Tokens: 34_000}, "202": {Steps: 5, Tokens: 8_000}} {
+		if err := db.KeepUsage(ctx, id, u); err != nil {
+			t.Fatal(err)
+		}
+	}
 	startTryOf(t, r, domain.TryTask{Task: "201", Arm: "cand", Case: "example-org/shop-web"}, domain.TryTask{Task: "203", Arm: "base", Case: "example-org/shop-web"})
 	return r
 }
@@ -54,16 +66,41 @@ func TestTheTryTabOfTheFirstTaskOfAnArmShowsItsTasksWhatItMadeAndItsProposals(t 
 		"Change of 2 files", "Describe the secret case", "cases/secret-path.md, map/index.md")
 	page.lacks(t, "No access")
 	armTasksAre(t, page.body)
+	armEditIsOfTheSavedTask(t, page.body)
 }
 
-// armTasksAre checks the Tasks panel of body: a row for 201 at the top and, after it, one for 202 under it.
-func armTasksAre(t *testing.T, body string) {
+// panelOf is the section of body with the id, up to its end.
+func panelOf(t *testing.T, body, id string) string {
 	t.Helper()
-	_, panel, ok := strings.Cut(body, `id="arm-tasks"`)
+	_, panel, ok := strings.Cut(body, `id="`+id+`"`)
 	if !ok {
-		t.Fatal("the page has no Tasks panel")
+		t.Fatalf("the page has no panel %q", id)
 	}
 	panel, _, _ = strings.Cut(panel, "</section>")
+	return panel
+}
+
+// armEditIsOfTheSavedTask checks the Proposals panel of body: the edit of Regression check reads "Edit of saved task" and
+// links the saved task by its name, at the address of its file, and the slug of the file is not the text of the link.
+func armEditIsOfTheSavedTask(t *testing.T, body string) {
+	t.Helper()
+	panel := panelOf(t, body, "arm-proposals")
+	if !strings.Contains(panel, "Edit of saved task") {
+		t.Errorf("the Proposals panel has no row \"Edit of saved task\":\n%s", panel)
+	}
+	if !strings.Contains(panel, `href="/task-specs/regression-check">Regression check</a>`) {
+		t.Errorf("the Proposals panel has no link of text Regression check to /task-specs/regression-check:\n%s", panel)
+	}
+	if strings.Contains(panel, ">regression-check<") {
+		t.Errorf("the Proposals panel shows the slug regression-check as text:\n%s", panel)
+	}
+}
+
+// armTasksAre checks the Tasks panel of body: a row for 201 at the top and, after it, one for 202 under it, each with the
+// steps and tokens it spent, and in the head the count of tasks and the sum of both.
+func armTasksAre(t *testing.T, body string) {
+	t.Helper()
+	panel := panelOf(t, body, "arm-tasks")
 	i201, i202 := strings.Index(panel, `href="/tasks/201"`), strings.Index(panel, `href="/tasks/202"`)
 	if i201 < 0 || i202 < i201 {
 		t.Errorf("the rows of tasks 201 and 202 are at %d and %d, want 201 first:\n%s", i201, i202, panel)
@@ -73,6 +110,14 @@ func armTasksAre(t *testing.T, body string) {
 	}
 	if row := armRowOf(panel, "/tasks/201"); strings.Contains(row, "↳") {
 		t.Errorf("the row of 201 is %q, want it at the top", row)
+	}
+	for id, cost := range map[string]string{"201": "12 steps · 34k", "202": "5 steps · 8k"} {
+		if row := armRowOf(panel, "/tasks/"+id); !strings.Contains(row, ">"+cost+"<") {
+			t.Errorf("the row of %s is %q, want the cost %q", id, row, cost)
+		}
+	}
+	if !strings.Contains(panel, ">2 · 17 steps · 42k<") {
+		t.Errorf("the head of the Tasks panel lacks the sum \"2 · 17 steps · 42k\":\n%s", panel)
 	}
 }
 
@@ -129,6 +174,12 @@ func TestAReaderWhoDoesNotSeeTheHomeGetsTheTitleOfItsProposalsAndNoAccess(t *tes
 	page := r.as(shopOnly).call(get("", "/tasks/201/try"))
 	page.has(t, http.StatusOK, "Change of 2 files", "No access")
 	page.lacks(t, "Describe the secret case", "cases/secret-path.md", "map/index.md")
+	// shopOnly lacks shop-lib too, so the copies say No access as well: the Proposals panel must hold it for the change.
+	panel := panelOf(t, page.body, "arm-proposals")
+	if n := strings.Count(panel, "No access"); n != 1 {
+		t.Errorf("the Proposals panel says No access %d times, want once, for the change of files:\n%s", n, panel)
+	}
+	armEditIsOfTheSavedTask(t, page.body)
 }
 
 // A task no Try measured has no Try tab, and its address of one does not draw a Try pane.
