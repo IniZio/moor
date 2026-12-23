@@ -16,4 +16,6 @@ type HomeTries interface {
 	StateRows(ctx context.Context, ids []domain.TaskID) (map[domain.TaskID][]domain.EventRow, error)
 	// ArmMade is what the arm run made, in every repository of its copies and in the proposals of all its tasks.
 	ArmMade(ctx context.Context, armRun domain.TaskID) (domain.ArmMade, error)
+	// TryOfArm is the Try that measured the arm run, with the arm and the case; it is false when none did.
+	TryOfArm(ctx context.Context, armRun domain.TaskID) (domain.ArmOfTry, bool, error)
 }

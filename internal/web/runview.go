@@ -130,6 +130,8 @@ type runView struct {
 	// Asks are the agent's asks, oldest first; Lock is nil for a task that started before locks.
 	Asks []askView
 	Lock *lockView
+	// Try is the arm of the Try that measured the task, nil for a task no Try measured.
+	Try *armDetailView
 	// HeldOuts are the held-out runs of the home changes this task proposed, newest first.
 	HeldOuts []heldView
 	Watch    *watchPick

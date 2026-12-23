@@ -79,6 +79,8 @@ templ runBody(v runView, part string) {
 							@activityPane(v, activityPart(part))
 						case partBox:
 							@boxPane(v)
+						case partTry:
+							@armDetail(*v.Try)
 						default:
 							@agentPane(v)
 					}

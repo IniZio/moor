@@ -16,7 +16,7 @@ templ armHead(v armTasksView) {
 // armTasksPanel is the tasks of an arm as a tree of who started whom: a row for each, indented by its depth, with its
 // cost at the right.
 templ armTasksPanel(v armTasksView) {
-	<section class={ clipPanel }>
+	<section class={ clipPanel } id="arm-tasks">
 		<div class={ boxHeadClass }><b>Tasks</b><span class="font-normal text-muted">{ v.Sum }</span></div>
 		<ul>
 			for _, r := range v.Rows {

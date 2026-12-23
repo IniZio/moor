@@ -21,7 +21,7 @@ templ armMadePanel(v armMadeView) {
 				<div class="flex flex-wrap items-baseline gap-x-2 border-t border-line px-3 py-2">
 					<span class="font-mono text-muted">{ r.Name }</span>
 					<span class="text-sm text-muted">{ r.Sum }</span>
-					<span class="ml-auto flex items-center gap-1 text-sm text-muted">@osIcon("lock") No access</span>
+					@noAccess()
 				</div>
 			}
 		}
