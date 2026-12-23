@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
@@ -210,10 +211,9 @@ func countLinks(cells map[string]*html.Node) map[string][]string {
 	return out
 }
 
-// Each count above zero of an arm links to its panel on the Try tab of the arm's first task, tasks to Tasks, commits and
-// pull requests to Made, proposals to Proposals; a count of zero is plain text, and the links of one arm never name the
-// task of the other.
-func TestEachCountAboveZeroOfAnArmLinksToItsPanelOnTheTryTabOfTheFirstTaskOfThatArmAndAZeroDoesNot(t *testing.T) {
+// Each count above zero of an arm links to the Try tab of the arm's first task, with no fragment; a count of zero is
+// plain text, and the links of one arm never name the task of the other.
+func TestEachCountAboveZeroOfAnArmLinksToTheTryTabOfTheFirstTaskOfThatArmAndAZeroDoesNot(t *testing.T) {
 	t.Parallel()
 	r := countsRig(t)
 	rows := pageCounts(t, r.as(homeWriter).call(get("", "/tries/1")).body)
@@ -222,32 +222,36 @@ func TestEachCountAboveZeroOfAnArmLinksToItsPanelOnTheTryTabOfTheFirstTaskOfThat
 	}
 	cand, base := countLinks(rows["201"]), countLinks(rows["203"])
 	wantCand := map[string][]string{
-		"tasks":         {"/tasks/201/try#arm-tasks"},
-		"commits":       {"/tasks/201/try#arm-made"},
-		"pull requests": {"/tasks/201/try#arm-made"},
-		"proposals":     {"/tasks/201/try#arm-proposals"},
+		"tasks":         {"/tasks/201/try"},
+		"commits":       {"/tasks/201/try"},
+		"pull requests": {"/tasks/201/try"},
+		"proposals":     {"/tasks/201/try"},
 	}
 	if !reflect.DeepEqual(cand, wantCand) {
 		t.Errorf("the links of the candidate row are %v, want %v", cand, wantCand)
 	}
-	if want := map[string][]string{"tasks": {"/tasks/203/try#arm-tasks"}}; !reflect.DeepEqual(base, want) {
+	if want := map[string][]string{"tasks": {"/tasks/203/try"}}; !reflect.DeepEqual(base, want) {
 		t.Errorf("the links of the baseline row are %v, want %v: its zero counts are plain numbers", base, want)
 	}
-	for _, hrefs := range cand {
-		if slices.ContainsFunc(hrefs, func(h string) bool { return strings.Contains(h, "203") }) {
-			t.Errorf("a link of the candidate row names the task of the baseline: %v", hrefs)
-		}
+	if hrefsHolding(cand, "#") || hrefsHolding(base, "#") {
+		t.Errorf("a link of a count holds a fragment, which does nothing on a first load: %v %v", cand, base)
 	}
-	for _, hrefs := range base {
-		if slices.ContainsFunc(hrefs, func(h string) bool { return strings.Contains(h, "201") || strings.Contains(h, "202") }) {
-			t.Errorf("a link of the baseline row names a task of the candidate: %v", hrefs)
-		}
+	if hrefsHolding(cand, "203") {
+		t.Errorf("a link of the candidate row names the task of the baseline: %v", cand)
+	}
+	if hrefsHolding(base, "201") || hrefsHolding(base, "202") {
+		t.Errorf("a link of the baseline row names a task of the candidate: %v", base)
 	}
 }
 
-// A count's link leads to a page that holds the panel its fragment names: GET the path of the link of each kind of count
-// and the body has an element with that id.
-func TestTheLinkOfEachCountOfAnArmLeadsToAPageThatHoldsItsPanel(t *testing.T) {
+// hrefsHolding says one of the links, of any kind of count, holds s.
+func hrefsHolding(links map[string][]string, s string) bool {
+	return slices.ContainsFunc(slices.Concat(slices.Collect(maps.Values(links))...), func(h string) bool { return strings.Contains(h, s) })
+}
+
+// A count's link answers 200 with the Try pane drawn: GET the link of each kind of count and the body holds the three
+// panels, each once.
+func TestTheLinkOfEachCountOfAnArmAnswersWithTheTryPaneAndItsThreePanels(t *testing.T) {
 	t.Parallel()
 	r := countsRig(t)
 	b := r.as(libWriter)
@@ -258,32 +262,30 @@ func TestTheLinkOfEachCountOfAnArmLeadsToAPageThatHoldsItsPanel(t *testing.T) {
 			t.Errorf("the %s count has %d links, want 1", kind, len(links))
 			continue
 		}
-		path, id, ok := strings.Cut(htmlAttr(links[0], "href"), "#")
-		if !ok || id == "" {
-			t.Errorf("the %s link %q has no fragment", kind, htmlAttr(links[0], "href"))
-			continue
-		}
+		path := htmlAttr(links[0], "href")
 		page := b.call(get("", path))
 		page.has(t, http.StatusOK)
 		doc, err := html.Parse(strings.NewReader(page.body))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := htmlFind(doc, func(n *html.Node) bool { return htmlAttr(n, "id") == id }); len(got) != 1 {
-			t.Errorf("GET %s holds %d elements with id %q, want 1", path, len(got), id)
+		for _, id := range []string{"arm-tasks", "arm-made", "arm-proposals"} {
+			if got := htmlFind(doc, func(n *html.Node) bool { return htmlAttr(n, "id") == id }); len(got) != 1 {
+				t.Errorf("GET %s holds %d elements with id %q, want 1", path, len(got), id)
+			}
 		}
 	}
 }
 
-// A row no Try measured knows its tasks and nothing else: the tasks count is the one link, to the same panel, and the
-// other counts are dashes.
+// A row no Try measured knows its tasks and nothing else: the tasks count is the one link, and the other counts are
+// dashes.
 func TestARowOfATryBeforeCopiesLinksItsTasksCountAndNothingElse(t *testing.T) {
 	t.Parallel()
 	r := newTryRig(t)
 	r.app.seed(fromSpec(seeded("301", 1, domain.Done, "Mia"), "dependency-check"))
 	startTryOf(t, r, domain.TryTask{Task: "301", Arm: "cand", Case: "example-org/shop-web"})
 	cells := pageCounts(t, r.as(homeWriter).call(get("", "/tries/1")).body)["301"]
-	if want := map[string][]string{"tasks": {"/tasks/301/try#arm-tasks"}}; !reflect.DeepEqual(countLinks(cells), want) {
+	if want := map[string][]string{"tasks": {"/tasks/301/try"}}; !reflect.DeepEqual(countLinks(cells), want) {
 		t.Errorf("the links of the row are %v, want %v", countLinks(cells), want)
 	}
 }
