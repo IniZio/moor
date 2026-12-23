@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"slices"
 	"strings"
@@ -69,8 +70,9 @@ type envelope struct {
 
 // readGraphQL judges by its body a request that v passes to /graphql, on GitHub's API under any rule and on another
 // host under a rule that lists its mutations, and gives the body when it passes. Off GitHub's API such a rule lets
-// through only a POST to graphQLPath with no query string, so that each request it passes is one the judge read: the
-// path is the escaped one compared byte for byte, one trailing slash allowed, and any other spelling is refused.
+// through only a POST of plain JSON to graphQLPath with no query string, so that each request it passes is one the
+// judge read as the upstream reads it: the path is the escaped one compared byte for byte, one trailing slash
+// allowed, and any other spelling is refused.
 func readGraphQL(r *http.Request, pol *domain.Policy, host, path string, v verdict) (verdict, []byte) {
 	github, graphQL := host == githubAPI, strings.TrimSuffix(path, "/") == graphQLPath
 	switch {
@@ -78,10 +80,22 @@ func readGraphQL(r *http.Request, pol *domain.Policy, host, path string, v verdi
 		return v, nil
 	case github && !graphQL:
 		return v, nil
-	case github || (graphQL && r.Method == http.MethodPost && r.URL.RawQuery == ""):
+	case github || (graphQL && r.Method == http.MethodPost && r.URL.RawQuery == "" && plainJSON(r.Header)):
 		return judgeRequest(r, pol, *v.pass, github)
 	}
 	return verdict{reason: domain.DenyGraphQL, detail: onlyGraphQL, rule: v.pass.Name}, nil
+}
+
+// plainJSON is true when the headers leave the upstream one way to read the body, the judge's: one Content-Type,
+// application/json in UTF-8, no Content-Encoding, and no Upgrade, after which the bytes would go on unread.
+func plainJSON(h http.Header) bool {
+	types := h.Values("Content-Type")
+	if len(types) != 1 || len(h.Values("Content-Encoding")) > 0 || len(h.Values("Upgrade")) > 0 {
+		return false
+	}
+	media, params, err := mime.ParseMediaType(types[0])
+	charset, named := params["charset"]
+	return err == nil && media == "application/json" && (!named || strings.EqualFold(charset, "utf-8"))
 }
 
 // judgeGraphQL passes one query, or one mutation whose root fields, fragments expanded and judged by their real

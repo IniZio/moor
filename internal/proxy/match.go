@@ -10,12 +10,12 @@ import (
 )
 
 // githubAPI is the host whose GraphQL requests the judge reads under any rule, so that no rule can let a merge
-// through unseen. On another host a rule that lists its mutations lets through only a POST to graphQLPath, which
-// readGraphQL reads.
+// through unseen. On another host a rule that lists its mutations lets through only a POST of JSON to graphQLPath,
+// which readGraphQL reads.
 const (
 	githubAPI   = "api.github.com"
 	graphQLPath = "/graphql"
-	onlyGraphQL = "a rule that has graphql_mutations lets through only a POST to /graphql"
+	onlyGraphQL = "a rule that has graphql_mutations lets through only a POST of JSON to /graphql"
 )
 
 type route struct {

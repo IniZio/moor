@@ -81,7 +81,7 @@ type ruleDoc struct {
 	Allow            access            `json:"allow" jsonschema_description:"* for any request, or entries such as \"GET /**\" or \"GET|POST /repos/{repo}/pulls\"."`
 	Ask              []string          `json:"ask,omitempty" jsonschema_description:"Entries that wait for a person's yes before they go through."`
 	BoxEnv           map[string]string `json:"box_env,omitempty" jsonschema_description:"Environment variables set in the task. A value of placeholder stands for the rule's credential."`
-	GraphQLMutations []string          `json:"graphql_mutations,omitempty" jsonschema_description:"GraphQL mutations a task may make with POST /graphql. On a host other than GitHub's API, a rule with this key, also when it is empty, lets through only a POST to /graphql, and moor refuses a mutation in it that is not listed. Requests to GitHub's API are always read, and merging there is refused whatever this says."`
+	GraphQLMutations []string          `json:"graphql_mutations,omitempty" jsonschema_description:"GraphQL mutations a task may make with POST /graphql. On a host other than GitHub's API, a rule with this key, also when it is empty, lets through only a JSON POST to /graphql, and moor refuses a mutation in it that is not listed. Requests to GitHub's API are always read, and merging there is refused whatever this says."`
 }
 
 type access struct{}

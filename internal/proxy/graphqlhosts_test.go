@@ -1,10 +1,12 @@
 package proxy_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -85,7 +87,7 @@ func gqlBody(t *testing.T, query string) []byte {
 func (g *graphQLRig) passes(t *testing.T, host, query string) {
 	t.Helper()
 	before := len(g.up.requests())
-	code, got := g.sendTo(t, http.MethodPost, "https://"+host+"/graphql", gqlBody(t, query))
+	code, got, _ := g.sendPath(t, http.MethodPost, host, "/graphql", gqlBody(t, query))
 	seen := g.up.requests()
 	if code != http.StatusOK || len(seen) != before+1 || !strings.HasPrefix(seen[len(seen)-1], host+" ") || !strings.Contains(seen[len(seen)-1], value) {
 		t.Errorf("%s %s: %d %q, upstream saw %v", host, query, code, got, seen[before:])
@@ -97,7 +99,7 @@ func (g *graphQLRig) passes(t *testing.T, host, query string) {
 func (g *graphQLRig) refused(t *testing.T, host, query, reason, detail string) {
 	t.Helper()
 	before := len(g.up.requests())
-	code, got := g.sendTo(t, http.MethodPost, "https://"+host+"/graphql", gqlBody(t, query))
+	code, got, _ := g.sendPath(t, http.MethodPost, host, "/graphql", gqlBody(t, query))
 	if code != http.StatusForbidden || !strings.HasPrefix(got, reason+" ") || !strings.Contains(got, detail) {
 		t.Errorf("%s %s: %d %q, want %s with %q", host, query, code, got, reason, detail)
 	}
@@ -130,7 +132,7 @@ func TestAListedRuleOnAnotherHostPassesOnlyTheMutationsItNames(t *testing.T) {
 	g.refused(t, linearHost, `mutation { ...M } fragment M on Mutation { commentCreate(input: {}) { success } }`, notListed, "mutation commentCreate is not on")
 	g.refused(t, linearHost, `subscription { issueCreated { id } }`, notListed, "a subscription is not allowed")
 	before := len(g.up.requests())
-	code, got := g.sendTo(t, http.MethodPost, "https://"+linearHost+"/graphql", []byte(`[{"query":"query { viewer { id } }"}]`))
+	code, got, _ := g.sendPath(t, http.MethodPost, linearHost, "/graphql", []byte(`[{"query":"query { viewer { id } }"}]`))
 	if code != http.StatusForbidden || !strings.Contains(got, "a batch of GraphQL requests is not allowed") || len(g.up.requests()) != before {
 		t.Errorf("a batch: %d %q", code, got)
 	}
@@ -171,16 +173,41 @@ func TestGitHubsAPIIsReadAsBeforeUnderAnyRule(t *testing.T) {
 	}
 }
 
-// sendPath sends method to path on host and gives the code, the reason and body, and how many requests the upstream
-// saw for it.
+// sendPath sends method to path on host as JSON and gives the code, the reason and body, and the requests the
+// upstream saw for it.
 func (g *graphQLRig) sendPath(t *testing.T, method, host, path string, body []byte) (int, string, []string) {
 	t.Helper()
-	before := len(g.up.requests())
-	code, got := g.sendTo(t, method, "https://"+host+path, body)
-	return code, got, g.up.requests()[before:]
+	return g.sendWith(t, method, host, path, header("Content-Type", "application/json"), body)
 }
 
-const onlyGraphQL = "a rule that has graphql_mutations lets through only a POST to /graphql"
+// sendWith is sendPath with the request's headers given, each value its own header line.
+func (g *graphQLRig) sendWith(t *testing.T, method, host, path string, h http.Header, body []byte) (int, string, []string) {
+	t.Helper()
+	before := len(g.up.requests())
+	req, err := http.NewRequest(method, "https://"+host+path, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header = h
+	resp, err := g.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	return resp.StatusCode, resp.Header.Get("X-Deny-Reason") + " " + string(b), g.up.requests()[before:]
+}
+
+// header builds headers from name and value pairs, adding each pair as its own line.
+func header(pairs ...string) http.Header {
+	h := http.Header{}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		h.Add(pairs[i], pairs[i+1])
+	}
+	return h
+}
+
+const onlyGraphQL = "a rule that has graphql_mutations lets through only a POST of JSON to /graphql"
 
 // refusedPath fails unless the request is refused as one a listed rule does not let through, unseen upstream.
 func (g *graphQLRig) refusedPath(t *testing.T, method, host, path string, body []byte) {
@@ -254,4 +281,83 @@ func TestAGitHubRuleWithTheKeyStillPassesItsRESTRequests(t *testing.T) {
 	g := newGraphQLRig(t, gh, linearRule(true))
 	g.passedPath(t, http.MethodGet, "api.github.com", "/repos/example-org/shop-web/issues", nil)
 	g.passedPath(t, http.MethodGet, "api.github.com", "/repos/example-org/shop-web/issues?state=open", nil)
+}
+
+// formSmuggle is one JSON query to a reader of JSON, and an issueDelete mutation to a reader of form bodies.
+const formSmuggle = `{"query":"{viewer{id}}","variables":{"x":"&query=mutation%7BissueDelete(id:%22abc%22)%7Bsuccess%7D%7D&z="}}`
+
+// refusedWith fails unless a POST to /graphql with these headers is refused as one a listed rule does not let
+// through, unseen upstream.
+func (g *graphQLRig) refusedWith(t *testing.T, host string, h http.Header, body []byte) {
+	t.Helper()
+	code, got, seen := g.sendWith(t, http.MethodPost, host, "/graphql", h, body)
+	if code != http.StatusForbidden || !strings.HasPrefix(got, notListed+" ") || !strings.Contains(got, onlyGraphQL) || len(seen) != 0 {
+		t.Errorf("%v: %d %q, upstream saw %v", h, code, got, seen)
+	}
+}
+
+// passedWith fails unless a request with these headers reaches the upstream with the rule's credential.
+func (g *graphQLRig) passedWith(t *testing.T, method, host, path string, h http.Header, body []byte) {
+	t.Helper()
+	code, got, seen := g.sendWith(t, method, host, path, h, body)
+	if code != http.StatusOK || len(seen) != 1 || !strings.HasPrefix(seen[0], host+" ") || !strings.Contains(seen[0], value) {
+		t.Errorf("%s %s %v: %d %q, upstream saw %v", method, path, h, code, got, seen)
+	}
+}
+
+func TestAListedRuleRefusesABodyThatIsNotJSON(t *testing.T) {
+	g := newGraphQLRig(t, githubRule(false), openLinearRule(true))
+	g.refusedWith(t, linearHost, header("Content-Type", "application/x-www-form-urlencoded"), []byte(formSmuggle))
+	for _, ct := range []string{"application/graphql", "text/plain", "multipart/form-data; boundary=x"} {
+		g.refusedWith(t, linearHost, header("Content-Type", ct), gqlBody(t, linearQuery))
+	}
+	g.refusedWith(t, linearHost, header(), gqlBody(t, linearQuery))
+}
+
+func TestAListedRuleRefusesTwoContentTypes(t *testing.T) {
+	g := newGraphQLRig(t, githubRule(false), openLinearRule(true))
+	g.refusedWith(t, linearHost, header("Content-Type", "application/json", "Content-Type", "application/x-www-form-urlencoded"), []byte(formSmuggle))
+	g.refusedWith(t, linearHost, header("Content-Type", "application/x-www-form-urlencoded", "Content-Type", "application/json"), []byte(formSmuggle))
+}
+
+func TestAListedRuleRefusesAnotherCharsetAnEncodingOrAnUpgrade(t *testing.T) {
+	g := newGraphQLRig(t, githubRule(false), openLinearRule(true))
+	for _, h := range []http.Header{
+		header("Content-Type", "application/json; charset=utf-16"),
+		header("Content-Type", "application/json", "Content-Encoding", "gzip"),
+		header("Content-Type", "application/json", "Content-Encoding", "identity"),
+		header("Content-Type", "application/json", "Upgrade", "websocket", "Connection", "Upgrade"),
+	} {
+		g.refusedWith(t, linearHost, h, gqlBody(t, linearQuery))
+	}
+}
+
+func TestAListedRulePassesJSONInAnyCaseAndUTF8(t *testing.T) {
+	g := newGraphQLRig(t, githubRule(false), openLinearRule(true))
+	for _, ct := range []string{"application/json", "Application/JSON", "application/json; charset=UTF-8"} {
+		g.passedWith(t, http.MethodPost, linearHost, "/graphql", header("Content-Type", ct), gqlBody(t, linearQuery))
+	}
+}
+
+func TestARuleWithoutTheKeyPassesAFormBodyUnread(t *testing.T) {
+	g := newGraphQLRig(t, githubRule(false), openLinearRule(false))
+	g.passedWith(t, http.MethodPost, linearHost, "/graphql", header("Content-Type", "application/x-www-form-urlencoded"), []byte(formSmuggle))
+}
+
+func TestGitHubsAPIKeepsItsOwnGraphQLHandling(t *testing.T) {
+	for name, listed := range map[string]bool{"no key": false, "listed": true} {
+		t.Run(name, func(t *testing.T) {
+			gh := githubRule(listed)
+			gh.Allow = []string{"*"}
+			g := newGraphQLRig(t, gh, linearRule(true))
+			viewer := gqlBody(t, `query { viewer { login } }`)
+			g.passedWith(t, http.MethodPost, "api.github.com", "/graphql?x=1", header("Content-Type", "application/json"), viewer)
+			g.passedWith(t, http.MethodPost, "api.github.com", "/graphql", header("Content-Type", "text/plain"), viewer)
+			g.passedWith(t, http.MethodPost, "api.github.com", "/graphql", header("Content-Type", "application/x-www-form-urlencoded"), viewer)
+			code, got, seen := g.sendWith(t, http.MethodGet, "api.github.com", "/graphql", header(), nil)
+			if code != http.StatusForbidden || !strings.HasPrefix(got, notListed+" ") || !strings.Contains(got, "a GraphQL request is a POST with a body") || len(seen) != 0 {
+				t.Errorf("GET /graphql: %d %q, upstream saw %v", code, got, seen)
+			}
+		})
+	}
 }
