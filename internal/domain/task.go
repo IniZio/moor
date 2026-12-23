@@ -35,7 +35,7 @@ func (r Repo) Name() string { return path.Base(string(r.Path)) }
 
 const tryMark = "+try-"
 
-// ForTry is the group of task id when a Try starts it: a group of its own, so the task supersedes nothing.
+// ForTry is the group of a task of the arm run id: a group of its own, so the task supersedes nothing.
 func (g EventGroup) ForTry(id TaskID) EventGroup { return g + EventGroup(tryMark+string(id)) }
 
 // Measured tells whether a Try started the task of this group. Such a task posts nothing back to its event.
