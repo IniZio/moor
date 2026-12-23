@@ -22,11 +22,15 @@ const (
 	WaitBehindRun WaitKind = "behind_run"
 	// WaitStarted is a task that waits for the tasks it started to end, then for a free slot to carry on.
 	WaitStartedTasks WaitKind = "started_tasks"
+	// WaitHostShort is no linked machine able to take the task, and at least one holding it back as its host is short
+	// of memory or processors.
+	WaitHostShort WaitKind = "host_short"
 )
 
 // Wait says why a waiting task is not placed. Kind is empty when nothing holds it back, such as a linked machine
 // that is idle and takes it on the next placement. Busy lists the machines whose slots are taken, and Holders the
-// tasks on them, which the caller reads from the store. Machines are those an update holds, and Until is when a
+// tasks on them, which the caller reads from the store. Machines are those an update holds, or those whose host is
+// short of something, and Until is when a
 // model limit ends, zero when the host gave no time.
 type Wait struct {
 	Kind     WaitKind
@@ -36,17 +40,20 @@ type Wait struct {
 	Until    time.Time
 }
 
-// WaitOf reads the machines as the scheduler places on them: a task goes to a linked machine with a free slot.
-// A machine's slot count is known only to its own link, so a linked machine counts as busy while it runs any task,
-// and a task waits only for slots when every linked machine does.
+// WaitOf reads the machines as the scheduler places on them: a task goes to a linked machine with a free slot whose
+// host is short of nothing. A machine's slot count is known only to its own link, so a linked machine counts as busy
+// while it runs any task, and a task waits only for slots when every linked machine does. A machine whose host is short
+// takes no task, so when no machine can take one and any is short, the task waits for its host.
 func WaitOf(ms []Machine, now time.Time) Wait {
-	var busy []RunnerID
+	var busy, short []RunnerID
 	linked, draining := 0, 0
 	for _, m := range ms {
 		switch m.State(now) {
 		case MachineLinked:
 			linked++
-			if m.Running > 0 {
+			if m.Short != (HostShort{}) {
+				short = append(short, m.ID)
+			} else if m.Running > 0 {
 				busy = append(busy, m.ID)
 			}
 		case MachineDraining:
@@ -59,6 +66,8 @@ func WaitOf(ms []Machine, now time.Time) Wait {
 		return Wait{Kind: WaitDraining}
 	case linked == 0:
 		return Wait{Kind: WaitNoMachine}
+	case len(short) > 0 && len(busy)+len(short) == linked:
+		return Wait{Kind: WaitHostShort, Machines: short}
 	case len(busy) == linked:
 		return Wait{Kind: WaitSlotsTaken, Busy: busy}
 	}

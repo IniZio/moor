@@ -115,9 +115,33 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 		return v
 	case domain.WaitUpdating:
 		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms), "")
+	case domain.WaitHostShort:
+		return shortView(w, ms)
 	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks:
 	}
 	return nil
+}
+
+// shortView words the wait of a task that no machine takes as a host is short of something: the first shortage as the
+// waits line and row tail, and each machine's detail under it. Machines are the rows w names by id.
+func shortView(w domain.Wait, ms []domain.Machine) *waitView {
+	var shorts []domain.HostShort
+	for _, id := range w.Machines {
+		if i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == id }); i >= 0 {
+			shorts = append(shorts, ms[i].Short)
+		}
+	}
+	if len(shorts) == 0 {
+		return nil
+	}
+	details := make([]string, len(shorts))
+	for i, s := range shorts {
+		details[i] = s.Detail + "."
+	}
+	phase := shorts[0].Phase
+	v := waitOf(w.Kind, strings.ToUpper(phase[:1])+phase[1:]+".", strings.Join(details, " "), "")
+	v.Short = phase
+	return v
 }
 
 // updatingText names each machine an update holds and each that is full. A machine refuses starts only while it waits
@@ -213,7 +237,7 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if err != nil {
 		return nil
 	}
-	return s.waitedFor(ctx, t, waitViewOf(w).holding(t.Slots()))
+	return s.waitedFor(ctx, t, waitViewOf(w, ms...).holding(t.Slots()))
 }
 
 // waitedFor says under v that the task that started t waits for it, which is why t goes ahead of older queued tasks.
@@ -274,13 +298,13 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 			rows[i].Wait = "waiting for " + string(ahead.Spec.Name) + " #" + string(ahead.ID) + " to end"
 			continue
 		}
-		rows[i].Wait = shortWait(rowWait(ms, s.now()), it.Task.Slots())
+		rows[i].Wait = waitTag(waitViewOf(rowWait(ms, s.now()), ms...).holding(it.Task.Slots()))
 	}
 }
 
-func rowWait(ms []domain.Machine, now time.Time) domain.WaitKind {
+func rowWait(ms []domain.Machine, now time.Time) domain.Wait {
 	if w := domain.UpdateWait(ms, now); w.Kind != "" {
-		return w.Kind
+		return w
 	}
-	return domain.WaitOf(ms, now).Kind
+	return domain.WaitOf(ms, now)
 }

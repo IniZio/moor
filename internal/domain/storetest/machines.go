@@ -35,6 +35,7 @@ type MachineStore interface {
 	NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error)
 	// NoteLayout records the layout the runner lays new tasks out in, and says whether it changed.
 	NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error)
+	NoteShort(ctx context.Context, id domain.RunnerID, short domain.HostShort) error
 	// DrainMachine keeps the time of the first drain.
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	DisconnectMachine(ctx context.Context, id domain.RunnerID) error
@@ -78,6 +79,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"the update note is kept and replaced", updateNote},
 		{"the Box image content is kept and a change is told", boxContent},
 		{"a machine's layout is unknown until noted, and a change is told", machineLayout},
+		{"a machine's row says what its host is short of until cleared", hostShort},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
