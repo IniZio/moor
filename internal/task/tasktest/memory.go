@@ -21,6 +21,8 @@ type Memory struct {
 	pages    map[domain.TaskID][][]byte
 	specs    []domain.TaskSpecWrite
 	copies   map[copyID]domain.CopySaved
+	kept     map[domain.TaskID][]domain.KeptProposal
+	nextKept int64
 }
 
 func NewMemory() *Memory {

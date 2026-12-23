@@ -15,6 +15,12 @@ func TestMemoryPassesTheCopyContract(t *testing.T) {
 	})
 }
 
+func TestMemoryPassesTheKeptProposalContract(t *testing.T) {
+	storetest.RunKept(t, func(*testing.T) storetest.KeptSubject {
+		return storetest.KeptSubject{Store: tasktest.NewMemory(), Task: func(*testing.T, domain.TaskID) {}}
+	})
+}
+
 func TestMemoryPassesTheStoreContract(t *testing.T) {
 	storetest.Run(t, func(*testing.T) storetest.Subject {
 		m := tasktest.NewMemory()
