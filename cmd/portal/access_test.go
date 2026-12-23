@@ -235,7 +235,7 @@ func pushing(id string) domain.Task {
 // measured is a task of the pr-evidence spec on shop-web that a Try started.
 func measured(id string) domain.Task {
 	t := fromSpec(seeded(id, 1, domain.Running, "Mia"), "pr-evidence")
-	t.Event.Group = t.Event.Group.ForTry("t1")
+	t.Event.Group, t.ArmRun = t.Event.Group.ForTry("t1"), "t1"
 	return t
 }
 

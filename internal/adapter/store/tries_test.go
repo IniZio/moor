@@ -167,6 +167,36 @@ func TestAnEarlierTryTaskGetsItsArmRunWhenTheColumnArrives(t *testing.T) {
 	}
 }
 
+// A Try's task that an older replica wrote with no arm run gets its own id, and then the database refuses such a row.
+func TestATryTaskLeftWithoutAnArmRunGetsItThenTheDatabaseRefusesOne(t *testing.T) {
+	ctx := context.Background()
+	db, up := migratedTo(t, 77)
+	const insert = "INSERT INTO tasks (id, repo_host, repo_path, prompt, state, version, created_at, spec_name, spec_file, event_source, event_group, event_rev, arm_run) VALUES ($1, 'forge.example', 'acme/shop', 'p', 'done', 1, now(), 'check', 'check.yaml', 'github', $2, $1, $3)"
+	for _, row := range [][]any{{"left-empty", "pr-7+try-left-empty", ""}, {"armed", "pr-7+try-armed", "armed"}, {"real-task", "pr-7", ""}} {
+		if _, err := db.ExecContext(ctx, insert, row...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := up.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"left-empty": "left-empty", "armed": "armed", "real-task": ""} {
+		var got string
+		if err := db.QueryRowContext(ctx, "SELECT arm_run FROM tasks WHERE id = $1", id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("the arm run of %s is %q, want %q", id, got, want)
+		}
+	}
+	if _, err := db.ExecContext(ctx, insert, "late", "pr-7+try-late", ""); err == nil {
+		t.Error("the database kept a task whose group has a Try's ending and no arm run")
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE tasks SET arm_run = '' WHERE id = 'armed'"); err == nil {
+		t.Error("the database let a Try's task lose its arm run")
+	}
+}
+
 // migratedTo opens a fresh schema and migrates it up to version, leaving the provider to migrate on.
 func migratedTo(t *testing.T, version int64) (*sql.DB, *goose.Provider) {
 	t.Helper()

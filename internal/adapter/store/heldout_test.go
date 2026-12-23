@@ -92,7 +92,7 @@ func TestRecentRunsAreRealRunsOnOtherRepositoriesAndAProposalNamesItsRepository(
 		case "draft":
 			tk.DraftOf = "review"
 		case "tried":
-			tk.Event.Group = tk.Event.Group.ForTry("tried")
+			tk.Event.Group, tk.ArmRun = tk.Event.Group.ForTry("tried"), "tried"
 		case "live":
 			tk.State, tk.EndedAt = domain.Running, time.Time{}
 		}
