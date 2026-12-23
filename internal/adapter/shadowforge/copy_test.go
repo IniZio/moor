@@ -448,8 +448,7 @@ func TestAPushOverTheLimitIsRefusedByACopyThatClonedLater(t *testing.T) {
 	mustGit(t, box, "add", "fix.txt")
 	mustGit(t, box, "commit", "-q", "-m", "fix")
 	mustGit(t, box, "remote", "set-url", "origin", ub)
-	unchunked := []string{"-c", "http.postBuffer=16777216"}
-	out, err := git(t, box, append(unchunked, "push", "-q", "origin", "try/big")...)
+	out, err := git(t, box, "push", "-q", "origin", "try/big")
 	if err == nil || !strings.Contains(out, "keeps at most 1 MiB") {
 		t.Errorf("a push 3 MiB past the arm's seed: %v %s, want it refused at 1 MiB", err, out)
 	}

@@ -50,8 +50,10 @@ const MaxBundle = 50 << 20
 // preReceive refuses what the proxy's push guard refuses, with its words: a tag, a delete, the default branch,
 // and main or master when the forge named no default. The default branch is the copy's HEAD, as the forge gave it.
 // It refuses a write of the shadow's own refs/pull, and a push after which the objects the Try pushed past the
-// forge's branches would pack to more than moor.maxbundle bytes.
+// forge's branches would pack to more than moor.maxbundle bytes. When MOOR_REFUSE is set it refuses every push with
+// its value, so git answers a push the copy could not save in its own words.
 const preReceive = `#!/bin/sh
+if [ -n "$MOOR_REFUSE" ]; then echo "$MOOR_REFUSE" >&2; exit 1; fi
 head=$(git symbolic-ref -q HEAD | tr '[:upper:]' '[:lower:]')
 news=
 while read -r old new ref; do

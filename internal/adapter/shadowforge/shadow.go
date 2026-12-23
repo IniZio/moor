@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -37,6 +38,9 @@ type Shadow struct {
 	// seed is the arm's picture of the repository, nil for a stored copy that has none, which the copy's own
 	// picture then stands in for.
 	seed *domain.CopySeed
+	// pushTime bounds one push, and maxBody the push body the copy keeps to give git again.
+	pushTime time.Duration
+	maxBody  int64
 }
 
 // Store is the stored copy of one repository of an arm run, which every proxy of the arm loads and saves to.
@@ -67,6 +71,8 @@ type Seed struct {
 	Ref, Commit string
 	// MaxBundle is the most the Try's pushed objects may take, MaxBundle when zero.
 	MaxBundle int64
+	// PushTime is the most one push may take, all its rounds together, PushTime when zero.
+	PushTime time.Duration
 }
 
 // Open clones the repository and sets the clone to the arm's stored copy. With no stored copy yet, it saves its own
@@ -79,6 +85,9 @@ func Open(ctx context.Context, s Seed) (*Shadow, error) {
 	if s.MaxBundle == 0 {
 		s.MaxBundle = MaxBundle
 	}
+	if s.PushTime == 0 {
+		s.PushTime = PushTime
+	}
 	g, err := seedGit(ctx, s.Dir, strings.TrimSuffix(s.Git, "/")+"/"+s.Repo+".git", s.Token, s.MaxBundle)
 	if err != nil {
 		return nil, err
@@ -88,7 +97,8 @@ func Open(ctx context.Context, s Seed) (*Shadow, error) {
 			return nil, err
 		}
 	}
-	sh := &Shadow{git: g, forge: NewForge(s.Repo, g, s.Page, upstream(api, s.Token)), store: s.Store}
+	// a push that passes the size limit sends at most about that much, and twice the limit leaves room for packing
+	sh := &Shadow{git: g, forge: NewForge(s.Repo, g, s.Page, upstream(api, s.Token)), store: s.Store, pushTime: s.PushTime, maxBody: 2 * s.MaxBundle}
 	if sh.store == nil {
 		sh.store = keptFrom(s.Saved)
 	}
@@ -250,25 +260,6 @@ func (sh *Shadow) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sh.write(w, r)
-}
-
-// push lets git take a push and then saves it. A push that moved no ref saves nothing; one whose save fails is
-// set back to the stored copy, though git has answered it.
-func (sh *Shadow) push(w http.ResponseWriter, r *http.Request) {
-	ctx := context.WithoutCancel(r.Context())
-	before, err := sh.git.refs(ctx)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	sh.git.ServeHTTP(w, r)
-	after, err := sh.git.refs(ctx)
-	if err == nil && maps.Equal(before, after) {
-		return
-	}
-	if err != nil || sh.save(ctx) != nil {
-		sh.reset(ctx)
-	}
 }
 
 // write applies an API call and saves what it kept before it answers. A call the copy could not keep is set back,
