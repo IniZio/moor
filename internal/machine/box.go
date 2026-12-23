@@ -291,7 +291,7 @@ func noFreeSlot(name domain.BoxName, slots, tasks, loose int) string {
 	if loose > 0 {
 		by += " and " + counted(loose, "more running Box", "more running Boxes")
 	}
-	return fmt.Sprintf("this machine has no free slot for Box %s: its %d slots are held by %s", name, slots, by)
+	return fmt.Sprintf("this machine has no free slot for Box %s: its %d slots are held by %s. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\"", name, slots, by)
 }
 
 func counted(n int, one, many string) string {
