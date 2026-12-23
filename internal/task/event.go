@@ -38,6 +38,8 @@ type EventInput struct {
 	SpecVersion int
 	// Heads fixes the commit the task reads each repository its spec grants, other than Repo, at.
 	Heads map[domain.Repo]domain.Commit
+	// ArmRun is the id of the task a Try started, which is the task's own id for that task, and empty for a task no Try measures.
+	ArmRun domain.TaskID
 }
 
 // StartByEvent makes a waiting task, then supersedes the older live tasks of its group when the
@@ -88,7 +90,7 @@ func eventTask(in EventInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, DraftOf: in.DraftOf, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Queued,
-		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Boxes: in.Boxes, Repos: repos, SpecVersion: in.SpecVersion,
+		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Boxes: in.Boxes, Repos: repos, SpecVersion: in.SpecVersion, ArmRun: in.ArmRun,
 	}, nil
 }
 
