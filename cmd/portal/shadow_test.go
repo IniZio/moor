@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"io/fs"
 	"net/http"
@@ -235,7 +237,8 @@ func shadowProxy(t *testing.T, portal string, key []byte, id string, open proxy.
 		t.Fatal(err)
 	}
 	tok := newTokens(key).mint(domain.TaskID(id), domain.BoxProxy)
-	p := proxy.New(proxy.Config{Portal: portal, Task: id, Token: tok, Pass: "pw", Poll: 50 * time.Millisecond, CA: ca, Shadow: open})
+	trustNoUpstream := &tls.Config{RootCAs: x509.NewCertPool(), MinVersion: tls.VersionTLS12}
+	p := proxy.New(proxy.Config{Portal: portal, Task: id, Token: tok, Pass: "pw", Poll: 50 * time.Millisecond, CA: ca, Shadow: open, Upstream: trustNoUpstream})
 	ctx, cancel := context.WithCancel(context.Background())
 	ran := make(chan struct{})
 	go func() { p.Run(ctx); close(ran) }()
