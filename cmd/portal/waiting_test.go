@@ -87,6 +87,9 @@ func TestAQueuedTaskSaysItsMachineIsReconnectingWhileTheLinkIsGone(t *testing.T)
 	page := p.do(get("Mia", "/tasks/"+string(id)))
 	page.has(t, http.StatusOK, `id="wait-head">host-a is reconnecting.</span>`, "Queued for a machine · ")
 	page.lacks(t, "Link one in")
+	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `>Queued for a machine</span>`) {
+		t.Errorf("the row does not say it waits for a machine: %s", row)
+	}
 }
 
 // rowFor cuts the task's row out of the task list.
