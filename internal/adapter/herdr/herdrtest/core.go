@@ -27,10 +27,11 @@ type Core struct {
 }
 
 type term struct {
-	t       herdr.Terminal
-	sent    []string
-	printed []string
-	intrs   int
+	t        herdr.Terminal
+	sent     []string
+	printed  []string
+	intrs    int
+	starting bool
 }
 
 type conn struct {
@@ -145,6 +146,18 @@ func (c *Core) Label(ref, k, v string) {
 		labels[k] = v
 		t.t.Labels = labels
 		c.emit(t, "labels", map[string]any{"labels": labels})
+	}
+}
+
+func (c *Core) Starting(ref string) { c.setStarting(ref, true) }
+
+func (c *Core) Settle(ref string) { c.setStarting(ref, false) }
+
+func (c *Core) setStarting(ref string, on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if t := c.find(ref); t != nil {
+		t.starting = on
 	}
 }
 
