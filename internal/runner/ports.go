@@ -252,9 +252,11 @@ type RemovedImage struct {
 type SessionState struct {
 	// Launch is the launch of the harness the session runs now, as the desk's wrapper labels it, empty before it labels one.
 	Launch string
-	State  string
-	Code   int
-	Turn   int64
+	// Harness is the launcher the session's start labelled it with, empty for a session started before that label.
+	Harness string
+	State   string
+	Code    int
+	Turn    int64
 	// Text is the last line the session printed, set by the runner when the harness exited with an error.
 	Text string
 	// Background says the agent's turn ended with background work still running, which the session counts no turn for:
@@ -276,7 +278,8 @@ type TranscriptTail interface {
 // runner that put them there can no longer end. A desk that cannot be reached has none, so that is
 // not an error.
 type Sessions interface {
-	Start(ctx context.Context, s wire.TaskStart) error
+	// Start runs the session of s labelled with HarnessLabel set to harness, so a later runner reads the right log.
+	Start(ctx context.Context, s wire.TaskStart, harness string) error
 	Put(ctx context.Context, task, path, text string) error
 	Watch(ctx context.Context, task string, on func(SessionState)) error
 	Attach(ctx context.Context, a wire.TermAttach) (TTY, error)

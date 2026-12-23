@@ -21,16 +21,20 @@ const DefaultTurnSettle = 2 * time.Second
 const toldKept = 500
 
 // tailLog reads what the harness's log gained and tells it as a transcript line. A log that gained nothing, a harness
-// with no reader and a read that failed tell nothing. It never changes the session's state. It says whether the log can
-// stand as read: there is no reader, or the last row it gained is the agent's own message.
+// with no reader and a read that failed tell nothing, and a harness with no reader is logged once. It never changes the
+// session's state. It says whether the log can stand as read: there is no reader, or the last row it gained is the
+// agent's own message.
 func (r *Runner) tailLog(ctx context.Context, j *job, f wire.Fence) bool {
 	r.mu.Lock()
 	harness := j.harness
 	r.mu.Unlock()
 	j.tailing.Lock()
 	defer j.tailing.Unlock()
-	if j.tail == nil || j.tailed != harness {
-		j.tail, j.tailed = r.cfg.Host.Transcript(f.Task, harness), harness
+	if !j.asked || j.tailed != harness {
+		j.tail, j.tailed, j.asked = r.cfg.Host.Transcript(f.Task, harness), harness, true
+		if j.tail == nil {
+			r.cfg.Log.Warn("no reader for the agent's log: its rows and last message are not told", "task", f.Task, "harness", harness)
+		}
 	}
 	if j.tail == nil {
 		return true

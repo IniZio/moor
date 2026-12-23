@@ -191,19 +191,16 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 		}
 	}
 	r.keepHeld(j, s)
-	if err := r.cfg.Sessions.Start(ctx, s); err != nil {
+	out.BoxImage, out.Harness = r.startedOn(ctx, s)
+	harness, _, _ := strings.Cut(out.Harness, " ")
+	r.knowHarness(j, harness)
+	if err := r.cfg.Sessions.Start(ctx, s, harness); err != nil {
 		return out, fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}
 	r.fly(j, s.Fence, later)
 	r.watch(s.Fence)
 	if !s.TypePrompt {
 		r.send(j, s.Fence, domain.PhasePrompt)
-	}
-	out.BoxImage, out.Harness = r.startedOn(ctx, s)
-	if name, _, _ := strings.Cut(out.Harness, " "); name != "" {
-		r.mu.Lock()
-		j.harness = name
-		r.mu.Unlock()
 	}
 	return out, r.emitParts(s.Task)
 }

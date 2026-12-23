@@ -131,7 +131,9 @@ func TestATurnEndWaitsForTheLogToTellTheAgentsLastMessageBeforeItTellsTheTurn(t 
 	s, stop := g.startFake()
 	defer stop()
 	lines := watch(t, g.ctx, s)
-	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+	m := startMsg("t1", 1, 1)
+	m.Harness = "claude"
+	if err := call(g.ctx, s, wire.KindTaskStart, m, nil); err != nil {
 		t.Fatal(err)
 	}
 	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))

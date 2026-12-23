@@ -95,8 +95,8 @@ type Runner struct {
 	cpu  cpuWindow
 }
 
-// job is what one process adds to a task the host holds: a lock that orders its ops and the
-// follower of its session. Both are rebuilt by adopt, so losing them with the process loses nothing.
+// job is what one process adds to a task the host holds. Adopt rebuilds the follower of its session, which takes the
+// harness back from the session's label, and the held lines come back from HeldDir; the rest lives in this process only.
 type job struct {
 	task     string
 	op       sync.Mutex
@@ -118,11 +118,12 @@ type job struct {
 	ended bool
 	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
 	harness string
-	// tailing serialises the reads of the harness's log, which tail is the reader of and tailed the harness it reads.
-	// told are the rows last told, which a watch that opens again gets once more.
+	// tailing serialises the reads of the harness's log, which tail is the reader of and tailed the harness it reads,
+	// asked once the host was asked for it. told are the rows last told, which a watch that opens again gets once more.
 	tailing sync.Mutex
 	tail    TranscriptTail
 	tailed  string
+	asked   bool
 	told    []wire.TranscriptItem
 	// turns is the count the runner adds to the session's turns, under mu.
 	turns *turnCount

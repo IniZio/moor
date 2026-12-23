@@ -22,7 +22,9 @@ const (
 	RestartLine = "[desk] The session restarted. The task's prompt is in " + PromptFile + ". If you were waiting on ask, run the same ask command again; otherwise carry on with the task."
 	RestartNote = "the restart line, to a later launch"
 	// LaunchLabel is the session's label the desk's wrapper sets to each launch of the harness it starts.
-	LaunchLabel       = "moor.launch"
+	LaunchLabel = "moor.launch"
+	// HarnessLabel is the session's label its start sets to the launcher's name, which outlives the runner.
+	HarnessLabel      = "moor.harness"
 	defaultPromptWait = 20 * time.Second
 	maxPaste          = 32 << 10
 )

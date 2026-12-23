@@ -244,7 +244,13 @@ func TestJoinWithoutImageFlagsStartsARunnerThatTakesThePortalsImages(t *testing.
 	}
 }
 
-func (h *fakeHost) Transcript(string, string) runner.TranscriptTail { return h.tail }
+// Transcript gives the log's reader only for a harness a parser reads, as the desk adapter's does.
+func (h *fakeHost) Transcript(_, harness string) runner.TranscriptTail {
+	if _, ok := transcript.Follow(harness); !ok {
+		return nil
+	}
+	return h.tail
+}
 
 func (h *fakeHost) Usage(_ context.Context, _, harness string) (*domain.Usage, error) {
 	h.mu.Lock()

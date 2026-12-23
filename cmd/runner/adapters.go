@@ -409,19 +409,19 @@ func (s sessions) dial(ctx context.Context, task string) (*herdr.Conn, error) {
 	return c, nil
 }
 
-// Start runs the harness with sessionEnv as its environment. A session already live under
-// the name converges: herdr-core refuses the second one as name_taken.
-func (s sessions) Start(ctx context.Context, t wire.TaskStart) error {
+// Start runs the harness with sessionEnv as its environment, labelled with its task, run and harness. A session
+// already live under the name converges: herdr-core refuses the second one as name_taken.
+func (s sessions) Start(ctx context.Context, t wire.TaskStart, harness string) error {
 	c, err := s.dial(ctx, t.Task)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = c.Close() }()
-	_, err = c.Run(ctx, herdr.RunReq{
-		Argv: s.argv, Name: sessionName, Cwd: "/workspace", NoParent: true,
-		Env:    sessionEnv(t),
-		Labels: map[string]string{"moor.task": t.Task, "moor.run": strconv.FormatInt(t.Run, 10)},
-	})
+	labels := map[string]string{"moor.task": t.Task, "moor.run": strconv.FormatInt(t.Run, 10)}
+	if harness != "" {
+		labels[runner.HarnessLabel] = harness
+	}
+	_, err = c.Run(ctx, herdr.RunReq{Argv: s.argv, Name: sessionName, Cwd: "/workspace", NoParent: true, Env: sessionEnv(t), Labels: labels})
 	if err != nil && !herdr.IsKind(err, herdr.KindNameTaken) {
 		return fmt.Errorf("start the session of %s: %w", t.Task, err)
 	}
@@ -463,7 +463,7 @@ func (s sessions) Watch(ctx context.Context, task string, on func(runner.Session
 			return
 		}
 		now := stateOf(t)
-		now.Launch = t.Labels[runner.LaunchLabel]
+		now.Launch, now.Harness = t.Labels[runner.LaunchLabel], t.Labels[runner.HarnessLabel]
 		if last == nil || *last != now {
 			last = &now
 			on(now)
