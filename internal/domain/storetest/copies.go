@@ -42,6 +42,7 @@ func RunCopies(t *testing.T, fresh func(t *testing.T) CopySubject) {
 		{"a save that read the stored version gives the next one", copyNextVersion},
 		{"a save from an older read is refused and changes nothing", copyMoved},
 		{"two first saves at once leave exactly one winner", copyRace},
+		{"two later saves from one read at once leave exactly one winner", copyLaterRace},
 		{"a save that drops a branch or a pull request is refused", copyShrinks},
 		{"a save that keeps what was there and adds is accepted", copyGrows},
 		{"seeded is kept from the first save that sends one", copySeeded},
@@ -147,48 +148,64 @@ func copyMoved(t *testing.T, s CopySubject) {
 func copyRace(t *testing.T, s CopySubject) {
 	for round := range 20 {
 		repo := domain.Repo{Host: "github.com", Path: domain.RepoPath("acme/race" + string(rune('a'+round)))}
-		if wins := raceRound(t, s.Store, repo, round); wins != 1 {
-			t.Fatalf("round %d: %d first saves won, want exactly 1", round, wins)
-		}
-		if got, _ := loadCopy(t, s.Store, "arm-1", repo, 0); got.Version != 1 || len(got.Made.Branches) != 1 {
-			t.Fatalf("round %d: the stored copy is %+v, want the winner's alone at version 1", round, got)
-		}
+		raceRound(t, s.Store, repo, round, 0)
 	}
 }
 
-// raceRound makes two first saves of the copy start together and counts the ones that won.
-func raceRound(t *testing.T, s CopyStore, repo domain.Repo, round int) int {
-	results, versions := firstSavesAtOnce(s, repo)
-	wins := 0
+func copyLaterRace(t *testing.T, s CopySubject) {
+	for round := range 20 {
+		repo := domain.Repo{Host: "github.com", Path: domain.RepoPath("acme/race" + string(rune('a'+round)))}
+		saveCopy(t, s.Store, "arm-1", repo, 0, copyOf("a", "1"))
+		raceRound(t, s.Store, repo, round, 1)
+	}
+}
+
+// raceRound makes two saves of the copy that both read the version read start together, and checks that exactly one
+// won with the next version and left its own content stored.
+func raceRound(t *testing.T, s CopyStore, repo domain.Repo, round int, read int64) {
+	t.Helper()
+	results, versions := savesAtOnce(s, repo, read)
+	var winners []int
 	for i, err := range results {
-		won, problem := raceOutcome(err, versions[i])
+		won, problem := raceOutcome(err, versions[i], read+1)
 		if won {
-			wins++
+			winners = append(winners, i)
 		}
 		if problem != "" {
-			t.Errorf("round %d: %s", round, problem)
+			t.Errorf("round %d after reading %d: %s", round, read, problem)
 		}
 	}
-	return wins
+	if len(winners) != 1 {
+		t.Fatalf("round %d after reading %d: %d saves won, want exactly 1", round, read, len(winners))
+	}
+	want := racer(winners[0])
+	if got, _ := loadCopy(t, s, "arm-1", repo, 0); got.Version != read+1 || !reflect.DeepEqual(got.Made, want.Made) {
+		t.Fatalf("round %d after reading %d: the stored copy is %+v, want the winner's %+v at version %d", round, read, got, want.Made, read+1)
+	}
 }
 
-// raceOutcome says whether a first save that raced another won, and what is wrong with its answer when it neither won
-// nor lost as it must, with the stored version 1.
-func raceOutcome(err error, version int64) (bool, string) {
+// raceOutcome says whether a save that raced another won, and what is wrong with its answer when it neither won with
+// version next nor lost with the moved error and the stored version next.
+func raceOutcome(err error, version, next int64) (bool, string) {
 	var moved *domain.CopyMovedError
 	switch {
-	case err == nil && version == 1:
+	case err == nil && version == next:
 		return true, ""
 	case err == nil:
-		return false, fmt.Sprintf("a first save gave version %d, want 1", version)
-	case !errors.As(err, &moved) || moved.Stored != 1:
-		return false, fmt.Sprintf("the losing save gave %v, want the moved error with stored version 1", err)
+		return false, fmt.Sprintf("a save gave version %d, want %d", version, next)
+	case !errors.As(err, &moved) || moved.Stored != next:
+		return false, fmt.Sprintf("the losing save gave %v, want the moved error with stored version %d", err, next)
 	}
 	return false, ""
 }
 
-// firstSavesAtOnce makes two first saves of a copy start together, each with a branch of its own.
-func firstSavesAtOnce(s CopyStore, repo domain.Repo) ([]error, []int64) {
+// racer is what save i of a race sends: what a first save may have stored, and a branch of its own.
+func racer(i int) domain.CopySaved {
+	return domain.CopySaved{Made: domain.ShadowMade{Branches: []domain.ShadowBranch{{Name: "a", SHA: "1"}, {Name: "b" + string(rune('0'+i)), SHA: "c"}}}}
+}
+
+// savesAtOnce makes two saves of a copy that both read the version read start together.
+func savesAtOnce(s CopyStore, repo domain.Repo, read int64) ([]error, []int64) {
 	results := make([]error, 2)
 	versions := make([]int64, 2)
 	var ready, done sync.WaitGroup
@@ -200,7 +217,7 @@ func firstSavesAtOnce(s CopyStore, repo domain.Repo) ([]error, []int64) {
 			defer done.Done()
 			ready.Done()
 			<-start
-			versions[i], results[i] = s.SaveCopy(context.Background(), "arm-1", repo, 0, copyOf("b"+string(rune('0'+i)), "c"))
+			versions[i], results[i] = s.SaveCopy(context.Background(), "arm-1", repo, read, racer(i))
 		}()
 	}
 	ready.Wait()
