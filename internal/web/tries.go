@@ -23,6 +23,8 @@ type HomeTries interface {
 	// TasksOfArm lists the tasks of the arm run, oldest first; StateRows lists the state rows of each of ids.
 	TasksOfArm(ctx context.Context, armRun domain.TaskID) ([]domain.Task, error)
 	StateRows(ctx context.Context, ids []domain.TaskID) (map[domain.TaskID][]domain.EventRow, error)
+	// ArmMade is what the arm run made, in every repository of its copies and in the proposals of all its tasks.
+	ArmMade(ctx context.Context, armRun domain.TaskID) (domain.ArmMade, error)
 }
 
 // Experiments reads the newest tasks whose lock records an arm of a settings experiment.
@@ -213,6 +215,9 @@ func (s *server) tryRow(ctx context.Context, tt domain.TryTask, reads armReads) 
 		arm = []domain.Task{t}
 	}
 	row.Tasks = len(arm)
+	if row.Made, err = s.armMade(ctx, t); err != nil {
+		return row, false, err
+	}
 	row.Lock = t.Lock
 	row.Usage = sumUsage(arm, t.ID, reads.usage)
 	versions, err := s.deps.Tasks.Versions(ctx, t.ID)
@@ -226,20 +231,27 @@ func (s *server) tryRow(ctx context.Context, tt domain.TryTask, reads armReads) 
 		return row, false, wrapRead("result words", t.ID, err)
 	}
 	row.Results = domain.CaseRows(standing.Summary, words)
-	for _, a := range arm {
-		asks, err := s.askCount(ctx, a.ID)
-		if err != nil {
-			return row, false, err
-		}
-		refusals, err := s.refusalCount(ctx, a.ID)
-		if err != nil {
-			return row, false, err
-		}
-		row.Asks += asks
-		row.Refusals += refusals
+	if row.Asks, row.Refusals, err = s.armAsksAndRefusals(ctx, arm); err != nil {
+		return row, false, err
 	}
 	row.Minutes = armMinutes(arm, reads.states)
 	return row, true, nil
+}
+
+// armAsksAndRefusals adds the asks and the refused requests of the tasks of an arm.
+func (s *server) armAsksAndRefusals(ctx context.Context, arm []domain.Task) (asks, refusals int, err error) {
+	for _, a := range arm {
+		n, err := s.askCount(ctx, a.ID)
+		if err != nil {
+			return 0, 0, err
+		}
+		m, err := s.refusalCount(ctx, a.ID)
+		if err != nil {
+			return 0, 0, err
+		}
+		asks, refusals = asks+n, refusals+m
+	}
+	return asks, refusals, nil
 }
 
 func wrapRead(what string, id domain.TaskID, err error) error {
@@ -282,6 +294,10 @@ type jsonTryRow struct {
 	Refusals int      `json:"refusals"`
 	// Tasks is how many tasks the arm ran: its first task and every task started inside it.
 	Tasks int `json:"tasks"`
+	// Commits, PullRequests and Proposals are what the arm made on its copies, null for a row that no Try measured.
+	Commits      *int `json:"commits"`
+	PullRequests *int `json:"pull_requests"`
+	Proposals    *int `json:"proposals"`
 }
 
 func (s *server) getTry(w http.ResponseWriter, r *http.Request) {
@@ -309,6 +325,10 @@ func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 		if row.Minutes >= 0 {
 			m := row.Minutes
 			j.Minutes = &m
+		}
+		if made := row.Made; made != nil {
+			commits, pulls, proposals := made.Commits(), made.Pulls(), len(made.Proposals)
+			j.Commits, j.PullRequests, j.Proposals = &commits, &pulls, &proposals
 		}
 		out[i] = j
 	}
@@ -359,6 +379,8 @@ type compareRow struct {
 	Asks, Refusals                         int
 	Failed                                 bool
 	Href, Task                             string
+	// Counts are what the row's arm ran and made, in the order of the columns: tasks, commits, pull requests, proposals.
+	Counts []compareCount
 	// Made is what the row's task would have created on the forge, kept by its shadow.
 	Made domain.ShadowMade
 }
@@ -376,6 +398,9 @@ func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
 	v.Starts = startNotes(rows)
 	v.Made = s.shadowMade(r.Context(), v.Rows)
 	s.heldOutHead(r.Context(), t.ID, &v)
+	if everyMeasured(rows) {
+		v.Note += reachedNothing
+	}
 	render(w, r, http.StatusOK, comparePage(s.pageData(r), v))
 }
 
@@ -415,7 +440,7 @@ func (s *server) heldOutHead(ctx context.Context, id domain.TryID, v *compareVie
 func compareRowsOf(rows []domain.TryRow) ([]compareRow, bool) {
 	out, ended := make([]compareRow, len(rows)), true
 	for i, row := range rows {
-		c := compareRow{Arm: string(row.Arm), Verdict: row.Verdict, Steps: "-", Tokens: "-", Min: "-", Asks: row.Asks, Refusals: row.Refusals, Href: "/tasks/" + string(row.Task), Task: string(row.Task)}
+		c := compareRow{Arm: string(row.Arm), Verdict: row.Verdict, Steps: "-", Tokens: "-", Min: "-", Asks: row.Asks, Refusals: row.Refusals, Href: "/tasks/" + string(row.Task), Task: string(row.Task), Counts: countsOf(row)}
 		if i == 0 || rows[i-1].Case != row.Case {
 			c.Case = row.Case
 		}

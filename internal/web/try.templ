@@ -22,7 +22,37 @@ func compareTitle(v compareView) string {
 
 const agreeRowClass = "flex min-h-8 items-center gap-3 border-b border-line px-3.5 py-0.5 last:border-b-0"
 
-const compareRowClass = "grid min-h-8 grid-cols-compare items-center gap-3 border-b border-line px-3.5 py-0.5 last:border-b-0"
+// compareRowClass is a row of the compare table. It stacks when its panel (a @container) is under 56rem wide, whatever the
+// window: the case, the numbers, the counts and the link each on a line of their own.
+const compareRowClass = "grid min-h-8 grid-cols-compare items-center gap-x-1 border-b border-line px-3 py-0.5 last:border-b-0 @4xl:grid-cols-compare-wide @4xl:gap-x-1.5 @4xl:px-3.5"
+
+const compareCaseClass = "col-span-full min-w-0 wrap-anywhere empty:hidden @4xl:col-auto @4xl:empty:block @4xl:truncate"
+
+// compareCountsClass holds the four counts: a line under the numbers when stacked, and four cells of the grid when wide.
+const compareCountsClass = "col-span-full flex flex-wrap gap-x-3 py-0.5 @max-4xl:text-sm @4xl:contents"
+
+// countLinkClass is a link that keeps the colour and the size of the number it sits in, so it reads as a number first.
+const countLinkClass = "cursor-pointer underline decoration-line-strong underline-offset-3 hover:text-text"
+
+const compareLinkClass = "col-span-full justify-self-start empty:hidden @4xl:col-auto @4xl:justify-self-end"
+
+// countCell draws one count of a row: the number, with its noun when stacked, a link when it has an address, and a dash,
+// wide only, when the row does not know it. Every count goes through here, so a count gets its link by being given one.
+templ countCell(c compareCount) {
+	<span class={ "tabular-nums", templ.KV("text-faint", c.Known && c.N == 0), templ.KV("@max-4xl:hidden", !c.Known) } data-count={ c.Kind() }>
+		if !c.Known {
+			{ "-" }
+		} else if c.Href != "" {
+			<a class={ countLinkClass } href={ templ.URL(c.Href) }>@countFigure(c)</a>
+		} else {
+			@countFigure(c)
+		}
+	</span>
+}
+
+templ countFigure(c compareCount) {
+	{ strconv.Itoa(c.N) }<span class="@4xl:hidden">{ " " + c.Word() }</span>
+}
 
 // trySave is the line under the Try's head for a draft candidate: the version it was saved as, else the button that
 // saves it. A save answers with it out of band so the page needs no reload.
@@ -67,7 +97,7 @@ templ comparePage(p page, v compareView) {
 				<p class="pl-6 font-mono text-sm text-muted">{ v.Kind } { v.Cand } against { v.Base }</p>
 				@trySave(v.ID, v.SavedAs, v.SaveAs, false)
 			</div>
-			<section class={ clipPanel } id="compare">
+			<section class={ clipPanel, "@container" } id="compare">
 				<div class={ boxHeadClass }><b>{ v.Delta }</b></div>
 				<div class={ boxSubClass }><span class="text-muted">{ v.Note }</span></div>
 				for _, s := range v.Starts {
@@ -75,7 +105,7 @@ templ comparePage(p page, v compareView) {
 				}
 				<div>
 					<div class={ compareRowClass + " text-sm text-faint" }>
-						<span>Case</span>
+						<span class="hidden @4xl:block">Case</span>
 						<span>Arm</span>
 						<span>Verdict</span>
 						<span>Steps</span>
@@ -83,11 +113,17 @@ templ comparePage(p page, v compareView) {
 						<span>Min</span>
 						<span>Asks</span>
 						<span>Refusals</span>
-						<span></span>
+						<span class="hidden @4xl:contents">
+							<span>Tasks</span>
+							<span>Commits</span>
+							<span>Pull requests</span>
+							<span>Proposals</span>
+						</span>
+						<span class="empty:hidden"></span>
 					</div>
 					for _, r := range v.Rows {
-						<div class={ compareRowClass, templ.KV("[&:not(:first-child)]:border-t [&:not(:first-child)]:border-t-line-strong", r.Case != "") }>
-							<span class="min-w-0 truncate">{ r.Case }</span>
+						<div class={ compareRowClass, templ.KV("[&:not(:first-child)]:border-t [&:not(:first-child)]:border-t-line-strong", r.Case != "") } data-row={ r.Task }>
+							<span class={ compareCaseClass }>{ r.Case }</span>
 							<span>{ r.Arm }</span>
 							<span class={ templ.KV("font-semibold text-bad", r.Verdict == "fail") }>{ r.Verdict }</span>
 							<span class="tabular-nums">{ r.Steps }</span>
@@ -95,7 +131,12 @@ templ comparePage(p page, v compareView) {
 							<span class="tabular-nums">{ r.Min }</span>
 							<span class="tabular-nums">{ r.Asks }</span>
 							<span class="tabular-nums">{ r.Refusals }</span>
-							<span class="justify-self-end">
+							<span class={ compareCountsClass }>
+								for _, c := range r.Counts {
+									@countCell(c)
+								}
+							</span>
+							<span class={ compareLinkClass }>
 								if r.Failed {
 									<a class={ lnkClass } href={ templ.SafeURL(r.Href + "/agent") }>Transcript</a>
 								}
