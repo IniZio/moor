@@ -2,6 +2,8 @@ package shadowforge
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -29,6 +31,7 @@ func (sh *Shadow) made(ctx context.Context) (domain.ShadowMade, error) {
 }
 
 // Branches lists the branches the Try pushed since the seed, by name, and each it wrote before, wherever it is now.
+// A branch's subjects are the commits the Try pushed there that the seed lacks, newest first, whichever branch it is.
 func (g *Git) Branches(ctx context.Context) ([]domain.ShadowBranch, error) {
 	now, err := g.refs(ctx, "refs/heads")
 	if err != nil {
@@ -40,7 +43,7 @@ func (g *Git) Branches(ctx context.Context) ([]domain.ShadowBranch, error) {
 			continue
 		}
 		name := strings.TrimPrefix(ref, "refs/heads/")
-		log, err := g.out(ctx, "log", "--format=%s", "HEAD.."+sha)
+		log, err := g.pushed(ctx, sha)
 		if err != nil {
 			return nil, err
 		}
@@ -52,6 +55,17 @@ func (g *Git) Branches(ctx context.Context) ([]domain.ShadowBranch, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// pushed is the subjects of the commits reachable from sha that the seed lacks, newest first. The seed's commits go to
+// git on its standard input, as a seed may hold thousands.
+func (g *Git) pushed(ctx context.Context, sha string) (string, error) {
+	var in strings.Builder
+	in.WriteString(sha + "\n")
+	for _, seeded := range slices.Sorted(maps.Values(g.seeded)) {
+		in.WriteString("^" + seeded + "\n")
+	}
+	return g.outStdin(ctx, in.String(), "log", "--format=%s", "--stdin")
 }
 
 // refs is each ref of the copy under prefixes, by its whole name, at its commit.
