@@ -114,20 +114,25 @@ func serveRedirected(ctx context.Context, p *proxy.Proxy, addr netip.Addr, log *
 // portal keeps, in a folder of its own, with its pull requests linked to the task's page on the portal. It gives the
 // bytes of the folder once the copy opened.
 func openShadow(portal, task string) proxy.OpenShadow {
+	return openWith(portal, task, shadowforge.Open)
+}
+
+// openWith is openShadow with the function that opens the clone given, so a test can fake GitHub.
+func openWith(portal, task string, open func(context.Context, shadowforge.Seed) (*shadowforge.Shadow, error)) proxy.OpenShadow {
 	return func(ctx context.Context, c domain.Copy, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, int64, error) {
 		repo := string(c.Repo.Path)
 		dir, err := os.MkdirTemp("", "moor-shadow-")
 		if err != nil {
 			return nil, 0, fmt.Errorf("the shadow of %s: %w", repo, err)
 		}
-		sh, err := shadowforge.Open(ctx, shadowforge.Seed{
+		sh, err := open(ctx, shadowforge.Seed{
 			Dir: dir, Repo: repo, Git: "https://github.com", API: "https://api.github.com",
 			Page: portal + "/tasks/" + task + "/shadow", Token: token, Store: store,
 			Ref: c.Ref, Commit: string(c.Commit), PullRequests: c.PullRequests,
 		})
 		if err != nil {
 			_ = os.RemoveAll(dir)
-			return nil, 0, err //nolint:wrapcheck // the shadow names the repository
+			return nil, 0, err
 		}
 		return sh, treeBytes(dir), nil
 	}
