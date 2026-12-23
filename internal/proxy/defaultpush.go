@@ -103,7 +103,7 @@ func ruledCommands(cmds []*packp.Command, defaultBranch string, grant domain.Def
 
 // judgeRuled reads the pack of a push that updates branches a rule names, and judges each by checkRuled. It gives the
 // pack for the push to go on with, and the place in the push of the command it refused.
-func (p *Proxy) judgeRuled(r *http.Request, authorize func(*http.Request) error, grant domain.DefaultPush, cmds []ruled, body io.Reader) (io.Reader, refused, int, bool) {
+func (p *Proxy) judgeRuled(r *http.Request, from http.RoundTripper, grant domain.DefaultPush, cmds []ruled, body io.Reader) (io.Reader, refused, int, bool) {
 	pack, err := io.ReadAll(io.LimitReader(body, maxGrantedPack+1))
 	if err == nil && len(pack) > maxGrantedPack {
 		err = errors.New("its pack is larger than 64 MiB")
@@ -112,7 +112,7 @@ func (p *Proxy) judgeRuled(r *http.Request, authorize func(*http.Request) error,
 		return bytes.NewReader(pack), refused{domain.DenyPush, uncheckable(cmds[0].s, err)}, cmds[0].at, true
 	}
 	for _, u := range cmds {
-		if f, no := p.checkRuled(r, pushedURL(r), authorize, u.s, u.c, pack); no {
+		if f, no := p.checkRuled(r, pushedURL(r), from, u.s, u.c, pack); no {
 			return bytes.NewReader(pack), f, u.at, true
 		}
 	}
@@ -121,10 +121,10 @@ func (p *Proxy) judgeRuled(r *http.Request, authorize func(*http.Request) error,
 
 // checkRuled judges c, an update of a branch that a rule may allow: the forge's head must be c's old commit, c's new
 // commit must descend from it, and every path changed between the two must match a glob of the rule, when it has any.
-// It reads the old commit's trees from the forge with the rule's credential, as authorize sets it, and the new ones
-// from pack, the push's own.
-func (p *Proxy) checkRuled(r *http.Request, repoURL string, authorize func(*http.Request) error, s scope, c *packp.Command, pack []byte) (refused, bool) {
-	oldC, newC, err := p.commits(r, repoURL, authorize, c, pack)
+// It reads the old commit's trees through from, which reaches the repository the push goes to, and the new ones from
+// pack, the push's own.
+func (p *Proxy) checkRuled(r *http.Request, repoURL string, from http.RoundTripper, s scope, c *packp.Command, pack []byte) (refused, bool) {
+	oldC, newC, err := p.commits(r, repoURL, from, c, pack)
 	if err != nil {
 		return refused{domain.DenyPush, uncheckable(s, err)}, true
 	}
@@ -144,10 +144,10 @@ func (p *Proxy) checkRuled(r *http.Request, repoURL string, authorize func(*http
 	return refused{}, false
 }
 
-// commits are c's old commit, fetched from the forge, and its new one, read from pack, which may lean on the old.
-func (p *Proxy) commits(r *http.Request, repoURL string, authorize func(*http.Request) error, c *packp.Command, pack []byte) (*object.Commit, *object.Commit, error) {
+// commits are c's old commit, fetched through from, and its new one, read from pack, which may lean on the old.
+func (p *Proxy) commits(r *http.Request, repoURL string, from http.RoundTripper, c *packp.Command, pack []byte) (*object.Commit, *object.Commit, error) {
 	st := memory.NewStorage()
-	if err := p.fetchCommit(r, repoURL, authorize, c.Old, st); err != nil {
+	if err := fetchCommit(r, repoURL, from, c.Old, st); err != nil {
 		return nil, nil, err
 	}
 	if len(pack) > 0 {
@@ -178,13 +178,14 @@ func offPaths(changes object.Changes, globs []string) (string, bool) {
 	return "", false
 }
 
-// fetchCommit fetches commit, with its trees and files but none of its history, from the repository at repoURL into st.
-func (p *Proxy) fetchCommit(r *http.Request, repoURL string, authorize func(*http.Request) error, commit plumbing.Hash, st *memory.Storage) error {
+// fetchCommit fetches commit, with its trees and files but none of its history, from the repository at repoURL, through
+// from, into st.
+func fetchCommit(r *http.Request, repoURL string, from http.RoundTripper, commit plumbing.Hash, st *memory.Storage) error {
 	ep, err := transport.NewEndpoint(repoURL)
 	if err != nil {
 		return fmt.Errorf("read the repository address: %w", err)
 	}
-	client := githttp.NewClient(&http.Client{Timeout: fetchTimeout, Transport: authorized{base: p.gp.Tr, set: authorize}})
+	client := githttp.NewClient(&http.Client{Timeout: fetchTimeout, Transport: from})
 	s, err := client.NewUploadPackSession(ep, nil)
 	if err != nil {
 		return fmt.Errorf("open a fetch: %w", err)
@@ -211,6 +212,15 @@ func (p *Proxy) fetchCommit(r *http.Request, repoURL string, authorize func(*htt
 		return fmt.Errorf("read the fetched pack: %w", err)
 	}
 	return nil
+}
+
+// oldCommitFrom reaches the repository a ruled push goes to, for its old commit: the copy that a push of a task a Try
+// measures goes to, with no credential, and the forge, with the credential inject would set, for any other push.
+func (p *Proxy) oldCommitFrom(pol *domain.Policy, v verdict) http.RoundTripper {
+	if v.copy != nil {
+		return copyTransport{p: p, c: *v.copy, rule: *v.pass}
+	}
+	return authorized{base: p.gp.Tr, set: p.authorizer(pol, *v.pass, v.bound)}
 }
 
 // authorizer sets on a request of the proxy's own the credential inject would set for the rule and bound.

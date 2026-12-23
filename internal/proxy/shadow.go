@@ -100,14 +100,10 @@ func (p *Proxy) toCopy(c domain.Copy, host string, port int, path string, rule d
 		if err != nil {
 			return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, "the proxy could not open the Try's copy of "+string(c.Repo.Path)+": "+err.Error()+"\n"), nil
 		}
-		u, err := url.Parse(base + "/" + host + r.URL.EscapedPath())
+		out, err := copyRequest(r, base, host)
 		if err != nil {
 			return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, "the proxy could not address the Try's shadow forge: "+err.Error()+"\n"), nil
 		}
-		u.RawQuery = r.URL.RawQuery
-		out := r.Clone(r.Context())
-		out.URL, out.Host, out.RequestURI = u, u.Host, ""
-		out.Header.Del("Authorization")
 		resp, err := shadowTransport.RoundTrip(out)
 		if err != nil {
 			return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, "the proxy could not reach the Try's shadow forge: "+err.Error()+"\n"), nil
@@ -117,6 +113,45 @@ func (p *Proxy) toCopy(c domain.Copy, host string, port int, path string, rule d
 		}
 		return resp, nil
 	})
+}
+
+// copyRequest is r sent to the copy served at base, under /{host}, with no credential.
+func copyRequest(r *http.Request, base, host string) (*http.Request, error) {
+	u, err := url.Parse(base + "/" + host + r.URL.EscapedPath())
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the parse error names the address
+	}
+	u.RawQuery = r.URL.RawQuery
+	out := r.Clone(r.Context())
+	out.URL, out.Host, out.RequestURI = u, u.Host, ""
+	out.Header.Del("Authorization")
+	return out, nil
+}
+
+// copyTransport sends a request of the proxy's own to c's copy, as toCopy sends the task's, opening the copy when it
+// is not open yet.
+type copyTransport struct {
+	p    *Proxy
+	c    domain.Copy
+	rule domain.Rule
+}
+
+func (t copyTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	base, err := t.p.copyAt(r.Context(), t.c, t.rule)
+	if err != nil {
+		return nil, fmt.Errorf("open the Try's copy of %s: %w", t.c.Repo.Path, err)
+	}
+	host, _ := target(r)
+	out, err := copyRequest(r, base, host)
+	if err != nil {
+		return nil, fmt.Errorf("address the Try's copy: %w", err)
+	}
+	resp, err := shadowTransport.RoundTrip(out)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the fetch names its step
+	}
+	resp.Request = r // the caller's request, so the fetch reads no redirect into the copy's address
+	return resp, nil
 }
 
 // refuseUnsent refuses with refused a write of a task a Try measures whose credential the policy withholds, as GitHub's 401

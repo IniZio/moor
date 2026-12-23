@@ -100,7 +100,7 @@ func (p *Proxy) judgeCommands(r *http.Request, pol *domain.Policy, v verdict, pa
 	if len(list) > 0 || len(ruled) == 0 {
 		return body, statuses, list
 	}
-	body, f, at, no := p.judgeRuled(r, p.authorizer(pol, *v.pass, v.bound), grant, ruled, body)
+	body, f, at, no := p.judgeRuled(r, p.oldCommitFrom(pol, v), grant, ruled, body)
 	if no {
 		return body, otherwise(len(req.Commands), at, f.detail), []refused{f}
 	}
