@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json"
 	"path"
+	"strings"
 	"time"
 )
 
@@ -36,6 +37,12 @@ const tryMark = "+try-"
 
 // ForTry is the group of a task of the arm run id: a group of its own, so the task supersedes nothing.
 func (g EventGroup) ForTry(id TaskID) EventGroup { return g + EventGroup(tryMark+string(id)) }
+
+// LacksArmRun tells whether the task's group has a Try's ending while the task holds no arm run. No store keeps such a
+// task, since nothing would then tell that a Try measures it.
+func (t Task) LacksArmRun() bool {
+	return t.ArmRun == "" && t.Event != nil && strings.Contains(string(t.Event.Group), tryMark)
+}
 
 // Measured tells whether a Try measures the task, which its arm run alone decides. Such a task reads the forge and never
 // writes to it, and posts nothing back to its event.

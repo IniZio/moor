@@ -272,6 +272,27 @@ func copies(t *testing.T, s Subject) {
 	}
 }
 
+func tryNeedsArmRun(t *testing.T, s Subject) {
+	ctx := context.Background()
+	tried := evented("t1", "r1")
+	tried.Event.Group = tried.Event.Group.ForTry("t1")
+	if _, err := s.Store.Save(ctx, domain.TaskWrite{Task: tried, Create: true, Events: eventsFrom("t1", 1, 1)}); err == nil {
+		t.Error("a task whose group has a Try's ending and no arm run was stored")
+	}
+	if _, err := s.Store.Load(ctx, "t1"); err == nil {
+		t.Error("a refused create left a task behind")
+	}
+	tried.ArmRun = "t1"
+	cur := create(t, s, tried)
+	cur.ArmRun = ""
+	if _, err := s.Store.Save(ctx, domain.TaskWrite{Task: cur}); err == nil {
+		t.Error("a Try's task lost its arm run")
+	}
+	if got := load(t, s, "t1").ArmRun; got != "t1" {
+		t.Errorf("a refused write left the arm run %q, want t1", got)
+	}
+}
+
 func armRun(t *testing.T, s Subject) {
 	tried := evented("t1", "r1")
 	tried.ArmRun = "t1"
