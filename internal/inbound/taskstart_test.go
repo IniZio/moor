@@ -191,13 +191,22 @@ func TestATaskThatATaskStartedStartsNothing(t *testing.T) {
 func TestATaskThatATryMeasuresStartsNothing(t *testing.T) {
 	w := newStartWorld("Project map")
 	from := caller()
-	from.Event = &domain.Event{Source: "github", Group: domain.EventGroup("g").ForTry(from.ID), Rev: "r"}
+	from.Event, from.ArmRun = &domain.Event{Source: "github", Group: domain.EventGroup("g").ForTry(from.ID), Rev: "r"}, from.ID
 	_, err := w.start(from, "Project map", "x")
 	if !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), "measured by a Try, which starts no task") || len(w.started) != 0 {
 		t.Errorf("err = %v, started %d, want a refusal that a Try measures it", err, len(w.started))
 	}
 	if notes := w.notes["41"]; len(notes) != 1 || !strings.Contains(notes[0], domain.PhaseTaskRefused) {
 		t.Errorf("notes %q, want the refusal noted", notes)
+	}
+}
+
+func TestATaskWithAnArmRunStartsNothingWhateverItsGroup(t *testing.T) {
+	w := newStartWorld("Project map")
+	from := caller()
+	from.ArmRun = from.ID
+	if _, err := w.start(from, "Project map", "x"); !errors.Is(err, domain.ErrRefused) || len(w.started) != 0 {
+		t.Errorf("err = %v, started %d, want a refusal that a Try measures it", err, len(w.started))
 	}
 }
 

@@ -313,6 +313,9 @@ func compareID(a, b domain.TaskID) int {
 }
 
 func (m *Memory) check(w domain.TaskWrite) error {
+	if w.Task.LacksArmRun() {
+		return fmt.Errorf("task %s: group %s has a Try's ending and no arm run", w.Task.ID, w.Task.Event.Group)
+	}
 	cur, exists := m.tasks[w.Task.ID]
 	if err := m.checkRow(w, cur, exists); err != nil {
 		return err

@@ -54,8 +54,9 @@ func TestAPullRequestAnyMoorTaskOpenedIsListedForItsRepository(t *testing.T) {
 	ranTask(t, s, "another-repo", other, nil, pullOutput(t, 1, domain.OutputPullRequest, pullURL(other, 6)))
 	ranTask(t, s, "free-prompt", shop, func(task *domain.Task) { task.Spec, task.Event = nil, nil }, pullOutput(t, 1, domain.OutputPullRequest, pullURL(shop, 7)))
 	ranTask(t, s, "draft", shop, func(task *domain.Task) { task.DraftOf = audit }, pullOutput(t, 1, domain.OutputPullRequest, pullURL(shop, 8)))
-	ranTask(t, s, "baseline", shop, func(task *domain.Task) { task.Event.Group = task.Event.Group.ForTry("t1") },
+	ranTask(t, s, "baseline", shop, func(task *domain.Task) { task.Event.Group, task.ArmRun = task.Event.Group.ForTry("t1"), "t1" },
 		pullOutput(t, 1, domain.OutputPullRequest, pullURL(shop, 9)))
+	ranTask(t, s, "armed", shop, func(task *domain.Task) { task.ArmRun = "armed" }, pullOutput(t, 1, domain.OutputPullRequest, pullURL(shop, 13)))
 	ranTask(t, s, "branch-only", shop, nil, pullOutput(t, 1, domain.OutputBranchPush, "https://github.com/acme/shop/tree/bump"),
 		pullOutput(t, 2, domain.OutputComment, pullURL(shop, 10)+"#issuecomment-1"))
 	ranTask(t, s, "shadow-page", shop, nil, pullOutput(t, 1, domain.OutputPullRequest, "https://portal.example.com/tasks/9/pulls/1"),

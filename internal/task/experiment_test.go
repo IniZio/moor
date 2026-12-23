@@ -30,9 +30,7 @@ func TestATaskThatNamesNoHarnessJoinsTheExperimentUnlessATryMeasuresIt(t *testin
 			return svc.StartByEvent(h.ctx(), task.EventInput{ID: "e1", Repo: h.repo, Spec: spec, Event: ev, Prompt: "p"})
 		}, arm("e1"), map[string]string{"launcher": arm("e1")}},
 		{"measured by a Try", func() (task.Outcome, error) {
-			tried := ev
-			tried.Group = ev.Group.ForTry("e2")
-			return svc.StartByEvent(h.ctx(), task.EventInput{ID: "e2", Repo: h.repo, Spec: spec, Event: tried, Prompt: "p"})
+			return svc.StartByEvent(h.ctx(), task.EventInput{ID: "e2", Repo: h.repo, Spec: spec, Event: ev, Prompt: "p", ArmRun: "e2"})
 		}, "claude", nil},
 	}
 	for _, c := range cases {

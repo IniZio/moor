@@ -114,7 +114,7 @@ func (s *Store) SetHeldOut(ctx context.Context, id int64, was, verdict, change s
 // none a Try measured.
 func (s *Store) RecentRuns(ctx context.Context, spec string, n int, skip domain.Repo) ([]domain.Task, error) {
 	rows, err := s.db.Query(ctx, selectTask+`WHERE spec_name = $1 AND event_source IS NOT NULL AND ended_at IS NOT NULL
-		AND draft_of = '' AND event_group NOT LIKE '%+try-%' AND NOT (repo_host = $2 AND repo_path = $3)
+		AND draft_of = '' AND arm_run = '' AND NOT (repo_host = $2 AND repo_path = $3)
 		ORDER BY ended_at DESC, id LIMIT $4`, spec, string(skip.Host), string(skip.Path), n)
 	if err != nil {
 		return nil, fmt.Errorf("recent runs of %s: %w", spec, err)

@@ -171,7 +171,7 @@ func TestATryStoresNoPictures(t *testing.T) {
 	ctx := context.Background()
 	_, err := r.tasks.StartByEvent(ctx, task.EventInput{
 		ID: "m1", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Spec: domain.Spec{Name: "evidence", File: "tasks/evidence.yaml"},
-		Event: domain.Event{Source: "forge", Group: domain.EventGroup("acme/app#7").ForTry("m1"), Rev: "abc"}, Prompt: "p",
+		Event: domain.Event{Source: "forge", Group: "acme/app#7", Rev: "abc"}, Prompt: "p", ArmRun: "m1",
 	})
 	if err != nil {
 		t.Fatal(err)

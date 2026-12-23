@@ -36,7 +36,9 @@ func TestATaskAsksItsSpecsForgeScopeAndATryAsksItAtReadLevel(t *testing.T) {
 	writes := spec
 	writes.Repos = []domain.TaskRepo{{Actions: []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}}}
 	try := writes
-	try.Event = &domain.Event{Group: domain.EventGroup("g").ForTry("9")}
+	try.Event, try.ArmRun = &domain.Event{Group: domain.EventGroup("g").ForTry("9")}, "9"
+	armed := writes
+	armed.ArmRun = "9"
 	for name, c := range map[string]struct {
 		task domain.Task
 		want domain.ForgeScope
@@ -46,6 +48,7 @@ func TestATaskAsksItsSpecsForgeScopeAndATryAsksItAtReadLevel(t *testing.T) {
 		"a spec that declares nothing":     {none, domain.ForgeScope{}},
 		"a spec that pushes and opens":     {writes, domain.ForgeScope{Contents: w, PullRequests: w}},
 		"a Try of it reads the same areas": {try, domain.ForgeScope{Contents: r, PullRequests: r}},
+		"an arm run reads with any group":  {armed, domain.ForgeScope{Contents: r, PullRequests: r}},
 	} {
 		if got := c.task.ForgeScope(domain.Repo{}); got != c.want {
 			t.Errorf("%s: scope %+v, want %+v", name, got, c.want)

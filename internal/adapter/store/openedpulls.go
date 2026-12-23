@@ -20,7 +20,7 @@ func (s *Store) OpenedPulls(ctx context.Context, repo domain.Repo) ([]string, er
 	prefix := strings.ToLower("https://" + repo.String() + "/pull/")
 	rows, err := s.db.Query(ctx, `SELECT e.data->>'url' FROM task_events e JOIN tasks t ON t.id = e.task_id
 		WHERE t.repo_host = $1 AND t.repo_path = $2
-			AND t.draft_of = '' AND coalesce(t.event_group, '') NOT LIKE '%+try-%'
+			AND t.draft_of = '' AND t.arm_run = ''
 			AND e.kind = 'output' AND e.data->>'kind' = 'pull_request'
 			AND starts_with(lower(e.data->>'url'), $3) AND substr(lower(e.data->>'url'), length($3) + 1) ~ '^[0-9]+$'
 		GROUP BY e.data->>'url' ORDER BY max(e.at) DESC, e.data->>'url' DESC LIMIT $4`,

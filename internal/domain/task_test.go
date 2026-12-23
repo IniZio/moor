@@ -62,7 +62,9 @@ func TestAnswers(t *testing.T) {
 	run := evented("review", "manual")
 	run.StartedBy = "ann"
 	measured := evented("review", "forge")
-	measured.Event.Group = measured.Event.Group.ForTry("t9")
+	measured.Event.Group, measured.ArmRun = measured.Event.Group.ForTry("t9"), "t9"
+	armed := evented("review", "forge")
+	armed.ArmRun = "t9"
 	cases := map[string]struct {
 		task domain.Task
 		want bool
@@ -72,6 +74,7 @@ func TestAnswers(t *testing.T) {
 		"source not answerable":   {evented("nightly", "schedule"), false},
 		"run by hand, not listed": {run, false},
 		"measured by a Try":       {measured, false},
+		"an arm run, plain group": {armed, false},
 	}
 	for name, c := range cases {
 		if got := c.task.Answers(answerable); got != c.want {

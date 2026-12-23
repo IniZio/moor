@@ -39,6 +39,7 @@ type EventInput struct {
 	// Heads fixes the commit the task reads each repository its spec grants, other than Repo, at.
 	Heads map[domain.Repo]domain.Commit
 	// ArmRun is the id of the task a Try started, which is the task's own id for that task, and empty for a task no Try measures.
+	// A task with one gets its event's group with the Try's ending, so it supersedes no real task and none supersedes it.
 	ArmRun domain.TaskID
 }
 
@@ -50,7 +51,7 @@ func (s *Service) StartByEvent(ctx context.Context, in EventInput) (Outcome, err
 		return Outcome{}, err
 	}
 	joins := in.ID
-	if in.Event.Group.Measured() {
+	if t.Measured() {
 		joins = ""
 	}
 	if t.Harness, t.Experiments, err = s.harnessOf(ctx, in.Harness, joins); err != nil {
@@ -74,6 +75,9 @@ func eventTask(in EventInput) (domain.Task, error) {
 		return domain.Task{}, fmt.Errorf("%w: an event task needs an id, a repository, a spec name and file, a source, a group and a rev", ErrBadInput)
 	}
 	ev.Context = bytes.Clone(ev.Context)
+	if in.ArmRun != "" {
+		ev.Group = ev.Group.ForTry(in.ArmRun)
+	}
 	startedBy := domain.EventPerson(ev.Source)
 	if in.By != "" {
 		startedBy = in.By
