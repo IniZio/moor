@@ -3,7 +3,6 @@ package domain
 import (
 	"encoding/json"
 	"path"
-	"strings"
 	"time"
 )
 
@@ -38,11 +37,9 @@ const tryMark = "+try-"
 // ForTry is the group of a task of the arm run id: a group of its own, so the task supersedes nothing.
 func (g EventGroup) ForTry(id TaskID) EventGroup { return g + EventGroup(tryMark+string(id)) }
 
-// Measured tells whether a Try started the task of this group. Such a task posts nothing back to its event.
-func (g EventGroup) Measured() bool { return strings.Contains(string(g), tryMark) }
-
-// Measured tells whether a Try started the task. Such a task reads the forge and never writes to it.
-func (t Task) Measured() bool { return t.Event != nil && t.Event.Group.Measured() }
+// Measured tells whether a Try measures the task, which its arm run alone decides. Such a task reads the forge and never
+// writes to it, and posts nothing back to its event.
+func (t Task) Measured() bool { return t.ArmRun != "" }
 
 // Slots is how many slots the task holds on its machine: its Boxes, and one for a task whose Boxes is 0.
 func (t Task) Slots() int { return max(t.Boxes, 1) }
@@ -146,7 +143,7 @@ func (t Task) RunByHand() bool {
 // Answers tells whether the task posts its result back to its event, which it does when the event's source is
 // answerable and the task is neither a draft nor measured by a Try.
 func (t Task) Answers(answerable map[EventSource]bool) bool {
-	return t.Event != nil && t.DraftOf == "" && !t.Event.Group.Measured() && answerable[t.Event.Source]
+	return t.Event != nil && t.DraftOf == "" && !t.Measured() && answerable[t.Event.Source]
 }
 
 func (t Task) Flow(answerable map[EventSource]bool) Flow {
