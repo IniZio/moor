@@ -13,7 +13,7 @@ func styleDeclarations(selector string) string {
 		if !ok {
 			continue
 		}
-		for _, s := range strings.Split(sel, ",") {
+		for _, s := range splitSelectors(sel) {
 			if s == selector {
 				out = append(out, decls)
 			}
@@ -22,23 +22,66 @@ func styleDeclarations(selector string) string {
 	return strings.Join(out, ";")
 }
 
-func TestAReportPinsTheLastColumnOfATableAndKeepsItsColumnsWide(t *testing.T) {
+// splitSelectors cuts a selector list at its top-level commas, so the comma of :is(th,td) stays inside it.
+func splitSelectors(list string) []string {
+	var out []string
+	depth, from := 0, 0
+	for i, r := range list {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, list[from:i])
+				from = i + 1
+			}
+		}
+	}
+	return append(out, list[from:])
+}
+
+// selectorsDeclaring lists the selector of every rule of the stylesheet whose declarations hold decl.
+func selectorsDeclaring(decl string) []string {
+	var out []string
+	for _, line := range strings.Split(reportStyle, "\n") {
+		if sel, decls, ok := strings.Cut(line, "{"); ok && strings.Contains(decls, decl) {
+			out = append(out, sel)
+		}
+	}
+	return out
+}
+
+func TestAReportPinsTheLastColumnOnlyWhenItHoldsNoPictureAndKeepsItsColumnsWide(t *testing.T) {
+	// A table whose last column holds a picture or a film is not pinned: the column is wide and would cover the one before it.
+	const text = "table:not(:has(td:last-child :is(img,video)))"
 	for _, c := range []struct{ selector, want string }{
 		{"main", "max-width:72rem"},
 		{"main>p", "max-width:56rem"},
-		{"th:last-child", "position:sticky;right:0"},
-		{"td:last-child", "position:sticky;right:0"},
-		{"th:last-child", "box-shadow:-1px 0 0 var(--line)"},
+		{"th:last-child", "border-right:0"},
+		{"td:last-child", "border-right:0"},
+		{text + " :is(th,td):last-child", "position:sticky;right:0"},
+		{text + " :is(th,td):last-child", "box-shadow:-1px 0 0 var(--line)"},
 		{"th", "background:var(--soft)"},
-		{"td:last-child", "background:var(--bg)"},
-		{"tbody tr:nth-child(even) td:last-child", "background:color-mix(in srgb,var(--soft) 55%,var(--bg))"},
+		{text + " td:last-child", "background:var(--bg)"},
+		{text + " tbody tr:nth-child(even) td:last-child", "background:color-mix(in srgb,var(--soft) 55%,var(--bg))"},
 	} {
 		if got := styleDeclarations(c.selector); !strings.Contains(got, c.want) {
 			t.Errorf("%s declares %q, which lacks %q", c.selector, got, c.want)
 		}
 	}
+	// Every table that has a picture in its last column keeps the plain rule: no other rule pins a cell.
+	for _, plain := range []string{"th:last-child", "td:last-child"} {
+		if got := styleDeclarations(plain); strings.Contains(got, "position") {
+			t.Errorf("%s positions its cell for every table: %q", plain, got)
+		}
+	}
+	if pins := selectorsDeclaring("position:sticky"); len(pins) != 1 || pins[0] != text+" :is(th,td):last-child" {
+		t.Errorf("the rules that declare position:sticky are %q, want only the text-column rule", pins)
+	}
 	// A pinned cell that is see-through shows the text that scrolls under it.
-	if got := styleDeclarations("tbody tr:nth-child(even) td:last-child"); strings.Contains(got, "transparent") {
+	if got := styleDeclarations(text + " tbody tr:nth-child(even) td:last-child"); strings.Contains(got, "transparent") {
 		t.Errorf("the pinned cell of an even row is see-through: %q", got)
 	}
 }
