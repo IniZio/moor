@@ -16,7 +16,7 @@ func (s *Service) WaitForStarted(ctx context.Context, id domain.TaskID) (Outcome
 			return decision{task: t}, nil
 		}
 		t.Awaits = domain.AwaitsStarted
-		return e.run(t, op{signal: domain.WaitStarted, reason: "waiting for the tasks it started"})
+		return e.run(t, op{signal: domain.WaitStarted, reason: domain.ReasonWaitsForStarted})
 	})
 }
 
