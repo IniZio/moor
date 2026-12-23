@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/cgi"
 	"os"
@@ -39,7 +40,7 @@ var copyConfig = [][2]string{
 	{"fetch.writeCommitGraph", "false"},
 }
 
-// seededFile holds, in the copy, the commit of each branch and pull request the forge had at the seed, one to a line.
+// seededFile holds, in the copy, the commit of each ref of the arm's seed, one to a line.
 const seededFile = "moor-seeded"
 
 // MaxBundle is the most the objects the Try pushed past the forge's branches may take as a bundle: the proxy saves
@@ -80,8 +81,11 @@ type Git struct {
 	backend *cgi.Handler
 	// token reads the forge for a file the copy lacks, asked for each git the shadow runs.
 	token func(context.Context) (string, error)
-	// seeded is each branch and pull request ref the forge had at the seed, by its whole name, at its commit.
+	// seeded is each ref of the arm's picture of the repository, by its whole name, at its commit: branches, tags
+	// and pull request refs. The bundle and the size limit measure against it.
 	seeded map[string]string
+	// wrote is each branch the arm wrote, by its whole name, kept also when a push puts it back on its seeded commit.
+	wrote map[string]bool
 }
 
 // SeedGit copies every ref of the repository at url into dir, refs/pull included, with no file: the copy fetches a
@@ -118,17 +122,57 @@ func seedGit(ctx context.Context, dir, url string, token func(context.Context) (
 		Env:        []string{"GIT_PROJECT_ROOT=" + dir, "GIT_HTTP_EXPORT_ALL=1"},
 		InheritEnv: []string{"PATH"},
 	}
-	if g.seeded, err = g.refs(ctx, "refs/heads", "refs/pull"); err != nil {
+	seeded, err := g.refs(ctx)
+	if err != nil {
 		return nil, err
 	}
-	var seeded strings.Builder
-	for _, sha := range g.seeded {
-		seeded.WriteString(sha + "\n")
+	return g, g.setSeeded(seeded)
+}
+
+// setSeeded makes seeded the picture the copy measures what the arm made against.
+func (g *Git) setSeeded(seeded map[string]string) error {
+	var b strings.Builder
+	for _, sha := range seeded {
+		b.WriteString(sha + "\n")
 	}
-	if err := os.WriteFile(filepath.Join(repo, seededFile), []byte(seeded.String()), 0o600); err != nil {
-		return nil, fmt.Errorf("the shadow's seeded branches: %w", err)
+	if err := os.WriteFile(filepath.Join(g.repo, seededFile), []byte(b.String()), 0o600); err != nil {
+		return fmt.Errorf("the shadow's seeded refs: %w", err)
 	}
-	return g, nil
+	g.seeded = seeded
+	return nil
+}
+
+// pin sets ref to commit, fetching the commit from the forge when the copy lacks it, and takes it into the picture.
+func (g *Git) pin(ctx context.Context, ref, commit string) error {
+	if err := g.have(ctx, map[string]string{ref: commit}); err != nil {
+		return err
+	}
+	if _, err := g.out(ctx, "update-ref", ref, commit); err != nil {
+		return fmt.Errorf("pin %s of the shadow at %s: %w", ref, commit, err)
+	}
+	seeded := maps.Clone(g.seeded)
+	seeded[ref] = commit
+	return g.setSeeded(seeded)
+}
+
+// have fetches from the forge, by id, each commit of refs the copy lacks, as one that GitHub has moved past.
+func (g *Git) have(ctx context.Context, refs map[string]string) error {
+	lack, err := g.missing(ctx, slices.Collect(maps.Values(refs)))
+	if err != nil || len(lack) == 0 {
+		return err
+	}
+	env, err := g.env(ctx)
+	if err == nil {
+		err = g.fetch(ctx, env, lack)
+	}
+	if err != nil {
+		for ref, sha := range refs {
+			if slices.Contains(lack, sha) {
+				return fmt.Errorf("GitHub no longer gives commit %s of %s: %w", sha, ref, err)
+			}
+		}
+	}
+	return err
 }
 
 // madeRefs are the refs that hold what the Try made: each branch it pushed since the seed, and its pull requests.
@@ -166,9 +210,24 @@ func (g *Git) Bundle(ctx context.Context) ([]byte, error) {
 	return []byte(b), err
 }
 
-// restore adds the objects of bundle to the copy and sets each of refs, a ref to its commit, as a copy recreated
-// mid-Try picks up what the Try pushed before.
-func (g *Git) restore(ctx context.Context, bundle []byte, refs map[string]string) error {
+// replace makes the copy the stored one: seeded is the arm's picture, the objects of bundle are what the arm pushed,
+// and refs, a ref to its commit, are the copy's every ref, so any other goes. wrote are the branches the arm wrote.
+func (g *Git) replace(ctx context.Context, bundle []byte, seeded, refs map[string]string, wrote map[string]bool) error {
+	if err := g.have(ctx, seeded); err != nil {
+		return err
+	}
+	if err := g.unbundle(ctx, bundle); err != nil {
+		return err
+	}
+	if err := g.setRefs(ctx, refs); err != nil {
+		return err
+	}
+	g.wrote = wrote
+	return g.setSeeded(seeded)
+}
+
+// unbundle adds the objects of bundle to the copy.
+func (g *Git) unbundle(ctx context.Context, bundle []byte) error {
 	if len(bundle) > 0 {
 		f := filepath.Join(g.repo, "moor-restore.bundle")
 		if err := os.WriteFile(f, bundle, 0o600); err != nil {
@@ -179,10 +238,29 @@ func (g *Git) restore(ctx context.Context, bundle []byte, refs map[string]string
 			return fmt.Errorf("restore the shadow from its bundle: %w", err)
 		}
 	}
-	for ref, sha := range refs {
-		if _, err := g.out(ctx, "update-ref", ref, sha); err != nil {
-			return fmt.Errorf("restore %s of the shadow at %s: %w", ref, sha, err)
+	return nil
+}
+
+// setRefs sets the copy's every ref to refs, a ref to its commit, in one transaction, and deletes any other.
+func (g *Git) setRefs(ctx context.Context, refs map[string]string) error {
+	now, err := g.refs(ctx)
+	if err != nil {
+		return err
+	}
+	var cmds strings.Builder
+	for ref := range now {
+		if _, keep := refs[ref]; !keep {
+			cmds.WriteString("delete " + ref + "\n")
 		}
+	}
+	for ref, sha := range refs {
+		cmds.WriteString("update " + ref + " " + sha + "\n")
+	}
+	cmd := exec.CommandContext(ctx, "git", "update-ref", "--stdin")
+	cmd.Dir, cmd.Stdin = g.repo, strings.NewReader(cmds.String())
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, gitEnv...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("set the shadow's refs to the stored copy: %s", strings.TrimSpace(string(out)))
 	}
 	return nil
 }
