@@ -22,12 +22,11 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read machine: %w", err)
 	}
-	free := h.slotsFree(m)
-	if free <= 0 {
-		return nil
+	wakes, free, err := h.wakeable(ctx, m)
+	if err != nil {
+		return err
 	}
-	wakes := h.wakeable(ctx, free)
-	ids, err := h.placeable(ctx, m, free-len(wakes))
+	ids, err := h.placeable(ctx, m, free)
 	if err != nil {
 		return err
 	}

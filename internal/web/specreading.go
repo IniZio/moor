@@ -39,6 +39,7 @@ var readers = []reader{
 	{"repositories", "Runs on", readRepositories},
 	{"harness", "Agent", readAgent},
 	{"concurrency", "If a run starts during another", readConcurrency},
+	{"boxes", "Holds at once", readBoxes},
 	{"permissions.forge", "GitHub access", readGitHub},
 	{"permissions.hosts", "Hosts it may reach", readHosts},
 	{"permissions.push_default", "May push to the default branch", readPushDefault},
@@ -115,6 +116,17 @@ func readConcurrency(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult
 		return nil, nil
 	}
 	return []readLine{{Text: "The older run stops"}}, nil
+}
+
+// readBoxes says how many Boxes a task of the saved task holds, and nothing for a saved task that does not say.
+func readBoxes(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {
+	switch spec.Boxes {
+	case 0:
+		return nil, nil
+	case 1:
+		return []readLine{{Text: "1 Box"}}, nil
+	}
+	return []readLine{{Text: fmt.Sprintf("%d Boxes", spec.Boxes)}}, nil
 }
 
 // grantRepo names the repository of a grant for a line: the one the run started on, or the repository's path in mono.

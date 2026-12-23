@@ -166,14 +166,14 @@ type holding struct {
 	users, busyUsers string
 	busy             []string
 	// boxes holds, per Box, the lock a Box stop and a steer's Box start take, so a tick never stops a Box a steer is
-	// starting. noBox is set once the runner refused a Box op as unknown. namedBoxes counts the running Boxes other
-	// than main the runner listed last, each of which takes a slot; only the tick reads it.
+	// starting. noBox is set once the runner refused a Box op as unknown. listed is the tasks the runner listed last,
+	// whose running Boxes the slot count reads; only the tick reads it.
 	boxes    map[boxKey]*sync.Mutex
 	noBox    atomic.Bool
 	boxCalls map[boxKey]*boxCall
 	// setups is how the setup of each Box's current run went, from the start that ran it until the Box starts again.
-	setups     map[boxKey]*wire.BoxSetup
-	namedBoxes int
+	setups map[boxKey]*wire.BoxSetup
+	listed []wire.ListedTask
 	// gitTidying is set while a git mirror tidy runs, noGitCache once the runner refused its ops as unknown, and
 	// gitTidiedAt is when the last tidy began. Only the tick reads gitTidiedAt.
 	gitTidying  atomic.Bool

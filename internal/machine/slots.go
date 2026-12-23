@@ -2,6 +2,8 @@ package machine
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -15,36 +17,47 @@ type wakeLine struct {
 	line string
 }
 
-// wakeable is, oldest first and at most free, the tasks on this machine that wait for the tasks they started once those
-// all ended. They go ahead of any queued task.
-func (h *holding) wakeable(ctx context.Context, free int) []wakeLine {
-	if h.c.cfg.StartsEnded == nil {
-		return nil
-	}
+// wakeable is, oldest first, the tasks on this machine that wait for the tasks they started once those all ended, and
+// the slots left for queued tasks after them. A wake goes ahead of any queued task: one whose slots do not fit wakes
+// nobody after it and leaves no slot for a queued task.
+func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, int, error) {
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
-		h.log.Warn("waiting tasks not woken", "err", err)
-		return nil
+		return nil, 0, fmt.Errorf("tasks on the machine: %w", err)
+	}
+	hs := holders(on)
+	free := h.slotsFree(m, hs)
+	if free <= 0 || h.c.cfg.StartsEnded == nil {
+		return nil, free, nil
 	}
 	var out []wakeLine
 	for _, t := range on {
-		if len(out) < free && t.WaitsForStarted() {
-			out = h.appendEnded(ctx, out, t)
+		w, ok := h.endedLine(ctx, t)
+		if !ok {
+			continue
 		}
+		adds := slotsTaken(append(slices.Clip(hs), t), h.listed) - slotsTaken(hs, h.listed)
+		if adds > free {
+			return out, 0, nil
+		}
+		out, hs, free = append(out, w), append(hs, t), free-adds
 	}
-	return out
+	return out, free, nil
 }
 
-// appendEnded adds t to out with its line once the tasks it started have all ended.
-func (h *holding) appendEnded(ctx context.Context, out []wakeLine, t domain.Task) []wakeLine {
+// endedLine is t with its line once t waits for the tasks it started and they have all ended.
+func (h *holding) endedLine(ctx context.Context, t domain.Task) (wakeLine, bool) {
+	if !t.WaitsForStarted() {
+		return wakeLine{}, false
+	}
 	line, ended, err := h.c.cfg.StartsEnded(ctx, t.ID)
 	if err != nil {
 		h.log.Warn("started tasks not read", "task", t.ID, "err", err)
 	}
 	if err != nil || !ended {
-		return out
+		return wakeLine{}, false
 	}
-	return append(out, wakeLine{t: t, line: line})
+	return wakeLine{t: t, line: line}, true
 }
 
 func wokenIDs(ws []wakeLine) []domain.TaskID {
@@ -127,15 +140,42 @@ func (h *holding) placeable(ctx context.Context, m domain.Machine, free int) ([]
 	return h.startable(ctx, free)
 }
 
-// freeSlots is the one count of free slots, for a task and a Box alike: each starting, running or delivering task holds
-// one, a kept done task none, and each running Box other than a task's main one holds one more.
-func freeSlots(slots int, m domain.Machine, extra int) int { return slots - m.Running - extra }
+// holders is the tasks on the machine that hold slots: all but those that wait for the tasks they started.
+func holders(on []domain.Task) []domain.Task {
+	return slices.DeleteFunc(slices.Clone(on), domain.Task.WaitsForStarted)
+}
+
+// slotsTaken is the one count of the slots taken on a machine, for a task and a Box alike: the slots the holders take and
+// the running Boxes of every other listed task, as slotParts tells them apart.
+func slotsTaken(holders []domain.Task, listed []wire.ListedTask) int {
+	held, loose := slotParts(holders, listed)
+	return held + loose
+}
+
+// slotParts is the two parts of the slots taken. Each task that holds slots takes what it holds, or more while it runs
+// more Boxes than that; a task holds one slot for its main Box when its saved task does not say. Every other task the
+// runner lists, a kept one or one that waits for the tasks it started, takes one for each running Box beside its main
+// one: those are the loose Boxes.
+func slotParts(holders []domain.Task, listed []wire.ListedTask) (held, loose int) {
+	beside := map[domain.TaskID]int{}
+	for _, lt := range listed {
+		beside[domain.TaskID(lt.Task)] += len(slices.DeleteFunc(runningBoxes(lt), func(b domain.BoxName) bool { return b == domain.MainBox }))
+	}
+	for _, t := range holders {
+		held += max(t.Slots(), 1+beside[t.ID])
+		delete(beside, t.ID)
+	}
+	for _, b := range beside {
+		loose += b
+	}
+	return held, loose
+}
 
 // slotsFree is the slots the machine gives tasks now: none while it is revoked or updates. A draining machine gives them
 // to the tasks on it that it must finish, and placement gives them no new task.
-func (h *holding) slotsFree(m domain.Machine) int {
+func (h *holding) slotsFree(m domain.Machine, hs []domain.Task) int {
 	if !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating {
 		return 0
 	}
-	return freeSlots(h.slots, m, h.namedBoxes)
+	return h.slots - slotsTaken(hs, h.listed)
 }

@@ -14,6 +14,7 @@ import (
 
 const regressionCheck = `name: Regression check
 repositories: [example-org/school-web]
+boxes: 2
 on:
   pull_request:
   workflow_dispatch:

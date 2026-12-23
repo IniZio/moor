@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"html"
 	"io"
 	"net/url"
@@ -48,6 +49,14 @@ var waitShort = map[domain.WaitKind]string{
 	domain.WaitStartedTasks: "waiting for its started tasks",
 }
 
+// shortWait is the short reason for a task that holds slots slots. A task that holds more than one waits for that many.
+func shortWait(kind domain.WaitKind, slots int) string {
+	if kind == domain.WaitSlotsTaken && slots > 1 {
+		return fmt.Sprintf("queued for %d free slots", slots)
+	}
+	return waitShort[kind]
+}
+
 // waitOf is a wait that waits for waits because of head, with more under it. Its plain line says each once.
 func waitOf(kind domain.WaitKind, waits, head, more string) *waitView {
 	text := waits
@@ -66,6 +75,19 @@ func (v *waitView) changeIn(lead, key string) *waitView {
 			v.Lead, v.In = lead, &settingsSections[i]
 		}
 	}
+	return v
+}
+
+// holding says in v that the task waits for slots free slots, where it holds more than one. A wait for anything but
+// slots, and a task that holds one, read as they did.
+func (v *waitView) holding(slots int) *waitView {
+	if v == nil || v.Kind != domain.WaitSlotsTaken || slots < 2 {
+		return v
+	}
+	many := fmt.Sprintf("%d free slots", slots)
+	v.Waits = strings.Replace(v.Waits, "a free slot", many, 1)
+	v.Text = strings.Replace(v.Text, "a free slot", many, 1)
+	v.Short = shortWait(v.Kind, slots)
 	return v
 }
 
@@ -191,7 +213,7 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if err != nil {
 		return nil
 	}
-	return s.waitedFor(ctx, t, waitViewOf(w))
+	return s.waitedFor(ctx, t, waitViewOf(w).holding(t.Slots()))
 }
 
 // waitedFor says under v that the task that started t waits for it, which is why t goes ahead of older queued tasks.
@@ -252,7 +274,7 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 			rows[i].Wait = "waiting for " + string(ahead.Spec.Name) + " #" + string(ahead.ID) + " to end"
 			continue
 		}
-		rows[i].Wait = waitShort[rowWait(ms, s.now())]
+		rows[i].Wait = shortWait(rowWait(ms, s.now()), it.Task.Slots())
 	}
 }
 

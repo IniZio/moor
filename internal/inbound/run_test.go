@@ -64,6 +64,15 @@ func regressionSpec(on domain.On) domain.TaskSpec {
 	return domain.TaskSpec{Name: "Regression check", On: on, Prompt: regressionPrompt}
 }
 
+func TestATaskStartedFromASavedTaskWithBoxesTwoIsStartedWithBoxesTwo(t *testing.T) {
+	spec := regressionSpec(domain.On{WorkflowDispatch: &domain.DispatchOn{}})
+	spec.Boxes = 2
+	w := &runWorld{spec: spec}
+	if _, err := w.run("example-org/shop-web"); err != nil || len(w.started) != 1 || w.started[0].Boxes != 2 {
+		t.Fatalf("started %+v, %v, want one start with Boxes 2", w.started, err)
+	}
+}
+
 func TestAByHandRunOfAPullRequestTaskOnARepositoryStartsOnItsDefaultBranch(t *testing.T) {
 	for _, input := range []string{"example-org/shop-web", "https://github.com/example-org/shop-web", "github.com/example-org/shop-web"} {
 		w := &runWorld{spec: regressionSpec(domain.On{PullRequest: &domain.PullRequestOn{}, WorkflowDispatch: &domain.DispatchOn{}})}

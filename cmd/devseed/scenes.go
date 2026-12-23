@@ -25,6 +25,8 @@ type scene struct {
 	spec, source     string
 	version          int
 	draft            bool
+	// boxes is how many Boxes the spec's task holds, 0 for a spec that does not say.
+	boxes int
 	// group, context and commit make a pull request event of a spec's task: the pull request's group, its payload, and its head.
 	group, context, commit string
 	ago                    time.Duration
@@ -52,6 +54,7 @@ var scenes = []scene{
 	{spec: "Dependency check", source: "run", draft: true, by: "Mia", repo: "example-org/shop-api", ago: 2 * time.Minute, setUp: true},
 	{by: "Eli", repo: "example-org/docs-site", prompt: "Replace the outdated screenshots in the install guide", ago: time.Minute},
 	{spec: "PR evidence", source: "github", repo: "example-org/shop-web", ago: 20 * time.Minute, setUp: true, then: steps(blocked, published("Five of five flows passed."), commented)},
+	{spec: "Regression check", source: "github", boxes: 2, repo: "example-org/school-web", ago: 30 * time.Second},
 }
 
 // resultBase is where a scene's result page is, https://results.example/ unless DEVSEED_RESULT_BASE says another
@@ -134,7 +137,7 @@ func (sc scene) start(ctx context.Context, s *staged) error {
 	in := task.EventInput{
 		ID: s.id, Repo: s.repo, Spec: domain.Spec{Name: domain.SpecName(sc.spec), File: "tasks/" + slug(sc.spec) + ".yaml"},
 		Event:  domain.Event{Source: src, Group: domain.EventGroup(cmp.Or(sc.group, "seed-"+string(s.id))), Rev: domain.Revision(cmp.Or(sc.commit, "rev-"+string(s.id)))},
-		Prompt: "Run the " + sc.spec + " spec.", By: domain.Person(sc.by), SpecVersion: sc.version, Commit: domain.Commit(sc.commit),
+		Prompt: "Run the " + sc.spec + " spec.", By: domain.Person(sc.by), SpecVersion: sc.version, Commit: domain.Commit(sc.commit), Boxes: sc.boxes,
 	}
 	if sc.context != "" {
 		in.Event.Context = json.RawMessage(sc.context)
