@@ -143,6 +143,9 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
 	}
+	if got.KeptByTry() {
+		return toolText(got.Answer), nil, nil
+	}
 	if got.Spec != nil {
 		return toolText(fmt.Sprintf("Proposed a repository spec change over v%d. %s", got.Spec.Base, decisionDue(got.ID))), nil, nil
 	}
@@ -201,6 +204,9 @@ func (t taskScope) proposeTaskSpec(ctx context.Context, s *server, ask domain.As
 	got, err := s.deps.Asks.ProposeTaskSpec(ctx, t.task, t.token, ask)
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
+	}
+	if got.KeptByTry() {
+		return toolText(got.Answer), nil, nil
 	}
 	what := "task spec " + got.Spec.File
 	if strings.HasPrefix(got.Spec.File, domain.OwnSpecDir) {

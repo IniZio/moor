@@ -71,16 +71,6 @@ type jsonAskFull struct {
 	Change string `json:"change"`
 }
 
-func TestAProposalFromATaskATryStartedIsRefusedAndOpensNothing(t *testing.T) {
-	t.Parallel()
-	r := newEditRig(t)
-	r.app.seed(measured("43"))
-	r.app.do(proposeReq("43", r.app.taskToken("43"), "p1")).has(t, http.StatusConflict, "measured by a Try")
-	if n := len(r.gh.Opened()); n != 0 {
-		t.Fatalf("%d pull requests opened", n)
-	}
-}
-
 func TestAProposedTeamNotesLineOpensAHomeChangeOfTheRepositorysNotesFile(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t)

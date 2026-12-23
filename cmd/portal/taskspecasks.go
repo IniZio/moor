@@ -45,7 +45,7 @@ func (a asks) taskSpecOf(ctx context.Context, t domain.Task) (domain.StoredSpec,
 
 // ProposeTaskSpec keeps the task's proposed spec as an ask over its newest version, once it passes a save's checks.
 func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
-	known, t, err := a.opening(ctx, id, token, in.Key)
+	known, t, err := a.opening(ctx, id, token, in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptTaskSpec(ctx, t, in) })
 	if err != nil || known != nil {
 		return deref(known), err
 	}
@@ -103,6 +103,24 @@ func (a asks) checkedText(ctx context.Context, cur domain.StoredSpec, in domain.
 		return "", err //nolint:wrapcheck // the service names the spec
 	case text == cur.Text:
 		return "", fmt.Errorf("%w: the proposed task spec is the same as v%d", domain.ErrRefused, max(cur.N, 1))
+	}
+	return text, nil
+}
+
+// checkedRepoSpec is the text a proposal over cur gives once it passes the checks of a save.
+func (a asks) checkedRepoSpec(ctx context.Context, cur domain.SettingsVersion, in domain.Ask) (string, error) {
+	text, err := proposedText(cur.Text, in, yamlfile.EditRepoSpec)
+	if err != nil {
+		return "", err
+	}
+	problems, err := a.repoSpecs.Check(ctx, text)
+	switch {
+	case err != nil:
+		return "", err //nolint:wrapcheck // the service names the spec
+	case len(problems) > 0:
+		return "", fmt.Errorf("%w: the proposed repo spec has problems: %s", domain.ErrRefused, problemsLine(problems))
+	case text == cur.Text:
+		return "", fmt.Errorf("%w: the proposed repo spec is the same as v%d", domain.ErrRefused, cur.N)
 	}
 	return text, nil
 }
