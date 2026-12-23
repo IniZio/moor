@@ -361,11 +361,12 @@ func TestAWaitingTaskSaysWhatItWaitsForInOneLine(t *testing.T) {
 		line string
 	}{
 		{domain.Wait{Kind: domain.WaitNoMachine}, "Queued for a machine. No machine is linked."},
+		{domain.Wait{Kind: domain.WaitReconnecting, Machines: []domain.RunnerID{"m1"}}, "Queued for a machine. engine-03 is reconnecting."},
 		{domain.Wait{Kind: domain.WaitDraining}, "Queued for a machine. Every machine is draining and takes no new tasks."},
 		{domain.Wait{Kind: domain.WaitSlotsTaken, Holders: []domain.TaskID{"12", "13"}}, "Queued for a free slot. Every machine's slots are taken by #12, #13."},
 		{domain.Wait{Kind: domain.WaitSlotsTaken}, "Queued for a free slot. Every machine's slots are taken."},
 	} {
-		v := waitViewOf(c.w)
+		v := waitViewOf(c.w, domain.Machine{ID: "m1", Name: "engine-03"})
 		if v == nil || v.Line() != c.line || v.Kind != c.w.Kind {
 			t.Errorf("%+v: got %+v, want %q", c.w, v, c.line)
 		}

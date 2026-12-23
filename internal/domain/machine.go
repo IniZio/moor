@@ -41,6 +41,10 @@ const (
 // LinkFresh is how long after the holder last heard the runner the machine still counts as linked.
 const LinkFresh = 15 * time.Second
 
+// ReconnectWindow is how long after the portal last heard a machine that holds no link it still counts as about to
+// link again, as while the portal rolls out and every link is dropped for a short while.
+const ReconnectWindow = time.Minute
+
 // Machine is one row of the machines table, plus the count of tasks it runs.
 type Machine struct {
 	ID         RunnerID

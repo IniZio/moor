@@ -94,3 +94,11 @@ func TestATaskHoldingTwoSlotsThatAShortageHoldsSaysTheShortage(t *testing.T) {
 		t.Errorf("row tail %q, tag %q, want queued for processors", tail, waitTag(v))
 	}
 }
+
+// The row tail and the tag beside the run title say a reconnecting machine as the other waits for a machine do.
+func TestAReconnectingWaitIsTaggedQueuedForAMachine(t *testing.T) {
+	v := waitViewOf(domain.Wait{Kind: domain.WaitReconnecting, Machines: []domain.RunnerID{"m1"}}, domain.Machine{ID: "m1", Name: "engine-03"})
+	if got := waitTag(v); got != "queued for a machine" {
+		t.Errorf("tag %q, want queued for a machine", got)
+	}
+}

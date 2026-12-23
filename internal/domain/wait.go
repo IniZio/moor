@@ -8,6 +8,9 @@ type WaitKind string
 const (
 	// WaitNoMachine is no machine linked: none is online, or none is enrolled.
 	WaitNoMachine WaitKind = "no_machine"
+	// WaitReconnecting is no machine linked while one that can link again was heard within ReconnectWindow, as while the
+	// portal rolls out. Machines holds the one heard last.
+	WaitReconnecting WaitKind = "reconnecting"
 	// WaitSlotsTaken is every linked machine busy with other tasks.
 	WaitSlotsTaken WaitKind = "slots_taken"
 	// WaitDraining is machines that are all draining, so none takes a new task.
@@ -29,8 +32,8 @@ const (
 
 // Wait says why a waiting task is not placed. Kind is empty when nothing holds it back, such as a linked machine
 // that is idle and takes it on the next placement. Busy lists the machines whose slots are taken, and Holders the
-// tasks on them, which the caller reads from the store. Machines are those an update holds, or those whose host is
-// short of something, and Until is when a
+// tasks on them, which the caller reads from the store. Machines are those an update holds, those whose host is
+// short of something, or the one machine a reconnecting wait names, and Until is when a
 // model limit ends, zero when the host gave no time.
 type Wait struct {
 	Kind     WaitKind
@@ -38,6 +41,22 @@ type Wait struct {
 	Holders  []TaskID
 	Machines []RunnerID
 	Until    time.Time
+}
+
+// unlinkedWait is the wait when no machine is linked: for the machine that can link again and was heard last, within
+// ReconnectWindow of now, else for any machine. A machine can link again while it is offline: enrolled, not revoked,
+// not draining.
+func unlinkedWait(ms []Machine, now time.Time) Wait {
+	var last Machine
+	for _, m := range ms {
+		if m.State(now) == MachineOffline && now.Sub(m.HeardAt) <= ReconnectWindow && m.HeardAt.After(last.HeardAt) {
+			last = m
+		}
+	}
+	if last.ID == "" {
+		return Wait{Kind: WaitNoMachine}
+	}
+	return Wait{Kind: WaitReconnecting, Machines: []RunnerID{last.ID}}
 }
 
 // WaitOf reads the machines as the scheduler places on them: a task goes to a linked machine with a free slot whose
@@ -65,7 +84,7 @@ func WaitOf(ms []Machine, now time.Time) Wait {
 	case linked == 0 && draining > 0:
 		return Wait{Kind: WaitDraining}
 	case linked == 0:
-		return Wait{Kind: WaitNoMachine}
+		return unlinkedWait(ms, now)
 	case len(short) > 0 && len(busy)+len(short) == linked:
 		return Wait{Kind: WaitHostShort, Machines: short}
 	case len(busy) == linked:

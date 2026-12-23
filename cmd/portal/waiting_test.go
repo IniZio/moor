@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
@@ -66,6 +68,28 @@ func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
 		reason, _, _ := waitingFor(t, p, second)
 		return reason == "draining"
 	})
+}
+
+func TestAQueuedTaskSaysItsMachineIsReconnectingWhileTheLinkIsGone(t *testing.T) {
+	t.Parallel()
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p.withRepos()
+	_, db := p.tasks()
+	m := enrol(t, p, "host-a")
+	if _, err := db.Linked(context.Background(), domain.RunnerID(m.id), "test", "", time.Now().Add(-30*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	id := p.startTask("Fix the checkout")
+	if reason, text, _ := waitingFor(t, p, id); reason != "reconnecting" || text != "Queued for a machine. host-a is reconnecting." {
+		t.Errorf("the machine was heard 30 s ago: %q, %q", reason, text)
+	}
+	page := p.do(get("Mia", "/tasks/"+string(id)))
+	page.has(t, http.StatusOK, `id="wait-head">host-a is reconnecting.</span>`, "Queued for a machine · ")
+	page.lacks(t, "Link one in")
+	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `>Queued for a machine</span>`) {
+		t.Errorf("the row does not say it waits for a machine: %s", row)
+	}
 }
 
 // rowFor cuts the task's row out of the task list.
