@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/shadowforge"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
 )
 
@@ -117,7 +118,7 @@ func openShadow(portal, task string) proxy.OpenShadow {
 		}
 		sh, err := shadowforge.Open(ctx, shadowforge.Seed{
 			Dir: dir, Repo: repo, Git: "https://github.com", API: "https://api.github.com",
-			Page: portal + "/tasks/" + task + "/shadow", Token: token, Store: store,
+			Page: portal + "/tasks/" + task + "/shadow", Token: token, Store: store, PullRequests: domain.AccessWrite,
 		})
 		if err != nil {
 			_ = os.RemoveAll(dir)

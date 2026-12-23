@@ -103,7 +103,7 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 	srv := httptest.NewServer(r.portal.handler)
 	t.Cleanup(srv.Close)
 	open := func(ctx context.Context, repo string, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, error) {
-		return shadowforge.Open(ctx, shadowforge.Seed{Dir: t.TempDir(), Repo: repo, Git: gitURL, API: api.URL, Page: "https://portal.example.test/tasks/" + id + "/shadow", Token: token, Store: store})
+		return shadowforge.Open(ctx, shadowforge.Seed{Dir: t.TempDir(), Repo: repo, Git: gitURL, API: api.URL, Page: "https://portal.example.test/tasks/" + id + "/shadow", Token: token, Store: store, PullRequests: domain.AccessWrite})
 	}
 	env, stop := shadowProxy(t, srv.URL, r.app.key, id, open)
 

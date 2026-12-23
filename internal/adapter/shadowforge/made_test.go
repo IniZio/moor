@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/shadowforge"
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // made is a Try's shadow of acme/shop with try/fix pushed, as its proxy serves it.
@@ -28,7 +29,7 @@ func seeded(t *testing.T, maxBundle int64) (*shadowforge.Shadow, string) {
 	t.Cleanup(api.Close)
 	sh, err := shadowforge.Open(t.Context(), shadowforge.Seed{
 		Dir: t.TempDir(), Repo: "acme/shop", Git: strings.TrimSuffix(up, "/acme/shop.git"), API: api.URL,
-		Page: "https://moor.example/tasks/7/shadow", Token: func(context.Context) (string, error) { return token, nil }, Store: &memStore{}, MaxBundle: maxBundle,
+		Page: "https://moor.example/tasks/7/shadow", Token: func(context.Context) (string, error) { return token, nil }, Store: &memStore{}, MaxBundle: maxBundle, PullRequests: domain.AccessWrite,
 	})
 	if err != nil {
 		t.Fatal(err)

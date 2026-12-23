@@ -64,8 +64,11 @@ type Seed struct {
 	Token func(context.Context) (string, error)
 	// Store is the arm's stored copy of the repository, which the shadow loads and saves to. Open needs one.
 	Store Store
-	// Ref is a ref the Try pinned, which the arm's copy starts at Commit.
+	// Ref is a ref the Try pinned, which the arm's copy starts at Commit. With no Ref, a Commit pins the default branch.
 	Ref, Commit string
+	// PullRequests is the task's access to pull requests. A write the copy simulates needs "write": opening a pull
+	// request, a comment and a review. Without it the copy answers as GitHub does an app without the permission.
+	PullRequests domain.AreaAccess
 	// MaxBundle is the most the Try's pushed objects may take, MaxBundle when zero.
 	MaxBundle int64
 	// PushTime is the most one push may take, all its rounds together, PushTime when zero.
@@ -92,13 +95,13 @@ func Open(ctx context.Context, s Seed) (*Shadow, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.Ref != "" {
-		if err := g.pin(ctx, s.Ref, s.Commit); err != nil {
-			return nil, err
-		}
+	if err := g.start(ctx, s.Ref, s.Commit); err != nil {
+		return nil, err
 	}
 	// a push that passes the size limit sends at most about that much, and twice the limit leaves room for packing
-	sh := &Shadow{git: g, forge: NewForge(s.Repo, g, s.Page, upstream(api, s.Token)), store: s.Store, pushTime: s.PushTime, maxBody: 2 * s.MaxBundle}
+	forge := NewForge(s.Repo, g, s.Page, upstream(api, s.Token))
+	forge.pullRequests = s.PullRequests
+	sh := &Shadow{git: g, forge: forge, store: s.Store, pushTime: s.PushTime, maxBody: 2 * s.MaxBundle}
 	if err := sh.open(ctx); err != nil {
 		return nil, err
 	}

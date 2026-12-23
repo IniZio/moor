@@ -144,6 +144,29 @@ func (g *Git) setSeeded(seeded map[string]string) error {
 	return nil
 }
 
+// start pins ref at commit, or the default branch when ref is empty, and pins nothing when commit is empty too.
+func (g *Git) start(ctx context.Context, ref, commit string) error {
+	if ref == "" && commit == "" {
+		return nil
+	}
+	if ref == "" {
+		var err error
+		if ref, err = g.defaultRef(ctx); err != nil {
+			return fmt.Errorf("pin the default branch of the shadow at %s: %w", commit, err)
+		}
+	}
+	return g.pin(ctx, ref, commit)
+}
+
+// defaultRef is the ref the copy's HEAD names, the default branch as the forge gave it.
+func (g *Git) defaultRef(ctx context.Context) (string, error) {
+	out, err := g.out(ctx, "symbolic-ref", "-q", "HEAD")
+	if err != nil {
+		return "", fmt.Errorf("the copy has no default branch: %w", err)
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // pin sets ref to commit, fetching the commit from the forge when the copy lacks it, and takes it into the picture.
 func (g *Git) pin(ctx context.Context, ref, commit string) error {
 	if err := g.have(ctx, map[string]string{ref: commit}); err != nil {

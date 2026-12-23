@@ -63,7 +63,7 @@ func (f *Forge) queries(ctx context.Context, hit *bool) map[string]any {
 
 // mutations are the writes the shadow keeps.
 func (f *Forge) mutations(r *http.Request) map[string]any {
-	return map[string]any{
+	return writes(f, map[string]any{
 		"createPullRequest": resolver(func(a map[string]any) (any, error) {
 			p, err := f.open(r, input(a, "title"), input(a, "headRefName"), input(a, "baseRefName"), input(a, "body"))
 			if err != nil {
@@ -86,7 +86,20 @@ func (f *Forge) mutations(r *http.Request) map[string]any {
 			}
 			return map[string]any{"pullRequestReview": f.gqlNote(p, f.add(p, true, input(a, "body"), input(a, "event")))}, nil
 		}),
+	})
+}
+
+// writes makes each resolver of m refuse a task that has no pull request write, before it reads the call.
+func writes(f *Forge, m map[string]any) map[string]any {
+	for name, r := range m {
+		m[name] = resolver(func(a map[string]any) (any, error) {
+			if err := f.mayWrite(""); err != nil {
+				return nil, err
+			}
+			return r.(resolver)(a)
+		})
 	}
+	return m
 }
 
 func (f *Forge) byID(id, call string) (*pull, error) {
