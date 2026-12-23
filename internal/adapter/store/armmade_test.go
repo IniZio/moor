@@ -174,3 +174,43 @@ func TestArmMadeHasTheCopiesAndTheProposalsOfTheArm(t *testing.T) {
 		t.Errorf("ArmMade has %d commits and %d pulls, want 1 and 1", got.Commits(), got.Pulls())
 	}
 }
+
+// A branch the copy started with is told from one the arm made: the store gives the names of the seed's heads, in order,
+// and not its tags or its pull request refs. A copy with no seed, or one whose seed holds no head, gives none.
+func TestCopiesOfAnArmGiveTheBranchesTheSeedHad(t *testing.T) {
+	s, ctx := freshStore(t), context.Background()
+	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
+	docs := domain.Repo{Host: "forge.example", Path: "acme/docs"}
+	home := domain.Repo{Host: "forge.example", Path: "acme/home"}
+	createArmTask(t, s, "1", "1", shop)
+	made := domain.ShadowMade{Branches: []domain.ShadowBranch{{Name: "main", SHA: "b2", Subjects: []string{"third"}}}}
+	seed := &domain.CopySeed{Refs: map[string]domain.Commit{
+		"refs/heads/main":        "a1",
+		"refs/heads/release/1.0": "a2",
+		"refs/tags/v1":           "a3",
+		"refs/pull/12/head":      "a4",
+	}, Newest: 12}
+	tagsOnly := &domain.CopySeed{Refs: map[string]domain.Commit{"refs/tags/v1": "a3", "refs/pull/1/head": "a4"}}
+	for repo, saved := range map[domain.Repo]domain.CopySaved{
+		shop: {Seeded: seed, Made: made},
+		docs: {Made: made},
+		home: {Seeded: tagsOnly, Made: made},
+	} {
+		if _, err := s.SaveCopy(ctx, "1", repo, 0, saved); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := s.CopiesOfArm(ctx, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.RepoMade{
+		{Repo: docs, Made: made},
+		{Repo: home, Made: made},
+		{Repo: shop, Made: made, Seeded: []string{"main", "release/1.0"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CopiesOfArm is %+v, want %+v", got, want)
+	}
+}

@@ -1,0 +1,34 @@
+package web
+
+import "strconv"
+
+// armHead is the line that goes back to the Try of an arm and the line that names the arm and its case. It draws nothing
+// when no Try is known.
+templ armHead(v armTasksView) {
+	if v.Try != "" {
+		<div class="flex flex-col gap-1">
+			<a class="w-fit text-muted underline decoration-line-strong underline-offset-3 hover:text-text" href={ templ.URL("/tries/" + v.Try) }>{ "← Try #" + v.Try }</a>
+			<p class="font-mono text-sm wrap-anywhere text-muted">{ v.Arm } of { v.Case }</p>
+		</div>
+	}
+}
+
+// armTasksPanel is the tasks of an arm as a tree of who started whom: a row for each, indented by its depth, with its
+// cost at the right.
+templ armTasksPanel(v armTasksView) {
+	<section class={ clipPanel }>
+		<div class={ boxHeadClass }><b>Tasks</b><span class="font-normal text-muted">{ v.Sum }</span></div>
+		<ul>
+			for _, r := range v.Rows {
+				<li class="flex items-baseline gap-2 border-b border-line py-1.5 pr-3 pl-tree text-sm last:border-b-0" style={ "--d:" + strconv.Itoa(r.Depth) }>
+					if r.Depth > 0 {
+						<span class="text-muted" aria-hidden="true">↳</span>
+					}
+					<a class="text-muted underline decoration-line-strong underline-offset-3 hover:text-text" href={ templ.URL("/tasks/" + r.ID) }>{ "#" + r.ID }</a>
+					<span class="min-w-0 truncate">{ r.Name }</span>
+					<span class="ml-auto shrink-0 text-muted tabular-nums">{ r.Cost }</span>
+				</li>
+			}
+		</ul>
+	</section>
+}

@@ -1,0 +1,37 @@
+package web
+
+// armProposalsPanel lists what the tasks of one arm proposed and no person decided.
+templ armProposalsPanel(v armProposalsView) {
+	<section class={ clipPanel } aria-label="Proposals">
+		<div class={ boxHeadClass }>
+			<b>Proposals</b>
+			if len(v.Rows) > 0 {
+				<span class="font-normal text-muted">{ len(v.Rows) }</span>
+			}
+		</div>
+		if len(v.Rows) == 0 {
+			<div class={ boxSubClass }><span class="text-muted">No proposals.</span></div>
+		}
+		for _, r := range v.Rows {
+			<div class="px-3 py-1">
+				<div class="flex min-h-control flex-wrap items-center gap-x-2">
+					<span class="font-medium">{ r.Title }</span>
+					if r.TargetHref != "" {
+						<a class={ lnkClass } href={ templ.SafeURL(r.TargetHref) }>{ r.Target }</a>
+					} else {
+						<span class="font-mono text-sm text-muted">{ r.Target }</span>
+					}
+					if !r.Seen {
+						<span class="text-sm text-muted">No access</span>
+					}
+				</div>
+				if r.Text != "" {
+					<p class="text-sm text-muted">{ r.Text }</p>
+				}
+				if r.Paths != "" {
+					<p class="font-mono text-sm text-faint">{ r.Paths }</p>
+				}
+			</div>
+		}
+	</section>
+}

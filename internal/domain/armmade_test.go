@@ -56,3 +56,41 @@ func TestArmMadeSumsWhatItsRepositoriesMade(t *testing.T) {
 		}
 	}
 }
+
+func TestMovedIsTrueOnlyForABranchTheCopyStartedWith(t *testing.T) {
+	r := RepoMade{Seeded: []string{"main", "release/1"}}
+	for name, tc := range map[string]struct {
+		branch string
+		want   bool
+	}{
+		"a seeded branch":              {"main", true},
+		"a seeded branch with a slash": {"release/1", true},
+		"a new branch":                 {"cover-filter", false},
+		"only a prefix of a seeded":    {"mai", false},
+		"the case differs":             {"Main", false},
+	} {
+		if got := r.Moved(branch(tc.branch)); got != tc.want {
+			t.Errorf("%s: Moved(%q) is %v, want %v", name, tc.branch, got, tc.want)
+		}
+	}
+	if (RepoMade{}).Moved(branch("main")) {
+		t.Error("a copy with no seed started with no branch, so none is moved")
+	}
+}
+
+func TestNewBranchesLeavesOutTheBranchesTheArmMoved(t *testing.T) {
+	for name, tc := range map[string]struct {
+		made RepoMade
+		want int
+	}{
+		"nothing":             {RepoMade{}, 0},
+		"all new":             {RepoMade{Made: ShadowMade{Branches: []ShadowBranch{branch("a", "1"), branch("b")}}}, 2},
+		"no seed, so all new": {RepoMade{Made: ShadowMade{Branches: []ShadowBranch{branch("main", "1")}}}, 1},
+		"one moved":           {RepoMade{Seeded: []string{"main"}, Made: ShadowMade{Branches: []ShadowBranch{branch("main", "1", "2"), branch("a", "3")}}}, 1},
+		"all moved":           {RepoMade{Seeded: []string{"main", "dev"}, Made: ShadowMade{Branches: []ShadowBranch{branch("main", "1"), branch("dev")}}}, 0},
+	} {
+		if got := tc.made.NewBranches(); got != tc.want {
+			t.Errorf("%s: NewBranches is %d, want %d", name, got, tc.want)
+		}
+	}
+}
