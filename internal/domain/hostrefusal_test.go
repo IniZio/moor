@@ -80,6 +80,7 @@ func TestARefusalRecordNamesTheResourceAndTheGrantItLacks(t *testing.T) {
 		{domain.DenyPush, domain.ResourceForge, ""},
 		{domain.DenyProtected, domain.ResourceForge, ""},
 		{domain.DenyShadow, domain.ResourceForge, ""},
+		{domain.DenyShadowSlow, domain.ResourceForge, ""},
 		{domain.DenyGraphQL, domain.ResourceForge, ""},
 	}
 	for _, c := range cases {

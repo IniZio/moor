@@ -94,6 +94,13 @@ func hostGroupCases() []hostGroupCase {
 	}
 }
 
+func TestAPushATrysCopyEndedHasPlainWords(t *testing.T) {
+	want := "push ended: the Try's copy gives one push 2 minutes"
+	if got := (domain.BlockedRequest{Reason: domain.DenyShadowSlow}).ReasonText(); got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 func TestBlockedRequestsGroupByHostInTheOrderTheyWereFirstSeen(t *testing.T) {
 	for _, tt := range hostGroupCases() {
 		t.Run(tt.name, func(t *testing.T) { sameGroups(t, domain.BlockedHosts(tt.in), tt.want) })
