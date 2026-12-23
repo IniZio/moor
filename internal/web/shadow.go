@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"net/http"
 	"strconv"
@@ -16,33 +15,6 @@ import (
 // maxShadowBody bounds what a proxy saves of its task's shadow forge: its bundle of at most 50 MiB, base64 in JSON,
 // and diffs cut at 1 MiB each.
 const maxShadowBody = 96 << 20
-
-// proxySaveShadow keeps what a measured task made on the shadow forge its proxy serves.
-func (s *server) proxySaveShadow(w http.ResponseWriter, r *http.Request) {
-	var in wire.ShadowMade
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxShadowBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil {
-		http.Error(w, "the body is not what this route takes", http.StatusBadRequest)
-		return
-	}
-	if err := s.deps.Proxies.SaveShadow(r.Context(), domain.TaskID(chi.URLParam(r, "id")), bearer(r), shadowOf(in)); err != nil {
-		proxyError(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// proxyShadow gives a measured task's proxy what it last saved of its shadow forge.
-func (s *server) proxyShadow(w http.ResponseWriter, r *http.Request) {
-	sv, err := s.deps.Proxies.ShadowSaved(r.Context(), domain.TaskID(chi.URLParam(r, "id")), bearer(r))
-	if err != nil {
-		proxyError(w, r, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, shadowWire(sv))
-}
 
 func shadowOf(in wire.ShadowMade) domain.ShadowSaved {
 	sv := domain.ShadowSaved{Bundle: in.Bundle}

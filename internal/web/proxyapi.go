@@ -25,11 +25,6 @@ type ProxyAPI interface {
 	Blocked(ctx context.Context, task domain.TaskID, token string, h domain.BlockedHit) error
 	Output(ctx context.Context, task domain.TaskID, token string, d domain.OutputData) error
 	ModelLimit(ctx context.Context, task domain.TaskID, token string, l task.Limit) error
-	// SaveShadow keeps what the task a Try measures, whose Box egress proxy holds token and serves its shadow forge,
-	// has made there so far, refusing a save that has less than the kept one with domain.ErrShadowShrinks.
-	SaveShadow(ctx context.Context, task domain.TaskID, token string, sv domain.ShadowSaved) error
-	// ShadowSaved is what that proxy last saved, for a proxy recreated mid-task to seed its shadow with.
-	ShadowSaved(ctx context.Context, task domain.TaskID, token string) (domain.ShadowSaved, error)
 	// LoadCopy is the copy of repo that the arm of the task holds, when its version is above after, and whether it is.
 	// The task's Box egress proxy holds token, and repo is the task's own or one its row names.
 	LoadCopy(ctx context.Context, task domain.TaskID, token string, repo domain.Repo, after int64) (domain.CopySaved, bool, error)
@@ -57,8 +52,6 @@ func (s *server) proxyRoutes(r chi.Router) {
 	r.Post("/internal/blocked", s.proxyBlocked)
 	r.Post("/internal/tasks/{id}/outputs", s.proxyOutput)
 	r.Post("/internal/tasks/{id}/model-limit", s.proxyModelLimit)
-	r.Post("/internal/tasks/{id}/shadow", s.proxySaveShadow)
-	r.Get("/internal/tasks/{id}/shadow", s.proxyShadow)
 	r.Get("/internal/tasks/{id}/copies/{host}/{owner}/{name}", s.proxyCopy)
 	r.Put("/internal/tasks/{id}/copies/{host}/{owner}/{name}", s.proxySaveCopy)
 	r.Post("/internal/tasks/{id}/copies/{host}/{owner}/{name}/opened", s.proxyCopyOpened)

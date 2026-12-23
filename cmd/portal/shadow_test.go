@@ -274,11 +274,13 @@ func agent(t *testing.T, env []string, dir, name string, args ...string) string 
 	return strings.TrimSpace(string(out))
 }
 
-// A task no Try measures has no shadow: its proxy cannot save one.
-func TestARunHasNoShadow(t *testing.T) {
+// The routes that saved and read a Try's shadow in one row per task are gone: the Box egress proxy of a task a Try
+// measures gets the 404 of a route that is not there, for either method. Copies are kept on the copy routes only.
+func TestTheOlderShadowRoutesAreNotThere(t *testing.T) {
 	t.Parallel()
-	r := newHookRig(t, defaultHome())
-	r.seed(fromSpec(seeded("41", 1, domain.Running, "Mia"), "pr-evidence"))
-	tok := newTokens(r.key).mint("41", domain.BoxProxy)
-	r.do(asProxy(http.MethodPost, "/internal/tasks/41/shadow", tok, `{"branches":[{"name":"deps/lodash"}],"pulls":[]}`)).has(t, http.StatusUnauthorized)
+	a := newApp(t)
+	a.seed(armOf("81", "81", false))
+	tok := newTokens(a.key).mint("81", domain.BoxProxy)
+	a.do(asProxy(http.MethodPost, "/internal/tasks/81/shadow", tok, `{"branches":[{"name":"deps/lodash"}],"pulls":[]}`)).has(t, http.StatusNotFound)
+	a.do(asProxy(http.MethodGet, "/internal/tasks/81/shadow", tok, "")).has(t, http.StatusNotFound)
 }
