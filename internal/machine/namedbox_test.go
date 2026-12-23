@@ -299,7 +299,7 @@ func TestKeptTasksHoldNoSlotForAnExtraBox(t *testing.T) {
 		}
 	}
 	out := k.startListed("db")
-	want := "this machine has no free slot for Box db: its 3 slots are held by 1 running task"
+	want := "this machine has no free slot for Box db: its 3 slots are held by 1 running task. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\""
 	if out.Result != BoxStartFailed || out.Reason != want {
 		t.Fatalf("a third extra Box got %+v, want refused: %q", out, want)
 	}
@@ -316,7 +316,7 @@ func TestAReopenedKeptTaskHoldsASlotAgain(t *testing.T) {
 	k.startListed("api")
 	k.reopen("k0")
 	out := k.startListed("web")
-	want := "this machine has no free slot for Box web: its 3 slots are held by 2 running tasks"
+	want := "this machine has no free slot for Box web: its 3 slots are held by 2 running tasks. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\""
 	if out.Result != BoxStartFailed || out.Reason != want {
 		t.Fatalf("an extra Box with a reopened task got %+v, want refused: %q", out, want)
 	}
