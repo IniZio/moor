@@ -34,6 +34,9 @@ type Deps struct {
 	Branches Branches
 	// Callers serves a task's start of a saved task. Left nil, a task starts none.
 	Callers Callers
+	// RunText reads the saved task text a task runs: the Try's draft for a task that runs one, else the saved version it
+	// started under. A task that a Try measures starts the saved tasks that text lists. Left nil, the live text lists them.
+	RunText func(ctx context.Context, t domain.Task) (domain.TaskSpec, error)
 	// Ahead names the run a started task waits behind. Left nil, an answer names none.
 	Ahead Ahead
 	// Waits moves a task to wait for the tasks it started. Left nil, a task waits for none.

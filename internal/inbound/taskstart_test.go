@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -15,7 +16,11 @@ import (
 
 // startWorld is a portal with two saved tasks: Regression check, which lists Project map, and Project map.
 type startWorld struct {
-	listed  []domain.SpecName
+	listed []domain.SpecName
+	// runs reads the text a task runs, nil for the saved task's own list.
+	runs func(domain.Task) domain.TaskSpec
+	// grants are what Project map grants besides its own repository.
+	grants  []domain.ForgeGrant
 	started []task.EventInput
 	tasks   []domain.Task
 	notes   map[domain.TaskID][]string
@@ -29,9 +34,16 @@ func (w *startWorld) TaskSpecs(context.Context) ([]domain.SpecFile, error) {
 	check := domain.TaskSpec{Name: "Regression check", On: domain.On{PullRequest: &domain.PullRequestOn{}}, Prompt: "Check it.", Tasks: w.listed}
 	mapping := domain.TaskSpec{
 		Name: "Project map", On: domain.On{WorkflowDispatch: &domain.DispatchOn{}}, Prompt: "Map of ${{ event.repository.full_name }}.",
-		Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush}}},
+		Forge: append([]domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush}}}, w.grants...),
 	}
 	return []domain.SpecFile{{File: "tasks/check.yaml", Spec: check, Version: 3}, {File: "tasks/map.yaml", Spec: mapping, Version: 2}}, nil
+}
+
+func (w *startWorld) RunText(_ context.Context, t domain.Task) (domain.TaskSpec, error) {
+	if w.runs != nil {
+		return w.runs(t), nil
+	}
+	return domain.TaskSpec{Name: "Regression check", Tasks: w.listed}, nil
 }
 
 func (w *startWorld) Allowed(context.Context) ([]domain.Repo, error) { return []domain.Repo{shop}, nil }
@@ -48,7 +60,11 @@ func (w *startWorld) NextTaskID(context.Context) (domain.TaskID, error) {
 
 func (w *startWorld) StartByEvent(_ context.Context, in task.EventInput) (task.Outcome, error) {
 	w.started = append(w.started, in)
-	t := domain.Task{ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, Spec: &in.Spec, Event: &in.Event, State: domain.Queued}
+	ev := in.Event
+	if in.ArmRun != "" {
+		ev.Group = ev.Group.ForTry(in.ArmRun)
+	}
+	t := domain.Task{ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, Spec: &in.Spec, Event: &ev, State: domain.Queued, ArmRun: in.ArmRun}
 	w.tasks = append(w.tasks, t)
 	return task.Outcome{Task: t}, nil
 }
@@ -84,7 +100,7 @@ func caller() domain.Task {
 }
 
 func (w *startWorld) start(from domain.Task, name, input string) (domain.StartedTask, error) {
-	svc := inbound.New(inbound.Deps{Specs: w, Allowed: w, Numbers: w, Tasks: w, Branches: w, Callers: w})
+	svc := inbound.New(inbound.Deps{Specs: w, Allowed: w, Numbers: w, Tasks: w, Branches: w, Callers: w, RunText: w.RunText})
 	got, err := svc.StartForTask(context.Background(), from, name, input, nil)
 	if err != nil {
 		return got, fmt.Errorf("start %q: %w", name, err)
@@ -188,28 +204,6 @@ func TestATaskThatATaskStartedStartsNothing(t *testing.T) {
 	}
 }
 
-func TestATaskThatATryMeasuresStartsNothing(t *testing.T) {
-	w := newStartWorld("Project map")
-	from := caller()
-	from.Event, from.ArmRun = &domain.Event{Source: "github", Group: domain.EventGroup("g").ForTry(from.ID), Rev: "r"}, from.ID
-	_, err := w.start(from, "Project map", "x")
-	if !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), "measured by a Try, which starts no task") || len(w.started) != 0 {
-		t.Errorf("err = %v, started %d, want a refusal that a Try measures it", err, len(w.started))
-	}
-	if notes := w.notes["41"]; len(notes) != 1 || !strings.Contains(notes[0], domain.PhaseTaskRefused) {
-		t.Errorf("notes %q, want the refusal noted", notes)
-	}
-}
-
-func TestATaskWithAnArmRunStartsNothingWhateverItsGroup(t *testing.T) {
-	w := newStartWorld("Project map")
-	from := caller()
-	from.ArmRun = from.ID
-	if _, err := w.start(from, "Project map", "x"); !errors.Is(err, domain.ErrRefused) || len(w.started) != 0 {
-		t.Errorf("err = %v, started %d, want a refusal that a Try measures it", err, len(w.started))
-	}
-}
-
 func TestARunStartsAtMostThreeTasks(t *testing.T) {
 	w := newStartWorld("Project map")
 	for i := range 3 {
@@ -275,5 +269,115 @@ func TestAStartOfASavedTaskThatIsGoneIsRefused(t *testing.T) {
 	_, err := w.start(caller(), "Project mapp", "x")
 	if !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), "no saved task") {
 		t.Errorf("err = %v, want a refusal that no saved task has the name", err)
+	}
+}
+
+var (
+	other = domain.Repo{Host: domain.DefaultRepoHost, Path: "example-org/other"}
+	fresh = domain.Repo{Host: domain.DefaultRepoHost, Path: "example-org/fresh"}
+)
+
+// armCaller is task 41, which a Try measures as its own arm run, started from a commit of the default branch.
+func armCaller() domain.Task {
+	t := caller()
+	t.ArmRun, t.HomeCommit, t.Commit = t.ID, "home-7", "own-9"
+	t.Event = &domain.Event{Source: "github", Group: domain.EventGroup("g").ForTry(t.ID), Rev: "r"}
+	t.Repos = []domain.TaskRepo{{Repo: shop}, {Repo: lib, Commit: "lib-3"}, {Repo: other, Commit: "other-5"}}
+	return t
+}
+
+func readOf(r domain.Repo) domain.ForgeGrant {
+	return domain.ForgeGrant{Repo: r, Actions: []domain.ForgeAction{domain.ForgeRead}}
+}
+
+func TestATaskThatATryMeasuresStartsATaskThatHoldsItsArmRunItsHomeCommitAndThePinsBothName(t *testing.T) {
+	w := newStartWorld("Project map")
+	w.grants = []domain.ForgeGrant{readOf(lib), readOf(fresh)}
+	if _, err := w.start(armCaller(), "Project map", "x"); err != nil || len(w.started) != 1 {
+		t.Fatalf("err = %v, started %d, want one start", err, len(w.started))
+	}
+	in := w.started[0]
+	want := map[domain.Repo]domain.Commit{lib: "lib-3", other: "other-5"}
+	switch {
+	case in.ArmRun != "41" || in.HomeCommit != "home-7":
+		t.Errorf("arm run %q home commit %q, want the caller's: 41 and home-7", in.ArmRun, in.HomeCommit)
+	case !reflect.DeepEqual(in.Heads, want):
+		t.Errorf("pins %v, want %v: the caller's pin of each repository but its own, for the task service to keep the ones the saved task names", in.Heads, want)
+	case in.Commit != "own-9":
+		t.Errorf("commit %q, want the caller's pin of its own repository, own-9", in.Commit)
+	}
+}
+
+func TestATaskThatATryMeasuresPinsItsOwnRepositoryOnlyWhenItIsOnTheDefaultBranch(t *testing.T) {
+	for name, c := range map[string]struct {
+		ref  string
+		want domain.Commit
+	}{"on the default branch": {"", "own-9"}, "on a pull request's ref": {"refs/pull/7/head", ""}} {
+		w := newStartWorld("Project map")
+		from := armCaller()
+		from.Ref = c.ref
+		if _, err := w.start(from, "Project map", "x"); err != nil || len(w.started) != 1 {
+			t.Fatalf("%s: err = %v, started %d", name, err, len(w.started))
+		}
+		if got := w.started[0].Commit; got != c.want {
+			t.Errorf("%s: pin of its own repository %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestATaskOfAnArmJoinsOnlyTheTasksOfItsOwnArm(t *testing.T) {
+	w := newStartWorld("Project map")
+	arm, err := w.start(armCaller(), "Project map", "need A")
+	if err != nil || arm.Running {
+		t.Fatalf("arm start = %+v, %v, want a task started", arm, err)
+	}
+	real, err := w.start(caller(), "Project map", "need A")
+	if err != nil || real.Running || real.Task.ID == arm.Task.ID {
+		t.Fatalf("real start = %+v, %v, want a task of its own, not %s", real, err, arm.Task.ID)
+	}
+	if again, err := w.start(armCaller(), "Project map", " need A"); err != nil || !again.Running || again.Task.ID != arm.Task.ID {
+		t.Errorf("second arm start = %+v, %v, want the arm's task %s running", again, err, arm.Task.ID)
+	}
+	if again, err := w.start(caller(), "Project map", "need A"); err != nil || !again.Running || again.Task.ID != real.Task.ID {
+		t.Errorf("second real start = %+v, %v, want the real task %s running", again, err, real.Task.ID)
+	}
+	if len(w.started) != 2 {
+		t.Errorf("started %d tasks, want 2", len(w.started))
+	}
+}
+
+func TestATaskOfAnArmStartsAtMostThreeTasksAndATaskItStartedStartsNone(t *testing.T) {
+	w := newStartWorld("Project map")
+	for i := range 3 {
+		if _, err := w.start(armCaller(), "Project map", fmt.Sprint("need ", i)); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	if _, err := w.start(armCaller(), "Project map", "need 3"); !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), "3 tasks") || len(w.started) != 3 {
+		t.Errorf("4th start: err = %v, started %d, want a refusal at the limit", err, len(w.started))
+	}
+	child := w.tasks[0]
+	child.ArmRun = "41"
+	if _, err := w.start(child, "Project map", "deeper"); !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), "started by a task") || len(w.started) != 3 {
+		t.Errorf("start of a task the arm started: err = %v, started %d, want a refusal that a task started it", err, len(w.started))
+	}
+}
+
+func TestATaskThatATryMeasuresStartsWhatTheTextItRunsListsAndNotWhatTheLiveTextLists(t *testing.T) {
+	text := func(listed ...domain.SpecName) func(domain.Task) domain.TaskSpec {
+		return func(domain.Task) domain.TaskSpec { return domain.TaskSpec{Name: "Regression check", Tasks: listed} }
+	}
+	live := newStartWorld()
+	live.runs = text("Project map")
+	if _, err := live.start(armCaller(), "Project map", "x"); err != nil || len(live.started) != 1 {
+		t.Errorf("a text that lists it: err = %v, started %d, want a start although the live text lists none", err, len(live.started))
+	}
+	base := newStartWorld("Project map")
+	base.runs = text()
+	if _, err := base.start(armCaller(), "Project map", "x"); !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), "lists no task") || len(base.started) != 0 {
+		t.Errorf("a text that lists none: err = %v, started %d, want a refusal although the live text lists it", err, len(base.started))
+	}
+	if notes := base.notes["41"]; len(notes) != 1 || !strings.Contains(notes[0], domain.PhaseTaskRefused) {
+		t.Errorf("notes %q, want the refusal noted", notes)
 	}
 }

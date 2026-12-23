@@ -30,7 +30,7 @@ func (t taskScope) addTaskStart(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "task_start", Description: "Start a saved task that this task's saved task lists in permissions.tasks, " +
 		"on this task's repository and with that saved task's own grants. Give input to follow its prompt, and inputs by the names its on.workflow_dispatch.inputs declare. " +
 		"It returns the started task's number and address. A refused start names the inputs the saved task declares. " +
-		"A task started this way, or measured by a Try, starts nothing, a run starts at most 3 tasks, and the same name, input and inputs while one runs returns that task. " +
+		"A task started this way starts nothing, a run starts at most 3 tasks, and the same name, input and inputs while one runs returns that task. " +
 		"It waits while another run of that saved task is working on the repository, and the answer says which."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in startSavedArgs) (*mcp.CallToolResult, any, error) {
 			return t.startSaved(ctx, s, in)

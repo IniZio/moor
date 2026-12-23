@@ -63,13 +63,12 @@ func grantedHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain
 // draftHosts are the hosts of the saved version a draft's Try runs against when the draft grants what that version
 // grants, so a change to the prompt alone is measured with the network the spec has. Unsaved text grants no host.
 func draftHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.HostAllow, error) {
-	change, err := db.TryChangeOf(ctx, t.ID)
+	c, err := tryDraft(ctx, db, t)
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil, nil
 	}
-	c, ok := change.(domain.SpecVersions)
-	if err != nil || !ok || c.Text == "" {
-		return nil, err //nolint:wrapcheck // the store names the task
+	if err != nil {
+		return nil, err
 	}
 	draft, err := yamlfile.ParseOwnSpec([]byte(c.Text))
 	if err != nil {
