@@ -271,3 +271,16 @@ func copies(t *testing.T, s Subject) {
 		t.Errorf("a caller changed the stored task: %+v", again)
 	}
 }
+
+func armRun(t *testing.T, s Subject) {
+	tried := evented("t1", "r1")
+	tried.ArmRun = "t1"
+	create(t, s, tried)
+	create(t, s, evented("t2", "r2"))
+	if got := load(t, s, "t1").ArmRun; got != "t1" {
+		t.Errorf("a task a Try started came back with arm run %q, want its own id", got)
+	}
+	if got := load(t, s, "t2").ArmRun; got != "" {
+		t.Errorf("a task no Try measures came back with arm run %q, want none", got)
+	}
+}

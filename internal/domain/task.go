@@ -85,6 +85,9 @@ type Task struct {
 	Boxes int
 	// SpecVersion is the version of SpecFileOf the task started under, 0 when it has none stored.
 	SpecVersion int
+	// ArmRun is the id of the task its Try started, which is the task's own id for that task. It is empty for a task no
+	// Try measures. It is set when the task is made and never changes.
+	ArmRun TaskID
 	// Repos are the repositories the task reaches on its forge, with what its spec, or its starter for one run, granted.
 	Repos []TaskRepo
 	// Experiments names each settings experiment the task is in and its arm; its lock copies them at first start.
