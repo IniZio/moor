@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"unicode"
@@ -64,6 +65,23 @@ type envelope struct {
 	Query         string          `json:"query"`
 	Variables     json.RawMessage `json:"variables"`
 	OperationName string          `json:"operationName"`
+}
+
+// readGraphQL judges by its body a request that v passes to /graphql, on GitHub's API under any rule and on another
+// host under a rule that lists its mutations, and gives the body when it passes. Off GitHub's API such a rule lets
+// through only a POST to graphQLPath with no query string, so that each request it passes is one the judge read: the
+// path is the escaped one compared byte for byte, one trailing slash allowed, and any other spelling is refused.
+func readGraphQL(r *http.Request, pol *domain.Policy, host, path string, v verdict) (verdict, []byte) {
+	github, graphQL := host == githubAPI, strings.TrimSuffix(path, "/") == graphQLPath
+	switch {
+	case v.pass == nil || (!github && !v.pass.GraphQLListed):
+		return v, nil
+	case github && !graphQL:
+		return v, nil
+	case github || (graphQL && r.Method == http.MethodPost && r.URL.RawQuery == ""):
+		return judgeRequest(r, pol, *v.pass, github)
+	}
+	return verdict{reason: domain.DenyGraphQL, detail: onlyGraphQL, rule: v.pass.Name}, nil
 }
 
 // judgeGraphQL passes one query, or one mutation whose root fields, fragments expanded and judged by their real

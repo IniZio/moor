@@ -249,16 +249,13 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	return p.pass(ctx, r, pol, host, port, v)
 }
 
-// judge decides the request under the policy: a GraphQL one to GitHub's API, or under a rule that lists its
-// mutations, by its body, which it gives when it passes. A task a Try
-// measures is judged as a real task is. A request that passed and whose credential the policy gives is then marked for
-// the copy of the repository it is about, unless a nested container sent it, and any other forge write is refused.
+// judge decides the request under the policy, a GraphQL one as readGraphQL does, and gives the body of a GraphQL
+// request it passes. A task a Try measures is judged as a real task is. A request that passed and whose credential
+// the policy gives is then marked for the copy of the repository it is about, unless a nested container sent it, and
+// any other forge write is refused.
 func judge(r *http.Request, pol *domain.Policy, host string, port int, path string, nested bool) (verdict, []byte) {
 	v := decide(pol, host, port, domain.Method(r.Method), path)
-	var gql []byte
-	if github := host == githubAPI; v.pass != nil && (github || v.pass.GraphQLListed) && strings.TrimSuffix(path, "/") == graphQLPath {
-		v, gql = judgeRequest(r, pol, *v.pass, github)
-	}
+	v, gql := readGraphQL(r, pol, host, path, v)
 	if v.pass == nil || !measured(pol) || pol.Ungranted.Withholds(v.pass.Credential, boundRepo(pol, v.bound)) {
 		return v, gql
 	}

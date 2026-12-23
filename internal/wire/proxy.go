@@ -115,8 +115,9 @@ type PolicyRule struct {
 	Allow            []string `json:"allow"`
 	Ask              []string `json:"ask,omitempty"`
 	GraphQLMutations []string `json:"graphql_mutations,omitempty"`
-	// GraphQLListed says the rule has the graphql_mutations key, so its GraphQL requests are read. A proxy of an
-	// earlier release ignores it, and one that gets no field reads the rule as not listed.
+	// GraphQLListed says the rule has the graphql_mutations key, so off GitHub's API it passes only a POST to
+	// /graphql, which the proxy reads. A proxy of an earlier release ignores it, and one that gets no field reads
+	// the rule as not listed.
 	GraphQLListed bool `json:"graphql_listed,omitempty"`
 }
 

@@ -10,7 +10,8 @@ const (
 	// DenyAsk is a request an ask entry holds until a person allows it.
 	DenyAsk DenyReason = "needs_approval"
 	// DenyGraphQL is a GraphQL request the judge refused: not one operation, a query past the task's repositories,
-	// or a mutation off the rule's list.
+	// or a mutation off the rule's list. Off GitHub's API it is also any request but a POST to /graphql under a rule
+	// that lists its mutations.
 	DenyGraphQL DenyReason = "graphql_not_allowed"
 	// DenyMerge is a request that would merge a pull request, which no rule can allow.
 	DenyMerge DenyReason = "merge_not_allowed"

@@ -170,3 +170,88 @@ func TestGitHubsAPIIsReadAsBeforeUnderAnyRule(t *testing.T) {
 		})
 	}
 }
+
+// sendPath sends method to path on host and gives the code, the reason and body, and how many requests the upstream
+// saw for it.
+func (g *graphQLRig) sendPath(t *testing.T, method, host, path string, body []byte) (int, string, []string) {
+	t.Helper()
+	before := len(g.up.requests())
+	code, got := g.sendTo(t, method, "https://"+host+path, body)
+	return code, got, g.up.requests()[before:]
+}
+
+const onlyGraphQL = "a rule that has graphql_mutations lets through only a POST to /graphql"
+
+// refusedPath fails unless the request is refused as one a listed rule does not let through, unseen upstream.
+func (g *graphQLRig) refusedPath(t *testing.T, method, host, path string, body []byte) {
+	t.Helper()
+	code, got, seen := g.sendPath(t, method, host, path, body)
+	if code != http.StatusForbidden || !strings.HasPrefix(got, notListed+" ") || !strings.Contains(got, onlyGraphQL) || len(seen) != 0 {
+		t.Errorf("%s %s: %d %q, upstream saw %v", method, path, code, got, seen)
+	}
+}
+
+// passedPath fails unless the request reaches the upstream with the rule's credential.
+func (g *graphQLRig) passedPath(t *testing.T, method, host, path string, body []byte) {
+	t.Helper()
+	code, got, seen := g.sendPath(t, method, host, path, body)
+	if code != http.StatusOK || len(seen) != 1 || !strings.HasPrefix(seen[0], host+" ") || !strings.Contains(seen[0], value) {
+		t.Errorf("%s %s: %d %q, upstream saw %v", method, path, code, got, seen)
+	}
+}
+
+// openLinearRule passes every request to Linear with its key. listed gives it the graphql_mutations key with names.
+func openLinearRule(listed bool, names ...string) wire.PolicyRule {
+	r := linearRule(listed, names...)
+	r.Allow = []string{"*"}
+	return r
+}
+
+func TestAListedRuleRefusesThePathInAnotherCase(t *testing.T) {
+	g := newGraphQLRig(t, githubRule(false), linearRule(true))
+	for _, path := range []string{"/GRAPHQL", "/GraphQL"} {
+		g.refusedPath(t, http.MethodPost, linearHost, path, gqlBody(t, issueCreate))
+		g.refusedPath(t, http.MethodPost, linearHost, path, gqlBody(t, linearQuery))
+	}
+}
+
+func TestAListedRuleOpenToEveryRequestLetsThroughOnlyAPostToGraphQL(t *testing.T) {
+	g := newGraphQLRig(t, githubRule(false), openLinearRule(true))
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/graphql/x"},
+		{http.MethodPost, "/%67raphql"},
+		{http.MethodPost, "/api/graphql"},
+		{http.MethodGet, "/graphql"},
+		{http.MethodGet, "/issues"},
+		{http.MethodPost, "/rest"},
+		{http.MethodPost, "/graphql?query=%7Bviewer%7Bid%7D%7D"},
+		{http.MethodPost, "/graphql?x=1"},
+	} {
+		g.refusedPath(t, c.method, linearHost, c.path, gqlBody(t, linearQuery))
+	}
+	g.passedPath(t, http.MethodPost, linearHost, "/graphql", gqlBody(t, linearQuery))
+	g.passedPath(t, http.MethodPost, linearHost, "/graphql/", gqlBody(t, linearQuery))
+	g.refused(t, linearHost, issueCreate, notListed, "mutation issueCreate is not on the rule's graphql_mutations list")
+}
+
+func TestAListedRuleOpenToEveryRequestPassesTheMutationItNames(t *testing.T) {
+	g := newGraphQLRig(t, githubRule(false), openLinearRule(true, "issueCreate"))
+	g.passedPath(t, http.MethodPost, linearHost, "/graphql", gqlBody(t, issueCreate))
+	g.refusedPath(t, http.MethodPost, linearHost, "/GraphQL", gqlBody(t, issueCreate))
+}
+
+func TestARuleWithoutTheKeyPassesAnyPathUnread(t *testing.T) {
+	g := newGraphQLRig(t, githubRule(false), linearRule(false))
+	g.passedPath(t, http.MethodPost, linearHost, "/GRAPHQL", gqlBody(t, issueCreate))
+	g = newGraphQLRig(t, githubRule(false), openLinearRule(false))
+	g.passedPath(t, http.MethodPost, linearHost, "/graphql/x", gqlBody(t, issueCreate))
+	g.passedPath(t, http.MethodPost, linearHost, "/graphql?x=1", gqlBody(t, issueCreate))
+}
+
+func TestAGitHubRuleWithTheKeyStillPassesItsRESTRequests(t *testing.T) {
+	gh := githubRule(true)
+	gh.Allow = []string{"POST /graphql", "GET /repos/{repo}/issues"}
+	g := newGraphQLRig(t, gh, linearRule(true))
+	g.passedPath(t, http.MethodGet, "api.github.com", "/repos/example-org/shop-web/issues", nil)
+	g.passedPath(t, http.MethodGet, "api.github.com", "/repos/example-org/shop-web/issues?state=open", nil)
+}

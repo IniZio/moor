@@ -20,8 +20,9 @@ type Rule struct {
 	BoxEnv     []EnvVar
 	// GraphQLMutations are the mutations a GraphQL request may make under this rule.
 	GraphQLMutations []string
-	// GraphQLListed is true for a rule that has the graphql_mutations key, also with no names: the proxy reads each
-	// GraphQL request to its hosts. Requests to GitHub's API are read under any rule.
+	// GraphQLListed is true for a rule that has the graphql_mutations key, also with no names: off GitHub's API the
+	// proxy lets through under it only a POST to /graphql, which it reads. Requests to GitHub's API are read under
+	// any rule.
 	GraphQLListed bool
 }
 
