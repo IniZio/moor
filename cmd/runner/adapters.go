@@ -388,8 +388,11 @@ func (s sessions) Type(ctx context.Context, task, text string) error {
 	}
 	defer func() { _ = c.Close() }()
 	if err := c.Send(ctx, sessionName, text); err != nil {
-		if herdr.IsKind(err, herdr.KindBlocked) {
+		switch {
+		case herdr.IsKind(err, herdr.KindBlocked):
 			err = fmt.Errorf("%w: %w", runner.ErrBlocked, err)
+		case herdr.IsKind(err, herdr.KindUnavailable):
+			err = fmt.Errorf("%w: %w", runner.ErrNotReady, err)
 		}
 		return fmt.Errorf("type into the session of %s: %w", task, err)
 	}

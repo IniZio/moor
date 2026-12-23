@@ -195,6 +195,8 @@ func (c *Core) sendTo(t *term, q target) (any, *rpcError) {
 		return nil, &rpcError{Kind: "finished", Message: t.t.Address + " has finished"}
 	case t.t.Status != nil && t.t.Status.State == "blocked" && !q.Force:
 		return nil, &rpcError{Kind: "blocked", Message: t.t.Address + " is blocked"}
+	case t.starting:
+		return nil, &rpcError{Kind: herdr.KindUnavailable, Message: t.t.Address + " is still starting: its output has not settled"}
 	}
 	t.sent = append(t.sent, q.Text)
 	var status *string

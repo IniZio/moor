@@ -208,7 +208,7 @@ func (r *Runner) typeOrHold(task string, l heldLine) (wire.TermSendReply, error)
 		case err == nil:
 			j.markOut(l.ID)
 			return wire.TermSendReply{}, nil
-		case !errors.Is(err, ErrBlocked):
+		case !holds(err):
 			return wire.TermSendReply{}, fmt.Errorf("runner: type into the session of %s: %w", task, err)
 		}
 	}
@@ -217,6 +217,9 @@ func (r *Runner) typeOrHold(task string, l heldLine) (wire.TermSendReply, error)
 	r.saveHeld(j, task)
 	return wire.TermSendReply{Held: true, Waits: waits}, nil
 }
+
+// holds tells whether a line the session refused waits for it to take lines, rather than failing.
+func holds(err error) bool { return errors.Is(err, ErrBlocked) || errors.Is(err, ErrNotReady) }
 
 // markOut records under typing that the line of id went in.
 func (j *job) markOut(id string) {
@@ -264,7 +267,7 @@ func (r *Runner) typeHeldLines(ctx context.Context, j *job, task string) []strin
 	for len(j.held) > 0 && !j.waiting() {
 		l := j.held[0]
 		if err := r.cfg.Sessions.Type(ctx, task, l.Text); err != nil {
-			if !errors.Is(err, ErrBlocked) {
+			if !holds(err) {
 				r.cfg.Log.Warn("type a held line", "task", task, "err", err)
 			}
 			break

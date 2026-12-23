@@ -26,6 +26,8 @@ var (
 	ErrRevoked = fmt.Errorf("runner: this machine was revoked: %w", ErrFatal)
 	// ErrBlocked wraps a Sessions.Type refused because the agent shows a dialog or a prompt only a person can answer.
 	ErrBlocked = errors.New("runner: the agent waits for a person")
+	// ErrNotReady wraps a Sessions.Type refused for now: the session is still starting, or its terminal host restarts.
+	ErrNotReady = errors.New("runner: the session cannot take a line yet")
 )
 
 const (

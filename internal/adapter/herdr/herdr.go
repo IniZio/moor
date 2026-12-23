@@ -85,6 +85,8 @@ const (
 	KindNotFound  = "not_found"
 	// KindBlocked is a send refused because the program shows a dialog or a prompt: typing would answer it.
 	KindBlocked = "blocked"
+	// KindUnavailable is a request refused for now: the terminal is still starting, or the core restarts.
+	KindUnavailable = "unavailable"
 )
 
 func IsKind(err error, kind string) bool {

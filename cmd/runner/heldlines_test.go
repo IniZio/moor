@@ -65,3 +65,33 @@ func TestALineHeldForADialogSaysSoAndIsNotedOnceItGoesIn(t *testing.T) {
 		t.Fatalf("typed %q", sent)
 	}
 }
+
+func TestALineSentWhileTheSessionStillStartsIsHeldAndGoesInOnceItTakesLines(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	core := g.desks.core("t1")
+	core.Starting(sessionName)
+	var held wire.TermSendReply
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "skip the legacy package", ID: "line-c"}, &held); err != nil || !held.Held {
+		t.Fatalf("a line for a session still starting: %+v %v", held, err)
+	}
+	var next wire.TermSendReply
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "and add a test", ID: "line-d"}, &next); err != nil || !next.Held {
+		t.Fatalf("a second line while the first is held: %+v %v", next, err)
+	}
+	if sent := core.Sent(sessionName); len(sent) != 0 {
+		t.Fatalf("typed %q into a session still starting", sent)
+	}
+	core.Settle(sessionName)
+	core.SetStatus(sessionName, wire.SessionWorking, "")
+	await(t, g.ctx, lines, "the last line out", noteIs("t1", domain.NoteText(domain.PhaseLineOut, "line-d")))
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"skip the legacy package", "and add a test"}) {
+		t.Fatalf("typed %q, want the held lines once each, in order", sent)
+	}
+}
