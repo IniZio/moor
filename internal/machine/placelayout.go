@@ -9,8 +9,9 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// startable is up to free waiting tasks, in queue order, that this machine's runner can start. One whose start record
-// needs a newer runner is noted and left queued for one, and the tasks after it are offered.
+// startable is the waiting tasks, in queue order, that this machine's runner can start and whose slots the free ones
+// cover. One whose start record needs a newer runner, or that holds more slots than the machine has, is noted and left
+// queued, and the tasks after it are offered.
 func (h *holding) startable(ctx context.Context, free int) ([]domain.TaskID, error) {
 	passed := map[domain.TaskID]bool{}
 	for {
@@ -21,9 +22,25 @@ func (h *holding) startable(ctx context.Context, free int) ([]domain.TaskID, err
 		}
 		out, more := h.sift(ctx, ids, passed)
 		if !more || len(ids) < limit {
-			return out[:min(len(out), free)], nil
+			return h.fitting(ctx, out, free), nil
 		}
 	}
+}
+
+// fitting is the head of ids whose slots the free ones cover. The first that does not fit ends it, so a task that holds
+// more slots never waits behind a stream of tasks that hold fewer. A task that cannot be read holds one.
+func (h *holding) fitting(ctx context.Context, ids []domain.TaskID, free int) []domain.TaskID {
+	for i, id := range ids {
+		n := 1
+		if t, err := h.c.cfg.Store.Load(ctx, id); err == nil {
+			n = t.Slots()
+		}
+		if n > free {
+			return ids[:i]
+		}
+		free -= n
+	}
+	return ids
 }
 
 // sift gives the ids this machine can start, adding to passed each it newly leaves, and whether it left any.
@@ -47,6 +64,10 @@ func (h *holding) passes(ctx context.Context, id domain.TaskID) bool {
 		return false
 	}
 	if h.waitsBehind(ctx, t) {
+		return true
+	}
+	if t.Slots() > h.slots {
+		h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseQueuedForMachine, fmt.Sprintf("waits for a machine with %d slots; %s has %d", t.Slots(), h.id, h.slots))})
 		return true
 	}
 	if t.Prepare != nil && t.Prepare.Machine != h.id {

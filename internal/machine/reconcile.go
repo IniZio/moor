@@ -29,7 +29,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 		return err
 	}
 	h.noteUsers(listed.Tasks)
-	h.namedBoxes = extraBoxes(listed.Tasks)
+	h.listed = listed.Tasks
 	errs := []error{h.keepOrStop(ctx, listed.Tasks)}
 	for _, t := range on {
 		if t.State == domain.Starting {

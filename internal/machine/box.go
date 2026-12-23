@@ -38,15 +38,6 @@ func (h *holding) boxLock(k boxKey) *sync.Mutex {
 	return m
 }
 
-// extraBoxes counts the running Boxes other than each task's main one: each holds a slot of its own.
-func extraBoxes(listed []wire.ListedTask) int {
-	n := 0
-	for _, lt := range listed {
-		n += len(slices.DeleteFunc(runningBoxes(lt), func(b domain.BoxName) bool { return b == domain.MainBox }))
-	}
-	return n
-}
-
 func runningBoxes(lt wire.ListedTask) []domain.BoxName {
 	var out []domain.BoxName
 	for _, p := range lt.Parts {
@@ -257,8 +248,9 @@ func (h *holding) sideRefusal(ctx context.Context, t domain.Task, name domain.Bo
 	return h.noRoomFor(ctx, t, name)
 }
 
-// noRoomFor is why the machine has no slot for a Box of t that does not run yet, empty when it has one. The main Box
-// runs in its task's slot. A machine whose update is out starts no Box until its next link, which the ask waits for.
+// noRoomFor is why the machine has no slot for a Box of t that does not run yet, empty when it has one: a Box inside
+// what its task holds takes no more, and one beyond it needs a free slot. The main Box runs in its task's slot. A machine
+// whose update is out starts no Box until its next link, which the ask waits for.
 func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxName) (string, error) {
 	if name == domain.MainBox {
 		return "", nil
@@ -278,12 +270,17 @@ func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxN
 	if m.Update.State == domain.UpdateUpdating {
 		return "", fmt.Errorf("box %s of %s: the machine restarts for an update: %w", name, t.ID, domain.ErrLinkMoving)
 	}
-	extra := extraBoxes(listed.Tasks)
-	if freeSlots(h.slots, m, extra) > 0 {
+	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
+	if err != nil {
+		return "", fmt.Errorf("box of %s: tasks on the machine: %w", t.ID, err)
+	}
+	hs := holders(on)
+	up := wire.ListedTask{Fence: fenceOf(t), Parts: []wire.ListedPart{{Name: name.Part(), State: "running"}}}
+	without, with := slotsTaken(hs, listed.Tasks), slotsTaken(hs, append(listed.Tasks, up))
+	if with <= without || with <= h.slots {
 		return "", nil
 	}
-	return fmt.Sprintf("this machine has no free slot for Box %s: its %d slots are taken by %s and %s", name, h.slots,
-		counted(m.Running, "running task", "running tasks"), counted(extra, "more running Box", "more running Boxes")), nil
+	return fmt.Sprintf("this machine has no free slot for Box %s: its %d slots are held by %s", name, h.slots, counted(len(hs), "running task", "running tasks")), nil
 }
 
 func counted(n int, one, many string) string {
