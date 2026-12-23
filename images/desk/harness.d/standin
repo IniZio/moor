@@ -20,11 +20,9 @@ if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
 fi
 # heard sets line to what was typed, a bracketed paste whole, as a terminal program reads it.
 heard() {
-  local more
   line=$1
   if [[ $line == *$'\e[200~'* ]]; then
     line=${line#*$'\e[200~'}
-    until [[ $line == *$'\e[201~'* ]]; do IFS= read -r more || break; line+=$'\n'$more; done
     line=${line%%$'\e[201~'*}
     [ -e /desk/prompt.heard ] || printf '%s' "$line" > /desk/prompt.heard
   fi
@@ -33,12 +31,16 @@ heard() {
 }
 buf=
 listen() {
-  local part rc
-  IFS= read -r -t 0.5 part
-  rc=$?
-  [ $rc -gt 128 ] && buf+=$part
-  [ $rc -eq 0 ] || { [ $rc -gt 128 ] || sleep 0.5; return 1; }
-  heard "$buf$part"
+  local c rc
+  until
+    IFS= read -r -N 1 -t 0.5 c
+    rc=$?
+    buf+=$c
+    [ "$c" = $'\n' ] && [[ $buf != *$'\e[200~'* || $buf == *$'\e[200~'*$'\e[201~'* ]]
+  do
+    [ $rc -eq 0 ] || { [ $rc -gt 128 ] || sleep 0.5; return 1; }
+  done
+  heard "${buf%$'\n'}"
   buf=
 }
 until [ -f /desk/go ]; do listen; done
