@@ -106,6 +106,8 @@ func (s *server) shadowMade(ctx context.Context, rows []compareRow) bool {
 
 type shadowPullView struct {
 	Task string
+	// Repo names the repository the pull request is in, under the title, at the address that carries one; the address without leaves it unnamed.
+	Repo string
 	Pull domain.ShadowPull
 }
 
@@ -123,10 +125,43 @@ func (s *server) shadowPullPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	s.showShadowPull(w, r, shadowPullView{Task: string(id)}, m, n)
+}
+
+// shadowRepoPullPage shows a pull request a Try's arm opened in its copy of any repository: the task's own, or another
+// on the task's host. {id} is any task of the arm, and the reader must see the repository, which a reader who does not
+// gets the 404 of a page that is not there.
+func (s *server) shadowRepoPullPage(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(chi.URLParam(r, "n"))
+	if err != nil || s.deps.Proxies == nil {
+		s.notFound(w, r)
+		return
+	}
+	sight := sightOf(r.Context())
+	t, ok := s.seenTask(w, r, sight)
+	if !ok {
+		return
+	}
+	repo, err := domain.ParseRepo(string(t.Repo.Host) + "/" + chi.URLParam(r, "owner") + "/" + chi.URLParam(r, "name"))
+	if err != nil || t.ArmRun == "" || !sight.Sees(repo) {
+		s.notFound(w, r)
+		return
+	}
+	m, err := s.deps.Proxies.CopyMade(r.Context(), t.ArmRun, repo)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	s.showShadowPull(w, r, shadowPullView{Task: string(t.ID), Repo: string(repo.Path)}, m, n)
+}
+
+// showShadowPull draws pull request n of m as v names it, or the 404 when m has none of that number.
+func (s *server) showShadowPull(w http.ResponseWriter, r *http.Request, v shadowPullView, m domain.ShadowMade, n int) {
 	p, ok := m.Pull(n)
 	if !ok {
 		s.notFound(w, r)
 		return
 	}
-	render(w, r, http.StatusOK, shadowPullPage(s.pageData(r), shadowPullView{Task: string(id), Pull: p}))
+	v.Pull = p
+	render(w, r, http.StatusOK, shadowPullPage(s.pageData(r), v))
 }

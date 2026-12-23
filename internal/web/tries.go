@@ -33,6 +33,7 @@ const experimentRuns = 200
 func (s *server) tryRoutes(r chi.Router) {
 	if s.deps.Proxies != nil {
 		r.With(s.onTask(seeTask)).Get("/tasks/{id}/shadow/pulls/{n}", s.shadowPullPage)
+		r.Get("/tasks/{id}/shadow/{owner}/{name}/pulls/{n}", s.shadowRepoPullPage)
 	}
 	if s.deps.HomeTries == nil {
 		return

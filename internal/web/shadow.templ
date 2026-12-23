@@ -35,11 +35,19 @@ templ shadowMadeBox(rows []compareRow) {
 	</section>
 }
 
+// shadowPullOf names the repository after the base branch, at the address that carries one.
+func shadowPullOf(repo string) string {
+	if repo == "" {
+		return ""
+	}
+	return " of " + repo
+}
+
 templ shadowPullPage(p page, v shadowPullView) {
 	@layout(p, "tasks", bar{Title: v.Pull.Title + " #" + strconv.Itoa(v.Pull.Number), Trail: []navLink{{Href: "/tasks/" + v.Task, Label: "#" + v.Task}}}) {
 		<div class="mx-auto flex w-full max-w-248 flex-col gap-3 pt-0.5">
 			<div class="flex flex-col gap-1">
-				<p class="pl-6 font-mono text-sm text-muted">{ v.Pull.Head } into { v.Pull.Base }, on the Try's copy of GitHub only</p>
+				<p class="pl-6 font-mono text-sm text-muted">{ v.Pull.Head } into { v.Pull.Base }{ shadowPullOf(v.Repo) }, on the Try's copy of GitHub only</p>
 			</div>
 			<section class={ clipPanel }>
 				<div class={ shadowBlock }>{ v.Pull.Body }</div>

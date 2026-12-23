@@ -40,6 +40,8 @@ type ProxyAPI interface {
 	CopyOpened(ctx context.Context, task domain.TaskID, token string, repo domain.Repo, o domain.CopyOpened) error
 	// ShadowMade is what the task would have created on GitHub, as its proxy last saved it.
 	ShadowMade(ctx context.Context, task domain.TaskID) (domain.ShadowMade, error)
+	// CopyMade is what the arm run holds in its copy of repo, nothing when it holds none.
+	CopyMade(ctx context.Context, arm domain.TaskID, repo domain.Repo) (domain.ShadowMade, error)
 }
 
 const maxProxyBody = 4 << 10
