@@ -280,12 +280,13 @@ func notAllowable(b domain.BlockedRequest, own bool) string {
 }
 
 var notAllowableText = map[domain.DenyReason]string{
-	domain.DenyMerge:     "Merging is never allowed",
-	domain.DenyPullOwn:   "A task changes only pull requests moor opened",
-	domain.DenyGraphQL:   "Edit graphql_mutations in settings",
-	domain.DenyProtected: "A protected branch takes no push from a task: edit protected_branches in settings",
-	domain.DenyShadow:    "A Try only reads GitHub",
-	domain.DenyForge:     "Give GitHub read access in the saved task, or pick it on a new task",
+	domain.DenyMerge:      "Merging is never allowed",
+	domain.DenyPullOwn:    "A task changes only pull requests moor opened",
+	domain.DenyGraphQL:    "Edit graphql_mutations in settings",
+	domain.DenyProtected:  "A protected branch takes no push from a task: edit protected_branches in settings",
+	domain.DenyShadow:     "A Try only reads GitHub",
+	domain.DenyShadowSlow: "A push to the Try's copy of GitHub ends after 2 minutes",
+	domain.DenyForge:      "Give GitHub read access in the saved task, or pick it on a new task",
 }
 
 // blockedList reads the task's blocked requests for a page. A failed read draws the page without them.

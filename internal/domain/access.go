@@ -47,7 +47,8 @@ const (
 	// DenyProtected is a push to a branch that the settings' protected_branches name, which no rule can allow.
 	DenyProtected DenyReason = "branch_protected"
 	// DenyShadow is a forge write of a task a Try measures. Such a task only reads the forge.
-	DenyShadow DenyReason = "shadow_unsimulated"
+	DenyShadow     DenyReason = "shadow_unsimulated"
+	DenyShadowSlow DenyReason = "shadow_push_timeout"
 	// DenyForge is a call to a repository the task's forge actions do not grant: a fetch off its read set, or a call
 	// the forge asked a credential for.
 	DenyForge DenyReason = "forge_not_granted"
@@ -55,7 +56,7 @@ const (
 	DenyPullOwn DenyReason = "pull_not_own"
 )
 
-var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow, DenyForge, DenyPullOwn}
+var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow, DenyShadowSlow, DenyForge, DenyPullOwn}
 
 // Policy is what one proxy of a task enforces, read from one settings version: the rules, which credentials
 // of theirs are set, the task's repository, which {repo} stands for, and its read set's members, which {allowed}

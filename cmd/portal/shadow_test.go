@@ -102,8 +102,8 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 	id := string(byArm["cand"].ID)
 	srv := httptest.NewServer(r.portal.handler)
 	t.Cleanup(srv.Close)
-	open := func(ctx context.Context, repo string, token func(context.Context) (string, error), saved domain.ShadowSaved) (proxy.Shadow, error) {
-		return shadowforge.Open(ctx, shadowforge.Seed{Dir: t.TempDir(), Repo: repo, Git: gitURL, API: api.URL, Page: "https://portal.example.test/tasks/" + id + "/shadow", Token: token, Saved: saved})
+	open := func(ctx context.Context, repo string, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, error) {
+		return shadowforge.Open(ctx, shadowforge.Seed{Dir: t.TempDir(), Repo: repo, Git: gitURL, API: api.URL, Page: "https://portal.example.test/tasks/" + id + "/shadow", Token: token, Store: store})
 	}
 	env, stop := shadowProxy(t, srv.URL, r.app.key, id, open)
 
@@ -180,8 +180,8 @@ func (r *tryRig) restart() {
 	r.app.handler = fresh.handler
 }
 
-// wantSavedShadow checks the row the proxy saved of the task's shadow: the branch it pushed and pull request 91 with
-// its diff.
+// wantSavedShadow checks the copy the proxy saved of the task's repository for its arm run: the branch it pushed and
+// pull request 91 with its diff.
 func wantSavedShadow(t *testing.T, dsn, id string) {
 	t.Helper()
 	db, err := store.Open(context.Background(), dsn)
@@ -189,10 +189,11 @@ func wantSavedShadow(t *testing.T, dsn, id string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	made, err := db.ShadowMade(context.Background(), domain.TaskID(id))
+	saved, _, err := db.LoadCopy(context.Background(), domain.TaskID(id), shopWeb, 0)
+	made := saved.Made
 	pull, _ := made.Pull(91)
 	if err != nil || len(made.Branches) != 1 || made.Branches[0].Name != "deps/lodash" || pull.Body != "Fixes CVE-2021-23337." || !strings.Contains(pull.Diff, "+++ b/package.json") {
-		t.Fatalf("the saved row is %+v %v, want the branch and pull request 91 with its diff", made, err)
+		t.Fatalf("the saved copy is %+v %v, want the branch and pull request 91 with its diff", made, err)
 	}
 }
 

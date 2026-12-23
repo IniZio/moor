@@ -26,10 +26,14 @@ type Forge struct {
 	page     string // the Try page that shows the shadow's pull requests
 	upstream http.Handler
 
-	mu    sync.Mutex
-	next  int
-	ids   int64
-	pulls map[int]*pull
+	mu sync.Mutex
+	// next is the highest number taken, and numbered true once it counts from GitHub's newest issue.
+	next     int
+	numbered bool
+	ids      int64
+	pulls    map[int]*pull
+	// edits counts the pull requests, comments and reviews kept, so the shadow knows a call changed what it holds.
+	edits int
 }
 
 type pull struct {
@@ -197,8 +201,8 @@ func (f *Forge) open(r *http.Request, title, head, base, body string) (*pull, er
 	if err != nil || noBase != nil || head == base {
 		return nil, &refusal{http.StatusUnprocessableEntity, "Validation Failed: head " + head + " or base " + base + " is not a branch of the Try"}
 	}
-	if f.next == 0 {
-		f.next = f.highest(r)
+	if !f.numbered {
+		f.next, f.numbered = max(f.next, f.highest(r.Context())), true
 	}
 	p := &pull{number: f.next + 1, title: title, body: body, head: head, base: base, sha: strings.TrimSpace(sha), created: time.Now().UTC()}
 	if _, err := f.git.out(r.Context(), "update-ref", "refs/pull/"+strconv.Itoa(p.number)+"/head", p.sha); err != nil {
@@ -206,14 +210,14 @@ func (f *Forge) open(r *http.Request, title, head, base, body string) (*pull, er
 	}
 	f.next = p.number
 	f.pulls[p.number] = p
+	f.edits++
 	return p, nil
 }
 
 // highest asks the real API for the repository's newest issue or pull request, so the shadow's numbers come after it.
 // When the API will not say, the shadow numbers from its own, 0 when it has none.
-func (f *Forge) highest(r *http.Request) int {
-	q, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, "/repos/"+f.repo+"/issues?state=all&per_page=1&sort=created&direction=desc", http.NoBody)
-	q.Header.Set("Authorization", r.Header.Get("Authorization"))
+func (f *Forge) highest(ctx context.Context) int {
+	q, _ := http.NewRequestWithContext(ctx, http.MethodGet, "/repos/"+f.repo+"/issues?state=all&per_page=1&sort=created&direction=desc", http.NoBody)
 	q.Header.Set("Accept", "application/vnd.github+json")
 	rec := httptest.NewRecorder()
 	f.upstream.ServeHTTP(rec, q)
@@ -226,6 +230,7 @@ func (f *Forge) highest(r *http.Request) int {
 
 func (f *Forge) add(p *pull, review bool, body, event string) note {
 	f.ids++
+	f.edits++
 	c := note{id: f.ids, body: body, at: time.Now().UTC()}
 	if !review {
 		p.comments = append(p.comments, c)
@@ -237,6 +242,13 @@ func (f *Forge) add(p *pull, review bool, body, event string) note {
 	}
 	p.reviews = append(p.reviews, c)
 	return c
+}
+
+// edited is how many pull requests, comments and reviews the forge has kept.
+func (f *Forge) edited() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.edits
 }
 
 func (f *Forge) url(p *pull) string { return f.page + "/pulls/" + strconv.Itoa(p.number) }

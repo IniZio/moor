@@ -249,49 +249,60 @@ func reportPath(path string) string {
 }
 
 func (p *Proxy) call(ctx context.Context, method, path string, body, out any) error {
+	_, err := p.exchange(ctx, method, path, body, out)
+	return err
+}
+
+// exchange is call, and gives the status of the answer when it is a success. A 204 has no body to decode into out.
+func (p *Proxy) exchange(ctx context.Context, method, path string, body, out any) (int, error) {
 	var r io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("portal %s: %w", path, err)
+			return 0, fmt.Errorf("portal %s: %w", path, err)
 		}
 		r = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, p.cfg.Portal+path, r)
 	if err != nil {
-		return fmt.Errorf("portal %s: %w", path, err)
+		return 0, fmt.Errorf("portal %s: %w", path, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+p.cfg.Token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(wire.PushRulesHeader, "1")
 	resp, err := p.cfg.Client.Do(req)
 	if err != nil {
-		return fmt.Errorf("portal %s: %w", path, err)
+		return 0, fmt.Errorf("portal %s: %w", path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
-		return fmt.Errorf("portal %s: %w", path, errBadToken)
+		return 0, fmt.Errorf("portal %s: %w", path, errBadToken)
 	case resp.StatusCode/100 == 4:
-		return &refusedError{path: path, status: resp.Status, reason: reasonOf(resp.Body)}
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return resp.StatusCode, &refusedError{path: path, status: resp.Status, code: resp.StatusCode, body: raw, reason: reasonOf(bytes.NewReader(raw))}
 	case resp.StatusCode >= 300:
-		return fmt.Errorf("portal %s: %s", path, resp.Status)
+		return resp.StatusCode, fmt.Errorf("portal %s: %s", path, resp.Status)
 	}
-	if out == nil {
-		return nil
+	if out == nil || resp.StatusCode == http.StatusNoContent {
+		return resp.StatusCode, nil
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReply)).Decode(out); err != nil {
-		return fmt.Errorf("portal %s: %w", path, err)
+		return 0, fmt.Errorf("portal %s: %w", path, err)
 	}
-	return nil
+	return resp.StatusCode, nil
 }
 
 // maxReply bounds a portal answer: the largest is the task's saved shadow, whose bundle is at most 50 MiB, base64
 // in JSON, beside its diffs.
 const maxReply = 96 << 20
 
-// refusedError is the portal refusing a call with a 4xx and the reason it gave.
-type refusedError struct{ path, status, reason string }
+// refusedError is the portal refusing a call with a 4xx, the reason it gave, and the first 512 bytes of its answer.
+type refusedError struct {
+	path, status, reason string
+	code                 int
+	body                 []byte
+}
 
 func (e *refusedError) Error() string {
 	return strings.TrimSuffix(fmt.Sprintf("portal %s: %s: %s", e.path, e.status, e.reason), ": ")

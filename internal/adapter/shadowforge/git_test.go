@@ -60,6 +60,13 @@ func forge(t *testing.T) string {
 // 100 KB that does not compress. It takes filters, as GitHub does.
 func forgeBehind(t *testing.T, weight int, gate func(http.Handler) http.Handler) string {
 	t.Helper()
+	url, _ := forgeRepo(t, weight, gate)
+	return url
+}
+
+// forgeRepo is forgeBehind, with the forge's bare repository, which a test may write to as GitHub moving on.
+func forgeRepo(t *testing.T, weight int, gate func(http.Handler) http.Handler) (url, bare string) {
+	t.Helper()
 	root, src := t.TempDir(), t.TempDir()
 	mustGit(t, src, "init", "-q", "-b", "main")
 	mustGit(t, src, "commit", "-q", "--allow-empty", "-m", "shop")
@@ -73,7 +80,7 @@ func forgeBehind(t *testing.T, weight int, gate func(http.Handler) http.Handler)
 	mustGit(t, src, "add", "f.txt")
 	mustGit(t, src, "commit", "-q", "-m", "feature")
 	mustGit(t, src, "switch", "-q", "main")
-	bare := filepath.Join(root, "acme", "shop.git")
+	bare = filepath.Join(root, "acme", "shop.git")
 	mustGit(t, ".", "clone", "-q", "--bare", src, bare)
 	mustGit(t, src, "switch", "-q", "--detach")
 	mustGit(t, src, "commit", "-q", "--allow-empty", "-m", "from a fork")
@@ -85,7 +92,7 @@ func forgeBehind(t *testing.T, weight int, gate func(http.Handler) http.Handler)
 	}
 	srv := httptest.NewServer(gate(backend))
 	t.Cleanup(srv.Close)
-	return srv.URL + "/acme/shop.git"
+	return srv.URL + "/acme/shop.git", bare
 }
 
 // git runs the git client in dir with no user or system config, as the forge's token where it asks for one.

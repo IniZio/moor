@@ -14,6 +14,12 @@ const maxDiff = 1 << 20
 // Made is what the Try made on its shadow: the branches it pushed and the pull requests it opened, each with its
 // diff, comments and reviews.
 func (sh *Shadow) Made(ctx context.Context) (domain.ShadowMade, error) {
+	sh.mu.RLock()
+	defer sh.mu.RUnlock()
+	return sh.made(ctx)
+}
+
+func (sh *Shadow) made(ctx context.Context) (domain.ShadowMade, error) {
 	branches, err := sh.git.Branches(ctx)
 	if err != nil {
 		return domain.ShadowMade{}, err
@@ -22,7 +28,7 @@ func (sh *Shadow) Made(ctx context.Context) (domain.ShadowMade, error) {
 	return domain.ShadowMade{Branches: branches, Pulls: pulls}, err
 }
 
-// Branches lists the branches the Try pushed since the seed, by name.
+// Branches lists the branches the Try pushed since the seed, by name, and each it wrote before, wherever it is now.
 func (g *Git) Branches(ctx context.Context) ([]domain.ShadowBranch, error) {
 	now, err := g.refs(ctx, "refs/heads")
 	if err != nil {
@@ -30,7 +36,7 @@ func (g *Git) Branches(ctx context.Context) ([]domain.ShadowBranch, error) {
 	}
 	var out []domain.ShadowBranch
 	for ref, sha := range now {
-		if g.seeded[ref] == sha {
+		if g.seeded[ref] == sha && !g.wrote[ref] {
 			continue
 		}
 		name := strings.TrimPrefix(ref, "refs/heads/")
@@ -93,11 +99,13 @@ func notesMade(list []note) []domain.ShadowNote {
 	return out
 }
 
-// restore keeps pulls as the shadow's own, as a forge recreated mid-Try picks up the pull requests opened before,
-// so reads of them answer and the next one is numbered after them.
-func (f *Forge) restore(pulls []domain.ShadowPull) {
+// replace makes pulls the shadow's every pull request, as the stored copy has them, so reads of them answer and the
+// next one is numbered after them and after newest. When numbered is false the forge asks GitHub for its newest
+// issue at its first pull request, as a copy with no seed does.
+func (f *Forge) replace(pulls []domain.ShadowPull, newest int, numbered bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.pulls, f.ids, f.next, f.numbered = map[int]*pull{}, 0, newest, numbered || len(pulls) > 0
 	notes := func(list []domain.ShadowNote) []note {
 		var out []note
 		for _, n := range list {

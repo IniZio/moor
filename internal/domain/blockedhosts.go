@@ -132,6 +132,8 @@ func (b BlockedRequest) ReasonText() string {
 		return "push to a protected branch not allowed"
 	case DenyShadow:
 		return "write refused: a Try only reads the forge"
+	case DenyShadowSlow:
+		return "push ended: the Try's copy gives one push 2 minutes"
 	case DenyForge:
 		return "GitHub access not granted: this task's GitHub access grants no read"
 	case DenyPullOwn:
