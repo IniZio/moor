@@ -48,6 +48,21 @@ func (t Task) LacksArmRun() bool {
 // writes to it, and posts nothing back to its event.
 func (t Task) Measured() bool { return t.ArmRun != "" }
 
+// Pins are the commits the task reads at, by repository: the pin of each other repository it names, and the commit of
+// its own repository's default branch when it checks that out, which a pull request's ref is not.
+func (t Task) Pins() map[Repo]Commit {
+	pins := map[Repo]Commit{}
+	for _, r := range t.Repos {
+		if r.Repo != t.Repo && r.Commit != "" {
+			pins[r.Repo] = r.Commit
+		}
+	}
+	if t.Ref == "" && t.Commit != "" {
+		pins[t.Repo] = t.Commit
+	}
+	return pins
+}
+
 // Slots is how many slots the task holds on its machine: its Boxes, and one for a task whose Boxes is 0.
 func (t Task) Slots() int { return max(t.Boxes, 1) }
 

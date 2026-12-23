@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -104,5 +105,19 @@ func TestRepoComplete(t *testing.T) {
 	}
 	if got := app.String(); got != "forge.example/acme/app" {
 		t.Errorf("String = %q", got)
+	}
+}
+
+func TestAPinIsTheCommitOfAnotherRepositoryAndOfTheTasksOwnDefaultBranchAndNeverOfAPullRequestRef(t *testing.T) {
+	shop := domain.Repo{Host: domain.DefaultRepoHost, Path: "example-org/shop-web"}
+	lib := domain.Repo{Host: domain.DefaultRepoHost, Path: "example-org/shop-lib"}
+	open := domain.Repo{Host: domain.DefaultRepoHost, Path: "example-org/open"}
+	task := domain.Task{Repo: shop, Commit: "own-1", Repos: []domain.TaskRepo{{Repo: shop}, {Repo: lib, Commit: "lib-2"}, {Repo: open}}}
+	if got, want := task.Pins(), map[domain.Repo]domain.Commit{shop: "own-1", lib: "lib-2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("pins %v, want %v: none for a repository read at its head as the lock is made", got, want)
+	}
+	task.Ref = "refs/pull/7/head"
+	if got, want := task.Pins(), map[domain.Repo]domain.Commit{lib: "lib-2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("on a pull request's ref: pins %v, want %v", got, want)
 	}
 }

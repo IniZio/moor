@@ -15,8 +15,9 @@ import (
 
 // StartForTask starts the saved task name on the repository of caller, a task whose saved task lists name in
 // permissions.tasks, with input after the saved task's prompt and inputs, by name, checked against its declared inputs. The started task is an event task of the task source and
-// runs under its own saved task's grants. A task that a task started or a Try measures starts nothing, and a task starts at most
-// domain.MaxTaskStarts. A start of the same saved task, input and inputs while one runs returns that task and starts none. The
+// runs under its own saved task's grants. A task that a task started starts nothing, and a task starts at most
+// domain.MaxTaskStarts. A task that a Try measures starts the saved tasks its own text lists, and the task it starts is of its
+// arm: it holds the caller's arm run, home commit and pins, and it joins only the tasks of that arm. A start of the same saved task, input and inputs while one runs returns that task and starts none. The
 // answer names the older run of that saved task that holds the started task in the queue. A refusal is a
 // domain.ErrRefused and is noted on caller.
 func (s *Service) StartForTask(ctx context.Context, caller domain.Task, name, input string, inputs map[string]string) (domain.StartedTask, error) {
@@ -37,9 +38,6 @@ func refusal(format string, args ...any) error {
 }
 
 func (s *Service) startFor(ctx context.Context, caller domain.Task, name string, start domain.TaskStartContext) (domain.StartedTask, error) {
-	if caller.Measured() {
-		return domain.StartedTask{}, refusal("this task is measured by a Try, which starts no task: go on without it")
-	}
 	if _, byTask := caller.StartedByTask(); byTask {
 		return domain.StartedTask{}, refusal("this task was started by a task, and a task started this way starts nothing")
 	}
@@ -48,7 +46,12 @@ func (s *Service) startFor(ctx context.Context, caller domain.Task, name string,
 		return domain.StartedTask{}, err
 	}
 	group := start.Group()
-	live, err := s.d.Callers.LiveInGroup(ctx, caller.Repo, file.Spec.Name, domain.TaskSource, group)
+	// The group of a task of an arm ends with the arm's id, as the task service makes it, so a start looks for a live task there.
+	armGroup := group
+	if caller.Measured() {
+		armGroup = group.ForTry(caller.ArmRun)
+	}
+	live, err := s.d.Callers.LiveInGroup(ctx, caller.Repo, file.Spec.Name, domain.TaskSource, armGroup)
 	if err != nil {
 		return domain.StartedTask{}, fmt.Errorf("live tasks of %s: %w", file.Spec.Name, err)
 	}
@@ -114,11 +117,10 @@ func (s *Service) listedFor(ctx context.Context, caller domain.Task, name string
 	if caller.Spec == nil {
 		return domain.SpecFile{}, refusal("this task did not start from a saved task, so it has no saved task that lists a task to start")
 	}
-	own := slices.IndexFunc(files, func(f domain.SpecFile) bool { return f.Valid() && f.File == caller.Spec.File })
-	if own < 0 {
-		return domain.SpecFile{}, refusal("no saved task %q is left to say which tasks this task may start", caller.Spec.Name)
+	listed, err := s.listedBy(ctx, caller, files)
+	if err != nil {
+		return domain.SpecFile{}, err
 	}
-	listed := files[own].Spec.Tasks
 	if !slices.Contains(listed, domain.SpecName(name)) {
 		if len(listed) == 0 {
 			return domain.SpecFile{}, refusal("the saved task %q lists no task this task may start", caller.Spec.Name)
@@ -130,6 +132,23 @@ func (s *Service) listedFor(ctx context.Context, caller domain.Task, name string
 		return domain.SpecFile{}, refusal("no saved task is named %q any more", name)
 	}
 	return files[i], nil
+}
+
+// listedBy is the tasks the saved task text caller runs lists: the live text for a task no Try measures, and the text a
+// measured task runs, its Try's draft or its saved version, for one a Try measures.
+func (s *Service) listedBy(ctx context.Context, caller domain.Task, files []domain.SpecFile) ([]domain.SpecName, error) {
+	if caller.Measured() && s.d.RunText != nil {
+		text, err := s.d.RunText(ctx, caller)
+		if err != nil {
+			return nil, fmt.Errorf("the saved task text of task %s: %w", caller.ID, err)
+		}
+		return text.Tasks, nil
+	}
+	own := slices.IndexFunc(files, func(f domain.SpecFile) bool { return f.Valid() && f.File == caller.Spec.File })
+	if own < 0 {
+		return nil, refusal("no saved task %q is left to say which tasks this task may start", caller.Spec.Name)
+	}
+	return files[own].Spec.Tasks, nil
 }
 
 func joinNames(names []domain.SpecName) string {
@@ -166,12 +185,37 @@ func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domai
 	occ.Event = domain.Event{Source: domain.TaskSource, Group: group, Rev: domain.Revision("task-" + string(id)), Context: from}
 	in := eventInput(id, &occ, file, prompts, "")
 	in.CancelInProgress = false
+	if caller.Measured() {
+		if err := armOf(caller, file, &in); err != nil {
+			return task.Outcome{}, err
+		}
+	}
 	out, err := s.d.Tasks.StartByEvent(ctx, in)
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("start %s: %w", file.Spec.Name, err)
 	}
 	s.d.Stop(ctx, append(slices.Clip(out.Effects), task.Effect{Kind: task.Started, Task: out.Task.ID}))
 	return out, nil
+}
+
+// armOf makes in a task of the arm caller belongs to: it takes the caller's arm run and home commit, and the caller's pin
+// of its own repository and of each other repository the saved task file also names, as Task.Pins tells them.
+func armOf(caller domain.Task, file domain.SpecFile, in *task.EventInput) error {
+	named, err := domain.ResolveGrants(file.Spec.Forge, caller.Repo)
+	if err != nil {
+		return fmt.Errorf("the grants of %s: %w", file.Spec.Name, err)
+	}
+	pins := caller.Pins()
+	in.ArmRun, in.HomeCommit, in.Commit = caller.ArmRun, caller.HomeCommit, pins[caller.Repo]
+	for _, r := range named {
+		if pin, ok := pins[r.Repo]; ok && r.Repo != caller.Repo {
+			if in.Heads == nil {
+				in.Heads = map[domain.Repo]domain.Commit{}
+			}
+			in.Heads[r.Repo] = pin
+		}
+	}
+	return nil
 }
 
 // startPrompts are the prompts of the saved task spec a task starts on the event occ: filled with the inputs the start
