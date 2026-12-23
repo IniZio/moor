@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -20,11 +21,13 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// gitBackend serves the bare repositories under root over git http-backend, pushes allowed, and counts each request.
+// gitBackend serves the bare repositories under root over git http-backend, pushes allowed, and counts each request
+// with the Authorization header it came with.
 type gitBackend struct {
-	mu   sync.Mutex
-	seen []string
-	cgi  *cgi.Handler
+	mu    sync.Mutex
+	seen  []string
+	auths []string
+	cgi   *cgi.Handler
 }
 
 func newGitBackend(t *testing.T, root string) *gitBackend {
@@ -38,6 +41,7 @@ func newGitBackend(t *testing.T, root string) *gitBackend {
 func (b *gitBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
 	b.seen = append(b.seen, r.Method+" "+r.URL.Path)
+	b.auths = append(b.auths, r.Header.Get("Authorization"))
 	b.mu.Unlock()
 	b.cgi.ServeHTTP(w, r)
 }
@@ -46,6 +50,19 @@ func (b *gitBackend) requests() []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return append([]string(nil), b.seen...)
+}
+
+// uploadAuths is the Authorization header of each request after the first from that asks for git-upload-pack.
+func (b *gitBackend) uploadAuths(from int) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []string
+	for i := from; i < len(b.seen); i++ {
+		if strings.Contains(b.seen[i], "git-upload-pack") {
+			out = append(out, b.auths[i])
+		}
+	}
+	return out
 }
 
 // copyPushRig is a task on shop-web whose push rule on oursky/os-agent allows the cases on main, with GitHub's
@@ -144,6 +161,9 @@ func TestAMeasuredRuledPushReadsTheOldCommitFromItsCopy(t *testing.T) {
 	if got := c.github.requests(); len(got) != 0 {
 		t.Errorf("GitHub got %q, want no request", got)
 	}
+	if got := c.copies.uploadAuths(0); len(got) == 0 || slices.ContainsFunc(got, func(a string) bool { return a != "" }) {
+		t.Errorf("the fetches that went to the copy carried Authorization %q, want some, all empty", got)
+	}
 }
 
 // The same push with a path outside the rule gets the refusal a real run gets, and the copy keeps its main.
@@ -202,5 +222,17 @@ func TestAnUnmeasuredRuledPushReadsTheOldCommitFromGitHub(t *testing.T) {
 	}
 	if got := c.copies.requests(); len(got) != 0 {
 		t.Errorf("a copy got %q, want none", got)
+	}
+	// The fetch reaches GitHub with the credential the rule gives, here the token the portal mints for os-agent alone,
+	// which a private repository needs.
+	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:read-oursky/os-agent"))
+	got := c.github.uploadAuths(before)
+	if len(got) == 0 {
+		t.Fatal("GitHub got no upload-pack request for the push")
+	}
+	for _, a := range got {
+		if a != want {
+			t.Errorf("the guard's fetch carried Authorization %q, want the rule's credential %q", a, want)
+		}
 	}
 }
