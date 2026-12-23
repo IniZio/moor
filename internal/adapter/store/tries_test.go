@@ -180,20 +180,25 @@ func TestATryTaskLeftWithoutAnArmRunGetsItThenTheDatabaseRefusesOne(t *testing.T
 	if _, err := up.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string]string{"left-empty": "left-empty", "armed": "armed", "real-task": ""} {
-		var got string
-		if err := db.QueryRowContext(ctx, "SELECT arm_run FROM tasks WHERE id = $1", id).Scan(&got); err != nil {
-			t.Fatal(err)
-		}
-		if got != want {
-			t.Errorf("the arm run of %s is %q, want %q", id, got, want)
-		}
-	}
+	armRunsAre(t, db, map[string]string{"left-empty": "left-empty", "armed": "armed", "real-task": ""})
 	if _, err := db.ExecContext(ctx, insert, "late", "pr-7+try-late", ""); err == nil {
 		t.Error("the database kept a task whose group has a Try's ending and no arm run")
 	}
 	if _, err := db.ExecContext(ctx, "UPDATE tasks SET arm_run = '' WHERE id = 'armed'"); err == nil {
 		t.Error("the database let a Try's task lose its arm run")
+	}
+}
+
+func armRunsAre(t *testing.T, db *sql.DB, want map[string]string) {
+	t.Helper()
+	for id, w := range want {
+		var got string
+		if err := db.QueryRowContext(context.Background(), "SELECT arm_run FROM tasks WHERE id = $1", id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != w {
+			t.Errorf("the arm run of %s is %q, want %q", id, got, w)
+		}
 	}
 }
 
