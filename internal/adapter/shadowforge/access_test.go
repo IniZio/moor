@@ -98,8 +98,8 @@ func TestACopyWithoutPullRequestWriteRefusesACommentAndAReview(t *testing.T) {
 }
 
 // graphqlForbidden checks GitHub's answer of a GraphQL mutation to an app without the permission: a FORBIDDEN error at
-// the mutation, whose field is null.
-func graphqlForbidden(t *testing.T, sh *shadowforge.Shadow, field, query string) {
+// the mutation, whose field is null, and whose locations name the line and column the field starts at in the query.
+func graphqlForbidden(t *testing.T, sh *shadowforge.Shadow, field string, line, column int, query string) {
 	t.Helper()
 	rec := call(sh, http.MethodPost, "/graphql", query)
 	var got struct {
@@ -107,6 +107,7 @@ func graphqlForbidden(t *testing.T, sh *shadowforge.Shadow, field, query string)
 		Errors []struct {
 			Type, Message string
 			Path          []string
+			Locations     []struct{ Line, Column int }
 			Extensions    map[string]any
 		}
 	}
@@ -119,6 +120,9 @@ func graphqlForbidden(t *testing.T, sh *shadowforge.Shadow, field, query string)
 	if len(got.Errors) != 1 || got.Errors[0].Type != "FORBIDDEN" || got.Errors[0].Message != githubForbidden ||
 		!reflect.DeepEqual(got.Errors[0].Path, []string{field}) || got.Errors[0].Extensions["saml_failure"] != false {
 		t.Errorf("%s: errors %+v, want one FORBIDDEN %q at %s", field, got.Errors, githubForbidden, field)
+	}
+	if len(got.Errors) == 1 && !reflect.DeepEqual(got.Errors[0].Locations, []struct{ Line, Column int }{{line, column}}) {
+		t.Errorf("%s: locations %+v, want line %d column %d", field, got.Errors[0].Locations, line, column)
 	}
 	if rec.Code != http.StatusOK {
 		t.Errorf("%s: status %d, want 200, as GitHub answers a GraphQL error", field, rec.Code)
@@ -140,9 +144,9 @@ func TestACopyWithoutPullRequestWriteRefusesTheGraphQLMutations(t *testing.T) {
 			}
 			sh, _ := a.mustOpen(t, a.view(), access(level))
 			v := a.store.get().Version
-			graphqlForbidden(t, sh, "createPullRequest", `{"query":"mutation { createPullRequest(input: {repositoryId: \"R_1\", title: \"no\", headRefName: \"try/fix\", baseRefName: \"main\"}) { pullRequest { number } } }"}`)
-			graphqlForbidden(t, sh, "addComment", `{"query":"mutation($id: ID!) { addComment(input: {subjectId: $id, body: \"no\"}) { commentEdge { node { id } } } }","variables":{"id":"SHADOW_PR_42"}}`)
-			graphqlForbidden(t, sh, "review", `{"query":"mutation($id: ID!) { review: addPullRequestReview(input: {pullRequestId: $id, body: \"no\", event: APPROVE}) { pullRequestReview { id } } }","variables":{"id":"SHADOW_PR_42"}}`)
+			graphqlForbidden(t, sh, "createPullRequest", 1, 12, `{"query":"mutation { createPullRequest(input: {repositoryId: \"R_1\", title: \"no\", headRefName: \"try/fix\", baseRefName: \"main\"}) { pullRequest { number } } }"}`)
+			graphqlForbidden(t, sh, "addComment", 2, 3, `{"query":"mutation($id: ID!) {\n  addComment(input: {subjectId: $id, body: \"no\"}) { commentEdge { node { id } } } }","variables":{"id":"SHADOW_PR_42"}}`)
+			graphqlForbidden(t, sh, "review", 3, 5, `{"query":"mutation($id: ID!) {\n  # as a reviewer\n    review: addPullRequestReview(input: {pullRequestId: $id, body: \"no\", event: APPROVE}) { pullRequestReview { id } } }","variables":{"id":"SHADOW_PR_42"}}`)
 			wantNothingKept(t, a, v, 43)
 		})
 	}
@@ -189,5 +193,32 @@ func TestAPinWithNoRefStartsTheDefaultBranchAtItsCommit(t *testing.T) {
 	_, ub := a.mustOpen(t, a.view(), pin)
 	if got := refs(t, ub)["refs/heads/main"]; got != old {
 		t.Errorf("the second copy has main at %s, want the pinned %s", got, old)
+	}
+}
+
+// The default branch is the one the copy's HEAD names, not main: a pin with no ref starts trunk where trunk is the
+// default branch, and no main appears.
+func TestAPinWithNoRefStartsADefaultBranchThatIsNotMain(t *testing.T) {
+	a := newArm(t)
+	mustGit(t, a.bare, "branch", "-m", "main", "trunk")
+	const trunk = "refs/heads/trunk"
+	old := head(t, a.up, trunk)
+	dir := t.TempDir()
+	mustGit(t, dir, "clone", "-q", a.bare, ".")
+	mustGit(t, dir, "commit", "-q", "--allow-empty", "-m", "later")
+	mustGit(t, dir, "push", "-q", "origin", "trunk")
+	if head(t, a.up, trunk) == old {
+		t.Fatal("GitHub's default branch did not move on")
+	}
+	pin := func(s *shadowforge.Seed) { s.Commit = old }
+	_, ua := a.mustOpen(t, a.view(), pin)
+	_, ub := a.mustOpen(t, a.view(), pin)
+	for what, got := range map[string]map[string]string{"the copy": refs(t, ua), "the stored seed": seedRefs(a.store.get()), "the second copy": refs(t, ub)} {
+		if got[trunk] != old {
+			t.Errorf("%s has trunk at %s, want the pinned %s", what, got[trunk], old)
+		}
+		if sha, ok := got["refs/heads/main"]; ok {
+			t.Errorf("%s has main at %s, want no main", what, sha)
+		}
 	}
 }
