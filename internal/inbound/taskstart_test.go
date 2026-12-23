@@ -297,12 +297,12 @@ func TestATaskThatATryMeasuresStartsATaskThatHoldsItsArmRunItsHomeCommitAndThePi
 		t.Fatalf("err = %v, started %d, want one start", err, len(w.started))
 	}
 	in := w.started[0]
-	want := map[domain.Repo]domain.Commit{lib: "lib-3"}
+	want := map[domain.Repo]domain.Commit{lib: "lib-3", other: "other-5"}
 	switch {
 	case in.ArmRun != "41" || in.HomeCommit != "home-7":
 		t.Errorf("arm run %q home commit %q, want the caller's: 41 and home-7", in.ArmRun, in.HomeCommit)
 	case !reflect.DeepEqual(in.Heads, want):
-		t.Errorf("pins %v, want %v: the repository both name, and none for a repository only one names", in.Heads, want)
+		t.Errorf("pins %v, want %v: the caller's pin of each repository but its own, for the task service to keep the ones the saved task names", in.Heads, want)
 	case in.Commit != "own-9":
 		t.Errorf("commit %q, want the caller's pin of its own repository, own-9", in.Commit)
 	}

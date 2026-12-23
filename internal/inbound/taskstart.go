@@ -186,9 +186,7 @@ func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domai
 	in := eventInput(id, &occ, file, prompts, "")
 	in.CancelInProgress = false
 	if caller.Measured() {
-		if err := armOf(caller, file, &in); err != nil {
-			return task.Outcome{}, err
-		}
+		armOf(caller, &in)
 	}
 	out, err := s.d.Tasks.StartByEvent(ctx, in)
 	if err != nil {
@@ -198,24 +196,14 @@ func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domai
 	return out, nil
 }
 
-// armOf makes in a task of the arm caller belongs to: it takes the caller's arm run and home commit, and the caller's pin
-// of its own repository and of each other repository the saved task file also names, as Task.Pins tells them.
-func armOf(caller domain.Task, file domain.SpecFile, in *task.EventInput) error {
-	named, err := domain.ResolveGrants(file.Spec.Forge, caller.Repo)
-	if err != nil {
-		return fmt.Errorf("the grants of %s: %w", file.Spec.Name, err)
-	}
-	pins := caller.Pins()
-	in.ArmRun, in.HomeCommit, in.Commit = caller.ArmRun, caller.HomeCommit, pins[caller.Repo]
-	for _, r := range named {
-		if pin, ok := pins[r.Repo]; ok && r.Repo != caller.Repo {
-			if in.Heads == nil {
-				in.Heads = map[domain.Repo]domain.Commit{}
-			}
-			in.Heads[r.Repo] = pin
-		}
-	}
-	return nil
+// armOf makes in a task of the arm caller belongs to: it takes the caller's arm run and home commit, the caller's pin of its
+// own repository, and the caller's pin of each other repository, as Task.Pins tells them. The task service keeps the pins
+// of the repositories the saved task names.
+func armOf(caller domain.Task, in *task.EventInput) {
+	heads := caller.Pins()
+	in.ArmRun, in.HomeCommit, in.Commit = caller.ArmRun, caller.HomeCommit, heads[caller.Repo]
+	delete(heads, caller.Repo)
+	in.Heads = heads
 }
 
 // startPrompts are the prompts of the saved task spec a task starts on the event occ: filled with the inputs the start
