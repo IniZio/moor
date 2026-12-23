@@ -238,7 +238,7 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 		return a.proposeSpec(ctx, in, t)
 	}
 	if a.home == nil {
-		return domain.Ask{}, fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused)
+		return domain.Ask{}, errHomeNotOnForge
 	}
 	in.Branch, in.Change, err = a.home.propose(ctx, t, in, files)
 	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {
@@ -249,6 +249,9 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 	}
 	return a.raise(ctx, in)
 }
+
+// errHomeNotOnForge refuses a proposed change of a home that is not on GitHub.
+var errHomeNotOnForge = fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused)
 
 // opening is the ask of in's key when the task has one, else the task a new proposal is for. A task a Try measures has
 // no ask to open: the Try keeps the proposal that build makes for it, and the answer is what the call gets back.

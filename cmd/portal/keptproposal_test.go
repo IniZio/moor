@@ -186,3 +186,15 @@ func TestAProposalOfATaskATryMeasuresThatWaitsForItsStartedTasksIsRefusedAndKeep
 		t.Errorf("the task is %s waiting for %q, want it still waiting for its started tasks", task.State, task.Awaits)
 	}
 }
+
+func TestAProposalOfAHomeChangeOfATaskATryMeasuresIsRefusedWhenTheHomeIsNotOnGitHubAndKeepsNothing(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	a.seed(measuredBy("43"))
+	a.do(proposeReq("43", a.taskToken("43"), "p1")).has(t, http.StatusConflict, "the organisation home is not on a forge, so it takes no proposed change")
+	a.keptNone("43")
+	a.hasNoAsks("43")
+	if n := a.keptNotes("43", "Run the dependency check at seven"); n != 0 {
+		t.Errorf("%d notes say the Try kept a proposal, want none", n)
+	}
+}
