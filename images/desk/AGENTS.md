@@ -11,9 +11,9 @@
 - Boxes are named; your other shell commands run in `main`. The moor MCP tools `box_start` (`fresh` for a clean one), `box_stop`, `box_list`
   and `box_port` manage them. Boxes reach each other by name (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.
   `box_exec` runs a command in a Box and waits up to 60 s; one still running then answers "still running" with an exec id and its log path, and runs on: `box_exec_wait` reads on, `box_exec_kill` stops it.
-- Run installs, builds and tests on the project's own runtime version (its CI or Dockerfile); when the Box's differs,
-  use a container of that exact version and name it. Install a tool the Box lacks with mise or the repository's setup;
-  name on your page any you could not. Run a command that takes over ten minutes in the background and read its log.
+- Run installs, builds and tests on the project's own runtime version (its CI or Dockerfile); when the Box's differs, use a container of that exact version and
+  name it. Install a tool the Box lacks with mise or the repository's setup; name on your page any you could not. Run a command that takes over ten minutes in
+  the background and read its log in the same turn. A turn that ends while a command still runs can end the task and stop its Boxes.
 - With no setup in the repository's spec the Box is a plain checkout: a well-kept project can probably use `make setup`,
   but expect it to be rough, need extra steps or not exist. Names the spec gives the Box resolve there to 127.0.0.1; a nested
   container needs `--add-host <name>:host-gateway` (compose `extra_hosts`) to reach them. /etc/hosts resets at each Box start.
