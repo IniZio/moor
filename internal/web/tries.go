@@ -23,6 +23,8 @@ type HomeTries interface {
 	// TasksOfArm lists the tasks of the arm run, oldest first; StateRows lists the state rows of each of ids.
 	TasksOfArm(ctx context.Context, armRun domain.TaskID) ([]domain.Task, error)
 	StateRows(ctx context.Context, ids []domain.TaskID) (map[domain.TaskID][]domain.EventRow, error)
+	// ArmMade is what the arm run made, in every repository of its copies and in the proposals of all its tasks.
+	ArmMade(ctx context.Context, armRun domain.TaskID) (domain.ArmMade, error)
 }
 
 // Experiments reads the newest tasks whose lock records an arm of a settings experiment.
@@ -213,6 +215,13 @@ func (s *server) tryRow(ctx context.Context, tt domain.TryTask, reads armReads) 
 		arm = []domain.Task{t}
 	}
 	row.Tasks = len(arm)
+	if t.Measured() {
+		made, err := s.deps.HomeTries.ArmMade(ctx, tt.Task)
+		if err != nil {
+			return row, false, wrapRead("what the arm made", tt.Task, err)
+		}
+		row.Made = &made
+	}
 	row.Lock = t.Lock
 	row.Usage = sumUsage(arm, t.ID, reads.usage)
 	versions, err := s.deps.Tasks.Versions(ctx, t.ID)
@@ -282,6 +291,10 @@ type jsonTryRow struct {
 	Refusals int      `json:"refusals"`
 	// Tasks is how many tasks the arm ran: its first task and every task started inside it.
 	Tasks int `json:"tasks"`
+	// Commits, PullRequests and Proposals are what the arm made on its copies, null for a row that no Try measured.
+	Commits      *int `json:"commits"`
+	PullRequests *int `json:"pull_requests"`
+	Proposals    *int `json:"proposals"`
 }
 
 func (s *server) getTry(w http.ResponseWriter, r *http.Request) {
@@ -309,6 +322,10 @@ func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 		if row.Minutes >= 0 {
 			m := row.Minutes
 			j.Minutes = &m
+		}
+		if made := row.Made; made != nil {
+			commits, pulls, proposals := made.Commits(), made.Pulls(), len(made.Proposals)
+			j.Commits, j.PullRequests, j.Proposals = &commits, &pulls, &proposals
 		}
 		out[i] = j
 	}

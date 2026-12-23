@@ -211,6 +211,9 @@ type TryRow struct {
 	// Tasks is how many tasks the arm ran, the first task and each task started inside it. Usage, Minutes, Asks and
 	// Refusals sum over them; Verdict, Results and Lock are the first task's.
 	Tasks int
+	// Made is what the arm made on its copies and in its tasks' proposals, over all its repositories, nil when its first
+	// task is not measured: a Try from before copies kept none of it, which is not the same as having made nothing.
+	Made *ArmMade
 }
 
 // Verdict is the first word of the result line when it says pass or fail, and else the task's state.
