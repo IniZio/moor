@@ -62,11 +62,8 @@ type Seed struct {
 	Page string
 	// Token is a read token, asked for at the seed and for each read the shadow hands to the real API.
 	Token func(context.Context) (string, error)
-	// Store is the arm's stored copy of the repository, which the shadow loads and saves to.
+	// Store is the arm's stored copy of the repository, which the shadow loads and saves to. Open needs one.
 	Store Store
-	// Saved is what a proxy that saves through the old route kept of an earlier shadow, which this one starts from
-	// when Store is nil.
-	Saved domain.ShadowSaved
 	// Ref is a ref the Try pinned, which the arm's copy starts at Commit.
 	Ref, Commit string
 	// MaxBundle is the most the Try's pushed objects may take, MaxBundle when zero.
@@ -78,6 +75,9 @@ type Seed struct {
 // Open clones the repository and sets the clone to the arm's stored copy. With no stored copy yet, it saves its own
 // picture as the arm's seed, or loads the copy of a proxy that saved first.
 func Open(ctx context.Context, s Seed) (*Shadow, error) {
+	if s.Store == nil {
+		return nil, fmt.Errorf("the shadow of %s has no stored copy to keep itself equal to", s.Repo)
+	}
 	api, err := url.Parse(s.API)
 	if err != nil {
 		return nil, fmt.Errorf("the API of the shadow of %s: %w", s.Repo, err)
@@ -99,9 +99,6 @@ func Open(ctx context.Context, s Seed) (*Shadow, error) {
 	}
 	// a push that passes the size limit sends at most about that much, and twice the limit leaves room for packing
 	sh := &Shadow{git: g, forge: NewForge(s.Repo, g, s.Page, upstream(api, s.Token)), store: s.Store, pushTime: s.PushTime, maxBody: 2 * s.MaxBundle}
-	if sh.store == nil {
-		sh.store = keptFrom(s.Saved)
-	}
 	if err := sh.open(ctx); err != nil {
 		return nil, err
 	}
@@ -314,38 +311,6 @@ func send(w http.ResponseWriter, rec *httptest.ResponseRecorder) {
 	maps.Copy(w.Header(), rec.Header())
 	w.WriteHeader(rec.Code)
 	_, _ = w.Write(rec.Body.Bytes())
-}
-
-// kept is a stored copy the shadow keeps itself, for a proxy that saves through the old route: it starts from what
-// that route kept, as a stored copy with no seed.
-type kept struct {
-	mu sync.Mutex
-	c  domain.CopySaved
-}
-
-func keptFrom(saved domain.ShadowSaved) *kept {
-	k := &kept{}
-	if !saved.Made.Empty() {
-		k.c = domain.CopySaved{Version: 1, Made: saved.Made, Bundle: saved.Bundle}
-	}
-	return k
-}
-
-func (k *kept) Load(_ context.Context, after int64) (domain.CopySaved, bool, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return k.c, k.c.Version > after, nil
-}
-
-func (k *kept) Save(_ context.Context, read int64, c domain.CopySaved) (int64, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.c.Version != read {
-		return 0, &domain.CopyMovedError{Stored: k.c.Version}
-	}
-	c.Version = read + 1
-	k.c = c
-	return c.Version, nil
 }
 
 // upstream is the real API at base behind a read token.

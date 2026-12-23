@@ -28,7 +28,7 @@ func seeded(t *testing.T, maxBundle int64) (*shadowforge.Shadow, string) {
 	t.Cleanup(api.Close)
 	sh, err := shadowforge.Open(t.Context(), shadowforge.Seed{
 		Dir: t.TempDir(), Repo: "acme/shop", Git: strings.TrimSuffix(up, "/acme/shop.git"), API: api.URL,
-		Page: "https://moor.example/tasks/7/shadow", Token: func(context.Context) (string, error) { return token, nil }, MaxBundle: maxBundle,
+		Page: "https://moor.example/tasks/7/shadow", Token: func(context.Context) (string, error) { return token, nil }, Store: &memStore{}, MaxBundle: maxBundle,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -100,9 +100,10 @@ func TestAPushPastTheBundleCapIsRefused(t *testing.T) {
 	}
 }
 
-// authsOfAnAPIRead is the Authorization header of each call the real API saw while a shadow, whose read token is
-// token, handed on a read. The repository is public, so the seed's clone asks for nothing.
-func authsOfAnAPIRead(t *testing.T, token string) []string {
+// wantAPIReadAuthorization checks the real API, behind a shadow whose read token is token, saw the shadow's read of the
+// issues once, and that every call it saw, the shadow's own newest-issue read at open included, carried want as its
+// Authorization. The repository is public, so the seed's clone asks for nothing.
+func wantAPIReadAuthorization(t *testing.T, token, want string) {
 	t.Helper()
 	up := forgeBehind(t, 0, func(next http.Handler) http.Handler { return next })
 	real := &api{}
@@ -110,27 +111,33 @@ func authsOfAnAPIRead(t *testing.T, token string) []string {
 	t.Cleanup(srv.Close)
 	sh, err := shadowforge.Open(t.Context(), shadowforge.Seed{
 		Dir: t.TempDir(), Repo: "acme/shop", Git: strings.TrimSuffix(up, "/acme/shop.git"), API: srv.URL,
-		Page: "https://moor.example/tasks/7/shadow", Token: func(context.Context) (string, error) { return token, nil },
+		Page: "https://moor.example/tasks/7/shadow", Token: func(context.Context) (string, error) { return token, nil }, Store: &memStore{},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	real.mu.Lock()
+	opened := len(real.calls)
+	real.mu.Unlock()
 	if rec := call(sh, http.MethodGet, "/repos/acme/shop/issues", ""); rec.Code != http.StatusOK {
 		t.Fatalf("read: %d %s", rec.Code, rec.Body)
 	}
 	real.mu.Lock()
 	defer real.mu.Unlock()
-	return slices.Clone(real.auths)
+	if reads := real.calls[opened:]; len(reads) != 1 || !strings.HasPrefix(reads[0], "GET /repos/acme/shop/issues ") {
+		t.Errorf("the real API saw %q after the shadow opened, want the read of the issues once", reads)
+	}
+	for i, got := range real.auths {
+		if got != want {
+			t.Errorf("call %d, %s, carried Authorization %q, want %q", i, real.calls[i], got, want)
+		}
+	}
 }
 
 func TestAnAPIReadWithNoTokenSendsNoAuthorization(t *testing.T) {
-	if got := authsOfAnAPIRead(t, ""); !slices.Equal(got, []string{""}) {
-		t.Errorf("the real API saw Authorization %q with no token, want one call and none", got)
-	}
+	wantAPIReadAuthorization(t, "", "")
 }
 
 func TestAnAPIReadWithATokenSendsItAsTokenAuthorization(t *testing.T) {
-	if got, want := authsOfAnAPIRead(t, token), []string{"token " + token}; !slices.Equal(got, want) {
-		t.Errorf("the real API saw Authorization %q, want %q", got, want)
-	}
+	wantAPIReadAuthorization(t, token, "token "+token)
 }
