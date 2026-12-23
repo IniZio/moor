@@ -35,8 +35,17 @@ templ shadowMadeBox(rows []compareRow) {
 	</section>
 }
 
+// shadowPullTitle is the pull request's title and number, with the repository when the page is of one other than the
+// task's own.
+func shadowPullTitle(v shadowPullView) string {
+	if v.Repo == "" {
+		return v.Pull.Title + " #" + strconv.Itoa(v.Pull.Number)
+	}
+	return v.Pull.Title + " " + v.Repo + "#" + strconv.Itoa(v.Pull.Number)
+}
+
 templ shadowPullPage(p page, v shadowPullView) {
-	@layout(p, "tasks", bar{Title: v.Pull.Title + " #" + strconv.Itoa(v.Pull.Number), Trail: []navLink{{Href: "/tasks/" + v.Task, Label: "#" + v.Task}}}) {
+	@layout(p, "tasks", bar{Title: shadowPullTitle(v), Trail: []navLink{{Href: "/tasks/" + v.Task, Label: "#" + v.Task}}}) {
 		<div class="mx-auto flex w-full max-w-248 flex-col gap-3 pt-0.5">
 			<div class="flex flex-col gap-1">
 				<p class="pl-6 font-mono text-sm text-muted">{ v.Pull.Head } into { v.Pull.Base }, on the Try's copy of GitHub only</p>

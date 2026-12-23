@@ -89,6 +89,12 @@ func (a proxyAPI) CopyOpened(ctx context.Context, id domain.TaskID, token string
 	return err //nolint:wrapcheck // the web branches on the service's own errors
 }
 
+// CopyMade is what the arm run made in its copy of repo, nothing when it saved none.
+func (a proxyAPI) CopyMade(ctx context.Context, arm domain.TaskID, repo domain.Repo) (domain.ShadowMade, error) {
+	c, _, err := a.db.LoadCopy(ctx, arm, repo, 0)
+	return c.Made, err //nolint:wrapcheck // the store names the copy
+}
+
 // ShadowMade is what the task made on its shadow forge, as its proxy last saved it.
 func (a proxyAPI) ShadowMade(ctx context.Context, id domain.TaskID) (domain.ShadowMade, error) {
 	return a.db.ShadowMade(ctx, id) //nolint:wrapcheck // the store names the task
