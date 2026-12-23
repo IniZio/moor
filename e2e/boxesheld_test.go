@@ -61,6 +61,18 @@ func (r *boxesHeldRig) start(t *testing.T) domain.TaskID {
 	return domain.TaskID(got.Task.ID)
 }
 
+// staysQueued fails the test the moment task B leaves the queue within d.
+func (r *boxesHeldRig) staysQueued(t *testing.T, b domain.TaskID, d time.Duration) {
+	t.Helper()
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
+		st, err := r.db.Load(context.Background(), b)
+		must(t, err)
+		if st.State != domain.Queued {
+			t.Fatalf("task B is %s while task A runs, want queued: a task of boxes: 2 needs two free slots of three and A holds two", st.State)
+		}
+	}
+}
+
 // A task of a saved task that says boxes: 2 leaves the queue only when two slots of its machine are free and holds
 // both until it ends: on a machine of three slots a second such task stays queued while the first runs, even while the
 // first starts its Box named base, and runs once the first has ended.
@@ -82,13 +94,7 @@ func TestATaskOfASavedTaskThatSaysBoxesTwoWaitsForTwoFreeSlotsAndHoldsThemUntilI
 
 	// Step 2: task B stays queued while A runs, over a few seconds, not once.
 	b = r.start(t)
-	for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
-		st, err := r.db.Load(context.Background(), b)
-		must(t, err)
-		if st.State != domain.Queued {
-			t.Fatalf("task B is %s while task A runs, want queued: a task of boxes: 2 needs two free slots of three and A holds two", st.State)
-		}
-	}
+	r.staysQueued(t, b, 8*time.Second)
 
 	// Step 3: A starts its Box named base, and the start succeeds.
 	desk := r.prefix + "-" + string(a) + "-desk"
