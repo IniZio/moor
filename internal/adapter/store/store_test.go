@@ -45,6 +45,13 @@ func TestPostgresPassesTheGitMirrorContract(t *testing.T) {
 	storetest.RunGitMirrors(t, func(t *testing.T) storetest.GitMirrorStore { return freshStore(t) })
 }
 
+func TestPostgresPassesTheCopyContract(t *testing.T) {
+	storetest.RunCopies(t, func(t *testing.T) storetest.CopySubject {
+		s := freshStore(t)
+		return storetest.CopySubject{Store: s, Arm: func(t *testing.T, id domain.TaskID) { createTask(t, s, string(id)) }}
+	})
+}
+
 func newTask(id string, rev domain.Revision) domain.Task {
 	sp := &domain.Spec{Name: "review", File: "specs/review.yaml"}
 	ev := &domain.Event{Source: "forge", Group: "g", Rev: rev}
