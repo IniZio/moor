@@ -71,6 +71,14 @@ type Machine struct {
 	// Waiting counts the tasks on this machine that wait for the tasks they started. They hold no slot, but the machine
 	// must still finish them.
 	Waiting int
+	// Short is what the machine's host is short of while it holds back the tasks it would take, empty otherwise.
+	Short HostShort
+}
+
+// HostShort is what a host is short of, as the phase of a note and its detail, such as "queued for processors" and
+// "engine-03 has under 2 processors free". The zero value is short of nothing.
+type HostShort struct {
+	Phase, Detail string
 }
 
 // Unfinished is how many tasks the machine must still finish: those that hold a slot and those that wait for the tasks
