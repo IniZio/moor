@@ -205,21 +205,28 @@ func TestATaskATryMeasuresWritesToItsShadowAndTheForgeSeesNothing(t *testing.T) 
 	if !slices.Equal(seeds, []string{"example-org/shop-web " + value}) {
 		t.Errorf("the shadow was seeded %q, want once with the task's read token", seeds)
 	}
-	calls, puts := g.portal.copyCallsMade()
+	wantCopyRouteOnly(t, g.portal)
+	if n := g.forge.calls(); n != 0 {
+		t.Errorf("the forge saw %d requests, want none", n)
+	}
+	if n := len(g.portal.reports()); n != 0 {
+		t.Errorf("%d refusals reported, want none", n)
+	}
+}
+
+// wantCopyRouteOnly checks the proxy loaded the stored copy at the first request and saved pull request 101 once, with
+// the version it read, and never called the old shadow route.
+func wantCopyRouteOnly(t *testing.T, f *fakePortal) {
+	t.Helper()
+	calls, puts := f.copyCallsMade()
 	if want := []string{"GET " + shopCopyPath + "?after=0", "PUT " + shopCopyPath}; !slices.Equal(calls, want) {
 		t.Errorf("the portal's copy route got %q, want a load at the first request and a save of the new pull request", calls)
 	}
 	if len(puts) != 1 || puts[0].Version != 0 || len(puts[0].Pulls) != 1 || puts[0].Pulls[0].Number != 101 {
 		t.Errorf("the portal was sent %+v, want pull request 101 saved once, with the version read", puts)
 	}
-	if old := g.portal.oldRouteCalls(); len(old) != 0 {
+	if old := f.oldRouteCalls(); len(old) != 0 {
 		t.Errorf("the proxy called the old shadow route %q, want no call", old)
-	}
-	if n := g.forge.calls(); n != 0 {
-		t.Errorf("the forge saw %d requests, want none", n)
-	}
-	if n := len(g.portal.reports()); n != 0 {
-		t.Errorf("%d refusals reported, want none", n)
 	}
 }
 

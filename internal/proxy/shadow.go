@@ -84,16 +84,22 @@ func (p *Proxy) toShadow(host string, port int, path string, rule domain.Rule) g
 			return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, "the proxy could not reach the Try's shadow forge: "+err.Error()+"\n"), nil
 		}
 		if reason := resp.Header.Get("X-Deny-Reason"); reason != "" {
-			v := verdict{reason: domain.DenyReason(reason), rule: rule.Name}
-			if v.reason == domain.DenyShadow {
-				v.advice = tryReadOnly
-			} else {
-				v.detail = peekText(resp, maxShadowDetail)
-			}
-			go p.report(host, port, domain.Method(r.Method), path, v)
+			go p.report(host, port, domain.Method(r.Method), path, shadowVerdict(resp, reason, rule.Name))
 		}
 		return resp, nil
 	})
+}
+
+// shadowVerdict is the shadow's refusal named by reason: the Try's advice for a write it does not simulate, and the
+// answer's own text for any other.
+func shadowVerdict(resp *http.Response, reason, rule string) verdict {
+	v := verdict{reason: domain.DenyReason(reason), rule: rule}
+	if v.reason == domain.DenyShadow {
+		v.advice = tryReadOnly
+	} else {
+		v.detail = peekText(resp, maxShadowDetail)
+	}
+	return v
 }
 
 // maxShadowDetail is the most of a shadow's answer that a report keeps as its detail.

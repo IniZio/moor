@@ -45,9 +45,8 @@ type fakePortal struct {
 	calls   map[string]string
 	// refuse, when set, is the reason the portal refuses each value with.
 	refuse string
-	// stored is the copy the portal keeps of the task's repository, which its copy routes load and save.
-	stored wire.Copy
-	// copyCalls is each call on a copy route, and oldCalls each call on the old shadow route, which no proxy makes.
+	// stored is the copy the copy routes keep; copyCalls and oldCalls are each call on them and on the old shadow route.
+	stored    wire.Copy
 	copyCalls []copyCall
 	oldCalls  []string
 }

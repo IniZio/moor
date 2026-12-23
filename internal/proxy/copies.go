@@ -60,7 +60,7 @@ func (c *portalCopy) Save(ctx context.Context, read int64, saved domain.CopySave
 	case errors.As(err, &refused) && refused.code == http.StatusConflict:
 		var moved wire.CopyVersion
 		if json.Unmarshal(refused.body, &moved) != nil {
-			return 0, err //nolint:wrapcheck // the refusal names the route and the status
+			return 0, err
 		}
 		return 0, &domain.CopyMovedError{Stored: moved.Version}
 	case errors.As(err, &refused) && refused.code == http.StatusUnprocessableEntity:
