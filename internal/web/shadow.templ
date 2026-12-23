@@ -4,37 +4,6 @@ import "strconv"
 
 const shadowBlock = "flex flex-col items-start gap-2 border-b border-line bg-sunken px-3 py-1.5 text-sm whitespace-pre-wrap"
 
-func shadowPullHref(task string, n int) templ.SafeURL {
-	return templ.SafeURL("/tasks/" + task + "/shadow/pulls/" + strconv.Itoa(n))
-}
-
-// shadowMadeBox lists what each row's task would have created on the forge, which its Try's shadow kept instead.
-templ shadowMadeBox(rows []compareRow) {
-	<section class={ clipPanel } id="shadow">
-		<div class={ boxHeadClass }><b>What each arm would have created</b></div>
-		<div class={ boxSubClass }><span class="text-muted">A Try writes to its own copy of GitHub. None of this reached GitHub.</span></div>
-		for _, r := range rows {
-			if !r.Made.Empty() {
-				<div class={ shadowBlock }>
-					<p><b>{ r.Arm }</b> <a class={ lnkClass } href={ templ.SafeURL(r.Href) }>#{ r.Task }</a></p>
-					for _, b := range r.Made.Branches {
-						<p class="font-mono text-sm">{ b.Name }</p>
-						<ul class="list-disc pl-5">
-							for _, subject := range b.Subjects {
-								<li>{ subject }</li>
-							}
-						</ul>
-					}
-					for _, p := range r.Made.Pulls {
-						<p><a class={ lnkClass } href={ shadowPullHref(r.Task, p.Number) }>{ p.Title }</a> <span class="font-mono text-sm text-muted">{ p.Head }</span></p>
-						<p class="text-muted">{ p.Body }</p>
-					}
-				</div>
-			}
-		}
-	</section>
-}
-
 // shadowPullOf names the repository after the base branch, at the address that carries one.
 func shadowPullOf(repo string) string {
 	if repo == "" {

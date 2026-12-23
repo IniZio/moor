@@ -1,8 +1,6 @@
 package web
 
 import (
-	"context"
-	"log"
 	"net/http"
 	"strconv"
 
@@ -56,24 +54,6 @@ func shadowWire(sv domain.ShadowSaved) wire.ShadowMade {
 		})
 	}
 	return out
-}
-
-// shadowMade fills each row with what its task made on its shadow forge, and says whether any made something. A
-// row whose saved state cannot be read stays bare.
-func (s *server) shadowMade(ctx context.Context, rows []compareRow) bool {
-	if s.deps.Proxies == nil {
-		return false
-	}
-	made := false
-	for i := range rows {
-		m, err := s.deps.Proxies.ShadowMade(ctx, domain.TaskID(rows[i].Task))
-		if err != nil {
-			log.Printf("shadow of task %s: %v", rows[i].Task, err)
-		}
-		rows[i].Made = m
-		made = made || !m.Empty()
-	}
-	return made
 }
 
 type shadowPullView struct {

@@ -135,7 +135,7 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 	wantShadowKept(t, srv.URL, r.app.key, id, open, dir)
 
 	r.restart()
-	mia.call(get("", "/tries/1")).has(t, http.StatusOK, "deps/lodash", "Bump lodash to 4.17.21", "Fixes CVE-2021-23337.", `href="/tasks/`+id+`/shadow/pulls/91"`)
+	wantMadePanel(t, mia, id, "deps/lodash", "Bump lodash to 4.17.21", `href="/tasks/`+id+`/shadow/example-org/shop-web/pulls/91"`)
 	mia.call(get("", "/tasks/"+id+"/shadow/pulls/91")).has(t, http.StatusOK, "Bump lodash", "Fixes CVE-2021-23337.", "+++ b/package.json", "deps/lodash")
 	mia.call(get("", "/tasks/"+string(byArm["base"].ID)+"/shadow/pulls/91")).has(t, http.StatusNotFound)
 }
