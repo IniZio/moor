@@ -149,7 +149,7 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 			steps[i].Mark = domain.GroupFailed
 		}
 	}
-	return withGitCache(t, tl, steps)
+	return withCopies(tl, withGitCache(t, tl, steps))
 }
 
 // treeRepos are the repositories the task has a work tree of: the run repository alone before per-repository trees.
@@ -177,6 +177,27 @@ func withGitCache(t domain.Task, tl *timeline, steps []stepView) []stepView {
 		}
 	}
 	return append(steps, s)
+}
+
+// withCopies puts a step for each copy-ready note after the last check-out step and the git cache step, in the order the
+// notes came. The step is named for the repository, carries the note's time as its duration in the form the other steps
+// use, and has the note's text as its log. It has no clock time, so no other step's time moves.
+func withCopies(tl *timeline, steps []stepView) []stepView {
+	at := len(steps)
+	for i, st := range steps {
+		if strings.HasPrefix(st.Name, "Check out ") || st.Name == gitCacheStepName {
+			at = i + 1
+		}
+	}
+	var copies []stepView
+	for _, n := range tl.copies {
+		s := stepView{Name: "Copy of " + n.Repo, Mark: domain.GroupDone, Log: []string{n.Text}}
+		if n.Timed {
+			s.Dur = words(n.Took)
+		}
+		copies = append(copies, s)
+	}
+	return slices.Insert(steps, at, copies...)
 }
 
 // startSteps are the steps of starting the desk and Box. A runner that tells them as it goes gives a note for each, so

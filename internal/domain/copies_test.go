@@ -3,6 +3,7 @@ package domain_test
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -93,5 +94,73 @@ func TestATaskNoTryMeasuresHasNoCopies(t *testing.T) {
 	task.ArmRun = ""
 	if got := task.Copies(); got != nil {
 		t.Errorf("copies %+v, want none", got)
+	}
+}
+
+func TestTheReaderOfACopyReadyNoteReadsBackWhatTheWriterWrote(t *testing.T) {
+	for _, path := range []domain.RepoPath{"acme/shop", "acme/my-shop.js", "a.b/c-d.e"} {
+		repo := domain.Repo{Host: domain.DefaultRepoHost, Path: path}
+		text := domain.CopyOpened{Took: 41 * time.Second, Bytes: 212_000_000}.Note(repo)
+		got, ok := domain.ReadCopyNote(text)
+		if !ok || got.Repo != string(path) || got.Text != text {
+			t.Errorf("ReadCopyNote(%q) = %+v, %v, want the repository %q and the text itself", text, got, ok, path)
+		}
+	}
+	other := domain.Repo{Host: "gitlab.com", Path: "acme/tools"}
+	text := domain.CopyOpened{Took: time.Second}.Note(other)
+	if got, ok := domain.ReadCopyNote(text); !ok || got.Repo != other.String() {
+		t.Errorf("ReadCopyNote(%q) = %+v, %v, want the repository %q", text, got, ok, other.String())
+	}
+}
+
+func TestTheReaderOfACopyReadyNoteReadsBackTheTimeTheWriterWrote(t *testing.T) {
+	for _, c := range []struct{ took, want time.Duration }{
+		{400 * time.Millisecond, 400 * time.Millisecond},
+		{2500 * time.Millisecond, 2500 * time.Millisecond},
+		{9960 * time.Millisecond, 10 * time.Second},
+		{41 * time.Second, 41 * time.Second},
+		{60 * time.Second, time.Minute},
+		{185 * time.Second, 3*time.Minute + 5*time.Second},
+		{3600 * time.Second, time.Hour},
+		{3660 * time.Second, time.Hour + time.Minute},
+	} {
+		text := domain.CopyOpened{Took: c.took, Bytes: 212_000_000}.Note(armShop)
+		got, ok := domain.ReadCopyNote(text)
+		if !ok || !got.Timed || got.Took != c.want {
+			t.Errorf("ReadCopyNote(%q) = %+v, %v, want the time %v", text, got, ok, c.want)
+		}
+	}
+}
+
+func TestTheReaderOfACopyReadyNoteKeepsTheNoteWhoseTimeItCannotRead(t *testing.T) {
+	for _, text := range []string{
+		"copy of acme/shop ready in soon, 212 MB",
+		"copy of acme/shop ready in , 212 MB",
+		"copy of acme/shop ready in 41, 212 MB",
+		"copy of acme/shop ready in 5 s 3 min, 212 MB",
+		"copy of acme/shop ready in -3 s, 212 MB",
+		"copy of acme/shop ready in 2 days, 212 MB",
+	} {
+		got, ok := domain.ReadCopyNote(text)
+		if !ok || got.Timed || got.Took != 0 || got.Repo != "acme/shop" || got.Text != text {
+			t.Errorf("ReadCopyNote(%q) = %+v, %v, want the note kept with no time", text, got, ok)
+		}
+	}
+}
+
+func TestTheReaderOfACopyReadyNoteSaysNoToAnyOtherText(t *testing.T) {
+	for _, text := range []string{
+		"",
+		"pulling the image",
+		"checkout: main at 5f0e2b1",
+		"setup: copy of acme/shop ready in 41 s, 212 MB",
+		"see the copy of acme/shop ready in 41 s, 212 MB",
+		"copy of acme/shop broke",
+		"copy of acme/shop ready in 41 s, 212 MB: more",
+		"Copy of acme/shop ready in 41 s, 212 MB",
+	} {
+		if got, ok := domain.ReadCopyNote(text); ok {
+			t.Errorf("ReadCopyNote(%q) = %+v, want no", text, got)
+		}
 	}
 }
