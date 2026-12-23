@@ -94,13 +94,9 @@ func (a asks) armRepoSpec(ctx context.Context, t domain.Task) (domain.SettingsVe
 // draftSpec is the draft text of the Try that started t, over the version the draft was made over, for a task that runs
 // the draft.
 func (a asks) draftSpec(ctx context.Context, t domain.Task) (domain.StoredSpec, error) {
-	change, err := a.db.TryChangeOf(ctx, t.ID)
+	c, err := tryDraft(ctx, a.db, t)
 	if err != nil {
-		return domain.StoredSpec{}, fmt.Errorf("the draft of task %s: %w", t.ID, err)
-	}
-	c, ok := change.(domain.SpecVersions)
-	if !ok || c.Text == "" {
-		return domain.StoredSpec{}, fmt.Errorf("the draft of task %s: %w: its Try holds no draft", t.ID, domain.ErrNotFound)
+		return domain.StoredSpec{}, err
 	}
 	return domain.StoredSpec{File: domain.SpecFileOf(t), SettingsVersion: domain.SettingsVersion{N: c.Base, Text: c.Text}}, nil
 }
