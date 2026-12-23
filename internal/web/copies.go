@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -63,6 +64,25 @@ func (s *server) proxySaveCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, wire.CopyVersion{Version: v})
+}
+
+// proxyCopyOpened takes a measured task's proxy's report that it opened its copy of a repository, for the note on the
+// task's page.
+func (s *server) proxyCopyOpened(w http.ResponseWriter, r *http.Request) {
+	var in wire.CopyOpened
+	if !decodeProxy(w, r, &in) {
+		return
+	}
+	if in.TookMS < 0 || in.Bytes < 0 {
+		http.Error(w, "the time and the size are counts from 0", http.StatusBadRequest)
+		return
+	}
+	o := domain.CopyOpened{Took: time.Duration(in.TookMS) * time.Millisecond, Bytes: in.Bytes}
+	if err := s.deps.Proxies.CopyOpened(r.Context(), domain.TaskID(chi.URLParam(r, "id")), bearer(r), copyRepo(r), o); err != nil {
+		copyError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // copyError answers a copy route's failure: 409 with the stored version when it moved past the one read, 422 for a

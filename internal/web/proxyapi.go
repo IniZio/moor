@@ -16,10 +16,10 @@ import (
 )
 
 // ProxyAPI answers a task's proxies. The token names the task and the proxy, and each call with a token
-// that is not the task's, or of a task that no longer runs, fails with domain.ErrBadToken. pushRules is set when the
-// proxy states it judges push rules, as one of an earlier release does not.
+// that is not the task's, or of a task that no longer runs, fails with domain.ErrBadToken. says is what the proxy
+// states it understands, as one of an earlier release states none.
 type ProxyAPI interface {
-	Policy(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.Policy, error)
+	Policy(ctx context.Context, task domain.TaskID, token string, says domain.ProxyUnderstands) (domain.Policy, error)
 	// Value takes the repository, owner/name, that the request's entry bound when it is not the task's own.
 	Value(ctx context.Context, task domain.TaskID, token, credential, repository string, pushRules bool) (domain.CredentialValue, error)
 	Blocked(ctx context.Context, task domain.TaskID, token string, h domain.BlockedHit) error
@@ -35,6 +35,9 @@ type ProxyAPI interface {
 	LoadCopy(ctx context.Context, task domain.TaskID, token string, repo domain.Repo, after int64) (domain.CopySaved, bool, error)
 	// SaveCopy stores c as the version after read of the copy of repo, as the store of copies says.
 	SaveCopy(ctx context.Context, task domain.TaskID, token string, repo domain.Repo, read int64, c domain.CopySaved) (int64, error)
+	// CopyOpened notes on the task's page that its proxy opened its copy of repo, which is the task's own or one its
+	// row names on GitHub, in the time and the size that o says.
+	CopyOpened(ctx context.Context, task domain.TaskID, token string, repo domain.Repo, o domain.CopyOpened) error
 	// ShadowMade is what the task would have created on GitHub, as its proxy last saved it.
 	ShadowMade(ctx context.Context, task domain.TaskID) (domain.ShadowMade, error)
 }
@@ -56,11 +59,17 @@ func (s *server) proxyRoutes(r chi.Router) {
 	r.Get("/internal/tasks/{id}/shadow", s.proxyShadow)
 	r.Get("/internal/tasks/{id}/copies/{host}/{owner}/{name}", s.proxyCopy)
 	r.Put("/internal/tasks/{id}/copies/{host}/{owner}/{name}", s.proxySaveCopy)
+	r.Post("/internal/tasks/{id}/copies/{host}/{owner}/{name}/opened", s.proxyCopyOpened)
 }
 
 // judgesPushRules is true when the calling proxy states it judges push rules.
 func judgesPushRules(r *http.Request) bool {
 	return r.Header.Get(wire.PushRulesHeader) == "1"
+}
+
+// understands is what the calling proxy states it understands.
+func understands(r *http.Request) domain.ProxyUnderstands {
+	return domain.ProxyUnderstands{PushRules: judgesPushRules(r), Copies: r.Header.Get(wire.CopiesHeader) == "1"}
 }
 
 func bearer(r *http.Request) string {
@@ -88,7 +97,7 @@ func proxyError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (s *server) proxyPolicy(w http.ResponseWriter, r *http.Request) {
-	p, err := s.deps.Proxies.Policy(r.Context(), domain.TaskID(chi.URLParam(r, "task")), bearer(r), judgesPushRules(r))
+	p, err := s.deps.Proxies.Policy(r.Context(), domain.TaskID(chi.URLParam(r, "task")), bearer(r), understands(r))
 	if err != nil {
 		proxyError(w, r, err)
 		return
@@ -126,6 +135,7 @@ func policyOf(p domain.Policy) wire.Policy {
 	out.DefaultPush = defaultPushesOf(p.DefaultPush)
 	out.NoOwnPush = p.NoOwnPush
 	out.OwnPulls = p.OwnPulls
+	out.Copies = policyCopiesOf(p.Copies)
 	for i, r := range p.Rules {
 		w := wire.PolicyRule{Name: r.Name, Credential: r.Credential, Set: p.Set[r.Credential], GraphQLMutations: r.GraphQLMutations, Allow: entryTexts(r.Allow.Entries), Ask: entryTexts(r.Ask)}
 		for _, h := range r.Hosts {
@@ -141,6 +151,16 @@ func policyOf(p domain.Policy) wire.Policy {
 			w.Inject = &wire.Inject{BasicUser: in.User}
 		}
 		out.Rules[i] = w
+	}
+	return out
+}
+
+func policyCopiesOf(list []domain.Copy) []wire.PolicyCopy {
+	var out []wire.PolicyCopy
+	for _, c := range list {
+		out = append(out, wire.PolicyCopy{
+			Repo: wire.Repo{Host: string(c.Repo.Host), Path: string(c.Repo.Path)}, Ref: c.Ref, Commit: string(c.Commit), PullRequests: string(c.PullRequests),
+		})
 	}
 	return out
 }

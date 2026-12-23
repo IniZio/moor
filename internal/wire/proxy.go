@@ -17,6 +17,11 @@ type ProxyAccess struct {
 // that does not set it, of an earlier release, no push on a repository whose grant has a push rule.
 const PushRulesHeader = "Moor-Push-Rules"
 
+// CopiesHeader is set to 1 on a call to the policy by a proxy that serves the copies of GitHub that a Try's arm holds.
+// The portal then sends, for a task a Try measures, the list of copies in place of read_only. A proxy that does not set
+// it, of an earlier release, still gets read_only.
+const CopiesHeader = "Moor-Copies"
+
 // Policy answers GET /internal/policy/{task}: one settings version's rules for the asking proxy, without any
 // secret, the task's repository, which {repo} stands for, and its read set, which {allowed} binds to. Hosts
 // and entries are in the document's own text, and an allow of ["*"] lets every request through.
@@ -30,6 +35,9 @@ type Policy struct {
 	ProtectedBranches []string `json:"protected_branches,omitempty"`
 	// ReadOnly is set for a task a Try measures, whose forge writes the proxy refuses.
 	ReadOnly bool `json:"read_only,omitempty"`
+	// Copies are the repositories of the arm's copy of GitHub for a task a Try measures, own repository first, sent only
+	// to a proxy that sets CopiesHeader. The list replaces ReadOnly, which is then sent only when the list is empty.
+	Copies []PolicyCopy `json:"copies,omitempty"`
 	// Ungranted is set when the proxy withholds a forge credential for lack of a grant.
 	Ungranted *Ungranted `json:"ungranted,omitempty"`
 	// SpecVersion is the version of the task's own spec its grants were last written from, so a proxy mints its forge
@@ -46,6 +54,23 @@ type Policy struct {
 	// OwnPulls are the URLs of the pull requests moor's tasks opened on the task's repository, which the task may close
 	// besides those it opens. A proxy of an earlier release reads none.
 	OwnPulls []string `json:"own_pulls,omitempty"`
+}
+
+// PolicyCopy is one repository of the arm's copy, as the task's proxy is told of it. An empty Ref is the default branch and
+// an empty Commit is no pin. PullRequests is the access the task's permissions give there, "read", "write" or empty.
+type PolicyCopy struct {
+	Repo         Repo   `json:"repo"`
+	Ref          string `json:"ref"`
+	Commit       string `json:"commit"`
+	PullRequests string `json:"pull_requests"`
+}
+
+// CopyOpened is what a proxy reports to POST /internal/tasks/{id}/copies/{host}/{owner}/{name}/opened once it opened its
+// copy of that repository: how long it took, in milliseconds, and how many bytes the copy held. The proxy sends numbers
+// and the portal writes the words of the note.
+type CopyOpened struct {
+	TookMS int64 `json:"took_ms"`
+	Bytes  int64 `json:"bytes"`
 }
 
 // DefaultPush is a grant to fast-forward one repository's default branch with changes only to paths the globs match.
