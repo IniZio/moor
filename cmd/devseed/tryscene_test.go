@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -83,6 +84,45 @@ func TestTheSeededTrysArmsPassAndFailAndWorkTheMinutesTheMockShows(t *testing.T)
 		}
 		if got := fmt.Sprintf("%.1f", armMinutes(t, ctx, db, conn, id)); got != want.minutes {
 			t.Errorf("arm of task %s worked %s minutes, want %s", id, got, want.minutes)
+		}
+	}
+}
+
+// startedNamed is the tasks a task's notes say it started, each as its number and the saved task's name, read from its
+// event rows as its page reads them.
+func startedNamed(t *testing.T, db *store.Store, id domain.TaskID) []string {
+	t.Helper()
+	events, err := db.EventsAfter(context.Background(), id, 0, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range events {
+		var d domain.NoteData
+		if e.Kind != domain.KindNote || json.Unmarshal(e.Data, &d) != nil {
+			continue
+		}
+		if phase, detail := domain.NotePhase(d.Text); phase == domain.PhaseTaskStarted {
+			out = append(out, detail)
+		}
+	}
+	return out
+}
+
+func TestTheSeededTrysTasksListTheTasksTheyStartedOnceEach(t *testing.T) {
+	db, _ := seededTry(t)
+	ctx := context.Background()
+	for id, want := range map[domain.TaskID][]string{
+		"1": {"#2 Project map"}, "2": {"#3 Regression check"}, "3": nil, "4": nil, "5": nil, "6": nil,
+	} {
+		if got := startedNamed(t, db, id); !slices.Equal(got, want) {
+			t.Errorf("task %s notes started %q, want %q", id, got, want)
+		}
+	}
+	for id, want := range map[domain.TaskID]domain.TaskID{"1": "2", "2": "3"} {
+		started, err := db.StartedBy(ctx, id)
+		if err != nil || len(started) != 1 || started[0].ID != want {
+			t.Errorf("task %s started %+v (%v), want task %s alone", id, started, err, want)
 		}
 	}
 }

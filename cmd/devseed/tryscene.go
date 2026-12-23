@@ -82,6 +82,11 @@ func (l *tryLane) startedTask(ctx context.Context, from *player, saved domain.Sp
 	if err != nil {
 		return nil, fmt.Errorf("load task %s: %w", from.id, err)
 	}
+	// The starter notes the start on itself as task_start does, which its page lists the started task from.
+	note := domain.NoteText(domain.PhaseTaskStarted, fmt.Sprintf("#%s %s", id, saved))
+	if _, err = l.svc.RecordNote(ctx, from.id, note); err != nil {
+		return nil, wrap("note the start", err)
+	}
 	start := domain.TaskStartContext{Parent: from.id, Saved: saved}
 	raw, err := json.Marshal(start)
 	if err != nil {
