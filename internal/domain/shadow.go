@@ -17,8 +17,8 @@ type ShadowMade struct {
 	Pulls    []ShadowPull
 }
 
-// ShadowBranch is a branch a measured task pushed: its name, its commit and the subjects of its commits past the
-// default branch, newest first.
+// ShadowBranch is a branch a measured task pushed: its name, its commit and the subjects of the commits the task pushed
+// there that the seed lacks, newest first. The default branch is a branch like any other.
 type ShadowBranch struct {
 	Name, SHA string
 	Subjects  []string

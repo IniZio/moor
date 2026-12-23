@@ -187,7 +187,6 @@ func TestTheShadowServesTheForgesPullRequestHeads(t *testing.T) {
 
 func TestTheShadowRefusesWhatTheProxyRefuses(t *testing.T) {
 	for _, c := range []struct{ name, refspec, why string }{
-		{"default branch", "HEAD:main", "pushing to the default branch is not allowed from a task"},
 		{"delete", ":feature", "deleting a branch is not allowed from a task"},
 		{"tag", "HEAD:refs/tags/v1", "pushing tags is not allowed from a task"},
 	} {

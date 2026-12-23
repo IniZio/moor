@@ -47,26 +47,18 @@ const seededFile = "moor-seeded"
 // them to the portal after each push, so a push past it is refused.
 const MaxBundle = 50 << 20
 
-// preReceive refuses what the proxy's push guard refuses, with its words: a tag, a delete, the default branch,
-// and main or master when the forge named no default. The default branch is the copy's HEAD, as the forge gave it.
-// It refuses a write of the shadow's own refs/pull, and a push after which the objects the Try pushed past the
-// forge's branches would pack to more than moor.maxbundle bytes. When MOOR_REFUSE is set it refuses every push with
-// its value, so git answers a push the copy could not save in its own words.
+// preReceive refuses what the proxy's push guard refuses, with its words: a tag and a delete. The default branch is
+// the push guard's to judge, so the copy takes a push to it. It refuses a write of the shadow's own refs/pull, and a
+// push after which the objects the Try pushed past the forge's branches would pack to more than moor.maxbundle
+// bytes. When MOOR_REFUSE is set it refuses every push with its value, so git answers a push the copy could not save
+// in its own words.
 const preReceive = `#!/bin/sh
 if [ -n "$MOOR_REFUSE" ]; then echo "$MOOR_REFUSE" >&2; exit 1; fi
-head=$(git symbolic-ref -q HEAD | tr '[:upper:]' '[:lower:]')
 news=
 while read -r old new ref; do
-	low=$(printf %s "$ref" | tr '[:upper:]' '[:lower:]')
 	case "$ref" in refs/tags/*) echo "pushing tags is not allowed from a task" >&2; exit 1 ;; esac
 	case "$ref" in refs/pull/*) echo "refs/pull is the forge's own, a push cannot write it" >&2; exit 1 ;; esac
 	case "$new" in *[!0]*) ;; *) echo "deleting a branch is not allowed from a task" >&2; exit 1 ;; esac
-	if [ -n "$head" ] && [ "$low" = "$head" ]; then
-		echo "pushing to the default branch is not allowed from a task" >&2; exit 1
-	fi
-	if [ -z "$head" ]; then case "$low" in refs/heads/main|refs/heads/master)
-		echo "pushing to the default branch is not allowed from a task: the default branch could not be read, so main and master are refused" >&2; exit 1 ;;
-	esac; fi
 	news="$news $new"
 done
 max=$(git config moor.maxbundle)
@@ -327,12 +319,20 @@ func (g *Git) env(ctx context.Context) ([]string, error) {
 
 // out runs git on the copy and gives what it printed.
 func (g *Git) out(ctx context.Context, args ...string) (string, error) {
+	return g.outStdin(ctx, "", args...)
+}
+
+// outStdin is out with stdin as git's standard input.
+func (g *Git) outStdin(ctx context.Context, stdin string, args ...string) (string, error) {
 	env, err := g.env(ctx)
 	if err != nil {
 		return "", err
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir, cmd.Env = g.repo, append([]string{"PATH=" + os.Getenv("PATH")}, env...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
