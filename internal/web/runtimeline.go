@@ -92,6 +92,9 @@ type timeline struct {
 	// endReason is the reason of the row that ended the task last.
 	endReason string
 	notes     map[string]note
+	// copies are the notes that a copy of a repository is ready, in the order they came. A phase of one note would keep
+	// only the last, and a repository's copy can open twice.
+	copies []note
 	// layout is where the task's work trees live, and checkouts each tree's checkout by its directory below it.
 	layout    domain.Layout
 	checkouts map[string]checkout
@@ -196,8 +199,17 @@ func (tl *timeline) note(r domain.EventRow) {
 	if json.Unmarshal(r.Data, &d) != nil {
 		return
 	}
-	phase, detail := domain.NotePhase(d.Text)
-	n := note{at: r.At, text: d.Text, detail: detail}
+	if domain.IsCopyReadyNote(d.Text) {
+		tl.copies = append(tl.copies, note{at: r.At, text: d.Text})
+		return
+	}
+	tl.phaseNote(r, d.Text)
+}
+
+// phaseNote keeps the note under its phase, the last of each, and tracks the pulls and the review it tells of.
+func (tl *timeline) phaseNote(r domain.EventRow, text string) {
+	phase, detail := domain.NotePhase(text)
+	n := note{at: r.At, text: text, detail: detail}
 	inBox := tl.box.latest != nil && boxPhases[phase]
 	if (phase == domain.PhaseCheckout || phase == domain.PhaseCheckoutFailed) && (!inBox || tl.layout == domain.LayoutPerRepo) {
 		dir, what := tl.layout.CheckoutOf(detail)

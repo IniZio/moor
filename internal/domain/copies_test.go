@@ -3,6 +3,7 @@ package domain_test
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -93,5 +94,37 @@ func TestATaskNoTryMeasuresHasNoCopies(t *testing.T) {
 	task.ArmRun = ""
 	if got := task.Copies(); got != nil {
 		t.Errorf("copies %+v, want none", got)
+	}
+}
+
+func TestTheReaderOfACopyReadyNoteSaysYesToWhatTheWriterWrote(t *testing.T) {
+	for _, path := range []domain.RepoPath{"acme/shop", "acme/my-shop.js", "a.b/c-d.e"} {
+		repo := domain.Repo{Host: domain.DefaultRepoHost, Path: path}
+		for _, o := range []domain.CopyOpened{{Took: 41 * time.Second, Bytes: 212_000_000}, {Took: 2500 * time.Millisecond, Bytes: 0}, {Took: 3 * time.Minute, Bytes: 5_000_000_000}} {
+			if text := o.Note(repo); !domain.IsCopyReadyNote(text) {
+				t.Errorf("the reader says no to %q", text)
+			}
+		}
+	}
+	other := domain.Repo{Host: "gitlab.com", Path: "acme/tools"}
+	if text := (domain.CopyOpened{Took: time.Second}).Note(other); !domain.IsCopyReadyNote(text) {
+		t.Errorf("the reader says no to %q", text)
+	}
+}
+
+func TestTheReaderOfACopyReadyNoteSaysNoToAnyOtherText(t *testing.T) {
+	for _, text := range []string{
+		"",
+		"pulling the image",
+		"checkout: main at 5f0e2b1",
+		"setup: copy of acme/shop ready in 41 s, 212 MB",
+		"see the copy of acme/shop ready in 41 s, 212 MB",
+		"copy of acme/shop broke",
+		"copy of acme/shop ready in 41 s, 212 MB: more",
+		"Copy of acme/shop ready in 41 s, 212 MB",
+	} {
+		if domain.IsCopyReadyNote(text) {
+			t.Errorf("the reader says yes to %q", text)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -23,10 +24,24 @@ type CopyOpened struct {
 	Bytes int64
 }
 
+// The words a copy-ready note's text starts with and puts between the repository and the time, which Note writes and
+// IsCopyReadyNote reads.
+const (
+	copyNoteStart = "copy of "
+	copyNoteReady = " ready in "
+)
+
 // Note is the text of the note that says the copy of repo is ready, such as "copy of acme/shop ready in 41 s, 212 MB". It
 // holds no phase and detail apart: the whole text is the note's phase.
 func (o CopyOpened) Note(repo Repo) string {
-	return "copy of " + shownRepo(repo) + " ready in " + gcDuration(o.Took.Seconds()) + ", " + gcBytes(o.Bytes)
+	return copyNoteStart + shownRepo(repo) + copyNoteReady + gcDuration(o.Took.Seconds()) + ", " + gcBytes(o.Bytes)
+}
+
+// IsCopyReadyNote is true when text is what Note writes: it starts with the words, holds no ": " to make a phase of it, and
+// has the ready words after the repository.
+func IsCopyReadyNote(text string) bool {
+	rest, ok := strings.CutPrefix(text, copyNoteStart)
+	return ok && !strings.Contains(text, ": ") && strings.Contains(rest, copyNoteReady)
 }
 
 // Copies are the copies of GitHub that a Try measures the task on: its own repository first, then each other repository its
