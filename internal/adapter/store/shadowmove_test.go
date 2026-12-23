@@ -112,7 +112,7 @@ func TestWhatAnEarlierTryMadeMovesToTheCopiesTable(t *testing.T) {
 		t.Fatal("the copy of the earlier Try's task is not in the copies table")
 	}
 	var sameMade bool
-	if err := f.db.QueryRowContext(ctx, "SELECT made = (SELECT made FROM shadow_made WHERE task_id = $1) FROM shadow_copies WHERE arm_run = $1", earlierTask).Scan(&sameMade); err != nil {
+	if err := f.db.QueryRowContext(ctx, "SELECT made = $2::jsonb FROM shadow_copies WHERE arm_run = $1", earlierTask, madeDoc(t, madeWith("fix", 3, "second", "first"))).Scan(&sameMade); err != nil {
 		t.Fatal(err)
 	}
 	if version != 1 || seeded != nil || !sameMade || !bytes.Equal(bundle, []byte("bundle-earlier")) || !savedAt.Equal(movedAt) {
@@ -182,23 +182,14 @@ func TestARowOfATaskWithNoArmRunDoesNotMove(t *testing.T) {
 	}
 }
 
-// The older table is left as it was, so a replica of the release before still reads it and a revert loses nothing.
-func TestTheOlderTableHoldsTheSameRowsAfterTheMove(t *testing.T) {
+// The older table is dropped once its rows have moved, so no replica or revert reads it any more.
+func TestTheOlderTableIsGoneAtTheNewestVersion(t *testing.T) {
 	f := movedFixtureAt80(t)
-	want := map[string]string{earlierTask: "bundle-earlier", capitalTask: "bundle-capital", heldTask: "bundle-held-old", freeTask: "bundle-free"}
-	for id, wantBundle := range want {
-		var bundle []byte
-		var savedAt time.Time
-		if err := f.db.QueryRowContext(context.Background(), "SELECT bundle, saved_at FROM shadow_made WHERE task_id = $1", id).Scan(&bundle, &savedAt); err != nil {
-			t.Errorf("the row of %s: %v", id, err)
-			continue
-		}
-		if string(bundle) != wantBundle || !savedAt.Equal(movedAt) {
-			t.Errorf("the row of %s holds bundle %q saved at %v, want %q at %v", id, bundle, savedAt, wantBundle, movedAt)
-		}
+	var gone bool
+	if err := f.db.QueryRowContext(context.Background(), "SELECT to_regclass('shadow_made') IS NULL").Scan(&gone); err != nil {
+		t.Fatal(err)
 	}
-	var n int
-	if err := f.db.QueryRowContext(context.Background(), "SELECT count(*) FROM shadow_made").Scan(&n); err != nil || n != len(want) {
-		t.Errorf("the older table holds %d rows, %v; want %d", n, err, len(want))
+	if !gone {
+		t.Error("the older table, shadow_made, still exists at the newest version")
 	}
 }
