@@ -58,15 +58,6 @@ const (
 
 var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow, DenyShadowSlow, DenyForge, DenyPullOwn}
 
-// ProxyUnderstands is what the calling proxy says it understands, each by a header it sets on its call. An earlier
-// release of a proxy sets none, and is answered as it was.
-type ProxyUnderstands struct {
-	// PushRules is set when the proxy judges push rules.
-	PushRules bool
-	// Copies is set when the proxy serves the copies of a Try's arm, so it takes Policy.Copies in place of ReadOnly.
-	Copies bool
-}
-
 // Policy is what one proxy of a task enforces, read from one settings version: the rules, which credentials
 // of theirs are set, the task's repository, which {repo} stands for, and its read set's members, which {allowed}
 // binds to. DefaultBranch is the repository's default branch, which no push may update, empty when it could not be read.
@@ -81,11 +72,9 @@ type Policy struct {
 	ProtectedBranches []BranchPattern
 	// Presets are the groups of the host preset that WithPreset adds the rules of, for the Box proxy.
 	Presets []HostGroup
-	// ReadOnly is the Box policy of a task a Try measures: the proxy refuses its forge writes with DenyShadow. A proxy
-	// that understands Copies gets it only when Copies is empty.
+	// ReadOnly is the Box policy of a task a Try measures: the proxy refuses its forge writes with DenyShadow.
 	ReadOnly bool
-	// Copies are the task's repositories that its Try copies, for a proxy that says it understands them.
-	Copies []Copy
+	Copies   []Copy // the arm's copies, for a proxy that understands them: it then gets ReadOnly only when none is held
 	// Ungranted is set for a task whose forge actions grant nothing.
 	Ungranted Ungranted
 	// SpecVersion is the version of the task's own spec its forge grants come from.

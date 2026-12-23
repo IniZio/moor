@@ -135,11 +135,7 @@ func policyOf(p domain.Policy) wire.Policy {
 	out.DefaultPush = defaultPushesOf(p.DefaultPush)
 	out.NoOwnPush = p.NoOwnPush
 	out.OwnPulls = p.OwnPulls
-	for _, c := range p.Copies {
-		out.Copies = append(out.Copies, wire.PolicyCopy{
-			Repo: wire.Repo{Host: string(c.Repo.Host), Path: string(c.Repo.Path)}, Ref: c.Ref, Commit: string(c.Commit), PullRequests: string(c.PullRequests),
-		})
-	}
+	out.Copies = policyCopiesOf(p.Copies)
 	for i, r := range p.Rules {
 		w := wire.PolicyRule{Name: r.Name, Credential: r.Credential, Set: p.Set[r.Credential], GraphQLMutations: r.GraphQLMutations, Allow: entryTexts(r.Allow.Entries), Ask: entryTexts(r.Ask)}
 		for _, h := range r.Hosts {
@@ -155,6 +151,16 @@ func policyOf(p domain.Policy) wire.Policy {
 			w.Inject = &wire.Inject{BasicUser: in.User}
 		}
 		out.Rules[i] = w
+	}
+	return out
+}
+
+func policyCopiesOf(list []domain.Copy) []wire.PolicyCopy {
+	var out []wire.PolicyCopy
+	for _, c := range list {
+		out = append(out, wire.PolicyCopy{
+			Repo: wire.Repo{Host: string(c.Repo.Host), Path: string(c.Repo.Path)}, Ref: c.Ref, Commit: string(c.Commit), PullRequests: string(c.PullRequests),
+		})
 	}
 	return out
 }
