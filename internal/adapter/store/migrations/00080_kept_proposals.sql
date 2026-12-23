@@ -9,6 +9,3 @@ CREATE TABLE kept_proposals (
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (task_id, key)
 );
-
--- +goose Down
-DROP TABLE kept_proposals;
