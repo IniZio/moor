@@ -16,9 +16,6 @@ type compareCount struct {
 	Href  string
 }
 
-// countNouns are the nouns of the four counts of a row, in the order of its columns.
-var countNouns = []string{"task", "commit", "pull request", "proposal"}
-
 // Kind names the count the way a page and a test find it: its noun, plural.
 func (c compareCount) Kind() string { return c.Noun + "s" }
 
@@ -35,16 +32,14 @@ func (c compareCount) Word() string {
 // A row whose arm no Try measured knows its tasks and nothing else, and its link goes to the tab the task page opens on,
 // which has no Try tab to show.
 func countsOf(row domain.TryRow) []compareCount {
-	ns := []int{row.Tasks, 0, 0, 0}
-	known := []bool{true, false, false, false}
+	counts := []compareCount{{Noun: "task", N: row.Tasks, Known: true}, {Noun: "commit"}, {Noun: "pull request"}, {Noun: "proposal"}}
 	if m := row.Made; m != nil {
-		ns[1], ns[2], ns[3] = m.Commits(), m.Pulls(), len(m.Proposals)
-		known[1], known[2], known[3] = true, true, true
+		for i, n := range []int{m.Commits(), m.Pulls(), len(m.Proposals)} {
+			counts[i+1].N, counts[i+1].Known = n, true
+		}
 	}
-	counts := make([]compareCount, len(countNouns))
-	for i, noun := range countNouns {
-		counts[i] = compareCount{Noun: noun, N: ns[i], Known: known[i]}
-		if known[i] && ns[i] > 0 {
+	for i := range counts {
+		if counts[i].N > 0 {
 			counts[i].Href = "/tasks/" + string(row.Task) + "/try"
 		}
 	}
