@@ -1,0 +1,59 @@
+package web
+
+// armMadePanel is what an arm of a Try made in each repository of its copy: its branches with their commits, and its
+// pull requests. A repository the reader does not see shows its name and counts, and no more.
+templ armMadePanel(v armMadeView) {
+	<section class={ clipPanel } id="arm-made">
+		<div class={ boxHeadClass }>
+			<b>Made</b>
+			if v.Sum != "" {
+				<span class="font-normal text-muted">{ v.Sum }</span>
+			}
+		</div>
+		<div class={ boxSubClass }><span class="text-muted">Nothing here reached GitHub.</span></div>
+		if v.Sum == "" {
+			<p class="px-3 py-2 text-sm text-muted">No commits or pull requests.</p>
+		}
+		for _, r := range v.Repos {
+			if r.Seen {
+				@armRepoSeen(r)
+			} else {
+				<div class="flex flex-wrap items-baseline gap-x-2 border-t border-line px-3 py-2">
+					<span class="font-mono text-muted">{ r.Name }</span>
+					<span class="text-sm text-muted">{ r.Sum }</span>
+					<span class="ml-auto flex items-center gap-1 text-sm text-muted">@osIcon("lock") No access</span>
+				</div>
+			}
+		}
+	</section>
+}
+
+templ armRepoSeen(r armRepoView) {
+	<div class="flex flex-col gap-2 border-t border-line px-3 py-2 text-sm">
+		<div class="flex flex-wrap items-baseline gap-x-2">
+			<span class="font-mono text-base">{ r.Name }</span>
+			<span class="text-muted">{ r.Sum }</span>
+		</div>
+		for _, b := range r.Branches {
+			<div>
+				<div class="flex flex-wrap items-baseline gap-x-2">
+					<span class="font-mono">{ b.Name }</span>
+					<span class="text-muted">{ b.Note }</span>
+				</div>
+				if len(b.Subjects) > 0 {
+					<ul class="my-0.5 list-disc pl-5">
+						for _, s := range b.Subjects {
+							<li>{ s }</li>
+						}
+					</ul>
+				}
+			</div>
+		}
+		for _, p := range r.Pulls {
+			<div class="flex flex-wrap items-baseline gap-x-2">
+				<a class={ lnkClass } href={ templ.URL(p.Href) }>{ p.Label }</a>
+				<span class="text-muted">{ p.Note }</span>
+			</div>
+		}
+	</div>
+}
