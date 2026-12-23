@@ -37,9 +37,12 @@ p>img:only-child{border:1px solid var(--line)}
 table{display:block;width:max-content;max-width:100%;overflow-x:auto;border-collapse:separate;border-spacing:0;border:1px solid var(--line);border-radius:.5em;font-size:.94em;line-height:1.45}
 th,td{padding:.55em .8em;border-right:1px solid var(--line);border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
 th:last-child,td:last-child{border-right:0}
+table:not(:has(td:last-child :is(img,video))) :is(th,td):last-child{position:sticky;right:0;box-shadow:-1px 0 0 var(--line)}
+table:not(:has(td:last-child :is(img,video))) td:last-child{background:var(--bg)}
 tbody tr:last-child td{border-bottom:0}
 th{background:var(--soft);font-weight:600;white-space:nowrap}
 tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--soft) 55%,transparent)}
+table:not(:has(td:last-child :is(img,video))) tbody tr:nth-child(even) td:last-child{background:color-mix(in srgb,var(--soft) 55%,var(--bg))}
 td img{display:block;max-width:100%;max-height:22rem;width:auto;margin:.3em 0;border:1px solid var(--line)}
 td:has(img){min-width:14rem}
 td code{white-space:pre-wrap}
