@@ -267,11 +267,11 @@ func (a asks) opening(ctx context.Context, id domain.TaskID, token string, in do
 	if err != nil {
 		return nil, domain.Task{}, fmt.Errorf("propose a change for %s: %w", id, err)
 	}
-	if t.Measured() {
-		return a.keep(ctx, t, in, build)
-	}
 	if t.WaitsForStarted() {
 		return nil, domain.Task{}, domain.ErrWaitsForStarted
+	}
+	if t.Measured() {
+		return a.keep(ctx, t, in, build)
 	}
 	return nil, t, nil
 }

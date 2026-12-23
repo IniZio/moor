@@ -161,3 +161,28 @@ func TestAProposedTextOfTheRepositorySettingsIsKeptOverTheVersionTheArmStartedUn
 	}
 	a.hasNoAsks("43")
 }
+
+// keptNone fails when the Try kept a proposal of the task: a refused call keeps nothing.
+func (a *app) keptNone(id string) {
+	a.t.Helper()
+	if got, err := a.store().KeptProposals(context.Background(), domain.TaskID(id)); err != nil || len(got) != 0 {
+		a.t.Errorf("kept %+v (%v), want no proposal", got, err)
+	}
+}
+
+func TestAProposalOfATaskATryMeasuresThatWaitsForItsStartedTasksIsRefusedAndKeepsNothing(t *testing.T) {
+	t.Parallel()
+	r := newEditRig(t)
+	waiting := measuredBy("43")
+	waiting.State, waiting.Awaits = domain.Waiting, domain.AwaitsStarted
+	r.app.seed(waiting)
+	r.app.do(proposeReq("43", r.app.taskToken("43"), "p1")).has(t, http.StatusConflict, "end your turn", domain.StartsEndedPrefix)
+	r.app.keptNone("43")
+	r.app.hasNoAsks("43")
+	if n := r.app.keptNotes("43", "Run the dependency check at seven"); n != 0 {
+		t.Errorf("%d notes say the Try kept a proposal, want none", n)
+	}
+	if task := r.app.loadTask("43"); !task.WaitsForStarted() {
+		t.Errorf("the task is %s waiting for %q, want it still waiting for its started tasks", task.State, task.Awaits)
+	}
+}
