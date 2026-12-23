@@ -96,6 +96,9 @@
   --breakpoint-phone: 640px;
   --breakpoint-narrow: 360px;
 
+  /* The width a panel needs for its wide layout, read as a container query (@4xl:) on the panel, not on the window. */
+  --container-4xl: 56rem;
+
   --animate-pulse: pulse 1.2s ease-in-out infinite;
   @keyframes pulse {
     50% { opacity: 0.25; }
@@ -115,9 +118,14 @@
 @utility grid-cols-version {
   grid-template-columns: 24px minmax(0, 1fr) auto;
 }
-/* The Try comparison: case, arm, verdict, five counts, then the transcript link. */
+/* The Try comparison. Narrow, a row is the case on a line of its own, then arm, verdict and five numbers in seven columns, then
+   the counts of what the arm made and the transcript link on lines of their own. */
 @utility grid-cols-compare {
-  grid-template-columns: minmax(0, 2fr) 50px 60px repeat(5, 64px) 90px;
+  grid-template-columns: 32px 44px 36px 44px 28px 30px minmax(0, 1fr);
+}
+/* Wide, from the panel's 56rem: the case, arm, verdict, five numbers, the four counts, then the transcript link. */
+@utility grid-cols-compare-wide {
+  grid-template-columns: minmax(0, 1fr) 36px 44px 40px 44px 32px 32px 52px 40px 52px 56px 62px 66px;
 }
 /* The editor and the diff of a version fill the window under the head; the short one leaves room for the commit row. */
 @utility h-editor {

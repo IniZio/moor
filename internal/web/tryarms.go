@@ -42,6 +42,19 @@ func (s *server) readArms(ctx context.Context, t domain.HomeTry) (armReads, erro
 	return reads, nil
 }
 
+// armMade reads what the arm of a task made, nil when no Try measured the task: such an arm kept none of it.
+func (s *server) armMade(ctx context.Context, first domain.Task) (*domain.ArmMade, error) {
+	var made *domain.ArmMade
+	if first.Measured() {
+		m, err := s.deps.HomeTries.ArmMade(ctx, first.ID)
+		if err != nil {
+			return nil, wrapRead("what the arm made", first.ID, err)
+		}
+		made = &m
+	}
+	return made, nil
+}
+
 // sumUsage adds the usage of the tasks that have one, with the model of first. It is nil when none has.
 func sumUsage(tasks []domain.Task, first domain.TaskID, usage map[domain.TaskID]domain.Usage) *domain.Usage {
 	var sum domain.Usage

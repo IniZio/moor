@@ -216,6 +216,9 @@ type TryRow struct {
 	Made *ArmMade
 }
 
+// Measured tells whether the row knows what its arm made: a Try measured its first task on copies.
+func (r TryRow) Measured() bool { return r.Made != nil }
+
 // Verdict is the first word of the result line when it says pass or fail, and else the task's state.
 func Verdict(s State, line string) string {
 	if word := VerdictWord(line); word == "pass" || word == "fail" {
