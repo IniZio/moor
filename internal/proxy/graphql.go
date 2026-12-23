@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"net/http"
 	"slices"
 	"strings"
 	"unicode"
@@ -66,10 +68,41 @@ type envelope struct {
 	OperationName string          `json:"operationName"`
 }
 
-// judgeGraphQL passes one query whose root fields, fragments expanded and judged by their real names, read only
-// the task's repository, a listed one, the viewer, the rate limit or the schema, or one mutation whose root fields
-// are all on mutations and none meets a built-in refusal. It fails closed. The detail names GraphQL fields and a repository at most.
-func judgeGraphQL(body []byte, mutations []string, pol *domain.Policy) (domain.DenyReason, string, bool) {
+// readGraphQL judges by its body a request that v passes to /graphql, on GitHub's API under any rule and on another
+// host under a rule that lists its mutations, and gives the body when it passes. Off GitHub's API such a rule lets
+// through only a POST of plain JSON to graphQLPath with no query string, so that each request it passes is one the
+// judge read as the upstream reads it: the path is the escaped one compared byte for byte, one trailing slash
+// allowed, and any other spelling is refused.
+func readGraphQL(r *http.Request, pol *domain.Policy, host, path string, v verdict) (verdict, []byte) {
+	github, graphQL := host == githubAPI, strings.TrimSuffix(path, "/") == graphQLPath
+	switch {
+	case v.pass == nil || (!github && !v.pass.GraphQLListed):
+		return v, nil
+	case github && !graphQL:
+		return v, nil
+	case github || (graphQL && r.Method == http.MethodPost && r.URL.RawQuery == "" && plainJSON(r.Header)):
+		return judgeRequest(r, pol, *v.pass, github)
+	}
+	return verdict{reason: domain.DenyGraphQL, detail: onlyGraphQL, rule: v.pass.Name}, nil
+}
+
+// plainJSON is true when the headers leave the upstream one way to read the body, the judge's: one Content-Type,
+// application/json in UTF-8, no Content-Encoding, and no Upgrade, after which the bytes would go on unread.
+func plainJSON(h http.Header) bool {
+	types := h.Values("Content-Type")
+	if len(types) != 1 || len(h.Values("Content-Encoding")) > 0 || len(h.Values("Upgrade")) > 0 {
+		return false
+	}
+	media, params, err := mime.ParseMediaType(types[0])
+	charset, named := params["charset"]
+	return err == nil && media == "application/json" && (!named || strings.EqualFold(charset, "utf-8"))
+}
+
+// judgeGraphQL passes one query, or one mutation whose root fields, fragments expanded and judged by their real
+// names, are all on mutations. On GitHub's API a query's root fields must read only the task's repository, a listed
+// one, the viewer, the rate limit or the schema, and no mutation may meet a built-in refusal. It fails closed. The
+// detail names GraphQL fields and a repository at most.
+func judgeGraphQL(body []byte, mutations []string, pol *domain.Policy, github bool) (domain.DenyReason, string, bool) {
 	op, doc, vars, why := readOperation(body)
 	if why != "" {
 		return domain.DenyGraphQL, why, false
@@ -82,21 +115,24 @@ func judgeGraphQL(body []byte, mutations []string, pol *domain.Policy) (domain.D
 		return domain.DenyGraphQL, err.Error(), false
 	}
 	if op.Operation == ast.Query {
+		if !github {
+			return "", "", true
+		}
 		if detail := judgeQuery(fields, op, vars, pol); detail != "" {
 			return domain.DenyGraphQL, detail, false
 		}
 		return "", "", true
 	}
-	return judgeMutation(fields, mutations)
+	return judgeMutation(fields, mutations, github)
 }
 
-func judgeMutation(fields []*ast.Field, mutations []string) (domain.DenyReason, string, bool) {
+func judgeMutation(fields []*ast.Field, mutations []string, github bool) (domain.DenyReason, string, bool) {
 	names := make([]string, len(fields))
 	for i, f := range fields {
 		names[i] = f.Name
 	}
 	for _, f := range names {
-		if r, ok := builtIn(f); ok {
+		if r, ok := builtIn(f); ok && github {
 			return r.reason, r.detail + " (mutation " + f + ")", false
 		}
 	}

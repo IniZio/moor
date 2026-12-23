@@ -47,7 +47,7 @@ func (w *walker) rule(name string, n *yaml.Node, creds []domain.Credential) (dom
 		r.BoxEnv = w.boxEnv(v, r.Credential)
 	}
 	if v, ok := o.get("graphql_mutations"); ok {
-		r.GraphQLMutations = w.mutations(v)
+		r.GraphQLMutations, r.GraphQLListed = w.mutations(v), true
 	}
 	return r, len(w.errs) == before
 }

@@ -141,8 +141,8 @@ func ruleNode(r domain.Rule) *yaml.Node {
 		}
 		add("box_env", env)
 	}
-	if len(r.GraphQLMutations) > 0 {
-		add("graphql_mutations", seq(false, r.GraphQLMutations))
+	if r.GraphQLListed {
+		add("graphql_mutations", seq(len(r.GraphQLMutations) == 0, r.GraphQLMutations))
 	}
 	return n
 }

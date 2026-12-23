@@ -239,23 +239,23 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 		ctx.RoundTripper = p.refuseAsked(pol, host, port, withheld)
 	}
 	p.watchLimit(ctx, host, *v.pass)
-	if gql != nil {
+	switch {
+	case host != githubAPI:
+	case gql != nil:
 		p.watchIf(ctx, p.graphQLReading(gql))
-	} else if host == githubAPI {
+	default:
 		p.watchIf(ctx, p.restReading(r.Method, path))
 	}
 	return p.pass(ctx, r, pol, host, port, v)
 }
 
-// judge decides the request under the policy: a GraphQL one by its body, which it gives when it passes. A task a Try
-// measures is judged as a real task is. A request that passed and whose credential the policy gives is then marked for
-// the copy of the repository it is about, unless a nested container sent it, and any other forge write is refused.
+// judge decides the request under the policy, a GraphQL one as readGraphQL does, and gives the body of a GraphQL
+// request it passes. A task a Try measures is judged as a real task is. A request that passed and whose credential
+// the policy gives is then marked for the copy of the repository it is about, unless a nested container sent it, and
+// any other forge write is refused.
 func judge(r *http.Request, pol *domain.Policy, host string, port int, path string, nested bool) (verdict, []byte) {
 	v := decide(pol, host, port, domain.Method(r.Method), path)
-	var gql []byte
-	if v.pass != nil && host == githubAPI && strings.TrimSuffix(path, "/") == graphQLPath {
-		v, gql = judgeRequest(r, pol, *v.pass)
-	}
+	v, gql := readGraphQL(r, pol, host, path, v)
 	if v.pass == nil || !measured(pol) || pol.Ungranted.Withholds(v.pass.Credential, boundRepo(pol, v.bound)) {
 		return v, gql
 	}
@@ -369,8 +369,8 @@ func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy,
 }
 
 // judgeRequest reads a GraphQL request's body, at most 64 KiB, and puts it back for the upstream. It gives the body
-// of a request it passes.
-func judgeRequest(r *http.Request, pol *domain.Policy, rule domain.Rule) (verdict, []byte) {
+// of a request it passes. github is true for GitHub's API, whose own rules apply too.
+func judgeRequest(r *http.Request, pol *domain.Policy, rule domain.Rule, github bool) (verdict, []byte) {
 	refused := verdict{reason: domain.DenyGraphQL, rule: rule.Name}
 	if r.Method != http.MethodPost || r.Body == nil {
 		refused.detail = "a GraphQL request is a POST with a body"
@@ -384,7 +384,7 @@ func judgeRequest(r *http.Request, pol *domain.Policy, rule domain.Rule) (verdic
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
-	if reason, detail, ok := judgeGraphQL(body, rule.GraphQLMutations, pol); !ok {
+	if reason, detail, ok := judgeGraphQL(body, rule.GraphQLMutations, pol, github); !ok {
 		return verdict{reason: reason, detail: detail, rule: rule.Name}, nil
 	}
 	return verdict{pass: &rule}, body

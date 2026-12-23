@@ -308,7 +308,7 @@ func (c judgeCase) check(t *testing.T) {
 	if list == nil {
 		list = listed
 	}
-	reason, detail, ok := judgeGraphQL([]byte(c.body), list, judgePolicy)
+	reason, detail, ok := judgeGraphQL([]byte(c.body), list, judgePolicy, true)
 	switch {
 	case c.reason == "" && !ok:
 		t.Fatalf("refused (%s: %s), want it passed", reason, detail)
