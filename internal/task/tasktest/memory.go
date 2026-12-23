@@ -20,6 +20,7 @@ type Memory struct {
 	versions map[domain.TaskID][]domain.ResultVersion
 	pages    map[domain.TaskID][][]byte
 	specs    []domain.TaskSpecWrite
+	copies   map[copyID]domain.CopySaved
 }
 
 func NewMemory() *Memory {

@@ -47,30 +47,40 @@ func (s *Store) SaveShadow(ctx context.Context, id domain.TaskID, sv domain.Shad
 	return nil
 }
 
-// ShadowMade is what the task made on its shadow forge as last kept, nothing when it kept none.
+// copyOfTask is the row of shadow_copies that holds what the task's arm made in the task's own repository, which the
+// key spells in lower case.
+const copyOfTask = `FROM tasks t JOIN shadow_copies c ON c.arm_run = t.arm_run AND c.repo_host = lower(t.repo_host)
+	AND c.repo_path = lower(t.repo_path) WHERE t.id = $1 AND t.arm_run <> ''`
+
+// ShadowMade is what the task made on its shadow forge as last kept, nothing when it kept none. It is the row its arm
+// holds for the task's own repository, or else the task's own row of the older table.
 func (s *Store) ShadowMade(ctx context.Context, id domain.TaskID) (domain.ShadowMade, error) {
-	sv, err := s.shadow(ctx, id, "SELECT made, NULL::bytea FROM shadow_made WHERE task_id = $1")
+	sv, err := s.shadow(ctx, id, "SELECT c.made, NULL::bytea "+copyOfTask, "SELECT made, NULL::bytea FROM shadow_made WHERE task_id = $1")
 	return sv.Made, err
 }
 
-// ShadowSaved is the task's shadow as last kept, with its bundle, nothing when it kept none.
+// ShadowSaved is the task's shadow as last kept, with its bundle, nothing when it kept none. It reads the same row
+// ShadowMade does.
 func (s *Store) ShadowSaved(ctx context.Context, id domain.TaskID) (domain.ShadowSaved, error) {
-	return s.shadow(ctx, id, "SELECT made, bundle FROM shadow_made WHERE task_id = $1")
+	return s.shadow(ctx, id, "SELECT c.made, c.bundle "+copyOfTask, "SELECT made, bundle FROM shadow_made WHERE task_id = $1")
 }
 
-// shadow reads the kept row with query, which gives its made state and its bundle or none.
-func (s *Store) shadow(ctx context.Context, id domain.TaskID, query string) (domain.ShadowSaved, error) {
-	var doc []byte
+// shadow reads the kept row with the first of queries that finds one. Each gives its made state and its bundle or none.
+func (s *Store) shadow(ctx context.Context, id domain.TaskID, queries ...string) (domain.ShadowSaved, error) {
 	var sv domain.ShadowSaved
-	err := s.db.QueryRow(ctx, query, string(id)).Scan(&doc, &sv.Bundle)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	for _, query := range queries {
+		var doc []byte
+		err := s.db.QueryRow(ctx, query, string(id)).Scan(&doc, &sv.Bundle)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			continue
+		case err != nil:
+			return sv, fmt.Errorf("the shadow of task %s: %w", id, err)
+		}
+		if err := json.Unmarshal(doc, &sv.Made); err != nil {
+			return sv, fmt.Errorf("the shadow of task %s: %w", id, err)
+		}
 		return sv, nil
-	case err != nil:
-		return sv, fmt.Errorf("the shadow of task %s: %w", id, err)
-	}
-	if err := json.Unmarshal(doc, &sv.Made); err != nil {
-		return sv, fmt.Errorf("the shadow of task %s: %w", id, err)
 	}
 	return sv, nil
 }

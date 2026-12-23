@@ -9,6 +9,12 @@ import (
 	"github.com/IniZio/moor/internal/task/tasktest"
 )
 
+func TestMemoryPassesTheCopyContract(t *testing.T) {
+	storetest.RunCopies(t, func(*testing.T) storetest.CopySubject {
+		return storetest.CopySubject{Store: tasktest.NewMemory(), Arm: func(*testing.T, domain.TaskID) {}}
+	})
+}
+
 func TestMemoryPassesTheStoreContract(t *testing.T) {
 	storetest.Run(t, func(*testing.T) storetest.Subject {
 		m := tasktest.NewMemory()
