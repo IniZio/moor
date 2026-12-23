@@ -2,9 +2,13 @@ package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -74,4 +78,46 @@ func TestATaskWithOnlyAnOldShadowRowOrNoArmReadsTheOldRow(t *testing.T) {
 		wantShadow(t, s, id, old)
 	}
 	wantNoShadow(t, s, "3")
+}
+
+// Of two writes that read the same version, the second stores nothing and says another save got there first, however
+// the two are timed: the statement itself holds only while the stored version is the one read.
+func TestASecondWriteFromTheSameReadStoresNothing(t *testing.T) {
+	for _, read := range []int64{0, 1} {
+		t.Run(fmt.Sprintf("after reading %d", read), func(t *testing.T) { secondWriteStoresNothing(t, read) })
+	}
+}
+
+func secondWriteStoresNothing(t *testing.T, read int64) {
+	s, ctx := freshStore(t), context.Background()
+	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
+	createArmTask(t, s, "1", "1", shop)
+	for v := range read {
+		if _, err := s.SaveCopy(ctx, "1", shop, v, domain.CopySaved{Made: domain.ShadowMade{Branches: []domain.ShadowBranch{{Name: "a"}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, h, p := copyKey("1", shop)
+	key := [3]string{a, h, p}
+	first := domain.ShadowMade{Branches: []domain.ShadowBranch{{Name: "a"}, {Name: "first"}}}
+	second := domain.ShadowMade{Branches: []domain.ShadowBranch{{Name: "a"}, {Name: "second"}}}
+	if v, err := s.writeCopy(ctx, key, read, nil, madeDoc(t, first), []byte("first")); err != nil || v != read+1 {
+		t.Fatalf("the first write gave version %d %v, want %d", v, err, read+1)
+	}
+	if v, err := s.writeCopy(ctx, key, read, nil, madeDoc(t, second), []byte("second")); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("the second write from the same read gave version %d %v, want pgx.ErrNoRows", v, err)
+	}
+	got, _, err := s.LoadCopy(ctx, "1", shop, 0)
+	if err != nil || got.Version != read+1 || !reflect.DeepEqual(got.Made, first) || string(got.Bundle) != "first" {
+		t.Errorf("the stored copy is %+v %v, want the first write's at version %d", got, err, read+1)
+	}
+}
+
+func madeDoc(t *testing.T, m domain.ShadowMade) []byte {
+	t.Helper()
+	_, made, err := copyDocs(domain.CopySaved{Made: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return made
 }
