@@ -13,13 +13,15 @@ import (
 // CaseRow is one row of a case table: a markdown table whose first header is "Case" and whose last is "Result", with
 // the evidence columns between. Case is the id the Case cell reads as plain text, Result the task's word the Result
 // cell holds, as the task's spec spells it, and Group the text of the nearest heading above the table, "" when there
-// is none. Note is what the Result cell says after its word, after a break, one line for each break.
+// is none. Note is what the Result cell says after its word, after a break, one line for each break. Caveats are what
+// the first line holds in brackets after the word, in the order written, each once, nil when none.
 type CaseRow struct {
 	Case    string
 	Result  string
 	Outcome Outcome
 	Group   string
 	Note    string
+	Caveats []string
 }
 
 // CaseTableRules tells an agent how to write a report's case tables with words, in the words the publish tool shows it.
@@ -33,7 +35,7 @@ func CaseTableRules(words ResultWords) string {
 	}
 	rules := "A .md report gives its case results as markdown tables whose first column is Case, the case's stable id, " +
 		"and whose last is Result, one of this task's result words: " + words.List() + ". The columns between hold the " +
-		"evidence. A Result cell may carry a note after its word, after a <br>; the word is the cell's first line. The nearest heading above a table names its group. Each case id appears once. "
+		"evidence. A Result cell may carry a note after its word, after a <br>; the word is the cell's first line. The word may carry caveats in brackets after it, as in `Pass (on replay)`, and moor counts each in the counts line. The nearest heading above a table names its group. Each case id appears once. "
 	if len(blocked) > 0 {
 		rules += "A case whose result is " + strings.Join(blocked, " or ") + " needs a section headed exactly by its id " +
 			"that says what unblocks it. "
@@ -159,9 +161,9 @@ func (d *caseDoc) addTable(header []string, body [][]string, heading int, group 
 			return ""
 		}
 		raw, note := firstLine(cell(len(header)-1)), noteAfterWord(cell(len(header)-1))
-		word, known := d.words.find(cellText(raw))
+		word, caveats, known := d.words.read(raw)
 		d.rows = append(d.rows, placedRow{
-			CaseRow: CaseRow{Case: plainText(cell(0)), Result: word.Word, Outcome: word.Outcome, Group: group, Note: note},
+			CaseRow: CaseRow{Case: plainText(cell(0)), Result: word.Word, Outcome: word.Outcome, Group: group, Note: note, Caveats: caveats},
 			header:  header,
 			cells:   plainCells(cells, len(header), word.Word),
 			heading: heading, where: "row " + strconv.Itoa(n+1) + " of the case table " + under(group), raw: raw, known: known,
@@ -358,7 +360,7 @@ func (d caseDoc) countsLine(rows []CaseRow) string {
 	}
 	for _, w := range d.words {
 		if n[w.Word] > 0 {
-			parts = append(parts, strconv.Itoa(n[w.Word])+" "+w.Word)
+			parts = append(parts, strconv.Itoa(n[w.Word])+" "+w.Word+caveatCounts(rows, w.Word))
 		}
 	}
 	return strings.Join(parts, " · ")

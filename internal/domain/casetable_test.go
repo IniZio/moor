@@ -3,6 +3,7 @@ package domain_test
 import (
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -264,5 +265,80 @@ func TestARaisedRowKeepsTheNoteAfterItsWordAndTheCountsNameTheTasksWordsInItsOrd
 	}
 	if got := domain.RaisedCounts(domain.CaseRows(doc, nil), nil); got != "2 Looks off" {
 		t.Errorf("counts %q under the default words, want only the Looks off rows it knows", got)
+	}
+}
+
+const caveatDoc = "| Case | Result |\n|---|---|\n" +
+	"| a | Pass (on replay) |\n" +
+	"| b | Pass (not compared with main) |\n" +
+	"| c | ✅ Pass (on replay, not compared with main) |\n" +
+	"| d | Pass |\n" +
+	"| e | Looks off<br>the badge covers the price |\n"
+
+func TestTheCountsLineCountsEachCaveatOfAWord(t *testing.T) {
+	want := "5 cases · 4 Pass (2 on replay, 2 not compared with main) · 1 Looks off\n\n" + caveatDoc
+	if got := domain.CountCases(caveatDoc, regressionWords); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestACaveatIsReadFromTheBracketsAfterTheWord(t *testing.T) {
+	pass := func(id string, caveats ...string) domain.CaseRow {
+		return domain.CaseRow{Case: id, Result: "Pass", Outcome: domain.OutcomePass, Caveats: caveats}
+	}
+	want := []domain.CaseRow{
+		pass("a", "on replay"), pass("b", "not compared with main"), pass("c", "on replay", "not compared with main"), pass("d"),
+		{Case: "e", Result: "Looks off", Outcome: domain.OutcomeLook, Note: "the badge covers the price"},
+	}
+	if got := domain.CaseRows(caveatDoc, regressionWords); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	noted := "| Case | Result |\n|---|---|\n| a | Pass (on replay)<br>Same before |\n"
+	wantNoted := []domain.CaseRow{{Case: "a", Result: "Pass", Outcome: domain.OutcomePass, Note: "Same before", Caveats: []string{"on replay"}}}
+	if got := domain.CaseRows(noted, regressionWords); !reflect.DeepEqual(got, wantNoted) {
+		t.Errorf("got %+v, want %+v", got, wantNoted)
+	}
+}
+
+func TestACaveatedReportPassesAndABrokenCaveatIsRefusedAsAnUnknownWord(t *testing.T) {
+	if err := domain.CheckCases(caveatDoc, "report", regressionWords); err != nil {
+		t.Errorf("a report with caveats is refused: %v", err)
+	}
+	for _, line := range []string{"Pass ()", "Pass (a, )", "Maybe (on replay)"} {
+		got := refusal(t, "| Case | Result |\n|---|---|\n| a | "+line+" |\n", regressionWords)
+		wantSaid(t, got, "case `a`", strconv.Quote(line),
+			"not one of this task's result words: write one of Pass, Regression, Already failing, Looks off, Needs data")
+	}
+}
+
+func TestAWordThatHoldsBracketsReadsAsTheWordBeforeAnyCaveat(t *testing.T) {
+	words := domain.ResultWords{{Word: "Pass (manual)", Outcome: domain.OutcomePass}, {Word: "Looks off", Outcome: domain.OutcomeLook}}
+	doc := "| Case | Result |\n|---|---|\n| a | Pass (manual) |\n| b | Pass (manual) (on replay) |\n"
+	want := []domain.CaseRow{
+		{Case: "a", Result: "Pass (manual)", Outcome: domain.OutcomePass},
+		{Case: "b", Result: "Pass (manual)", Outcome: domain.OutcomePass, Caveats: []string{"on replay"}},
+	}
+	if got := domain.CaseRows(doc, words); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestEachGroupsCountsLineCarriesItsOwnCaveats(t *testing.T) {
+	doc := "# Report\n\n## Web\n\n| Case | Result |\n|---|---|\n| a | Pass (on replay) |\n| b | Pass |\n\n" +
+		"## API\n\n| Case | Result |\n|---|---|\n| c | Pass (not compared with main) |\n| d | Regression (seen once) |\n"
+	got := domain.CountCases(doc, regressionWords)
+	wantSaid(t, got,
+		"# Report\n\n4 cases · 3 Pass (1 on replay, 1 not compared with main) · 1 Regression (1 seen once)\n",
+		"## Web\n\n2 cases · 2 Pass (1 on replay)\n",
+		"## API\n\n2 cases · 1 Pass (1 not compared with main) · 1 Regression (1 seen once)\n")
+}
+
+func TestACaveatWrittenTwiceInOneRowCountsOnce(t *testing.T) {
+	doc := "| Case | Result |\n|---|---|\n| a | Pass (on replay, on replay) |\n"
+	if got, want := domain.CountCases(doc, regressionWords), "1 case · 1 Pass (1 on replay)\n\n"+doc; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := domain.CaseRows(doc, regressionWords); len(got) != 1 || !reflect.DeepEqual(got[0].Caveats, []string{"on replay"}) {
+		t.Errorf("got %+v", got)
 	}
 }
