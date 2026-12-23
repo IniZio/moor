@@ -145,24 +145,30 @@ func holders(on []domain.Task) []domain.Task {
 	return slices.DeleteFunc(slices.Clone(on), domain.Task.WaitsForStarted)
 }
 
-// slotsTaken is the one count of the slots taken on a machine, for a task and a Box alike. Each task that holds slots
-// takes what it holds, or more while it runs more Boxes than that; a task holds one slot for its main Box when its saved
-// task does not say. Every other task the runner lists, a kept one or one that waits for the tasks it started, takes one
-// for each running Box beside its main one.
+// slotsTaken is the one count of the slots taken on a machine, for a task and a Box alike: the slots the holders take and
+// the running Boxes of every other listed task, as slotParts tells them apart.
 func slotsTaken(holders []domain.Task, listed []wire.ListedTask) int {
+	held, loose := slotParts(holders, listed)
+	return held + loose
+}
+
+// slotParts is the two parts of the slots taken. Each task that holds slots takes what it holds, or more while it runs
+// more Boxes than that; a task holds one slot for its main Box when its saved task does not say. Every other task the
+// runner lists, a kept one or one that waits for the tasks it started, takes one for each running Box beside its main
+// one: those are the loose Boxes.
+func slotParts(holders []domain.Task, listed []wire.ListedTask) (held, loose int) {
 	beside := map[domain.TaskID]int{}
 	for _, lt := range listed {
 		beside[domain.TaskID(lt.Task)] += len(slices.DeleteFunc(runningBoxes(lt), func(b domain.BoxName) bool { return b == domain.MainBox }))
 	}
-	n := 0
 	for _, t := range holders {
-		n += max(t.Slots(), 1+beside[t.ID])
+		held += max(t.Slots(), 1+beside[t.ID])
 		delete(beside, t.ID)
 	}
 	for _, b := range beside {
-		n += b
+		loose += b
 	}
-	return n
+	return held, loose
 }
 
 // slotsFree is the slots the machine gives tasks now: none while it is revoked or updates. A draining machine gives them

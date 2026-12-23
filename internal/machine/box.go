@@ -276,11 +276,22 @@ func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxN
 	}
 	hs := holders(on)
 	up := wire.ListedTask{Fence: fenceOf(t), Parts: []wire.ListedPart{{Name: name.Part(), State: "running"}}}
-	without, with := slotsTaken(hs, listed.Tasks), slotsTaken(hs, append(listed.Tasks, up))
-	if with <= without || with <= h.slots {
+	held, loose := slotParts(hs, listed.Tasks)
+	with := slotsTaken(hs, append(listed.Tasks, up))
+	if with <= held+loose || with <= h.slots {
 		return "", nil
 	}
-	return fmt.Sprintf("this machine has no free slot for Box %s: its %d slots are held by %s", name, h.slots, counted(len(hs), "running task", "running tasks")), nil
+	return noFreeSlot(name, h.slots, len(hs), loose), nil
+}
+
+// noFreeSlot is the refusal of a Box for want of a slot: the running tasks hold the slots, and so do the loose Boxes of
+// tasks that hold none, when there are any.
+func noFreeSlot(name domain.BoxName, slots, tasks, loose int) string {
+	by := counted(tasks, "running task", "running tasks")
+	if loose > 0 {
+		by += " and " + counted(loose, "more running Box", "more running Boxes")
+	}
+	return fmt.Sprintf("this machine has no free slot for Box %s: its %d slots are held by %s", name, slots, by)
 }
 
 func counted(n int, one, many string) string {

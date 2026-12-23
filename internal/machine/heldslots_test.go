@@ -103,10 +103,31 @@ func TestATaskStartsABoxInsideTheSlotsItHolds(t *testing.T) {
 	}
 }
 
+func TestATaskStartsABoxInsideTheSlotsItHoldsOnAMachineWithMoreSlotsTakenThanItHas(t *testing.T) {
+	k := twoSlotRig(t)
+	k.h.slots = 2
+	out, err := k.h.c.EnsureBox(context.Background(), "a1", "base", false, "")
+	if err != nil || out.Result == BoxStartFailed {
+		t.Fatalf("a1's Box base inside the two slots it holds, with three taken of two: %+v, %v, want started", out, err)
+	}
+}
+
 func TestATaskIsRefusedABoxBeyondWhatItHoldsWhenTheSlotsAreHeld(t *testing.T) {
 	k := twoSlotRig(t)
 	out := k.ensureNamed("api", false)
 	want := "this machine has no free slot for Box api: its 3 slots are held by 2 running tasks"
+	if out.Result != BoxStartFailed || out.Reason != want {
+		t.Fatalf("t1's second Box got %+v, want refused: %q", out, want)
+	}
+}
+
+func TestTheRefusalNamesARunningBoxOfATaskThatHoldsNoSlot(t *testing.T) {
+	k, _ := keptRig(t)
+	k.taskOn("t2")
+	k.link.parts["t2"] = []wire.ListedPart{{Name: "desk", State: "running"}, {Name: "box", State: "running"}}
+	k.link.parts["k0"] = []wire.ListedPart{{Name: "desk", State: "running"}, {Name: "box", State: "exited"}, {Name: "box-api", State: "running"}}
+	out := k.ensureNamed("web", false)
+	want := "this machine has no free slot for Box web: its 3 slots are held by 2 running tasks and 1 more running Box"
 	if out.Result != BoxStartFailed || out.Reason != want {
 		t.Fatalf("t1's second Box got %+v, want refused: %q", out, want)
 	}
