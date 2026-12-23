@@ -237,7 +237,7 @@
               "type": "string"
             },
             "type": "array",
-            "description": "GraphQL mutations a task may make. Merging is refused whatever this says."
+            "description": "GraphQL mutations a task may make with POST /graphql. With this key, also when it is empty, moor reads each such request to the rule's hosts and refuses a mutation that is not listed. Requests to GitHub's API are always read, and merging there is refused whatever this says."
           }
         },
         "additionalProperties": false,

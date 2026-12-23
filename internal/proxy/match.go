@@ -9,7 +9,8 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// githubAPI is the host whose GraphQL requests the judge reads, so that no rule can let a merge through unseen.
+// githubAPI is the host whose GraphQL requests the judge reads under any rule, so that no rule can let a merge
+// through unseen. Another host's are read under a rule that lists its mutations.
 const (
 	githubAPI   = "api.github.com"
 	graphQLPath = "/graphql"
