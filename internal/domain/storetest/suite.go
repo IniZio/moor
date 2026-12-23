@@ -57,6 +57,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Subject) {
 		{"a newer task of the same work", hasNewer},
 		{"the run ahead of a task", runAhead},
 		{"returned values are copies", copies},
+		{"a task keeps the arm run its Try gave it", armRun},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })

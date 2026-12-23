@@ -106,6 +106,23 @@ func TestASpecTrysArmsStartOnOneReadOfTheWorld(t *testing.T) {
 	}
 }
 
+func TestEachTaskATryStartsHoldsItsOwnIdAsItsArmRun(t *testing.T) {
+	w := &world{head: 1, live: 2, texts: map[int]string{1: "the old prompt", 2: "the live prompt"}}
+	svc := inbound.New(inbound.Deps{Specs: w, Saved: w, Allowed: w, Link: w, Numbers: w, Tasks: w, Tries: w})
+	in := domain.TryStart{Spec: "PR evidence", Cases: []string{"https://github.com/example-org/shop-web/pull/90"}, Change: domain.SpecVersions{Version: 1}, N: 1}
+	if _, err := svc.StartTry(context.Background(), in, "Mia", domain.Sight{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.started) != 2 {
+		t.Fatalf("started %d tasks, want one per arm", len(w.started))
+	}
+	for _, started := range w.started {
+		if started.ArmRun != started.ID {
+			t.Errorf("task %s started with arm run %q, want its own id", started.ID, started.ArmRun)
+		}
+	}
+}
+
 func TestATryWhoseArmNeedsAKeyTheStarterLacksStartsNothing(t *testing.T) {
 	w := &world{head: 1, live: 2, texts: map[int]string{1: "the old prompt", 2: "the live prompt"}}
 	lacks := func(_ context.Context, by domain.Person, harness string) error {

@@ -54,13 +54,18 @@ func sameButSpec(t *testing.T, cand, base domain.Task) {
 	norm := func(tk domain.Task) domain.Task {
 		ev := *tk.Event
 		ev.Rev, ev.Group = "", ""
-		tk.ID, tk.Event, tk.CreatedAt, tk.Prompt, tk.SpecVersion, tk.DraftOf = "", &ev, time.Time{}, "", 0, ""
+		tk.ID, tk.ArmRun, tk.Event, tk.CreatedAt, tk.Prompt, tk.SpecVersion, tk.DraftOf = "", "", &ev, time.Time{}, "", 0, ""
 		return tk
 	}
 	a, b := reflect.ValueOf(norm(cand)), reflect.ValueOf(norm(base))
 	for i := range a.NumField() {
 		if !reflect.DeepEqual(a.Field(i).Interface(), b.Field(i).Interface()) {
 			t.Errorf("the arms differ in %s: %+v against %+v", a.Type().Field(i).Name, a.Field(i).Interface(), b.Field(i).Interface())
+		}
+	}
+	for _, tk := range []domain.Task{cand, base} {
+		if tk.ArmRun != tk.ID {
+			t.Errorf("task %s holds the arm run %q, want its own id", tk.ID, tk.ArmRun)
 		}
 	}
 	if cand.HomeCommit == "" || cand.Repo != shopWeb {

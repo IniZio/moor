@@ -140,6 +140,55 @@ func TestATryRowFromBeforeSpecTriesReadsAsAHomeTry(t *testing.T) {
 	}
 }
 
+// A task of a Try that began before arm_run existed gets its own id as its arm run, so the next release still knows it measures.
+func TestAnEarlierTryTaskGetsItsArmRunWhenTheColumnArrives(t *testing.T) {
+	ctx := context.Background()
+	db, up := migratedTo(t, 76)
+	const insert = "INSERT INTO tasks (id, repo_host, repo_path, prompt, state, version, created_at, spec_name, spec_file, event_source, event_group, event_rev) VALUES ($1, 'forge.example', 'acme/shop', 'p', 'done', 1, now(), 'check', 'check.yaml', 'github', $2, 'rev')"
+	for _, row := range [][]any{{"try-task", "pr-7+try-41"}, {"real-task", "pr-7"}} {
+		if _, err := db.ExecContext(ctx, insert, row...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO tasks (id, repo_host, repo_path, prompt, state, version, created_at) VALUES ('free-task', 'forge.example', 'acme/shop', 'p', 'done', 1, now())"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := up.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"try-task": "try-task", "real-task": "", "free-task": ""} {
+		var got string
+		if err := db.QueryRowContext(ctx, "SELECT arm_run FROM tasks WHERE id = $1", id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("the arm run of %s is %q, want %q", id, got, want)
+		}
+	}
+}
+
+// migratedTo opens a fresh schema and migrates it up to version, leaving the provider to migrate on.
+func migratedTo(t *testing.T, version int64) (*sql.DB, *goose.Provider) {
+	t.Helper()
+	db, err := sql.Open("pgx", schemaDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	files, err := fs.Sub(migrationFiles, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, db, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(context.Background(), version); err != nil {
+		t.Fatal(err)
+	}
+	return db, p
+}
+
 // A tries row changes the home ref or the spec, and a spec row tries a draft or a saved version, one of the two.
 func TestATryRowChangesOneThing(t *testing.T) {
 	ctx := context.Background()
