@@ -52,6 +52,13 @@ func TestPostgresPassesTheCopyContract(t *testing.T) {
 	})
 }
 
+func TestPostgresPassesTheKeptProposalContract(t *testing.T) {
+	storetest.RunKept(t, func(t *testing.T) storetest.KeptSubject {
+		s := freshStore(t)
+		return storetest.KeptSubject{Store: s, Task: func(t *testing.T, id domain.TaskID) { createTask(t, s, string(id)) }}
+	})
+}
+
 func newTask(id string, rev domain.Revision) domain.Task {
 	sp := &domain.Spec{Name: "review", File: "specs/review.yaml"}
 	ev := &domain.Event{Source: "forge", Group: "g", Rev: rev}

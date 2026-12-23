@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/store"
-	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/task"
@@ -230,7 +229,7 @@ func (a asks) prior(ctx context.Context, id domain.TaskID, key string, kind doma
 
 // Propose opens the change once per key, and keeps it as an ask the task never waits on.
 func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error) {
-	known, t, err := a.opening(ctx, id, token, in.Key)
+	known, t, err := a.opening(ctx, id, token, in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptOf(ctx, t, in, files) })
 	if err != nil || known != nil {
 		return deref(known), err
 	}
@@ -239,7 +238,7 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 		return a.proposeSpec(ctx, in, t)
 	}
 	if a.home == nil {
-		return domain.Ask{}, fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused)
+		return domain.Ask{}, errHomeNotOnForge
 	}
 	in.Branch, in.Change, err = a.home.propose(ctx, t, in, files)
 	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {
@@ -251,12 +250,16 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 	return a.raise(ctx, in)
 }
 
-// opening is the ask of key when the task has one, else the task a new proposal is for, refused for a Try's.
-func (a asks) opening(ctx context.Context, id domain.TaskID, token, key string) (*domain.Ask, domain.Task, error) {
+// errHomeNotOnForge refuses a proposed change of a home that is not on GitHub.
+var errHomeNotOnForge = fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused)
+
+// opening is the ask of in's key when the task has one, else the task a new proposal is for. A task a Try measures has
+// no ask to open: the Try keeps the proposal that build makes for it, and the answer is what the call gets back.
+func (a asks) opening(ctx context.Context, id domain.TaskID, token string, in domain.Ask, build func(domain.Task) (domain.KeptProposal, error)) (*domain.Ask, domain.Task, error) {
 	if !a.tokens.VerifyTask(id, token) {
 		return nil, domain.Task{}, domain.ErrBadToken
 	}
-	prior, known, err := a.prior(ctx, id, key, domain.AskPropose)
+	prior, known, err := a.prior(ctx, id, in.Key, domain.AskPropose)
 	if err != nil {
 		return nil, domain.Task{}, err
 	}
@@ -267,11 +270,11 @@ func (a asks) opening(ctx context.Context, id domain.TaskID, token, key string) 
 	if err != nil {
 		return nil, domain.Task{}, fmt.Errorf("propose a change for %s: %w", id, err)
 	}
-	if t.Measured() {
-		return nil, domain.Task{}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused)
-	}
 	if t.WaitsForStarted() {
 		return nil, domain.Task{}, domain.ErrWaitsForStarted
+	}
+	if t.Measured() {
+		return a.keep(ctx, t, in, build)
 	}
 	return nil, t, nil
 }
@@ -353,18 +356,9 @@ func (a asks) proposeSpec(ctx context.Context, in domain.Ask, t domain.Task) (do
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
 	}
-	text, err := proposedText(cur.Text, in, yamlfile.EditRepoSpec)
+	text, err := a.checkedRepoSpec(ctx, cur, in)
 	if err != nil {
 		return domain.Ask{}, err
-	}
-	problems, err := a.repoSpecs.Check(ctx, text)
-	switch {
-	case err != nil:
-		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
-	case len(problems) > 0:
-		return domain.Ask{}, fmt.Errorf("%w: the proposed repo spec has problems: %s", domain.ErrRefused, problemsLine(problems))
-	case text == cur.Text:
-		return domain.Ask{}, fmt.Errorf("%w: the proposed repo spec is the same as v%d", domain.ErrRefused, cur.N)
 	}
 	in.Spec, in.SpecEdits = &domain.SpecChange{Base: cur.N, Text: text}, nil
 	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {

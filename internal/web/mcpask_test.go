@@ -23,6 +23,7 @@ type proposals struct {
 	files  [][]domain.ProposedFile
 	tokens []string
 	err    error
+	kept   bool
 	spec   domain.SettingsVersion
 	own    domain.StoredSpec
 }
@@ -36,6 +37,9 @@ func (p *proposals) Propose(_ context.Context, _ domain.TaskID, token string, in
 	}
 	if p.err != nil {
 		return domain.Ask{}, p.err
+	}
+	if p.kept {
+		return domain.KeptProposal{Task: "7", Key: in.Key, Text: in.Text}.Answer(), nil
 	}
 	if p.byKey == nil {
 		p.byKey = map[string]domain.Ask{}
@@ -215,7 +219,6 @@ func TestProposeRefusesWhatTheRouteRefusesAsAToolError(t *testing.T) {
 		"a target moor lacks":      {map[string]any{"why": "w", "target": "settings", "text": "x"}, nil, "give one target"},
 		"text with no target":      {map[string]any{"why": "w", "text": "x"}, nil, "give one target"},
 		"more than the cap":        {map[string]any{"why": "w", "files": []any{map[string]any{"path": "big", "text": strings.Repeat("x", maxProposal)}}}, nil, "at most 1 MiB"},
-		"a task a Try measures":    {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused), "measured by a Try"},
 		"a home with no forge":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused), "not on a forge"},
 		"a spec that has problems": {map[string]any{"why": "w", "target": "repo_spec", "text": "bad"}, fmt.Errorf("%w: the proposed repo spec has problems: line 1: nope", domain.ErrRefused), "line 1: nope"},
 		"a file that moved on":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: %w", domain.ErrRefused, domain.ErrConflict), "changed since it was read"},
@@ -229,6 +232,20 @@ func TestProposeRefusesWhatTheRouteRefusesAsAToolError(t *testing.T) {
 		}
 		if c.err == nil && len(p.sent) != 0 {
 			t.Errorf("%s reached the portal's proposals", name)
+		}
+	}
+}
+
+func TestProposeOfATaskATryMeasuresGivesTheSentenceOfAKeptProposal(t *testing.T) {
+	p := newProposals()
+	p.kept = true
+	srv := proposePortal(t, p)
+	for _, args := range []map[string]any{
+		{"why": "w", "files": []any{map[string]any{"path": "a/b.md", "text": "x"}}},
+		{"why": "w", "target": "task_spec", "text": "name: p\n"},
+	} {
+		if text, isErr := callTool(t, srv, "propose", args); isErr || strings.TrimSpace(text) != domain.KeptAnswer {
+			t.Errorf("error %v, text %q, want the sentence of a kept proposal", isErr, text)
 		}
 	}
 }
