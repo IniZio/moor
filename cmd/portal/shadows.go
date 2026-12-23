@@ -43,8 +43,8 @@ func (a proxyAPI) shadowTask(ctx context.Context, id domain.TaskID, token string
 	return t, nil
 }
 
-// copyOf is the arm run of the task whose Box egress proxy holds token, after checking that repo is the task's own
-// repository or one its row names, in any case.
+// copyOf is the arm run of the task whose Box egress proxy holds token, after checking that repo is in the task's
+// copies, in any case: its own repository or one its row names, on GitHub.
 func (a proxyAPI) copyOf(ctx context.Context, id domain.TaskID, token string, repo domain.Repo) (domain.TaskID, error) {
 	t, err := a.shadowTask(ctx, id, token)
 	if err != nil {
@@ -53,8 +53,7 @@ func (a proxyAPI) copyOf(ctx context.Context, id domain.TaskID, token string, re
 	if t.ArmRun == "" {
 		return "", fmt.Errorf("task %s has no arm run: %w", id, domain.ErrBadToken)
 	}
-	named := t.Repo.Key() == repo.Key() || slices.ContainsFunc(t.Repos, func(r domain.TaskRepo) bool { return r.Repo.Key() == repo.Key() })
-	if !named {
+	if !slices.ContainsFunc(t.Copies(), func(c domain.Copy) bool { return c.Repo.Key() == repo.Key() }) {
 		return "", fmt.Errorf("task %s has no copy of %s: %w", id, repo, domain.ErrNotFound)
 	}
 	return t.ArmRun, nil
