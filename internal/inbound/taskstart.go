@@ -38,7 +38,7 @@ func refusal(format string, args ...any) error {
 
 func (s *Service) startFor(ctx context.Context, caller domain.Task, name string, start domain.TaskStartContext) (domain.StartedTask, error) {
 	if caller.Measured() {
-		return domain.StartedTask{}, refusal("this task is measured by a Try, which starts no task: go on without it, and say on your page which task you would have started")
+		return domain.StartedTask{}, refusal("this task is measured by a Try, which starts no task: go on without it")
 	}
 	if _, byTask := caller.StartedByTask(); byTask {
 		return domain.StartedTask{}, refusal("this task was started by a task, and a task started this way starts nothing")
