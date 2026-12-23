@@ -65,6 +65,14 @@ type PolicyCopy struct {
 	PullRequests string `json:"pull_requests"`
 }
 
+// CopyOpened is what a proxy reports to POST /internal/tasks/{id}/copies/{host}/{owner}/{name}/opened once it opened its
+// copy of that repository: how long it took, in milliseconds, and how many bytes the copy held. The proxy sends numbers
+// and the portal writes the words of the note.
+type CopyOpened struct {
+	TookMS int64 `json:"took_ms"`
+	Bytes  int64 `json:"bytes"`
+}
+
 // DefaultPush is a grant to fast-forward one repository's default branch with changes only to paths the globs match.
 type DefaultPush struct {
 	Host  string   `json:"host"`

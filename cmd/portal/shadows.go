@@ -43,25 +43,26 @@ func (a proxyAPI) shadowTask(ctx context.Context, id domain.TaskID, token string
 	return t, nil
 }
 
-// copyOf is the arm run of the task whose Box egress proxy holds token, after checking that repo is in the task's
-// copies, in any case: its own repository or one its row names, on GitHub.
-func (a proxyAPI) copyOf(ctx context.Context, id domain.TaskID, token string, repo domain.Repo) (domain.TaskID, error) {
+// copyOf is the arm run of the task whose Box egress proxy holds token, and the task's copy of repo, after checking that
+// repo is in the task's copies, in any case: its own repository or one its row names, on GitHub.
+func (a proxyAPI) copyOf(ctx context.Context, id domain.TaskID, token string, repo domain.Repo) (domain.TaskID, domain.Copy, error) {
 	t, err := a.shadowTask(ctx, id, token)
 	if err != nil {
-		return "", err
+		return "", domain.Copy{}, err
 	}
 	if t.ArmRun == "" {
-		return "", fmt.Errorf("task %s has no arm run: %w", id, domain.ErrBadToken)
+		return "", domain.Copy{}, fmt.Errorf("task %s has no arm run: %w", id, domain.ErrBadToken)
 	}
-	if !slices.ContainsFunc(t.Copies(), func(c domain.Copy) bool { return c.Repo.Key() == repo.Key() }) {
-		return "", fmt.Errorf("task %s has no copy of %s: %w", id, repo, domain.ErrNotFound)
+	i := slices.IndexFunc(t.Copies(), func(c domain.Copy) bool { return c.Repo.Key() == repo.Key() })
+	if i < 0 {
+		return "", domain.Copy{}, fmt.Errorf("task %s has no copy of %s: %w", id, repo, domain.ErrNotFound)
 	}
-	return t.ArmRun, nil
+	return t.ArmRun, t.Copies()[i], nil
 }
 
 // LoadCopy is the copy of repo that the arm of the task holds, when its version is above after.
 func (a proxyAPI) LoadCopy(ctx context.Context, id domain.TaskID, token string, repo domain.Repo, after int64) (domain.CopySaved, bool, error) {
-	arm, err := a.copyOf(ctx, id, token, repo)
+	arm, _, err := a.copyOf(ctx, id, token, repo)
 	if err != nil {
 		return domain.CopySaved{}, false, err
 	}
@@ -70,11 +71,21 @@ func (a proxyAPI) LoadCopy(ctx context.Context, id domain.TaskID, token string, 
 
 // SaveCopy stores the task's copy of repo as the version after read, as the store says.
 func (a proxyAPI) SaveCopy(ctx context.Context, id domain.TaskID, token string, repo domain.Repo, read int64, c domain.CopySaved) (int64, error) {
-	arm, err := a.copyOf(ctx, id, token, repo)
+	arm, _, err := a.copyOf(ctx, id, token, repo)
 	if err != nil {
 		return 0, err
 	}
 	return a.db.SaveCopy(ctx, arm, repo, read, c) //nolint:wrapcheck // the store names the copy
+}
+
+// CopyOpened is the report of the task's Box egress proxy that it opened its copy of repo.
+func (a proxyAPI) CopyOpened(ctx context.Context, id domain.TaskID, token string, repo domain.Repo, o domain.CopyOpened) error {
+	_, c, err := a.copyOf(ctx, id, token, repo)
+	if err != nil {
+		return err
+	}
+	_, err = a.tasks.RecordNote(ctx, id, o.Note(c.Repo))
+	return err //nolint:wrapcheck // the web branches on the service's own errors
 }
 
 // ShadowMade is what the task made on its shadow forge, as its proxy last saved it.

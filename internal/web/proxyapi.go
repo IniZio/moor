@@ -35,6 +35,9 @@ type ProxyAPI interface {
 	LoadCopy(ctx context.Context, task domain.TaskID, token string, repo domain.Repo, after int64) (domain.CopySaved, bool, error)
 	// SaveCopy stores c as the version after read of the copy of repo, as the store of copies says.
 	SaveCopy(ctx context.Context, task domain.TaskID, token string, repo domain.Repo, read int64, c domain.CopySaved) (int64, error)
+	// CopyOpened notes on the task's page that its proxy opened its copy of repo, which is the task's own or one its
+	// row names on GitHub, in the time and the size that o says.
+	CopyOpened(ctx context.Context, task domain.TaskID, token string, repo domain.Repo, o domain.CopyOpened) error
 	// ShadowMade is what the task would have created on GitHub, as its proxy last saved it.
 	ShadowMade(ctx context.Context, task domain.TaskID) (domain.ShadowMade, error)
 }
@@ -56,6 +59,7 @@ func (s *server) proxyRoutes(r chi.Router) {
 	r.Get("/internal/tasks/{id}/shadow", s.proxyShadow)
 	r.Get("/internal/tasks/{id}/copies/{host}/{owner}/{name}", s.proxyCopy)
 	r.Put("/internal/tasks/{id}/copies/{host}/{owner}/{name}", s.proxySaveCopy)
+	r.Post("/internal/tasks/{id}/copies/{host}/{owner}/{name}/opened", s.proxyCopyOpened)
 }
 
 // judgesPushRules is true when the calling proxy states it judges push rules.
