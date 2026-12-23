@@ -82,6 +82,8 @@ type jsonTask struct {
 	Outputs        []jsonOutput `json:"outputs"`
 	// Why is what holds the task for the person, set only on the for=you list.
 	Why string `json:"why,omitempty"`
+	// ArmRun is the id of the task a Try started that this task belongs to, left out for a task no Try measures.
+	ArmRun string `json:"arm_run,omitempty"`
 }
 
 type jsonOutput struct {
@@ -105,7 +107,7 @@ func jsonTaskOf(it domain.TaskListing, n personNames) jsonTask {
 	out := jsonTask{
 		ID: string(t.ID), Title: taskTitle(t), State: t.State.String(), Group: string(t.State.Group()),
 		Repository: jsonRepo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)},
-		StartedBy:  string(t.StartedBy), StartedByLogin: n.login(t.StartedBy), ReplacedBy: string(it.ReplacedBy), CreatedAt: t.CreatedAt, Outputs: jsonOutputsOf(it.Outputs),
+		StartedBy:  string(t.StartedBy), StartedByLogin: n.login(t.StartedBy), ReplacedBy: string(it.ReplacedBy), ArmRun: string(t.ArmRun), CreatedAt: t.CreatedAt, Outputs: jsonOutputsOf(it.Outputs),
 	}
 	if t.Spec != nil {
 		out.Spec = string(t.Spec.Name)
