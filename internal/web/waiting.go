@@ -40,6 +40,7 @@ type waitView struct {
 // waitShort is the reason as the row tail and the tag beside the run title say it.
 var waitShort = map[domain.WaitKind]string{
 	domain.WaitNoMachine:    "queued for a machine",
+	domain.WaitReconnecting: "queued for a machine",
 	domain.WaitDraining:     "queued for a machine",
 	domain.WaitSlotsTaken:   "queued for a free slot",
 	domain.WaitUpdating:     "queued for machines to update",
@@ -102,6 +103,8 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 	switch w.Kind {
 	case domain.WaitNoMachine:
 		return waitOf(w.Kind, "Queued for a machine.", "No machine is linked.", "").changeIn("Link one in", "machines")
+	case domain.WaitReconnecting:
+		return waitOf(w.Kind, "Queued for a machine.", reconnectingText(w, ms), "")
 	case domain.WaitDraining:
 		return waitOf(w.Kind, "Queued for a machine.", "Every machine is draining and takes no new tasks.", "").changeIn("Change that in", "machines")
 	case domain.WaitSlotsTaken:
@@ -120,6 +123,23 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks:
 	}
 	return nil
+}
+
+// reconnectingText names the machine that was heard last and is expected to link again.
+func reconnectingText(w domain.Wait, ms []domain.Machine) string {
+	name := "A machine"
+	if len(w.Machines) > 0 {
+		id := w.Machines[0]
+		name = displayName(domain.Machine{ID: id, Name: machineNamed(ms, id)})
+	}
+	return name + " is reconnecting."
+}
+
+func machineNamed(ms []domain.Machine, id domain.RunnerID) string {
+	if i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == id }); i >= 0 {
+		return ms[i].Name
+	}
+	return ""
 }
 
 // shortView words the wait of a task that no machine takes as a host is short of something: the first shortage as the
