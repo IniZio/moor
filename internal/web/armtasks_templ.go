@@ -205,14 +205,14 @@ func armTasksPanel(v armTasksView) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		for _, r := range v.Rows {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<li class=\"flex items-baseline gap-2 border-b border-line py-1.5 pr-3 pl-[calc(0.75rem+var(--d)*1.5rem)] text-sm last:border-b-0\" style=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<li class=\"flex items-baseline gap-2 border-b border-line py-1.5 pr-3 pl-tree text-sm last:border-b-0\" style=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var12 string
 			templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues("--d:" + strconv.Itoa(r.Depth))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/armtasks.templ`, Line: 23, Col: 172}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/armtasks.templ`, Line: 23, Col: 145}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 			if templ_7745c5c3_Err != nil {

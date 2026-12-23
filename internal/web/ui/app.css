@@ -127,6 +127,10 @@
 @utility grid-cols-compare-wide {
   grid-template-columns: minmax(0, 1fr) 36px 44px 40px 44px 32px 32px 52px 40px 52px 56px 62px 66px;
 }
+/* A row of a tree, indented by its depth. The row's style sets --d, and each level adds 24px to the panel's 12px. */
+@utility pl-tree {
+  padding-left: calc(12px + var(--d, 0) * 24px);
+}
 /* The editor and the diff of a version fill the window under the head; the short one leaves room for the commit row. */
 @utility h-editor {
   height: calc(100vh - 150px);

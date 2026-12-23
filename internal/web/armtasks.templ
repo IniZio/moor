@@ -20,7 +20,7 @@ templ armTasksPanel(v armTasksView) {
 		<div class={ boxHeadClass }><b>Tasks</b><span class="font-normal text-muted">{ v.Sum }</span></div>
 		<ul>
 			for _, r := range v.Rows {
-				<li class="flex items-baseline gap-2 border-b border-line py-1.5 pr-3 pl-[calc(0.75rem+var(--d)*1.5rem)] text-sm last:border-b-0" style={ "--d:" + strconv.Itoa(r.Depth) }>
+				<li class="flex items-baseline gap-2 border-b border-line py-1.5 pr-3 pl-tree text-sm last:border-b-0" style={ "--d:" + strconv.Itoa(r.Depth) }>
 					if r.Depth > 0 {
 						<span class="text-muted" aria-hidden="true">↳</span>
 					}
