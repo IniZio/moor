@@ -74,7 +74,7 @@ type Policy struct {
 	Presets []HostGroup
 	// ReadOnly is the Box policy of a task a Try measures: the proxy refuses its forge writes with DenyShadow.
 	ReadOnly bool
-	Copies   []Copy // the arm's copies, for a proxy that understands them: it then gets ReadOnly only when none is held
+	Copies   []Copy
 	// Ungranted is set for a task whose forge actions grant nothing.
 	Ungranted Ungranted
 	// SpecVersion is the version of the task's own spec its forge grants come from.
