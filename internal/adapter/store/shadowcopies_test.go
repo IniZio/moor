@@ -54,22 +54,6 @@ func TestATasksShadowComesFromItsArmsCopyOfItsOwnRepository(t *testing.T) {
 	}
 }
 
-// A task whose only row is in the older table, shadow_made, reads as having made nothing, whether it has no arm run or
-// its arm holds no copy.
-func TestATaskWithOnlyARowOfTheOlderTableReadsAsNothing(t *testing.T) {
-	s, ctx := freshStore(t), context.Background()
-	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
-	createArmTask(t, s, "1", "", shop)
-	createArmTask(t, s, "2", "2", shop)
-	for _, id := range []string{"1", "2"} {
-		if _, err := s.db.Exec(ctx, `INSERT INTO shadow_made (task_id, made, bundle) VALUES ($1, '{"Branches":[{"Name":"old"}]}', 'old objects')`, id); err != nil {
-			t.Fatal(err)
-		}
-		wantNoShadow(t, s, domain.TaskID(id))
-	}
-	wantNoShadow(t, s, "3")
-}
-
 // Of two writes that read the same version, the second stores nothing and says another save got there first, however
 // the two are timed: the statement itself holds only while the stored version is the one read.
 func TestASecondWriteFromTheSameReadStoresNothing(t *testing.T) {

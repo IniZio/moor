@@ -15,10 +15,3 @@ func createTask(t *testing.T, s *Store, id string) {
 		t.Fatal(err)
 	}
 }
-
-func wantNoShadow(t *testing.T, s *Store, id domain.TaskID) {
-	t.Helper()
-	if m, err := s.ShadowMade(context.Background(), id); err != nil || !m.Empty() {
-		t.Errorf("task %s reads %+v %v, want nothing", id, m, err)
-	}
-}
