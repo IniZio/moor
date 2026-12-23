@@ -3,12 +3,14 @@ package e2e
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -50,30 +52,44 @@ const accessDoc = `rules:
     allow: "*"
 `
 
-// handedOut holds the addresses gatewayAddr gave, because the kernel gives the same free port to two callers that ask
-// together, and tests that run side by side ask together.
+// handedOut holds the addresses gatewayAddr gave, so two tests that run side by side never get the same one.
 var handedOut = struct {
 	sync.Mutex
 	addrs map[string]bool
 }{addrs: map[string]bool{}}
 
+// lowestPort is where gatewayAddr starts looking, above the ports services are commonly given.
+const lowestPort = 10000
+
 // gatewayAddr is a free address on the Docker bridge's gateway, which a task's proxies reach from their
-// egress network, so they can read the policy from a portal on this host.
+// egress network, so they can read the policy from a portal on this host. The portal binds it seconds later, so
+// the port lies below the host's ephemeral range: the kernel hands out ports from that range to any socket that
+// asks for one, and Docker publishes a container's port from it, so a free port there can be taken before then.
 func gatewayAddr(t *testing.T) string {
 	t.Helper()
 	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
+	b, err := os.ReadFile("/proc/sys/net/ipv4/ip_local_port_range")
+	must(t, err)
+	ephemeral, err := strconv.Atoi(strings.Fields(string(b))[0])
+	must(t, err)
+	if ephemeral <= lowestPort {
+		t.Fatalf("the ephemeral range starts at %d, which leaves no port between %d and it", ephemeral, lowestPort)
+	}
+	handedOut.Lock()
+	defer handedOut.Unlock()
 	for {
-		ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
-		must(t, err)
-		addr := ln.Addr().String()
-		_ = ln.Close()
-		handedOut.Lock()
-		fresh := !handedOut.addrs[addr]
-		handedOut.addrs[addr] = true
-		handedOut.Unlock()
-		if fresh {
-			return addr
+		addr := net.JoinHostPort(gw, strconv.Itoa(lowestPort+rand.IntN(ephemeral-lowestPort)))
+		if handedOut.addrs[addr] {
+			continue
 		}
+		ln, err := net.Listen("tcp", addr)
+		if errors.Is(err, syscall.EADDRINUSE) {
+			continue
+		}
+		must(t, err)
+		_ = ln.Close()
+		handedOut.addrs[addr] = true
+		return addr
 	}
 }
 
