@@ -142,8 +142,8 @@ func (s *server) shadowRepoPullPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	repo := domain.Repo{Host: t.Repo.Host, Path: domain.RepoPath(chi.URLParam(r, "owner") + "/" + chi.URLParam(r, "name"))}
-	if t.ArmRun == "" || !sight.Sees(repo) {
+	repo, err := domain.ParseRepo(string(t.Repo.Host) + "/" + chi.URLParam(r, "owner") + "/" + chi.URLParam(r, "name"))
+	if err != nil || t.ArmRun == "" || !sight.Sees(repo) {
 		s.notFound(w, r)
 		return
 	}
