@@ -170,8 +170,8 @@ type BlockedReport struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// ShadowMade tells POST /internal/tasks/{id}/shadow what a measured task has made on its shadow forge so far, and
-// GET of the same route gives it back to a proxy that seeds the shadow again. Bundle is a git bundle of the objects
+// ShadowMade is what a measured task has made on its shadow forge so far, which the routes of
+// /internal/tasks/{id}/copies/{host}/{owner}/{name} carry as part of wire.Copy. Bundle is a git bundle of the objects
 // of its branches and pull requests that the forge does not have, at most 50 MiB.
 type ShadowMade struct {
 	Branches []ShadowBranch `json:"branches"`

@@ -104,8 +104,8 @@ func TestACopyRouteAnswersOnlyTheBoxProxyOfAMeasuredTaskForARepositoryItsRowName
 }
 
 // The page of a pull request a measured task opened on its shadow shows the copy its arm holds of the task's
-// repository, and the task's row of the older table only when the arm has none.
-func TestAShadowPullPageReadsTheArmsCopyBeforeTheOldRow(t *testing.T) {
+// repository, and is not there for a task whose arm holds none.
+func TestAShadowPullPageReadsTheArmsCopy(t *testing.T) {
 	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seed(armOf("81", "81", false), armOf("82", "81", false), armOf("86", "86", false))
@@ -113,15 +113,10 @@ func TestAShadowPullPageReadsTheArmsCopyBeforeTheOldRow(t *testing.T) {
 	pull := func(title string) domain.ShadowMade {
 		return domain.ShadowMade{Pulls: []domain.ShadowPull{{Number: 91, Title: title, Head: "deps/lodash", Base: "main"}}}
 	}
-	for _, id := range []domain.TaskID{"81", "86"} {
-		if err := db.SaveShadow(ctx, id, domain.ShadowSaved{Made: pull("Old title")}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if _, err := db.SaveCopy(ctx, "81", shopWeb, 0, domain.CopySaved{Made: pull("New title")}); err != nil {
 		t.Fatal(err)
 	}
 	a.do(get("Mia", "/tasks/81/shadow/pulls/91")).has(t, http.StatusOK, "New title")
 	a.do(get("Mia", "/tasks/82/shadow/pulls/91")).has(t, http.StatusOK, "New title")
-	a.do(get("Mia", "/tasks/86/shadow/pulls/91")).has(t, http.StatusOK, "Old title")
+	a.do(get("Mia", "/tasks/86/shadow/pulls/91")).has(t, http.StatusNotFound)
 }
