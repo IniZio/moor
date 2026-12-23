@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -55,18 +57,23 @@ func (g *forgeRig) sendTo(t *testing.T, method, u string, body []byte) (int, str
 // fakeShadow is a Try's shadow forge in the proxy: it records each call, refuses a label, which it does not
 // simulate, and takes the rest, after which the task has made pull request 101.
 type fakeShadow struct {
-	mu    sync.Mutex
-	seeds []string
-	calls []string
-	made  domain.ShadowMade
+	mu      sync.Mutex
+	seeds   []string
+	calls   []string
+	store   proxy.CopyStore
+	version int64
 }
 
-func (s *fakeShadow) open(_ context.Context, repo string, token func(context.Context) (string, error), _ domain.ShadowSaved) (proxy.Shadow, error) {
+// open seeds the fake as shadowforge does: it loads the stored copy from the store it is given.
+func (s *fakeShadow) open(ctx context.Context, repo string, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, error) {
 	tok, err := token(context.Background())
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seeds = append(s.seeds, repo+" "+tok)
-	return s, err
+	s.store = store
+	saved, _, lerr := store.Load(ctx, 0)
+	s.version = saved.Version
+	return s, errors.Join(err, lerr)
 }
 
 func (s *fakeShadow) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -78,8 +85,13 @@ func (s *fakeShadow) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "moor does not simulate POST /repos/example-org/shop-web/labels", http.StatusForbidden)
 		return
 	}
-	if r.Method == http.MethodPost {
-		s.made = domain.ShadowMade{Pulls: []domain.ShadowPull{{Number: 101, Title: "Fix checkout", Head: "fix", Base: "main"}}}
+	if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/pulls") {
+		v, err := s.store.Save(r.Context(), s.version, domain.CopySaved{Made: domain.ShadowMade{Pulls: []domain.ShadowPull{{Number: 101, Title: "Fix checkout", Head: "fix", Base: "main"}}}})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		s.version = v
 	}
 	if strings.HasSuffix(r.URL.Path, "/git-receive-pack") {
 		w.WriteHeader(http.StatusCreated)
@@ -91,42 +103,66 @@ func (s *fakeShadow) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, `{"number":101,"title":"Fix checkout","html_url":"https://portal.example.test/tasks/7/shadow/pulls/101"}`)
 }
 
-func (s *fakeShadow) Made(context.Context) (domain.ShadowMade, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.made, nil
-}
-
-func (s *fakeShadow) Bundle(context.Context) ([]byte, error) { return nil, nil }
-
 func (s *fakeShadow) seen() ([]string, []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.seeds...), append([]string(nil), s.calls...)
 }
 
-func (f *fakePortal) savedShadows() []wire.ShadowMade {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]wire.ShadowMade(nil), f.saved...)
-}
-
-func (f *fakePortal) saveShadow(w http.ResponseWriter, r *http.Request) {
+// copy is the portal's copy route for the task's repository: a GET gives the stored copy when it is above after, and a
+// PUT stores the next version when the version sent is the stored one, as the portal does.
+func (f *fakePortal) copy(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	f.copyCalls = append(f.copyCalls, copyCall{r.Method, r.URL.EscapedPath(), r.URL.RawQuery, r.Header.Get("Authorization"), body})
 	if r.Method == http.MethodGet {
-		var last wire.ShadowMade
-		if len(f.saved) > 0 {
-			last = f.saved[len(f.saved)-1]
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		if f.stored.Version <= after {
+			w.WriteHeader(http.StatusNoContent)
+			return
 		}
-		_ = json.NewEncoder(w).Encode(last)
+		_ = json.NewEncoder(w).Encode(f.stored)
 		return
 	}
-	var in wire.ShadowMade
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	var in wire.Copy
+	if err := json.Unmarshal(body, &in); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	f.saved = append(f.saved, in)
-	w.WriteHeader(http.StatusNoContent)
+	if in.Version != f.stored.Version {
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(wire.CopyVersion{Version: f.stored.Version})
+		return
+	}
+	in.Version++
+	f.stored = in
+	_ = json.NewEncoder(w).Encode(wire.CopyVersion{Version: in.Version})
+}
+
+// copyCallsMade is each call the proxy made on the copy route, as "METHOD path?query", and the copies it saved.
+func (f *fakePortal) copyCallsMade() ([]string, []wire.Copy) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var calls []string
+	var puts []wire.Copy
+	for _, c := range f.copyCalls {
+		q := ""
+		if c.query != "" {
+			q = "?" + c.query
+		}
+		calls = append(calls, c.method+" "+c.path+q)
+		if c.method == http.MethodPut {
+			var in wire.Copy
+			_ = json.Unmarshal(c.body, &in)
+			puts = append(puts, in)
+		}
+	}
+	return calls, puts
+}
+
+func (f *fakePortal) oldRouteCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.oldCalls...)
 }
 
 func (f *forge) calls() int {
@@ -136,8 +172,9 @@ func (f *forge) calls() int {
 }
 
 // A measured task's writes and reads of its own repository on GitHub go to the shadow forge its proxy seeds with
-// the task's read token, with no credential, and the forge sees none of them. What the task made is saved to the
-// portal once, when it changed.
+// the task's read token, with no credential, and the forge sees none of them. The shadow loads the stored copy from the
+// portal's copy route at the first request and saves the pull request the task made to it with the version it read; the
+// proxy never calls the old shadow route.
 func TestATaskATryMeasuresWritesToItsShadowAndTheForgeSeesNothing(t *testing.T) {
 	g, sh := readOnlyRig(t)
 	for _, c := range []struct {
@@ -168,8 +205,15 @@ func TestATaskATryMeasuresWritesToItsShadowAndTheForgeSeesNothing(t *testing.T) 
 	if !slices.Equal(seeds, []string{"example-org/shop-web " + value}) {
 		t.Errorf("the shadow was seeded %q, want once with the task's read token", seeds)
 	}
-	if saved := g.portal.savedShadows(); len(saved) != 1 || len(saved[0].Pulls) != 1 || saved[0].Pulls[0].Number != 101 {
-		t.Errorf("the portal kept %+v, want pull request 101 saved once", saved)
+	calls, puts := g.portal.copyCallsMade()
+	if want := []string{"GET " + shopCopyPath + "?after=0", "PUT " + shopCopyPath}; !slices.Equal(calls, want) {
+		t.Errorf("the portal's copy route got %q, want a load at the first request and a save of the new pull request", calls)
+	}
+	if len(puts) != 1 || puts[0].Version != 0 || len(puts[0].Pulls) != 1 || puts[0].Pulls[0].Number != 101 {
+		t.Errorf("the portal was sent %+v, want pull request 101 saved once, with the version read", puts)
+	}
+	if old := g.portal.oldRouteCalls(); len(old) != 0 {
+		t.Errorf("the proxy called the old shadow route %q, want no call", old)
 	}
 	if n := g.forge.calls(); n != 0 {
 		t.Errorf("the forge saw %d requests, want none", n)

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
 )
 
@@ -34,7 +33,7 @@ func (b *lockedBuffer) String() string {
 }
 
 // neverSeeds is a shadow whose copy never finishes until its context ends.
-func neverSeeds(ctx context.Context, _ string, _ func(context.Context) (string, error), _ domain.ShadowSaved) (proxy.Shadow, error) {
+func neverSeeds(ctx context.Context, _ string, _ func(context.Context) (string, error), _ proxy.CopyStore) (proxy.Shadow, error) {
 	<-ctx.Done()
 	return nil, fmt.Errorf("the copy: %w", ctx.Err())
 }
