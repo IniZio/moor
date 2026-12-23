@@ -53,11 +53,12 @@ func (a proxyAPI) copyOf(ctx context.Context, id domain.TaskID, token string, re
 	if t.ArmRun == "" {
 		return "", domain.Copy{}, fmt.Errorf("task %s has no arm run: %w", id, domain.ErrBadToken)
 	}
-	i := slices.IndexFunc(t.Copies(), func(c domain.Copy) bool { return c.Repo.Key() == repo.Key() })
+	copies := t.Copies()
+	i := slices.IndexFunc(copies, func(c domain.Copy) bool { return c.Repo.Key() == repo.Key() })
 	if i < 0 {
 		return "", domain.Copy{}, fmt.Errorf("task %s has no copy of %s: %w", id, repo, domain.ErrNotFound)
 	}
-	return t.ArmRun, t.Copies()[i], nil
+	return t.ArmRun, copies[i], nil
 }
 
 // LoadCopy is the copy of repo that the arm of the task holds, when its version is above after.
