@@ -179,3 +179,24 @@ type ShadowNote struct {
 	State string    `json:"state,omitempty"`
 	At    time.Time `json:"at,omitzero"`
 }
+
+// Copy is the stored copy of one repository of an arm run, as GET /internal/tasks/{id}/copies/{host}/{owner}/{name}
+// gives it and PUT of the same route takes it. On a PUT, Version is the version the proxy read.
+type Copy struct {
+	Version int64     `json:"version"`
+	Seeded  *CopySeed `json:"seeded,omitempty"`
+	ShadowMade
+}
+
+// CopySeed is the repository as the arm first saw it: each ref with its commit, and the number of GitHub's newest
+// issue or pull request.
+type CopySeed struct {
+	Refs   map[string]string `json:"refs"`
+	Newest int               `json:"newest"`
+}
+
+// CopyVersion is the answer to a PUT that stored a copy, and to one that found the stored version moved, with the
+// version now stored.
+type CopyVersion struct {
+	Version int64 `json:"version"`
+}
