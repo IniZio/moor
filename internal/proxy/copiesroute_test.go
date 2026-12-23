@@ -26,6 +26,8 @@ type fakeCopies struct {
 	mu    sync.Mutex
 	opens []string
 	calls []string
+	// auths is the Authorization header of each request a copy answered.
+	auths []string
 	hold  map[string]chan struct{}
 	// entered gets the repository of each held open as it starts.
 	entered chan string
@@ -56,6 +58,7 @@ func (f *fakeCopies) open(ctx context.Context, c domain.Copy, token func(context
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.calls = append(f.calls, repo+": "+r.Method+" "+r.URL.RequestURI())
+		f.auths = append(f.auths, r.Header.Get("Authorization"))
 		f.mu.Unlock()
 		if strings.HasSuffix(r.URL.Path, "/git-receive-pack") {
 			w.WriteHeader(http.StatusCreated)

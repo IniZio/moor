@@ -28,6 +28,8 @@ type forge struct {
 	mu   sync.Mutex
 	fail bool
 	seen int
+	// auths is the Authorization header of each request the forge saw.
+	auths []string
 }
 
 const prURL = "https://github.com/example-org/shop-web/pull/12"
@@ -36,6 +38,7 @@ func (f *forge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	fail := f.fail
 	f.seen++
+	f.auths = append(f.auths, r.Header.Get("Authorization"))
 	f.mu.Unlock()
 	body, _ := io.ReadAll(r.Body)
 	w.Header().Set("Content-Type", "application/json")

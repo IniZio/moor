@@ -165,6 +165,13 @@ func (f *fakePortal) oldRouteCalls() []string {
 	return append([]string(nil), f.oldCalls...)
 }
 
+// authorizations is the Authorization header of each request the forge saw.
+func (f *forge) authorizations() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.auths)
+}
+
 func (f *forge) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
