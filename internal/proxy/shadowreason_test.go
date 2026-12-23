@@ -7,18 +7,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
 )
 
 // answeringShadow is a shadow forge that answers every call with a 403 that names reason and says body.
 func answeringShadow(reason, body string) func(c *proxy.Config) {
 	return func(c *proxy.Config) {
-		c.Shadow = func(context.Context, string, func(context.Context) (string, error), proxy.CopyStore) (proxy.Shadow, error) {
+		c.Shadow = func(context.Context, domain.Copy, func(context.Context) (string, error), proxy.CopyStore) (proxy.Shadow, int64, error) {
 			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("X-Deny-Reason", reason)
 				w.WriteHeader(http.StatusForbidden)
 				_, _ = io.WriteString(w, body)
-			}), nil
+			}), 0, nil
 		}
 	}
 }

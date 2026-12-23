@@ -2,6 +2,7 @@ package shadowforge
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 
 	"github.com/vektah/gqlparser/v2/ast"
@@ -87,6 +88,10 @@ func (g *gql) field(out, obj map[string]any, f *ast.Field) error {
 	if r, ok := v.(resolver); ok {
 		var err error
 		if v, err = r(g.args(f)); err != nil {
+			var denied *noAccess
+			if errors.As(err, &denied) {
+				denied.field, denied.line, denied.col = cmp.Or(f.Alias, f.Name), f.Position.Line, f.Position.Column
+			}
 			return err
 		}
 	}

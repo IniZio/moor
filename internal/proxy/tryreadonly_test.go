@@ -65,15 +65,15 @@ type fakeShadow struct {
 }
 
 // open seeds the fake as shadowforge does: it loads the stored copy from the store it is given.
-func (s *fakeShadow) open(ctx context.Context, repo string, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, error) {
+func (s *fakeShadow) open(ctx context.Context, c domain.Copy, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, int64, error) {
 	tok, err := token(context.Background())
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.seeds = append(s.seeds, repo+" "+tok)
+	s.seeds = append(s.seeds, string(c.Repo.Path)+" "+tok)
 	s.store = store
 	saved, _, lerr := store.Load(ctx, 0)
 	s.version = saved.Version
-	return s, errors.Join(err, lerr)
+	return s, 0, errors.Join(err, lerr)
 }
 
 func (s *fakeShadow) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -163,6 +163,13 @@ func (f *fakePortal) oldRouteCalls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.oldCalls...)
+}
+
+// authorizations is the Authorization header of each request the forge saw.
+func (f *forge) authorizations() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.auths)
 }
 
 func (f *forge) calls() int {
@@ -299,12 +306,12 @@ func writeReportStatus(w io.Writer, refs ...string) {
 	_, _ = io.WriteString(w, "0000")
 }
 
-// A measured task's write the policy refuses tells the agent what to do in a Try, not that a person may allow it.
-func TestAMeasuredWriteThePolicyRefusesCarriesTheTryAdvice(t *testing.T) {
+// A measured task's write the policy refuses gets the real run's refusal, with no Try advice.
+func TestAMeasuredWriteThePolicyRefusesCarriesNoTryAdvice(t *testing.T) {
 	g, _ := readOnlyRig(t)
 	code, got := g.sendTo(t, http.MethodPatch, "https://api.github.com/repos/example-org/shop-web/issues/3", []byte(`{"state":"closed"}`))
-	if code != http.StatusForbidden || !strings.Contains(got, "do not retry it or work around it") || strings.Contains(got, "A person may allow it") {
-		t.Errorf("%d %q, want a 403 with the Try's advice", code, got)
+	if code != http.StatusForbidden || !strings.HasPrefix(got, "request_not_allowed ") || strings.Contains(got, "do not retry it or work around it") {
+		t.Errorf("%d %q, want the real run's 403 with no Try advice", code, got)
 	}
 }
 
@@ -320,9 +327,10 @@ func TestAMeasuredTasksShadowOutputsLinkThePortalNotTheForge(t *testing.T) {
 	}
 }
 
-// A Try of a spec that grants the task's own repository nothing seeds its shadow with no token, as a public
-// repository reads, whether the spec grants another repository or none.
-func TestATryOfATaskGrantedNothingOnItsRepositorySeedsItsShadowWithNoToken(t *testing.T) {
+// A Try of a saved task that grants the task's own repository nothing opens no copy for a fetch whose credential is
+// withheld: the fetch goes on to GitHub with no credential, as a real run's does, whether the saved task grants another
+// repository or none.
+func TestATryOfATaskGrantedNothingOnItsRepositoryFetchesAsARealRunDoes(t *testing.T) {
 	for name, u := range map[string]*wire.Ungranted{
 		"another repository granted": {GrantedOnly: []string{"github"}, Granted: []wire.Repo{{Host: "github.com", Path: "example-org/ui-kit"}}},
 		"nothing granted":            {Credentials: []string{"github"}},
@@ -336,11 +344,11 @@ func TestATryOfATaskGrantedNothingOnItsRepositorySeedsItsShadowWithNoToken(t *te
 			pol.ReadOnly, pol.Ungranted = true, u
 			g.portal.set(pol)
 			waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
-			if code, got := g.sendTo(t, http.MethodGet, "https://github.com/example-org/shop-web.git/info/refs?service=git-upload-pack", nil); code != http.StatusCreated {
-				t.Fatalf("a fetch: %d %q, want the shadow's answer", code, got)
+			if code, got := g.sendTo(t, http.MethodGet, "https://github.com/example-org/shop-web.git/info/refs?service=git-upload-pack", nil); code != http.StatusCreated || g.forge.calls() != 1 {
+				t.Fatalf("a fetch: %d %q, GitHub saw %d, want GitHub's answer", code, got, g.forge.calls())
 			}
-			if seeds, _ := sh.seen(); !slices.Equal(seeds, []string{"example-org/shop-web "}) || len(g.portal.askedFor()) != 0 {
-				t.Errorf("the shadow was seeded %q after asking for %v, want once with no token", seeds, g.portal.askedFor())
+			if seeds, calls := sh.seen(); len(seeds)+len(calls) != 0 || len(g.portal.askedFor()) != 0 {
+				t.Errorf("the shadow was seeded %q and saw %q after asking for %v, want no copy and no token", seeds, calls, g.portal.askedFor())
 			}
 		})
 	}

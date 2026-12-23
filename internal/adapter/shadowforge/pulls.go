@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // author is who the shadow says opened, commented on or reviewed what a Try made.
@@ -25,6 +27,8 @@ type Forge struct {
 	git      *Git
 	page     string // the Try page that shows the shadow's pull requests
 	upstream http.Handler
+	// pullRequests is the task's access to pull requests. A write the forge keeps needs "write".
+	pullRequests domain.AreaAccess
 
 	mu sync.Mutex
 	// next is the highest number taken, and numbered true once it counts from GitHub's newest issue.
@@ -57,10 +61,57 @@ type refusal struct {
 
 func (r *refusal) Error() string { return r.msg }
 
+// noAccess is a write to pull requests by a task that has no pull request write. GitHub answers an app whose token
+// lacks the permission with 403 and its own message for REST, and with a FORBIDDEN error at the field for GraphQL.
+type noAccess struct {
+	// doc is the documentation of the REST endpoint called, empty for GraphQL.
+	doc string
+	// field, line and column say where in a GraphQL request the mutation is.
+	field     string
+	line, col int
+}
+
+func (n *noAccess) Error() string { return githubForbidden }
+
+// githubForbidden is the message of GitHub's answer to an app whose token lacks a permission.
+const githubForbidden = "Resource not accessible by integration"
+
+// mayWrite is nil when the task may write to pull requests, and a noAccess to answer with when it may not. doc is the
+// documentation of the REST endpoint of the call, empty for a GraphQL mutation.
+func (f *Forge) mayWrite(doc string) error {
+	if f.pullRequests == domain.AccessWrite {
+		return nil
+	}
+	return &noAccess{doc: doc}
+}
+
+// reply answers the call n refuses, and counts it as a refusal of the forge.
+func (n *noAccess) reply(w http.ResponseWriter) {
+	w.Header().Set("X-Deny-Reason", string(domain.DenyForge))
+	if n.doc != "" {
+		reply(w, http.StatusForbidden, map[string]string{"message": githubForbidden, "documentation_url": n.doc, "status": "403"})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{
+		"data": map[string]any{n.field: nil},
+		"errors": []map[string]any{{
+			"type": "FORBIDDEN", "path": []string{n.field}, "extensions": map[string]any{"saml_failure": false},
+			"locations": []map[string]int{{"line": n.line, "column": n.col}}, "message": githubForbidden,
+		}},
+	})
+}
+
 // unsimulated refuses a write the shadow does not keep, naming it.
 func unsimulated(call string) error {
 	return &refusal{http.StatusForbidden, "This task is measured by a Try. moor does not simulate " + call + ". " + tryAdvice}
 }
+
+// The documentation of the endpoints whose refusal GitHub's answer names.
+const (
+	docOpen    = "https://docs.github.com/rest/pulls/pulls#create-a-pull-request"
+	docComment = "https://docs.github.com/rest/issues/comments#create-an-issue-comment"
+	docReview  = "https://docs.github.com/rest/pulls/reviews#create-a-review-for-a-pull-request"
+)
 
 // tryAdvice is what a task a Try measures does about a write the shadow refuses.
 const tryAdvice = "Report what you would have done on your page; do not retry it or work around it."
@@ -68,10 +119,10 @@ const tryAdvice = "Report what you would have done on your page; do not retry it
 // errPass marks a request about nothing the shadow made, which goes to the real API.
 var errPass = errors.New("not the shadow's")
 
-// NewForge serves repo's pull requests for one Try from git, links them under page, and hands every read that is not
+// NewForge serves repo's pull requests for one Try from git, to a task that may write to them, links them under page, and hands every read that is not
 // about them to upstream, the real API behind the Try's read token. Paths are GitHub's: /repos/... and /graphql.
 func NewForge(repo string, git *Git, page string, upstream http.Handler) *Forge {
-	return &Forge{repo: repo, git: git, page: strings.TrimSuffix(page, "/"), upstream: upstream, pulls: map[int]*pull{}}
+	return &Forge{repo: repo, git: git, page: strings.TrimSuffix(page, "/"), upstream: upstream, pullRequests: domain.AccessWrite, pulls: map[int]*pull{}}
 }
 
 func (f *Forge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +136,10 @@ func (f *Forge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v, err := f.serve(r, body)
 	f.mu.Unlock()
 	var no *refusal
+	var denied *noAccess
 	switch {
+	case errors.As(err, &denied):
+		denied.reply(w)
 	case errors.Is(err, errPass):
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		f.upstream.ServeHTTP(w, r)
@@ -117,6 +171,9 @@ func (f *Forge) serve(r *http.Request, body []byte) (any, error) {
 		return pass(r)
 	}
 	if len(parts) == 4 && parts[3] == "pulls" && r.Method == http.MethodPost {
+		if err := f.mayWrite(docOpen); err != nil {
+			return nil, err
+		}
 		return f.create(r, body)
 	}
 	n, _ := strconv.Atoi(parts[min(4, len(parts)-1)])
@@ -173,6 +230,13 @@ func (f *Forge) onPull(r *http.Request, body []byte, p *pull, kind string) (any,
 // notes lists p's comments or reviews, or keeps a new one.
 func (f *Forge) notes(r *http.Request, body []byte, p *pull, review bool) (any, error) {
 	if r.Method == http.MethodPost {
+		doc := docComment
+		if review {
+			doc = docReview
+		}
+		if err := f.mayWrite(doc); err != nil {
+			return nil, err
+		}
 		var in struct{ Body, Event string }
 		if err := json.Unmarshal(body, &in); err != nil {
 			return nil, &refusal{http.StatusBadRequest, err.Error()}

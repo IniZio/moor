@@ -18,6 +18,7 @@ import (
 	"github.com/elazarl/goproxy"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 // githubWeb is the host git reaches GitHub's repositories on.
@@ -32,44 +33,72 @@ type Shadow interface {
 	http.Handler
 }
 
-// OpenShadow opens the shadow of repo, owner/name, reading GitHub with token, over store, the arm's stored copy of the
-// repository, which the shadow loads and saves to.
-type OpenShadow func(ctx context.Context, repo string, token func(context.Context) (string, error), store CopyStore) (Shadow, error)
+// OpenShadow opens the copy of c's repository, starting where c says, reading GitHub with token, over store, the arm's
+// stored copy of the repository, which the copy loads and saves to. It gives the bytes the copy holds on disk.
+type OpenShadow func(ctx context.Context, c domain.Copy, token func(context.Context) (string, error), store CopyStore) (Shadow, int64, error)
 
-// shadowState is the one shadow forge of the proxy's task, served on a loopback port once seeded.
+// shadowState holds the copies of the proxy's task, one for each repository of its policy's list, each served on a
+// loopback port once open. Each copy opens under its own lock, so a slow open holds no request for another.
 type shadowState struct {
-	mu   sync.Mutex
-	srv  *http.Server
-	base string
-	// limit is the longest a seed may take, shadowLimit when zero.
+	mu     sync.Mutex
+	open   map[string]*openCopy
+	srvs   []*http.Server
+	closed bool
+	// limit is the longest an open may take, shadowLimit when zero.
 	limit time.Duration
 }
 
-// shadowed is true for a request of a task a Try measures that its Try's shadow forge answers: git over HTTP of the
-// task's own repository on GitHub, and GitHub's API about that repository or through GraphQL.
-func shadowed(pol *domain.Policy, host, path string) bool {
-	if !pol.ReadOnly || pol.Repo.Host != domain.DefaultRepoHost {
-		return false
-	}
-	own, low := "/"+strings.ToLower(string(pol.Repo.Path)), strings.ToLower(path)
-	switch host {
-	case githubAPI:
-		return strings.TrimSuffix(low, "/") == graphQLPath || low == "/repos"+own || strings.HasPrefix(low, "/repos"+own+"/")
-	case githubWeb:
-		rest, ok := strings.CutPrefix(low, own)
-		return ok && slices.Contains(gitServices, strings.TrimPrefix(rest, ".git"))
-	}
-	return false
+// openCopy is one repository's copy: its address once open, empty until then and after an open that failed.
+type openCopy struct {
+	mu   sync.Mutex
+	base string
 }
 
-// toShadow sends the request to the task's shadow forge in place of the forge, opening the shadow at the first. An answer
-// that names a reason in X-Deny-Reason is reported as the proxy's own refusals are: a write the shadow does not
-// simulate, refused with shadow_unsimulated, with the Try's advice, and any other reason with the answer's own text.
-func (p *Proxy) toShadow(host string, port int, path string, rule domain.Rule) goproxy.RoundTripper {
+// measured is true for the policy of a task a Try measures.
+func measured(pol *domain.Policy) bool { return pol.ReadOnly || len(pol.Copies) > 0 }
+
+// copyFor is the copy of the list that a request of a measured task goes to: git over HTTP of a repository of the list on
+// GitHub, GitHub's API at or under /repos/{owner}/{name} of one, and GraphQL to the task's own repository's copy.
+// Repositories compare by whole path segments, without regard to case.
+func copyFor(pol *domain.Policy, host, path string) (domain.Copy, bool) {
+	segs := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	switch {
+	case host == githubAPI && strings.TrimSuffix(path, "/") == graphQLPath:
+		return listedCopy(pol, pol.Repo)
+	case host == githubAPI && len(segs) >= 3 && segs[0] == "repos":
+		return listedCopy(pol, githubRepo(segs[1], segs[2]))
+	case host == githubWeb && len(segs) >= 3 && slices.Contains(gitServices, strings.ToLower("/"+strings.Join(segs[2:], "/"))):
+		return listedCopy(pol, githubRepo(segs[0], strings.TrimSuffix(segs[1], ".git")))
+	}
+	return domain.Copy{}, false
+}
+
+func githubRepo(owner, name string) domain.Repo {
+	return domain.Repo{Host: domain.DefaultRepoHost, Path: domain.RepoPath(owner + "/" + name)}
+}
+
+// listedCopy is the copy of repo in the policy's list, which only a repository on GitHub has.
+func listedCopy(pol *domain.Policy, repo domain.Repo) (domain.Copy, bool) {
+	for _, c := range pol.Copies {
+		if c.Repo.Host == domain.DefaultRepoHost && sameRepo(c.Repo, repo) {
+			return c, true
+		}
+	}
+	return domain.Copy{}, false
+}
+
+func sameRepo(a, b domain.Repo) bool {
+	return strings.EqualFold(string(a.Host), string(b.Host)) && strings.EqualFold(string(a.Path), string(b.Path))
+}
+
+// toCopy sends the request to c's copy in place of the forge, opening the copy at its first request. An answer that
+// names a reason in X-Deny-Reason is reported as the proxy's own refusals are: a write the copy does not simulate,
+// refused with shadow_unsimulated, with the Try's advice, and any other reason with the answer's own text.
+func (p *Proxy) toCopy(c domain.Copy, host string, port int, path string, rule domain.Rule) goproxy.RoundTripper {
 	return goproxy.RoundTripperFunc(func(r *http.Request, _ *goproxy.ProxyCtx) (*http.Response, error) {
-		base, err := p.shadowAt(r.Context(), rule)
+		base, err := p.copyAt(r.Context(), c, rule)
 		if err != nil {
-			return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, "the proxy could not open the Try's shadow forge: "+err.Error()+"\n"), nil
+			return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, "the proxy could not open the Try's copy of "+string(c.Repo.Path)+": "+err.Error()+"\n"), nil
 		}
 		u, err := url.Parse(base + "/" + host + r.URL.EscapedPath())
 		if err != nil {
@@ -87,6 +116,14 @@ func (p *Proxy) toShadow(host string, port int, path string, rule domain.Rule) g
 			go p.report(host, port, domain.Method(r.Method), path, shadowVerdict(resp, reason, rule.Name))
 		}
 		return resp, nil
+	})
+}
+
+// refuseUnsent refuses with refused a write of a task a Try measures whose credential the policy withholds, as GitHub's 401
+// makes a real run's refusal, without sending it: no write of a measured task reaches GitHub.
+func (p *Proxy) refuseUnsent(pol *domain.Policy, host string, port int, refused verdict) goproxy.RoundTripper {
+	return goproxy.RoundTripperFunc(func(r *http.Request, _ *goproxy.ProxyCtx) (*http.Response, error) {
+		return p.refuse(r, pol, host, port, refused), nil
 	})
 }
 
@@ -123,20 +160,30 @@ var errNoShadow = errors.New("this proxy has no shadow forge")
 // shadowLimit is the longest a seed of a Try's shadow may take: a blobless copy of a large repository takes about a minute.
 const shadowLimit = 5 * time.Minute
 
-// shadowAt is the address of the task's shadow, opened with the read token of rule on the first call, over the stored
-// copy the portal keeps. An open that fails is tried again at the next call.
-func (p *Proxy) shadowAt(ctx context.Context, rule domain.Rule) (string, error) {
+// copyAt is the address of c's copy, opened with the read token of rule on the first call, over the stored copy the
+// portal keeps. An open that fails is tried again at the next call.
+func (p *Proxy) copyAt(ctx context.Context, c domain.Copy, rule domain.Rule) (string, error) {
 	s := &p.shadow
+	key := strings.ToLower(string(c.Repo.Host) + "/" + string(c.Repo.Path))
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.base != "" {
-		return s.base, nil
+	if s.open == nil {
+		s.open = map[string]*openCopy{}
 	}
-	pol := p.policy.Load()
-	if p.cfg.Shadow == nil || pol == nil {
+	o := s.open[key]
+	if o == nil {
+		o = &openCopy{}
+		s.open[key] = o
+	}
+	s.mu.Unlock()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.base != "" {
+		return o.base, nil
+	}
+	if p.cfg.Shadow == nil {
 		return "", errNoShadow
 	}
-	sh, err := p.seedShadow(ctx, pol.Repo, p.readToken(rule))
+	sh, err := p.seedShadow(ctx, c, p.readToken(rule, c.Repo))
 	if err != nil {
 		return "", err
 	}
@@ -144,43 +191,73 @@ func (p *Proxy) shadowAt(ctx context.Context, rule domain.Rule) (string, error) 
 	if err != nil {
 		return "", err //nolint:wrapcheck // the listen error names the address
 	}
-	s.srv = &http.Server{Handler: sh, ReadHeaderTimeout: 30 * time.Second}
-	go func() { _ = s.srv.Serve(ln) }()
-	s.base = "http://" + ln.Addr().String()
-	return s.base, nil
+	srv := &http.Server{Handler: sh, ReadHeaderTimeout: 30 * time.Second}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		_ = ln.Close()
+		return "", errStopped
+	}
+	s.srvs = append(s.srvs, srv)
+	s.mu.Unlock()
+	go func() { _ = srv.Serve(ln) }()
+	o.base = "http://" + ln.Addr().String()
+	return o.base, nil
 }
 
-// seedShadow opens the shadow of repo within the proxy's limit, and logs how long it took.
-func (p *Proxy) seedShadow(ctx context.Context, repo domain.Repo, token func(context.Context) (string, error)) (Shadow, error) {
+var errStopped = errors.New("the proxy is stopping")
+
+// seedShadow opens c's copy within the proxy's limit, logs how long it took, and reports it to the portal.
+func (p *Proxy) seedShadow(ctx context.Context, c domain.Copy, token func(context.Context) (string, error)) (Shadow, error) {
 	limit := cmp.Or(p.shadow.limit, shadowLimit)
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	start := time.Now()
-	sh, err := p.cfg.Shadow(ctx, string(repo.Path), token, p.copies(repo))
-	p.cfg.Log.Info("shadow seeded", "repo", repo.Path, "took", time.Since(start).Round(time.Millisecond), "err", err)
+	sh, size, err := p.cfg.Shadow(ctx, c, token, p.copies(c.Repo))
+	took := time.Since(start)
+	p.cfg.Log.Info("shadow seeded", "repo", c.Repo.Path, "took", took.Round(time.Millisecond), "bytes", size, "err", err)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, fmt.Errorf("copying %s from GitHub took longer than %s, so the Try's task cannot read its repository", repo.Path, limit)
+		return nil, fmt.Errorf("copying %s from GitHub took longer than %s, so the Try's task cannot read its repository", c.Repo.Path, limit)
+	}
+	if err == nil {
+		go p.reportOpened(c.Repo, took, size)
 	}
 	return sh, err
 }
 
-// readToken is the value rule's credential adds for the task's own repository under the newest policy, which for a
-// task a Try measures is a read token. None when the policy gives none or withholds it there.
-func (p *Proxy) readToken(rule domain.Rule) func(context.Context) (string, error) {
-	return func(ctx context.Context) (string, error) {
-		pol := p.policy.Load()
-		if pol == nil || !pol.Gives(rule.Credential) || pol.Ungranted.Withholds(rule.Credential, pol.Repo) {
-			return "", nil
-		}
-		return p.value(ctx, pol, valueKey{rule.Credential, ""})
+// reportOpened tells the portal the copy of repo opened, for the note on the task's page. It runs beside the request,
+// which never waits for it, and a failed call is only logged.
+func (p *Proxy) reportOpened(repo domain.Repo, took time.Duration, size int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	in := wire.CopyOpened{TookMS: took.Milliseconds(), Bytes: size}
+	if err := p.call(ctx, http.MethodPost, p.copyPath(repo)+"/opened", in, nil); err != nil {
+		p.cfg.Log.Warn("report opened copy", "repo", repo.Path, "err", err)
 	}
 }
 
-// closeShadow stops serving the shadow.
+// readToken is the value rule's credential adds for repo under the newest policy, which for a task a Try measures is a
+// read token. None when the policy gives none or withholds it there.
+func (p *Proxy) readToken(rule domain.Rule, repo domain.Repo) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		pol := p.policy.Load()
+		if pol == nil || !pol.Gives(rule.Credential) || pol.Ungranted.Withholds(rule.Credential, repo) {
+			return "", nil
+		}
+		bound := string(repo.Path)
+		if sameRepo(repo, pol.Repo) {
+			bound = ""
+		}
+		return p.value(ctx, pol, valueKey{rule.Credential, bound})
+	}
+}
+
+// closeShadow stops serving every copy, and any copy that opens after.
 func (p *Proxy) closeShadow() {
 	p.shadow.mu.Lock()
 	defer p.shadow.mu.Unlock()
-	if p.shadow.srv != nil {
-		_ = p.shadow.srv.Close()
+	p.shadow.closed = true
+	for _, srv := range p.shadow.srvs {
+		_ = srv.Close()
 	}
 }

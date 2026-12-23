@@ -132,7 +132,7 @@ func (a *arm) open(t *testing.T, st shadowforge.Store, seed ...func(*shadowforge
 	t.Cleanup(api.Close)
 	s := shadowforge.Seed{
 		Dir: t.TempDir(), Repo: "acme/shop", Git: strings.TrimSuffix(a.up, "/acme/shop.git"), API: api.URL,
-		Page: "https://moor.example/tasks/7/shadow", Token: func(context.Context) (string, error) { return token, nil }, Store: st,
+		Page: "https://moor.example/tasks/7/shadow", Token: func(context.Context) (string, error) { return token, nil }, Store: st, PullRequests: domain.AccessWrite,
 	}
 	for _, f := range seed {
 		f(&s)
