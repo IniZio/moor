@@ -11,7 +11,7 @@ import (
 const lateEnter = `hc server start >/dev/null 2>&1
 hc run --bg --no-parent --name agent bash.real /usr/local/lib/harness/standin >/dev/null
 hc keys agent r e a d y enter >/dev/null
-for i in $(seq 40); do grep -qx ready /desk/heard.log 2>/dev/null && break; sleep 0.25; done
+for i in $(seq 40); do hc read agent | grep -qF 'standin heard: ready' && break; sleep 0.25; done
 hc keys agent l a t e >/dev/null
 sleep 0.3
 pids=$(pgrep -fx 'bash.real /usr/local/lib/harness/standin')
@@ -25,7 +25,7 @@ fi
 hc keys agent enter >/dev/null
 sleep 1.2
 if [ -n "$pid" ]; then kill -CONT "$pid" || echo "stall failed: kill -CONT $pid failed"; fi
-for i in $(seq 12); do grep -qx late /desk/heard.log && break; sleep 0.25; done
+for i in $(seq 12); do hc read agent | grep -qF 'standin heard: late' && break; sleep 0.25; done
 hc read agent
 `
 
