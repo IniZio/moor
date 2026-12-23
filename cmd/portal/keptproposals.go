@@ -55,14 +55,20 @@ func (a asks) keptOf(ctx context.Context, t domain.Task, in domain.Ask, files []
 	return domain.KeptProposal{Spec: &domain.SpecChange{Base: cur.N, Text: text}}, nil
 }
 
-// keptTaskSpec is the proposal of the task's spec as a Try keeps it: over the version the task started under, and with
-// no version made for a task whose spec nobody stored.
+// keptTaskSpec is the proposal of the task's spec as a Try keeps it: over the text the task runs, and with no version
+// made for a task whose spec nobody stored. That text is the version the task started under, or for a task that runs
+// a draft the draft, kept over the version it was made over.
 func (a asks) keptTaskSpec(ctx context.Context, t domain.Task, in domain.Ask) (domain.KeptProposal, error) {
-	cur, err := a.armTaskSpec(ctx, t)
-	if err != nil {
-		return domain.KeptProposal{}, err
+	var cur domain.StoredSpec
+	var err error
+	if t.DraftOf != "" {
+		if cur, err = a.draftSpec(ctx, t); err == nil {
+			err = a.keepsOpen(ctx, t)
+		}
+	} else if cur, err = a.armTaskSpec(ctx, t); err == nil {
+		err = a.takesProposal(ctx, t, cur)
 	}
-	if err := a.takesProposal(ctx, t, cur); err != nil {
+	if err != nil {
 		return domain.KeptProposal{}, err
 	}
 	text, err := a.checkedText(ctx, cur, in)
@@ -83,6 +89,20 @@ func (a asks) armRepoSpec(ctx context.Context, t domain.Task) (domain.SettingsVe
 		return domain.SettingsVersion{}, nil
 	}
 	return a.db.RepoSpecAt(ctx, t.Repo, n) //nolint:wrapcheck // the store names the version
+}
+
+// draftSpec is the draft text of the Try that started t, over the version the draft was made over, for a task that runs
+// the draft.
+func (a asks) draftSpec(ctx context.Context, t domain.Task) (domain.StoredSpec, error) {
+	change, err := a.db.TryChangeOf(ctx, t.ID)
+	if err != nil {
+		return domain.StoredSpec{}, fmt.Errorf("the draft of task %s: %w", t.ID, err)
+	}
+	c, ok := change.(domain.SpecVersions)
+	if !ok || c.Text == "" {
+		return domain.StoredSpec{}, fmt.Errorf("the draft of task %s: %w: its Try holds no draft", t.ID, domain.ErrNotFound)
+	}
+	return domain.StoredSpec{File: domain.SpecFileOf(t), SettingsVersion: domain.SettingsVersion{N: c.Base, Text: c.Text}}, nil
 }
 
 // armTaskSpec is the version of the task's spec it started under, which is the text it runs, and what a real proposal

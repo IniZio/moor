@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -196,5 +197,84 @@ func TestAProposalOfAHomeChangeOfATaskATryMeasuresIsRefusedWhenTheHomeIsNotOnGit
 	a.hasNoAsks("43")
 	if n := a.keptNotes("43", "Run the dependency check at seven"); n != 0 {
 		t.Errorf("%d notes say the Try kept a proposal, want none", n)
+	}
+}
+
+const (
+	draftCron  = "0 7 * * 1"
+	draftBody  = "Check the dependencies, majors first."
+	editedBody = "Check the dependencies, then the lockfile."
+)
+
+// draftKeptRig saves a v2 of the dependency check that moves its cron, then starts a Try of a draft over v1 whose
+// text moves it to draftCron and the prompt to draftBody, with hosts when withHosts says so. It gives the Try's two tasks.
+func draftKeptRig(t *testing.T, withHosts bool) (*tryRig, map[string]domain.Task) {
+	t.Helper()
+	r := newTryRigWith(t, "")
+	mia := r.as(homeWriter)
+	b, _ := json.Marshal(map[string]any{"base": 1, "text": strings.Replace(dependencySpec, "0 6 * * 1", "0 8 * * 1", 1)})
+	mia.call(req{method: http.MethodPut, path: "/api/task-specs/" + depSlug, json: true, body: string(b)}).has(t, http.StatusOK, `"version":2`)
+	draft := strings.Replace(strings.Replace(dependencySpec, "0 6 * * 1", draftCron, 1), "Check the dependencies.", draftBody, 1)
+	if withHosts {
+		draft = strings.Replace(draft, depGrant, depGrant+"  hosts:\n    - "+advisoryHost+"\n", 1)
+	}
+	b, _ = json.Marshal(map[string]any{"spec": "Dependency check", "cases": []string{"example-org/shop-web"}, "spec_text": draft, "base_version": 1})
+	mia.call(specTry("/api/tries", string(b))).has(t, http.StatusCreated)
+	return r, r.byArm("1")
+}
+
+// keptOne is the one proposal the Try kept for the task.
+func (a *app) keptOne(id domain.TaskID) domain.KeptProposal {
+	a.t.Helper()
+	got, err := a.store().KeptProposals(context.Background(), id)
+	if err != nil || len(got) != 1 || got[0].Spec == nil {
+		a.t.Fatalf("kept %+v (%v), want one proposal of a saved task", got, err)
+	}
+	return got[0]
+}
+
+func TestAProposedTextOfATaskThatRunsADraftIsKeptOverTheDraftAndItsBaseAndSavesNothing(t *testing.T) {
+	t.Parallel()
+	r, arms := draftKeptRig(t, false)
+	cand := arms["cand"]
+	args := map[string]any{"why": "Then the lockfile", "target": "task_spec", "edits": []map[string]any{{"key": "prompt", "value": editedBody}}}
+	r.app.proposeKeptTwice(string(cand.ID), args)
+	got := r.app.keptOne(cand.ID).Spec
+	if got.File != "tasks/dependency-check.yaml" || got.Base != 1 {
+		t.Errorf("kept %s over v%d, want tasks/dependency-check.yaml over v1, the version the draft was made over", got.File, got.Base)
+	}
+	if !strings.Contains(got.Text, draftCron) || !strings.Contains(got.Text, "prompt: "+editedBody) || strings.Contains(got.Text, draftBody) || strings.Contains(got.Text, "0 8 * * 1") {
+		t.Errorf("the kept text is %q, want the draft's cron and the edit, and neither the draft's prompt nor v2's cron", got.Text)
+	}
+	if v, err := r.app.store().LatestTaskSpec(context.Background(), "tasks/dependency-check.yaml"); err != nil || v.N != 2 {
+		t.Errorf("the saved task is v%d (%v), want v2 and no new version", v.N, err)
+	}
+	r.app.hasNoAsks(string(cand.ID))
+	if n := r.app.keptNotes(string(cand.ID), "Then the lockfile"); n != 1 {
+		t.Errorf("%d notes say the Try kept the proposal, want one", n)
+	}
+}
+
+func TestAProposedTextOfTheBaselineOfADraftTryIsKeptOverItsOwnVersionWithNoLineOfTheDraft(t *testing.T) {
+	t.Parallel()
+	r, arms := draftKeptRig(t, false)
+	base := arms["base"]
+	args := map[string]any{"why": "Then the lockfile", "target": "task_spec", "edits": []map[string]any{{"key": "prompt", "value": editedBody}}}
+	r.app.proposeKeptTwice(string(base.ID), args)
+	got := r.app.keptOne(base.ID).Spec
+	if got.Base != 1 || !strings.Contains(got.Text, "prompt: "+editedBody) || !strings.Contains(got.Text, "0 6 * * 1") || strings.Contains(got.Text, draftCron) || strings.Contains(got.Text, draftBody) {
+		t.Errorf("kept over v%d with text %q, want v1's text with the edit and no line of the draft", got.Base, got.Text)
+	}
+}
+
+func TestAnEditThatNamesAKeyOnlyTheDraftHasAppliesForTheCandidate(t *testing.T) {
+	t.Parallel()
+	r, arms := draftKeptRig(t, true)
+	cand := arms["cand"]
+	args := map[string]any{"why": "Drop the host", "target": "task_spec", "edits": []map[string]any{{"key": "permissions.hosts", "remove": true}}}
+	r.app.proposeKeptTwice(string(cand.ID), args)
+	got := r.app.keptOne(cand.ID).Spec
+	if strings.Contains(got.Text, advisoryHost) || !strings.Contains(got.Text, "prompt: "+draftBody) || got.Base != 1 {
+		t.Errorf("kept over v%d with text %q, want the draft without its hosts over v1", got.Base, got.Text)
 	}
 }

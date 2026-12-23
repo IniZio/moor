@@ -77,14 +77,23 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 
 // takesProposal refuses a task that ended, or that started from the home's spec, a proposal of its spec cur.
 func (a asks) takesProposal(ctx context.Context, t domain.Task, cur domain.StoredSpec) error {
-	kept, err := keepsSession(ctx, a.db, t)
-	switch {
-	case err != nil:
+	if err := a.keepsOpen(ctx, t); err != nil {
 		return err
-	case !kept:
-		return fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
-	case t.Spec != nil && t.SpecVersion == 0:
+	}
+	if t.Spec != nil && t.SpecVersion == 0 {
 		return fmt.Errorf("%w: this task started from %s in the organisation's home, not from a version kept in moor, so it takes no proposal", domain.ErrRefused, cur.File)
+	}
+	return nil
+}
+
+// keepsOpen refuses a task that ended a proposal of its spec.
+func (a asks) keepsOpen(ctx context.Context, t domain.Task) error {
+	kept, err := keepsSession(ctx, a.db, t)
+	if err != nil {
+		return err
+	}
+	if !kept {
+		return fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
 	}
 	return nil
 }
