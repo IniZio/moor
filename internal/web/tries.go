@@ -20,6 +20,9 @@ type HomeTries interface {
 	StartTry(ctx context.Context, in domain.TryStart, by domain.Person, sight domain.Sight) (domain.TryID, error)
 	LoadTry(ctx context.Context, id domain.TryID) (domain.HomeTry, error)
 	Usages(ctx context.Context, ids []domain.TaskID) (map[domain.TaskID]domain.Usage, error)
+	// TasksOfArm lists the tasks of the arm run, oldest first; StateRows lists the state rows of each of ids.
+	TasksOfArm(ctx context.Context, armRun domain.TaskID) ([]domain.Task, error)
+	StateRows(ctx context.Context, ids []domain.TaskID) (map[domain.TaskID][]domain.EventRow, error)
 }
 
 // Experiments reads the newest tasks whose lock records an arm of a settings experiment.
@@ -174,19 +177,16 @@ func (s *server) loadTry(w http.ResponseWriter, r *http.Request) (domain.HomeTry
 	return t, rows, true
 }
 
-// tryRows reads each task of the Try the person sees into its row, grouped by case in the order the cases ran.
+// tryRows reads each task of the Try the person sees into its row, grouped by case in the order the cases ran. A row
+// sums over the tasks of its arm, the tasks that its first task started included.
 func (s *server) tryRows(ctx context.Context, t domain.HomeTry) ([]domain.TryRow, error) {
-	ids := make([]domain.TaskID, len(t.Tasks))
-	for i, tt := range t.Tasks {
-		ids[i] = tt.Task
-	}
-	usage, err := s.deps.HomeTries.Usages(ctx, ids)
+	reads, err := s.readArms(ctx, t)
 	if err != nil {
-		return nil, fmt.Errorf("try usage: %w", err)
+		return nil, err
 	}
 	var rows []domain.TryRow
 	for _, tt := range t.Tasks {
-		row, seen, err := s.tryRow(ctx, tt, usage)
+		row, seen, err := s.tryRow(ctx, tt, reads)
 		if err != nil {
 			return nil, err
 		}
@@ -200,17 +200,21 @@ func (s *server) tryRows(ctx context.Context, t domain.HomeTry) ([]domain.TryRow
 	return rows, nil
 }
 
-// tryRow reads one task's row, false for a task on a repository the person does not see.
-func (s *server) tryRow(ctx context.Context, tt domain.TryTask, usage map[domain.TaskID]domain.Usage) (domain.TryRow, bool, error) {
+// tryRow reads one arm's row, false for an arm whose first task is on a repository the person does not see. Its verdict,
+// results, lock and model are the first task's; its steps, tokens, asks, refusals and minutes sum over the arm's tasks.
+func (s *server) tryRow(ctx context.Context, tt domain.TryTask, reads armReads) (domain.TryRow, bool, error) {
 	row := domain.TryRow{TryTask: tt, Minutes: -1}
 	t, err := s.deps.Tasks.Load(ctx, tt.Task)
 	if err != nil || !sightOf(ctx).Sees(t.Repo) {
 		return row, false, wrapRead("task", tt.Task, err)
 	}
-	row.Lock = t.Lock
-	if u, ok := usage[tt.Task]; ok {
-		row.Usage = &u
+	arm := reads.arms[tt.Task]
+	if len(arm) == 0 {
+		arm = []domain.Task{t}
 	}
+	row.Tasks = len(arm)
+	row.Lock = t.Lock
+	row.Usage = sumUsage(arm, t.ID, reads.usage)
 	versions, err := s.deps.Tasks.Versions(ctx, t.ID)
 	if err != nil {
 		return row, false, wrapRead("results", t.ID, err)
@@ -222,14 +226,20 @@ func (s *server) tryRow(ctx context.Context, tt domain.TryTask, usage map[domain
 		return row, false, wrapRead("result words", t.ID, err)
 	}
 	row.Results = domain.CaseRows(standing.Summary, words)
-	if row.Asks, err = s.askCount(ctx, t.ID); err != nil {
-		return row, false, err
+	for _, a := range arm {
+		asks, err := s.askCount(ctx, a.ID)
+		if err != nil {
+			return row, false, err
+		}
+		refusals, err := s.refusalCount(ctx, a.ID)
+		if err != nil {
+			return row, false, err
+		}
+		row.Asks += asks
+		row.Refusals += refusals
 	}
-	if row.Refusals, err = s.refusalCount(ctx, t.ID); err != nil {
-		return row, false, err
-	}
-	row.Minutes, err = s.minutes(ctx, t)
-	return row, true, err
+	row.Minutes = armMinutes(arm, reads.states)
+	return row, true, nil
 }
 
 func wrapRead(what string, id domain.TaskID, err error) error {
@@ -259,24 +269,6 @@ func (s *server) refusalCount(ctx context.Context, id domain.TaskID) (int, error
 	return n, wrapRead("refused requests", id, err)
 }
 
-// minutes runs from when the task first left the queue, so a wait for a machine counts against neither arm, to its
-// end; -1 while it runs.
-func (s *server) minutes(ctx context.Context, t domain.Task) (float64, error) {
-	if t.EndedAt.IsZero() {
-		return -1, nil
-	}
-	rows, err := s.deps.Tasks.EventsAfter(ctx, t.ID, 0, 500)
-	began := t.CreatedAt
-	for _, r := range rows {
-		var d domain.StateData
-		if r.Kind == domain.KindState && json.Unmarshal(r.Data, &d) == nil && d.To == domain.Starting.String() {
-			began = r.At
-			break
-		}
-	}
-	return t.EndedAt.Sub(began).Minutes(), wrapRead("events", t.ID, err)
-}
-
 type jsonTryRow struct {
 	Case     string   `json:"case"`
 	Arm      string   `json:"arm"`
@@ -288,6 +280,8 @@ type jsonTryRow struct {
 	Minutes  *float64 `json:"minutes"`
 	Asks     int      `json:"asks"`
 	Refusals int      `json:"refusals"`
+	// Tasks is how many tasks the arm ran: its first task and every task started inside it.
+	Tasks int `json:"tasks"`
 }
 
 func (s *server) getTry(w http.ResponseWriter, r *http.Request) {
@@ -308,7 +302,7 @@ func (s *server) getTry(w http.ResponseWriter, r *http.Request) {
 func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 	out := make([]jsonTryRow, len(rows))
 	for i, row := range rows {
-		j := jsonTryRow{Case: row.Case, Arm: string(row.Arm), Task: string(row.Task), Verdict: row.Verdict, Asks: row.Asks, Refusals: row.Refusals}
+		j := jsonTryRow{Case: row.Case, Arm: string(row.Arm), Task: string(row.Task), Verdict: row.Verdict, Asks: row.Asks, Refusals: row.Refusals, Tasks: row.Tasks}
 		if u := row.Usage; u != nil {
 			j.Steps, j.Tokens, j.Model = &u.Steps, &u.Tokens, u.Model
 		}
