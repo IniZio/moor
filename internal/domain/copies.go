@@ -1,6 +1,10 @@
 package domain
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"time"
+)
 
 // Copy is one repository that the arm of a Try holds its own copy of, as the task's proxy is told of it: where the copy
 // starts and what the task may do there.
@@ -12,6 +16,30 @@ type Copy struct {
 	Commit Commit
 	// PullRequests is the access the task's permissions give on pull requests there, as a real run's token would carry it.
 	PullRequests AreaAccess
+}
+
+// CopyOpened is what a proxy reports of a copy it opened: how long it took and how large the copy was.
+type CopyOpened struct {
+	Took  time.Duration
+	Bytes int64
+}
+
+// Note is the text of the note that says the copy of repo is ready, such as "copy of acme/shop ready in 41 s, 212 MB". It
+// holds no phase and detail apart: the whole text is the note's phase.
+func (o CopyOpened) Note(repo Repo) string {
+	return "copy of " + shownRepo(repo) + " ready in " + gcDuration(o.Took.Seconds()) + ", " + copySize(o.Bytes)
+}
+
+// copySize is n bytes in the units a person reads a clone by: whole MB, or GB with a decimal from 1024 MB.
+func copySize(n int64) string {
+	mb := float64(max(n, 0)) / (1 << 20)
+	switch {
+	case mb < 1:
+		return "under 1 MB"
+	case mb < 1024:
+		return fmt.Sprintf("%.0f MB", mb)
+	}
+	return fmt.Sprintf("%.1f GB", mb/1024)
 }
 
 // Copies are the copies of GitHub that a Try measures the task on: its own repository first, then each other repository its
