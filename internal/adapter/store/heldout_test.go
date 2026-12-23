@@ -83,7 +83,7 @@ func TestRecentRunsAreRealRunsOnOtherRepositoriesAndAProposalNamesItsRepository(
 	ctx := context.Background()
 	s := freshStore(t)
 	shop, docs := domain.Repo{Host: "forge.example", Path: "acme/shop"}, domain.Repo{Host: "forge.example", Path: "acme/docs"}
-	for i, id := range []string{"old", "new", "shop", "draft", "tried", "live"} {
+	for i, id := range []string{"old", "new", "shop", "draft", "tried", "live", "armed"} {
 		tk := newTask(id, domain.Revision("r"+id))
 		tk.Repo, tk.State, tk.EndedAt = docs, domain.Done, time.Unix(int64(i+1), 0).UTC()
 		switch id {
@@ -95,6 +95,8 @@ func TestRecentRunsAreRealRunsOnOtherRepositoriesAndAProposalNamesItsRepository(
 			tk.Event.Group, tk.ArmRun = tk.Event.Group.ForTry("tried"), "tried"
 		case "live":
 			tk.State, tk.EndedAt = domain.Running, time.Time{}
+		case "armed":
+			tk.ArmRun = "armed"
 		}
 		mustCreate(t, s, tk)
 	}
