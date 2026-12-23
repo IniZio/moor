@@ -55,14 +55,14 @@ func TestAShadowPullPageOfASecondRepositoryShowsItsPullRequestAndNamesIt(t *test
 	for _, id := range []string{"81", "82"} {
 		r := a.do(get("Mia", pullOf(homePull, id)))
 		r.has(t, http.StatusOK, "home-pin", "deps/home-pin", "trunk", "Body of home-pin", "Comment on home-pin", "Review of home-pin", "APPROVED",
-			"+++ b/home-pin", "example-org/home#7", `href="/tasks/`+id+`"`)
-		r.lacks(t, "own-pin", "example-org/shop-web")
-		a.do(get("Mia", pullOf(ownPull, id))).has(t, http.StatusOK, "own-pin", "example-org/shop-web#7")
+			"+++ b/home-pin", "home-pin #7", "into trunk of example-org/home", `href="/tasks/`+id+`"`)
+		r.lacks(t, "own-pin", "example-org/shop-web", "example-org/home#7")
+		a.do(get("Mia", pullOf(ownPull, id))).has(t, http.StatusOK, "own-pin", "into trunk of example-org/shop-web")
 	}
 	// The address without a repository still means the task's own repository, and names none.
 	own := a.do(get("Mia", "/tasks/82/shadow/pulls/7"))
-	own.has(t, http.StatusOK, "own-pin")
-	own.lacks(t, "example-org/shop-web#7", "home-pin")
+	own.has(t, http.StatusOK, "own-pin", "deps/own-pin into trunk, on the Try")
+	own.lacks(t, " of example-org/shop-web", "home-pin")
 }
 
 // A reader who sees the task's repository and not the second one gets the 404 of a page that is not there for the
@@ -76,8 +76,8 @@ func TestAShadowPullPageOfASecondRepositoryIsNotFoundToAReaderWhoDoesNotSeeIt(t 
 	ana := githubtest.User{ID: 1003, Login: "Ana", Name: "Ana Example", Repositories: []string{"example-org/shop-web", "example-org/home"}}
 	byAna, byZed := signedIn(t, a, gh, ana), signedIn(t, a, gh, zed)
 	armWithCopies(t, a)
-	a.do(as(byAna, get("", pullOf(homePull, "82")))).has(t, http.StatusOK, "home-pin", "example-org/home#7")
-	a.do(as(byAna, get("", "/tasks/82/shadow/Example-Org/Home/pulls/7"))).has(t, http.StatusOK, "home-pin", "example-org/home#7")
+	a.do(as(byAna, get("", pullOf(homePull, "82")))).has(t, http.StatusOK, "home-pin", "into trunk of example-org/home")
+	a.do(as(byAna, get("", "/tasks/82/shadow/Example-Org/Home/pulls/7"))).has(t, http.StatusOK, "home-pin", "into trunk of example-org/home")
 	a.do(as(byZed, get("", pullOf(homePull, "82")))).has(t, http.StatusNotFound)
 	a.do(as(byZed, get("", "/tasks/82/shadow/Example-Org/Home/pulls/7"))).has(t, http.StatusNotFound)
 	a.do(as(byZed, get("", pullOf(homePull, "81")))).has(t, http.StatusNotFound)

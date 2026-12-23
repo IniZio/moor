@@ -106,7 +106,7 @@ func (s *server) shadowMade(ctx context.Context, rows []compareRow) bool {
 
 type shadowPullView struct {
 	Task string
-	// Repo names the repository the pull request is in when it is not the task's own, which the page then leaves unnamed.
+	// Repo names the repository the pull request is in, under the title, at the address that carries one; the address without leaves it unnamed.
 	Repo string
 	Pull domain.ShadowPull
 }
