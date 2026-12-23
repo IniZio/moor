@@ -15,7 +15,7 @@ import (
 
 // StartForTask starts the saved task name on the repository of caller, a task whose saved task lists name in
 // permissions.tasks, with input after the saved task's prompt and inputs, by name, checked against its declared inputs. The started task is an event task of the task source and
-// runs under its own saved task's grants. A task that a task started starts nothing, and a task starts at most
+// runs under its own saved task's grants. A task that a task started or a Try measures starts nothing, and a task starts at most
 // domain.MaxTaskStarts. A start of the same saved task, input and inputs while one runs returns that task and starts none. The
 // answer names the older run of that saved task that holds the started task in the queue. A refusal is a
 // domain.ErrRefused and is noted on caller.
@@ -37,6 +37,9 @@ func refusal(format string, args ...any) error {
 }
 
 func (s *Service) startFor(ctx context.Context, caller domain.Task, name string, start domain.TaskStartContext) (domain.StartedTask, error) {
+	if caller.Measured() {
+		return domain.StartedTask{}, refusal("this task is measured by a Try, which starts no task: go on without it, and say on your page which task you would have started")
+	}
 	if _, byTask := caller.StartedByTask(); byTask {
 		return domain.StartedTask{}, refusal("this task was started by a task, and a task started this way starts nothing")
 	}
