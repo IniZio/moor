@@ -107,6 +107,39 @@ func (a *app) seed(tasks ...domain.Task) {
 	}
 }
 
+// play appends rows to a stored task as the portal's own writers would, one write each.
+func (a *app) play(id string, rows ...domain.EventRow) {
+	a.t.Helper()
+	for _, r := range rows {
+		a.playTogether(id, r)
+	}
+}
+
+// playTogether appends rows to a stored task in one write, so a reader finds all of them or none.
+func (a *app) playTogether(id string, rows ...domain.EventRow) {
+	a.t.Helper()
+	ctx := context.Background()
+	db := a.store()
+	t, err := db.Load(ctx, domain.TaskID(id))
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	for i := range rows {
+		t.LastSeq++
+		rows[i].Task, rows[i].Seq = t.ID, t.LastSeq
+		if rows[i].Kind == domain.KindState {
+			var d domain.StateData
+			if err := json.Unmarshal(rows[i].Data, &d); err != nil {
+				a.t.Fatal(err)
+			}
+			t.State, _ = domain.ParseState(d.To)
+		}
+	}
+	if _, err := db.Save(ctx, domain.TaskWrite{Task: t, Events: rows}); err != nil {
+		a.t.Fatalf("play %s up to seq %d: %v", id, t.LastSeq, err)
+	}
+}
+
 func seeded(id string, age int, state domain.State, by string) domain.Task {
 	return domain.Task{
 		ID: domain.TaskID(id), Repo: shopWeb, Prompt: "Prompt of " + id + "\nsecond line", StartedBy: domain.Person(by), State: state,

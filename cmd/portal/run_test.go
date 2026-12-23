@@ -43,31 +43,6 @@ func (a *app) store() *store.Store {
 
 func (a *app) service() *task.Service { return task.New(a.store(), systemClock{}, task.Config{}) }
 
-// play appends rows to a stored task as the portal's own writers would, one write each.
-func (a *app) play(id string, rows ...domain.EventRow) {
-	a.t.Helper()
-	ctx := context.Background()
-	db := a.store()
-	for _, r := range rows {
-		t, err := db.Load(ctx, domain.TaskID(id))
-		if err != nil {
-			a.t.Fatal(err)
-		}
-		r.Task, r.Seq = t.ID, t.LastSeq+1
-		t.LastSeq = r.Seq
-		if r.Kind == domain.KindState {
-			var d domain.StateData
-			if err := json.Unmarshal(r.Data, &d); err != nil {
-				a.t.Fatal(err)
-			}
-			t.State, _ = domain.ParseState(d.To)
-		}
-		if _, err := db.Save(ctx, domain.TaskWrite{Task: t, Events: []domain.EventRow{r}}); err != nil {
-			a.t.Fatalf("play %s seq %d: %v", id, r.Seq, err)
-		}
-	}
-}
-
 func row(at time.Time, kind domain.EventKind, data string) domain.EventRow {
 	return domain.EventRow{At: at, Kind: kind, Data: json.RawMessage(data)}
 }
@@ -327,7 +302,7 @@ func TestAPageStreamSendsOneDrawingPerBatchWithTheLastIdAndNothingForRowsTheClie
 	if f.id != "7" || f.typ != "page" || !strings.Contains(f.data, "Check out example-org/shop-web") || strings.Contains(f.data, "<!doctype") {
 		t.Errorf("catch-up event = id %q type %q: %.200s", f.id, f.typ, f.data)
 	}
-	a.play("7", noteRow(t0.Add(time.Minute), "one"), noteRow(t0.Add(2*time.Minute), "two"))
+	a.playTogether("7", noteRow(t0.Add(time.Minute), "one"), noteRow(t0.Add(2*time.Minute), "two"))
 	if f := next(t, caughtUp); f.id != "9" {
 		t.Errorf("a batch of rows 8 and 9 came as id %q", f.id)
 	}
