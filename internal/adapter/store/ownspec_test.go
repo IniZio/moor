@@ -102,6 +102,35 @@ func TestAReplicaFromBeforeOwnSpecsReadsAndWritesARowWithASpecVersion(t *testing
 	}
 }
 
+// A replica from before arm runs reads and writes rows through its own column list, which lacks arm_run.
+func TestAReplicaFromBeforeArmRunsReadsAndWritesARowWithAnArmRun(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	task := newTask("a", "r1")
+	task.ArmRun = "a"
+	mustCreate(t, s, task)
+	old, lineUp := beforeColumn(t, "arm_run")
+	if n, err := countRead(ctx, s, "SELECT "+strings.Join(old, ", ")+" FROM tasks WHERE id = 'a'"); err != nil || n != 1 {
+		t.Fatalf("the old read: %d rows, %v", n, err)
+	}
+	stored, err := s.Load(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored.State = domain.Running
+	args, err := taskArgs(stored, stored.Version+1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, "UPDATE tasks SET "+assignments(old[1:])+" WHERE id = $1", lineUp(args)...); err != nil {
+		t.Fatalf("the old write: %v", err)
+	}
+	got, err := s.Load(ctx, "a")
+	if err != nil || got.State != domain.Running || got.ArmRun != "a" {
+		t.Fatalf("after the old write: %+v, %v", got, err)
+	}
+}
+
 // beforeColumn gives the task columns of a replica from before column, and lines a full row of task arguments up
 // with them by dropping the argument at that column's place.
 func beforeColumn(t *testing.T, column string) (cols []string, lineUp func([]any) []any) {
