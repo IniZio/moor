@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/adapter/shadowforge"
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
@@ -92,6 +94,8 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 	api := httptest.NewServer(http.HandlerFunc(shopAPI))
 	t.Cleanup(api.Close)
 	r := newTryRigWith(t, shadowRules)
+	// The Try pins shop-web at the head GitHub reports, which the git server must hold.
+	r.gh.SetTree("example-org/shop-web", githubtest.Tree{Commit: runGit(t, ".", "--git-dir", bare, "rev-parse", "main")})
 	cand, err := r.git.Commit("shadow-try", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec})
 	if err != nil {
 		t.Fatal(err)
@@ -102,9 +106,7 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 	id := string(byArm["cand"].ID)
 	srv := httptest.NewServer(r.portal.handler)
 	t.Cleanup(srv.Close)
-	open := func(ctx context.Context, repo string, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, error) {
-		return shadowforge.Open(ctx, shadowforge.Seed{Dir: t.TempDir(), Repo: repo, Git: gitURL, API: api.URL, Page: "https://portal.example.test/tasks/" + id + "/shadow", Token: token, Store: store, PullRequests: domain.AccessWrite})
-	}
+	open := openCopies(t, gitURL, api.URL, id)
 	env, stop := shadowProxy(t, srv.URL, r.app.key, id, open)
 
 	dir := filepath.Join(t.TempDir(), "shop")
@@ -134,6 +136,33 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 	mia.call(get("", "/tries/1")).has(t, http.StatusOK, "deps/lodash", "Bump lodash to 4.17.21", "Fixes CVE-2021-23337.", `href="/tasks/`+id+`/shadow/pulls/91"`)
 	mia.call(get("", "/tasks/"+id+"/shadow/pulls/91")).has(t, http.StatusOK, "Bump lodash", "Fixes CVE-2021-23337.", "+++ b/package.json", "deps/lodash")
 	mia.call(get("", "/tasks/"+string(byArm["base"].ID)+"/shadow/pulls/91")).has(t, http.StatusNotFound)
+}
+
+// openCopies opens each copy as the proxy's command does, over the git and API servers at gitURL and apiURL, and gives
+// the bytes of the files under its folder.
+func openCopies(t *testing.T, gitURL, apiURL, id string) proxy.OpenShadow {
+	t.Helper()
+	return func(ctx context.Context, c domain.Copy, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, int64, error) {
+		dir := t.TempDir()
+		sh, err := shadowforge.Open(ctx, shadowforge.Seed{
+			Dir: dir, Repo: string(c.Repo.Path), Git: gitURL, API: apiURL, Page: "https://portal.example.test/tasks/" + id + "/shadow",
+			Token: token, Store: store, Ref: c.Ref, Commit: string(c.Commit), PullRequests: c.PullRequests,
+		})
+		if err != nil {
+			return nil, 0, err //nolint:wrapcheck // the shadow names the repository
+		}
+		var n int64
+		_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+			if err != nil || !d.Type().IsRegular() {
+				return nil
+			}
+			if info, err := d.Info(); err == nil {
+				n += info.Size()
+			}
+			return nil
+		})
+		return sh, n, nil
+	}
 }
 
 // wantRealForgeUntouched checks the real forge opened no pull request and its bare repository has no Try branch.

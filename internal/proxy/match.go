@@ -39,8 +39,8 @@ type verdict struct {
 	entry  string
 	advice string
 	forge  domain.Repo
-	// shadow sends the request to the shadow forge of the Try that measures the task, in place of the forge.
-	shadow bool
+	// copy is the copy of the Try that measures the task that the request goes to, in place of the forge.
+	copy *domain.Copy
 }
 
 // covering lists the rules that name host and port.

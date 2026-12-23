@@ -49,6 +49,7 @@ type fakePortal struct {
 	stored    wire.Copy
 	copyCalls []copyCall
 	oldCalls  []string
+	copyReports
 }
 
 func (f *fakePortal) askedFor() []string {
@@ -96,7 +97,7 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/internal/policy/7":
-		f.answerPolicy(w)
+		f.answerPolicy(w, r)
 	case "/internal/credentials/value":
 		var in wire.ValueRequest
 		_ = json.NewDecoder(r.Body).Decode(&in)
@@ -113,8 +114,6 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/internal/tasks/7/shadow":
 		f.oldCalls = append(f.oldCalls, r.Method)
 		http.NotFound(w, r)
-	case "/internal/tasks/7/copies/github.com/example-org/shop-web":
-		f.copy(w, r)
 	case "/internal/tasks/7/outputs":
 		var in wire.OutputReport
 		_ = json.NewDecoder(r.Body).Decode(&in)
@@ -126,7 +125,7 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.blocked = append(f.blocked, in)
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		http.NotFound(w, r)
+		f.copyRoute(w, r)
 	}
 }
 

@@ -31,12 +31,15 @@ type portalCopy struct {
 }
 
 // copies is the stored copy of repo, reached through the portal's copy routes.
-func (p *Proxy) copies(repo domain.Repo) CopyStore {
+func (p *Proxy) copies(repo domain.Repo) CopyStore { return &portalCopy{p: p, path: p.copyPath(repo)} }
+
+// copyPath is the portal's copy route of repo for the proxy's task.
+func (p *Proxy) copyPath(repo domain.Repo) string {
 	segs := []string{url.PathEscape(string(repo.Host))}
 	for s := range strings.SplitSeq(string(repo.Path), "/") {
 		segs = append(segs, url.PathEscape(s))
 	}
-	return &portalCopy{p: p, path: "/internal/tasks/" + url.PathEscape(p.cfg.Task) + "/copies/" + strings.Join(segs, "/")}
+	return "/internal/tasks/" + url.PathEscape(p.cfg.Task) + "/copies/" + strings.Join(segs, "/")
 }
 
 func (c *portalCopy) Load(ctx context.Context, after int64) (domain.CopySaved, bool, error) {

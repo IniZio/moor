@@ -6,12 +6,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -108,24 +110,42 @@ func serveRedirected(ctx context.Context, p *proxy.Proxy, addr netip.Addr, log *
 	return nil
 }
 
-// openShadow opens the shadow forge of a task a Try measures: a clone of GitHub set to the stored copy the portal keeps,
-// in a folder of its own, with its pull requests linked to the task's page on the portal.
+// openShadow opens the copy of one repository for a task a Try measures: a clone of GitHub set to the stored copy the
+// portal keeps, in a folder of its own, with its pull requests linked to the task's page on the portal. It gives the
+// bytes of the folder once the copy opened.
 func openShadow(portal, task string) proxy.OpenShadow {
-	return func(ctx context.Context, repo string, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, error) {
+	return func(ctx context.Context, c domain.Copy, token func(context.Context) (string, error), store proxy.CopyStore) (proxy.Shadow, int64, error) {
+		repo := string(c.Repo.Path)
 		dir, err := os.MkdirTemp("", "moor-shadow-")
 		if err != nil {
-			return nil, fmt.Errorf("the shadow of %s: %w", repo, err)
+			return nil, 0, fmt.Errorf("the shadow of %s: %w", repo, err)
 		}
 		sh, err := shadowforge.Open(ctx, shadowforge.Seed{
 			Dir: dir, Repo: repo, Git: "https://github.com", API: "https://api.github.com",
-			Page: portal + "/tasks/" + task + "/shadow", Token: token, Store: store, PullRequests: domain.AccessWrite,
+			Page: portal + "/tasks/" + task + "/shadow", Token: token, Store: store,
+			Ref: c.Ref, Commit: string(c.Commit), PullRequests: c.PullRequests,
 		})
 		if err != nil {
 			_ = os.RemoveAll(dir)
-			return nil, err //nolint:wrapcheck // the shadow names the repository
+			return nil, 0, err //nolint:wrapcheck // the shadow names the repository
 		}
-		return sh, nil
+		return sh, treeBytes(dir), nil
 	}
+}
+
+// treeBytes is the size of the files under dir. A file it cannot read counts nothing.
+func treeBytes(dir string) int64 {
+	var n int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			n += info.Size()
+		}
+		return nil
+	})
+	return n
 }
 
 func orDefault(v, fallback string) string {

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
 )
 
@@ -33,9 +34,9 @@ func (b *lockedBuffer) String() string {
 }
 
 // neverSeeds is a shadow whose copy never finishes until its context ends.
-func neverSeeds(ctx context.Context, _ string, _ func(context.Context) (string, error), _ proxy.CopyStore) (proxy.Shadow, error) {
+func neverSeeds(ctx context.Context, _ domain.Copy, _ func(context.Context) (string, error), _ proxy.CopyStore) (proxy.Shadow, int64, error) {
 	<-ctx.Done()
-	return nil, fmt.Errorf("the copy: %w", ctx.Err())
+	return nil, 0, fmt.Errorf("the copy: %w", ctx.Err())
 }
 
 // A Try's first fetch whose shadow does not finish copying within the proxy's limit fails then, saying why in a

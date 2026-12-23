@@ -166,7 +166,7 @@ type passed struct {
 // guardPullEdit refuses a request to GitHub's API that edits, closes or reopens a pull request neither the task nor an
 // earlier moor task opened, nor GitHub says the task's own account authored, whatever the rules say. It fails closed.
 func (p *Proxy) guardPullEdit(in passed, gql []byte) *http.Response {
-	if in.host != githubAPI || in.pol.ReadOnly {
+	if in.host != githubAPI || measured(in.pol) {
 		return nil
 	}
 	targets, detail := p.editedPulls(in, gql)

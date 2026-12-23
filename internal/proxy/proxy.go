@@ -227,13 +227,16 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	if refused := p.guardPullEdit(passed{ctx, r, pol, host, port, v}, gql); refused != nil {
 		return r, refused
 	}
+	withheld := verdict{reason: domain.DenyForge, rule: v.pass.Name, forge: boundRepo(pol, v.bound)}
 	switch {
-	case v.shadow:
-		ctx.RoundTripper = p.toShadow(host, port, path, *v.pass)
+	case v.copy != nil:
+		ctx.RoundTripper = p.toCopy(*v.copy, host, port, path, *v.pass)
 	case v.advice != "":
 		ctx.RoundTripper = p.refuseAsked(pol, host, port, refusedFetch(verdict{reason: domain.DenyRequest, rule: v.pass.Name}, v.advice, v.forge))
-	case pol.Ungranted.Withholds(v.pass.Credential, boundRepo(pol, v.bound)):
-		ctx.RoundTripper = p.refuseAsked(pol, host, port, verdict{reason: domain.DenyForge, rule: v.pass.Name, forge: boundRepo(pol, v.bound)})
+	case pol.Ungranted.Withholds(v.pass.Credential, withheld.forge) && measured(pol) && forgeWrite(r.Method, host, path, gql):
+		ctx.RoundTripper = p.refuseUnsent(pol, host, port, withheld)
+	case pol.Ungranted.Withholds(v.pass.Credential, withheld.forge):
+		ctx.RoundTripper = p.refuseAsked(pol, host, port, withheld)
 	}
 	p.watchLimit(ctx, host, *v.pass)
 	if gql != nil {
@@ -244,23 +247,20 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	return p.pass(ctx, r, pol, host, port, v)
 }
 
-// judge decides the request under the policy: a GraphQL one by its body, which it gives when it passes. For a task a
-// Try measures, a request its Try's shadow forge answers is marked for it, unless a nested container sent it, and any
-// other forge write is refused.
+// judge decides the request under the policy: a GraphQL one by its body, which it gives when it passes. A task a Try
+// measures is judged as a real task is. A request that passed and whose credential the policy gives is then marked for
+// the copy of the repository it is about, unless a nested container sent it, and any other forge write is refused.
 func judge(r *http.Request, pol *domain.Policy, host string, port int, path string, nested bool) (verdict, []byte) {
 	v := decide(pol, host, port, domain.Method(r.Method), path)
 	var gql []byte
 	if v.pass != nil && host == githubAPI && strings.TrimSuffix(path, "/") == graphQLPath {
 		v, gql = judgeRequest(r, pol, *v.pass)
 	}
-	if v.pass == nil && pol.ReadOnly && v.advice == "" && forgeWrite(r.Method, host, path, nil) {
-		v.advice = tryReadOnly
-	}
-	if v.pass == nil || !pol.ReadOnly {
+	if v.pass == nil || !measured(pol) || pol.Ungranted.Withholds(v.pass.Credential, boundRepo(pol, v.bound)) {
 		return v, gql
 	}
-	if !nested && shadowed(pol, host, path) {
-		v.shadow = true
+	if c, ok := copyFor(pol, host, path); ok && !nested {
+		v.copy = &c
 		return v, gql
 	}
 	if forgeWrite(r.Method, host, path, gql) {
@@ -269,7 +269,7 @@ func judge(r *http.Request, pol *domain.Policy, host string, port int, path stri
 	return v, gql
 }
 
-// nested is true for a request a nested container sent, which gets no credential and no shadow.
+// nested is true for a request a nested container sent, which gets no credential and no copy.
 func nested(ctx *goproxy.ProxyCtx, r *http.Request) bool {
 	a, _ := ctx.UserData.(authed)
 	return a.container || fromContainer(r.Context())
@@ -354,9 +354,9 @@ func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy,
 		if resp != nil {
 			return r, resp
 		}
-		p.watchIf(ctx, branchesPushed(r, push, v.shadow))
+		p.watchIf(ctx, branchesPushed(r, push, v.copy != nil))
 	}
-	if nested(ctx, r) || v.shadow {
+	if nested(ctx, r) || v.copy != nil {
 		return r, nil
 	}
 	if p.home.is(host, port) && p.home.has(path) {
