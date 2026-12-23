@@ -16,10 +16,10 @@ import (
 )
 
 // ProxyAPI answers a task's proxies. The token names the task and the proxy, and each call with a token
-// that is not the task's, or of a task that no longer runs, fails with domain.ErrBadToken. pushRules is set when the
-// proxy states it judges push rules, as one of an earlier release does not.
+// that is not the task's, or of a task that no longer runs, fails with domain.ErrBadToken. says is what the proxy
+// states it understands, as one of an earlier release states none.
 type ProxyAPI interface {
-	Policy(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.Policy, error)
+	Policy(ctx context.Context, task domain.TaskID, token string, says domain.ProxyUnderstands) (domain.Policy, error)
 	// Value takes the repository, owner/name, that the request's entry bound when it is not the task's own.
 	Value(ctx context.Context, task domain.TaskID, token, credential, repository string, pushRules bool) (domain.CredentialValue, error)
 	Blocked(ctx context.Context, task domain.TaskID, token string, h domain.BlockedHit) error
@@ -63,6 +63,11 @@ func judgesPushRules(r *http.Request) bool {
 	return r.Header.Get(wire.PushRulesHeader) == "1"
 }
 
+// understands is what the calling proxy states it understands.
+func understands(r *http.Request) domain.ProxyUnderstands {
+	return domain.ProxyUnderstands{PushRules: judgesPushRules(r), Copies: r.Header.Get(wire.CopiesHeader) == "1"}
+}
+
 func bearer(r *http.Request) string {
 	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 }
@@ -88,7 +93,7 @@ func proxyError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (s *server) proxyPolicy(w http.ResponseWriter, r *http.Request) {
-	p, err := s.deps.Proxies.Policy(r.Context(), domain.TaskID(chi.URLParam(r, "task")), bearer(r), judgesPushRules(r))
+	p, err := s.deps.Proxies.Policy(r.Context(), domain.TaskID(chi.URLParam(r, "task")), bearer(r), understands(r))
 	if err != nil {
 		proxyError(w, r, err)
 		return
@@ -126,6 +131,11 @@ func policyOf(p domain.Policy) wire.Policy {
 	out.DefaultPush = defaultPushesOf(p.DefaultPush)
 	out.NoOwnPush = p.NoOwnPush
 	out.OwnPulls = p.OwnPulls
+	for _, c := range p.Copies {
+		out.Copies = append(out.Copies, wire.PolicyCopy{
+			Repo: wire.Repo{Host: string(c.Repo.Host), Path: string(c.Repo.Path)}, Ref: c.Ref, Commit: string(c.Commit), PullRequests: string(c.PullRequests),
+		})
+	}
 	for i, r := range p.Rules {
 		w := wire.PolicyRule{Name: r.Name, Credential: r.Credential, Set: p.Set[r.Credential], GraphQLMutations: r.GraphQLMutations, Allow: entryTexts(r.Allow.Entries), Ask: entryTexts(r.Ask)}
 		for _, h := range r.Hosts {
