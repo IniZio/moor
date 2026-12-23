@@ -1,10 +1,12 @@
 package proxy
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -60,9 +62,9 @@ func shadowed(pol *domain.Policy, host, path string) bool {
 	return false
 }
 
-// toShadow sends the request to the task's shadow forge in place of the forge, opening the shadow at the first. A
-// write the shadow does not simulate comes back refused with shadow_unsimulated, and is reported as the proxy's own
-// refusals are.
+// toShadow sends the request to the task's shadow forge in place of the forge, opening the shadow at the first. An answer
+// that names a reason in X-Deny-Reason is reported as the proxy's own refusals are: a write the shadow does not
+// simulate, refused with shadow_unsimulated, with the Try's advice, and any other reason with the answer's own text.
 func (p *Proxy) toShadow(host string, port int, path string, rule domain.Rule) goproxy.RoundTripper {
 	return goproxy.RoundTripperFunc(func(r *http.Request, _ *goproxy.ProxyCtx) (*http.Response, error) {
 		base, err := p.shadowAt(r.Context(), rule)
@@ -81,11 +83,30 @@ func (p *Proxy) toShadow(host string, port int, path string, rule domain.Rule) g
 		if err != nil {
 			return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, "the proxy could not reach the Try's shadow forge: "+err.Error()+"\n"), nil
 		}
-		if resp.Header.Get("X-Deny-Reason") == string(domain.DenyShadow) {
-			go p.report(host, port, domain.Method(r.Method), path, verdict{reason: domain.DenyShadow, rule: rule.Name, advice: tryReadOnly})
+		if reason := resp.Header.Get("X-Deny-Reason"); reason != "" {
+			v := verdict{reason: domain.DenyReason(reason), rule: rule.Name}
+			if v.reason == domain.DenyShadow {
+				v.advice = tryReadOnly
+			} else {
+				v.detail = peekText(resp, maxShadowDetail)
+			}
+			go p.report(host, port, domain.Method(r.Method), path, v)
 		}
 		return resp, nil
 	})
+}
+
+// maxShadowDetail is the most of a shadow's answer that a report keeps as its detail.
+const maxShadowDetail = 1 << 10
+
+// peekText is the first n bytes of resp's body as text, which resp's body still gives whole.
+func peekText(resp *http.Response, n int) string {
+	head, _ := io.ReadAll(io.LimitReader(resp.Body, int64(n)))
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), resp.Body), resp.Body}
+	return strings.TrimSpace(strings.ToValidUTF8(string(head), ""))
 }
 
 // shadowTransport reaches the shadow on loopback, never through a proxy.
