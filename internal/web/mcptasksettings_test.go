@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -118,21 +120,22 @@ func TestTheTaskIsRefusedTheCallsThatAreNoWholeProposalOfTheSettingsInTheWordsOf
 func TestTheTaskIsRefusedAProposalOfTheSettingsThatNobodyWouldBeToldOfUnlessAPersonWhoDecidesIsNamedOrATryMeasuresIt(t *testing.T) {
 	const nobody = "nobody can decide this yet, name a person who decides in why with an @ before their login\n"
 	edit := []map[string]any{{"key": "rules.shop.graphql_mutations", "value": "[]"}}
+	service := domain.ServicePerson("nightly")
 	cases := []struct {
 		name    string
 		started domain.Person
 		measure bool
 		notify  Notify
 		why     string
-		told    bool
+		want    string
 	}{
-		{"a starter who decides", miaPerson, false, knownNotify{}, "Open the shop", true},
-		{"a service started it", domain.ServicePerson("nightly"), false, knownNotify{}, "Open the shop", false},
-		{"a service started it and it names a person who decides", domain.ServicePerson("nightly"), false, knownNotify{known: []domain.Person{anaPerson}}, "Open the shop\nAsk @github.com/ana", true},
-		{"a service started it and it names a service", domain.ServicePerson("nightly"), false, knownNotify{known: []domain.Person{domain.ServicePerson("nightly")}}, "Open the shop\nAsk @service:nightly", false},
-		{"no notifier", miaPerson, false, nil, "Open the shop", false},
-		{"a Try measures it with no notifier", domain.ServicePerson("nightly"), true, nil, "Open the shop", true},
-		{"a Try measures it and nobody would be told", domain.ServicePerson("nightly"), true, knownNotify{}, "Open the shop", true},
+		{"a starter who decides", miaPerson, false, knownNotify{}, "Open the shop", taskAnswer},
+		{"a service started it", service, false, knownNotify{}, "Open the shop", nobody},
+		{"a service started it and it names a person who decides", service, false, knownNotify{known: []domain.Person{anaPerson}}, "Open the shop\nAsk @github.com/ana", taskAnswer},
+		{"a service started it and it names a service", service, false, knownNotify{known: []domain.Person{service}}, "Open the shop\nAsk @service:nightly", nobody},
+		{"no notifier", miaPerson, false, nil, "Open the shop", nobody},
+		{"a Try measures it with no notifier", service, true, nil, "Open the shop", taskAnswer},
+		{"a Try measures it and nobody would be told", service, true, knownNotify{}, "Open the shop", taskAnswer},
 	}
 	for _, c := range cases {
 		a := newSettingsAsks()
@@ -140,10 +143,9 @@ func TestTheTaskIsRefusedAProposalOfTheSettingsThatNobodyWouldBeToldOfUnlessAPer
 		if c.measure {
 			task.ArmRun = "t1"
 		}
-		srv := proposePortalOf(t, a, task, c.notify, v33())
-		text, isErr := callTool(t, srv, "propose", map[string]any{"target": "settings", "why": c.why, "edits": edit})
-		if c.told && (isErr || text != taskAnswer) || !c.told && (!isErr || text != nobody) || len(a.sent) != map[bool]int{true: 1, false: 0}[c.told] {
-			t.Errorf("%s: error %v, got %q after %d proposals, told %v", c.name, isErr, text, len(a.sent), c.told)
+		text, _ := callTool(t, proposePortalOf(t, a, task, c.notify, v33()), "propose", map[string]any{"target": "settings", "why": c.why, "edits": edit})
+		if text != c.want || (len(a.sent) == 1) != (c.want == taskAnswer) {
+			t.Errorf("%s: got %q after %d proposals, want %q", c.name, text, len(a.sent), c.want)
 		}
 	}
 }
@@ -226,8 +228,9 @@ func TestOnlyTheTasksOwnTokenReadsOrProposesTheSettings(t *testing.T) {
 	}
 }
 
-func TestTheToolNamesTheSettingsAsATargetInItsDescriptionAndItsSchema(t *testing.T) {
-	srv := settingsPortal(t, newSettingsAsks(), miaPerson, knownNotify{}, v33())
+// proposeTool is the task's propose tool as the agent lists it.
+func proposeTool(t *testing.T, srv *httptest.Server) *mcp.Tool {
+	t.Helper()
 	cs, err := desk(t, srv, "task.seven", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -237,27 +240,31 @@ func TestTheToolNamesTheSettingsAsATargetInItsDescriptionAndItsSchema(t *testing
 		t.Fatal(err)
 	}
 	for _, tool := range list.Tools {
-		if tool.Name != "propose" {
-			continue
+		if tool.Name == "propose" {
+			return tool
 		}
-		b, _ := json.Marshal(tool.InputSchema)
-		var schema struct {
-			Properties map[string]struct{ Description string }
-		}
-		if err := json.Unmarshal(b, &schema); err != nil {
-			t.Fatal(err)
-		}
-		for field, want := range map[string]string{"target": "settings (the organisation settings)", "text": "for repo_spec, task_spec or settings", "edits": "for repo_spec, task_spec or settings"} {
-			if got := schema.Properties[field].Description; !strings.Contains(got, want) {
-				t.Errorf("the schema describes %s as %q, want it to hold %q", field, got, want)
-			}
-		}
-		for _, want := range []string{"or settings (the organisation settings): change keys with edits", "target settings with no change to read the organisation settings"} {
-			if !strings.Contains(tool.Description, want) {
-				t.Errorf("the description lacks %q: %s", want, tool.Description)
-			}
-		}
-		return
 	}
 	t.Fatal("the task's tools have no propose")
+	return nil
+}
+
+func TestTheToolNamesTheSettingsAsATargetInItsDescriptionAndItsSchema(t *testing.T) {
+	tool := proposeTool(t, settingsPortal(t, newSettingsAsks(), miaPerson, knownNotify{}, v33()))
+	b, _ := json.Marshal(tool.InputSchema)
+	var schema struct {
+		Properties map[string]struct{ Description string }
+	}
+	if err := json.Unmarshal(b, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for field, want := range map[string]string{"target": "settings (the organisation settings)", "text": "for repo_spec, task_spec or settings", "edits": "for repo_spec, task_spec or settings"} {
+		if got := schema.Properties[field].Description; !strings.Contains(got, want) {
+			t.Errorf("the schema describes %s as %q, want it to hold %q", field, got, want)
+		}
+	}
+	for _, want := range []string{"or settings (the organisation settings): change keys with edits", "target settings with no change to read the organisation settings"} {
+		if !strings.Contains(tool.Description, want) {
+			t.Errorf("the description lacks %q: %s", want, tool.Description)
+		}
+	}
 }

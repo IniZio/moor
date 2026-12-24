@@ -262,7 +262,7 @@ func TestOnlyTheTasksOwnTokenProposesTheSettingsAndAPortalWithNoSettingsRefusesI
 	}
 }
 
-func TestTheSameCallOfATaskIsTheSameAskWhileOpenAnswersHowItEndedAfterwardsAndIsANewAskOverNewerSettings(t *testing.T) {
+func TestTheSameCallOfATaskIsTheSameAskWhileOpenAndAnswersHowItEndedAfterwards(t *testing.T) {
 	t.Parallel()
 	s := newSettingsRig(t)
 	s.startsTask("31", s.who("3001"))
@@ -280,8 +280,16 @@ func TestTheSameCallOfATaskIsTheSameAskWhileOpenAnswersHowItEndedAfterwardsAndIs
 		t.Fatalf("after the Drop: error %v, %q, want %q", isErr, text, want)
 	}
 	if got := s.asksOf("31"); len(got) != 1 {
-		t.Fatalf("the call after the Drop kept %d asks, want still 1", len(got))
+		t.Errorf("the call after the Drop kept %d asks, want still 1", len(got))
 	}
+}
+
+func TestTheSameCallOfATaskOverNewerSettingsIsANewAskUnderANewKey(t *testing.T) {
+	t.Parallel()
+	s := newSettingsRig(t)
+	s.startsTask("31", s.who("3001"))
+	s.taskProposes("31", taskArgs(nil))
+	s.decideFor(s.ana, s.asksOf("31")[0], domain.DropAnswer).has(t, http.StatusOK, "Dropped.")
 	moved := strings.Replace(s.current().Text, "api.example.com", "api.example.org", 1)
 	s.ben.call(put("", 2, moved)).has(t, http.StatusOK, `"version":3`)
 	if text, isErr := s.taskProposes("31", taskArgs(nil)); isErr || text != taskAnswer(3, 2) {
@@ -321,6 +329,24 @@ func (s *settingsRig) measuredOf(id string, who domain.Person, lock bool, stamp 
 
 const filesRule = "{hosts: [files.example.com], allow: [\"GET /**\"]}"
 
+// keptNothingElse fails unless the Try's proposal of the settings for task id made no ask, no version and no change to
+// the task, and left one note.
+func (s *settingsRig) keptNothingElse(id, title string) {
+	s.t.Helper()
+	if cur := s.current(); cur.Version != 2 {
+		s.t.Errorf("the settings are v%d, want v2 and no new version", cur.Version)
+	}
+	if got := s.asksOf(id); len(got) != 0 {
+		s.t.Errorf("asks %+v, want none: a Try's proposal is no ask", got)
+	}
+	if n := s.keptNotes(id, title); n != 1 {
+		s.t.Errorf("%d notes say the Try kept the proposal, want one for the two calls", n)
+	}
+	if st := s.loadTask(id).State; st != domain.Running {
+		s.t.Errorf("the task is %s, want it still running", st)
+	}
+}
+
 func TestAProposalOfTheSettingsOfATaskATryMeasuresIsKeptApartOverTheVersionItStartedUnderAndMakesNoAsk(t *testing.T) {
 	t.Parallel()
 	s := newSettingsRig(t)
@@ -338,18 +364,7 @@ func TestAProposalOfTheSettingsOfATaskATryMeasuresIsKeptApartOverTheVersionItSta
 	if text := got[0].Spec.Text; !strings.Contains(text, "files-host:") || strings.Contains(text, "shop-staging") {
 		t.Errorf("the kept text is %q, want the edit applied to v1 and not to v2, which holds shop-staging", text)
 	}
-	if cur := s.current(); cur.Version != 2 {
-		t.Errorf("the settings are v%d, want v2 and no new version", cur.Version)
-	}
-	if got := s.asksOf("43"); len(got) != 0 {
-		t.Errorf("asks %+v, want none: a Try's proposal is no ask", got)
-	}
-	if n := s.keptNotes("43", "Open the files host"); n != 1 {
-		t.Errorf("%d notes say the Try kept the proposal, want one for the two calls", n)
-	}
-	if st := s.loadTask("43").State; st != domain.Running {
-		t.Errorf("the task is %s, want it still running", st)
-	}
+	s.keptNothingElse("43", "Open the files host")
 }
 
 func TestAProposalOfTheSettingsOfATaskATryMeasuresIsKeptOverTheNewestVersionWithNoLockAndOverVersionZeroWithNoStamp(t *testing.T) {

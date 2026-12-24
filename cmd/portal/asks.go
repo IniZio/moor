@@ -261,18 +261,16 @@ var errHomeNotOnForge = fmt.Errorf("%w: the organisation home is not on a forge,
 // opening is the ask of in's key when the task has one, else the task a new proposal is for. A task a Try measures has
 // no ask to open: the Try keeps the proposal that build makes for it, and the answer is what the call gets back. When
 // over is set, the key is first made over the version it gives of the document, so the same call over a newer version
-// is a new proposal; the task is then loaded before the key is looked up.
+// is a new proposal.
 func (a asks) opening(ctx context.Context, id domain.TaskID, token string, in *domain.Ask, build func(domain.Task) (domain.KeptProposal, error), over func(context.Context, domain.Task) (int, error)) (*domain.Ask, domain.Task, error) {
 	if !a.tokens.VerifyTask(id, token) {
 		return nil, domain.Task{}, domain.ErrBadToken
 	}
-	var t domain.Task
-	loaded := over != nil
-	if loaded {
-		var err error
-		if t, err = a.db.Load(ctx, id); err != nil {
-			return nil, domain.Task{}, fmt.Errorf("propose a change for %s: %w", id, err)
-		}
+	t, err := a.db.Load(ctx, id)
+	if err != nil {
+		return nil, domain.Task{}, fmt.Errorf("propose a change for %s: %w", id, err)
+	}
+	if over != nil {
 		n, err := over(ctx, t)
 		if err != nil {
 			return nil, domain.Task{}, err
@@ -283,18 +281,12 @@ func (a asks) opening(ctx context.Context, id domain.TaskID, token string, in *d
 	if err != nil {
 		return nil, domain.Task{}, err
 	}
-	if known {
+	switch {
+	case known:
 		return &prior, domain.Task{}, nil
-	}
-	if !loaded {
-		if t, err = a.db.Load(ctx, id); err != nil {
-			return nil, domain.Task{}, fmt.Errorf("propose a change for %s: %w", id, err)
-		}
-	}
-	if t.WaitsForStarted() {
+	case t.WaitsForStarted():
 		return nil, domain.Task{}, domain.ErrWaitsForStarted
-	}
-	if t.Measured() {
+	case t.Measured():
 		return a.keep(ctx, t, *in, build)
 	}
 	return nil, t, nil
