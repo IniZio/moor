@@ -111,7 +111,7 @@ func (d proposalDoc) refusal(target string, in personProposeArgs) string {
 	case strings.TrimSpace(in.Note) == "":
 		return "a proposal needs its note: the title line, then the reason\n"
 	case size > maxProposal:
-		return "a proposal holds at most 1 MiB, and this one holds more\n"
+		return tooBig
 	}
 	return ""
 }

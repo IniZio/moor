@@ -120,6 +120,9 @@ func cleanProposal(files []domain.ProposedFile) bool {
 // maxProposal bounds the body of a proposal, whose files are skills and specs.
 const maxProposal = 1 << 20
 
+// tooBig is the refusal of a proposal that holds more than maxProposal.
+const tooBig = "a proposal holds at most 1 MiB, and this one holds more\n"
+
 // deskAsk stores the agent's ask, or finds it again, and returns it with its answer once there is one. An answer in
 // the body is a line typed into the terminal while the ask was open.
 func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {

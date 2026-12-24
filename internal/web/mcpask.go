@@ -127,7 +127,7 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	case strings.TrimSpace(in.Why) == "":
 		return toolRefusal("a proposal needs its why: the title line, then the reason\n"), nil, nil
 	case size > maxProposal:
-		return toolRefusal("a proposal holds at most 1 MiB, and this one holds more\n"), nil, nil
+		return toolRefusal(tooBig), nil, nil
 	case in.Target == targetHome && !cleanProposal(files):
 		return toolRefusal(proposalNeedsFiles + "\n"), nil, nil
 	}
