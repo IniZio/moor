@@ -16,7 +16,7 @@ import (
 // wantRewriteBy and wantRewriteNote are who and why of the version a start saves for a document still in the old form.
 const (
 	wantRewriteBy   = domain.Person("service:secrets-out")
-	wantRewriteNote = "Rewritten without its secret fields. Secrets are set in the Secrets list, and no value changed."
+	wantRewriteNote = "Rewritten without its secret fields. Key values are set in Connections or on the Keys tab of a repository, and no value changed."
 )
 
 // startPortalOn builds one more portal on the database of a, as a replica starting does, and gives the error it met.
