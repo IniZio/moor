@@ -82,3 +82,29 @@ func TestWaitInQueueReadsTheTasksAheadAndLeavesATaskNotQueuedToWaitOf(t *testing
 		t.Errorf("a task not queued reads as WaitOf, slots taken: %+v", got)
 	}
 }
+
+func TestOnlyALinkedMachineWhoseHostIsShortOfNothingTakesOrHoldsAQueuedTask(t *testing.T) {
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	linked := func(id string, slots, held int) domain.Machine {
+		return domain.Machine{ID: domain.RunnerID(id), PubKey: []byte("k"), Holder: "r1", HeardAt: now.Add(-time.Second), Slots: slots, Held: held, Running: min(held, 1)}
+	}
+	two := domain.QueuedTask{ID: "2039", Slots: 2}
+	taken := domain.Wait{Kind: domain.WaitSlotsTaken, Busy: []domain.RunnerID{"m1"}}
+	short := linked("s2", 3, 2)
+	short.Short = domain.HostShort{Phase: domain.PhaseLowCPU, Detail: "s2 has under 2 processors free"}
+	offline := domain.Machine{ID: "o2", PubKey: []byte("k"), HeardAt: now.Add(-time.Hour), Slots: 3}
+	draining := linked("d1", 3, 0)
+	draining.DrainingSince = now.Add(-time.Hour)
+	for name, c := range map[string]struct {
+		ms   []domain.Machine
+		want domain.Wait
+	}{
+		"a short host with a free slot holds no task behind a queued one": {[]domain.Machine{linked("m1", 2, 0), short}, domain.Wait{}},
+		"an offline machine with free slots takes no task":                {[]domain.Machine{linked("m1", 3, 3), offline}, taken},
+		"a draining machine with free slots takes no task":                {[]domain.Machine{linked("m1", 3, 3), draining}, taken},
+	} {
+		if got := domain.QueuedWaitOf(c.ms, []domain.QueuedTask{two}, 1, now); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %+v, want %+v", name, got, c.want)
+		}
+	}
+}
