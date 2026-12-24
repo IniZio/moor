@@ -69,9 +69,9 @@ func (a asks) checkedSettings(_ context.Context, cur domain.SettingsVersion, in 
 	return stored, nil
 }
 
-// ProposeSavedTask keeps a person's agent's proposal of a saved task or of the organisation settings as an ask with no
+// ProposeTaskless keeps a person's agent's proposal of a saved task or of the organisation settings as an ask with no
 // task. Its key holds the version it is over, so the same call over a newer version is a new ask.
-func (a asks) ProposeSavedTask(ctx context.Context, in domain.Ask) (domain.Ask, error) {
+func (a asks) ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, error) {
 	doc, err := a.proposableOf(in.Spec.File)
 	if err != nil {
 		return domain.Ask{}, err

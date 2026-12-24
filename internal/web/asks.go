@@ -35,9 +35,9 @@ type Asks interface {
 	// proposes a change over with ProposeTaskSpec, whose in.Spec holds the whole new text.
 	TaskSpec(ctx context.Context, id domain.TaskID, token string) (domain.StoredSpec, error)
 	ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
-	// ProposeSavedTask keeps a person's agent's change of the saved task or the organisation settings in in.Spec.File, as
+	// ProposeTaskless keeps a person's agent's change of the saved task or the organisation settings in in.Spec.File, as
 	// an ask with no task.
-	ProposeSavedTask(ctx context.Context, in domain.Ask) (domain.Ask, error)
+	ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, error)
 	// Deliver keeps how typing an answered ask's answer into the agent's terminal went.
 	Deliver(ctx context.Context, id domain.TaskID, ask int64, d domain.AnswerDelivery, why string) (domain.Ask, error)
 }

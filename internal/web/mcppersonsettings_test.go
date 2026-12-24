@@ -72,7 +72,7 @@ type endedBefore struct {
 	answer string
 }
 
-func (e endedBefore) ProposeSavedTask(_ context.Context, in domain.Ask) (domain.Ask, error) {
+func (e endedBefore) ProposeTaskless(_ context.Context, in domain.Ask) (domain.Ask, error) {
 	in.ID, in.Answered, in.Answer, in.Spec.Base = 41, true, e.answer, 33
 	return in, nil
 }

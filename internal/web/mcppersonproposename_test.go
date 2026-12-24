@@ -9,8 +9,8 @@ import (
 	"github.com/IniZio/moor/internal/taskspec"
 )
 
-// ProposeSavedTask keeps the proposal as a person's agent made it, so a test reads which file it is over.
-func (q *questions) ProposeSavedTask(_ context.Context, in domain.Ask) (domain.Ask, error) {
+// ProposeTaskless keeps the proposal as a person's agent made it, so a test reads which file it is over.
+func (q *questions) ProposeTaskless(_ context.Context, in domain.Ask) (domain.Ask, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	in.ID = int64(len(q.list) + 1)

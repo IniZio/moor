@@ -131,7 +131,7 @@ func (p personScope) keep(ctx context.Context, s *server, doc proposalDoc, in pe
 	if nobody, err := s.nobodyDecides(ctx, ask); err != nil || nobody {
 		return toolRefusal("nobody can decide this yet, a person saves the " + specNoun(ask.Spec.Kind()) + " once first\n"), nil, err
 	}
-	got, err := s.deps.Asks.ProposeSavedTask(ctx, ask)
+	got, err := s.deps.Asks.ProposeTaskless(ctx, ask)
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
 	}
