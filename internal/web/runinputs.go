@@ -98,7 +98,8 @@ func formInputs(form url.Values) map[string]string {
 
 // inputsRefused answers a form's start that was refused for one of its inputs with the form's fields drawn again, the
 // values given kept and the words of the refusal beside the field at fault, and says it did. A start that did not come
-// from the form, or whose refusal is at no one field, is left to answer as it does.
+// from the form, or whose refusal is at no one field, is left to answer as it does. A page posts a key for each field it
+// drew, so a refusal at an input the form posted no key for has no field to sit beside and comes as a toast too.
 func inputsRefused(w http.ResponseWriter, r *http.Request, err error, f inputsForm, given map[string]string) bool {
 	var bad *domain.InputsError
 	if !isHTMX(r) || !errors.As(err, &bad) || bad.Input == "" {
@@ -106,7 +107,7 @@ func inputsRefused(w http.ResponseWriter, r *http.Request, err error, f inputsFo
 	}
 	w.Header().Set("HX-Reswap", "none")
 	msg := ""
-	if f.Toast {
+	if _, drawn := r.PostForm[inputPrefix+bad.Input]; f.Toast || !drawn {
 		msg = bad.Error() + "."
 	}
 	render(w, r, http.StatusUnprocessableEntity, inputsRefusal(inputsViewOf(f, bad.Declared, given, bad), msg))
