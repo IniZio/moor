@@ -23,14 +23,19 @@ func noteParts(text string) (head string, reason []string) {
 }
 
 // reasonRowChars is how many characters one row of a card's reason holds at the width of a phone, 360 px: the mean of the
-// rows a wrapped reason drew there.
-const reasonRowChars = 41
+// rows a wrapped reason drew there, measured over the seeded long reason in Chrome, 42.5 over a card 268 px wide.
+const reasonRowChars = 42
 
 // reasonFoldRows is how many rows of a reason show before Show all, and reasonFoldAbove the rows it may fill and show whole.
 const (
 	reasonFoldRows  = 4
 	reasonFoldAbove = 6
 )
+
+// reasonHead is the text of a reason before its fold, and reasonRest the text after it.
+func reasonHead(reason []string, fold int) string { return string([]rune(reasonText(reason))[:fold]) }
+
+func reasonRest(reason []string, fold int) string { return string([]rune(reasonText(reason))[fold:]) }
 
 // reasonRows is how many rows a line of a reason takes: its characters over a row, and at least one.
 func reasonRows(line string) int {
