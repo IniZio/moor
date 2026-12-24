@@ -23,17 +23,11 @@
   document.addEventListener('htmx:beforeRequest', (e) => {
     const { xhr, requestConfig: c } = e.detail;
     if (c.verb === 'get' || !committed.has(c.triggeringEvent?.type)) return;
-    const before = document.getElementById('notes');
-    let aborted = false;
-    xhr.addEventListener('abort', () => { aborted = true; });
-    // loadend follows htmx's own load handler, which has swapped the response and its out-of-band toast by then.
-    xhr.addEventListener('loadend', () => {
-      if (aborted) return;
-      if (!xhr.status) return show(0);
-      const notes = document.getElementById('notes');
-      const toasted = notes !== before && notes?.querySelector('.os-toast');
-      if (xhr.status >= 400 && !toasted) show(xhr.status);
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 400 && !xhr.getResponseHeader('Moor-Answered')) show(xhr.status);
     });
+    xhr.addEventListener('error', () => show(0));
+    xhr.addEventListener('timeout', () => show(0));
   });
   document.addEventListener('htmx:historyRestore', () => document.getElementById('notes')?.replaceChildren());
   document.addEventListener('moor:failed', (e) => show(e.detail.status, e.detail.text));

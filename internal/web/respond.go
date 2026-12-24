@@ -68,6 +68,9 @@ func render(w http.ResponseWriter, r *http.Request, status int, c templ.Componen
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
+	if swapped[status] {
+		w.Header().Set(answeredHeader, "1")
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
 }
