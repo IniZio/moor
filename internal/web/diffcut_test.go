@@ -187,20 +187,20 @@ func TestBlockTextAndCommentsAreNeverParents(t *testing.T) {
 
 func TestTwoChangesUnderOneKeyShowTheKeyOnce(t *testing.T) {
 	lines := docOf(
-		" rules:", "   tracker:", "     a: 1", "+    b: 2", "     c: 3", "     d: 4", "     e: 5", "     f: 6", "     g: 7", "+    h: 8", "     i: 9",
+		" rules:", "   tracker:", "     a: 1", "+    b: 2", "     c: 3", "     d: 4", "     e: 5", "     f: 6", "     g: 7", "     g2: 7", "+    h: 8", "     i: 9",
 	)
 	got := cutText(diffCut(lines))
 	if n := strings.Count(strings.Join(got, "\n"), "tracker:"); n != 1 {
 		t.Errorf("the cut shows tracker: %d times: %q", n, got)
 	}
-	want := []string{"  rules:", "    tracker:", "      a: 1", "+     b: 2", "      c: 3", "      d: 4", "…", "      f: 6", "      g: 7", "+     h: 8", "      i: 9"}
+	want := []string{"  rules:", "    tracker:", "      a: 1", "+     b: 2", "      c: 3", "      d: 4", "…", "      g: 7", "      g2: 7", "+     h: 8", "      i: 9"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the cut is %q, want %q", got, want)
 	}
 }
 
 func TestAGapIsTypedAndARealEllipsisLineIsNot(t *testing.T) {
-	lines := docOf(" a", " b", " …", "+x", " d", " e", " f", " g", " h")
+	lines := docOf(" a0", " a", " b", " …", "+x", " d", " e", " f", " g", " h")
 	cut := diffCut(lines)
 	var gaps int
 	real := -1
@@ -225,17 +225,118 @@ func TestAGapIsTypedAndARealEllipsisLineIsNot(t *testing.T) {
 	drawn(t, "the rows", page, []string{"whitespace-pre-wrap break-words\">…</span>"}, nil)
 }
 
+type diffedTaskSpecs struct{ TaskSpecService }
+
+func (diffedTaskSpecs) DiffFrom(ctx context.Context, _ string, base int, text string) ([]domain.DiffLine, error) {
+	return diffedSettings{}.DiffFrom(ctx, base, text)
+}
+
+type diffedRepoSpecs struct{ RepoSpecService }
+
+func (diffedRepoSpecs) DiffFrom(ctx context.Context, _ domain.Repo, base int, text string) ([]domain.DiffLine, error) {
+	return diffedSettings{}.DiffFrom(ctx, base, text)
+}
+
 func TestTheTaskPageAskDrawsTheCut(t *testing.T) {
-	s := &server{deps: Deps{Settings: diffedSettings{}}}
-	var v askView
-	s.fillSpecDiff(context.Background(), domain.Task{}, domain.SpecChange{File: domain.SettingsDoc, Base: 33, Text: "x"}, &v)
-	if len(v.Cut) != 11 || !v.Cut[5].Gap {
-		t.Fatalf("the ask holds %q, want the 4 changed lines with two around each and a gap: 11 rows", cutText(v.Cut))
+	s := &server{deps: Deps{Settings: diffedSettings{}, TaskSpecs: diffedTaskSpecs{}, RepoSpecs: diffedRepoSpecs{}}}
+	for _, file := range []string{domain.SettingsDoc, "nightly-check", ""} {
+		var v askView
+		s.fillSpecDiff(context.Background(), domain.Task{}, domain.SpecChange{File: file, Base: 33, Text: "x"}, &v)
+		if len(v.Cut) != 11 || !v.Cut[5].Gap {
+			t.Fatalf("the ask of %s holds %q, want the 4 changed lines with two around each and a gap: 11 rows", domain.SpecKindOf(file), cutText(v.Cut))
+		}
+		v.ID, v.State, v.Spec, v.Base, v.Options = "7", askSpec, specTitle(domain.SpecChange{File: file}), 33, []string{"Apply", "Drop"}
+		var b strings.Builder
+		if err := specAsk(runView{}, v).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		drawn(t, "the ask of "+string(domain.SpecKindOf(file)), b.String(), []string{"old host", "new host", "kept line 4", "kept line 35", "data-gap"}, []string{"far line", "kept line 5<", "kept line 34"})
 	}
-	v.ID, v.State, v.Spec, v.Base, v.Options = "7", askSpec, "the organisation settings", 33, []string{"Apply", "Drop"}
-	var b strings.Builder
-	if err := specAsk(runView{}, v).Render(context.Background(), &b); err != nil {
-		t.Fatal(err)
+}
+
+func TestABlockOfAListItemEndsAtTheColumnOfItsKey(t *testing.T) {
+	lines := docOf(
+		" steps:",
+		" - run: |",
+		"     make",
+		"   env:",
+		"     a: 1", "     b: 1", "     c: 1", "     d: 1", "     e: 1",
+		"+    z: 2",
+		" - |",
+		"   text",
+		" - name: x",
+	)
+	want := []int{-1, 0, 1, 1, 3, 3, 3, 3, 3, 3, 0, 10, 0}
+	if got := parentOf(lines); !slices.Equal(got, want) {
+		t.Errorf("the parents are %v, want %v", got, want)
 	}
-	drawn(t, "the ask", b.String(), []string{"old host", "new host", "kept line 4", "kept line 35", "data-gap"}, []string{"far line", "kept line 5<", "kept line 34"})
+	if got := cutText(diffCut(lines)); !slices.Contains(got, "    env:") {
+		t.Errorf("the cut %q leaves out env:, the key the change sits under", got)
+	}
+}
+
+func TestABlockEndsAtTheFirstLineThatIsNotDeeper(t *testing.T) {
+	lines := docOf(
+		" a:",
+		"   run: |",
+		"     make",
+		"   b:",
+		"     c:",
+		"+      d: 1",
+	)
+	want := []int{-1, 0, 1, 0, 3, 4}
+	if got := parentOf(lines); !slices.Equal(got, want) {
+		t.Errorf("the parents are %v, want %v", got, want)
+	}
+}
+
+func TestAKeyIsTheParentOfTheItemsAtItsOwnIndent(t *testing.T) {
+	lines := docOf(" x: 1", " y: 2", " z: 3", " hosts:", " - a", " - b", "+- c")
+	want := []int{-1, -1, -1, -1, 3, 3, 3}
+	if got := parentOf(lines); !slices.Equal(got, want) {
+		t.Errorf("the parents are %v, want %v", got, want)
+	}
+}
+
+func TestBlankLinesAndDocumentMarksAreNeverParents(t *testing.T) {
+	for _, mark := range []string{"---", "...", "--- # next"} {
+		lines := docOf(" "+mark, "   x: 1")
+		if got := parentOf(lines); !slices.Equal(got, []int{-1, -1}) {
+			t.Errorf("after %q the parents are %v, want [-1 -1]", mark, got)
+		}
+	}
+	for _, blank := range []string{"", "  "} {
+		lines := docOf(" a:", "   b: 1", " "+blank, "   c: 2")
+		if got := parentOf(lines); !slices.Equal(got, []int{-1, 0, -1, 0}) {
+			t.Errorf("around the blank %q the parents are %v, want [-1 0 -1 0]", blank, got)
+		}
+	}
+}
+
+func TestALineEndIsNoPartOfTheLine(t *testing.T) {
+	lines := docOf(" ---\r", "   x: 1\r", " rules:\r", "   a:\r", "     b: 1\r", " \r", "     c: 1\r", "+    z: 2\r")
+	want := []int{-1, -1, -1, 2, 3, -1, 3, 3}
+	if got := parentOf(lines); !slices.Equal(got, want) {
+		t.Errorf("the parents are %v, want %v", got, want)
+	}
+}
+
+func TestACommentNeverStartsBlockText(t *testing.T) {
+	lines := docOf(" rules: # see: |", "   a:", "+    e: 1")
+	if got := parentOf(lines); !slices.Equal(got, []int{-1, 0, 1}) {
+		t.Errorf("the parents are %v, want [-1 0 1]", got)
+	}
+}
+
+func TestALineLeftOutAloneIsDrawn(t *testing.T) {
+	lines := docOf(" a", " b", "+c", " d", " e", " f", " g", " h", "+i", " j")
+	got := cutText(diffCut(lines))
+	if len(got) != len(lines) || slices.Contains(got, "…") {
+		t.Errorf("the cut is %q, want every line and no gap in place of f", got)
+	}
+}
+
+func TestAGapTellsAScreenReaderLinesAreLeftOut(t *testing.T) {
+	page := renderText(t, diffRows([]cutRow{{Gap: true}}, "px-2"))
+	drawn(t, "the gap", page, []string{"<span aria-hidden=\"true\">…</span>", "<span class=\"sr-only\">lines left out</span>"}, []string{"data-gap aria-hidden"})
 }
