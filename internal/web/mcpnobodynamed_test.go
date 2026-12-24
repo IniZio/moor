@@ -87,6 +87,27 @@ func TestNobodyDecidesThePersonsAgentIsToldAWrongLoginFromNoneInTheWordsOfNote(t
 	}
 }
 
+func TestNobodyDecidesALoneAtNamesNobodyWhoseLoginWasNeverRead(t *testing.T) {
+	service := domain.ServicePerson("nightly")
+	for _, why := range []string{"Open the shop\nAsk @", "Open the shop\nAsk @ to decide"} {
+		for _, target := range []string{"settings", "repo_spec", "task_spec"} {
+			a := newSettingsAsks()
+			task := domain.Task{ID: "7", State: domain.Running, StartedBy: service}
+			srv := proposePortalOf(t, a, task, knownNotify{known: []domain.Person{anaPerson}}, v33())
+			text, isErr := callTool(t, srv, "propose", proposalWithText(target, why, "none"))
+			if !isErr || text != nobodyNoLogin("why") || len(a.sent) != 0 {
+				t.Errorf("a task's agent, %s, %q: error %v, got %q after %d proposals, want %q and none kept", target, why, isErr, text, len(a.sent), nobodyNoLogin("why"))
+			}
+		}
+		g := unsavedRig(anaPerson)
+		args := map[string]any{"target": "settings", "note": why, "edits": filesEdit()}
+		text, isErr := settingsCall(g, t, args)
+		if !isErr || text != nobodyNoLogin("note") || len(g.asks.list) != 0 {
+			t.Errorf("a person's agent, %q: error %v, got %q after %d asks, want %q and none kept", why, isErr, text, len(g.asks.list), nobodyNoLogin("note"))
+		}
+	}
+}
+
 func TestNobodyDecidesALoginThatContinuesWithADashDoesNotNameTheOneWhoDecides(t *testing.T) {
 	task := domain.Task{ID: "7", State: domain.Running, StartedBy: domain.ServicePerson("nightly")}
 	srv := proposePortalOf(t, newProposals(), task, knownNotify{known: []domain.Person{anaPerson}}, v33())
