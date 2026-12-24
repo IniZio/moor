@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 // DenyReason is the x-deny-reason a proxy answers a refused request with.
 type DenyReason string
 
@@ -29,5 +31,28 @@ const (
 	// DenyPullOwn is an edit, close or reopen of a pull request that no moor task opened, which no rule can allow.
 	DenyPullOwn DenyReason = "pull_not_own"
 )
+
+// DenyReasons lists every reason a proxy answers a refused request with.
+func DenyReasons() []DenyReason { return slices.Clone(denyReasons) }
+
+// Allowable is true when Allow can turn a refusal of this reason into the entry it carries: a host, a request or an
+// ask refusal that has an entry to add. Every other reason is fixed by a rule or a change a person writes, or never.
+func (r DenyReason) Allowable(entry string) bool {
+	return entry != "" && (r == DenyHost || r == DenyRequest || r == DenyAsk)
+}
+
+// NextStep is what a refusal of this reason tells a person to do instead of Allow, with no full stop, or "" when
+// the reason has no step of its own. The page words a row with it, and the 403 of the proxy ends with it.
+func (r DenyReason) NextStep() string { return nextSteps[r] }
+
+var nextSteps = map[DenyReason]string{
+	DenyMerge:      "Merging is never allowed",
+	DenyPullOwn:    "A task changes only pull requests moor opened",
+	DenyGraphQL:    "Edit graphql_mutations in settings",
+	DenyProtected:  "A protected branch takes no push from a task: edit protected_branches in settings",
+	DenyShadow:     "A Try only reads GitHub",
+	DenyShadowSlow: "A push to the Try's copy of GitHub ends after 2 minutes",
+	DenyForge:      "Give GitHub read access in the saved task, or pick it on a new task",
+}
 
 var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow, DenyShadowSlow, DenyForge, DenyPullOwn}
