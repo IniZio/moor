@@ -240,3 +240,31 @@ func TestAStartThatFoundItsImageMissingJustBeforeThePullOfItEndedPullsItNoSecond
 		t.Fatalf("docker pulled %q, want the one pull, since it brought the image before the second start began its own", got)
 	}
 }
+
+func TestAStartWhoseContextEndedPullsNothingOfAnImageTheHostHas(t *testing.T) {
+	pullLog, release := gatedDocker(t)
+	release()
+	const box = "example.test/box:1"
+	if err := os.WriteFile(filepath.Join(filepath.Dir(pullLog), "have"), []byte(box+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := New(Config{Prefix: "moorft-ended"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = d.Pull(ctx, Images{Box: box})
+	for {
+		d.mu.Lock()
+		n := len(d.flights)
+		d.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := pullsLogged(t, pullLog); len(got) != 0 {
+		t.Fatalf("docker pulled %q, want no pull of an image the host has, though the start's own context ended", got)
+	}
+}
