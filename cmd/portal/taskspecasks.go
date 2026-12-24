@@ -147,6 +147,14 @@ func proposedText(cur string, in domain.Ask, apply func([]byte, []domain.SpecEdi
 	return string(out), nil
 }
 
+// hiddenRefusal refuses text, a change of was, when a line it adds holds a character that does not show in a diff.
+func hiddenRefusal(was, text string) error {
+	if line := domain.HiddenAddedLine(settings.Diff(was, text)); line > 0 {
+		return fmt.Errorf("%w: a line the proposal adds holds a character that does not show, on line %d", domain.ErrRefused, line)
+	}
+	return nil
+}
+
 // firstOwnSpec stores cur, a task's own spec made from its row, as its version 1, or reads the one another call stored.
 func (a asks) firstOwnSpec(ctx context.Context, t domain.Task, cur domain.StoredSpec) (domain.StoredSpec, error) {
 	save := domain.TaskSpecSave{File: cur.File, SettingsSave: domain.SettingsSave{Text: cur.Text, Note: "made from the task, which started before its spec was stored", By: t.StartedBy}}

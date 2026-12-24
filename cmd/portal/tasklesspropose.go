@@ -7,7 +7,6 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/settings"
 )
 
 // proposable is what differs between the documents a person's agent proposes a change of with no task: how to read its
@@ -92,8 +91,8 @@ func (a asks) ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, e
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	if line := domain.HiddenAddedLine(settings.Diff(cur.Text, text)); line > 0 {
-		return domain.Ask{}, fmt.Errorf("%w: a line the proposal adds holds a character that does not show, on line %d", domain.ErrRefused, line)
+	if err := hiddenRefusal(cur.Text, text); err != nil {
+		return domain.Ask{}, err
 	}
 	in.Task = ""
 	in.Spec, in.SpecEdits = &domain.SpecChange{File: in.Spec.File, Base: cur.N, Text: text}, nil

@@ -42,7 +42,7 @@ func TestAProposalThatAddsAHiddenCharacterIsRefusedAtTheLineItAdds(t *testing.T)
 	p := newProposeRig(t, true)
 	hidden := strings.Replace(evidenceSpec, "Show evidence for", "Show evidence"+string(rune(0x202e))+" for", 1)
 	line := 1 + strings.Count(hidden[:strings.IndexRune(hidden, rune(0x202e))], "\n")
-	want := hiddenRefusal + strconv.Itoa(line) + "\n"
+	want := hiddenLineWords + strconv.Itoa(line) + "\n"
 	if text, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Reword", "text": hidden}); !isErr || text != want {
 		t.Errorf("error %v, %q, want a refusal %q", isErr, text, want)
 	}
@@ -52,7 +52,7 @@ func TestAProposalThatAddsAHiddenCharacterIsRefusedAtTheLineItAdds(t *testing.T)
 	p.ana.call(get("", "/inbox")).has(t, http.StatusOK, waiting(0))
 }
 
-const hiddenRefusal = "a line the proposal adds holds a character that does not show, on line "
+const hiddenLineWords = "a line the proposal adds holds a character that does not show, on line "
 
 func TestASavedTaskThatHoldsAHiddenCharacterTakesAProposalOfAnotherKeyButNotOneThatKeepsItOnAChangedLine(t *testing.T) {
 	t.Parallel()
@@ -64,7 +64,7 @@ func TestASavedTaskThatHoldsAHiddenCharacterTakesAProposalOfAnotherKeyButNotOneT
 	}
 	same := strings.Replace(held, "Show"+zw+" evidence for", "Show"+zw+" plain evidence for", 1)
 	line := 1 + strings.Count(same[:strings.Index(same, zw)], "\n")
-	want := hiddenRefusal + strconv.Itoa(line) + "\n"
+	want := hiddenLineWords + strconv.Itoa(line) + "\n"
 	if text, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Reword", "text": same}); !isErr || text != want {
 		t.Errorf("a changed line that keeps the character: error %v, %q, want a refusal %q", isErr, text, want)
 	}
