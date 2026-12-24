@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -80,5 +81,34 @@ func TestTheCardOfAOneLineNoteDrawsNoReason(t *testing.T) {
 	page.has(t, http.StatusOK, "Open the files host")
 	if got := textsOf(t, page.body, func(n *html.Node) bool { return hasData(n, "data-reason") }); len(got) != 0 {
 		t.Errorf("a note of one line draws the reason %q", got)
+	}
+}
+
+func TestTheTaskPageDrawsTheTitleAndReasonOfAProposalAsTheCardDoes(t *testing.T) {
+	t.Parallel()
+	s := newSettingsRig(t)
+	ask := s.proposeNote("27", reasonNote)
+	id := strconv.FormatInt(ask.ID, 10)
+	inCard := func(n *html.Node) bool { return n.Data == "section" && htmlAttr(n, "id") == "ask-"+id }
+	page := s.ana.call(get("", "/tasks/27"))
+	page.has(t, http.StatusOK)
+	doc, err := html.Parse(strings.NewReader(page.body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards := htmlFind(doc, inCard)
+	if len(cards) != 1 {
+		t.Fatalf("the page has %d cards of ask %s, want 1", len(cards), id)
+	}
+	var titles, reasons []string
+	for _, n := range htmlFind(cards[0], func(n *html.Node) bool { return n.Data == "h3" }) {
+		titles = append(titles, htmlText(n))
+	}
+	for _, n := range htmlFind(cards[0], func(n *html.Node) bool { return hasData(n, "data-reason") }) {
+		reasons = append(reasons, htmlText(n))
+	}
+	wantReason := "The agent reads files kept there.\nIt links https://files.example.com/a/very/long/address once a day."
+	if !slices.Equal(titles, []string{"Open the files host? The report links them"}) || !slices.Equal(reasons, []string{wantReason}) {
+		t.Errorf("the task page reads the title %q and the reason %q, want what the card reads", titles, reasons)
 	}
 }

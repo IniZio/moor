@@ -105,6 +105,8 @@
   /* ---------- Ask card: the one raised card; proposals take its shape ---------- */
   .mo-needs { flex: none; inline-size: 14px; block-size: 14px; color: var(--moor-needs); }
   .mo-ask-refused { margin: 0; font-size: 13px; line-height: 18px; color: var(--os-bad); max-inline-size: 64ch; }
+  /* The reason of a proposal keeps the line breaks of its note, and a long word or address breaks inside itself. */
+  .mo-ask-reason { white-space: pre-line; overflow-wrap: anywhere; }
   .mo-ask-status { font-size: 12px; color: var(--os-muted); }
   .mo-ask-status:empty { display: none; }
   .mo-ask-ref { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--os-radius-control); background: var(--os-well); font-size: 12px; color: var(--os-muted); }

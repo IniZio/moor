@@ -842,9 +842,29 @@ templ boxPane(v runView) {
 	</section>
 }
 
-// askText is the question as the card's heading and the rest as its reason.
+// askText is the ask as the card's heading and the rest as its reason. A proposal splits at the first line of its note, a
+// question at its first question mark.
 templ askText(a askView) {
-	for i, p := range askParts(a.Text) {
+	if a.Proposal {
+		@proposalText(a.Text)
+	} else {
+		@questionText(a.Text)
+	}
+}
+
+// proposalText is a proposal's note as its title and, under it, its reason in one element that keeps its lines.
+templ proposalText(note string) {
+	{{ head, reason := noteParts(note) }}
+	if head != "" {
+		<h3 class="os-conversation-card-title">{ head }</h3>
+	}
+	if len(reason) > 0 {
+		<p class="os-conversation-card-text mo-ask-reason" data-reason>{ reasonText(reason) }</p>
+	}
+}
+
+templ questionText(text string) {
+	for i, p := range askParts(text) {
 		if i == 0 {
 			<h3 class="os-conversation-card-title">{ p }</h3>
 		} else {
