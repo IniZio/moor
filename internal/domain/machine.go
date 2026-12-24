@@ -116,29 +116,6 @@ type MachineUpdate struct {
 	Since  time.Time
 }
 
-// UpdateWait is the wait of a waiting task that machine updates hold back: every linked machine is updating or busy and
-// one is updating. Placement skips a machine whose update is out, so no task starts on one. Kind is empty otherwise.
-func UpdateWait(ms []Machine, now time.Time) Wait {
-	var updating, busy []RunnerID
-	for _, m := range ms {
-		if m.State(now) != MachineLinked {
-			continue
-		}
-		switch {
-		case m.Update.State == UpdateUpdating:
-			updating = append(updating, m.ID)
-		case m.Running == 0:
-			return Wait{}
-		default:
-			busy = append(busy, m.ID)
-		}
-	}
-	if len(updating) == 0 {
-		return Wait{}
-	}
-	return Wait{Kind: WaitUpdating, Machines: updating, Busy: busy}
-}
-
 // State reads the row at now. A revoke outranks a drain, and a drain outranks the link.
 func (m Machine) State(now time.Time) MachineState {
 	switch {
