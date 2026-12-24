@@ -88,10 +88,10 @@ func seedSettingsProposal(ctx context.Context, db *store.Store, now time.Time) e
 		return wrap("settings proposal", err)
 	}
 	text := strings.Replace(v.Text, "    allow: [\"POST /graphql\"]\n", "    allow: [\"POST /graphql\"]\n    graphql_mutations: []\n", 1)
-	text += "  files-host:\n    hosts: [files.example.com]\n    allow: [\"GET /**\"]\n"
+	text += "  files-host:\n    hosts: [files.example.com, cdn.example.com, uploads.example.com]\n    allow: [\"GET /**\"]\n"
 	_, err = db.AddAsk(ctx, domain.Ask{
 		Key: settingsProposalKey, Kind: domain.AskPropose, From: domain.ServicePerson("nightly"),
-		Text: "Limit the tracker to queries and open the files host\nThe tracker has no use for mutations, and the nightly report links files kept on files.example.com",
+		Text: "Limit the tracker to queries and open the files hosts\nThe tracker has no use for mutations, and the nightly report links files kept on three hosts under example.com",
 		Spec: &domain.SpecChange{File: domain.SettingsDoc, Base: v.N, Text: text},
 	})
 	return wrap("settings proposal", err)
