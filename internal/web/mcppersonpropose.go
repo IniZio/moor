@@ -12,7 +12,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// targetSettings is the target of a call that changes the organisation settings. The task scope's tool takes no such target.
+// targetSettings is the target of a call that changes the organisation settings.
 const targetSettings = "settings"
 
 type personProposeArgs struct {
@@ -56,7 +56,7 @@ var proposalDocs = map[string]proposalDoc{
 			return domain.SettingsDoc, "", nil
 		},
 		noun: func(string) string { return "the organisation settings" },
-		read: func(ctx context.Context, s *server) (*mcp.CallToolResult, error) { return readSettings(ctx, s) },
+		read: func(ctx context.Context, s *server) (*mcp.CallToolResult, error) { return readSettings(ctx, s, "note") },
 	},
 }
 
@@ -128,8 +128,8 @@ func (p personScope) keep(ctx context.Context, s *server, doc proposalDoc, in pe
 	}{p.person, in}), Kind: domain.AskPropose, Text: in.Note, From: p.person}
 	ask.Spec, ask.SpecEdits = proposeArgs{Text: in.Text, Edits: in.Edits}.specChange()
 	ask.Spec.File = file
-	if nobody, err := s.nobodyDecides(ctx, ask); err != nil || nobody {
-		return toolRefusal("nobody can decide this yet, a person saves the " + specNoun(ask.Spec.Kind()) + " once first\n"), nil, err
+	if nobody, err := s.nobodyDecides(ctx, nil, ask); err != nil || nobody {
+		return toolRefusal(nobodyLine("note")), nil, err
 	}
 	got, err := s.deps.Asks.ProposeTaskless(ctx, ask)
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
@@ -142,23 +142,38 @@ func (p personScope) keep(ctx context.Context, s *server, doc proposalDoc, in pe
 	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. A person applies or drops it at %s\n", doc.noun(file), got.Spec.Base, strings.TrimRight(s.cfg.PublicURL, "/")+at)), nil, nil
 }
 
-// nobodyDecides tells whether the proposal ask, which has no task, reaches nobody: no person who decides watches or saved
-// its document, or is named in its note.
-func (s *server) nobodyDecides(ctx context.Context, ask domain.Ask) (bool, error) {
+// nobodyLine is the refusal of a proposal that reaches nobody who decides it: its words, with the name of the field that
+// holds the reason and can name a person.
+func nobodyLine(reason string) string {
+	return "nobody can decide this yet, name a person who decides in " + reason + " with an @ before their login\n"
+}
+
+// nobodyDecides tells whether the proposal ask reaches nobody: no person who decides is told of it, by task when it has
+// one, or by the document it changes when it has none. A portal with no Notify tells nobody.
+func (s *server) nobodyDecides(ctx context.Context, task *domain.Task, ask domain.Ask) (bool, error) {
 	if s.deps.Notify == nil {
 		return true, nil
 	}
-	aud, _, err := s.audience(ctx, nil)
+	var tasks []domain.Task
+	if task != nil {
+		tasks = []domain.Task{*task}
+	}
+	aud, _, err := s.audience(ctx, tasks)
 	if err != nil {
 		return false, err
 	}
-	return len(aud.TasklessTo(ask).To) == 0, nil
+	if task == nil {
+		return len(aud.TasklessTo(ask).To) == 0, nil
+	}
+	return len(aud.AskTo(*task, ask).To) == 0, nil
 }
 
 // settingsEditsHint is how the read of the settings says to change them.
 const settingsEditsHint = `edits, each a key and its whole new value as YAML, such as edits: [{"key": "rules.example.hosts", "value": "[api.example.com]"}]. Give text only to rewrite the whole document`
 
-func readSettings(ctx context.Context, s *server) (*mcp.CallToolResult, error) {
+// readSettings is the newest organisation settings as the agent reads them to propose a change; reason names the field
+// that holds the reason of a proposal, which the scopes call differently.
+func readSettings(ctx context.Context, s *server, reason string) (*mcp.CallToolResult, error) {
 	if s.deps.Settings == nil {
 		return toolRefusal(domain.NoSettings + "\n"), nil
 	}
@@ -170,5 +185,5 @@ func readSettings(ctx context.Context, s *server) (*mcp.CallToolResult, error) {
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	return toolText(fmt.Sprintf("the organisation settings v%d follow. To change them, call propose again with target settings, note and %s.\n```yaml\n%s```\n", v.N, settingsEditsHint, text)), nil
+	return toolText(fmt.Sprintf("the organisation settings v%d follow. To change them, call propose again with target settings, %s and %s.\n```yaml\n%s```\n", v.N, reason, settingsEditsHint, text)), nil
 }

@@ -139,8 +139,8 @@ func TestProposeRefusesEachWrongCallInTheWordsAnAgentReads(t *testing.T) {
 		wrong("a target that is none", edits(map[string]any{"target": "home"}), mia, "give target task_spec, for a saved task, or settings, for the organisation settings, not \"home\"\n"),
 		wrong("a saved task with no task", edits(map[string]any{"target": "task_spec"}), mia, "give task, the saved task to change, with target task_spec\n"),
 		wrong("no task and no target", edits(map[string]any{"target": nil}), mia, "give task, the saved task to change, with target task_spec\n"),
-		wrong("nobody saved the settings", edits(nil), nil, "nobody can decide this yet, a person saves the organisation settings once first\n"),
-		wrong("only a service saved them", edits(nil), nightly, "nobody can decide this yet, a person saves the organisation settings once first\n"),
+		wrong("nobody saved the settings", edits(nil), nil, "nobody can decide this yet, name a person who decides in note with an @ before their login\n"),
+		wrong("only a service saved them", edits(nil), nightly, "nobody can decide this yet, name a person who decides in note with an @ before their login\n"),
 	} {
 		g := settingsRig(c.savers...)
 		if text, isErr := settingsCall(g, t, c.args); !isErr || text != c.refusal {
@@ -155,7 +155,7 @@ func TestProposeRefusesEachWrongCallInTheWordsAnAgentReads(t *testing.T) {
 func TestProposeRefusesASavedTaskNobodyHasSavedAsItDoesTheSettings(t *testing.T) {
 	g := unsavedRig()
 	args := map[string]any{"task": "project-map", "note": "n", "edits": filesEdit()}
-	want := "nobody can decide this yet, a person saves the saved task once first\n"
+	want := "nobody can decide this yet, name a person who decides in note with an @ before their login\n"
 	if text, isErr := settingsCall(g, t, args); !isErr || text != want {
 		t.Errorf("error %v, got %q, want %q", isErr, text, want)
 	}
@@ -233,7 +233,7 @@ func TestANoteThatNamesAPersonWhoDecidesIsKeptWithNobodyWhoSavedAndOneThatNamesA
 			want string
 		}{
 			"a person who decides": {"Allow files\nAsk @github.com/ana", "Proposed a change to "},
-			"a service":            {"Allow files\nAsk @service:nightly", "nobody can decide this yet, a person saves the "},
+			"a service":            {"Allow files\nAsk @service:nightly", "nobody can decide this yet, name a person who decides in note with an @ before their login"},
 		} {
 			g := unsavedRig(anaPerson, domain.ServicePerson("nightly"))
 			args := map[string]any{"target": target, "note": c.note, "edits": filesEdit()}
