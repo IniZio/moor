@@ -367,6 +367,25 @@ func TestAProposalOfTheSettingsOfATaskATryMeasuresIsKeptApartOverTheVersionItSta
 	s.keptNothingElse("43", "Open the files host")
 }
 
+func TestTheSameCallOfATaskATryMeasuresAfterAPersonSavedTheSettingsIsStillTheOneKeptProposalAndAnswersAsBefore(t *testing.T) {
+	t.Parallel()
+	s := newSettingsRig(t)
+	s.measuredOf("43", domain.ServicePerson("nightly"), true, "v1 sha256:0a0a0a0a0a0a")
+	args := taskArgs(map[string]any{"edits": []map[string]any{{"key": "rules.files-host", "value": filesRule}}})
+	first, isErr := s.taskProposes("43", args)
+	if isErr || first != domain.KeptAnswer {
+		t.Fatalf("error %v, %q, want the sentence of a kept proposal", isErr, first)
+	}
+	s.ana.call(put("", 2, s.proposed)).has(t, http.StatusOK, `"version":3`)
+	if again, isErr := s.taskProposes("43", args); isErr || again != first {
+		t.Fatalf("error %v, %q, want the answer of the first call, %q", isErr, again, first)
+	}
+	got, err := s.store().KeptProposals(context.Background(), "43")
+	if err != nil || len(got) != 1 || got[0].Spec == nil || got[0].Spec.Base != 1 {
+		t.Errorf("kept %+v (%v), want the one proposal over v1, which the task started under", got, err)
+	}
+}
+
 func TestAProposalOfTheSettingsOfATaskATryMeasuresIsKeptOverTheNewestVersionWithNoLockAndOverVersionZeroWithNoStamp(t *testing.T) {
 	t.Parallel()
 	s := newSettingsRig(t)
