@@ -103,7 +103,7 @@ func wantWait(t *testing.T, s *server, task domain.Task, want waitWant) *waitVie
 
 func TestAQueuedTaskNoMachineIsBigEnoughForSaysItWaitsForABiggerMachine(t *testing.T) {
 	big := queuedBoxes("20", 4)
-	s := placedServer(roomy{ms: []domain.Machine{stored("m1", "builder-1", domain.Room{Slots: 3, Free: 3, Proto: 9})}}, big)
+	s := placedServer(roomy{ms: []domain.Machine{stored("m1", "builder-1", domain.Room{Slots: 3, Free: 1, Holders: []domain.TaskID{"7"}, Proto: 9})}}, big)
 	v := wantWait(t, s, big, waitWant{domain.WaitMachineSmall, "Queued for a bigger machine. No linked machine has 4 slots. builder-1 has 3.", []string{}, "queued for a bigger machine"})
 	if v.Waits != "Queued for a bigger machine." || v.Head != "No linked machine has 4 slots." || v.More != "builder-1 has 3." {
 		t.Errorf("card %q, %q, %q", v.Waits, v.Head, v.More)
