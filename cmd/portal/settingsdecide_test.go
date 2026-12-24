@@ -62,6 +62,17 @@ func TestAnApplyOfAProposalOfTheSettingsTiedToATaskSavesTheNextVersionUnderTheCl
 	s.decideFor(s.ana, ask, domain.ApplyAnswer).has(t, http.StatusConflict)
 }
 
+func TestAStaleApplyOnATaskPageSaysTheOrganisationSettingsChangedFirst(t *testing.T) {
+	t.Parallel()
+	s := newSettingsRig(t)
+	ask := s.proposeFor("25", domain.Waiting, 2, s.proposed)
+	s.ben.call(put("", 2, strings.Replace(s.current().Text, "api.example.com", "api.example.org", 1))).has(t, http.StatusOK, `"version":3`)
+	path := "/api/tasks/25/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"
+	got := s.ana.call(req{method: http.MethodPost, path: path, json: true, body: `{"answer":"Apply"}`})
+	got.has(t, http.StatusConflict, `"stale":"The organisation settings changed first, so nothing was applied."`)
+	got.lacks(t, "saved task", "repository")
+}
+
 func TestADropOfAProposalOfTheSettingsTiedToATaskSavesNothingAndTypesNothingChanged(t *testing.T) {
 	t.Parallel()
 	s := newSettingsRig(t)

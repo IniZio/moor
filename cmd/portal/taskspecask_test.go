@@ -196,7 +196,8 @@ func TestAProposalOnAnOwnSpecThatMovedOnGoesStaleAndTheApplyAnswersWithTheNewest
 	}
 	ask := a.taskSpecAsks("61")[0]
 	got := a.answerAsk("61", ask.ID, "Apply")
-	got.has(t, http.StatusConflict, `"newest":2`)
+	got.has(t, http.StatusConflict, `"newest":2`, `"version":2`, `"stale":"The saved task changed first, so nothing was applied."`)
+	got.lacks(t, "repository", "organisation")
 	var body struct{ Text string }
 	if err := json.Unmarshal([]byte(got.body), &body); err != nil || body.Text != newer {
 		t.Errorf("the stale answer's text %q (%v), want v2's", body.Text, err)

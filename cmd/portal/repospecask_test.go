@@ -138,6 +138,17 @@ func TestARepositorySettingsApplyOverAMovedBaseIsStale(t *testing.T) {
 	}
 }
 
+func TestAStaleApplyOnATaskPageSaysTheRepositorySettingsChangedFirst(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	a.saveSpec(shopWeb, 0, specV1)
+	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com", specFonts)
+	a.saveSpec(shopWeb, 1, "hosts:\n  - archive.debian.org\n")
+	got := a.answerSpec("41", ask, "Apply")
+	got.has(t, http.StatusConflict, `"stale":"The repository settings changed first, so nothing was applied."`)
+	got.lacks(t, "saved task", "organisation")
+}
+
 func TestDroppingARepoSpecProposalSavesNothing(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)

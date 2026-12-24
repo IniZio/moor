@@ -209,8 +209,8 @@ func (s *server) answerAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	got, err := s.answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()), sightOf(r.Context()))
 	var stale *domain.StaleSettingsError
-	if errors.As(err, &stale) && got.Spec != nil && got.Spec.Kind().OfTaskSpec() && s.deps.TaskSpecs != nil {
-		s.staleProposal(w, r, got.Spec.File, err)
+	if errors.As(err, &stale) && got.Spec != nil {
+		s.staleProposal(w, r, got, err)
 		return
 	}
 	s.writeAsk(w, r, got, err)
@@ -241,15 +241,20 @@ func (s *server) typeAnswered(ctx context.Context, a domain.Ask, by domain.Perso
 	return a, domain.ErrNotFound
 }
 
-// staleProposal answers an Apply on a task spec that moved on past the proposal's base as the editor answers a stale
-// save: 409 with the newest version and its text.
-func (s *server) staleProposal(w http.ResponseWriter, r *http.Request, file string, err error) {
-	cur, curErr := s.deps.TaskSpecs.Current(r.Context(), file)
-	if curErr != nil {
-		serverError(w, r, curErr)
-		return
+// staleProposal answers an Apply on a document that moved on past the proposal's base: 409 with the error and, as
+// staleLine words it, the sentence a page prints. A task spec's answer adds the newest version and its text, as the
+// editor answers a stale save.
+func (s *server) staleProposal(w http.ResponseWriter, r *http.Request, a domain.Ask, err error) {
+	body := map[string]any{"error": err.Error(), "stale": staleLine(a)}
+	if a.Spec.Kind().OfTaskSpec() && s.deps.TaskSpecs != nil {
+		cur, curErr := s.deps.TaskSpecs.Current(r.Context(), a.Spec.File)
+		if curErr != nil {
+			serverError(w, r, curErr)
+			return
+		}
+		body["newest"], body["version"], body["text"] = cur.N, cur.N, cur.Text
 	}
-	writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "newest": cur.N, "version": cur.N, "text": cur.Text})
+	writeJSON(w, http.StatusConflict, body)
 }
 
 func (s *server) writeAsk(w http.ResponseWriter, r *http.Request, a domain.Ask, err error) {
