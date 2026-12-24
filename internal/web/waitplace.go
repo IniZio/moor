@@ -70,28 +70,36 @@ func (s *server) waitsOver(ctx context.Context, ms []domain.Machine, order []dom
 func (s *server) read(ctx context.Context, order []domain.QueuedTask, asked map[domain.TaskID]domain.Task) []walked {
 	out := make([]walked, 0, len(order))
 	for _, q := range order {
-		if t, ok := asked[q.ID]; ok {
-			out = append(out, walked{id: q.ID, t: &t})
-			continue
-		}
-		t, err := s.deps.Tasks.Load(ctx, q.ID)
-		if err != nil {
-			out = append(out, walked{id: q.ID})
-			continue
-		}
-		w := walked{id: q.ID, t: &t}
-		if _, byTask := t.StartedByTask(); byTask {
-			ahead, found, err := s.deps.Tasks.RunAhead(ctx, t)
-			if err != nil {
+		t, known := asked[q.ID]
+		if !known {
+			var err error
+			if t, err = s.deps.Tasks.Load(ctx, q.ID); err != nil {
+				out = append(out, walked{id: q.ID})
 				continue
 			}
-			if found {
-				w.behind = ahead.ID
-			}
 		}
-		out = append(out, w)
+		behind, ok := s.behind(ctx, t, known)
+		if ok {
+			out = append(out, walked{id: q.ID, t: &t, behind: behind})
+		}
 	}
 	return out
+}
+
+// behind is the run ahead of t that it waits behind, empty when none, and false when it cannot be read. A task the caller
+// asked for waits behind none.
+func (s *server) behind(ctx context.Context, t domain.Task, asked bool) (domain.TaskID, bool) {
+	if _, byTask := t.StartedByTask(); asked || !byTask {
+		return "", true
+	}
+	ahead, found, err := s.deps.Tasks.RunAhead(ctx, t)
+	if err != nil {
+		return "", false
+	}
+	if found {
+		return ahead.ID, true
+	}
+	return "", true
 }
 
 // placeOn is what machine m does with queue on the room its link stored, held back while its host is short.

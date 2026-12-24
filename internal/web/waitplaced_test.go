@@ -72,8 +72,16 @@ func placedServer(m roomy, tasks ...domain.Task) *server {
 }
 
 // wantWait checks the card, the JSON line, the tasks and the row tail of the wait of the queued task t.
-func wantWait(t *testing.T, s *server, task domain.Task, kind domain.WaitKind, line string, tasks []string, tail string) *waitView {
+type waitWant struct {
+	kind  domain.WaitKind
+	line  string
+	tasks []string
+	tail  string
+}
+
+func wantWait(t *testing.T, s *server, task domain.Task, want waitWant) *waitView {
 	t.Helper()
+	kind, line, tasks, tail := want.kind, want.line, want.tasks, want.tail
 	v := s.waitsFor(context.Background(), task)
 	if v == nil || v.Kind != kind {
 		t.Fatalf("task %s waits %+v, want %s", task.ID, v, kind)
@@ -96,7 +104,7 @@ func wantWait(t *testing.T, s *server, task domain.Task, kind domain.WaitKind, l
 func TestAQueuedTaskNoMachineIsBigEnoughForSaysItWaitsForABiggerMachine(t *testing.T) {
 	big := queuedBoxes("20", 4)
 	s := placedServer(roomy{ms: []domain.Machine{stored("m1", "builder-1", domain.Room{Slots: 3, Free: 3, Proto: 9})}}, big)
-	v := wantWait(t, s, big, domain.WaitMachineSmall, "Queued for a bigger machine. No linked machine has 4 slots. builder-1 has 3.", []string{}, "queued for a bigger machine")
+	v := wantWait(t, s, big, waitWant{domain.WaitMachineSmall, "Queued for a bigger machine. No linked machine has 4 slots. builder-1 has 3.", []string{}, "queued for a bigger machine"})
 	if v.Waits != "Queued for a bigger machine." || v.Head != "No linked machine has 4 slots." || v.More != "builder-1 has 3." {
 		t.Errorf("card %q, %q, %q", v.Waits, v.Head, v.More)
 	}
@@ -107,7 +115,7 @@ func TestAQueuedTaskThatPreparesAnotherMachineNamesItAndSaysItIsNotLinked(t *tes
 	prep := queuedBoxes("20", 0)
 	prep.Prepare = &domain.Prepare{Machine: "builder-2"}
 	s := placedServer(roomy{ms: []domain.Machine{stored("m1", "builder-1", domain.Room{Slots: 3, Free: 3, Proto: 9})}}, prep)
-	v := wantWait(t, s, prep, domain.WaitOtherMachine, "Queued for builder-2. This task prepares builder-2, which is not linked.", []string{}, "queued for a machine")
+	v := wantWait(t, s, prep, waitWant{domain.WaitOtherMachine, "Queued for builder-2. This task prepares builder-2, which is not linked.", []string{}, "queued for a machine"})
 	if v.Waits != "Queued for builder-2." || v.Head != "This task prepares builder-2, which is not linked." || v.More != "" {
 		t.Errorf("card %q, %q, %q", v.Waits, v.Head, v.More)
 	}
@@ -117,7 +125,7 @@ func TestAQueuedTaskNoRunnerIsNewEnoughForSaysItWaitsForANewerRunnerAndWhy(t *te
 	task := queuedBoxes("20", 0)
 	s := placedServer(roomy{ms: []domain.Machine{stored("m1", "builder-1", domain.Room{Slots: 3, Free: 3, Proto: 7})}}, task)
 	why := "m1's runner speaks protocol 7; this task keeps a work tree per repository, which needs 8"
-	v := wantWait(t, s, task, domain.WaitRunnerOld, "Queued for a newer runner. "+why, []string{}, "queued for a newer runner")
+	v := wantWait(t, s, task, waitWant{domain.WaitRunnerOld, "Queued for a newer runner. " + why, []string{}, "queued for a newer runner"})
 	if v.Waits != "Queued for a newer runner." || v.Head != why || v.More != "" {
 		t.Errorf("card %q, %q, %q", v.Waits, v.Head, v.More)
 	}
@@ -128,7 +136,7 @@ func TestAQueuedTaskBehindATaskThatWakesFirstNamesItAndSaysItCarriesOn(t *testin
 	wake := domain.Room{Slots: 3, Free: 1, Holders: []domain.TaskID{"2050"}, Wake: &domain.QueuedTask{ID: "2062", Slots: 2}, Proto: 9}
 	s := placedServer(roomy{ms: []domain.Machine{stored("m1", "builder-1", wake)}}, task)
 	more := "It carries on first, when a slot is free."
-	v := wantWait(t, s, task, domain.WaitBehindWake, "Queued behind #2062. "+more, []string{"2062"}, "queued behind #2062")
+	v := wantWait(t, s, task, waitWant{domain.WaitBehindWake, "Queued behind #2062. " + more, []string{"2062"}, "queued behind #2062"})
 	if v.Waits != "Queued behind #2062." || v.Head != "Queued behind" || v.More != more {
 		t.Errorf("card %q, %q, %q", v.Waits, v.Head, v.More)
 	}
@@ -141,7 +149,7 @@ func TestAQueuedTaskBehindTwoTasksThatWakeFirstNamesBoth(t *testing.T) {
 		return domain.Room{Slots: 3, Free: 1, Wake: &domain.QueuedTask{ID: wake, Slots: 2}, Proto: 9}
 	}
 	s := placedServer(roomy{ms: []domain.Machine{stored("m1", "builder-1", room("2070")), stored("m2", "builder-2", room("2062"))}}, task)
-	wantWait(t, s, task, domain.WaitBehindWake, "Queued behind #2062, #2070. They carry on first, when a slot is free.", []string{"2062", "2070"}, "queued behind #2062, #2070")
+	wantWait(t, s, task, waitWant{domain.WaitBehindWake, "Queued behind #2062, #2070. They carry on first, when a slot is free.", []string{"2062", "2070"}, "queued behind #2062, #2070"})
 }
 
 func TestAQueuedTaskABusyMachineAndAnUpdatingOneHoldBackSaysTheUpdateAndWhoIsFull(t *testing.T) {
@@ -204,5 +212,5 @@ func TestAQueuedTaskSaysWhatAnotherMachineGivesWhenOneLiveMachineHasNoRoom(t *te
 	noRoom := domain.Machine{ID: "m2", PubKey: []byte{1}, Holder: "r1", HeardAt: time.Now()}
 	full := stored("m3", "builder-3", domain.Room{Slots: 3, Free: 0, Holders: []domain.TaskID{"7"}, Proto: 9})
 	s := placedServer(roomy{ms: []domain.Machine{noRoom, full}}, task)
-	wantWait(t, s, task, domain.WaitSlotsTaken, "Queued for a free slot. Every machine's slots are taken by #7.", []string{"7"}, "queued for a free slot")
+	wantWait(t, s, task, waitWant{domain.WaitSlotsTaken, "Queued for a free slot. Every machine's slots are taken by #7.", []string{"7"}, "queued for a free slot"})
 }

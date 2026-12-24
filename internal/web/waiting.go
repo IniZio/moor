@@ -384,6 +384,16 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 	if err != nil {
 		return
 	}
+	waits := s.queuedWaits(ctx, ms, s.markBehind(ctx, items, rows))
+	for i, it := range items {
+		if w, ok := waits[it.Task.ID]; ok && it.Task.State == domain.Queued {
+			rows[i].Wait = waitTag(waitViewOf(w, ms...).holding(it.Task.Slots()))
+		}
+	}
+}
+
+// markBehind marks each queued row that waits for a run ahead of it, and gives the other queued tasks.
+func (s *server) markBehind(ctx context.Context, items []domain.TaskListing, rows []rowView) []domain.Task {
 	var asked []domain.Task
 	for i, it := range items {
 		if it.Task.State != domain.Queued {
@@ -395,10 +405,5 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 		}
 		asked = append(asked, it.Task)
 	}
-	waits := s.queuedWaits(ctx, ms, asked)
-	for i, it := range items {
-		if w, ok := waits[it.Task.ID]; ok && it.Task.State == domain.Queued {
-			rows[i].Wait = waitTag(waitViewOf(w, ms...).holding(it.Task.Slots()))
-		}
-	}
+	return asked
 }
