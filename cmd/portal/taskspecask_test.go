@@ -133,7 +133,8 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	}
 	page := r.do(get("Mia", "/tasks/61"))
 	page.has(t, http.StatusOK, "claude proposes a change to this task", "over v1", "Read the docs",
-		`>+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this task once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
+		"Its permissions reach this task once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
+	page.hasDiffLine(t, "added", `+     "example-org/docs-site": [read]`)
 	page.lacks(t, "does not change this task")
 	r.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, "saved task change: Read the docs")
 

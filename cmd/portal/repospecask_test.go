@@ -78,7 +78,8 @@ func TestARepoSpecProposalIsAnAskOverTheNewestVersionThatTheTaskWaitsOn(t *testi
 	}
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, "The agent proposes a change to this repository&#39;s settings", "over v1", "Allow fonts.example.com",
-		`data-diff="added">+   - fonts.example.com</div>`, `data-answer="Apply"`, `data-answer="Drop"`)
+		`data-answer="Apply"`, `data-answer="Drop"`)
+	page.hasDiffLine(t, "added", "+   - fonts.example.com")
 	a.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, "repository settings change: Allow fonts.example.com")
 }
 

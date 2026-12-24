@@ -137,6 +137,10 @@ func htmlAttr(n *html.Node, key string) string {
 
 // htmlWords is the text under n, as a person reads it: its words with single spaces.
 func htmlWords(n *html.Node) string {
+	return strings.Join(strings.Fields(htmlText(n)), " ")
+}
+
+func htmlText(n *html.Node) string {
 	if n == nil {
 		return ""
 	}
@@ -151,7 +155,23 @@ func htmlWords(n *html.Node) string {
 		}
 	}
 	walk(n)
-	return strings.Join(strings.Fields(b.String()), " ")
+	return b.String()
+}
+
+// hasDiffLine reads a line through whatever elements hold its sign, its indent and its text, so a change of them fails no test.
+func (r reply) hasDiffLine(t *testing.T, kind, line string) {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(r.body))
+	if err != nil {
+		t.Fatalf("the page does not parse: %v", err)
+	}
+	var read []string
+	for _, row := range htmlFind(doc, func(n *html.Node) bool { return htmlAttr(n, "data-diff") == kind }) {
+		read = append(read, htmlText(row))
+	}
+	if !slices.Contains(read, line) {
+		t.Errorf("no %s line of a diff reads %q, they read %q", kind, line, read)
+	}
 }
 
 func htmlMuted(n *html.Node) bool {
