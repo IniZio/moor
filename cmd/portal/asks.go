@@ -13,6 +13,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/repospec"
+	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/taskspec"
 )
@@ -28,6 +29,7 @@ type asks struct {
 	repoSpecs *repospec.Service
 	expiry    time.Duration
 	taskSpecs *taskspec.Service
+	settings  *settings.Service
 	// trees tells whether a task gets a tree of a repository, as a start and forge_clone ask; nil gives none.
 	trees func(context.Context, domain.Task) (func(repo string) bool, error)
 	// specSaved hears each version of a saved spec an Apply saves, as by the person applying it; nil hears none.
@@ -35,7 +37,7 @@ type asks struct {
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), trees, nil}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -381,7 +383,10 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	if err := a.specRefusal(ask, answer); err != nil {
 		return ask, err
 	}
-	if ask.Taskless() {
+	switch {
+	case ask.Spec.Kind() == domain.SettingsKind:
+		return a.decideSettings(ctx, ask, answer, by)
+	case ask.Taskless():
 		return a.decideSavedTask(ctx, ask, answer, by, sight)
 	}
 	t, err := a.db.Load(ctx, ask.Task)
@@ -397,7 +402,7 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
 	apply := func() error { return a.applySpec(ctx, t, ask, by) }
-	if ask.Spec.File != "" {
+	if ask.Spec.Kind().OfTaskSpec() {
 		apply = func() error { return a.applyTaskSpec(ctx, t, ask, by, sight) }
 	}
 	var stale *domain.StaleSettingsError
@@ -414,33 +419,18 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	return a.answerSpec(ctx, t, ask, answer, line, by)
 }
 
-// decideSavedTask applies or drops a proposal of a saved task that has no task; no agent waits on it.
-func (a asks) decideSavedTask(ctx context.Context, ask domain.Ask, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
-	if answer == domain.ApplyAnswer {
-		err := a.saveProposedSpec(ctx, ask, by, sight)
-		var stale *domain.StaleSettingsError
-		var invalid *domain.InvalidSettingsError
-		switch {
-		case errors.As(err, &stale):
-			got, keepErr := a.db.AnswerAsk(ctx, "", ask.ID, domain.StaleAnswer, "", by)
-			return got, errors.Join(keepErr, fmt.Errorf("ask %d: %w: stale, task spec %s moved on to v%d: %w", ask.ID, domain.ErrRefused, ask.Spec.File, stale.Newest, stale))
-		case errors.As(err, &invalid):
-			return ask, fmt.Errorf("%w: the saved task now refuses the proposed text: %s", domain.ErrRefused, problemsLine(invalid.Problems))
-		case err != nil:
-			return ask, err
-		}
-	}
-	return a.db.AnswerAsk(ctx, "", ask.ID, answer, "", by) //nolint:wrapcheck // the store names the ask
-}
-
 // staleSpec keeps an Apply on a spec that moved on past the proposal's base as stale, and refuses it.
 func (a asks) staleSpec(ctx context.Context, t domain.Task, ask domain.Ask, stale *domain.StaleSettingsError, by domain.Person) (domain.Ask, error) {
 	got, err := a.answerSpec(ctx, t, ask, domain.StaleAnswer, ask.Decided(domain.StaleAnswer, stale.Newest, nil), by)
 	if err != nil {
 		return got, err
 	}
-	if ask.Spec.File != "" {
+	switch ask.Spec.Kind() {
+	case domain.SavedTaskKind, domain.TaskSpecKind:
 		return got, fmt.Errorf("ask %d of %s: %w: stale, task spec %s moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, ask.Spec.File, stale.Newest, stale)
+	case domain.SettingsKind:
+		return got, fmt.Errorf("ask %d of %s: %w: stale, the organisation settings moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, stale.Newest, stale)
+	case domain.RepoSpecKind:
 	}
 	return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen", ask.ID, ask.Task, domain.ErrRefused, stale.Newest)
 }
@@ -454,10 +444,8 @@ func (a asks) specRefusal(ask domain.Ask, answer string) error {
 		return fmt.Errorf("ask %d of %s: %w: unanswered, nobody answered in time", ask.ID, ask.Task, domain.ErrRefused)
 	case answer != domain.ApplyAnswer && answer != domain.DropAnswer:
 		return fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.ApplyAnswer, domain.DropAnswer)
-	case ask.Spec.File == "" && a.repoSpecs == nil:
-		return fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
 	}
-	return nil
+	return a.kindRefusal(ask)
 }
 
 func (a asks) applySpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person) error {

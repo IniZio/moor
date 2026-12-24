@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
 )
@@ -64,6 +67,34 @@ func asking(key, text string, options ...string) func(context.Context, *staged) 
 		}
 		return ask(key, text, options...).do(ctx, s.player)
 	}
+}
+
+const settingsProposalKey = "settings-1"
+
+// seedSettingsProposal has a service token propose a change of the organisation settings, with no task: a line added to
+// one rule and one rule added, over the newest version. Mia is the person the local portal signs in as, and she saves that
+// version first, so she is among the people who saved the settings and her Inbox holds the proposal. It does nothing once the proposal is there.
+func seedSettingsProposal(ctx context.Context, db *store.Store, now time.Time) error {
+	asks, err := db.Asks(ctx, "")
+	if err != nil || slices.ContainsFunc(asks, func(a domain.Ask) bool { return a.Key == settingsProposalKey }) {
+		return wrap("settings proposal", err)
+	}
+	cur, err := db.LatestSettings(ctx)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return wrap("settings proposal", err)
+	}
+	v, err := db.SaveSettings(ctx, domain.SettingsWrite{Base: cur.N, Text: bigSettings, Note: "Let tasks read the staging shop", By: "Mia", At: now.Add(-time.Hour)})
+	if err != nil {
+		return wrap("settings proposal", err)
+	}
+	text := strings.Replace(v.Text, "    allow: [\"POST /graphql\"]\n", "    allow: [\"POST /graphql\"]\n    graphql_mutations: []\n", 1)
+	text += "  files-host:\n    hosts: [files.example.com]\n    allow: [\"GET /**\"]\n"
+	_, err = db.AddAsk(ctx, domain.Ask{
+		Key: settingsProposalKey, Kind: domain.AskPropose, From: domain.ServicePerson("nightly"),
+		Text: "Limit the tracker to queries and open the files host\nThe tracker has no use for mutations, and the nightly report links files kept on files.example.com",
+		Spec: &domain.SpecChange{File: domain.SettingsDoc, Base: v.N, Text: text},
+	})
+	return wrap("settings proposal", err)
 }
 
 // proposingToSavedTask has the agent propose one more host for the Dependency check saved task.

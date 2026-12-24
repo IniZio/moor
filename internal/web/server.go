@@ -49,6 +49,8 @@ type SettingsService interface {
 	Check(text string) []domain.SettingsProblem
 	Save(ctx context.Context, in domain.SettingsSave) (domain.SettingsSaved, error)
 	History(ctx context.Context) ([]domain.SettingsEntry, error)
+	// DiffFrom is every line of text against version base, which a proposal of the settings is over.
+	DiffFrom(ctx context.Context, base int, text string) ([]domain.DiffLine, error)
 	// Secrets is the state of each secret the newest version names or that has a value stored, with no value.
 	Secrets(ctx context.Context) ([]domain.SecretChip, error)
 	// Newest is the newest version's settings, which name the GitHub App the Connections tab shows.

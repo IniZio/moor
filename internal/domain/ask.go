@@ -134,6 +134,51 @@ type SpecChange struct {
 	Text string
 }
 
+// SpecKind is the document a SpecChange proposes a version of.
+type SpecKind string
+
+const (
+	// RepoSpecKind is a repository's settings, kept with no file.
+	RepoSpecKind SpecKind = "repo_spec"
+	// SavedTaskKind is a saved task, in a file under SavedSpecDir.
+	SavedTaskKind SpecKind = "saved_task"
+	// TaskSpecKind is the spec a task started with, in a file under OwnSpecDir.
+	TaskSpecKind SpecKind = "task_spec"
+	// SettingsKind is the organisation's settings, kept in the file SettingsDoc.
+	SettingsKind SpecKind = "settings"
+)
+
+// SettingsDoc is the File of a SpecChange of the organisation settings. ValidSpecFile refuses it, so no saved task or
+// task spec takes the name.
+const SettingsDoc = "settings"
+
+// specKinds holds what sets a kind of document apart. taskSpec: a saved task's or a task's own spec, which a task's
+// access follows and a task that ended can no longer take.
+var specKinds = map[SpecKind]struct{ taskSpec bool }{
+	SavedTaskKind: {taskSpec: true},
+	TaskSpecKind:  {taskSpec: true},
+}
+
+// OfTaskSpec tells whether a document of kind k is a task spec: a saved task's, or the one a task started with.
+func (k SpecKind) OfTaskSpec() bool { return specKinds[k].taskSpec }
+
+// Kind tells which document c changes.
+func (c SpecChange) Kind() SpecKind { return SpecKindOf(c.File) }
+
+// SpecKindOf tells which document the file of a SpecChange names. It is the one place that reads a file to tell them
+// apart.
+func SpecKindOf(file string) SpecKind {
+	switch {
+	case file == "":
+		return RepoSpecKind
+	case file == SettingsDoc:
+		return SettingsKind
+	case strings.HasPrefix(file, OwnSpecDir):
+		return TaskSpecKind
+	}
+	return SavedTaskKind
+}
+
 // SpecEdit is one change to a spec by key. Key is a dotted path of mapping keys, such as prompt or permissions.hosts.
 // Value is the YAML text of the key's whole new value, which replaces what the key holds or adds the key; Remove drops
 // the key instead. It gives one of the two.
@@ -178,19 +223,21 @@ func (a Ask) Open() bool {
 // Decided is the sentence typed to the agent once a person answered its spec proposal: applied as version n, with
 // access, the lines AccessLines gives, on the task's own spec, dropped, or stale with the spec moved on to version n.
 func (a Ask) Decided(answer string, n int, access []string) string {
-	what, own := "the repository spec", false
-	if a.Spec != nil && a.Spec.File != "" {
-		what, own = "task spec "+a.Spec.File, strings.HasPrefix(a.Spec.File, OwnSpecDir)
-	}
-	if own {
+	what, taskSpec := "the repository spec", a.Spec != nil && a.Spec.Kind().OfTaskSpec()
+	switch {
+	case taskSpec && a.Spec.Kind() == TaskSpecKind:
 		what = "this task's spec"
+	case taskSpec:
+		what = "task spec " + a.Spec.File
+	case a.Spec != nil && a.Spec.Kind() == SettingsKind:
+		what = "the organisation settings"
 	}
 	switch {
 	case answer == DropAnswer:
 		return "Dropped: a person dropped your proposal, so " + what + " stays as it was and nothing changed."
 	case answer == StaleAnswer:
 		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose with no arguments to read it and propose again.", what, n)
-	case a.Spec != nil && a.Spec.File != "":
+	case taskSpec:
 		lines := make([]string, len(access))
 		for i, l := range access {
 			lines[i] = strings.TrimSuffix(l, ".")

@@ -209,7 +209,7 @@ func (t taskScope) proposeTaskSpec(ctx context.Context, s *server, ask domain.As
 		return toolText(got.Answer), nil, nil
 	}
 	what := "task spec " + got.Spec.File
-	if strings.HasPrefix(got.Spec.File, domain.OwnSpecDir) {
+	if got.Spec.Kind() == domain.TaskSpecKind {
 		what = "this task's spec"
 	}
 	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. %s", what, got.Spec.Base, decisionDue(got.ID))), nil, nil

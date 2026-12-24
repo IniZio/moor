@@ -195,7 +195,7 @@ func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, 
 	if !t.State.Live() && !ask.Kind.AfterEnd() {
 		return fmt.Errorf("ask %d of %s: %w: task %s is %s, so its spec takes no change from this proposal", ask.ID, ask.Task, domain.ErrRefused, t.ID, t.State)
 	}
-	if !t.State.Live() && !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+	if !t.State.Live() && c.Kind() != domain.TaskSpecKind {
 		return a.applySavedSpec(ctx, t, ask, by, sight)
 	}
 	spec, err := a.taskSpecs.Own(c.Text)

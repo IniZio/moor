@@ -31,12 +31,10 @@ func armProposalsOf(kept []domain.KeptProposal, repo string, seen bool, saved fu
 }
 
 func armProposalRowOf(p domain.KeptProposal, repo string, seen bool, saved func(file string) (name, href string)) armProposalRow {
+	if p.Spec != nil {
+		return specProposalRowOf(p, saved)
+	}
 	switch {
-	case p.Spec != nil && p.Spec.File == "":
-		return armProposalRow{Title: "Edit of repository settings", Target: "Repository settings", TargetHref: "/repositories", Text: p.Text, Seen: true}
-	case p.Spec != nil:
-		name, href := saved(p.Spec.File)
-		return armProposalRow{Title: "Edit of saved task", Target: name, TargetHref: href, Text: p.Text, Seen: true}
 	case !seen:
 		return armProposalRow{Title: changeTitle(len(p.Files)), Target: repo}
 	}
@@ -45,6 +43,21 @@ func armProposalRowOf(p domain.KeptProposal, repo string, seen bool, saved func(
 		paths[i] = f.Path
 	}
 	return armProposalRow{Title: changeTitle(len(p.Files)), Target: repo, Text: p.Text, Paths: strings.Join(paths, ", "), Seen: true}
+}
+
+// specProposalRowOf is a kept proposal of a spec, whose text every reader sees.
+func specProposalRowOf(p domain.KeptProposal, saved func(file string) (name, href string)) armProposalRow {
+	row := armProposalRow{Text: p.Text, Seen: true}
+	switch p.Spec.Kind() {
+	case domain.SavedTaskKind, domain.TaskSpecKind:
+		row.Title = "Edit of saved task"
+		row.Target, row.TargetHref = saved(p.Spec.File)
+	case domain.RepoSpecKind:
+		row.Title, row.Target, row.TargetHref = "Edit of repository settings", "Repository settings", "/repositories"
+	case domain.SettingsKind:
+		row.Title, row.Target, row.TargetHref = "Edit of organisation settings", "Organisation settings", settingsYAMLHref
+	}
+	return row
 }
 
 func changeTitle(n int) string {
