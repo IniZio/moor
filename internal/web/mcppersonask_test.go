@@ -221,7 +221,7 @@ func TestAnAnswerIsToldAsKeptTypedQueuedOrNotSent(t *testing.T) {
 	}{
 		"queued behind the keyboard": {domain.Ask{ID: 3, Answer: "howdy", Delivery: domain.AnswerDue, Undelivered: leeQueued}, "ask 3 answered: howdy\n" + leeQueued + "\n"},
 		"not sent":                   {domain.Ask{ID: 3, Answer: "howdy", Delivery: domain.AnswerUndelivered, Undelivered: "no session"}, "ask 3 answered: howdy\nNot sent to the agent: no session\n"},
-		"a desk call's":              {domain.Ask{ID: 3, Answer: "howdy"}, "ask 3 answered: howdy\nThe agent's own call returns it; nothing is typed.\n"},
+		"nothing to type":            {domain.Ask{ID: 3, Answer: "howdy"}, "ask 3 answered: howdy\nNothing is typed to the agent.\n"},
 	} {
 		if got := answeredText(c.ask); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)

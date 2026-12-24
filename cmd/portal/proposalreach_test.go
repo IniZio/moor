@@ -37,11 +37,12 @@ func TestARepoSpecProposalOfATaskNobodyWhoDecidesStartedExpiresAndOneOfANamedSta
 	a := newApp(t, func(c *config) { c.publicURL = "https://portal.example.com"; c.askExpiry = time.Hour })
 	a.do(put("Mia", 0, accessDoc)).has(t, http.StatusOK)
 	a.seed(seeded("51", 1, domain.Running, "Mia"), seeded("52", 2, domain.Running, string(domain.ServicePerson("nightly"))), seeded("53", 3, domain.Running, "agent"))
-	if ask := a.proposedSpec("51", "s1", "Allow fonts.example.com", specFonts); !ask.Expires.IsZero() {
+	a.do(get("Mia", "/tasks/51")).has(t, http.StatusOK)
+	if ask := a.proposedSpec("51", "Allow fonts.example.com", specFonts); !ask.Expires.IsZero() {
 		t.Errorf("a proposal of a named starter's task expires at %v, want it open until decided", ask.Expires)
 	}
 	for _, id := range []string{"52", "53"} {
-		if ask := a.proposedSpec(id, "s1", "Allow fonts.example.com", specFonts); ask.Expires.IsZero() {
+		if ask := a.proposedSpec(id, "Allow fonts.example.com\n\nAsk @Mia", specFonts); ask.Expires.IsZero() {
 			t.Errorf("a proposal of task %s, which no person who decides started, has no expiry", id)
 		}
 	}

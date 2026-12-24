@@ -87,11 +87,7 @@ func TestAnswersAndDecisionsFromTheInboxOfferNoUndo(t *testing.T) {
 	a.report(tk, "41", fontsReport)
 	a.report(tk, "41", askedReport)
 	id := runningPlain(t, a, "")
-	var ask struct{ ID int64 }
-	made := a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?"))
-	if err := json.Unmarshal([]byte(made.body), &ask); err != nil {
-		t.Fatal(err)
-	}
+	ask := a.asked(id, "Hello or howdy?")
 	htmx := map[string]string{"HX-Request": "true"}
 	ids := a.blockedIDs("41")
 	path := "/inbox/tasks/" + id + "/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"

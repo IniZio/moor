@@ -12,13 +12,22 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func askReq(id, token, key, text string) req {
-	body, _ := json.Marshal(map[string]any{"key": key, "text": text, "options": []string{"hello", "howdy"}})
-	return req{method: http.MethodPost, path: "/internal/tasks/" + id + "/asks", json: true, body: string(body), headers: map[string]string{"Authorization": "Bearer " + token}}
-}
-
 func supersedeReq(id, token string) req {
 	return req{method: http.MethodPost, path: "/internal/tasks/" + id + "/asks/supersede", headers: map[string]string{"Authorization": "Bearer " + token}}
+}
+
+func TestTheAskRouteOfOlderDesksIsAnUnknownPathAndKeepsNoAsk(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	body := `{"key":"q1","kind":"question","text":"Which greeting?","answer":"howdy"}`
+	gone := a.do(asProxy(http.MethodPost, "/internal/tasks/41/asks", a.taskToken("41"), body))
+	unknown := a.do(asProxy(http.MethodPost, "/internal/tasks/41/nowhere", a.taskToken("41"), body))
+	if gone.code != unknown.code || gone.body != unknown.body || unknown.code != http.StatusNotFound {
+		t.Errorf("the old ask route gave %d %q, want what an unknown path gives: %d %q", gone.code, gone.body, unknown.code, unknown.body)
+	}
+	if asks, err := a.store().Asks(context.Background(), "41"); err != nil || len(asks) != 0 {
+		t.Errorf("asks %+v (%v), want none", asks, err)
+	}
 }
 
 func TestARelaunchSupersedesTheOpenAskOfTheDeadSessionAndOnlyTheNewAskStaysOpen(t *testing.T) {
@@ -33,13 +42,13 @@ func TestARelaunchSupersedesTheOpenAskOfTheDeadSessionAndOnlyTheNewAskStaysOpen(
 		}
 		return got.State
 	}
-	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK, `"answered":false`)
+	a.asked(id, "Which greeting?")
 	a.do(supersedeReq(id, a.taskToken("other"))).has(t, http.StatusUnauthorized)
 	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
 	if s := state(); s != domain.Running {
 		t.Fatalf("after the relaunch the task is %s, want running", s)
 	}
-	a.do(askReq(id, a.taskToken(id), "k2", "Hello or howdy?")).has(t, http.StatusOK, `"answered":false`)
+	a.asked(id, "Hello or howdy?")
 	var list struct {
 		Asks []jsonAskRow `json:"asks"`
 	}
@@ -76,7 +85,7 @@ func TestAnAnswerToTheAskToolKeepsWhyItDidNotReachTheAgent(t *testing.T) {
 		has(t, http.StatusOK, `"answer":"howdy"`, `"delivery":"failed"`, `"undelivered":"`)
 	a.do(req{method: http.MethodGet, path: "/api/tasks/" + id + "/asks", person: "Mia"}).has(t, http.StatusOK, `"delivery":"failed"`)
 	a.do(req{method: http.MethodPost, path: path + "/deliver", person: "Mia", json: true, body: "{}"}).has(t, http.StatusOK, `"delivery":"failed"`)
-	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK, `"answered":false`)
+	a.asked(id, "Hello or howdy?")
 	a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(ask.ID+1, 10) + "/deliver", person: "Mia", json: true, body: "{}"}).
 		has(t, http.StatusConflict, "only an answer that did not reach the agent")
 }
@@ -93,13 +102,9 @@ func TestATaskWithTwoOpenAsksWaitsUntilBothAreAnswered(t *testing.T) {
 		}
 		return got.State
 	}
-	first := a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?"))
-	second := a.do(askReq(id, a.taskToken(id), "k2", "Which port?"))
-	for i, r := range []reply{first, second} {
-		var got jsonAskRow
-		if err := json.Unmarshal([]byte(r.body), &got); err != nil {
-			t.Fatal(err)
-		}
+	first := a.asked(id, "Which greeting?")
+	second := a.asked(id, "Which port?")
+	for i, got := range []domain.Ask{first, second} {
 		a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(got.ID, 10) + "/answer", person: "Mia", json: true, body: `{"answer":"yes"}`}).has(t, http.StatusOK)
 		if want := []domain.State{domain.Waiting, domain.Running}[i]; state() != want {
 			t.Fatalf("after answer %d the task is %s, want %s", i+1, state(), want)
@@ -169,8 +174,8 @@ func TestAskRowsReachTheTaskEventStreamWhenAnAskIsCreatedAnsweredAndSuperseded(t
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
 	stream := streamOf(t, a.handler, "/api/tasks/"+id+"/events", nil)
-	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
-	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
+	a.asked(id, "Which greeting?")
+	a.asked(id, "Which greeting?")
 	askRowSeen(t, stream, "created/question/Which greeting?/")
 	var list struct {
 		Asks []jsonAskRow `json:"asks"`
@@ -180,7 +185,7 @@ func TestAskRowsReachTheTaskEventStreamWhenAnAskIsCreatedAnsweredAndSuperseded(t
 	}
 	a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(list.Asks[0].ID, 10) + "/answer", person: "Mia", json: true, body: `{"answer":"howdy"}`}).has(t, http.StatusOK)
 	askRowSeen(t, stream, "answered/question/Which greeting?/howdy")
-	a.do(askReq(id, a.taskToken(id), "k2", "Again?")).has(t, http.StatusOK)
+	a.asked(id, "Again?")
 	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
 	askRowSeen(t, stream, "created/question/Again?/")
 	askRowSeen(t, stream, "superseded/question/Again?/")
@@ -200,9 +205,9 @@ func TestTheRunPageShowsAnOpenAskWithItsOptionsAndThenHowEachAskEnded(t *testing
 	t.Parallel()
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
-	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
+	a.asked(id, "Which greeting?")
 	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
-	a.do(askReq(id, a.taskToken(id), "k2", "Hello or howdy? Both fit.")).has(t, http.StatusOK)
+	a.asked(id, "Hello or howdy? Both fit.")
 	runPageOf(a, id, "").has(t, http.StatusOK, "claude asks", "Hello or howdy?</h3>", "Both fit.</p>", `data-answer="hello"`, `data-answer="howdy"`,
 		"Which greeting?", "superseded: claude was relaunched")
 	var list struct {

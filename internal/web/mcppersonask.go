@@ -170,7 +170,7 @@ func answeredText(a domain.Ask) string {
 		return text + "Its task ended, so no agent takes it; nothing is typed.\n"
 	case domain.AnswerInCall:
 	}
-	return text + "The agent's own call returns it; nothing is typed.\n"
+	return text + "Nothing is typed to the agent.\n"
 }
 
 func (p personScope) steer(ctx context.Context, s *server, in taskSteerArgs) (*mcp.CallToolResult, any, error) {

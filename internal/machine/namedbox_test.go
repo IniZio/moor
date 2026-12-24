@@ -322,8 +322,8 @@ func TestAReopenedKeptTaskHoldsASlotAgain(t *testing.T) {
 	}
 }
 
-// A named Box asked for while the machine's update is out waits for the link the update brings back, as the desk's ask
-// does while a runner redials, and is not refused.
+// A named Box asked for while the machine's update is out gets the link moving, so its caller asks again once the link
+// is back, and is not refused: the start is not sent and no Box row is written.
 func TestANamedBoxOnAMachineWhoseUpdateIsOutWaitsForTheLinkWithoutAStart(t *testing.T) {
 	k, l := namedRig(t)
 	k.h.c.cfg.Store = updatingStore{readStore{mem: k.mem}}

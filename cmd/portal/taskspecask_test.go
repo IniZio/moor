@@ -302,29 +302,6 @@ func (a *app) noted(id, text string) bool {
 	})
 }
 
-func TestATasksAgentCannotApplyItsOwnTaskSpecProposalThroughTheDeskAskRoute(t *testing.T) {
-	t.Parallel()
-	a, _ := accessApp(t)
-	v1 := a.startOwn("61")
-	if text, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, v1)}); isErr {
-		t.Fatalf("the proposal was refused: %s", text)
-	}
-	asks, err := a.store().Asks(context.Background(), "61")
-	if err != nil || len(asks) != 1 {
-		t.Fatalf("asks %+v (%v), want the one proposal", asks, err)
-	}
-	a.do(deskAnswer("61", a.taskToken("61"), asks[0].Key, "question", "Apply")).has(t, http.StatusConflict, "a person decides a proposal")
-	if v, err := a.store().LatestTaskSpec(context.Background(), "task/61"); err != nil || v.N != 1 {
-		t.Errorf("task/61 v%d (%v), want v1 untouched", v.N, err)
-	}
-	if got := a.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
-		t.Errorf("the desk route moved the task to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
-	}
-	if got := a.taskSpecAsks("61"); len(got) != 1 || got[0].Answer != "" {
-		t.Errorf("asks %+v, want the one proposal unanswered", got)
-	}
-}
-
 func TestATaskFromBeforeOwnSpecsGetsItsVersionOneFromItsRowBeforeTheProposal(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)

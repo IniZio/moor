@@ -170,7 +170,7 @@ func TestTheInboxHoldsAnAskOfATaskPastTheRowsLoaded(t *testing.T) {
 	a := inboxApp(t)
 	seedMany(a, 120)
 	a.seed(seeded("2001", -9000, domain.Running, "Mia"))
-	a.do(askReq("2001", a.taskToken("2001"), "k1", "Which greeting does the README use?")).has(t, http.StatusOK)
+	a.asked("2001", "Which greeting does the README use?")
 	inboxOf(a, "Mia").has(t, http.StatusOK, `href="/tasks/2001"`, "Which greeting does the README use?", waiting(1))
 	a.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, `"why":"asks: Which greeting does the README use? · You started this task"`)
 	if got := a.ids("?for=you"); got != "2001" {

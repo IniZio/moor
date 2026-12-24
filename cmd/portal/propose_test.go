@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"testing"
@@ -13,25 +12,38 @@ import (
 
 const seedNote = "repos/github.com/example-org/shop-web/seed-data/SKILL.md"
 
-func proposeReq(id, token, key string) req {
-	body, _ := json.Marshal(map[string]any{
-		"key": key, "kind": "propose", "text": "Run the dependency check at seven\n\nThe six o'clock run overlaps the backup.",
-		"files": []map[string]string{{"path": depFile, "text": depNewer}, {"path": seedNote, "text": "- Teacher login t1. <!-- from: task/" + id + ", kind: repo -->\n"}},
-	})
-	return req{method: http.MethodPost, path: "/internal/tasks/" + id + "/asks", json: true, body: string(body), headers: map[string]string{"Authorization": "Bearer " + token}}
+const homeWhy = "Run the dependency check at seven\n\nThe six o'clock run overlaps the backup."
+
+// homeArgs are the arguments of a call of the propose tool of task id for two files of the home, the dependency check
+// at seven.
+func homeArgs(id string) map[string]any {
+	files := []map[string]string{{"path": depFile, "text": depNewer}, {"path": seedNote, "text": "- Teacher login t1. <!-- from: task/" + id + ", kind: repo -->\n"}}
+	return map[string]any{"why": homeWhy, "target": "home", "files": files}
+}
+
+// proposeHome calls the propose tool of task id with homeArgs.
+func (a *app) proposeHome(id string) agentCall {
+	a.t.Helper()
+	return a.callAsTask(id, "propose", homeArgs(id), domain.AskPropose, homeWhy)
+}
+
+// proposeFiles calls the propose tool of task id for files of the home.
+func (a *app) proposeFiles(id, why string, files []map[string]string) agentCall {
+	a.t.Helper()
+	return a.callAsTask(id, "propose", map[string]any{"why": why, "target": "home", "files": files}, domain.AskPropose, why)
 }
 
 func TestAProposalOpensAHomeChangeAsTheAppOnceAndTheTaskKeepsRunning(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t)
 	id := runningPlain(t, r.app, "")
-	var got jsonAskFull
-	reply := r.app.do(proposeReq(id, r.app.taskToken(id), "p1"))
-	reply.has(t, http.StatusOK, `"kind":"propose"`)
-	if err := json.Unmarshal([]byte(reply.body), &got); err != nil || got.Change == "" || got.Branch != "moor/task-"+id+"-p1" {
-		t.Fatalf("the proposal %s (%v), want its branch and page", reply.body, err)
+	got := r.app.proposeHome(id).opened(t)
+	if got.Change == "" || got.Branch != "moor/task-"+id+"-"+got.Key[:min(len(got.Key), 8)] {
+		t.Fatalf("the proposal %+v, want its page and the branch named by its key", got)
 	}
-	r.app.do(proposeReq(id, r.app.taskToken(id), "p1")).has(t, http.StatusOK, `"change":"`+got.Change+`"`)
+	if again := r.app.proposeHome(id).opened(t); again.Change != got.Change {
+		t.Errorf("the same call again gave the change %q, want %q", again.Change, got.Change)
+	}
 	opened := r.gh.Opened()
 	if len(opened) != 1 || opened[0].Author != githubtest.AppLogin || opened[0].Title != "Run the dependency check at seven" {
 		t.Fatalf("pull requests %+v, want one the App opened", opened)
@@ -47,28 +59,11 @@ func TestAProposalOpensAHomeChangeAsTheAppOnceAndTheTaskKeepsRunning(t *testing.
 		t.Fatalf("the task is %s (%v), want it still running", task.State, err)
 	}
 	r.app.do(supersedeReq(id, r.app.taskToken(id))).has(t, http.StatusOK)
-	r.app.do(proposeReq(id, r.app.taskToken(id), "p1")).has(t, http.StatusOK, `"superseded":false`)
+	if again := r.app.proposeHome(id).opened(t); again.Superseded {
+		t.Errorf("the proposal %+v is superseded after a relaunch, want it kept", again)
+	}
 	r.as(homeWriter).call(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(got.ID, 10) + "/answer", json: true, body: `{"answer":"merge"}`}).
 		has(t, http.StatusConflict, "merged or dropped on its page")
-}
-
-func TestAProposalNeedsCleanHomePathsAndTheTasksOwnToken(t *testing.T) {
-	t.Parallel()
-	r := newEditRig(t)
-	id := runningPlain(t, r.app, "")
-	r.app.do(proposeReq(id, r.app.taskToken("other"), "p1")).has(t, http.StatusUnauthorized)
-	bad := proposeReq(id, r.app.taskToken(id), "p2")
-	bad.body = `{"key":"p2","kind":"propose","text":"x","files":[{"path":"../etc/passwd","text":"x"}]}`
-	r.app.do(bad).has(t, http.StatusBadRequest)
-	if n := len(r.gh.Opened()); n != 0 {
-		t.Fatalf("%d pull requests opened", n)
-	}
-}
-
-type jsonAskFull struct {
-	ID     int64  `json:"id"`
-	Branch string `json:"branch"`
-	Change string `json:"change"`
 }
 
 func TestAProposedTeamNotesLineOpensAHomeChangeOfTheRepositorysNotesFile(t *testing.T) {
@@ -77,15 +72,9 @@ func TestAProposedTeamNotesLineOpensAHomeChangeOfTheRepositorysNotesFile(t *test
 	id := runningPlain(t, r.app, "")
 	const notes = "repos/github.com/example-org/shop-web/AGENTS.md"
 	line := "- Subjects read [WP-n] area: what. <!-- from: task/" + id + ", kind: repo -->\n"
-	body, _ := json.Marshal(map[string]any{
-		"key": "n1", "kind": "propose", "text": "Note the subject style\n\nThe repository writes it nowhere.",
-		"files": []map[string]string{{"path": notes, "text": line}},
-	})
-	var got jsonAskFull
-	reply := r.app.do(req{method: http.MethodPost, path: "/internal/tasks/" + id + "/asks", json: true, body: string(body), headers: map[string]string{"Authorization": "Bearer " + r.app.taskToken(id)}})
-	reply.has(t, http.StatusOK, `"kind":"propose"`)
-	if err := json.Unmarshal([]byte(reply.body), &got); err != nil || got.Change == "" {
-		t.Fatalf("the proposal %s (%v), want its page", reply.body, err)
+	got := r.app.proposeFiles(id, "Note the subject style\n\nThe repository writes it nowhere.", []map[string]string{{"path": notes, "text": line}}).opened(t)
+	if got.Change == "" {
+		t.Fatalf("the proposal %+v, want its page", got)
 	}
 	if opened := r.gh.Opened(); len(opened) != 1 || opened[0].Title != "Note the subject style" {
 		t.Fatalf("pull requests %+v, want the notes change", opened)

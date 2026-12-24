@@ -33,8 +33,8 @@ const (
 	agentName = "agent"
 )
 
-// TerminalPerson is a line typed into a task's terminal, which the desk's older ask route passes on as an answer.
-// Anyone at the terminal types it, the task's agent included.
+// TerminalPerson is a line typed into a task's terminal, which an older desk image passed on as an answer, so stored
+// asks may still name it. Anyone at the terminal typed it, the task's agent included.
 const TerminalPerson Person = "terminal"
 
 // Decides tells whether p is a person signed in as themselves, the only one who decides a proposal.

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -18,7 +17,7 @@ func TestAnAskWhileATaskWaitsForTheTasksItStartedIsRefusedAndTheWaitStands(t *te
 	if _, err := svc.WaitForStarted(ctx, domain.TaskID(id)); err != nil {
 		t.Fatal(err)
 	}
-	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusConflict, "end your turn", domain.StartsEndedPrefix)
+	a.askTool(id, "Which greeting?").refuses(t, "end your turn", domain.StartsEndedPrefix)
 	if list, err := db.Asks(ctx, domain.TaskID(id)); err != nil || len(list) != 0 {
 		t.Errorf("asks %+v, %v; want the refused ask not kept", list, err)
 	}

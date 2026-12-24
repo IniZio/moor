@@ -48,7 +48,7 @@ func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain
 		return domain.Ask{}, cmp.Or(err, domain.ErrWaitsForStarted) //nolint:wrapcheck // the store names the task
 	}
 	in.Task = id
-	_, known, err := a.prior(ctx, id, in.Key, domain.AskQuestion)
+	_, known, err := a.prior(ctx, id, in.Key)
 	if err != nil {
 		return domain.Ask{}, err
 	}
@@ -203,24 +203,12 @@ func (a asks) record(ctx context.Context, id domain.TaskID, ask domain.Ask, ev d
 // decidedByPerson is why only a person's own request decides a proposal.
 const decidedByPerson = "a person decides a proposal, not the task's agent, its terminal or a service token: sign in as yourself to decide it"
 
-// sameKind refuses a call whose key holds an ask of another kind: a question never answers a proposal, and a
-// proposal never takes the key of a question.
-func sameKind(prior domain.Ask, kind domain.AskKind) error {
-	if prior.Kind == kind {
-		return nil
-	}
-	if prior.Kind == domain.AskQuestion {
-		return fmt.Errorf("%w: key %s holds a question, not a proposal: propose under a new key", domain.ErrRefused, prior.Key)
-	}
-	return fmt.Errorf("%w: key %s holds a proposal, and %s", domain.ErrRefused, prior.Key, decidedByPerson)
-}
-
 // keyOver is the key of a call over version n of the document it changes, so the same call over a newer version is a new ask.
 func keyOver(key string, n int) string { return fmt.Sprintf("%s@v%d", key, n) }
 
-// prior is the task's ask of this key, which a repeated call finds again; a key that holds an ask of another kind
-// than kind is refused.
-func (a asks) prior(ctx context.Context, id domain.TaskID, key string, kind domain.AskKind) (domain.Ask, bool, error) {
+// prior is the task's ask of this key, which a repeated call finds again. The tools make each key from the call itself,
+// so a question and a proposal never share one.
+func (a asks) prior(ctx context.Context, id domain.TaskID, key string) (domain.Ask, bool, error) {
 	list, err := a.db.Asks(ctx, id)
 	if err != nil {
 		return domain.Ask{}, false, err //nolint:wrapcheck // the store names the task
@@ -229,7 +217,7 @@ func (a asks) prior(ctx context.Context, id domain.TaskID, key string, kind doma
 	if i < 0 {
 		return domain.Ask{}, false, nil
 	}
-	return list[i], true, sameKind(list[i], kind)
+	return list[i], true, nil
 }
 
 // Propose opens the change once per key, and keeps it as an ask the task never waits on.
@@ -283,7 +271,7 @@ func (a asks) proposingTask(ctx context.Context, id domain.TaskID, token string)
 // the Try keeps the proposal that build makes for it, and the answer is what the call gets back. A key that is made
 // over a version of the document is made so before the call.
 func (a asks) opening(ctx context.Context, t domain.Task, in *domain.Ask, build func(domain.Task) (domain.KeptProposal, error)) (*domain.Ask, error) {
-	prior, known, err := a.prior(ctx, t.ID, in.Key, domain.AskPropose)
+	prior, known, err := a.prior(ctx, t.ID, in.Key)
 	if err != nil {
 		return nil, err
 	}
