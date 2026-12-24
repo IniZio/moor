@@ -19,7 +19,7 @@
 	async function off() {
 		const sub = await (await register()).pushManager.getSubscription();
 		if (sub) {
-			await tell('DELETE', sub.toJSON());
+			if (!(await tell('DELETE', sub.toJSON())).ok) throw new Error('The portal did not remove the subscription.');
 			await sub.unsubscribe();
 		}
 	}
