@@ -29,6 +29,15 @@ func (s *Store) LatestSettings(ctx context.Context) (domain.SettingsVersion, err
 	return v, err
 }
 
+// SettingsAt is version n of the organisation settings, or ErrNotFound when it has no such version.
+func (s *Store) SettingsAt(ctx context.Context, n int) (domain.SettingsVersion, error) {
+	v, err := scanSettings(s.db.QueryRow(ctx, selectSettings+"WHERE version = $1", n))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.SettingsVersion{}, fmt.Errorf("settings v%d: %w", n, domain.ErrNotFound)
+	}
+	return v, err
+}
+
 func (s *Store) SettingsVersions(ctx context.Context) ([]domain.SettingsVersion, error) {
 	rows, err := s.db.Query(ctx, selectSettings+"ORDER BY version DESC")
 	if err != nil {
