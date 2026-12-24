@@ -81,6 +81,21 @@ func placeCases() []placeCase {
 	}
 }
 
+// ruleOrderCases are tasks and rooms that meet two rules at once, which the earlier rule wins.
+func ruleOrderCases() []placeCase {
+	both := domain.Room{Slots: 3, Free: 3, Updating: true, Draining: true}
+	prepares := domain.PlaceTask{ID: "b", Slots: 1, Prepares: "m2", Lacks: old.Lacks}
+	return []placeCase{
+		{
+			name: "updating and draining", room: both, queue: []domain.PlaceTask{one("a", 1), big},
+			waits: map[domain.TaskID]domain.PlaceVerdict{"a": {Kind: domain.WaitUpdating}, "b": {Kind: domain.WaitUpdating}},
+		},
+		skipCase("behind a run and too big", domain.PlaceTask{ID: "b", Slots: 4, BehindRun: "r0"}, domain.PlaceVerdict{Kind: domain.WaitBehindRun, Tasks: []domain.TaskID{"r0"}}),
+		skipCase("too big and prepares another machine", domain.PlaceTask{ID: "b", Slots: 4, Prepares: "m2"}, domain.PlaceVerdict{Kind: domain.WaitMachineSmall, Slots: 3}),
+		skipCase("prepares another machine and runner too old", prepares, domain.PlaceVerdict{Kind: domain.WaitOtherMachine, Machine: "m2"}),
+	}
+}
+
 func freeTwo() placeCase {
 	return placeCase{
 		name: "free two", room: room(2, "h1"), queue: []domain.PlaceTask{one("a", 1), one("e", 2), one("t", 1)},
@@ -93,7 +108,7 @@ func freeTwo() placeCase {
 
 func TestPlaceGivesEachQueuedTaskAStartOrOneVerdict(t *testing.T) {
 	t.Parallel()
-	for _, c := range placeCases() {
+	for _, c := range append(placeCases(), ruleOrderCases()...) {
 		got := domain.Place("m1", c.room, c.queue)
 		if !slices.Equal(got.Starts, c.starts) {
 			t.Errorf("%s: starts %v, want %v", c.name, got.Starts, c.starts)
@@ -113,5 +128,18 @@ func TestAShortHostHoldsBackEveryStartAndSlotVerdictButNotATaskItCouldNeverTake(
 	want := map[domain.TaskID]domain.PlaceVerdict{"a": held, "e": held, "t": held, "b": {Kind: domain.WaitMachineSmall, Slots: 3}}
 	if len(got.Starts) != 0 || !reflect.DeepEqual(got.Waits, want) {
 		t.Fatalf("held back: starts %v, waits %+v, want none and %+v", got.Starts, got.Waits, want)
+	}
+}
+
+func TestAShortHostHoldsBackTheTasksBehindAWakeThatDoesNotFitAndStillNamesATaskItCouldNeverTake(t *testing.T) {
+	t.Parallel()
+	short := domain.HostShort{Phase: domain.PhaseLowMemory, Detail: "m1 has under 4 GiB available"}
+	held := domain.PlaceVerdict{Kind: domain.WaitHostShort, Phase: short.Phase, Detail: short.Detail}
+	r := room(3)
+	r.Wake = &domain.QueuedTask{ID: "w1", Slots: 2}
+	got := domain.Place("m1", r, []domain.PlaceTask{one("a", 1), big, one("c", 1)}).HeldBack(short)
+	want := map[domain.TaskID]domain.PlaceVerdict{"a": held, "b": {Kind: domain.WaitMachineSmall, Slots: 3}, "c": held}
+	if len(got.Starts) != 0 || !reflect.DeepEqual(got.Waits, want) {
+		t.Fatalf("held back behind a wake: starts %v, waits %+v, want none and %+v", got.Starts, got.Waits, want)
 	}
 }
