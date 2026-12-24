@@ -1,6 +1,10 @@
 package web
 
-import "net/http"
+import (
+	"net/http"
+	"net/url"
+	"strings"
+)
 
 // HomePage names the organisation's home repository and links its page on the forge. Both are empty for a home with no
 // forge page, such as a folder.
@@ -22,4 +26,20 @@ func (s *server) topOf(r *http.Request, p page) page {
 		}
 	}
 	return p
+}
+
+// safeURL keeps a result page's address when it is a web address or a path on this site, and gives nothing for
+// any other, since an agent chose it and a page must not link a script or a local file.
+func safeURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	switch {
+	case (u.Scheme == "http" || u.Scheme == "https") && u.Host != "":
+		return raw
+	case u.Scheme == "" && u.Host == "" && strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//"):
+		return raw
+	}
+	return ""
 }

@@ -92,6 +92,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	v.markAsked()
 	v.markPrompt()
 	v.HeldOuts = s.heldOutsOf(ctx, t, v.Asks)
+	v.Try = s.armDetail(ctx, t)
 	return v
 }
 

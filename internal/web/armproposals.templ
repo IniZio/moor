@@ -2,7 +2,7 @@ package web
 
 // armProposalsPanel lists what the tasks of one arm proposed and no person decided.
 templ armProposalsPanel(v armProposalsView) {
-	<section class={ clipPanel } aria-label="Proposals">
+	<section class={ clipPanel } id="arm-proposals" aria-label="Proposals">
 		<div class={ boxHeadClass }>
 			<b>Proposals</b>
 			if len(v.Rows) > 0 {
@@ -22,7 +22,7 @@ templ armProposalsPanel(v armProposalsView) {
 						<span class="font-mono text-sm text-muted">{ r.Target }</span>
 					}
 					if !r.Seen {
-						<span class="text-sm text-muted">No access</span>
+						@noAccess()
 					}
 				</div>
 				if r.Text != "" {
