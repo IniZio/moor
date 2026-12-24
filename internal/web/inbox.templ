@@ -344,16 +344,16 @@ templ inboxAnswerBar(d inboxDetail) {
 		switch d.Act {
 			case actAnswer:
 				for _, o := range d.Options {
-					<button class="os-button" data-variant="default" data-size="md" type="button" name="pick" value={ o } hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ o }</button>
+					<button class="os-button" data-variant="default" data-size="md" type="button" data-busy-on-submit name="pick" value={ o } hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ o }</button>
 				}
 				<input class="os-input mo-dl-input" data-size="md" id={ "answer-" + d.Key } type="text" name="text" data-answer placeholder="Or write an answer" aria-label="Your answer" autocomplete="off"/>
-				<button class="os-button" data-variant="primary" data-size="md" type="submit">Send</button>
+				<button class="os-button" data-variant="primary" data-size="md" type="submit" data-busy-on-submit>Send</button>
 			case actDecide:
-				<button class="os-button" data-variant="quiet" data-size="md" type="button" name="pick" value="Drop" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>Drop</button>
+				<button class="os-button" data-variant="quiet" data-size="md" type="button" data-busy-on-submit name="pick" value="Drop" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>Drop</button>
 				if d.Refusal != "" {
 					<button class="os-button" data-variant="primary" data-size="md" type="button" disabled aria-describedby="apply-refused">{ d.Apply }</button>
 				} else {
-					<button class="os-button" data-variant="primary" data-size="md" type="button" name="pick" value="Apply" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ d.Apply }</button>
+					<button class="os-button" data-variant="primary" data-size="md" type="button" data-busy-on-submit name="pick" value="Apply" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ d.Apply }</button>
 				}
 			case actPrepare:
 				<button class="os-button" data-variant="primary" data-size="md" type="button" hx-post={ inboxURL(d.inboxCard, "/prepare") }>Retry</button>

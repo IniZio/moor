@@ -1,0 +1,26 @@
+package web
+
+// The sentences of a change that ended without an answer the page shows, one for each way it ends. The script puts the
+// status number where {status} stands.
+const (
+	failedSignedOut = "You are signed out, so your change was not saved. Sign in, then make it again."
+	failedNoAnswer  = "moor did not answer, so your change may not be saved. Reload the page to check, then try again."
+	failedStatus    = "moor failed with status {status}, so your change may not be saved. Reload the page to check, then try again."
+)
+
+// failedChange is the one hidden copy of the toast that a failed change shows. failed.js clones it over #notes, as a
+// response's out-of-band toast replaces it, and picks one of the three sentences.
+templ failedChange() {
+	<template id="failed-change" data-signed-out={ failedSignedOut } data-no-answer={ failedNoAnswer } data-failed={ failedStatus }>
+		@notes(stayTime, false) {
+			@osToast(toastBad, "this message", failedSignIn()) {
+				<span data-failed-text></span>
+			}
+		}
+	</template>
+}
+
+// failedSignIn is the way back for a person who is signed out: any page signs them in and comes back to it.
+templ failedSignIn() {
+	<a class="os-button" data-size="sm" data-failed-signin href="/">Sign in</a>
+}

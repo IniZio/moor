@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestARefusalOrFailureToastStaysUntilClosedAndAConfirmingOneClosesByItself(t *testing.T) {
+func TestARefusalOrFailureToastStaysUntilClosed(t *testing.T) {
 	t.Parallel()
 	for _, status := range []int{http.StatusBadRequest, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusInternalServerError} {
 		for name, answer := range map[string]func(http.ResponseWriter, *http.Request){
@@ -22,6 +22,13 @@ func TestARefusalOrFailureToastStaysUntilClosedAndAConfirmingOneClosesByItself(t
 			}
 		}
 	}
+	if body := htmlOf(t, takenToast("audit")); !strings.Contains(body, `data-timeout="0"`) {
+		t.Errorf("the taken-name refusal closes by itself: %s", body)
+	}
+}
+
+func TestAConfirmingToastClosesByItself(t *testing.T) {
+	t.Parallel()
 	for _, tone := range []toastTone{toastOK, toastInfo} {
 		if body := htmlOf(t, toastResponse(tone, "Done.")); !strings.Contains(body, `data-timeout="5000"`) {
 			t.Errorf("a %s toast does not close after 5000: %s", tone, body)
@@ -29,9 +36,6 @@ func TestARefusalOrFailureToastStaysUntilClosedAndAConfirmingOneClosesByItself(t
 	}
 	if body := htmlOf(t, actionToast(toastOK, "Marked done.", undoAction{URL: "/inbox/done/undo"})); !strings.Contains(body, `data-timeout="12000"`) {
 		t.Errorf("a confirming toast with Undo does not close after 12000: %s", body)
-	}
-	if body := htmlOf(t, takenToast("audit")); !strings.Contains(body, `data-timeout="0"`) {
-		t.Errorf("the taken-name refusal closes by itself: %s", body)
 	}
 }
 
@@ -60,7 +64,6 @@ func TestEverySignedInPageCarriesTheFailureToastWithItsThreeSentencesAndItsScrip
 
 func TestTheInboxAnswerButtonsLookBusyWhileTheirRequestRuns(t *testing.T) {
 	t.Parallel()
-	buttons := regexp.MustCompile(`<button[^>]*>`)
 	for name, c := range map[string]struct {
 		d    inboxDetail
 		want int
@@ -68,18 +71,25 @@ func TestTheInboxAnswerButtonsLookBusyWhileTheirRequestRuns(t *testing.T) {
 		"a question": {inboxDetail{inboxCard: inboxCard{Act: actAnswer, AskID: "1", TaskID: "7", Options: []string{"Yes", "No"}}}, 3},
 		"a proposal": {inboxDetail{inboxCard: inboxCard{Act: actDecide, AskID: "1", TaskID: "7", Apply: "Apply to v3"}}, 2},
 	} {
-		sent := 0
-		for _, b := range buttons.FindAllString(htmlOf(t, inboxAnswerBar(c.d)), -1) {
-			if !strings.Contains(b, "hx-post") && !strings.Contains(b, `type="submit"`) {
-				continue
-			}
-			sent++
+		sent := answerButtons(htmlOf(t, inboxAnswerBar(c.d)))
+		if len(sent) != c.want {
+			t.Errorf("%s: found %d answer buttons, want %d", name, len(sent), c.want)
+		}
+		for _, b := range sent {
 			if !strings.Contains(b, "data-busy-on-submit") {
 				t.Errorf("%s: this answer button never looks busy: %s", name, b)
 			}
 		}
-		if sent != c.want {
-			t.Errorf("%s: found %d answer buttons, want %d", name, sent, c.want)
+	}
+}
+
+// answerButtons are the opening tags of the buttons that send an answer: those with hx-post and those that submit.
+func answerButtons(html string) []string {
+	var sent []string
+	for _, b := range regexp.MustCompile(`<button[^>]*>`).FindAllString(html, -1) {
+		if strings.Contains(b, "hx-post") || strings.Contains(b, `type="submit"`) {
+			sent = append(sent, b)
 		}
 	}
+	return sent
 }

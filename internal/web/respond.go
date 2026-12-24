@@ -34,6 +34,15 @@ const (
 // toastGlyphs is the package Toast's own table from tone to glyph (GLYPH in its Toast.tsx).
 var toastGlyphs = map[toastTone]string{toastOK: "status-ok", toastInfo: "circle-dot", toastWarn: "circle-alert", toastBad: "status-bad"}
 
+// toastTime is how long a toast of the tone shows: a refusal or a failure, which has the warn or the bad tone, stays until
+// the person closes it or the next toast replaces it, and anything else closes by itself after shown.
+func toastTime(tone toastTone, shown string) string {
+	if tone == toastWarn || tone == toastBad {
+		return stayTime
+	}
+	return shown
+}
+
 // refusalTone is bad for a refusal the person cannot fix themselves, a missing permission or a server error, and warn
 // for one they can, such as a bad name, an empty value, a value gone or a conflict.
 func refusalTone(status int) toastTone {
