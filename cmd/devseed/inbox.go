@@ -13,7 +13,7 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-// inboxScenes put what waits on mia in her Inbox: questions, a change to a saved task she watches, blocked requests and ended tasks.
+// inboxScenes put what waits on Mia in her Inbox: questions, a change to a saved task she watches, blocked requests and ended tasks.
 var inboxScenes = []scene{
 	{by: "Mia", repo: "example-org/shop-api", prompt: "Write tests for the refund flow and fix what fails", ago: 20 * time.Minute, setUp: true, then: steps(
 		asking("r1", "Should a partial refund give back the shipping fee? The refund tests disagree with the code: the policy page says the fee is kept, but two tests expect it back. I will change whichever side you say is wrong.", "Give it back", "Keep it"))},

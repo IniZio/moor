@@ -13,36 +13,50 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// must gives v for the test t to use, and fails t when err is not nil: must(f())(t).
-func must[T any](v T, err error) func(t *testing.T) T {
-	return func(t *testing.T) T {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return v
-	}
-}
-
 // waitingKeys seeds a schema and gives the keys of the asks that wait on Mia in its Inbox.
 func waitingKeys(t *testing.T, now time.Time) []string {
 	t.Helper()
 	ctx := context.Background()
 	dsn := pgtest.SchemaDSN(t)
-	db := must(store.Open(ctx, dsn))(t)
+	db, err := store.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(db.Close)
 	if err := run(ctx, dsn, now, 0); err != nil {
 		t.Fatal(err)
 	}
-	conn := must(pgx.Connect(ctx, dsn))(t)
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { _ = conn.Close(ctx) })
-	ids := must(pgx.CollectRows(must(conn.Query(ctx, "SELECT DISTINCT task_id FROM asks WHERE task_id IS NOT NULL"))(t), pgx.RowTo[domain.TaskID]))(t)
+	rows, err := conn.Query(ctx, "SELECT DISTINCT task_id FROM asks WHERE task_id IS NOT NULL")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[domain.TaskID])
+	if err != nil {
+		t.Fatal(err)
+	}
 	in := domain.InboxInput{Me: "Mia", Now: now, Since: now.AddDate(0, 0, -1)}
 	for _, id := range ids {
-		in.Tasks = append(in.Tasks, must(db.Load(ctx, id))(t))
-		in.Asks = append(in.Asks, must(db.Asks(ctx, id))(t)...)
+		task, err := db.Load(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		asks, err := db.Asks(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Tasks = append(in.Tasks, task)
+		in.Asks = append(in.Asks, asks...)
 	}
-	in.Aud = domain.Audience{Watches: must(db.Watches(ctx))(t), Push: func(domain.Repo) []domain.Person { return nil }, Named: func(domain.Ask) []domain.Person { return nil }}
+	watches, err := db.Watches(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Aud = domain.Audience{Watches: watches, Push: func(domain.Repo) []domain.Person { return nil }, Named: func(domain.Ask) []domain.Person { return nil }}
 	var keys []string
 	for _, it := range domain.InboxOf(in).Waiting {
 		if it.Ask != nil {
