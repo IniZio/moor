@@ -95,14 +95,11 @@ func (a asks) ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, e
 	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == in.Key }); i >= 0 {
 		return list[i], nil
 	}
-	text, err := doc.checked(ctx, cur, in)
+	change, err := checkedChange(ctx, in.Spec.File, cur, in, doc.checked)
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	if err := hiddenRefusal(cur.Text, text); err != nil {
-		return domain.Ask{}, err
-	}
 	in.Task = ""
-	in.Spec, in.SpecEdits = &domain.SpecChange{File: in.Spec.File, Base: cur.N, Text: text}, nil
+	in.Spec, in.SpecEdits = change, nil
 	return a.raise(ctx, in)
 }

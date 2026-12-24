@@ -62,14 +62,8 @@ func (a asks) keptSettings(ctx context.Context, t domain.Task, in domain.Ask) (d
 	if err != nil {
 		return domain.KeptProposal{}, err
 	}
-	text, err := a.checkedSettings(ctx, cur, in)
-	if err != nil {
-		return domain.KeptProposal{}, err
-	}
-	if err := hiddenRefusal(cur.Text, text); err != nil {
-		return domain.KeptProposal{}, err
-	}
-	return domain.KeptProposal{Spec: &domain.SpecChange{File: domain.SettingsDoc, Base: cur.N, Text: text}}, nil
+	change, err := checkedChange(ctx, domain.SettingsDoc, cur, in, a.checkedSettings)
+	return domain.KeptProposal{Spec: change}, err
 }
 
 // keptTaskSpec is the proposal of the task's spec as a Try keeps it: over the text the task runs, and with no version

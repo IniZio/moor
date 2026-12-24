@@ -93,15 +93,12 @@ func (a asks) ProposeSettings(ctx context.Context, id domain.TaskID, token strin
 	if err != nil || known != nil {
 		return deref(known), err
 	}
-	text, err := a.checkedSettings(ctx, cur, in)
+	change, err := checkedChange(ctx, domain.SettingsDoc, cur, in, a.checkedSettings)
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	if err := hiddenRefusal(cur.Text, text); err != nil {
-		return domain.Ask{}, err
-	}
 	in.Task = id
-	in.Spec, in.SpecEdits = &domain.SpecChange{File: domain.SettingsDoc, Base: cur.N, Text: text}, nil
+	in.Spec, in.SpecEdits = change, nil
 	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
 		in.Expires = time.Now().Add(a.expiry)
 	}
@@ -178,6 +175,19 @@ func proposedText(cur string, in domain.Ask, apply func([]byte, []domain.SpecEdi
 		return cur, fmt.Errorf("%w: the edits do not apply: %w", domain.ErrRefused, err)
 	}
 	return string(out), nil
+}
+
+// checkedChange is the change of the document file over its version cur that the ask in proposes, once the text passes the
+// document's own checks and no line it adds holds a character that does not show.
+func checkedChange(ctx context.Context, file string, cur domain.SettingsVersion, in domain.Ask, checked func(context.Context, domain.SettingsVersion, domain.Ask) (string, error)) (*domain.SpecChange, error) {
+	text, err := checked(ctx, cur, in)
+	if err != nil {
+		return nil, err
+	}
+	if err := hiddenRefusal(cur.Text, text); err != nil {
+		return nil, err
+	}
+	return &domain.SpecChange{File: file, Base: cur.N, Text: text}, nil
 }
 
 // hiddenRefusal refuses text, a change of was, when a line it adds holds a character that does not show in a diff.
