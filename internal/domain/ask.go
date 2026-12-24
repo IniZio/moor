@@ -220,31 +220,41 @@ func (a Ask) Open() bool {
 	return !a.Kind.AfterEnd() && (a.Kind != AskPropose || a.Spec != nil) && !a.Answered && !a.Superseded
 }
 
+// DocNoun names the document the ask's proposal changes, as the sentences that tell the agent of a decision say it.
+func (a Ask) DocNoun() string {
+	if a.Spec == nil {
+		return "the repository spec"
+	}
+	switch a.Spec.Kind() {
+	case TaskSpecKind:
+		return "this task's spec"
+	case SavedTaskKind:
+		return "task spec " + a.Spec.File
+	case SettingsKind:
+		return "the organisation settings"
+	case RepoSpecKind:
+	}
+	return "the repository spec"
+}
+
 // Decided is the sentence typed to the agent once a person answered its spec proposal: applied as version n, with
-// access, the lines AccessLines gives, on the task's own spec, dropped, or stale with the spec moved on to version n.
+// access, the lines AccessLines gives, on a task spec, dropped, or stale with the document moved on to version n.
 func (a Ask) Decided(answer string, n int, access []string) string {
-	what, taskSpec := "the repository spec", a.Spec != nil && a.Spec.Kind().OfTaskSpec()
-	switch {
-	case taskSpec && a.Spec.Kind() == TaskSpecKind:
-		what = "this task's spec"
-	case taskSpec:
-		what = "task spec " + a.Spec.File
-	case a.Spec != nil && a.Spec.Kind() == SettingsKind:
-		what = "the organisation settings"
+	switch answer {
+	case DropAnswer:
+		return "Dropped: a person dropped your proposal, so nothing changed."
+	case StaleAnswer:
+		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose with no arguments to read it and propose again.", a.DocNoun(), n)
 	}
-	switch {
-	case answer == DropAnswer:
-		return "Dropped: a person dropped your proposal, so " + what + " stays as it was and nothing changed."
-	case answer == StaleAnswer:
-		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose with no arguments to read it and propose again.", what, n)
-	case taskSpec:
-		lines := make([]string, len(access))
-		for i, l := range access {
-			lines[i] = strings.TrimSuffix(l, ".")
-		}
-		return fmt.Sprintf("Applied: %s is now v%d, and this run has its access now: %s.", what, n, strings.Join(lines, "; "))
+	head := fmt.Sprintf("Applied: v%d of %s is saved", n, a.DocNoun())
+	if a.Spec == nil || !a.Spec.Kind().OfTaskSpec() {
+		return head + "."
 	}
-	return fmt.Sprintf("Applied: %s is now v%d.", what, n)
+	lines := make([]string, len(access))
+	for i, l := range access {
+		lines[i] = strings.TrimSuffix(l, ".")
+	}
+	return head + ", and this run has its access now: " + strings.Join(lines, "; ") + "."
 }
 
 // ProposedFile is the new text of a file of the home, Path from its root, in a proposal.

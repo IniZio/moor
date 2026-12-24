@@ -181,7 +181,7 @@ func TestAnApplyOfAServiceTokenIsRefusedWithTheServicesSentenceAndAPersonsIsAppl
 	if a := g.asks.at(0); a.Answered || len(g.kb.typed()) != 0 {
 		t.Fatalf("a service token applied it: %+v, typed %q", a, g.kb.typed())
 	}
-	want := "ask 1 answered: Apply\nApplied: this task's spec is now v2, and this run has its access now: Adds read on example-org/docs-site.\nTyped to the agent.\n"
+	want := "ask 1 answered: Apply\nApplied: v2 of this task's spec is saved, and this run has its access now: Adds read on example-org/docs-site.\nTyped to the agent.\n"
 	if text, isErr := asPerson(t, srv, "mia.session", "ask_answer", args); isErr || text != want {
 		t.Errorf("a person: error %v, got %q, want %q", isErr, text, want)
 	}
