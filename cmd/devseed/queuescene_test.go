@@ -97,3 +97,27 @@ func TestTheQueueSceneStoresTheRoomOfItsMachineSoTheQueuedTasksReadAsTheyDid(t *
 		t.Errorf("the newer queued task waits %+v; want behind the older one of 2 slots", newer)
 	}
 }
+
+func TestTheQueueSceneQueuesATaskOfFourSlotsThatTheMachineOfThreeNeverTakesWithoutHoldingTheOthersBack(t *testing.T) {
+	db, later := seededQueue(t)
+	ms, err := db.Machines(context.Background())
+	if err != nil || len(ms) != 1 || ms[0].Room == nil {
+		t.Fatalf("machines %+v, %v; want the queue machine with a stored room", ms, err)
+	}
+	// A fresh schema numbers the scene's tasks 1 to 4: the running one, the queued ones of 2 and 1 slots, and the one of 4.
+	big, err := db.Load(context.Background(), "4")
+	if err != nil || big.State != domain.Queued || big.Slots() != 4 {
+		t.Fatalf("task 4: %+v, %v; want it queued and holding 4 slots", big, err)
+	}
+	queue := []domain.PlaceTask{{ID: "2", Slots: 2}, {ID: "3", Slots: 1}, {ID: "4", Slots: 4}}
+	place := func(m domain.Machine) domain.Placement { return domain.Place(m.ID, *m.Room, queue).HeldBack(m.Short) }
+	if w := domain.QueuedWait(ms, later, "4", 4, place); w.Kind != domain.WaitMachineSmall || w.Slots != 4 || !reflect.DeepEqual(w.Machines, []domain.RunnerID{queueMachine}) {
+		t.Errorf("the task of 4 slots waits %+v; want a machine too small for it, the queue machine, with 4 slots", w)
+	}
+	if w := domain.QueuedWait(ms, later, "2", 2, place); w.Kind != domain.WaitSlotsTaken || !reflect.DeepEqual(w.Holders, []domain.TaskID{"1"}) {
+		t.Errorf("the older queued task waits %+v beside the task of 4 slots; want slots taken by the running task", w)
+	}
+	if w := domain.QueuedWait(ms, later, "3", 1, place); w.Kind != domain.WaitBehindQueued || w.First != (domain.QueuedTask{ID: "2", Slots: 2}) {
+		t.Errorf("the newer queued task waits %+v beside the task of 4 slots; want behind the older one of 2 slots", w)
+	}
+}

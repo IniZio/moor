@@ -14,10 +14,11 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// The queue scene: one machine of three slots whose running task holds two, and two queued tasks behind it. The page of the
-// newer queued task reads "Every machine's slots are taken by" the running one, and the page of the older one reads
-// that it waits for two slots. The seed holds no other machine: its tasks name the runner "build-1" in their notes, but
-// no row of the machines table has that id, so none of them reads as linked and idle beside this one.
+// The queue scene: one machine of three slots whose running task holds two, and three queued tasks. The page of the oldest
+// reads "Every machine's slots are taken by" the running one, and the page of the next reads that it is queued behind
+// that one. The last holds four slots, so its page reads that the machine is too small for it. The seed holds no other
+// machine: its tasks name the runner "build-1" in their notes, but no row of the machines table has that id, so none of
+// them reads as linked and idle beside this one.
 const queueMachine domain.RunnerID = "queue-1"
 
 const queueSlots = 3
@@ -31,14 +32,16 @@ type queueTask struct {
 	running    bool
 }
 
-// queueTasks are the running task A, the older queued task E and the queued task T behind it, in the order they start.
+// queueTasks are the running task A, the older queued task E and the queued task T behind it, then the queued task B of a
+// saved task that says four Boxes, more than the machine has slots, in the order they start.
 var queueTasks = []queueTask{
 	{spec: "Regression check", repo: "example-org/school-web", boxes: 2, ago: 25 * time.Minute, running: true},
 	{spec: "Regression check", repo: "example-org/school-web", boxes: 2, ago: 6 * time.Minute},
 	{spec: "PR evidence", repo: "example-org/shop-web", boxes: 1, ago: 4 * time.Minute},
+	{spec: "Browser sweep", repo: "example-org/shop-web", boxes: 4, ago: 2 * time.Minute},
 }
 
-// seedQueue enrols the queue machine and plays the three tasks, through the store and the task service. It adds nothing
+// seedQueue enrols the queue machine and plays its tasks, through the store and the task service. It adds nothing
 // when the machine is there.
 func seedQueue(ctx context.Context, db *store.Store, now time.Time) error {
 	if _, err := db.Machine(ctx, queueMachine); !errors.Is(err, domain.ErrNotFound) {
