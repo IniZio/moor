@@ -27,20 +27,18 @@ func (h *holding) startable(ctx context.Context, free int) ([]domain.TaskID, err
 	}
 }
 
-// fitting is the head of ids whose slots the free ones cover. The first that does not fit ends it, so a task that holds
-// more slots never waits behind a stream of tasks that hold fewer. A task that cannot be read holds one.
+// fitting is the head of ids whose slots the free ones cover, cut as domain.CutQueue cuts a queue. A task that cannot be
+// read holds one.
 func (h *holding) fitting(ctx context.Context, ids []domain.TaskID, free int) []domain.TaskID {
+	q := make([]domain.QueuedTask, len(ids))
 	for i, id := range ids {
-		n := 1
+		q[i] = domain.QueuedTask{ID: id, Slots: 1}
 		if t, err := h.c.cfg.Store.Load(ctx, id); err == nil {
-			n = t.Slots()
+			q[i].Slots = t.Slots()
 		}
-		if n > free {
-			return ids[:i]
-		}
-		free -= n
 	}
-	return ids
+	fit, _, _ := domain.CutQueue(q, free)
+	return ids[:len(fit)]
 }
 
 // sift gives the ids this machine can start, adding to passed each it newly leaves, and whether it left any.
