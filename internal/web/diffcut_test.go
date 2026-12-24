@@ -340,3 +340,43 @@ func TestAGapTellsAScreenReaderLinesAreLeftOut(t *testing.T) {
 	page := renderText(t, diffRows([]cutRow{{Gap: true}}, "px-2"))
 	drawn(t, "the gap", page, []string{"<span aria-hidden=\"true\">…</span>", "<span class=\"sr-only\">lines left out</span>"}, []string{"data-gap aria-hidden"})
 }
+
+func TestALineDrawnInPlaceOfAGapKeepsItsParentKeys(t *testing.T) {
+	lines := docOf(
+		" a:", "   k1: 1", "   k2: 1", "   k3: 1", " ", " ", "+# note", " ", " ", "   k4: 1", " b:", "   x: 1", "+  y: 2",
+	)
+	want := []string{"  a:", "…", "  ", "  ", "+ # note", "  ", "  ", "    k4: 1", "  b:", "    x: 1", "+   y: 2"}
+	if got := cutText(diffCut(lines)); !slices.Equal(got, want) {
+		t.Errorf("the cut is %q, want %q, with a: kept for k4: drawn in place of a gap of one", got, want)
+	}
+}
+
+func TestALineLeftOutAloneAtEitherEndIsDrawn(t *testing.T) {
+	for name, lines := range map[string][]domain.DiffLine{
+		"the first line": docOf(" # header", " a: 1", " b: 2", "+c: 3"),
+		"the last line":  docOf("+a: 1", " b: 2", " c: 3", " d: 4"),
+	} {
+		got := cutText(diffCut(lines))
+		if len(got) != len(lines) || slices.Contains(got, "…") {
+			t.Errorf("with %s left out alone the cut is %q, want every line and no gap", name, got)
+		}
+	}
+}
+
+func TestTheTextOfABareListItemIsNeverAParent(t *testing.T) {
+	lines := docOf(" steps:", "   - |", "     if x:", "       echo deep")
+	if got := parentOf(lines); !slices.Equal(got, []int{-1, 0, 1, 1}) {
+		t.Errorf("the parents are %v, want [-1 0 1 1]", got)
+	}
+}
+
+func TestAChangedLineIsAParentOnlyOnItsOwnSide(t *testing.T) {
+	for name, lines := range map[string][]domain.DiffLine{
+		"a removed key does not adopt a line of both sides": docOf(" rules:", "-  old:", "     hosts: [x]"),
+		"an added key does not adopt a removed line":        docOf(" rules:", "+  new:", "-    gone: 1"),
+	} {
+		if got := parentOf(lines); !slices.Equal(got, []int{-1, 0, 0}) {
+			t.Errorf("%s: the parents are %v, want [-1 0 0]", name, got)
+		}
+	}
+}
