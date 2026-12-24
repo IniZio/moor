@@ -111,6 +111,10 @@ func TestTheTaskPageDrawsTheTitleAndReasonOfAProposalAsTheCardDoes(t *testing.T)
 	if !slices.Equal(titles, []string{"Open the files host? The report links them"}) || !slices.Equal(reasons, []string{wantReason}) {
 		t.Errorf("the task page reads the title %q and the reason %q, want what the card reads", titles, reasons)
 	}
+	s.proposeNote("28", "Open the files host")
+	if got := textsOf(t, s.ana.call(get("", "/tasks/28")).body, func(n *html.Node) bool { return hasData(n, "data-reason") }); len(got) != 0 {
+		t.Errorf("the task page draws the reason %q for a note of one line", got)
+	}
 }
 
 // longReasonNote is the note the seed gives the proposal of a saved task: a title and a reason of three lines, fourteen rows
