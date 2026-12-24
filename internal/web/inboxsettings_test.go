@@ -54,7 +54,7 @@ func TestTheCardOfAProposalOfTheSettingsNamesThemLinksToThemAndCutsTheDiffAsEver
 	if c.Version != "Version 33 → 34" || c.Apply != "Apply to v34" || c.Why != "You saved the organisation settings" {
 		t.Errorf("the card says %q, %q and %q", c.Version, c.Apply, c.Why)
 	}
-	if len(c.Diff) != 11 || c.Diff[5].Text != "…" || c.Diff[2].Text != "old host" || c.Diff[10].Text != "kept line 39" {
+	if len(c.Diff) != 11 || !c.Diff[5].Gap || c.Diff[2].Text != "old host" || c.Diff[10].Text != "kept line 39" {
 		t.Errorf("the diff has %d lines %+v, want the 4 changed ones with two lines around each and the gap mark: 11", len(c.Diff), c.Diff)
 	}
 	d := inboxDetail{inboxCard: c}

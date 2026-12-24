@@ -50,10 +50,10 @@ type askView struct {
 	ToMe bool
 	// ToNames are the people the ask reaches, for the status line of a viewer it does not reach.
 	ToNames []string
-	// Base is the spec version a proposal is over, and Diff its change from it. Spec names the document it
-	// changes, and Reach says what applying it changes.
+	// Base is the spec version a proposal is over, and Cut its change from it, cut to what changes and the keys it sits
+	// under. Spec names the document it changes, and Reach says what applying it changes.
 	Base  int
-	Diff  []domain.DiffLine
+	Cut   []cutRow
 	Spec  string
 	Reach string
 	// Access says, a line each, how applying a proposal of the task's own spec moves its forge access.
@@ -257,20 +257,22 @@ func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask
 
 // fillSpecDiff sets the diff of the open spec proposal c, and for a task spec what it reaches.
 func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecChange, v *askView) {
+	var diff []domain.DiffLine
+	defer func() { v.Cut = diffCut(diff) }()
 	switch c.Kind() {
 	case domain.SavedTaskKind, domain.TaskSpecKind:
 		if s.deps.TaskSpecs != nil {
-			v.Diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, c.File, c.Base, c.Text)
+			diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, c.File, c.Base, c.Text)
 			v.Reach = s.reach(ctx, t, c)
 			v.Access, v.Refusal = s.access(ctx, t, c)
 		}
 	case domain.RepoSpecKind:
 		if s.deps.RepoSpecs != nil {
-			v.Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, c.Base, c.Text)
+			diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, c.Base, c.Text)
 		}
 	case domain.SettingsKind:
 		if s.deps.Settings != nil {
-			v.Diff, _ = s.deps.Settings.DiffFrom(ctx, c.Base, c.Text)
+			diff, _ = s.deps.Settings.DiffFrom(ctx, c.Base, c.Text)
 		}
 	}
 }

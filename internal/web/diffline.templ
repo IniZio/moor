@@ -32,6 +32,20 @@ func splitIndent(text string) (indent, rest string, cols int) {
 	return indent, rest, cols
 }
 
+// diffRows draws the rows of a cut diff: a gap as a muted ellipsis in the column of the text, a line as a diffLine.
+templ diffRows(rows []cutRow, pad string) {
+	for _, r := range rows {
+		if r.Gap {
+			<div class={ diffRowClass, pad } data-gap aria-hidden="true">
+				<span class={ diffSignClass }></span>
+				<span class="min-w-0 flex-1 text-muted">…</span>
+			</div>
+		} else {
+			@diffLine(r.DiffLine, pad)
+		}
+	}
+}
+
 // diffLine is one line of a proposal's diff; pad is the sideways padding of the box it sits in.
 templ diffLine(l domain.DiffLine, pad string) {
 	{{ indent, rest, cols := splitIndent(l.Text) }}

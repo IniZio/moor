@@ -427,9 +427,7 @@ templ inboxDiff(c inboxCard) {
 		<input type="checkbox" id={ "diff-" + c.AskID } class="peer absolute size-px opacity-0" aria-label="Show all lines of the change"/>
 		<label for={ "diff-" + c.AskID } class={ "relative block cursor-pointer truncate py-0.5 pr-16 pl-2 whitespace-pre peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-accent", firstChange(c.Diff).class() }><span class="inline-block w-4 text-faint">{ firstChange(c.Diff).sign() }</span>{ firstChange(c.Diff).Text }<span class="absolute inset-y-0 right-2 flex items-center font-body text-muted after:content-['Show_all'] [input:checked+label_&]:after:content-['Hide']"></span></label>
 		<div class="hidden peer-checked:block" role="group" aria-label={ c.Version }>
-			for _, l := range c.Diff {
-				@diffLine(l, "px-2")
-			}
+			@diffRows(c.Diff, "px-2")
 		</div>
 	</div>
 }

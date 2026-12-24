@@ -206,7 +206,7 @@ templ diffPane(e domain.SettingsEntry, n personNames) {
 		<span class="flex-1"></span>
 		<button class={ lnkClass } type="button" hx-on:click="document.getElementById('diffpane').replaceChildren()">Back to editing</button>
 	</div>
-	@diffLines(fmt.Sprintf("Changes in v%d", e.N), e.Diff, false)
+	@diffLines(fmt.Sprintf("Changes in v%d", e.N), e.Diff)
 }
 
 templ refusedResponse(problems []domain.SettingsProblem, msg string) {

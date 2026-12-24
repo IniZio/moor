@@ -1019,7 +1019,9 @@ templ specAsk(v runView, a askView) {
 				<p class="os-conversation-card-text">{ a.Reach }</p>
 			}
 		}
-		@diffLines("Change over v"+strconv.Itoa(a.Base), a.Diff, true)
+		<div class={ diffClass(true) } role="group" aria-label={ "Change over v" + strconv.Itoa(a.Base) }>
+			@diffRows(a.Cut, "px-3")
+		</div>
 		if a.Until != "" {
 			<p class="os-conversation-card-meta">{ a.Until }</p>
 		}

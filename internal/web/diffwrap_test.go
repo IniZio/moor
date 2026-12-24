@@ -110,12 +110,12 @@ func keepsIndent(t *testing.T, what string, l domain.DiffLine, indent, cols, cla
 }
 
 func TestEveryOpenedLineOfAProposalOnItsCardWrapsWithItsSignBesideAndTheClosedLineStaysOne(t *testing.T) {
-	page := renderText(t, inboxDiff(inboxCard{AskID: "7", Version: "Version 1 → 2", Diff: longLines}))
+	page := renderText(t, inboxDiff(inboxCard{AskID: "7", Version: "Version 1 → 2", Diff: asCut(longLines)}))
 	wholeLines(t, "the card", page, longLines)
 	drawn(t, "the card", page, []string{"truncate", "Show all lines of the change"}, nil)
 }
 
 func TestEveryOpenedLineOfAProposalInTheAskPanelOfATaskWrapsWithItsSignBeside(t *testing.T) {
-	page := renderText(t, diffLines("Change over v1", longLines, true))
+	page := renderText(t, specAsk(runView{}, askView{ID: "7", State: askSpec, Base: 1, Cut: asCut(longLines), Options: []string{"Apply", "Drop"}}))
 	wholeLines(t, "the ask panel", page, longLines)
 }
