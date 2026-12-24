@@ -58,7 +58,7 @@ func TestAProposalOpensAHomeChangeAsTheAppOnceAndTheTaskKeepsRunning(t *testing.
 	if task, err := db.Load(context.Background(), domain.TaskID(id)); err != nil || task.State != domain.Running {
 		t.Fatalf("the task is %s (%v), want it still running", task.State, err)
 	}
-	r.app.do(supersedeReq(id, r.app.taskToken(id))).has(t, http.StatusOK)
+	relaunched(t, r.app, id)
 	if again := r.app.proposeHome(id).opened(t); again.Superseded {
 		t.Errorf("the proposal %+v is superseded after a relaunch, want it kept", again)
 	}
