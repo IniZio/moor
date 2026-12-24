@@ -1,4 +1,5 @@
 (() => {
+  const newestOf = (body) => { try { return JSON.parse(body).newest; } catch { return 0; } };
   const answer = async (form, text) => {
     const run = document.getElementById('run');
     const status = form.querySelector('[role=status]');
@@ -14,7 +15,8 @@
       status.textContent = got.delivery === 'due' && got.undelivered ? got.undelivered : 'Sent.';
       return;
     }
-    status.textContent = res ? (await res.text()).trim() || 'The reply was not sent.' : 'The reply was not sent.';
+    const body = res ? (await res.text()).trim() : '';
+    status.textContent = res && res.status === 409 && newestOf(body) ? 'Not applied: the saved task changed first.' : body || 'The reply was not sent.';
   };
   document.addEventListener('submit', (e) => {
     const form = e.target;
