@@ -247,12 +247,13 @@ type Notice struct {
 	Task TaskID
 }
 
-// Mentions lists the people among candidates whom text names with an @ and one of their labels, ignoring case.
+// Mentions lists the people among candidates whom text names with an @ and one of their labels, ignoring case. An empty
+// label, such as a login the portal could not read, names nobody.
 func Mentions(text string, candidates []Person, labels func(Person) []string) []Person {
 	low := strings.ToLower(text)
 	var out []Person
 	for _, p := range candidates {
-		if slices.ContainsFunc(labels(p), func(l string) bool { return mentioned(low, "@"+strings.ToLower(l)) }) {
+		if slices.ContainsFunc(labels(p), func(l string) bool { return l != "" && mentioned(low, "@"+strings.ToLower(l)) }) {
 			out = append(out, p)
 		}
 	}
