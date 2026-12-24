@@ -76,7 +76,7 @@ func (p *proposals) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token
 
 func proposePortal(t *testing.T, a Asks) *httptest.Server {
 	t.Helper()
-	return proposePortalOf(t, a, domain.Task{ID: "7", State: domain.Running}, nil, nil)
+	return proposePortalOf(t, a, domain.Task{ID: "7", State: domain.Running, StartedBy: miaPerson}, knownNotify{}, nil)
 }
 
 // proposePortalOf is the portal task 7's agent calls, the task as it stands, with its notifier and its organisation
@@ -250,7 +250,7 @@ func TestProposeRefusesWhatTheRouteRefusesAsAToolError(t *testing.T) {
 func TestProposeOfATaskATryMeasuresGivesTheSentenceOfAKeptProposal(t *testing.T) {
 	p := newProposals()
 	p.kept = true
-	srv := proposePortal(t, p)
+	srv := proposePortalOf(t, p, domain.Task{ID: "7", State: domain.Running, ArmRun: "7"}, nil, nil)
 	for _, args := range []map[string]any{
 		{"why": "w", "files": []any{map[string]any{"path": "a/b.md", "text": "x"}}},
 		{"why": "w", "target": "task_spec", "text": "name: p\n"},

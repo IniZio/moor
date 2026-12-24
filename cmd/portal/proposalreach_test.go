@@ -53,6 +53,7 @@ func TestATaskSpecProposalOfATaskAServiceStartedExpiresAndOneOfANamedStarterDoes
 	githubRules(r)
 	r.startOwnBy("61", "Mia")
 	r.startOwnBy("62", domain.ServicePerson("nightly"))
+	setLevel(r.app, "Mia", domain.RepoScope(shopWeb), "all")
 	for id, expires := range map[string]bool{"61": false, "62": true} {
 		v1, ok := r.store().LatestTaskSpec(context.Background(), domain.OwnSpecFile(domain.TaskID(id)))
 		if ok != nil {
