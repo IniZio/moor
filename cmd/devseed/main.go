@@ -97,5 +97,8 @@ func run(ctx context.Context, dsn string, now time.Time, total int) error {
 	if err := seedQueue(ctx, db, now); err != nil {
 		return err
 	}
+	if err := seedSettingsProposal(ctx, db, now); err != nil {
+		return err
+	}
 	return wrap("watch", db.SetWatch(ctx, "mia", domain.SpecScope("Dependency check"), true))
 }
