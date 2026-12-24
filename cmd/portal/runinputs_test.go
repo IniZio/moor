@@ -151,6 +151,26 @@ func TestARefusedInputComesBackOnTheFormBesideItsFieldWithEveryValueKept(t *test
 	inOrder(t, missing.body, `name="inputs.note"`, `input &#34;note&#34; is required.`, `name="inputs.shards"`)
 }
 
+func TestARefusedInputThePagePostedNoFieldForComesAsAToastBesideTheFields(t *testing.T) {
+	t.Parallel()
+	a := shipApp(t)
+	res := a.runForm(url.Values{"inputs.env": {"production"}, "inputs.shards": {"2"}, "inputs.dry_run": {"false"}})
+	res.has(t, http.StatusUnprocessableEntity, `id="runfields"`, `name="inputs.note"`, `class="os-toast"`, `is required. The saved task`)
+	if res.header.Get("Moor-Answered") == "" {
+		t.Errorf("the refusal lacks Moor-Answered, so the page cannot tell the portal answered")
+	}
+	for name, fields := range map[string]url.Values{
+		"empty": {"inputs.note": {""}, "inputs.shards": {"2"}},
+		"wrong": {"inputs.note": {"x"}, "inputs.shards": {"abc"}},
+	} {
+		res := a.runForm(fields)
+		res.has(t, http.StatusUnprocessableEntity, `id="runfields"`)
+		if strings.Contains(res.body, `class="os-toast"`) {
+			t.Errorf("%s: a refusal beside a field the page drew also comes as a toast: %s", name, res.body)
+		}
+	}
+}
+
 func TestARefusedInputFromTheAPIKeepsItsWordsAndShowsNoForm(t *testing.T) {
 	t.Parallel()
 	a := shipApp(t)

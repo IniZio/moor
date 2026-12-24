@@ -1,10 +1,12 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -102,6 +104,9 @@ func TestAnAnswerThePortalDidNotWordForThePageLacksTheAnsweredHeader(t *testing.
 		"a rendered 200": func(w http.ResponseWriter, r *http.Request) {
 			render(w, r, http.StatusOK, toastResponse(toastOK, "Done."))
 		},
+		"a rendered 404": func(w http.ResponseWriter, r *http.Request) {
+			render(w, r, http.StatusNotFound, toastResponse(toastWarn, "Gone."))
+		},
 	} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodPost, "/", nil)
@@ -119,8 +124,33 @@ func TestTheFailureScriptReadsTheAnsweredHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(js), answeredHeader) {
-		t.Errorf("static/failed.js never reads %s, so it cannot tell that the portal answered", answeredHeader)
+	if !strings.Contains(string(js), "'"+answeredHeader+"'") {
+		t.Errorf("static/failed.js never reads '%s', so it cannot tell that the portal answered", answeredHeader)
+	}
+}
+
+func TestTheAnsweredHeaderGoesOnExactlyTheStatusesThePageSwaps(t *testing.T) {
+	t.Parallel()
+	var config struct {
+		ResponseHandling []struct {
+			Code string `json:"code"`
+			Swap bool   `json:"swap"`
+		} `json:"responseHandling"`
+	}
+	if err := json.Unmarshal([]byte(htmxConfig), &config); err != nil {
+		t.Fatal(err)
+	}
+	for status := 400; status < 600; status++ {
+		swap := false
+		for _, h := range config.ResponseHandling {
+			if regexp.MustCompile(h.Code).MatchString(strconv.Itoa(status)) {
+				swap = h.Swap
+				break
+			}
+		}
+		if swap != swapped[status] {
+			t.Errorf("status %d: htmxConfig swaps it %v, but swapped says %v", status, swap, swapped[status])
+		}
 	}
 }
 
