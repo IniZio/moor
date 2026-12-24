@@ -49,6 +49,8 @@ type MachineStore interface {
 	RemoveMachine(ctx context.Context, id domain.RunnerID) error
 	// WaitingTasks lists up to limit waiting tasks in queue order, which machine.Store says.
 	WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error)
+	// WaitingQueue lists every waiting task with the slots it holds, in the order of WaitingTasks.
+	WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error)
 	// DeliveringTasks lists the tasks that owe a delivery, oldest first.
 	DeliveringTasks(ctx context.Context) ([]domain.TaskID, error)
 	// TasksOn lists the tasks on a machine that are starting, running or delivering, oldest first.
@@ -84,6 +86,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"a machine's row says what its host is short of until cleared", hostShort},
 		{"a machine's slots are 0 until a link notes them", machineSlots},
 		{"a machine holds the slots its tasks hold", slotsHeld},
+		{"the queue gives each waiting task with its slots, in queue order", waitingQueue},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })

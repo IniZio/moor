@@ -199,12 +199,30 @@ waited AS (
 	JOIN task_events e ON e.task_id = w.id AND e.kind = $4 AND e.data->>'text' ~ $3)
 SELECT task, min(created_at) AS at FROM waited GROUP BY task`
 
+// waitingQuery reads cols of the queued tasks in queue order, up to the limit in $1, which is none for NULL. WaitingTasks
+// and WaitingQueue both read it, so they share one order.
+func waitingQuery(cols string) string {
+	return "WITH a AS (" + waitedAt + ") SELECT " + cols + " FROM tasks t LEFT JOIN a ON a.task = t.id " +
+		"WHERE t.state = 'queued' ORDER BY LEAST(t.created_at, a.at), t.created_at, t.id LIMIT $1"
+}
+
+// WaitingQueue lists every queued task with the slots it holds, in the order of WaitingTasks.
+func (s *Store) WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error) {
+	rows, err := s.db.Query(ctx, waitingQuery("t.id, GREATEST(t.boxes, 1)"), nil, string(domain.TaskSource), startedNote, string(domain.KindNote))
+	if err != nil {
+		return nil, fmt.Errorf("waiting queue: %w", err)
+	}
+	queue, err := pgx.CollectRows(rows, pgx.RowToStructByPos[domain.QueuedTask])
+	if err != nil {
+		return nil, fmt.Errorf("waiting queue: %w", err)
+	}
+	return queue, nil
+}
+
 // WaitingTasks lists up to limit queued tasks in queue order: each at its age, or at the age of the oldest task that
 // waits for it when that is older, since that task's report waits on it. It is one query per call.
 func (s *Store) WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error) {
-	rows, err := s.db.Query(ctx, "WITH a AS ("+waitedAt+") SELECT t.id FROM tasks t LEFT JOIN a ON a.task = t.id "+
-		"WHERE t.state = 'queued' ORDER BY LEAST(t.created_at, a.at), t.created_at, t.id LIMIT $1",
-		limit, string(domain.TaskSource), startedNote, string(domain.KindNote))
+	rows, err := s.db.Query(ctx, waitingQuery("t.id"), limit, string(domain.TaskSource), startedNote, string(domain.KindNote))
 	if err != nil {
 		return nil, fmt.Errorf("waiting tasks: %w", err)
 	}

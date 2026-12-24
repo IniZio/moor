@@ -120,7 +120,7 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms), "")
 	case domain.WaitHostShort:
 		return shortView(w, ms)
-	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks:
+	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks, domain.WaitBehindQueued:
 	}
 	return nil
 }
@@ -253,7 +253,7 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if w := domain.UpdateWait(ms, s.now()); w.Kind != "" {
 		return waitViewOf(w, ms...)
 	}
-	w, err := s.deps.Machines.WaitingFor(ctx)
+	w, err := s.deps.Machines.WaitingFor(ctx, t)
 	if err != nil {
 		return nil
 	}

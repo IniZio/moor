@@ -106,13 +106,27 @@ func (s *Service) Machines(ctx context.Context) ([]domain.Machine, error) {
 	return ms, nil
 }
 
-// WaitingFor says why a waiting task is not placed, and names the tasks that hold the slots when that is why.
-func (s *Service) WaitingFor(ctx context.Context) (domain.Wait, error) {
+// Queue lists the queued tasks with the slots each holds, in queue order.
+func (s *Service) Queue(ctx context.Context) ([]domain.QueuedTask, error) {
+	q, err := s.store.WaitingQueue(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("waiting queue: %w", err)
+	}
+	return q, nil
+}
+
+// WaitingFor says why the queued task t is not placed, and names the tasks that hold the slots when that is why, or the
+// queued task that goes first when it waits behind one.
+func (s *Service) WaitingFor(ctx context.Context, t domain.Task) (domain.Wait, error) {
 	ms, err := s.store.Machines(ctx)
 	if err != nil {
 		return domain.Wait{}, fmt.Errorf("machines: %w", err)
 	}
-	w := domain.WaitOf(ms, s.clock.Now())
+	queue, err := s.Queue(ctx)
+	if err != nil {
+		return domain.Wait{}, err
+	}
+	w := domain.WaitInQueue(ms, queue, t.ID, t.Slots(), s.clock.Now())
 	for _, id := range w.Busy {
 		on, err := s.store.TasksOn(ctx, id)
 		if err != nil {

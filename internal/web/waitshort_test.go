@@ -19,7 +19,7 @@ type rowMachines struct {
 
 func (s rowMachines) Machines(context.Context) ([]domain.Machine, error) { return s.ms, nil }
 
-func (s rowMachines) WaitingFor(context.Context) (domain.Wait, error) {
+func (s rowMachines) WaitingFor(context.Context, domain.Task) (domain.Wait, error) {
 	w := domain.WaitOf(s.ms, time.Now())
 	if len(w.Busy) > 0 {
 		w.Holders = s.holders

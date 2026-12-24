@@ -20,6 +20,8 @@ func (s holdersStore) Machines(context.Context) ([]domain.Machine, error) {
 	return []domain.Machine{s.m}, nil
 }
 
+func (holdersStore) WaitingQueue(context.Context) ([]domain.QueuedTask, error) { return nil, nil }
+
 func (s holdersStore) TasksOn(context.Context, domain.RunnerID) ([]domain.Task, error) {
 	return s.on, nil
 }
@@ -36,7 +38,7 @@ func TestTheTasksTakingTheSlotsLeaveOutATaskWaitingForTheTasksItStarted(t *testi
 		{ID: "1848", State: domain.Waiting, Awaits: domain.AwaitsStarted},
 		{ID: "1849", State: domain.Waiting, Awaits: domain.AwaitsPerson},
 	}
-	w, err := New(holdersStore{m: m, on: on}, nil, fixedClock(now), "").WaitingFor(context.Background())
+	w, err := New(holdersStore{m: m, on: on}, nil, fixedClock(now), "").WaitingFor(context.Background(), domain.Task{ID: "1850"})
 	if err != nil || w.Kind != domain.WaitSlotsTaken || !slices.Equal(w.Holders, []domain.TaskID{"1837", "1849"}) {
 		t.Errorf("slots taken by %v (%s, %v), want 1837 and 1849: 1848 waits for the tasks it started and holds no slot", w.Holders, w.Kind, err)
 	}
