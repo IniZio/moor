@@ -16,6 +16,20 @@ func supersedeReq(id, token string) req {
 	return req{method: http.MethodPost, path: "/internal/tasks/" + id + "/asks/supersede", headers: map[string]string{"Authorization": "Bearer " + token}}
 }
 
+func TestTheAskRouteOfOlderDesksIsAnUnknownPathAndKeepsNoAsk(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	body := `{"key":"q1","kind":"question","text":"Which greeting?","answer":"howdy"}`
+	gone := a.do(asProxy(http.MethodPost, "/internal/tasks/41/asks", a.taskToken("41"), body))
+	unknown := a.do(asProxy(http.MethodPost, "/internal/tasks/41/nowhere", a.taskToken("41"), body))
+	if gone.code != unknown.code || gone.body != unknown.body || unknown.code != http.StatusNotFound {
+		t.Errorf("the old ask route gave %d %q, want what an unknown path gives: %d %q", gone.code, gone.body, unknown.code, unknown.body)
+	}
+	if asks, err := a.store().Asks(context.Background(), "41"); err != nil || len(asks) != 0 {
+		t.Errorf("asks %+v (%v), want none", asks, err)
+	}
+}
+
 func TestARelaunchSupersedesTheOpenAskOfTheDeadSessionAndOnlyTheNewAskStaysOpen(t *testing.T) {
 	t.Parallel()
 	a := newApp(t).withRepos()

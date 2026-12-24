@@ -92,8 +92,7 @@ func (c proposeCall) shape() (proposeArgs, bool) {
 	return in, true
 }
 
-// addPropose is the task's one way to propose a change. It is a second front on the use case the desk's ask route
-// serves, so a proposal meets the same rules whichever way it comes.
+// addPropose is the task's one way to propose a change.
 func (t taskScope) addPropose(s *server, m *mcp.Server) {
 	schema, err := jsonschema.For[proposeArgs](nil)
 	if err != nil {

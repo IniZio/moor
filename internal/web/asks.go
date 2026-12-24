@@ -95,10 +95,10 @@ func jsonAskOf(a domain.Ask) jsonAsk {
 	return out
 }
 
-// askRoutes serve the desk's ask route, which takes its task's token.
+// askRoutes serve the desk's routes that take its task's token: closing the asks of a dead session and reading the
+// repository spec.
 func (s *server) askRoutes(r chi.Router) {
 	if s.deps.Asks != nil {
-		r.Post("/internal/tasks/{id}/asks", s.deskAsk)
 		r.Post("/internal/tasks/{id}/asks/supersede", s.supersedeAsks)
 		r.Get("/internal/tasks/{id}/repo-spec", s.deskRepoSpec)
 	}
@@ -126,52 +126,6 @@ const maxProposal = 1 << 20
 
 // tooBig is the refusal of a proposal that holds more than maxProposal.
 const tooBig = "a proposal holds at most 1 MiB, and this one holds more\n"
-
-// deskAsk stores the agent's ask, or finds it again, and returns it with its answer once there is one. An answer in
-// the body is a line typed into the terminal while the ask was open. A repository spec proposal is the exception: a
-// repeat after its Apply is refused as the same text, and a repeat after the spec moved on is a new ask.
-func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Key     string                `json:"key"`
-		Kind    domain.AskKind        `json:"kind"`
-		Text    string                `json:"text"`
-		Options []string              `json:"options"`
-		Answer  string                `json:"answer"`
-		Files   []domain.ProposedFile `json:"files"`
-		// RepoSpec is the whole proposed repository spec, which makes the proposal one of the spec, not of the home.
-		RepoSpec *string `json:"repo_spec"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxProposal)).Decode(&in); err != nil || in.Key == "" || strings.TrimSpace(in.Text) == "" {
-		http.Error(w, "an ask needs a key and its question", http.StatusBadRequest)
-		return
-	}
-	if in.Kind == domain.AskPropose && in.RepoSpec != nil {
-		got, err := s.deps.Asks.Propose(r.Context(), taskID(r), bearer(r), domain.Ask{Key: in.Key, Kind: in.Kind, Text: in.Text, Spec: &domain.SpecChange{Text: *in.RepoSpec}}, nil)
-		s.writeAsk(w, r, got, err)
-		return
-	}
-	if in.Kind == domain.AskPropose {
-		s.deskPropose(w, r, domain.Ask{Key: in.Key, Kind: in.Kind, Text: in.Text}, in.Files)
-		return
-	}
-	got, err := s.deps.Asks.Ask(r.Context(), taskID(r), bearer(r), domain.Ask{Key: in.Key, Kind: domain.AskQuestion, Text: in.Text, Options: in.Options})
-	if err == nil && !got.Answered && strings.TrimSpace(in.Answer) != "" {
-		got, err = s.deps.Asks.Answer(r.Context(), taskID(r), got.ID, in.Answer, domain.TerminalPerson, domain.SightOf(domain.Reach{}, "", time.Now()))
-	}
-	if err == nil {
-		w.Header().Set("Cache-Control", "no-store")
-	}
-	s.writeAsk(w, r, got, err)
-}
-
-func (s *server) deskPropose(w http.ResponseWriter, r *http.Request, in domain.Ask, files []domain.ProposedFile) {
-	if !cleanProposal(files) {
-		http.Error(w, proposalNeedsFiles, http.StatusBadRequest)
-		return
-	}
-	got, err := s.deps.Asks.Propose(r.Context(), taskID(r), bearer(r), in, files)
-	s.writeAsk(w, r, got, err)
-}
 
 // deskRepoSpec gives the agent the newest spec of its task's repository, with its version, to propose a change over.
 func (s *server) deskRepoSpec(w http.ResponseWriter, r *http.Request) {

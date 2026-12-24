@@ -78,9 +78,9 @@ type Ask struct {
 	Decision string
 }
 
-// AnswerDelivery is how an ask's answer reaches its agent. The desk's older ask route returns it as the result of the call
-// that waits, AnswerInCall. The ask tool's answer is due to be typed into the agent's terminal once a person gives
-// it, then delivered, or failed until a person sends it again.
+// AnswerDelivery is how an ask's answer reaches its agent. AnswerInCall is that of an ask an older desk image put to
+// the portal, whose call waited and returned the answer. The ask tool's answer is due to be typed into the agent's
+// terminal once a person gives it, then delivered, or failed until a person sends it again.
 type AnswerDelivery string
 
 const (
