@@ -174,3 +174,69 @@ func TestAWaitingStartLeavesWhenItsContextEndsAndThePullGoesOn(t *testing.T) {
 		t.Fatalf("docker pulled %q, want the one pull that went on after its first waiter left", got)
 	}
 }
+
+// heldDocker is gatedDocker with one more gate: once hold is touched, each image inspect reads what is present, touches
+// inspected and then waits for open before it answers.
+func heldDocker(t *testing.T) (pullLog, gate, hold, inspected, open string) {
+	t.Helper()
+	dir := t.TempDir()
+	pullLog, gate, hold, inspected, open = filepath.Join(dir, "pulls"), filepath.Join(dir, "gate"), filepath.Join(dir, "hold"), filepath.Join(dir, "inspected"), filepath.Join(dir, "open")
+	have := filepath.Join(dir, "have")
+	wait := func(path string) string {
+		return "end=$(($(date +%s) + 60)); while [ ! -e " + path + " ] && [ $(date +%s) -lt $end ]; do sleep 0.02; done\n"
+	}
+	script := "#!/bin/sh\ncase \"$1\" in\nimage) grep -qxF -- \"$5\" " + have + " 2>/dev/null; had=$?\n" +
+		"if [ -e " + hold + " ]; then : > " + inspected + "\n" + wait(open) + "fi\nexit $had;;\n" +
+		"pull) echo \"$3\" >> " + pullLog + "\n" + wait(gate) + "[ -e " + gate + " ] || exit 1\necho \"$3\" >> " + have + ";;\nesac\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Cleanup(func() { touch(t, gate); touch(t, open) })
+	return pullLog, gate, hold, inspected, open
+}
+
+func touch(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func appears(t *testing.T, path string) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+	}
+	t.Fatalf("no %s in 10s", filepath.Base(path))
+}
+
+func TestAStartThatFoundItsImageMissingJustBeforeThePullOfItEndedPullsItNoSecondTime(t *testing.T) {
+	pullLog, gate, hold, inspected, open := heldDocker(t)
+	d, err := New(Config{Prefix: "moorft-late"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const box = "example.test/box:1"
+	first, second := make(chan error, 1), make(chan error, 1)
+	go func() { first <- d.Pull(context.Background(), Images{Box: box}) }()
+	for len(pullsLogged(t, pullLog)) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	touch(t, hold)
+	go func() { second <- d.Pull(context.Background(), Images{Box: box}) }()
+	appears(t, inspected)
+	touch(t, gate)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	touch(t, open)
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	if got := pullsLogged(t, pullLog); len(got) != 1 {
+		t.Fatalf("docker pulled %q, want the one pull, since it brought the image before the second start began its own", got)
+	}
+}
