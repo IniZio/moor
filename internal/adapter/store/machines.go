@@ -24,19 +24,22 @@ const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubke
 	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content, m.layout, m.join_expires_at, m.short_phase, m.short_detail,
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `),
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + waitsForStarted + `),
-	m.slots, (SELECT COALESCE(sum(GREATEST(t.boxes, 1)), 0) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `)
+	m.slots, (SELECT COALESCE(sum(GREATEST(t.boxes, 1)), 0) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `),
+	m.room
 FROM machines m `
 
 func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var m domain.Machine
 	var heard, draining, revoked, since, joinBy *time.Time
+	var room []byte
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &m.Held)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &m.Held, &room)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan machine: %w", err)
 	}
 	m.HeardAt, m.DrainingSince, m.RevokedAt, m.CreatedAt = utc(heard), utc(draining), utc(revoked), m.CreatedAt.UTC()
 	m.Update.Since, m.JoinExpiresAt = utc(since), utc(joinBy)
+	m.Room = roomOf(room)
 	return m, nil
 }
 
