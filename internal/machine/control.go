@@ -174,6 +174,8 @@ type holding struct {
 	// setups is how the setup of each Box's current run went, from the start that ran it until the Box starts again.
 	setups map[boxKey]*wire.BoxSetup
 	listed []wire.ListedTask
+	// kept is what this link stored of its room last. Only the tick reads it.
+	kept roomKept
 	// gitTidying is set while a git mirror tidy runs, noGitCache once the runner refused its ops as unknown, and
 	// gitTidiedAt is when the last tidy began. Only the tick reads gitTidiedAt.
 	gitTidying  atomic.Bool
