@@ -34,12 +34,26 @@ func termsPattern() *regexp.Regexp {
 	return regexp.MustCompile(`(?i)\b(` + strings.Join(words, "|") + `)\b`)
 }
 
-// termsLiterals adds each string literal under node that has a space and is no struct tag, which leaves out names and routes.
+// termsRule is a jsonschema tag that jsonschema-go refuses as a description, such as enum=harness: rules, not text.
+var termsRule = regexp.MustCompile("^[^ \t\n]*=")
+
+// termsText is the text a literal shows: of a struct tag only the jsonschema description, the field's text an agent reads.
+func termsText(s string) string {
+	if !strings.Contains(s, `:"`) {
+		return s
+	}
+	if s = reflect.StructTag(s).Get("jsonschema"); termsRule.MatchString(s) {
+		return ""
+	}
+	return s
+}
+
+// termsLiterals adds the text of each string literal under node that has a space, which leaves out names and routes.
 func termsLiterals(fset *token.FileSet, node ast.Node, base int, add func(int, string)) {
 	ast.Inspect(node, func(n ast.Node) bool {
 		if lit, ok := n.(*ast.BasicLit); ok {
-			if s, err := strconv.Unquote(lit.Value); err == nil && strings.Contains(s, " ") && !strings.Contains(s, `:"`) {
-				add(base+fset.Position(lit.Pos()).Line, s)
+			if s, err := strconv.Unquote(lit.Value); err == nil && strings.Contains(s, " ") {
+				add(base+fset.Position(lit.Pos()).Line, termsText(s))
 			}
 		}
 		return true
