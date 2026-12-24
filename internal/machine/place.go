@@ -16,18 +16,30 @@ import (
 // task. A machine whose update is out takes none and wakes none, as its runner refuses starts until it restarts.
 // The claim is the task service's slot-taken report: its write checks the task's version under a row
 // lock, so when two replicas claim one task the state machine refuses the second.
+// The pass ends by storing the room it leaves, or clearing it when it failed.
 func (h *holding) place(ctx context.Context) error {
+	room, err := h.placed(ctx)
+	if err != nil {
+		h.clearRoom(ctx)
+		return err
+	}
+	h.storeRoom(ctx, room)
+	return nil
+}
+
+// placed is the pass itself, giving the room as it leaves it: a task it claimed is a holder, and its slots are not free.
+func (h *holding) placed(ctx context.Context) (domain.Room, error) {
 	m, err := h.c.cfg.Store.Machine(ctx, h.id)
 	if err != nil {
-		return fmt.Errorf("read machine: %w", err)
+		return domain.Room{}, fmt.Errorf("read machine: %w", err)
 	}
 	wakes, room, err := h.wakeable(ctx, m)
 	if err != nil {
-		return err
+		return room, err
 	}
 	q, p, err := h.offered(ctx, room)
 	if err != nil {
-		return err
+		return room, err
 	}
 	h.noteWaits(ctx, q, p)
 	if short := h.shortage(ctx, m, len(wakes)+len(p.Starts) > 0); short != (domain.HostShort{}) {
@@ -44,8 +56,9 @@ func (h *holding) place(ctx context.Context) error {
 			continue
 		}
 		h.launch(ctx, out.Task)
+		room = room.Claimed(id, out.Task.Slots())
 	}
-	return nil
+	return room, nil
 }
 
 // launch starts the task on the runner unless a start of it is already in flight from this link.

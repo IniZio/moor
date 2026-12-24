@@ -45,6 +45,10 @@ func (s readStore) TasksOn(_ context.Context, id domain.RunnerID) ([]domain.Task
 	return on, nil
 }
 
+func (readStore) NoteRoom(context.Context, domain.RunnerID, int64, *domain.Room) (bool, error) {
+	return true, nil
+}
+
 func (s readStore) Machines(ctx context.Context) ([]domain.Machine, error) {
 	on, _ := s.TasksOn(ctx, "r1")
 	return []domain.Machine{{ID: "r1", Running: len(on)}}, nil

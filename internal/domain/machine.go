@@ -81,6 +81,9 @@ type Machine struct {
 	Waiting int
 	// Short is what the machine's host is short of while it holds back the tasks it would take, empty otherwise.
 	Short HostShort
+	// Room is what the machine's link last stored of what it can take, nil while the row has none: before its first
+	// pass, after a pass that failed, and on a row an older build wrote.
+	Room *Room
 }
 
 // HostShort is what a host is short of, as the phase of a note and its detail, such as "queued for processors" and

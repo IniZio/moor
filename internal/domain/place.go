@@ -19,6 +19,21 @@ func (r Room) Takes() bool {
 	return r.Free > 0 && !r.Updating && !r.Draining && r.Wake == nil
 }
 
+func (r Room) Same(o Room) bool {
+	if (r.Wake == nil) != (o.Wake == nil) || r.Wake != nil && *r.Wake != *o.Wake {
+		return false
+	}
+	return r.Slots == o.Slots && r.Free == o.Free && slices.Equal(r.Holders, o.Holders) &&
+		r.Updating == o.Updating && r.Draining == o.Draining && r.Proto == o.Proto && r.Typed == o.Typed
+}
+
+// Claimed is the room once a link claimed the queued task id of slots slots: it is a holder, and its slots are not free.
+func (r Room) Claimed(id TaskID, slots int) Room {
+	r.Holders = append(slices.Clone(r.Holders), id)
+	r.Free = max(r.Free-slots, 0)
+	return r
+}
+
 // PlaceTask is a queued task as placement weighs it.
 type PlaceTask struct {
 	ID        TaskID
