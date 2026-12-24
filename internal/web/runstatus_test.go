@@ -75,6 +75,21 @@ func TestAnOpenAskEndsTheThreadOutsideAnyFoldAndAnAnsweredOneStaysWhereItWasAske
 	}
 }
 
+func TestAStoredSupersededRowClosesItsAskOnTheThread(t *testing.T) {
+	s := new(script)
+	said(s, sec(10), "Reading.")
+	s.add(sec(20), domain.KindAsk, domain.AskData{Ask: 1, Event: domain.AskCreated, Text: "Which greeting?"})
+	th := threadOf(&promptLine{Text: "Do it", At: start}, s.rows, nil, "")
+	if kinds(th.Open) != "ask" {
+		t.Fatalf("open = %q, want the ask open before anything closed it", kinds(th.Open))
+	}
+	s.add(sec(30), domain.KindAsk, domain.AskData{Ask: 1, Event: domain.AskSuperseded, Text: "Which greeting?"})
+	th = threadOf(&promptLine{Text: "Do it", At: start}, s.rows, nil, "")
+	if got := kinds(th.Open); got != "" {
+		t.Errorf("open = %q, want the superseded ask closed and none left to answer", got)
+	}
+}
+
 func TestTheStatusLineSaysWorkingOnlyOnceTheAgentRuns(t *testing.T) {
 	cases := []struct {
 		name string
