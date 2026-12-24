@@ -475,18 +475,21 @@ func target(r *http.Request) (string, int) {
 	return strings.ToLower(r.URL.Hostname()), port
 }
 
-// deny is the 403 a refused request gets, with the reason in its X-Deny-Reason header, and the detail, which
-// names GraphQL fields and a repository at most, in X-Deny-Detail and the body.
+// deny is the 403 a refused request gets: the reason in X-Deny-Reason, the detail (GraphQL fields and a repository at most) in
+// X-Deny-Detail and the body, and last the step the page shows: the advice, the offer to allow it by reason and entry, else the next step.
 func deny(r *http.Request, method, host string, port int, v verdict) *http.Response {
 	detail := ""
 	if v.detail != "" {
 		detail = ": " + v.detail
 	}
 	body := fmt.Sprintf("The organisation's policy refused %s %s:%d (%s%s).\n", method, host, port, v.reason, detail)
-	if v.advice != "" {
+	switch step := v.reason.NextStep(); {
+	case v.advice != "":
 		body += v.advice + "\n"
-	} else if v.reason != domain.DenyMerge && v.reason != domain.DenyPush && v.reason != domain.DenyProtected {
+	case v.reason.Allowable(v.entry):
 		body += "The task does not wait for this. A person may allow it on the task's page, and a later attempt then passes.\n"
+	case step != "":
+		body += step + ".\n"
 	}
 	resp := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, body)
 	resp.Header.Set("X-Deny-Reason", string(v.reason))

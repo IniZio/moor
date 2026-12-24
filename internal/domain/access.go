@@ -457,7 +457,7 @@ func (b BlockedRequest) Request() string {
 // Allowable is true when Allow can turn the row into an entry: a Box egress request refused by the rules, with
 // an entry to add. A blocked desk request is fixed by a rule a person writes, and a merge never.
 func (b BlockedRequest) Allowable() bool {
-	return b.Proxy == BoxProxy && b.Entry != "" && (b.Reason == DenyHost || b.Reason == DenyRequest || b.Reason == DenyAsk)
+	return b.Proxy == BoxProxy && b.Reason.Allowable(b.Entry)
 }
 
 // Reviewable is true for a request nobody decided yet that a person may allow somewhere, which is what the Inbox holds.
