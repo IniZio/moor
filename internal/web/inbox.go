@@ -436,33 +436,6 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// settleText is the line an answered item leaves in the list.
-func settleText(a domain.Ask) string {
-	switch {
-	case a.Spec == nil:
-		return "Answered: " + a.Answer
-	case a.Answer == domain.ApplyAnswer:
-		return "Applied: " + domain.FirstLine(a.Text)
-	case a.Answer == domain.StaleAnswer:
-		return staleHead + domain.FirstLine(a.Text)
-	}
-	return "Dropped: " + domain.FirstLine(a.Text)
-}
-
-func doneText(a domain.Ask) string {
-	switch {
-	case a.Spec == nil && a.Delivery == domain.AnswerUndelivered:
-		return fmt.Sprintf("Answered %q, but it did not reach the agent: %s.", a.Answer, a.Undelivered)
-	case a.Spec == nil:
-		return fmt.Sprintf("Answered %q.", a.Answer)
-	case a.Answer == domain.ApplyAnswer:
-		return "Applied."
-	case a.Answer == domain.StaleAnswer:
-		return staleLine(a)
-	}
-	return "Dropped."
-}
-
 // inboxDone marks the person's ended task done, which opening its page does as well. Unlike a decision it can be taken
 // back, so it answers with the Undo that Mark all done offers.
 func (s *server) inboxDone(w http.ResponseWriter, r *http.Request) {
