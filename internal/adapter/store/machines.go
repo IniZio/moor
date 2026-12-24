@@ -23,14 +23,15 @@ const holdsSlot = "t.state IN " + onMachine + " AND NOT " + waitsForStarted
 const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubkey, m.build, m.link_gen, m.holder_addr,
 	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content, m.layout, m.join_expires_at, m.short_phase, m.short_detail,
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `),
-	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + waitsForStarted + `)
+	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + waitsForStarted + `),
+	m.slots, (SELECT COALESCE(sum(GREATEST(t.boxes, 1)), 0) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `)
 FROM machines m `
 
 func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var m domain.Machine
 	var heard, draining, revoked, since, joinBy *time.Time
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &m.Held)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan machine: %w", err)
 	}
@@ -123,6 +124,12 @@ func (s *Store) NoteBox(ctx context.Context, id domain.RunnerID, image, content 
 func (s *Store) NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error) {
 	n, err := s.exec(ctx, "note machine layout", "UPDATE machines SET layout = $2 WHERE id = $1 AND layout <> $2", string(id), string(layout))
 	return n == 1, err
+}
+
+// NoteSlots records how many slots the machine's runner has.
+func (s *Store) NoteSlots(ctx context.Context, id domain.RunnerID, slots int) error {
+	_, err := s.exec(ctx, "note machine slots", "UPDATE machines SET slots = $2 WHERE id = $1", string(id), slots)
+	return err
 }
 
 // NoteShort records what the machine's host is short of while it holds tasks back, the zero value for nothing.

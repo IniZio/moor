@@ -20,6 +20,14 @@ type noteStore struct {
 	notes  []domain.MachineUpdate
 	box    [2]string
 	layout domain.MachineLayout
+	slots  int
+}
+
+func (s *noteStore) NoteSlots(_ context.Context, _ domain.RunnerID, slots int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.slots = slots
+	return nil
 }
 
 func (s *noteStore) NoteBox(_ context.Context, _ domain.RunnerID, image, content string) (bool, error) {

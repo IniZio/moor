@@ -72,6 +72,10 @@ type Machine struct {
 	// Running counts the tasks on this machine that hold a slot: those starting, running, delivering or waiting for a
 	// person.
 	Running int
+	// Slots is how many slots the machine's runner said it has when its link last came up, 0 when no link has said yet.
+	Slots int
+	// Held is the slots the tasks that Running counts hold: each holds its Boxes, and one when its Boxes is 0.
+	Held int
 	// Waiting counts the tasks on this machine that wait for the tasks they started. They hold no slot, but the machine
 	// must still finish them.
 	Waiting int

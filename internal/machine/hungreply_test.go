@@ -39,6 +39,8 @@ func (*heardStore) NoteLayout(context.Context, domain.RunnerID, domain.MachineLa
 	return false, nil
 }
 
+func (*heardStore) NoteSlots(context.Context, domain.RunnerID, int) error { return nil }
+
 func (*heardStore) TasksOn(context.Context, domain.RunnerID) ([]domain.Task, error) { return nil, nil }
 
 func (*heardStore) Machine(_ context.Context, id domain.RunnerID) (domain.Machine, error) {

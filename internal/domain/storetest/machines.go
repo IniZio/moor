@@ -35,6 +35,8 @@ type MachineStore interface {
 	NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error)
 	// NoteLayout records the layout the runner lays new tasks out in, and says whether it changed.
 	NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error)
+	// NoteSlots records how many slots the runner has.
+	NoteSlots(ctx context.Context, id domain.RunnerID, slots int) error
 	NoteShort(ctx context.Context, id domain.RunnerID, short domain.HostShort) error
 	// DrainMachine keeps the time of the first drain.
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
@@ -80,6 +82,8 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"the Box image content is kept and a change is told", boxContent},
 		{"a machine's layout is unknown until noted, and a change is told", machineLayout},
 		{"a machine's row says what its host is short of until cleared", hostShort},
+		{"a machine's slots are 0 until a link notes them", machineSlots},
+		{"a machine holds the slots its tasks hold", slotsHeld},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
@@ -434,26 +438,6 @@ func boxContent(t *testing.T, s MachineStore) {
 		}
 		if m := machine(t, s, "m1"); m.BoxImage != c.image || m.BoxContent != c.content {
 			t.Errorf("the row names %q as %q, want %q as %q", m.BoxImage, m.BoxContent, c.image, c.content)
-		}
-	}
-}
-
-func machineLayout(t *testing.T, s MachineStore) {
-	joined(t, s, "m1", "host-a")
-	if m := machine(t, s, "m1"); m.Layout != domain.MachineLayoutUnknown {
-		t.Fatalf("a machine that never linked lays trees out in %q, want unknown", m.Layout)
-	}
-	ctx := context.Background()
-	for _, c := range []struct {
-		layout  domain.MachineLayout
-		changed bool
-	}{{domain.MachineLayoutRoot, true}, {domain.MachineLayoutRoot, false}, {domain.MachineLayoutPerRepo, true}} {
-		changed, err := s.NoteLayout(ctx, "m1", c.layout)
-		if err != nil || changed != c.changed {
-			t.Errorf("note %q: changed %v, %v, want %v", c.layout, changed, err, c.changed)
-		}
-		if m := machine(t, s, "m1"); m.Layout != c.layout {
-			t.Errorf("the row says %q, want %q", m.Layout, c.layout)
 		}
 	}
 }
