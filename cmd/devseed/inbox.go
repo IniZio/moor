@@ -15,20 +15,20 @@ import (
 
 // inboxScenes put what waits on mia in her Inbox: questions, a change to a saved task she watches, blocked requests and ended tasks.
 var inboxScenes = []scene{
-	{by: "mia", repo: "example-org/shop-api", prompt: "Write tests for the refund flow and fix what fails", ago: 20 * time.Minute, setUp: true, then: steps(
+	{by: "Mia", repo: "example-org/shop-api", prompt: "Write tests for the refund flow and fix what fails", ago: 20 * time.Minute, setUp: true, then: steps(
 		asking("r1", "Should a partial refund give back the shipping fee? The refund tests disagree with the code: the policy page says the fee is kept, but two tests expect it back. I will change whichever side you say is wrong.", "Give it back", "Keep it"))},
-	{by: "mia", repo: "example-org/docs-site", prompt: "Replace the outdated screenshots in the install guide", ago: 14 * time.Minute, setUp: true, then: steps(
+	{by: "Mia", repo: "example-org/docs-site", prompt: "Replace the outdated screenshots in the install guide", ago: 14 * time.Minute, setUp: true, then: steps(
 		asking("p1", "Which plan name should the screenshots show, Shop or Shop Pro? The install guide says Shop, the app now says Shop Pro."))},
 	{spec: "Dependency check", source: "run", by: "Ken", repo: "example-org/shop-api", ago: 12 * time.Minute, setUp: true, then: steps(proposingToSavedTask)},
-	{by: "mia", repo: "example-org/shop-web", prompt: "Add a wishlist button to the product page and keep it after sign-in", ago: 17 * time.Minute, setUp: true, then: steps(blocked)},
+	{by: "Mia", repo: "example-org/shop-web", prompt: "Add a wishlist button to the product page and keep it after sign-in", ago: 17 * time.Minute, setUp: true, then: steps(blocked)},
 	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 40 * time.Minute, setUp: true, then: steps(refused("osv-mirror.example.net", "/v1/query"))},
 	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 35 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
 	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 30 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
 	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 25 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
 	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 8 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
-	{by: "mia", repo: "example-org/docs-site", prompt: "Fix the broken links in the API reference", ago: 3 * time.Hour, setUp: true, then: steps(published("Opened draft pull request #61 and published a result page: 14 links fixed, 2 left for a person."))},
-	{by: "mia", repo: "example-org/shop-web", prompt: "Check the cart and checkout flows after the date library upgrade", ago: 2 * time.Hour, setUp: true, then: steps(publishedReport("Eight of eleven flows passed.", cartReport))},
-	{by: "mia", repo: "example-org/shop-web", prompt: "Upgrade the date library and check the order pages still render", ago: 90 * time.Minute, then: steps(failedIn("setup", "npm test failed: 3 tests in src/orders/date.test.ts expect the old week start"))},
+	{by: "Mia", repo: "example-org/docs-site", prompt: "Fix the broken links in the API reference", ago: 3 * time.Hour, setUp: true, then: steps(published("Opened draft pull request #61 and published a result page: 14 links fixed, 2 left for a person."))},
+	{by: "Mia", repo: "example-org/shop-web", prompt: "Check the cart and checkout flows after the date library upgrade", ago: 2 * time.Hour, setUp: true, then: steps(publishedReport("Eight of eleven flows passed.", cartReport))},
+	{by: "Mia", repo: "example-org/shop-web", prompt: "Upgrade the date library and check the order pages still render", ago: 90 * time.Minute, then: steps(failedIn("setup", "npm test failed: 3 tests in src/orders/date.test.ts expect the old week start"))},
 }
 
 // cartReport is a report whose case tables hold rows a person must see: two that look off and one that is blocked.
