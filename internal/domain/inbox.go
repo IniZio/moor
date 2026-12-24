@@ -117,7 +117,7 @@ func InboxOf(in InboxInput) Inbox {
 	for i := range in.Asks {
 		t, ok := tasks[in.Asks[i].Task]
 		if in.Asks[i].Taskless() {
-			t, ok = standIn(in.Asks[i]), true
+			t, ok = in.Aud.standIn(in.Asks[i]), true
 		}
 		if ok {
 			out.add(in.askItem(t, &in.Asks[i]))
@@ -145,13 +145,18 @@ func (out *Inbox) add(it InboxItem, ok bool) {
 	}
 }
 
-// standIn stands for the task of a proposal with none: its saved task, on no repository. The settings have none, so no
-// watch of a saved task reaches their proposal.
-func standIn(a Ask) Task {
+// standIn stands for the task of a proposal with none: its saved task, on no repository, under the name a task started
+// from it now carries, so its watchers are told as they are of its tasks. The settings have none, so no watch of a saved
+// task reaches their proposal.
+func (aud Audience) standIn(a Ask) Task {
 	if a.Spec.Kind() == SettingsKind {
 		return Task{}
 	}
-	return Task{Spec: &Spec{Name: SavedName(a.Spec.File), File: a.Spec.File}}
+	name := SavedName(a.Spec.File)
+	if aud.SpecNameOf != nil {
+		name = cmp.Or(aud.SpecNameOf(a.Spec.File), name)
+	}
+	return Task{Spec: &Spec{Name: name, File: a.Spec.File}}
 }
 
 // askItem is ask a of t as an item: waiting while it holds something for Me, done once Me answered it.
