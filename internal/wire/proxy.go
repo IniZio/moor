@@ -17,11 +17,6 @@ type ProxyAccess struct {
 // that does not set it, of an earlier release, no push on a repository whose grant has a push rule.
 const PushRulesHeader = "Moor-Push-Rules"
 
-// CopiesHeader is set to 1 on a call to the policy by a proxy that serves the copies of GitHub that a Try's arm holds.
-// The portal then sends, for a task a Try measures, the list of copies in place of read_only. A proxy that does not set
-// it, of an earlier release, still gets read_only.
-const CopiesHeader = "Moor-Copies"
-
 // Policy answers GET /internal/policy/{task}: one settings version's rules for the asking proxy, without any
 // secret, the task's repository, which {repo} stands for, and its read set, which {allowed} binds to. Hosts
 // and entries are in the document's own text, and an allow of ["*"] lets every request through.
@@ -33,10 +28,10 @@ type Policy struct {
 	DefaultBranch string       `json:"default_branch,omitempty"`
 	// ProtectedBranches are the patterns of the branches no push may update, as the settings or their preset say.
 	ProtectedBranches []string `json:"protected_branches,omitempty"`
-	// ReadOnly is set for a task a Try measures, whose forge writes the proxy refuses.
+	// ReadOnly is set for every task a Try measures, whose forge writes the proxy refuses unless a copy takes them.
 	ReadOnly bool `json:"read_only,omitempty"`
-	// Copies are the repositories of the arm's copy of GitHub for a task a Try measures, own repository first, sent only
-	// to a proxy that sets CopiesHeader. The list replaces ReadOnly, which is then sent only when the list is empty.
+	// Copies are the repositories of the arm's copy of GitHub for a task a Try measures, own repository first. A task
+	// no Try measures has none.
 	Copies []PolicyCopy `json:"copies,omitempty"`
 	// Ungranted is set when the proxy withholds a forge credential for lack of a grant.
 	Ungranted *Ungranted `json:"ungranted,omitempty"`
