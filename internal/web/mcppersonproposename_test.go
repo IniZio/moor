@@ -27,6 +27,12 @@ func proposeRig(files ...domain.SpecFile) *personRig {
 	g := newPersonRig()
 	g.specs = taskspec.New(newTable(), forgeParser{}, fixedClock{})
 	g.source = homeSpecs{files}
+	g.notify = knownNotify{}
+	for _, f := range files {
+		if _, err := g.specs.Save(context.Background(), domain.TaskSpecSave{File: f.File, SettingsSave: domain.SettingsSave{Text: "name: " + string(f.Spec.Name) + "\n", By: miaPerson}}); err != nil {
+			panic(err)
+		}
+	}
 	return g
 }
 
