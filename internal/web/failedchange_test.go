@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 func TestARefusalOrFailureToastStaysUntilClosed(t *testing.T) {
@@ -39,26 +41,58 @@ func TestAConfirmingToastClosesByItself(t *testing.T) {
 	}
 }
 
-func TestEverySignedInPageCarriesTheFailureToastWithItsThreeSentencesAndItsScript(t *testing.T) {
+func TestEverySignedInPageCarriesTheFailureToastOnceWithItsFourSentencesAndItsScript(t *testing.T) {
 	t.Parallel()
 	html := htmlOf(t, layout(page{}, "tasks", bar{Title: "Tasks"}))
-	_, tmpl, ok := strings.Cut(html, `<template id="failed-change"`)
-	if !ok {
-		t.Fatalf("the page has no failure toast template: %s", html)
+	if n := strings.Count(html, `<template id="failed-change"`); n != 1 {
+		t.Fatalf("the page carries the failure toast template %d times, want once: %s", n, html)
 	}
+	_, tmpl, _ := strings.Cut(html, `<template id="failed-change"`)
 	tmpl, _, _ = strings.Cut(tmpl, "</template>")
 	for _, want := range []string{
-		`data-signed-out="You are signed out, so your change was not saved. Sign in, then make it again."`,
-		`data-no-answer="moor did not answer, so your change may not be saved. Reload the page to check, then try again."`,
-		`data-failed="moor failed with status {status}, so your change may not be saved. Reload the page to check, then try again."`,
+		`data-signed-out="You are signed out, so nothing was saved."`,
+		`data-no-answer="moor did not answer, so this may not be saved. Reload to check."`,
+		`data-refused="moor refused this with status {status}, so nothing was saved."`,
+		`data-failed="moor failed with status {status}, so this may not be saved. Reload to check."`,
 		`data-timeout="0"`, `data-tone="bad"`, `data-failed-text`, `>Sign in</a>`,
 	} {
 		if !strings.Contains(tmpl, want) {
 			t.Errorf("the failure toast template lacks %s: %s", want, tmpl)
 		}
 	}
-	if !strings.Contains(html, `<script src="/static/failed.js"`) {
-		t.Errorf("the page does not load the failure script: %s", html)
+	if n := strings.Count(html, `<script src="/static/failed.js"`); n != 1 {
+		t.Errorf("the page loads the failure script %d times, want once: %s", n, html)
+	}
+}
+
+func TestTheTermsCheckReadsTheFourFailureSentences(t *testing.T) {
+	t.Parallel()
+	read := map[string]bool{}
+	for _, f := range termsFiles() {
+		termsScan(t, f, func(_ int, s string) { read[s] = true })
+	}
+	for _, s := range []string{
+		"You are signed out, so nothing was saved.",
+		"moor did not answer, so this may not be saved. Reload to check.",
+		"moor refused this with status {status}, so nothing was saved.",
+		"moor failed with status {status}, so this may not be saved. Reload to check.",
+	} {
+		if !read[s] {
+			t.Errorf("TestPortalTextKeepsRetiredTermsOut never reads %q", s)
+		}
+	}
+}
+
+func TestARefusalWithUndoStaysAndAConfirmingOneClosesAfterTheUndoTime(t *testing.T) {
+	t.Parallel()
+	u := undoAction{URL: "/inbox/done/undo"}
+	for _, tone := range []toastTone{toastWarn, toastBad} {
+		if body := htmlOf(t, actionToast(tone, "Refused.", u)); !strings.Contains(body, `data-timeout="0"`) || strings.Contains(body, `data-timeout="12000"`) {
+			t.Errorf("a %s toast with Undo closes by itself, want it to stay: %s", tone, body)
+		}
+	}
+	if body := htmlOf(t, actionToast(toastOK, "Marked done.", u)); !strings.Contains(body, `data-timeout="12000"`) {
+		t.Errorf("a confirming toast with Undo does not close after 12000: %s", body)
 	}
 }
 
@@ -78,6 +112,32 @@ func TestTheInboxAnswerButtonsLookBusyWhileTheirRequestRuns(t *testing.T) {
 		for _, b := range sent {
 			if !strings.Contains(b, "data-busy-on-submit") {
 				t.Errorf("%s: this answer button never looks busy: %s", name, b)
+			}
+		}
+	}
+}
+
+func TestEveryButtonOfTheInboxActionBarLooksBusyWhileItsRequestRuns(t *testing.T) {
+	t.Parallel()
+	bar := func(c inboxCard) string { return htmlOf(t, inboxAnswerBar(inboxDetail{inboxCard: c})) }
+	blocked := inboxCard{Act: actBlocked, TaskID: "7", BlockedID: "3", Choices: []blockedChoice{{Action: "allow_task", Label: "Allow for this task", Primary: true}, {Action: "allow_repo", Label: "Allow for the repository"}}}
+	host, _, _ := strings.Cut(htmlOf(t, inboxHost(blocked, blockedRow{ID: "3", Name: "pypi.org", Request: "GET /simple"})), "popovertarget")
+	for name, html := range map[string]string{
+		"a question":         bar(inboxCard{Act: actAnswer, AskID: "1", TaskID: "7", Options: []string{"Yes", "No"}}),
+		"a proposal":         bar(inboxCard{Act: actDecide, AskID: "1", TaskID: "7", Apply: "Apply to v3"}),
+		"a refused proposal": bar(inboxCard{Act: actDecide, AskID: "1", TaskID: "7", Apply: "Apply to v3", Refusal: "Read only."}),
+		"a failed Prepare":   bar(inboxCard{Act: actPrepare, TaskID: "7", Open: "Open task", Href: "/tasks/7"}),
+		"blocked requests":   bar(blocked),
+		"an ended task":      bar(inboxCard{Act: actOpen, Kind: domain.InboxDone, TaskID: "7", Open: "Open result", Href: "/tasks/7"}),
+		"a host's Dismiss":   host,
+	} {
+		buttons := regexp.MustCompile(`<button[^>]*>`).FindAllString(html, -1)
+		if len(buttons) == 0 {
+			t.Errorf("%s: no button: %s", name, html)
+		}
+		for _, b := range buttons {
+			if !strings.Contains(b, "data-busy-on-submit") {
+				t.Errorf("%s: this button never looks busy: %s", name, b)
 			}
 		}
 	}
