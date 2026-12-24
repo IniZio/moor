@@ -5,6 +5,4 @@ package domain
 type ProxyUnderstands struct {
 	// PushRules is set when the proxy judges push rules.
 	PushRules bool
-	// Copies is set when the proxy serves the copies of a Try's arm, so it takes Policy.Copies in place of ReadOnly.
-	Copies bool
 }

@@ -38,7 +38,7 @@ func TestAPolicyCarriesItsCopiesUnderTheNamesTheSpecGives(t *testing.T) {
 		t.Errorf("copies %s, want %s", got.Copies, copies)
 	}
 	if got.ReadOnly != nil {
-		t.Errorf("read_only is sent beside the copies: %s", b)
+		t.Errorf("read_only is sent though the policy left it unset: %s", b)
 	}
 }
 

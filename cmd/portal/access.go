@@ -210,7 +210,7 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, 
 		return domain.Policy{}, err
 	}
 	if kind == domain.BoxProxy {
-		if p, err = a.boxPolicy(ctx, p, t, says); err != nil {
+		if p, err = a.boxPolicy(ctx, p, t); err != nil {
 			return domain.Policy{}, err
 		}
 	}
@@ -226,9 +226,8 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, 
 }
 
 // boxPolicy is p with what only a Box's proxy carries: the repository's own spec, the hosts t is granted, the requests
-// a person allowed after they were blocked and, for a task a Try measures, the copies of its arm when the proxy
-// understands them, else that it is read only.
-func (a proxyAPI) boxPolicy(ctx context.Context, p domain.Policy, t domain.Task, says domain.ProxyUnderstands) (domain.Policy, error) {
+// a person allowed after they were blocked and, for a task a Try measures, that it is read only and the copies of its arm.
+func (a proxyAPI) boxPolicy(ctx context.Context, p domain.Policy, t domain.Task) (domain.Policy, error) {
 	p, err := a.withRepoSpec(ctx, p, t)
 	if err != nil {
 		return domain.Policy{}, err
@@ -242,11 +241,7 @@ func (a proxyAPI) boxPolicy(ctx context.Context, p domain.Policy, t domain.Task,
 		return domain.Policy{}, err //nolint:wrapcheck // the service names the task
 	}
 	p = p.WithTaskHosts(domain.WithSpecAllows(hosts, blocked)).WithTaskAllows(blocked)
-	p.ReadOnly = t.Measured()
-	if says.Copies {
-		p.Copies = t.Copies()
-		p.ReadOnly = t.Measured() && len(p.Copies) == 0
-	}
+	p.ReadOnly, p.Copies = t.Measured(), t.Copies()
 	return p, nil
 }
 

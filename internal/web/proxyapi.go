@@ -64,7 +64,7 @@ func judgesPushRules(r *http.Request) bool {
 
 // understands is what the calling proxy states it understands.
 func understands(r *http.Request) domain.ProxyUnderstands {
-	return domain.ProxyUnderstands{PushRules: judgesPushRules(r), Copies: r.Header.Get(wire.CopiesHeader) == "1"}
+	return domain.ProxyUnderstands{PushRules: judgesPushRules(r)}
 }
 
 func bearer(r *http.Request) string {
