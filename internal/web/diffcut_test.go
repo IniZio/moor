@@ -380,3 +380,10 @@ func TestAChangedLineIsAParentOnlyOnItsOwnSide(t *testing.T) {
 		}
 	}
 }
+
+func TestADiffWithNoChangeIsDrawnWhole(t *testing.T) {
+	lines := docOf(" a:", "   b: 1", "   c: 2", " d: 3")
+	if got := cutText(diffCut(lines)); !slices.Equal(got, cutText(asCut(lines))) {
+		t.Errorf("the cut of a diff with no change is %q, want every line and no gap", got)
+	}
+}
