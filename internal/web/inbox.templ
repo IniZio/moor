@@ -246,6 +246,9 @@ templ inboxEvent(d inboxDetail) {
 				</p>
 			}
 			<h2 class="mo-dl-event-title">{ d.eventTitle() }</h2>
+			if len(d.Reason) > 0 {
+				<p class="mo-dl-text mo-dl-reason" data-reason>{ reasonText(d.Reason) }</p>
+			}
 			if d.Body != "" {
 				<p class="mo-dl-text">{ d.Body }</p>
 			}

@@ -49,7 +49,9 @@ type inboxCard struct {
 	Repo, Age          string
 	TaskID, AskID      string
 	Head               string
-	Body, Why          string
+	// Reason is the lines of a proposal's note after its title, which say why the agent wants the change.
+	Reason    []string
+	Body, Why string
 	// Screen is the last lines of the terminal of an agent at a prompt only a person can answer.
 	Screen  string
 	Act     inboxAct
@@ -302,7 +304,8 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 			c.Act, c.Options = actAnswer, a.Options
 		}
 	default:
-		c.Head, c.Body = domain.FirstLine(a.Text), homeChangeNote(*a)
+		c.Head, c.Reason = noteParts(a.Text)
+		c.Body = homeChangeNote(*a)
 	}
 	return c
 }
@@ -353,7 +356,7 @@ func questionParts(text string) (head, body string) {
 // fillSpec sets the card of a proposal of a saved task's or the repository's spec: its diff, and Apply and Drop while the
 // agent can still take the decision.
 func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a domain.Ask, names personNames, now time.Time) {
-	c.Head = domain.FirstLine(a.Text)
+	c.Head, c.Reason = noteParts(a.Text)
 	switch a.Spec.Kind() {
 	case domain.RepoSpecKind:
 		c.Source, c.SourceHref = "Repository settings", "/repositories"
