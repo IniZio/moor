@@ -394,8 +394,11 @@ func (s *server) rowOfDone(it domain.InboxItem, me domain.Person, names personNa
 		out.Head, out.Sub = "Done with this task", row.Title
 	case a.Spec != nil:
 		out.Head = "You dropped: " + domain.FirstLine(a.Text)
-		if a.Answer == domain.ApplyAnswer {
+		switch a.Answer {
+		case domain.ApplyAnswer:
 			out.Head = "You applied: " + domain.FirstLine(a.Text)
+		case domain.StaleAnswer:
+			out.Head = staleHead + domain.FirstLine(a.Text)
 		}
 	default:
 		out.Head = fmt.Sprintf("You answered %q", a.Answer)
@@ -413,9 +416,14 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	got, err := s.answer(r.Context(), taskID(r), ask, answer, personOf(r.Context()), sightOf(r.Context()))
 	var stale *domain.StaleSettingsError
+	if errors.As(err, &stale) {
+		if got.Answer != domain.StaleAnswer {
+			serverError(w, r, err)
+			return
+		}
+		err = nil
+	}
 	switch {
-	case errors.As(err, &stale):
-		inboxRefused(w, r, http.StatusConflict, staleLine(got))
 	case errors.Is(err, domain.ErrNotFound):
 		inboxRefused(w, r, http.StatusNotFound, "That question is not there any more.")
 	case errors.Is(err, domain.ErrRefused):
@@ -424,31 +432,8 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 	default:
 		s.inboxSettled(w, r, func(it domain.InboxItem) bool { return it.Ask != nil && it.Ask.ID == ask },
-			inboxSettle{Key: "ask-" + chi.URLParam(r, "ask"), Line: settleText(got), Msg: doneText(got) + " Moved to Done."})
+			inboxSettle{Key: "ask-" + chi.URLParam(r, "ask"), Line: settleText(got), Msg: doneText(got) + " Moved to Done.", Warn: got.Answer == domain.StaleAnswer})
 	}
-}
-
-// settleText is the line an answered item leaves in the list.
-func settleText(a domain.Ask) string {
-	switch {
-	case a.Spec == nil:
-		return "Answered: " + a.Answer
-	case a.Answer == domain.ApplyAnswer:
-		return "Applied: " + domain.FirstLine(a.Text)
-	}
-	return "Dropped: " + domain.FirstLine(a.Text)
-}
-
-func doneText(a domain.Ask) string {
-	switch {
-	case a.Spec == nil && a.Delivery == domain.AnswerUndelivered:
-		return fmt.Sprintf("Answered %q, but it did not reach the agent: %s.", a.Answer, a.Undelivered)
-	case a.Spec == nil:
-		return fmt.Sprintf("Answered %q.", a.Answer)
-	case a.Answer == domain.ApplyAnswer:
-		return "Applied."
-	}
-	return "Dropped."
 }
 
 // inboxDone marks the person's ended task done, which opening its page does as well. Unlike a decision it can be taken

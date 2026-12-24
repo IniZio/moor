@@ -426,7 +426,7 @@ templ inboxCounts(waiting, done int) {
 // inboxSettledResponse answers an action on one item: the toast, the counts, the item's row as its settle line, the
 // selected row marked current, and its detail.
 templ inboxSettledResponse(s inboxSettle) {
-	@actionToast(s.Msg, s.Undo)
+	@actionToast(s.tone(), s.Msg, s.Undo)
 	@inboxCounts(s.Waiting, s.Done)
 	@inboxMarkAll(s.MarkAll, true)
 	if s.Line != "" {
@@ -449,7 +449,7 @@ templ inboxSettledResponse(s inboxSettle) {
 // inboxMarkedResponse answers Mark all done and Undo: the toast, with Undo when undo holds what to post back, the counts,
 // the list and detail as they are now, and the button, which goes when no ended task is left.
 templ inboxMarkedResponse(msg string, undo undoAction, v inboxView) {
-	@actionToast(msg, undo)
+	@actionToast(toastOK, msg, undo)
 	@inboxCounts(v.Waiting, v.Done)
 	@inboxSplit(v, true)
 	@inboxMarkAll(v.MarkAll, true)

@@ -1,6 +1,8 @@
 package web
 
 import (
+	"fmt"
+
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -33,10 +35,38 @@ func tasklessDocOf(a domain.Ask) tasklessDoc {
 	return tasklessDoc{string(domain.SavedName(a.Spec.File)), savedTaskHref(a.Spec.File), "Open saved task", "Saved task"}
 }
 
-// staleLine is what an Apply says when the document moved on past the proposal's base, so nothing was applied.
+// staleHead starts the settle line and the Done row of an Apply that found the document moved on past the proposal's base.
+const staleHead = "Gone stale: "
+
+// staleLine is what an Apply says when the document moved on past the proposal's base, so nothing was applied. The Done
+// row of the item links to the document, so the line does not say where to look.
 func staleLine(a domain.Ask) string {
-	if a.Spec != nil && a.Spec.Kind() == domain.SettingsKind {
-		return "The organisation settings changed since this was proposed, so nothing was applied. Open Settings to see them."
+	return "The " + specNoun(a.Spec.Kind()) + " changed first, so nothing was applied."
+}
+
+// settleText is the line an answered item leaves in the list.
+func settleText(a domain.Ask) string {
+	switch {
+	case a.Spec == nil:
+		return "Answered: " + a.Answer
+	case a.Answer == domain.ApplyAnswer:
+		return "Applied: " + domain.FirstLine(a.Text)
+	case a.Answer == domain.StaleAnswer:
+		return staleHead + domain.FirstLine(a.Text)
 	}
-	return "The saved task changed since this was proposed, so nothing was applied. Open the task to see it."
+	return "Dropped: " + domain.FirstLine(a.Text)
+}
+
+func doneText(a domain.Ask) string {
+	switch {
+	case a.Spec == nil && a.Delivery == domain.AnswerUndelivered:
+		return fmt.Sprintf("Answered %q, but it did not reach the agent: %s.", a.Answer, a.Undelivered)
+	case a.Spec == nil:
+		return fmt.Sprintf("Answered %q.", a.Answer)
+	case a.Answer == domain.ApplyAnswer:
+		return "Applied."
+	case a.Answer == domain.StaleAnswer:
+		return staleLine(a)
+	}
+	return "Dropped."
 }

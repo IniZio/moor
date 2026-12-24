@@ -2445,7 +2445,7 @@ func inboxSettledResponse(s inboxSettle) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = actionToast(s.Msg, s.Undo).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = actionToast(s.tone(), s.Msg, s.Undo).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2564,7 +2564,7 @@ func inboxMarkedResponse(msg string, undo undoAction, v inboxView) templ.Compone
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = actionToast(msg, undo).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = actionToast(toastOK, msg, undo).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
