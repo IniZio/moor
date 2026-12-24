@@ -38,7 +38,7 @@ func newHomeForge(t *testing.T) homeForge {
 		Path: filepath.Join(strings.TrimSpace(runGit(t, ".", "--exec-path")), "git-http-backend"), InheritEnv: []string{"PATH"},
 		Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"},
 	}
-	srv := httptest.NewServer(backend)
+	srv := httptest.NewServer(toEnd(backend))
 	t.Cleanup(srv.Close)
 	return homeForge{root: root, host: localhost(srv)}
 }
