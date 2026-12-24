@@ -62,6 +62,10 @@ var (
 	summaryFragmentOK   = regexp.MustCompile(`^#[A-Za-z0-9._~%:/-]*$`)
 )
 
+// WritesMention tells whether text writes an @ that a platform would read as a mention of a login: the rule CleanSummary
+// breaks.
+func WritesMention(text string) bool { return summaryMention.MatchString(text) }
+
 // CleanSummary makes the agent's summary safe to post under the product's name: no HTML but the four fold tags and the
 // line break, no comment, image or non-web link, and nothing that notifies, references, closes or forges a marker. It
 // refuses one over MaxSummaryBytes, as written or once made safe, and one whose fold tags do not balance.

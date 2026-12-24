@@ -166,7 +166,7 @@ func TestAProposalOfTheSettingsThatNamesAPersonWhoDecidesReachesThemAndOneThatNa
 	s := newSettingsRig(t)
 	s.startsEventTask("32", false)
 	s.startsEventTask("33", false)
-	const nobody = "nobody can decide this yet, name a person who decides in why with an @ before their login\n"
+	const nobody = "nobody can decide this yet, no @ login in why matches a person who decides, name a person who decides in why with an @ before their login\n"
 	if text, isErr := s.taskProposes("32", taskArgs(map[string]any{"why": filesNote + "\nAsk @ben"})); isErr || text != taskAnswer(2, 1) {
 		t.Fatalf("a named person: error %v, %q, want %q", isErr, text, taskAnswer(2, 1))
 	}
