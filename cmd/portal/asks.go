@@ -215,6 +215,9 @@ func sameKind(prior domain.Ask, kind domain.AskKind) error {
 	return fmt.Errorf("%w: key %s holds a proposal, and %s", domain.ErrRefused, prior.Key, decidedByPerson)
 }
 
+// keyOver is the key of a call over version n of the document it changes, so the same call over a newer version is a new ask.
+func keyOver(key string, n int) string { return fmt.Sprintf("%s@v%d", key, n) }
+
 // prior is the task's ask of this key, which a repeated call finds again; a key that holds an ask of another kind
 // than kind is refused.
 func (a asks) prior(ctx context.Context, id domain.TaskID, key string, kind domain.AskKind) (domain.Ask, bool, error) {

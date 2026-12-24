@@ -79,7 +79,7 @@ func (a asks) ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, e
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	in.Key = fmt.Sprintf("%s@v%d", in.Key, cur.N)
+	in.Key = keyOver(in.Key, cur.N)
 	list, err := a.db.Asks(ctx, "")
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the store names the ask
