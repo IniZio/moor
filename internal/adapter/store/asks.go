@@ -110,7 +110,8 @@ func (s *Store) Asks(ctx context.Context, task domain.TaskID) ([]domain.Ask, err
 	return s.askRows(ctx, "WHERE "+ofTask+" ORDER BY id", string(task))
 }
 
-// SupersedeAsks closes every open ask of the task, whose agent's session died, and counts them. A proposal stays.
+// SupersedeAsks closes every open ask of the task, as a relaunch of an older desk did, and counts them. A proposal
+// stays. No route calls it now: the dev seed and the tests use it to make asks of that kind, which stay stored.
 func (s *Store) SupersedeAsks(ctx context.Context, task domain.TaskID) (int64, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE asks SET superseded_at = now() WHERE task_id = $1 AND answer IS NULL AND superseded_at IS NULL AND kind <> 'propose'`, string(task))
 	if err != nil {

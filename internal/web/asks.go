@@ -23,7 +23,6 @@ type Asks interface {
 	List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
 	// Answer answers as by, whose sight bounds what an Apply of a task spec proposal may grant.
 	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error)
-	Supersede(ctx context.Context, id domain.TaskID, token string) error
 	// Propose opens the change of the files on a branch of the home and keeps it as the ask in, which never waits.
 	// With in.Spec set it keeps a change of the repository spec instead.
 	Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error)
@@ -95,11 +94,9 @@ func jsonAskOf(a domain.Ask) jsonAsk {
 	return out
 }
 
-// askRoutes serve the desk's routes that take its task's token: closing the asks of a dead session and reading the
-// repository spec.
+// askRoutes serve the desk's route that takes its task's token: reading the repository spec.
 func (s *server) askRoutes(r chi.Router) {
 	if s.deps.Asks != nil {
-		r.Post("/internal/tasks/{id}/asks/supersede", s.supersedeAsks)
 		r.Get("/internal/tasks/{id}/repo-spec", s.deskRepoSpec)
 	}
 }
@@ -136,15 +133,6 @@ func (s *server) deskRepoSpec(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"version": v.N, "text": v.Text})
-}
-
-func (s *server) supersedeAsks(w http.ResponseWriter, r *http.Request) {
-	err := s.deps.Asks.Supersede(r.Context(), taskID(r), bearer(r))
-	if err == nil {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	s.writeAsk(w, r, domain.Ask{}, err)
 }
 
 func (s *server) listAsks(w http.ResponseWriter, r *http.Request) {

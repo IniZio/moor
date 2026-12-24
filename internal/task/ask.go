@@ -112,7 +112,8 @@ func transcribed(r domain.TranscriptRow) (any, json.RawMessage, error) {
 	return data, b, nil
 }
 
-// AsksSuperseded moves a waiting task back to running once its agent was relaunched and its open asks closed.
+// AsksSuperseded moves a waiting task back to running once its agent was relaunched and its open asks closed. No route
+// calls it now: the dev seed and the tests use it to leave a task as a relaunch of an older desk did.
 func (s *Service) AsksSuperseded(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
 		return e.run(t, op{signal: domain.Answered, settled: []domain.State{domain.Running}, reason: "agent relaunched, its open ask superseded"})
