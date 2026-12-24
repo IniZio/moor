@@ -73,10 +73,11 @@ func TestQueuedWaitReadsTheRoomOfALiveMachineOnlyAndFallsBackToWaitOfWhenNoneIsL
 			m.DrainingSince = waitNow.Add(-time.Hour)
 			return m
 		}()}, nil, domain.Wait{Kind: domain.WaitDraining}},
-		"a live machine with no room":           {[]domain.Machine{roomed("m1", nil)}, nil, domain.Wait{}},
-		"a live machine that would start it":    {[]domain.Machine{roomed("m1", room)}, nil, domain.Wait{}},
-		"a live draining machine says draining": {[]domain.Machine{draining}, map[domain.RunnerID]*domain.PlaceVerdict{"d1": verdict(domain.WaitDraining)}, domain.Wait{Kind: domain.WaitDraining, Machines: ids("d1")}},
-		"a live machine beside a stale one":     {[]domain.Machine{stale, roomed("m1", room)}, map[domain.RunnerID]*domain.PlaceVerdict{"m1": updating, "s1": verdict(domain.WaitSlotsTaken, "9")}, domain.Wait{Kind: domain.WaitUpdating, Machines: ids("m1")}},
+		"a live machine with no room":                    {[]domain.Machine{roomed("m1", nil)}, nil, domain.Wait{}},
+		"an update beside a machine that would start it": {[]domain.Machine{roomed("m1", room), roomed("m2", room)}, map[domain.RunnerID]*domain.PlaceVerdict{"m1": updating}, domain.Wait{}},
+		"a live machine that would start it":             {[]domain.Machine{roomed("m1", room)}, nil, domain.Wait{}},
+		"a live draining machine says draining":          {[]domain.Machine{draining}, map[domain.RunnerID]*domain.PlaceVerdict{"d1": verdict(domain.WaitDraining)}, domain.Wait{Kind: domain.WaitDraining, Machines: ids("d1")}},
+		"a live machine beside a stale one":              {[]domain.Machine{stale, roomed("m1", room)}, map[domain.RunnerID]*domain.PlaceVerdict{"m1": updating, "s1": verdict(domain.WaitSlotsTaken, "9")}, domain.Wait{Kind: domain.WaitUpdating, Machines: ids("m1")}},
 	} {
 		if got := domain.QueuedWait(c.ms, waitNow, "t", 1, saying(c.says)); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %+v, want %+v", name, got, c.want)

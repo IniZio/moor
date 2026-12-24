@@ -48,18 +48,9 @@ func QueuedWait(ms []Machine, now time.Time, id TaskID, slots int, place func(Ma
 		return WaitOf(ms, now)
 	}
 	slices.SortFunc(live, func(a, b Machine) int { return cmp.Compare(a.ID, b.ID) })
-	var says []said
-	unknown := false
-	for _, m := range live {
-		if m.Room == nil {
-			unknown = true
-			continue
-		}
-		v, waits := place(m).Waits[id]
-		if !waits {
-			return Wait{}
-		}
-		says = append(says, said{m.ID, v})
+	says, unknown, starts := sayings(live, id, place)
+	if starts {
+		return Wait{}
 	}
 	rest := slices.DeleteFunc(slices.Clone(says), func(s said) bool { return slices.Contains(neverKinds, s.v.Kind) })
 	kinds, from := neverKinds, says
@@ -68,60 +59,54 @@ func QueuedWait(ms []Machine, now time.Time, id TaskID, slots int, place func(Ma
 	}
 	for _, k := range kinds {
 		if w, ok := merged(k, from, slots); ok {
-			if k == WaitUpdating {
-				w.Busy = machinesSaying(from, WaitSlotsTaken)
-			}
 			return w
 		}
 	}
 	return Wait{}
 }
 
-func machinesSaying(says []said, kind WaitKind) []RunnerID {
+// sayings is what each live machine of live that has a room says of the task id, whether one has none, and whether one
+// would start it.
+func sayings(live []Machine, id TaskID, place func(Machine) Placement) (says []said, unknown, starts bool) {
+	for _, m := range live {
+		if m.Room == nil {
+			unknown = true
+			continue
+		}
+		v, waits := place(m).Waits[id]
+		if !waits {
+			return nil, unknown, true
+		}
+		says = append(says, said{m.ID, v})
+	}
+	return says, unknown, false
+}
+
+func machinesSaying(says []said) []RunnerID {
 	var out []RunnerID
 	for _, s := range says {
-		if s.v.Kind == kind {
-			out = append(out, s.machine)
-		}
+		out = append(out, s.machine)
 	}
 	return out
 }
 
-// merged is the wait of kind k from the verdicts of that kind, in machine id order, and false when none says it.
-func merged(k WaitKind, says []said, slots int) (Wait, bool) {
-	var of []said
-	for _, s := range says {
-		if s.v.Kind == k {
-			of = append(of, s)
-		}
-	}
-	if len(of) == 0 {
-		return Wait{}, false
-	}
-	w := Wait{Kind: k}
-	var tasks []TaskID
-	var details []string
-	for _, s := range of {
-		w.Machines = append(w.Machines, s.machine)
-		for _, t := range s.v.Tasks {
-			if !slices.Contains(tasks, t) {
-				tasks = append(tasks, t)
-			}
-		}
-		details = append(details, s.v.Detail)
-	}
-	slices.SortFunc(tasks, cmpTaskID)
-	switch k {
-	case WaitSlotsTaken:
-		w.Busy, w.Machines, w.Holders = w.Machines, nil, tasks
-	case WaitBehindQueued:
-		w.Machines, w.Tasks = nil, tasks
-		w.First = QueuedTask{ID: tasks[0], Slots: slotsBehind(of, tasks[0])}
-	case WaitBehindWake:
-		w.Machines, w.Tasks = nil, tasks
-	case WaitMachineSmall:
-		w.Slots = slots
-	case WaitOtherMachine:
+func sayingKind(says []said, kind WaitKind) []said {
+	return slices.DeleteFunc(slices.Clone(says), func(s said) bool { return s.v.Kind != kind })
+}
+
+// shaped gives the wait of a kind the fields its words read, from the verdicts of that kind and, for an update, of all.
+var shaped = map[WaitKind]func(w *Wait, of, all []said, slots int){
+	WaitUpdating: func(w *Wait, _, all []said, _ int) { w.Busy = machinesSaying(sayingKind(all, WaitSlotsTaken)) },
+	WaitSlotsTaken: func(w *Wait, of, _ []said, _ int) {
+		w.Busy, w.Machines, w.Holders = machinesSaying(of), nil, tasksOf(of)
+	},
+	WaitBehindQueued: func(w *Wait, of, _ []said, _ int) {
+		tasks := tasksOf(of)
+		w.Machines, w.Tasks, w.First = nil, tasks, QueuedTask{ID: tasks[0], Slots: slotsBehind(of, tasks[0])}
+	},
+	WaitBehindWake:   func(w *Wait, of, _ []said, _ int) { w.Machines, w.Tasks = nil, tasksOf(of) },
+	WaitMachineSmall: func(w *Wait, _, _ []said, slots int) { w.Slots = slots },
+	WaitOtherMachine: func(w *Wait, of, _ []said, _ int) {
 		w.Machines = nil
 		for _, s := range of {
 			if !slices.Contains(w.Machines, s.v.Machine) {
@@ -129,11 +114,41 @@ func merged(k WaitKind, says []said, slots int) (Wait, bool) {
 			}
 		}
 		slices.Sort(w.Machines)
-	case WaitRunnerOld:
+	},
+	WaitRunnerOld: func(w *Wait, of, _ []said, _ int) {
+		details := make([]string, len(of))
+		for i, s := range of {
+			details[i] = s.v.Detail
+		}
 		w.Detail = strings.Join(details, " ")
-	case WaitUpdating, WaitHostShort, WaitDraining:
+	},
+}
+
+// merged is the wait of kind k from the verdicts of that kind among says, in machine id order, and false when none says it.
+func merged(k WaitKind, says []said, slots int) (Wait, bool) {
+	of := sayingKind(says, k)
+	if len(of) == 0 {
+		return Wait{}, false
+	}
+	w := Wait{Kind: k, Machines: machinesSaying(of)}
+	if shape := shaped[k]; shape != nil {
+		shape(&w, of, says, slots)
 	}
 	return w, true
+}
+
+// tasksOf is the tasks the verdicts name, in id order and each once.
+func tasksOf(says []said) []TaskID {
+	var tasks []TaskID
+	for _, s := range says {
+		for _, t := range s.v.Tasks {
+			if !slices.Contains(tasks, t) {
+				tasks = append(tasks, t)
+			}
+		}
+	}
+	slices.SortFunc(tasks, cmpTaskID)
+	return tasks
 }
 
 // slotsBehind is the slots of task id, as the first machine whose verdict names it says.
