@@ -334,8 +334,6 @@ type compareView struct {
 	// Starts names each part of the arms' start records that they did not share, none when they match.
 	Starts []string
 	Ended  bool
-	// Made says some row's task made a branch or a pull request on its shadow forge.
-	Made bool
 	// After is the short commit of the merge a held-out run judged, empty for any other Try; Task is the task whose
 	// change it merged, Lost says the run lost.
 	After string
@@ -369,8 +367,6 @@ type compareRow struct {
 	Href, Task                             string
 	// Counts are what the row's arm ran and made, in the order of the columns: tasks, commits, pull requests, proposals.
 	Counts []compareCount
-	// Made is what the row's task would have created on the forge, kept by its shadow.
-	Made domain.ShadowMade
 }
 
 func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
@@ -384,7 +380,6 @@ func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
 	v.Rows, v.Ended = compareRowsOf(rows)
 	v.Agree = agreeViewsOf(domain.TryAgreements(rows))
 	v.Starts = startNotes(rows)
-	v.Made = s.shadowMade(r.Context(), v.Rows)
 	s.heldOutHead(r.Context(), t.ID, &v)
 	if everyMeasured(rows) {
 		v.Note += reachedNothing

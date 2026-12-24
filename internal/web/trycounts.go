@@ -7,7 +7,8 @@ import (
 )
 
 // compareCount is one count of a row, drawn the same way whatever it counts: a number with its noun, a link when it has
-// an address, and a dash when the row does not know it. A count gets its link by being given an Href.
+// an address, and a dash when the row does not know it. A count gets its link by being given an Href, and countsOf gives
+// one to each count above zero, the Try tab of the row's first task.
 type compareCount struct {
 	Noun  string
 	N     int
@@ -26,17 +27,23 @@ func (c compareCount) Word() string {
 	return c.Kind()
 }
 
-// countsOf is the four counts of a row. Only the tasks of the arm link for now, to the arm's first task, where they
-// show; a row whose arm no Try measured knows its tasks and nothing else.
+// countsOf is the four counts of a row. Each count above zero links to the Try tab of the first task of the row's arm, with
+// no fragment: the task opens on that tab at its top. A count of zero, and a count the row does not know, has no address.
+// A row whose arm no Try measured knows its tasks and nothing else, and its link goes to the tab the task page opens on,
+// which has no Try tab to show.
 func countsOf(row domain.TryRow) []compareCount {
-	counts := []compareCount{{Noun: "task", N: row.Tasks, Known: true, Href: "/tasks/" + string(row.Task)}}
-	made := []compareCount{{Noun: "commit"}, {Noun: "pull request"}, {Noun: "proposal"}}
+	counts := []compareCount{{Noun: "task", N: row.Tasks, Known: true}, {Noun: "commit"}, {Noun: "pull request"}, {Noun: "proposal"}}
 	if m := row.Made; m != nil {
 		for i, n := range []int{m.Commits(), m.Pulls(), len(m.Proposals)} {
-			made[i].N, made[i].Known = n, true
+			counts[i+1].N, counts[i+1].Known = n, true
 		}
 	}
-	return append(counts, made...)
+	for i := range counts {
+		if counts[i].N > 0 {
+			counts[i].Href = "/tasks/" + string(row.Task) + "/try"
+		}
+	}
+	return counts
 }
 
 // everyMeasured says the page has rows and a Try measured each: nothing on it reached GitHub.
