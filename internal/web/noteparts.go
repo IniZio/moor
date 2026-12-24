@@ -54,19 +54,17 @@ func reasonFold(reason []string) int {
 	if total <= reasonFoldAbove {
 		return -1
 	}
-	shown, left := 0, reasonFoldRows
-	for _, l := range reason {
-		rows := reasonRows(l)
-		if rows > left {
-			return shown + wordEnd([]rune(l), left*reasonRowChars)
-		}
-		shown += utf8.RuneCountInString(l)
-		if left -= rows; left == 0 {
-			return shown
-		}
-		shown++
+	// The rows before the fold end inside a line, as the reason has more of them than the fold shows.
+	shown, left, i := 0, reasonFoldRows, 0
+	for ; reasonRows(reason[i]) < left; i++ {
+		left -= reasonRows(reason[i])
+		shown += utf8.RuneCountInString(reason[i]) + 1
 	}
-	return shown
+	line := []rune(reason[i])
+	if cut := left * reasonRowChars; cut < len(line) {
+		return shown + wordEnd(line, cut)
+	}
+	return shown + len(line)
 }
 
 // wordEnd is cut moved back to the white space that ends the word before it, at most a row back. A word longer than a row is
