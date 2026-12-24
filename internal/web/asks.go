@@ -81,6 +81,7 @@ func jsonAskOf(a domain.Ask) jsonAsk {
 			out.TaskSpec = change
 		case domain.RepoSpecKind:
 			out.RepoSpec = change
+		case domain.SettingsKind:
 		}
 	}
 	if !a.Expires.IsZero() {

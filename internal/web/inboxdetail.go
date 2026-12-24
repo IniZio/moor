@@ -131,7 +131,10 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 	}
 	d := &inboxDetail{inboxCard: cards[i], Next: nextKey(cards, i)}
 	if d.Subject != "" {
-		d.Fields = []inboxField{{Name: "Saved task", Value: d.Subject}, {Name: "Proposed by", Value: d.Agent}}
+		if d.SubjectField != "" {
+			d.Fields = append(d.Fields, inboxField{Name: d.SubjectField, Value: d.Subject})
+		}
+		d.Fields = append(d.Fields, inboxField{Name: "Proposed by", Value: d.Agent})
 		return d
 	}
 	if s.deps.Tasks == nil {

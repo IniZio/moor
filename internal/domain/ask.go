@@ -144,7 +144,13 @@ const (
 	SavedTaskKind SpecKind = "saved_task"
 	// TaskSpecKind is the spec a task started with, in a file under OwnSpecDir.
 	TaskSpecKind SpecKind = "task_spec"
+	// SettingsKind is the organisation's settings, kept in the file SettingsDoc.
+	SettingsKind SpecKind = "settings"
 )
+
+// SettingsDoc is the File of a SpecChange of the organisation settings. ValidSpecFile refuses it, so no saved task or
+// task spec takes the name.
+const SettingsDoc = "settings"
 
 // specKinds holds what sets a kind of document apart. taskSpec: a saved task's or a task's own spec, which a task's
 // access follows and a task that ended can no longer take.
@@ -156,12 +162,18 @@ var specKinds = map[SpecKind]struct{ taskSpec bool }{
 // OfTaskSpec tells whether a document of kind k is a task spec: a saved task's, or the one a task started with.
 func (k SpecKind) OfTaskSpec() bool { return specKinds[k].taskSpec }
 
-// Kind tells which document c changes. It is the one place that reads File to tell them apart.
-func (c SpecChange) Kind() SpecKind {
+// Kind tells which document c changes.
+func (c SpecChange) Kind() SpecKind { return SpecKindOf(c.File) }
+
+// SpecKindOf tells which document the file of a SpecChange names. It is the one place that reads a file to tell them
+// apart.
+func SpecKindOf(file string) SpecKind {
 	switch {
-	case c.File == "":
+	case file == "":
 		return RepoSpecKind
-	case strings.HasPrefix(c.File, OwnSpecDir):
+	case file == SettingsDoc:
+		return SettingsKind
+	case strings.HasPrefix(file, OwnSpecDir):
 		return TaskSpecKind
 	}
 	return SavedTaskKind
@@ -212,11 +224,13 @@ func (a Ask) Open() bool {
 // access, the lines AccessLines gives, on the task's own spec, dropped, or stale with the spec moved on to version n.
 func (a Ask) Decided(answer string, n int, access []string) string {
 	what, taskSpec := "the repository spec", a.Spec != nil && a.Spec.Kind().OfTaskSpec()
-	if taskSpec {
+	switch {
+	case taskSpec && a.Spec.Kind() == TaskSpecKind:
+		what = "this task's spec"
+	case taskSpec:
 		what = "task spec " + a.Spec.File
-		if a.Spec.Kind() == TaskSpecKind {
-			what = "this task's spec"
-		}
+	case a.Spec != nil && a.Spec.Kind() == SettingsKind:
+		what = "the organisation settings"
 	}
 	switch {
 	case answer == DropAnswer:

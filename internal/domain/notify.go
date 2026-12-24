@@ -102,7 +102,7 @@ func PromptReach(t Task, p Person, w Watches) (Recipient, bool) {
 // AskTo says who ask a of task t reaches: its starter when StarterAnswers, the author of its pull request, those the
 // ask names, and whoever watches its saved task or its repository; when that is nobody, those instead says.
 func (aud Audience) AskTo(t Task, a Ask) AskReach {
-	named := aud.Named(a)
+	named := aud.namedIn(a)
 	var d AskReach
 	for _, p := range aud.candidates(t, a.Kind, named) {
 		if r, ok := aud.reach(t, p, slices.Contains(named, p)); ok {
@@ -124,7 +124,7 @@ func (aud Audience) instead(t Task, a Ask) ([]Recipient, bool) {
 	switch {
 	case a.Taskless():
 		for _, p := range aud.savers(a.Spec.File) {
-			out = append(out, Recipient{Person: p, Why: "saved " + string(SavedName(a.Spec.File))})
+			out = append(out, Recipient{Person: p, Why: "saved " + a.Spec.savedWhat()})
 		}
 	case t.Spec != nil || t.Prepare != nil:
 		for _, p := range aud.Push(t.Repo) {
@@ -134,6 +134,24 @@ func (aud Audience) instead(t Task, a Ask) ([]Recipient, bool) {
 		return nil, false
 	}
 	return out, true
+}
+
+// namedIn are the people a's text names. A proposal of the settings is told only to people who decide, so a service or the
+// agent it names is not.
+func (aud Audience) namedIn(a Ask) []Person {
+	named := aud.Named(a)
+	if a.Spec == nil || a.Spec.Kind() != SettingsKind {
+		return named
+	}
+	return slices.DeleteFunc(slices.Clone(named), func(p Person) bool { return !p.Decides() })
+}
+
+// savedWhat words what the people who saved the document of c saved: the saved task's name, or the organisation settings.
+func (c SpecChange) savedWhat() string {
+	if c.Kind() == SettingsKind {
+		return "the organisation settings"
+	}
+	return string(SavedName(c.File))
 }
 
 // savers are the people who saved a version of the saved task in file, once each, without those who do not decide.

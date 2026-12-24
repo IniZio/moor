@@ -45,6 +45,7 @@ type inboxCard struct {
 	// Source is the task or saved task the item is about, a link unless it is the person's own task.
 	Source, SourceHref string
 	Subject            string
+	SubjectField       string
 	Repo, Age          string
 	TaskID, AskID      string
 	Head               string
@@ -268,7 +269,7 @@ func (s *server) cardsOf(ctx context.Context, box domain.Inbox, names personName
 // cardOf draws a waiting item. A question or change the agent can no longer take is only opened, as its task ended.
 func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNames, now time.Time) inboxCard {
 	if it.Ask != nil && it.Ask.Taskless() {
-		return s.savedCardOf(ctx, it, names, now)
+		return s.tasklessCardOf(ctx, it, names, now)
 	}
 	t := it.Task
 	row := s.rowFor(domain.TaskListing{Task: t}, names)
@@ -306,14 +307,14 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 	return c
 }
 
-func (s *server) savedCardOf(ctx context.Context, it domain.InboxItem, names personNames, now time.Time) inboxCard {
+// tasklessCardOf draws a proposal with no task: it names the document it changes, and opens that.
+func (s *server) tasklessCardOf(ctx context.Context, it domain.InboxItem, names personNames, now time.Time) inboxCard {
 	a := *it.Ask
-	tag := inboxTags[it.Kind]
-	name := string(it.Task.Spec.Name)
+	tag, doc := inboxTags[it.Kind], tasklessDocOf(a)
 	c := inboxCard{
-		Key: itemKey(it), Kind: it.Kind, Title: name, Glyph: "needs", At: hhmm(it.At), Agent: names.label(a.From), Tag: tag.Word, Class: tag.Class,
-		Subject: name, Age: ago(now, it.At), AskID: strconv.FormatInt(a.ID, 10), Why: it.Why, Watch: it.Watch, Act: actOpen,
-		Href: savedTaskHref(a.Spec.File), Open: "Open saved task",
+		Key: itemKey(it), Kind: it.Kind, Title: doc.Title, Glyph: "needs", At: hhmm(it.At), Agent: names.label(a.From), Tag: tag.Word, Class: tag.Class,
+		Subject: doc.Title, SubjectField: doc.Field, Age: ago(now, it.At), AskID: strconv.FormatInt(a.ID, 10), Why: it.Why, Watch: it.Watch, Act: actOpen,
+		Href: doc.Href, Open: doc.Open,
 	}
 	s.fillSpec(ctx, &c, it.Task, a, names, now)
 	return c
@@ -358,6 +359,8 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 		c.Source, c.SourceHref = "Repository settings", "/repositories"
 	case domain.SavedTaskKind:
 		c.Source, c.SourceHref = "Saved task "+string(domain.SavedName(a.Spec.File)), savedTaskHref(a.Spec.File)
+	case domain.SettingsKind:
+		c.Source, c.SourceHref = "Organisation settings", settingsYAMLHref
 	case domain.TaskSpecKind:
 	}
 	views := asksOf(t, []domain.Ask{a}, names, now, t.Harness)
@@ -376,7 +379,8 @@ func (s *server) rowOfDone(it domain.InboxItem, me domain.Person, names personNa
 	t := it.Task
 	var row rowView
 	if it.Ask != nil && it.Ask.Taskless() {
-		row = rowView{Title: string(t.Spec.Name), Href: savedTaskHref(it.Ask.Spec.File)}
+		doc := tasklessDocOf(*it.Ask)
+		row = rowView{Title: doc.Title, Href: doc.Href}
 	} else {
 		row = s.rowFor(domain.TaskListing{Task: t}, names)
 	}
@@ -411,7 +415,7 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 	var stale *domain.StaleSettingsError
 	switch {
 	case errors.As(err, &stale):
-		inboxRefused(w, r, http.StatusConflict, "The saved task changed since this was proposed, so nothing was applied. Open the task to see it.")
+		inboxRefused(w, r, http.StatusConflict, staleLine(got))
 	case errors.Is(err, domain.ErrNotFound):
 		inboxRefused(w, r, http.StatusNotFound, "That question is not there any more.")
 	case errors.Is(err, domain.ErrRefused):

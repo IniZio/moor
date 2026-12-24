@@ -120,8 +120,11 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 	}
 	v.Short = domain.FirstLine(a.Text)
 	what := "this repository's settings"
-	if a.Spec.Kind().OfTaskSpec() {
+	switch {
+	case a.Spec.Kind().OfTaskSpec():
 		what, v.Spec = "the saved task", specTitle(*a.Spec)
+	case a.Spec.Kind() == domain.SettingsKind:
+		what = "the organisation settings"
 	}
 	switch {
 	case a.Answer == domain.StaleAnswer:
@@ -257,6 +260,10 @@ func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecC
 	case domain.RepoSpecKind:
 		if s.deps.RepoSpecs != nil {
 			v.Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, c.Base, c.Text)
+		}
+	case domain.SettingsKind:
+		if s.deps.Settings != nil {
+			v.Diff, _ = s.deps.Settings.DiffFrom(ctx, c.Base, c.Text)
 		}
 	}
 }

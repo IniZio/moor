@@ -11,7 +11,8 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// repoSpecDoc is the doc of a proposal of the task's repository spec; a task spec's is its file.
+// repoSpecDoc is the doc of a proposal of the task's repository spec; a task spec's, a saved task's and the organisation
+// settings' is the file.
 const repoSpecDoc = "repo_spec"
 
 // askColumns read a proposal's document from doc, or from the columns a build from before doc wrote.
@@ -67,11 +68,9 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 		a.Options = []string{}
 	}
 	// The columns a build from before doc reads are written too: repo_spec_* for the repository spec, task_spec_* for a
-	// task spec.
-	var doc, specText, taskFile, taskText *string
-	var specBase, taskBase *int
-	var docBase *int
-	var docText *string
+	// task spec. The organisation settings have none, so such a build never applies them to either.
+	var doc, specText, taskFile, taskText, docText *string
+	var specBase, taskBase, docBase *int
 	if a.Spec != nil {
 		docBase, docText = &a.Spec.Base, &a.Spec.Text
 		switch a.Spec.Kind() {
@@ -80,6 +79,8 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 		case domain.RepoSpecKind:
 			name := repoSpecDoc
 			doc, specBase, specText = &name, &a.Spec.Base, &a.Spec.Text
+		case domain.SettingsKind:
+			doc = &a.Spec.File
 		}
 	}
 	var expires *time.Time

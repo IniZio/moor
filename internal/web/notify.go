@@ -89,15 +89,24 @@ func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audi
 	}, names, nil
 }
 
-// saversOf lists who saved each version of the saved task in file, none when the portal keeps no saved tasks or the
-// history does not read.
+// saversOf lists who saved each version of the saved task in file, or of the organisation settings, none when the portal
+// keeps none or the history does not read.
 func (s *server) saversOf(ctx context.Context, file string) []domain.Person {
-	if s.deps.TaskSpecs == nil {
-		return nil
+	var entries []domain.SettingsEntry
+	var err error
+	switch domain.SpecKindOf(file) {
+	case domain.SavedTaskKind:
+		if s.deps.TaskSpecs != nil {
+			entries, err = s.deps.TaskSpecs.History(ctx, file)
+		}
+	case domain.SettingsKind:
+		if s.deps.Settings != nil {
+			entries, err = s.deps.Settings.History(ctx)
+		}
+	case domain.RepoSpecKind, domain.TaskSpecKind:
 	}
-	entries, err := s.deps.TaskSpecs.History(ctx, file)
 	if err != nil {
-		slog.Warn("notify: read who saved a saved task", "file", file, "err", err)
+		slog.Warn("notify: read who saved a document", "file", file, "err", err)
 		return nil
 	}
 	out := make([]domain.Person, len(entries))
