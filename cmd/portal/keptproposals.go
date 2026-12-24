@@ -12,24 +12,24 @@ import (
 // keep keeps the proposal that build makes for t, a task a Try measures, and gives the answer to the call. The Try keeps
 // it apart from the asks: no GitHub branch, no saved task, no ask, and the task does not wait. A repeated call of the
 // key keeps nothing more and gets the same answer.
-func (a asks) keep(ctx context.Context, t domain.Task, in domain.Ask, build func(domain.Task) (domain.KeptProposal, error)) (*domain.Ask, domain.Task, error) {
+func (a asks) keep(ctx context.Context, t domain.Task, in domain.Ask, build func(domain.Task) (domain.KeptProposal, error)) (*domain.Ask, error) {
 	p, err := build(t)
 	if err != nil {
-		return nil, domain.Task{}, err
+		return nil, err
 	}
 	p.Task, p.Key, p.Text = t.ID, in.Key, in.Text
 	got, added, err := a.db.KeepProposal(ctx, p)
 	if err != nil {
-		return nil, domain.Task{}, fmt.Errorf("keep a proposal of %s: %w", t.ID, err)
+		return nil, fmt.Errorf("keep a proposal of %s: %w", t.ID, err)
 	}
 	if added {
 		title, _, _ := strings.Cut(strings.TrimSpace(in.Text), "\n")
 		if _, err := a.tasks.RecordNote(ctx, t.ID, "The Try kept a proposal: "+title); err != nil {
-			return nil, domain.Task{}, fmt.Errorf("note the proposal kept for %s: %w", t.ID, err)
+			return nil, fmt.Errorf("note the proposal kept for %s: %w", t.ID, err)
 		}
 	}
 	answer := got.Answer()
-	return &answer, domain.Task{}, nil
+	return &answer, nil
 }
 
 // keptOf is the proposal of a change of the home, or of the repository's settings when in holds a text of them, as a Try
@@ -53,17 +53,6 @@ func (a asks) keptOf(ctx context.Context, t domain.Task, in domain.Ask, files []
 		return domain.KeptProposal{}, err
 	}
 	return domain.KeptProposal{Spec: &domain.SpecChange{Base: cur.N, Text: text}}, nil
-}
-
-// keptSettings is the proposal of a change of the organisation settings as a Try keeps it: over the version the task
-// started under, which is the text it runs.
-func (a asks) keptSettings(ctx context.Context, t domain.Task, in domain.Ask) (domain.KeptProposal, error) {
-	cur, err := a.armSettings(ctx, t)
-	if err != nil {
-		return domain.KeptProposal{}, err
-	}
-	change, err := checkedChange(ctx, domain.SettingsDoc, cur, in, a.checkedSettings)
-	return domain.KeptProposal{Spec: change}, err
 }
 
 // keptTaskSpec is the proposal of the task's spec as a Try keeps it: over the text the task runs, and with no version

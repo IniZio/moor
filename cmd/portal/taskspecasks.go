@@ -45,7 +45,11 @@ func (a asks) taskSpecOf(ctx context.Context, t domain.Task) (domain.StoredSpec,
 
 // ProposeTaskSpec keeps the task's proposed spec as an ask over its newest version, once it passes a save's checks.
 func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
-	known, t, err := a.opening(ctx, id, token, &in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptTaskSpec(ctx, t, in) }, nil)
+	t, err := a.proposingTask(ctx, id, token)
+	if err != nil {
+		return domain.Ask{}, err
+	}
+	known, err := a.opening(ctx, t, &in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptTaskSpec(ctx, t, in) })
 	if err != nil || known != nil {
 		return deref(known), err
 	}
@@ -69,40 +73,56 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	in.Spec, in.SpecEdits = &domain.SpecChange{File: cur.File, Base: cur.N, Text: text}, nil
 	// An older build reads this ask as a proposal whose page is the task's own, and applies nothing.
 	in.Change = "/tasks/" + string(id)
-	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
-		in.Expires = time.Now().Add(a.expiry)
-	}
-	return a.raise(ctx, in)
+	return a.raise(ctx, a.expiring(t, in))
 }
 
 // ProposeSettings keeps the task's proposed organisation settings as an ask over their newest version, once the text
 // passes the checks of a save and holds no hidden character on an added line. Its key holds that version. A task a Try
 // measures keeps the proposal apart, over the version the task started under.
 func (a asks) ProposeSettings(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
-	var cur domain.SettingsVersion
-	known, t, err := a.opening(ctx, id, token, &in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptSettings(ctx, t, in) },
-		func(ctx context.Context, t domain.Task) (int, error) {
-			var err error
-			if t.Measured() {
-				cur, err = a.armSettings(ctx, t)
-			} else {
-				cur, err = a.newestSettings(ctx)
-			}
-			return cur.N, err
-		})
+	t, err := a.proposingTask(ctx, id, token)
+	if err != nil {
+		return domain.Ask{}, err
+	}
+	cur, err := a.settingsBase(ctx, t)
+	if err != nil {
+		return domain.Ask{}, err
+	}
+	in.Key = keyOver(in.Key, cur.N)
+	change := func() (*domain.SpecChange, error) {
+		return checkedChange(ctx, domain.SettingsDoc, cur, in, a.checkedSettings)
+	}
+	known, err := a.opening(ctx, t, &in, func(domain.Task) (domain.KeptProposal, error) {
+		c, err := change()
+		return domain.KeptProposal{Spec: c}, err
+	})
 	if err != nil || known != nil {
 		return deref(known), err
 	}
-	change, err := checkedChange(ctx, domain.SettingsDoc, cur, in, a.checkedSettings)
+	c, err := change()
 	if err != nil {
 		return domain.Ask{}, err
 	}
 	in.Task = id
-	in.Spec, in.SpecEdits = change, nil
+	in.Spec, in.SpecEdits = c, nil
+	return a.raise(ctx, a.expiring(t, in))
+}
+
+// expiring is the proposal in with the time it lapses, unless t's starter answers it.
+func (a asks) expiring(t domain.Task, in domain.Ask) domain.Ask {
 	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
 		in.Expires = time.Now().Add(a.expiry)
 	}
-	return a.raise(ctx, in)
+	return in
+}
+
+// settingsBase is the version of the organisation settings a proposal of t is over: the one a task a Try measures
+// started under, else the newest.
+func (a asks) settingsBase(ctx context.Context, t domain.Task) (domain.SettingsVersion, error) {
+	if t.Measured() {
+		return a.armSettings(ctx, t)
+	}
+	return a.newestSettings(ctx)
 }
 
 // takesProposal refuses a task that ended, or that started from the home's spec, a proposal of its spec cur.
