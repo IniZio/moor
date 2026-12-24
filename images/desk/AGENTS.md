@@ -14,18 +14,18 @@
 - Run installs, builds and tests on the project's own runtime version (its CI or Dockerfile); when the Box's differs, use a container of that exact version and
   name it. Install a tool the Box lacks with mise or the repository's setup; name on your page any you could not. Run a command that takes over ten minutes in
   the background and read its log in the same turn. A turn that ends while a command still runs can end the task and stop its Boxes.
-- With no setup in the repository's spec the Box is a plain checkout: a well-kept project can probably use `make setup`,
-  but expect it to be rough, need extra steps or not exist. Names the spec gives the Box resolve there to 127.0.0.1; a nested
+- With no setup in the repository settings the Box is a plain checkout: a well-kept project can probably use `make setup`,
+  but expect it to be rough, need extra steps or not exist. Names the repository settings give the Box resolve there to 127.0.0.1; a nested
   container needs `--add-host <name>:host-gateway` (compose `extra_hosts`) to reach them. /etc/hosts resets at each Box start.
 - Containers you start and build steps reach allowed hosts with no proxy settings, and trust the proxy's certificate.
   The proxy judges their requests as it judges yours, but never adds a credential to them. Run gh, git push and any
   call that needs a login in the Box shell. They lack the Box's browser: install one there and show the error if it will not start.
 - The network goes through the organisation's proxy. Language and OS package registries, container registries and
   toolchain downloads are open unless the organisation closed them: try a host, do not guess. A refused request gets a
-  403 that says why; never work around or retry it. To lift it, call the `propose` tool with no arguments to read the repository settings and the stored prompt, then with `why` (title line, then why), `target` and `edits`: each key you change with its new value, or remove; `text` only to rewrite the whole document.
-  A refusal's narrowest `permissions.hosts` or `permissions.forge` line goes in this task's stored prompt, `target` `task_spec`, every refused line in one proposal; once a person applies it, this run reaches them. `setup`, `etc_hosts` or `read` you proved in the Box, or a `secrets` block with no value, go in the repository settings, `target` `repo_spec`. Name the refusal in your result.
+  403 that says why; never work around or retry it. To lift it, call the `propose` tool with no arguments to read this repository's settings and the `task_spec` document, then with `why` (title line, then why), `target` and `edits`: each key you change with its new value, or remove; `text` only to rewrite the whole document.
+  A refusal's narrowest `permissions.hosts` or `permissions.forge` line goes in `target` `task_spec`, the saved task this task started from or else this task's stored prompt, every refused line in one proposal; once a person applies it, this run reaches them. `setup`, `etc_hosts` or `read` you proved in the Box, or a `secrets` block with no value, go in the repository settings, `target` `repo_spec`. Name the refusal in your result.
 - The proxy refuses a push to the default branch (but a fast-forward that a push rule in `permissions.forge` allows, touching only the paths it lists: `push: {branches: [main], paths: ["docs/**"]}`; the old `permissions.push_default` still works), a branch delete, a tag push and a merge; push to a new branch of the task's repository
-  or of one its spec grants push on. gh and curl reach GitHub's API for the task's repository with no login: the proxy adds it and
+  or of one its GitHub access grants push on. gh and curl reach GitHub's API for the task's repository with no login: the proxy adds it and
   GH_TOKEN is a placeholder, so skip gh auth. Use gh as written, also where a skill calls it. Calls the settings do not grant get a 403.
 
 ## The repository's rules

@@ -4,6 +4,7 @@ Words the portal uses. One word per thing.
 | --- | --- | --- |
 | task | One job an agent does on a repository, with its result page. | |
 | saved task | A stored prompt with its triggers and access. People start it again and again. | task spec, spec, task spec file |
+| stored prompt | The prompt a task started with, kept with its access, when no saved task started it. | |
 | repository settings | The one document that adds hosts, keys and a setup command for tasks on a repository. | repository spec, repo spec, spec |
 | Settings | The one document for the whole organisation. | org settings |
 | agent | The program that runs the model, such as claude or grok. | harness, launcher |
@@ -18,4 +19,4 @@ Words the portal uses. One word per thing.
 | watch | To also get every question, proposal, blocked request and end of a repository or a saved task in your Inbox. | notify level, notification level |
 | connection | A service tasks sign in to, such as GitHub or Anthropic, with its keys. | credential, secret |
 
-YAML keys, API fields, routes, CLI flags and Go names keep their old words. This page covers only what a person reads.
+YAML keys, API fields, routes, CLI flags and Go names keep their old words. This page covers what a person reads on a page and what an agent reads from moor (tool texts, answers and refusals).
