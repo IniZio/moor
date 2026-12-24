@@ -136,7 +136,7 @@ func (p personScope) keep(ctx context.Context, s *server, doc proposalDoc, in pe
 		return res, nil, err
 	}
 	if !got.Open() {
-		return toolText(fmt.Sprintf("This change was proposed before as ask %d, which ended as %s.\n", got.ID, got.Answer)), nil, nil
+		return toolText(proposedBefore(got)), nil, nil
 	}
 	at := fmt.Sprintf("/inbox?item=ask-%d", got.ID)
 	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. A person applies or drops it at %s\n", doc.noun(file), got.Spec.Base, strings.TrimRight(s.cfg.PublicURL, "/")+at)), nil, nil

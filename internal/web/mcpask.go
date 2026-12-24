@@ -215,6 +215,11 @@ func (t taskScope) proposeTaskSpec(ctx context.Context, s *server, ask domain.As
 	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. %s", what, got.Spec.Base, decisionDue(got.ID))), nil, nil
 }
 
+// proposedBefore is the answer to a call whose proposal an earlier call made and a person decided: its number and how it ended.
+func proposedBefore(got domain.Ask) string {
+	return fmt.Sprintf("This change was proposed before as ask %d, which ended as %s.\n", got.ID, got.Answer)
+}
+
 // decisionDue tells the agent how the decision on its spec proposal reaches it.
 func decisionDue(id int64) string {
 	return fmt.Sprintf("A person applies or drops it on the task page; the decision arrives as a message that starts %q. "+
