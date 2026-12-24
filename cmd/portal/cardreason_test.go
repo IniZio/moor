@@ -35,12 +35,8 @@ func (s *settingsRig) proposeNote(task, note string) domain.Ask {
 // textsOf is the text of each element of the page under root that keep takes, in order.
 func textsOf(t *testing.T, body string, keep func(*html.Node) bool) []string {
 	t.Helper()
-	doc, err := html.Parse(strings.NewReader(body))
-	if err != nil {
-		t.Fatalf("the page does not parse: %v", err)
-	}
 	var out []string
-	for _, n := range htmlFind(doc, keep) {
+	for _, n := range htmlFind(parsed(t, body), keep) {
 		out = append(out, htmlText(n))
 	}
 	return out
@@ -92,11 +88,7 @@ func TestTheTaskPageDrawsTheTitleAndReasonOfAProposalAsTheCardDoes(t *testing.T)
 	inCard := func(n *html.Node) bool { return n.Data == "section" && htmlAttr(n, "id") == "ask-"+id }
 	page := s.ana.call(get("", "/tasks/27"))
 	page.has(t, http.StatusOK)
-	doc, err := html.Parse(strings.NewReader(page.body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cards := htmlFind(doc, inCard)
+	cards := htmlFind(parsed(t, page.body), inCard)
 	if len(cards) != 1 {
 		t.Fatalf("the page has %d cards of ask %s, want 1", len(cards), id)
 	}
