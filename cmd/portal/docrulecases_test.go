@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -117,19 +116,4 @@ func TestAProposalOfATaskThatRunsADraftWithAHiddenCharacterOnAnAddedLineIsRefuse
 	}
 	r.app.keptNone(cand)
 	r.app.hasNoAsks(cand)
-}
-
-func TestATasksAgentThatAnswersUnderTheKeyItPostedAProposalUnderAsksAQuestionOfItsOwnAndTheProposalStaysOpen(t *testing.T) {
-	t.Parallel()
-	a, _ := accessApp(t)
-	a.saveSpec(shopWeb, 0, specV1)
-	a.proposedSpec("41", "s1", "Allow fonts.example.com", specSecrets)
-	a.do(deskAnswer("41", a.taskToken("41"), "s1", "question", "Apply")).has(t, http.StatusOK, `"kind":"question"`, `"by":"terminal"`)
-	if spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb); err != nil || spec.N != 1 {
-		t.Fatalf("repo spec v%d (%v), want v1 untouched", spec.N, err)
-	}
-	got := a.asksOf("41")
-	if len(got) != 2 || got[0].Kind != "propose" || got[0].Answer != "" || got[0].RepoSpec == nil {
-		t.Fatalf("asks %+v, want the proposal still open beside the question", got)
-	}
 }

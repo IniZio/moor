@@ -60,7 +60,7 @@ func TestAnAskLandsInTheInboxOfTheOnesItReaches(t *testing.T) {
 	runPageOf(a, id, "").has(t, http.StatusOK)
 	a.do(req{method: http.MethodGet, path: "/tasks/" + id, person: "Ana"}).has(t, http.StatusOK)
 	setLevel(a, "Ken", domain.RepoScope(shopWeb), "all")
-	a.do(askReq(id, a.taskToken(id), "k1", "@Ana which greeting does the README use?")).has(t, http.StatusOK)
+	a.asked(id, "@Ana which greeting does the README use?")
 
 	inboxOf(a, "Mia").has(t, http.StatusOK, "@Ana which greeting does the README use?", "You started this task", "Needs you</dd>", waiting(1), `id="inbox-n">1<`, `value="howdy"`)
 	inboxOf(a, "Ana").has(t, http.StatusOK, "The agent named you", waiting(1))
@@ -81,7 +81,7 @@ func TestAWatchedSavedTaskReachesItsWatcherAndAnAskThatNamesYouKeepsItsReason(t 
 	setLevel(a, "Ken", domain.RepoScope(shopWeb), "all")
 	setLevel(a, "Zed", domain.SpecScope("PR evidence"), "all")
 	a.do(req{method: http.MethodGet, path: "/tasks/61", person: "Ana"}).has(t, http.StatusOK)
-	a.do(askReq("61", a.taskToken("61"), "k1", "Does @Ana know?")).has(t, http.StatusOK)
+	a.asked("61", "Does @Ana know?")
 	inboxOf(a, "Ken").has(t, http.StatusOK, "Does @Ana know?", "You watch example-org/shop-web")
 	inboxOf(a, "Ana").has(t, http.StatusOK, "Does @Ana know?", "The agent named you")
 	inboxOf(a, "Zed").has(t, http.StatusOK, "Does @Ana know?", "You watch PR evidence")
@@ -145,7 +145,7 @@ func TestMarkAllDoneMarksTheEndsTheListedPageHeldForThePersonAndLeavesTheRest(t 
 	a := inboxApp(t)
 	id := runningPlain(t, a, "")
 	a.seed(endedAt("51", 1, domain.Done, "Mia"), endedAt("52", 2, domain.Failed, "Mia"), endedAt("54", 4, domain.Done, "Ken"))
-	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK)
+	a.asked(id, "Hello or howdy?")
 	htmx := map[string]string{"HX-Request": "true"}
 
 	page := inboxOf(a, "Mia")
@@ -187,12 +187,7 @@ func TestAnAnswerFromTheInboxClosesTheQuestionAndMovesItToDone(t *testing.T) {
 	t.Parallel()
 	a := inboxApp(t)
 	id := runningPlain(t, a, "")
-	var ask struct{ ID int64 }
-	made := a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?"))
-	made.has(t, http.StatusOK)
-	if err := json.Unmarshal([]byte(made.body), &ask); err != nil {
-		t.Fatal(err)
-	}
+	ask := a.asked(id, "Hello or howdy?")
 	path := "/inbox/tasks/" + id + "/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"
 	htmx := map[string]string{"HX-Request": "true"}
 	empty := a.do(req{method: http.MethodPost, path: path, person: "Mia", headers: htmx, form: url.Values{"text": {"  "}}})
@@ -265,7 +260,7 @@ func TestTheNotifierPushesEachAskToTheBrowsersOfTheOnesItReachesOnce(t *testing.
 	}
 	id := runningPlain(t, a, "")
 	setLevel(a, "Ken", domain.RepoScope(shopWeb), "all")
-	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
+	a.asked(id, "Which greeting?")
 	for range 2 {
 		if err := p.notifier.Once(context.Background()); err != nil {
 			t.Fatal(err)
@@ -288,7 +283,7 @@ func TestAWatchersCardNamesTheWatchStopsItInPlaceAndTheRepositoriesPageListsIt(t
 	id := runningPlain(t, a, "")
 	scope := domain.RepoScope(shopWeb)
 	putWatch(a, "Ken", scope, "all", "").has(t, http.StatusOK, "You watch example-org/shop-web")
-	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
+	a.asked(id, "Which greeting?")
 	ken := inboxOf(a, "Ken")
 	ken.has(t, http.StatusOK, "You watch example-org/shop-web", "Stop watching example-org/shop-web", waiting(1))
 	a.do(get("Ken", "/repos")).has(t, http.StatusOK, "example-org/shop-web", ">You<", "&#34;level&#34;:&#34;participating&#34;")
@@ -437,7 +432,7 @@ func TestMarkAllDoneLeavesABlockedRequestAndAWatchedQuestionAsStillNeedingAnAnsw
 	a.report(tk, "41", fontsReport)
 	putWatch(a, "Ken", domain.RepoScope(shopWeb), "all", "").has(t, http.StatusOK)
 	id := runningPlain(t, a, "")
-	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK)
+	a.asked(id, "Hello or howdy?")
 	a.seed(endedAt("54", 4, domain.Done, "Ken"))
 	htmx := map[string]string{"HX-Request": "true"}
 	inboxOf(a, "Ken").has(t, http.StatusOK, "Mark ended done", "GET fonts.example.com/css", "Hello or howdy?", "Prompt of 54", waiting(3))

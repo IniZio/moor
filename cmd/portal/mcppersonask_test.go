@@ -44,7 +44,7 @@ func TestAPersonsAgentDecidesAProposalOnlyAsThePersonAndALesserOneIsRefusedAsOnT
 	r := reachApp(t)
 	mia, reader := r.as(ana), r.as(ben)
 	svc := r.as(ana).mint("nightly")
-	ask := r.proposedSpec("21", "s1", "Allow fonts.example.com", specFonts)
+	ask := r.proposedSpec("21", "Allow fonts.example.com", specFonts)
 	n := strconv.FormatInt(ask.ID, 10)
 	answer := map[string]any{"task": "21", "ask": ask.ID, "answer": "Apply"}
 

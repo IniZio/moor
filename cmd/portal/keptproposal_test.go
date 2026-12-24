@@ -68,13 +68,12 @@ func TestAProposalOfATaskATryStartedIsKeptApartAndOpensNothingOnGitHub(t *testin
 	r := newEditRig(t)
 	r.app.seed(measuredBy("43"))
 	const title = "Run the dependency check at seven"
-	r.app.do(proposeReq("43", r.app.taskToken("43"), "p1")).has(t, http.StatusOK, `"answered":true`, `"answer":"`+keptSentence+`"`)
-	r.app.do(proposeReq("43", r.app.taskToken("43"), "p1")).has(t, http.StatusOK, `"answer":"`+keptSentence+`"`)
+	r.app.proposeKeptTwice("43", homeArgs("43"))
 	db := r.app.store()
 	got, err := db.KeptProposals(context.Background(), "43")
-	if err != nil || len(got) != 1 || got[0].Key != "p1" || got[0].Spec != nil || len(got[0].Files) != 2 ||
+	if err != nil || len(got) != 1 || got[0].Key == "" || got[0].Spec != nil || len(got[0].Files) != 2 ||
 		got[0].Files[0] != (domain.ProposedFile{Path: depFile, Text: depNewer}) || !strings.HasPrefix(got[0].Text, title) {
-		t.Fatalf("kept %+v (%v), want one proposal p1 with its two files, asked for twice", got, err)
+		t.Fatalf("kept %+v (%v), want one keyed proposal with its two files, asked for twice", got, err)
 	}
 	if asks, err := db.Asks(context.Background(), "43"); err != nil || len(asks) != 0 {
 		t.Errorf("asks %+v (%v), want none: a Try's proposal is no ask", asks, err)
@@ -82,7 +81,7 @@ func TestAProposalOfATaskATryStartedIsKeptApartAndOpensNothingOnGitHub(t *testin
 	if opened := r.gh.Opened(); len(opened) != 0 {
 		t.Errorf("pull requests %+v, want none", opened)
 	}
-	if text, ok := r.gh.BranchFile(homePath, "moor/task-43-p1", depFile); ok || text != "" {
+	if text, ok := r.gh.BranchFile(homePath, "moor/task-43-"+got[0].Key[:min(len(got[0].Key), 8)], depFile); ok || text != "" {
 		t.Errorf("the branch of the proposal holds %q (%v), want no branch", text, ok)
 	}
 	if task := r.app.loadTask("43"); task.State != domain.Running {
@@ -97,7 +96,9 @@ func TestAKeptProposalReachesNeitherTheStartersInboxNorANotice(t *testing.T) {
 	t.Parallel()
 	r := newHeaderEditRig(t)
 	r.app.seed(measuredBy("43"))
-	r.app.do(proposeReq("43", r.app.taskToken("43"), "p1")).has(t, http.StatusOK, keptSentence)
+	if got := r.app.proposeHome("43"); got.refused || got.said != keptSentence {
+		t.Fatalf("the tool said %q (refused %v), want the sentence of a kept proposal", got.said, got.refused)
+	}
 	r.app.do(get("Mia", "/inbox/count")).has(t, http.StatusOK, `id="inbox-n"></span>`)
 	inboxOf(r.app, "Mia").has(t, http.StatusOK, waiting(0))
 	inboxOf(r.app, "Mia").lacks(t, "Run the dependency check at seven")
@@ -177,7 +178,7 @@ func TestAProposalOfATaskATryMeasuresThatWaitsForItsStartedTasksIsRefusedAndKeep
 	waiting := measuredBy("43")
 	waiting.State, waiting.Awaits = domain.Waiting, domain.AwaitsStarted
 	r.app.seed(waiting)
-	r.app.do(proposeReq("43", r.app.taskToken("43"), "p1")).has(t, http.StatusConflict, "end your turn", domain.StartsEndedPrefix)
+	r.app.proposeHome("43").refuses(t, "end your turn", domain.StartsEndedPrefix)
 	r.app.keptNone("43")
 	r.app.hasNoAsks("43")
 	if n := r.app.keptNotes("43", "Run the dependency check at seven"); n != 0 {
@@ -192,7 +193,7 @@ func TestAProposalOfAHomeChangeOfATaskATryMeasuresIsRefusedWhenTheHomeIsNotOnGit
 	t.Parallel()
 	a, _ := accessApp(t)
 	a.seed(measuredBy("43"))
-	a.do(proposeReq("43", a.taskToken("43"), "p1")).has(t, http.StatusConflict, "the organisation home is not on a forge, so it takes no proposed change")
+	a.proposeHome("43").refuses(t, "the organisation home is not on a forge, so it takes no proposed change")
 	a.keptNone("43")
 	a.hasNoAsks("43")
 	if n := a.keptNotes("43", "Run the dependency check at seven"); n != 0 {

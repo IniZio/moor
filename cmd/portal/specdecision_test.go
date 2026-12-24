@@ -101,7 +101,7 @@ func TestADecidedRepoSpecProposalIsTypedToTheAgentAndRunsTheTask(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, specV1)
-	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com", specFonts)
+	ask := a.proposedSpec("41", "Allow fonts.example.com", specFonts)
 	a.answerSpec("41", ask, "Apply").has(t, http.StatusOK)
 	got := a.storedAsk("41", ask.ID)
 	want := fmt.Sprintf("moor answer to ask %d: Applied: v2 of the repository spec is saved.", ask.ID)
