@@ -71,6 +71,15 @@ jobs:
       - name: Load the legacy iptables tables the Box's Docker creates its NAT chain in
         run: sudo modprobe -a ip_tables iptable_nat iptable_filter
       - run: make test-docker SHARD=${{ matrix.shard }}
+      - name: Print what the kernel and systemd killed
+        if: ${{ failure() }}
+        run: |
+          echo "== kernel lines about a kill"
+          sudo dmesg -T | grep -iE 'oom|killed process|out of memory' | tail -n 80 || true
+          echo "== journal of docker, its scopes and systemd-oomd"
+          sudo journalctl --no-pager -u docker.service -u 'docker-*.scope' -u systemd-oomd.service 2>&1 | grep -iE 'oom|scope|stopp|kill' | tail -n 60 || true
+          echo "== systemd-oomd"
+          systemctl is-active systemd-oomd || true
 
   test-docker:
     needs: [test-docker-shard]

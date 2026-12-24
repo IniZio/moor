@@ -28,6 +28,7 @@ func TestABoxThatEatsItsMemoryLosesItsOwnProcessAndNothingElse(t *testing.T) {
 		t.Fatal(err)
 	}
 	box := d.name(key.Task, string(Box))
+	keepWhatEndedTheBox(t, box)
 	limitedToHalf(t, box)
 
 	before := ids(t, d)
@@ -37,6 +38,7 @@ func TestABoxThatEatsItsMemoryLosesItsOwnProcessAndNothingElse(t *testing.T) {
 	}
 	everyProcessGoesBeforeTheRunner(t, box)
 
+	logMemoryEvents(t, box)
 	n, err := d.StartExec(ctx, key.Task, domain.MainBox, "", "docker run --rm --entrypoint tail "+nestedImage+" /dev/zero")
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +52,34 @@ func TestABoxThatEatsItsMemoryLosesItsOwnProcessAndNothingElse(t *testing.T) {
 	if out, err := inBox(d, key.Task, "docker version -f '{{.Server.Version}}'"); err != nil {
 		t.Errorf("the Box's Docker after the kill: %v: %s", err, out)
 	}
+}
+
+// logged runs docker and returns what it printed, with any error as text, so a failed read is logged and never fails a test.
+func logged(args ...string) string {
+	out, err := exec.Command("docker", args...).CombinedOutput()
+	if err != nil {
+		return fmt.Sprintf("%s(docker %s: %v)", out, strings.Join(args, " "), err)
+	}
+	return string(out)
+}
+
+func logMemoryEvents(t *testing.T, box string) {
+	t.Helper()
+	t.Logf("the Box's memory counters before the exec eats its memory:\n%s", logged("exec", "-u", "0", box, "sh", "-c",
+		`cd /sys/fs/cgroup && for f in memory.events memory.oom.group; do echo "== $f"; cat $f 2>&1; done`))
+}
+
+// keepWhatEndedTheBox registers a cleanup that runs before the one that takes the Box down, and logs how the Box ended when the test failed.
+func keepWhatEndedTheBox(t *testing.T, box string) {
+	t.Helper()
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		t.Logf("the Box's state: %s", logged("inspect", "-f",
+			"status={{.State.Status}} exit={{.State.ExitCode}} oomkilled={{.State.OOMKilled}} error={{.State.Error}} finished={{.State.FinishedAt}}", box))
+		t.Logf("the last 80 lines of the Box's log:\n%s", logged("logs", "--tail", "80", box))
+	})
 }
 
 // limitedToHalf fails the test unless the Box may use half the machine's memory, and no swap beyond it.
