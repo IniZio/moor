@@ -59,6 +59,10 @@ func (n *Notifier) Run(ctx context.Context, every time.Duration) {
 func (n *Notifier) Once(ctx context.Context) error {
 	notices, err := n.s.deps.Notify.ClaimNotices(ctx)
 	for _, c := range notices {
+		if c.Ask != nil && c.Ask.Taskless() {
+			n.tellTaskless(ctx, *c.Ask)
+			continue
+		}
 		t, err := n.s.deps.Tasks.Load(ctx, c.Task)
 		if err != nil {
 			continue
@@ -116,6 +120,27 @@ func (n *Notifier) tellAsk(ctx context.Context, t domain.Task, a domain.Ask) {
 			body = "asks you: " + domain.FirstQuestion(a.Text)
 		}
 		n.push(ctx, t, r.Person, PushMessage{Title: taskTitle(t) + " #" + string(t.ID), Body: body, URL: "/tasks/" + string(t.ID) + "#ask-" + strconv.FormatInt(a.ID, 10)})
+	}
+}
+
+// tellTaskless tells those TasklessTo names, whom the Inbox shows the proposal to: it has no repository to narrow them.
+func (n *Notifier) tellTaskless(ctx context.Context, a domain.Ask) {
+	if !a.Open() {
+		return
+	}
+	aud, _, err := n.s.audience(ctx, nil)
+	if err != nil {
+		return
+	}
+	m := PushMessage{
+		Title: tasklessDocOf(a).Title,
+		Body:  specNoun(a.Spec.Kind()) + " change for you: " + domain.FirstLine(a.Text),
+		URL:   "/inbox?item=" + itemKey(domain.InboxItem{Ask: &a}),
+	}
+	for _, r := range aud.TasklessTo(a).To {
+		if err := n.send.Send(ctx, r.Person, m); err != nil {
+			slog.Warn("notify: push", "person", r.Person, "err", err)
+		}
 	}
 }
 
