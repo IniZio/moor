@@ -152,6 +152,9 @@ const (
 // task spec takes the name.
 const SettingsDoc = "settings"
 
+// NoSettings is why a portal with no organisation settings refuses a proposal of them, and a read of them.
+const NoSettings = "this portal keeps no organisation settings"
+
 // specKinds holds what sets a kind of document apart. taskSpec: a saved task's or a task's own spec, which a task's
 // access follows and a task that ended can no longer take.
 var specKinds = map[SpecKind]struct{ taskSpec bool }{

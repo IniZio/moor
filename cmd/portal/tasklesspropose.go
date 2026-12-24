@@ -24,7 +24,7 @@ func (a asks) proposableOf(file string) (proposable, error) {
 		return a.savedTask(file), nil
 	case domain.SettingsKind:
 		if a.settings == nil {
-			return proposable{}, fmt.Errorf("%w: this portal keeps no organisation settings", domain.ErrRefused)
+			return proposable{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
 		}
 		return a.organisationSettings(), nil
 	case domain.RepoSpecKind, domain.TaskSpecKind:

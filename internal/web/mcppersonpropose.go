@@ -160,7 +160,7 @@ const settingsEditsHint = `edits, each a key and its whole new value as YAML, su
 
 func readSettings(ctx context.Context, s *server) (*mcp.CallToolResult, error) {
 	if s.deps.Settings == nil {
-		return toolRefusal("this portal keeps no organisation settings\n"), nil
+		return toolRefusal(domain.NoSettings + "\n"), nil
 	}
 	v, err := s.deps.Settings.Current(ctx)
 	if err != nil {

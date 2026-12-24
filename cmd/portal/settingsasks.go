@@ -49,7 +49,7 @@ func (a asks) kindRefusal(ask domain.Ask) error {
 		}
 	case domain.SettingsKind:
 		if a.settings == nil {
-			return fmt.Errorf("%w: this portal keeps no organisation settings", domain.ErrRefused)
+			return fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
 		}
 	case domain.SavedTaskKind, domain.TaskSpecKind:
 	}
