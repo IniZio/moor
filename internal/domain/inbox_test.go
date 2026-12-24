@@ -125,11 +125,26 @@ func TestDoneKeepsWhatIAnsweredOrDecidedWithinTheWindow(t *testing.T) {
 		},
 	}
 	got := InboxOf(in)
-	if want := "7/2 7/1 "; inboxIDs(got.Done) != want || len(got.Waiting) != 0 {
+	if want := "7/2 7/1 7/4 "; inboxIDs(got.Done) != want || len(got.Waiting) != 0 {
 		t.Fatalf("done = %q waiting = %+v, want %q and nothing waiting", inboxIDs(got.Done), got.Waiting, want)
 	}
 	if got.Done[0].Kind != InboxProposal || got.Done[1].Kind != InboxQuestion {
 		t.Fatalf("kinds = %+v", got.Done)
+	}
+}
+
+func TestAStaleApplyIsListedUnderDone(t *testing.T) {
+	task := askTask("", "Mia")
+	spec := &SpecChange{Base: 3, Text: "a: b"}
+	ask := Ask{ID: 4, Task: "7", Kind: AskPropose, Spec: spec, Created: inboxAt, Answered: true, Answer: StaleAnswer, By: "Mia", AnsweredAt: inboxAt.Add(time.Minute)}
+	in := InboxInput{Me: "Mia", Tasks: []Task{task}, Aud: audience(nil, nil), Since: inboxAt, Now: inboxAt.Add(time.Hour), Asks: []Ask{ask}}
+	got := InboxOf(in)
+	if len(got.Waiting) != 0 || len(got.Done) != 1 || got.Done[0].Kind != InboxProposal || got.Done[0].Ask.Answer != StaleAnswer || !got.Done[0].DoneAt.Equal(ask.AnsweredAt) {
+		t.Fatalf("waiting %+v done %+v, want the stale ask alone under Done at the time of its answer", got.Waiting, got.Done)
+	}
+	in.Asks[0].By = "Ken"
+	if got := InboxOf(in); len(got.Done) != 0 {
+		t.Errorf("a stale Apply by Ken is under Mia's Done: %+v", got.Done)
 	}
 }
 

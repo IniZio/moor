@@ -436,7 +436,7 @@ func (a asks) staleSpec(ctx context.Context, t domain.Task, ask domain.Ask, stal
 		return got, fmt.Errorf("ask %d of %s: %w: stale, the organisation settings moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, stale.Newest, stale)
 	case domain.RepoSpecKind:
 	}
-	return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen", ask.ID, ask.Task, domain.ErrRefused, stale.Newest)
+	return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen: %w", ask.ID, ask.Task, domain.ErrRefused, stale.Newest, stale)
 }
 
 // specRefusal says why answer cannot settle the spec proposal ask, nil when it can.

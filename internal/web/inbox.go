@@ -394,8 +394,11 @@ func (s *server) rowOfDone(it domain.InboxItem, me domain.Person, names personNa
 		out.Head, out.Sub = "Done with this task", row.Title
 	case a.Spec != nil:
 		out.Head = "You dropped: " + domain.FirstLine(a.Text)
-		if a.Answer == domain.ApplyAnswer {
+		switch a.Answer {
+		case domain.ApplyAnswer:
 			out.Head = "You applied: " + domain.FirstLine(a.Text)
+		case domain.StaleAnswer:
+			out.Head = staleHead + domain.FirstLine(a.Text)
 		}
 	default:
 		out.Head = fmt.Sprintf("You answered %q", a.Answer)
@@ -413,9 +416,10 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	got, err := s.answer(r.Context(), taskID(r), ask, answer, personOf(r.Context()), sightOf(r.Context()))
 	var stale *domain.StaleSettingsError
+	if keptStale := errors.As(err, &stale) && got.Answer == domain.StaleAnswer; keptStale {
+		err = nil
+	}
 	switch {
-	case errors.As(err, &stale):
-		inboxRefused(w, r, http.StatusConflict, staleLine(got))
 	case errors.Is(err, domain.ErrNotFound):
 		inboxRefused(w, r, http.StatusNotFound, "That question is not there any more.")
 	case errors.Is(err, domain.ErrRefused):
@@ -435,6 +439,8 @@ func settleText(a domain.Ask) string {
 		return "Answered: " + a.Answer
 	case a.Answer == domain.ApplyAnswer:
 		return "Applied: " + domain.FirstLine(a.Text)
+	case a.Answer == domain.StaleAnswer:
+		return staleHead + domain.FirstLine(a.Text)
 	}
 	return "Dropped: " + domain.FirstLine(a.Text)
 }
@@ -447,6 +453,8 @@ func doneText(a domain.Ask) string {
 		return fmt.Sprintf("Answered %q.", a.Answer)
 	case a.Answer == domain.ApplyAnswer:
 		return "Applied."
+	case a.Answer == domain.StaleAnswer:
+		return staleLine(a)
 	}
 	return "Dropped."
 }

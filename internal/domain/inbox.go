@@ -171,7 +171,7 @@ func (in InboxInput) askItem(t Task, a *Ask) (InboxItem, bool) {
 	case in.counts(t, *a) && d.Names(in.Me):
 		r := recipientOf(d, in.Me)
 		return InboxItem{Kind: kind, Task: t, Ask: a, At: a.Created, Why: youWhy(r), Watch: r.Watch}, true
-	case a.Answered && a.By == in.Me && a.Answer != StaleAnswer && !at.Before(in.Since):
+	case a.Answered && a.By == in.Me && !at.Before(in.Since):
 		return InboxItem{Kind: kind, Task: t, Ask: a, At: a.Created, DoneAt: at}, true
 	}
 	return InboxItem{}, false

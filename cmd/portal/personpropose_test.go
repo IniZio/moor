@@ -178,7 +178,7 @@ func TestAProposalOverAVersionThatMovedOnIsStaleAtApplyAndSavesNothing(t *testin
 	if _, err := p.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: proposedSaved, Base: 1, Text: moved, By: "Ken"}); err != nil {
 		t.Fatal(err)
 	}
-	p.decide(p.ana, "1", domain.ApplyAnswer).has(t, http.StatusConflict, "The saved task changed since this was proposed, so nothing was applied.")
+	p.decide(p.ana, "1", domain.ApplyAnswer).has(t, http.StatusOK, "The saved task changed first, so nothing was applied. Moved to Done.")
 	if got := p.newest(); got.N != 2 || got.Text != moved {
 		t.Errorf("the saved task is %+v, want Ken's v2 untouched", got)
 	}

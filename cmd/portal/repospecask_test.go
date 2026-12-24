@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -120,6 +121,21 @@ func TestARepoSpecProposalWhoseBaseMovedOnGoesStaleOnApply(t *testing.T) {
 		t.Fatalf("asks %+v, want the proposal stale", got)
 	}
 	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, "stale: this repository&#39;s settings moved on past v1")
+}
+
+func TestARepositorySettingsApplyOverAMovedBaseIsStale(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	a.saveSpec(shopWeb, 0, specV1)
+	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com", specFonts)
+	a.saveSpec(shopWeb, 1, "hosts:\n  - archive.debian.org\n")
+	path := "/inbox/tasks/41/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"
+	got := a.do(req{method: http.MethodPost, path: path, person: "Mia", form: url.Values{"pick": {"Apply"}}, headers: map[string]string{"HX-Request": "true"}})
+	got.has(t, http.StatusOK, "The repository settings changed first, so nothing was applied. Moved to Done.")
+	got.lacks(t, "the repository spec moved on", "Repositories screen")
+	if got := a.asksOf("41"); len(got) != 1 || got[0].Answer != domain.StaleAnswer {
+		t.Errorf("asks %+v, want the proposal stale", got)
+	}
 }
 
 func TestDroppingARepoSpecProposalSavesNothing(t *testing.T) {

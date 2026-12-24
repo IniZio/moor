@@ -33,10 +33,11 @@ func tasklessDocOf(a domain.Ask) tasklessDoc {
 	return tasklessDoc{string(domain.SavedName(a.Spec.File)), savedTaskHref(a.Spec.File), "Open saved task", "Saved task"}
 }
 
-// staleLine is what an Apply says when the document moved on past the proposal's base, so nothing was applied.
+// staleHead starts the settle line and the Done row of an Apply that found the document moved on past the proposal's base.
+const staleHead = "Gone stale: "
+
+// staleLine is what an Apply says when the document moved on past the proposal's base, so nothing was applied. The Done
+// row of the item links to the document, so the line does not say where to look.
 func staleLine(a domain.Ask) string {
-	if a.Spec != nil && a.Spec.Kind() == domain.SettingsKind {
-		return "The organisation settings changed since this was proposed, so nothing was applied. Open Settings to see them."
-	}
-	return "The saved task changed since this was proposed, so nothing was applied. Open the task to see it."
+	return "The " + specNoun(a.Spec.Kind()) + " changed first, so nothing was applied."
 }

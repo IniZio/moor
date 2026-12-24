@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/net/html"
+
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/settings"
 )
@@ -114,7 +116,7 @@ func TestAnApplyOverVersionsThatMovedOnSavesNothingEndsTheAskStaleAndSaysSo(t *t
 	s.propose(2, s.proposed)
 	moved := strings.Replace(s.current().Text, "api.example.com", "api.example.org", 1)
 	s.ben.call(put("", 2, moved)).has(t, http.StatusOK, `"version":3`)
-	s.decide(s.ana, domain.ApplyAnswer).has(t, http.StatusConflict, "The organisation settings changed since this was proposed, so nothing was applied. Open Settings to see them.")
+	s.decide(s.ana, domain.ApplyAnswer).has(t, http.StatusOK, "The organisation settings changed first, so nothing was applied. Moved to Done.")
 	if cur := s.current(); cur.Version != 3 || cur.Text != moved {
 		t.Errorf("the settings are v%d %q, want ben's v3 untouched", cur.Version, cur.Text)
 	}
@@ -122,6 +124,36 @@ func TestAnApplyOverVersionsThatMovedOnSavesNothingEndsTheAskStaleAndSaysSo(t *t
 		t.Errorf("the ask ended as %q, want %q", a.Answer, domain.StaleAnswer)
 	}
 	s.ana.call(get("", "/inbox")).has(t, http.StatusOK, waiting(0))
+}
+
+// byID is the words under the element with id in the page r holds, empty when none has it.
+func (r reply) byID(t *testing.T, id string) string {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(r.body))
+	if err != nil {
+		t.Fatalf("the page does not parse: %v", err)
+	}
+	found := htmlFind(doc, func(n *html.Node) bool { return htmlAttr(n, "id") == id })
+	if len(found) != 1 {
+		return ""
+	}
+	return htmlWords(found[0])
+}
+
+func TestAStaleApplyOnTheInboxSettlesTheCard(t *testing.T) {
+	t.Parallel()
+	s := newSettingsRig(t)
+	s.propose(2, s.proposed)
+	s.ben.call(put("", 2, strings.Replace(s.current().Text, "api.example.com", "api.example.org", 1))).has(t, http.StatusOK, `"version":3`)
+	got := s.decide(s.ana, domain.ApplyAnswer)
+	got.has(t, http.StatusOK, "The organisation settings changed first, so nothing was applied. Moved to Done.")
+	if line := got.byID(t, "row-ask-1"); !strings.Contains(line, "Gone stale: Open the files host") {
+		t.Errorf("the card's row reads %q, want the settle line Gone stale: Open the files host", line)
+	}
+	if w, d := got.byID(t, "n-waiting"), got.byID(t, "n-done"); w != "0" || d != "1" {
+		t.Errorf("the counts read %q waiting and %q done, want 0 and 1", w, d)
+	}
+	s.ana.call(get("", "/inbox?list=done")).has(t, http.StatusOK, "Gone stale: Open the files host", "Organisation settings")
 }
 
 func TestADropOfAProposalOfTheSettingsSavesNothing(t *testing.T) {

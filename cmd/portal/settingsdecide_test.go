@@ -86,7 +86,7 @@ func TestAnApplyOfAProposalOfTheSettingsTiedToATaskOverVersionsThatMovedOnEndsIt
 	ask := s.proposeFor("25", domain.Waiting, 2, s.proposed)
 	moved := strings.Replace(s.current().Text, "api.example.com", "api.example.org", 1)
 	s.ben.call(put("", 2, moved)).has(t, http.StatusOK, `"version":3`)
-	s.decideFor(s.ana, ask, domain.ApplyAnswer).has(t, http.StatusConflict, "The organisation settings changed since this was proposed, so nothing was applied. Open Settings to see them.")
+	s.decideFor(s.ana, ask, domain.ApplyAnswer).has(t, http.StatusOK, "The organisation settings changed first, so nothing was applied. Moved to Done.")
 	if cur := s.current(); cur.Version != 3 || cur.Text != moved {
 		t.Errorf("the settings are v%d %q, want ben's v3 untouched", cur.Version, cur.Text)
 	}

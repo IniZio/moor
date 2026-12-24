@@ -73,8 +73,36 @@ func TestTheDoneRowAndTheSummaryOfAProposalOfTheSettingsNameThemAndNotASavedTask
 	if row.Head != "You applied: Open the files host" || row.Sub != "Organisation settings" || row.Href != "/settings/yaml" {
 		t.Errorf("the done row is %+v", row)
 	}
-	if got := staleLine(ask); !strings.HasPrefix(got, "The organisation settings changed since this was proposed, so nothing was applied.") || strings.Contains(got, "saved task") {
+	if got := staleLine(ask); got != "The organisation settings changed first, so nothing was applied." {
 		t.Errorf("the stale line is %q", got)
+	}
+}
+
+func TestAStaleApplyReadsTheSameForEveryKindOfProposalAndNamesItsDocument(t *testing.T) {
+	for file, noun := range map[string]string{
+		domain.SettingsDoc:        "organisation settings",
+		"":                        "repository settings",
+		"tasks/pr-evidence.yaml":  "saved task",
+		domain.OwnSpecFile("812"): "saved task",
+	} {
+		ask := domain.Ask{
+			ID: 8, Kind: domain.AskPropose, Text: "Open the files host\nThe agent needs it", Answered: true, Answer: domain.StaleAnswer, By: "Ken", AnsweredAt: start,
+			Spec: &domain.SpecChange{File: file, Base: 3, Text: "x"},
+		}
+		line := "The " + noun + " changed first, so nothing was applied."
+		if got := staleLine(ask); got != line {
+			t.Errorf("%q: the stale line is %q, want %q", file, got, line)
+		}
+		if got := doneText(ask); got != line {
+			t.Errorf("%q: the done text is %q, want %q", file, got, line)
+		}
+		if got := settleText(ask); got != "Gone stale: Open the files host" {
+			t.Errorf("%q: the settle line is %q", file, got)
+		}
+		done := domain.InboxItem{Kind: domain.InboxProposal, Task: domain.Task{ID: "7"}, Ask: &ask, DoneAt: start}
+		if row := (&server{}).rowOfDone(done, "Ken", personNames{}, start); row.Head != "Gone stale: Open the files host" {
+			t.Errorf("%q: the done row reads %q", file, row.Head)
+		}
 	}
 }
 
