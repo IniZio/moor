@@ -12,20 +12,26 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// relaunched leaves the stored asks as a relaunch of an older desk did: its open asks superseded, and a task that
-// waited on one running. Nothing in the portal closes asks that way now, but those asks are stored still.
+// relaunched stores what a relaunch of an older desk left: the open asks but a proposal superseded, and one superseded
+// row of the task's stream for each. Nothing in the portal closes asks that way now, but those asks are stored still.
+// The task keeps its state: no move of it went with that relaunch now.
 func relaunched(t *testing.T, a *app, id string) {
 	t.Helper()
+	ctx := context.Background()
 	svc, db := a.tasks()
-	n, err := db.SupersedeAsks(context.Background(), domain.TaskID(id))
+	list, err := db.Asks(ctx, domain.TaskID(id))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n == 0 {
-		return
-	}
-	if _, err := svc.AsksSuperseded(context.Background(), domain.TaskID(id)); err != nil {
+	if _, err := db.SupersedeAsks(ctx, domain.TaskID(id)); err != nil {
 		t.Fatal(err)
+	}
+	for _, x := range list {
+		if !x.Answered && !x.Superseded && x.Kind != domain.AskPropose {
+			if _, err := svc.RecordAsk(ctx, domain.TaskID(id), domain.AskDataOf(x, domain.AskSuperseded)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 
@@ -77,9 +83,6 @@ func TestAnAskAnOlderRelaunchSupersededIsListedAndTakesNoAnswerWhileTheNewAskSta
 	}
 	a.asked(id, "Which greeting?")
 	relaunched(t, a, id)
-	if s := state(); s != domain.Running {
-		t.Fatalf("after the relaunch the task is %s, want running", s)
-	}
 	a.asked(id, "Hello or howdy?")
 	var list struct {
 		Asks []jsonAskRow `json:"asks"`
