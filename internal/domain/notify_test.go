@@ -71,6 +71,15 @@ func TestAWatchersReachNamesWhatTheyWatchSoTheInboxCanStopIt(t *testing.T) {
 	}
 }
 
+func TestMentionsNameNobodyByAnEmptyLabel(t *testing.T) {
+	empty := func(Person) []string { return []string{""} }
+	for _, text := range []string{"@", "@ decides", "decide @", "a @ b", "@@", "x@"} {
+		if got := Mentions(text, []Person{"Ana"}, empty); len(got) != 0 {
+			t.Errorf("%q mentions %v, want nobody", text, got)
+		}
+	}
+}
+
 func TestMentionsNameAPersonByWholeLabel(t *testing.T) {
 	labels := func(p Person) []string { return []string{string(p), "ken-" + string(p)} }
 	got := Mentions("Ask @Mia and @ken-ana-b, not @Anaconda or Ken.", []Person{"Mia", "Ana", "Ken"}, labels)
