@@ -55,6 +55,23 @@ func (a asks) keptOf(ctx context.Context, t domain.Task, in domain.Ask, files []
 	return domain.KeptProposal{Spec: &domain.SpecChange{Base: cur.N, Text: text}}, nil
 }
 
+// keptSettings is the proposal of a change of the organisation settings as a Try keeps it: over the version the task
+// started under, which is the text it runs.
+func (a asks) keptSettings(ctx context.Context, t domain.Task, in domain.Ask) (domain.KeptProposal, error) {
+	cur, err := a.armSettings(ctx, t)
+	if err != nil {
+		return domain.KeptProposal{}, err
+	}
+	text, err := a.checkedSettings(ctx, cur, in)
+	if err != nil {
+		return domain.KeptProposal{}, err
+	}
+	if err := hiddenRefusal(cur.Text, text); err != nil {
+		return domain.KeptProposal{}, err
+	}
+	return domain.KeptProposal{Spec: &domain.SpecChange{File: domain.SettingsDoc, Base: cur.N, Text: text}}, nil
+}
+
 // keptTaskSpec is the proposal of the task's spec as a Try keeps it: over the text the task runs, and with no version
 // made for a task whose spec nobody stored. That text is the version the task started under, or for a task that runs
 // a draft the draft, kept over the version it was made over.
@@ -89,6 +106,22 @@ func (a asks) armRepoSpec(ctx context.Context, t domain.Task) (domain.SettingsVe
 		return domain.SettingsVersion{}, nil
 	}
 	return a.db.RepoSpecAt(ctx, t.Repo, n) //nolint:wrapcheck // the store names the version
+}
+
+// armSettings is the version of the organisation settings the task started under, which is the text it runs, and the
+// newest one for a task with no lock yet.
+func (a asks) armSettings(ctx context.Context, t domain.Task) (domain.SettingsVersion, error) {
+	if a.settings == nil {
+		return domain.SettingsVersion{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
+	}
+	if t.Lock == nil {
+		return a.settings.Current(ctx) //nolint:wrapcheck // the service names the settings
+	}
+	n := t.Lock.SettingsVersion()
+	if n == 0 {
+		return domain.SettingsVersion{}, nil
+	}
+	return a.db.SettingsAt(ctx, n) //nolint:wrapcheck // the store names the version
 }
 
 // draftSpec is the draft text of the Try that started t, over the version the draft was made over, for a task that runs
