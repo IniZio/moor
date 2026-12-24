@@ -45,7 +45,7 @@ func (a asks) taskSpecOf(ctx context.Context, t domain.Task) (domain.StoredSpec,
 
 // ProposeTaskSpec keeps the task's proposed spec as an ask over its newest version, once it passes a save's checks.
 func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
-	known, t, err := a.opening(ctx, id, token, in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptTaskSpec(ctx, t, in) })
+	known, t, err := a.opening(ctx, id, token, &in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptTaskSpec(ctx, t, in) }, nil)
 	if err != nil || known != nil {
 		return deref(known), err
 	}
@@ -69,6 +69,39 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	in.Spec, in.SpecEdits = &domain.SpecChange{File: cur.File, Base: cur.N, Text: text}, nil
 	// An older build reads this ask as a proposal whose page is the task's own, and applies nothing.
 	in.Change = "/tasks/" + string(id)
+	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
+		in.Expires = time.Now().Add(a.expiry)
+	}
+	return a.raise(ctx, in)
+}
+
+// ProposeSettings keeps the task's proposed organisation settings as an ask over their newest version, once the text
+// passes the checks of a save and holds no hidden character on an added line. Its key holds that version. A task a Try
+// measures keeps the proposal apart, over the version the task started under.
+func (a asks) ProposeSettings(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
+	var cur domain.SettingsVersion
+	known, t, err := a.opening(ctx, id, token, &in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptSettings(ctx, t, in) },
+		func(ctx context.Context, t domain.Task) (int, error) {
+			var err error
+			if t.Measured() {
+				cur, err = a.armSettings(ctx, t)
+			} else {
+				cur, err = a.newestSettings(ctx)
+			}
+			return cur.N, err
+		})
+	if err != nil || known != nil {
+		return deref(known), err
+	}
+	text, err := a.checkedSettings(ctx, cur, in)
+	if err != nil {
+		return domain.Ask{}, err
+	}
+	if err := hiddenRefusal(cur.Text, text); err != nil {
+		return domain.Ask{}, err
+	}
+	in.Task = id
+	in.Spec, in.SpecEdits = &domain.SpecChange{File: domain.SettingsDoc, Base: cur.N, Text: text}, nil
 	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
 		in.Expires = time.Now().Add(a.expiry)
 	}

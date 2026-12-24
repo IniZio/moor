@@ -35,6 +35,9 @@ type Asks interface {
 	// proposes a change over with ProposeTaskSpec, whose in.Spec holds the whole new text.
 	TaskSpec(ctx context.Context, id domain.TaskID, token string) (domain.StoredSpec, error)
 	ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
+	// ProposeSettings keeps the task's agent's change of the organisation settings, which in.Spec holds whole or as
+	// edits, as an ask over the newest version. A task a Try measures keeps it apart, over the version the task started under.
+	ProposeSettings(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
 	// ProposeTaskless keeps a person's agent's change of the saved task or the organisation settings in in.Spec.File, as
 	// an ask with no task.
 	ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, error)

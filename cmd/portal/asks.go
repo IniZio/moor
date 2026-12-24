@@ -234,7 +234,7 @@ func (a asks) prior(ctx context.Context, id domain.TaskID, key string, kind doma
 
 // Propose opens the change once per key, and keeps it as an ask the task never waits on.
 func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error) {
-	known, t, err := a.opening(ctx, id, token, in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptOf(ctx, t, in, files) })
+	known, t, err := a.opening(ctx, id, token, &in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptOf(ctx, t, in, files) }, nil)
 	if err != nil || known != nil {
 		return deref(known), err
 	}
@@ -259,10 +259,25 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 var errHomeNotOnForge = fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused)
 
 // opening is the ask of in's key when the task has one, else the task a new proposal is for. A task a Try measures has
-// no ask to open: the Try keeps the proposal that build makes for it, and the answer is what the call gets back.
-func (a asks) opening(ctx context.Context, id domain.TaskID, token string, in domain.Ask, build func(domain.Task) (domain.KeptProposal, error)) (*domain.Ask, domain.Task, error) {
+// no ask to open: the Try keeps the proposal that build makes for it, and the answer is what the call gets back. When
+// over is set, the key is first made over the version it gives of the document, so the same call over a newer version
+// is a new proposal; the task is then loaded before the key is looked up.
+func (a asks) opening(ctx context.Context, id domain.TaskID, token string, in *domain.Ask, build func(domain.Task) (domain.KeptProposal, error), over func(context.Context, domain.Task) (int, error)) (*domain.Ask, domain.Task, error) {
 	if !a.tokens.VerifyTask(id, token) {
 		return nil, domain.Task{}, domain.ErrBadToken
+	}
+	var t domain.Task
+	loaded := over != nil
+	if loaded {
+		var err error
+		if t, err = a.db.Load(ctx, id); err != nil {
+			return nil, domain.Task{}, fmt.Errorf("propose a change for %s: %w", id, err)
+		}
+		n, err := over(ctx, t)
+		if err != nil {
+			return nil, domain.Task{}, err
+		}
+		in.Key = keyOver(in.Key, n)
 	}
 	prior, known, err := a.prior(ctx, id, in.Key, domain.AskPropose)
 	if err != nil {
@@ -271,15 +286,16 @@ func (a asks) opening(ctx context.Context, id domain.TaskID, token string, in do
 	if known {
 		return &prior, domain.Task{}, nil
 	}
-	t, err := a.db.Load(ctx, id)
-	if err != nil {
-		return nil, domain.Task{}, fmt.Errorf("propose a change for %s: %w", id, err)
+	if !loaded {
+		if t, err = a.db.Load(ctx, id); err != nil {
+			return nil, domain.Task{}, fmt.Errorf("propose a change for %s: %w", id, err)
+		}
 	}
 	if t.WaitsForStarted() {
 		return nil, domain.Task{}, domain.ErrWaitsForStarted
 	}
 	if t.Measured() {
-		return a.keep(ctx, t, in, build)
+		return a.keep(ctx, t, *in, build)
 	}
 	return nil, t, nil
 }

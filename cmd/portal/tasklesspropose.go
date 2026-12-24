@@ -50,6 +50,14 @@ func (a asks) organisationSettings() proposable {
 	return proposable{newest: a.settings.Current, checked: a.checkedSettings}
 }
 
+// newestSettings is the newest version of the organisation settings, which a proposal is made over.
+func (a asks) newestSettings(ctx context.Context) (domain.SettingsVersion, error) {
+	if a.settings == nil {
+		return domain.SettingsVersion{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
+	}
+	return a.settings.Current(ctx) //nolint:wrapcheck // the service names the settings
+}
+
 // checkedSettings is the text a proposal over cur gives once it passes the checks of a save, as a save would store it.
 func (a asks) checkedSettings(_ context.Context, cur domain.SettingsVersion, in domain.Ask) (string, error) {
 	text, err := proposedText(cur.Text, in, yamlfile.ApplyEdits)

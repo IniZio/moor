@@ -32,7 +32,10 @@ type reachRig struct {
 
 // reachApp: tasks 21 and 23 on shop-web, 22 on docs-site, 24 on legacy, which nobody here reaches. extra are further
 // repositories the App is installed on.
-func reachApp(t *testing.T, extra ...string) *reachRig {
+func reachApp(t *testing.T, extra ...string) *reachRig { return reachAppWith(t, nil, extra...) }
+
+// reachAppWith is reachApp with tune, when set, changing the portal's config first.
+func reachAppWith(t *testing.T, tune func(*config), extra ...string) *reachRig {
 	t.Helper()
 	gh := githubtest.NewForTest(t)
 	gh.AddInstallation("example-org", false, append([]string{"example-org/shop-web", "example-org/docs-site", "example-org/legacy"}, extra...)...)
@@ -48,6 +51,9 @@ func reachApp(t *testing.T, extra ...string) *reachRig {
 	cfg.signIn = signInConfig{mode: signInGitHub, clock: clk.Now, owner: "github.com/9", github: github.IdentityConfig{
 		ClientID: githubtest.ClientID, ClientSecret: githubtest.ClientSecret, WebURL: gh.URL(), APIBase: gh.URL(),
 	}}
+	if tune != nil {
+		tune(&cfg)
+	}
 	if err := cfg.signIn.check(); err != nil {
 		t.Fatal(err)
 	}

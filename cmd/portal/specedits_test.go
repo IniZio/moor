@@ -82,14 +82,14 @@ func TestARepoSpecProposalByEditsSetsTheSetupKeyAndKeepsTheHostsAsTheyWere(t *te
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, specFonts)
 	text, isErr := a.propose("41", map[string]any{"why": "Name the setup", "target": "repo_spec", "edits": []any{map[string]any{"key": "setup", "value": "make setup"}}})
-	if isErr || !strings.HasPrefix(text, "Proposed a repository spec change over v1.") {
+	if isErr || !strings.HasPrefix(text, "Proposed a change to the repository spec over v1.") {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	asks := a.asksOf("41")
 	if len(asks) != 1 || asks[0].RepoSpec == nil || asks[0].RepoSpec.Base != 1 || asks[0].RepoSpec.Text != specFonts+"setup: make setup\n" {
 		t.Fatalf("asks %+v, want one over v1 with %q", asks, specFonts+"setup: make setup\n")
 	}
-	if again, isErr := a.propose("41", map[string]any{"why": "Name the setup", "target": "repo_spec", "edits": []any{map[string]any{"key": "setup", "value": "make setup"}}}); isErr || !strings.HasPrefix(again, "Proposed a repository spec change over v1.") || len(a.asksOf("41")) != 1 {
+	if again, isErr := a.propose("41", map[string]any{"why": "Name the setup", "target": "repo_spec", "edits": []any{map[string]any{"key": "setup", "value": "make setup"}}}); isErr || !strings.HasPrefix(again, "Proposed a change to the repository spec over v1.") || len(a.asksOf("41")) != 1 {
 		t.Errorf("the same call again: error %v, %q, %d asks", isErr, again, len(a.asksOf("41")))
 	}
 	same, isErr := a.propose("41", map[string]any{"why": "Hosts", "target": "repo_spec", "edits": []any{map[string]any{"key": "setup", "remove": true}}})
@@ -117,7 +117,7 @@ func TestARepoSpecProposalByEditsLeavesOutAStoredSecretKeyAndNeverWritesOrEchoes
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, oldSpec)
 	text, isErr := a.propose("41", map[string]any{"why": "Name the setup", "target": "repo_spec", "edits": []any{map[string]any{"key": "setup", "value": "make setup"}}})
-	if isErr || !strings.HasPrefix(text, "Proposed a repository spec change over v1.") {
+	if isErr || !strings.HasPrefix(text, "Proposed a change to the repository spec over v1.") {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	want := strings.Replace(oldSpec, "    secret: stored\n", "", 1) + "setup: make setup\n"

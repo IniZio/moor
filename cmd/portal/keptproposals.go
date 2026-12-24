@@ -111,11 +111,11 @@ func (a asks) armRepoSpec(ctx context.Context, t domain.Task) (domain.SettingsVe
 // armSettings is the version of the organisation settings the task started under, which is the text it runs, and the
 // newest one for a task with no lock yet.
 func (a asks) armSettings(ctx context.Context, t domain.Task) (domain.SettingsVersion, error) {
+	if t.Lock == nil {
+		return a.newestSettings(ctx)
+	}
 	if a.settings == nil {
 		return domain.SettingsVersion{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
-	}
-	if t.Lock == nil {
-		return a.settings.Current(ctx) //nolint:wrapcheck // the service names the settings
 	}
 	n := t.Lock.SettingsVersion()
 	if n == 0 {

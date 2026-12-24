@@ -26,9 +26,12 @@ type settingsRig struct {
 	proposed string
 }
 
-func newSettingsRig(t *testing.T) *settingsRig {
+func newSettingsRig(t *testing.T) *settingsRig { return newSettingsRigWith(t, nil) }
+
+// newSettingsRigWith is newSettingsRig with tune, when set, changing the portal's config first.
+func newSettingsRigWith(t *testing.T, tune func(*config)) *settingsRig {
 	t.Helper()
-	r := reachApp(t)
+	r := reachAppWith(t, tune)
 	s := &settingsRig{reachRig: r, ana: r.as(ana), ben: r.as(ben)}
 	s.svc = s.ana.mint("nightly")
 	cur := s.current()

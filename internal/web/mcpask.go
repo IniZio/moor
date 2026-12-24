@@ -54,7 +54,7 @@ const (
 )
 
 // oneTarget is the refusal of a call that names no single document.
-const oneTarget = "give one target: home with files, or repo_spec or task_spec with edits or text\n"
+const oneTarget = "give one target: home with files, or repo_spec, task_spec or settings with edits or text\n"
 
 // noChange is the refusal of a call that names a document but no change to it, by what that document takes.
 var noChange = map[string]string{
@@ -124,6 +124,9 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 		return toolRefusal(oneTarget), nil, nil
 	case in.Target == "":
 		return t.readSpec(ctx, s)
+	case in.Target == targetSettings && in.Text == nil && len(in.Edits) == 0:
+		res, err := readSettings(ctx, s, "why")
+		return res, nil, err
 	case strings.TrimSpace(in.Why) == "":
 		return toolRefusal("a proposal needs its why: the title line, then the reason\n"), nil, nil
 	case size > maxProposal:
@@ -135,21 +138,21 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	switch in.Target {
 	case targetTaskSpec:
 		ask.Spec, ask.SpecEdits = in.specChange()
-		return t.proposeTaskSpec(ctx, s, ask)
+		return t.proposeDoc(ctx, s, in.Target, ask, func(ask domain.Ask) (domain.Ask, error) {
+			return s.deps.Asks.ProposeTaskSpec(ctx, t.task, t.token, ask)
+		})
+	case targetSettings:
+		ask.Spec, ask.SpecEdits = in.specChange()
+		ask.Spec.File = domain.SettingsDoc
+		return t.proposeDoc(ctx, s, in.Target, ask, func(ask domain.Ask) (domain.Ask, error) {
+			return s.deps.Asks.ProposeSettings(ctx, t.task, t.token, ask)
+		})
 	case targetRepoSpec:
 		ask.Spec, ask.SpecEdits = in.specChange()
 	}
-	got, err := s.deps.Asks.Propose(ctx, t.task, t.token, ask, files)
-	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
-		return res, nil, err
-	}
-	if got.KeptByTry() {
-		return toolText(got.Answer), nil, nil
-	}
-	if got.Spec != nil {
-		return toolText(fmt.Sprintf("Proposed a repository spec change over v%d. %s", got.Spec.Base, decisionDue(got.ID))), nil, nil
-	}
-	return toolText(fmt.Sprintf("Proposed %s on branch %s. A person merges or drops it there; carry on with the task.\n", got.Change, got.Branch)), nil, nil
+	return t.proposeDoc(ctx, s, in.Target, ask, func(ask domain.Ask) (domain.Ask, error) {
+		return s.deps.Asks.Propose(ctx, t.task, t.token, ask, files)
+	})
 }
 
 // parts are the proposal's home files and its size.
@@ -168,9 +171,9 @@ func (in proposeArgs) parts() (files []domain.ProposedFile, size int) {
 	return files, size
 }
 
-// isSpec tells whether the proposal's target is one of the two specs.
+// isSpec tells whether the proposal's target is a document kept as text: one of the two specs, or the settings.
 func (in proposeArgs) isSpec() bool {
-	return in.Target == targetRepoSpec || in.Target == targetTaskSpec
+	return in.Target == targetRepoSpec || in.Target == targetTaskSpec || in.Target == targetSettings
 }
 
 // specChange is the change to a spec the proposal gives: its text, or its edits for the portal to apply to the
@@ -187,7 +190,7 @@ func (in proposeArgs) specChange() (*domain.SpecChange, []domain.SpecEdit) {
 }
 
 // whole tells whether the proposal gives what its target takes and nothing else: files for the home, text or edits for a
-// spec, and nothing with no target, which reads the specs.
+// spec, no files for the settings, which with no change are read, and nothing with no target, which reads the specs.
 func (in proposeArgs) whole() bool {
 	switch in.Target {
 	case "":
@@ -196,23 +199,51 @@ func (in proposeArgs) whole() bool {
 		return in.Text == nil && len(in.Edits) == 0 && len(in.Files) > 0
 	case targetRepoSpec, targetTaskSpec:
 		return (in.Text != nil) != (len(in.Edits) > 0) && len(in.Files) == 0
+	case targetSettings:
+		return len(in.Files) == 0
 	}
 	return false
 }
 
-func (t taskScope) proposeTaskSpec(ctx context.Context, s *server, ask domain.Ask) (*mcp.CallToolResult, any, error) {
-	got, err := s.deps.Asks.ProposeTaskSpec(ctx, t.task, t.token, ask)
+// personToolRules tells whether the task's tool holds a proposal of target to the rules the person's tool keeps: the key
+// over the base version, the refusals of a hidden character and of a proposal nobody would be told of, and the answer to
+// a call whose proposal ended. Only the settings are, until every document is.
+func personToolRules(target string) bool { return target == targetSettings }
+
+// proposeDoc keeps the proposal ask of target through propose, and words the answer to the call.
+func (t taskScope) proposeDoc(ctx context.Context, s *server, target string, ask domain.Ask, propose func(domain.Ask) (domain.Ask, error)) (*mcp.CallToolResult, any, error) {
+	if personToolRules(target) {
+		if nobody, err := t.nobodyDecides(ctx, s, ask); err != nil || nobody {
+			return toolRefusal(nobodyLine("why")), nil, err
+		}
+	}
+	got, err := propose(ask)
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
 	}
-	if got.KeptByTry() {
+	switch {
+	case got.KeptByTry():
 		return toolText(got.Answer), nil, nil
+	case got.Spec == nil:
+		return toolText(fmt.Sprintf("Proposed %s on branch %s. A person merges or drops it there; carry on with the task.\n", got.Change, got.Branch)), nil, nil
+	case personToolRules(target) && !got.Open():
+		return toolText(proposedBefore(got)), nil, nil
 	}
-	what := "task spec " + got.Spec.File
-	if got.Spec.Kind() == domain.TaskSpecKind {
-		what = "this task's spec"
+	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. %s", got.DocNoun(), got.Spec.Base, decisionDue(got.ID))), nil, nil
+}
+
+// nobodyDecides tells whether the proposal ask of this task reaches nobody who decides it. A task a Try measures has
+// nobody to decide, and keeps its proposals apart, so it is never refused for that.
+func (t taskScope) nobodyDecides(ctx context.Context, s *server, ask domain.Ask) (bool, error) {
+	task, err := s.deps.Tasks.Load(ctx, t.task)
+	if err != nil {
+		return false, fmt.Errorf("propose: %w", err)
 	}
-	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. %s", what, got.Spec.Base, decisionDue(got.ID))), nil, nil
+	if task.Measured() {
+		return false, nil
+	}
+	ask.Task = t.task
+	return s.nobodyDecides(ctx, &task, ask)
 }
 
 // proposedBefore is the answer to a call whose proposal an earlier call made and a person decided: its number and how it ended.
