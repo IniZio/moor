@@ -136,11 +136,11 @@ func (aud Audience) instead(t Task, a Ask) ([]Recipient, bool) {
 	return out, true
 }
 
-// namedIn are the people a's text names. A proposal of the settings is told only to people who decide, so a service or the
-// agent it names is not.
+// namedIn are the people a's text names. An ask that only a person who decides can answer is told to no service and no
+// agent its text names.
 func (aud Audience) namedIn(a Ask) []Person {
 	named := aud.Named(a)
-	if a.Spec == nil || a.Spec.Kind() != SettingsKind {
+	if !a.Kind.NeedsDecider() {
 		return named
 	}
 	return slices.DeleteFunc(slices.Clone(named), func(p Person) bool { return !p.Decides() })
