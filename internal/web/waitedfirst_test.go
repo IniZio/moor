@@ -8,14 +8,14 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// slotsTaken is machines whose slots the holders take.
+// slotsTaken is a machine whose slots the holders take.
 type slotsTaken struct {
 	noMachines
 	holders []domain.TaskID
 }
 
-func (s slotsTaken) WaitingFor(context.Context, domain.Task) (domain.Wait, error) {
-	return domain.Wait{Kind: domain.WaitSlotsTaken, Holders: s.holders}, nil
+func (s slotsTaken) Machines(context.Context) ([]domain.Machine, error) {
+	return []domain.Machine{stored("m1", "", domain.Room{Slots: 1, Holders: s.holders})}, nil
 }
 
 // parentTask is a task reader that loads the one parent and finds no run ahead.

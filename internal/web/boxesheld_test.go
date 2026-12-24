@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -27,11 +26,7 @@ func TestTheSavedTaskPageShowsTheBoxesASavedTaskThatSaysBoxesHolds(t *testing.T)
 type slotsFull struct{ noMachines }
 
 func (slotsFull) Machines(context.Context) ([]domain.Machine, error) {
-	return []domain.Machine{{ID: "m1", PubKey: []byte{1}, Holder: "r1", HeardAt: time.Now(), Running: 1}}, nil
-}
-
-func (slotsFull) WaitingFor(context.Context, domain.Task) (domain.Wait, error) {
-	return domain.Wait{Kind: domain.WaitSlotsTaken, Holders: []domain.TaskID{"12"}}, nil
+	return []domain.Machine{stored("m1", "", domain.Room{Slots: 2, Holders: []domain.TaskID{"12"}})}, nil
 }
 
 func queuedHolding(boxes int) domain.Task {

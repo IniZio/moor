@@ -15,8 +15,6 @@ import (
 type MachineService interface {
 	Machines(ctx context.Context) ([]domain.Machine, error)
 	Machine(ctx context.Context, id domain.RunnerID) (domain.Machine, error)
-	// WaitingFor says why the queued task t is not placed on a machine.
-	WaitingFor(ctx context.Context, t domain.Task) (domain.Wait, error)
 	// Queue lists the queued tasks with the slots each holds, in queue order.
 	Queue(ctx context.Context) ([]domain.QueuedTask, error)
 	Add(ctx context.Context, by domain.Person) (domain.Enrolled, error)
