@@ -102,7 +102,7 @@ func TestAnApplyOfAProposalOfTheSettingsTiedToATaskOverVersionsThatMovedOnEndsIt
 		t.Errorf("the settings are v%d %q, want ben's v3 untouched", cur.Version, cur.Text)
 	}
 	end := s.stored(ask)
-	want := "moor answer to ask " + strconv.FormatInt(ask.ID, 10) + ": Not applied: the organisation settings moved on to v3 first, so nothing changed; call propose with target settings and no change to read it and propose again."
+	want := "moor answer to ask " + strconv.FormatInt(ask.ID, 10) + ": Not applied: the organisation settings moved on to v3 first, so nothing changed; call propose with target settings and no change to read v3 and propose again."
 	if end.Answer != domain.StaleAnswer || end.AnswerLine() != want || !owed(end.Delivery) {
 		t.Errorf("the ask ended as %q typing %q (delivery %q), want Stale typing %q", end.Answer, end.AnswerLine(), end.Delivery, want)
 	}

@@ -268,7 +268,7 @@ func (a Ask) Decided(answer string, n int, access []string) string {
 	case DropAnswer:
 		return "Dropped: a person dropped your proposal, so nothing changed."
 	case StaleAnswer:
-		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose %s to read it and propose again.", a.DocNoun(), n, a.readCall())
+		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose %s to read v%d and propose again.", a.DocNoun(), n, a.readCall(), n)
 	}
 	head := fmt.Sprintf("Applied: v%d of %s is saved", n, a.DocNoun())
 	if a.Spec == nil || !a.Spec.Kind().OfTaskSpec() {
