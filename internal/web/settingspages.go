@@ -93,19 +93,13 @@ func (s *server) yamlPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // settingsVersion is one saved version on History. First is the version with nothing before it to compare, and Diff its
-// changed lines with one line around each.
+// changes cut as a proposal card cuts them.
 type settingsVersion struct {
 	N                    int
 	Note, Who, Initial   string
 	When, Text           string
 	Current, Open, First bool
-	Diff                 []settingsDiffLine
-}
-
-// settingsDiffLine is a line of a version's changes: Sign is "+", "-" or " ", and Gap stands for lines left out.
-type settingsDiffLine struct {
-	Sign, Text string
-	Gap        bool
+	Diff                 []cutRow
 }
 
 type settingsHistoryView struct {
@@ -134,7 +128,7 @@ func (s *server) historyPage(w http.ResponseWriter, r *http.Request) {
 		who := names.label(e.SavedBy)
 		v.Rows = append(v.Rows, settingsVersion{
 			N: e.N, Note: e.Note, Who: who, Initial: initialOf(who), When: dayTime(e.SavedAt, now), Text: e.Text,
-			Current: i == 0, Open: e.N == open, First: e.N == 1, Diff: diffHunks(e.Diff, 1),
+			Current: i == 0, Open: e.N == open, First: e.N == 1, Diff: diffCut(e.Diff),
 		})
 	}
 	if len(entries) > 0 {
@@ -150,35 +144,6 @@ func initialOf(name string) string {
 		return string(unicode.ToUpper(c))
 	}
 	return "?"
-}
-
-// diffHunks keeps the changed lines of a whole-text diff and around lines of context on each side, with a gap row
-// where unchanged lines are left out.
-func diffHunks(lines []domain.DiffLine, around int) []settingsDiffLine {
-	keep := make([]bool, len(lines))
-	for i, l := range lines {
-		if l.Kind == domain.DiffSame {
-			continue
-		}
-		for j := max(0, i-around); j <= min(len(lines)-1, i+around); j++ {
-			keep[j] = true
-		}
-	}
-	signs := map[domain.DiffKind]string{domain.DiffSame: " ", domain.DiffAdded: "+", domain.DiffRemoved: "-"}
-	var out []settingsDiffLine
-	gap := false
-	for i, l := range lines {
-		if !keep[i] {
-			gap = len(out) > 0
-			continue
-		}
-		if gap {
-			out = append(out, settingsDiffLine{Gap: true})
-			gap = false
-		}
-		out = append(out, settingsDiffLine{Sign: signs[l.Kind], Text: l.Text})
-	}
-	return out
 }
 
 // hintText is a problem's hint as a sentence for the second line.

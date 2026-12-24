@@ -136,11 +136,6 @@
     .mo-st-vers > colgroup > col:last-child { width: 88px; }
   }
   .mo-st-diff { border-radius: 8px; box-shadow: 0 0 0 1px var(--os-line); overflow: hidden; font: 400 12px/20px var(--moor-font-mono); }
-  .mo-st-diff > div { display: flex; white-space: pre; }
-  .mo-st-diff > div > span:first-child { flex: none; inline-size: 24px; text-align: center; color: var(--os-muted); user-select: none; }
-  .mo-st-diff [data-sign='-'] { background: color-mix(in srgb, var(--moor-bad) 9%, transparent); }
-  .mo-st-diff [data-sign='+'] { background: color-mix(in srgb, var(--moor-working) 10%, transparent); }
-  .mo-st-diff [data-sign='gap'] { color: var(--os-muted); }
 
   /* ---------- Repositories: the list, one repository's Boxes and keys, the Add dialog ---------- */
   .mo-st-filter { inline-size: 200px; }
@@ -192,7 +187,7 @@
     .mo-st-note-phone { display: block; margin-block: 8px; } .mo-st-note-phone .os-input { inline-size: 100%; }
     .mo-st-col .mo-st-note-phone { margin: 12px 0 0; }
     .mo-st-savebar .mo-st-save-note { display: none; }
-    .mo-st-vers tr[data-detail] .mo-st-diff { margin-inline-start: 0; } .mo-st-diff { overflow-x: auto; }
+    .mo-st-vers tr[data-detail] .mo-st-diff { margin-inline-start: 0; }
   }
 }
 

@@ -181,13 +181,7 @@ templ settingsVersionRows(r settingsVersion) {
 		<tr id={ "diff-" + strconv.Itoa(r.N) } data-detail hidden?={ !r.Open }>
 			<td colspan="5">
 				<div class="mo-st-diff" role="group" aria-label={ "Changes in v" + strconv.Itoa(r.N) }>
-					for _, d := range r.Diff {
-						if d.Gap {
-							<div data-sign="gap"><span aria-hidden="true"></span><span>⋯</span></div>
-						} else {
-							<div data-sign={ d.Sign }><span aria-hidden="true">{ d.Sign }</span><span>{ d.Text }</span></div>
-						}
-					}
+					@diffRows(r.Diff, "px-2")
 				</div>
 			</td>
 		</tr>
