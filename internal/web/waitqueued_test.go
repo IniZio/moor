@@ -14,6 +14,16 @@ func TestAWaitBehindAQueuedTaskNamesItAndHowManySlotsItWaitsFor(t *testing.T) {
 	wantBehind(t, 1, "It was queued first and waits for a free slot.")
 }
 
+func TestAWaitBehindSeveralQueuedTasksNamesEachAndSaysTheyWereQueuedFirst(t *testing.T) {
+	v := waitViewOf(domain.Wait{Kind: domain.WaitBehindQueued, Tasks: []domain.TaskID{"2039", "2041"}, First: domain.QueuedTask{ID: "2039", Slots: 2}})
+	if want := "Queued behind #2039, #2041. They were queued first."; v == nil || v.Line() != want || !reflect.DeepEqual(v.Tasks, []string{"2039", "2041"}) {
+		t.Fatalf("wait = %+v, want the line %q", v, want)
+	}
+	if got := waitTag(v); got != "queued behind #2039, #2041" {
+		t.Errorf("tag %q", got)
+	}
+}
+
 // wantBehind checks the card, the JSON line and the tag of a wait behind task 2039, which holds slots slots.
 func wantBehind(t *testing.T, slots int, more string) {
 	t.Helper()
