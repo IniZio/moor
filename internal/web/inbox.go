@@ -416,7 +416,11 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	got, err := s.answer(r.Context(), taskID(r), ask, answer, personOf(r.Context()), sightOf(r.Context()))
 	var stale *domain.StaleSettingsError
-	if keptStale := errors.As(err, &stale) && got.Answer == domain.StaleAnswer; keptStale {
+	if errors.As(err, &stale) {
+		if got.Answer != domain.StaleAnswer {
+			serverError(w, r, err)
+			return
+		}
 		err = nil
 	}
 	switch {

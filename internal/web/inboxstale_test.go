@@ -24,7 +24,7 @@ func (lostStale) Answer(context.Context, domain.TaskID, int64, string, domain.Pe
 	return domain.Ask{}, errors.Join(errors.New("the store is down"), stale)
 }
 
-func TestAStaleApplyWhoseAnswerTheStoreDidNotKeepIsRefusedAndNotMovedToDone(t *testing.T) {
+func TestAStaleApplyWhoseAnswerTheStoreDidNotKeepIsAServerErrorThatHidesItsCause(t *testing.T) {
 	t.Parallel()
 	s := &server{deps: Deps{Asks: lostStale{}}}
 	r := chi.NewRouter()
@@ -34,7 +34,11 @@ func TestAStaleApplyWhoseAnswerTheStoreDidNotKeepIsRefusedAndNotMovedToDone(t *t
 	req.Header.Set("HX-Request", "true")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
-	if body := w.Body.String(); w.Code != http.StatusConflict || strings.Contains(body, "Moved to Done") || strings.Contains(body, "mo-dl-settled") {
-		t.Errorf("an Apply whose stale answer was not kept answered %d %s, want a refusal that settles nothing", w.Code, body)
+	body := w.Body.String()
+	if w.Code != http.StatusInternalServerError || strings.Contains(body, "Moved to Done") || strings.Contains(body, "mo-dl-settled") {
+		t.Errorf("an Apply whose stale answer was not kept answered %d %s, want a server error that settles nothing", w.Code, body)
+	}
+	if strings.Contains(body, "transition refused") || strings.Contains(body, "the store is down") {
+		t.Errorf("the answer to an Apply whose stale answer was not kept reads %q, want none of the internal text", body)
 	}
 }
