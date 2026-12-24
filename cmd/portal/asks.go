@@ -232,8 +232,7 @@ func (a asks) prior(ctx context.Context, id domain.TaskID, key string, kind doma
 	return list[i], true, sameKind(list[i], kind)
 }
 
-// Propose opens the change once per key, and keeps it as an ask the task never waits on. With in.Spec set it keeps a
-// change of the repository spec instead, as proposeRepoSpec does.
+// Propose opens the change once per key, and keeps it as an ask the task never waits on.
 func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error) {
 	t, err := a.proposingTask(ctx, id, token)
 	if err != nil {

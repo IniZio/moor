@@ -43,9 +43,7 @@ func (a asks) taskSpecOf(ctx context.Context, t domain.Task) (domain.StoredSpec,
 	return domain.StoredSpec{File: file, SettingsVersion: cur}, nil
 }
 
-// ProposeTaskSpec keeps the task's proposed spec as an ask over its newest version, once it passes a save's checks and
-// holds no hidden character on an added line. Its key holds that version. A task a Try measures keeps the proposal
-// apart, over the version of its arm.
+// ProposeTaskSpec keeps the task's proposed spec as an ask, once it passes a save's checks.
 func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
 	t, err := a.proposingTask(ctx, id, token)
 	if err != nil {

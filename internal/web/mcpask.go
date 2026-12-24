@@ -206,10 +206,6 @@ func (in proposeArgs) whole() bool {
 	return false
 }
 
-// proposeDoc keeps the proposal ask of in through propose, and words the answer to the call. A document is held to the
-// rules the person's tool keeps: the refusal of a proposal nobody would be told of, and the answer to a call whose
-// proposal ended. The key over the base version and the check of a hidden character are kept in cmd/portal. The home is
-// no document: a person decides it on GitHub.
 func (t taskScope) proposeDoc(ctx context.Context, s *server, in proposeArgs, ask domain.Ask, propose func(domain.Ask) (domain.Ask, error)) (*mcp.CallToolResult, any, error) {
 	if in.isDoc() {
 		if nobody, err := t.nobodyDecides(ctx, s, ask); err != nil || nobody {
