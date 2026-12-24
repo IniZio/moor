@@ -5,7 +5,6 @@
 package main
 
 import (
-	"io"
 	"log"
 	"net/http"
 	"net/http/cgi"
@@ -13,21 +12,6 @@ import (
 	"strings"
 	"time"
 )
-
-// spool writes a chunked body to a file and gives the request its length, since CGI takes no chunked body. It
-// gives the file's name for the caller to remove.
-func spool(r *http.Request) (string, error) {
-	f, err := os.CreateTemp("", "push-")
-	if err != nil {
-		return "", err
-	}
-	n, err := io.Copy(f, r.Body)
-	if err == nil {
-		_, err = f.Seek(0, io.SeekStart)
-	}
-	r.Body, r.ContentLength, r.TransferEncoding = f, n, nil
-	return f.Name(), err
-}
 
 func main() {
 	want := os.Getenv("EXPECT_AUTH")
@@ -58,14 +42,8 @@ func main() {
 			http.Error(w, "no credential", http.StatusUnauthorized)
 			return
 		}
-		if r.ContentLength < 0 {
-			spooled, err := spool(r)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			defer func() { _ = os.Remove(spooled) }()
-		}
+		r = r.Clone(r.Context())
+		r.ContentLength, r.TransferEncoding = -1, nil
 		cw := &countingWriter{ResponseWriter: w}
 		backend.ServeHTTP(cw, r)
 		log.Printf("served method=%s path=%s bytes=%d", r.Method, r.URL.Path, cw.n)

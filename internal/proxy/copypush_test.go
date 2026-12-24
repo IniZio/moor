@@ -43,7 +43,17 @@ func (b *gitBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b.seen = append(b.seen, r.Method+" "+r.URL.Path)
 	b.auths = append(b.auths, r.Header.Get("Authorization"))
 	b.mu.Unlock()
-	b.cgi.ServeHTTP(w, r)
+	toEnd(b.cgi).ServeHTTP(w, r)
+}
+
+// toEnd serves h with the request's length dropped, so a test that ends a push early leaves no git http-backend
+// spinning.
+func toEnd(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.Clone(r.Context())
+		r.ContentLength, r.TransferEncoding = -1, nil
+		h.ServeHTTP(w, r)
+	})
 }
 
 func (b *gitBackend) requests() []string {

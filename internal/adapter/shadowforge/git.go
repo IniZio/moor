@@ -301,6 +301,7 @@ func (g *Git) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	backend.Env = append(slices.Clone(backend.Env), env...)
 	r = r.Clone(r.Context())
 	r.URL.Path = "/" + bare + services[i]
+	r.ContentLength, r.TransferEncoding = -1, nil
 	backend.ServeHTTP(w, r)
 }
 

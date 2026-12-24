@@ -54,13 +54,15 @@ func TestOnlyAnImageThatWasPulledIsToldAndWithHowLongItTook(t *testing.T) {
 }
 
 // gatedDocker puts a docker on the PATH that has only the images it pulled, logs each pull to the returned file and holds
-// every pull until release is called. A pull of an image whose name holds "broken" fails.
+// every pull until release is called, or fails it after 60 s, so a copy the test left ends by itself. A pull of an
+// image whose name holds "broken" fails.
 func gatedDocker(t *testing.T) (pullLog string, release func()) {
 	t.Helper()
 	dir := t.TempDir()
 	pullLog, gate, have := filepath.Join(dir, "pulls"), filepath.Join(dir, "gate"), filepath.Join(dir, "have")
 	script := "#!/bin/sh\ncase \"$1\" in\nimage) grep -qxF -- \"$5\" " + have + " 2>/dev/null; exit $?;;\npull) echo \"$3\" >> " + pullLog + "\n" +
-		"while [ ! -e " + gate + " ]; do sleep 0.02; done\ncase \"$3\" in *broken*) echo no such image >&2; exit 1;; esac\necho \"$3\" >> " + have + ";;\nesac\nexit 0\n"
+		"end=$(($(date +%s) + 60)); while [ ! -e " + gate + " ] && [ $(date +%s) -lt $end ]; do sleep 0.02; done\n" +
+		"[ -e " + gate + " ] || { echo the test never released the pull >&2; exit 1; }\ncase \"$3\" in *broken*) echo no such image >&2; exit 1;; esac\necho \"$3\" >> " + have + ";;\nesac\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
