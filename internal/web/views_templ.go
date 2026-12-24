@@ -1009,7 +1009,7 @@ func refusedResponse(problems []domain.SettingsProblem, msg string) templ.Compon
 }
 
 // actionToast is a toast that may carry Undo, for an action a person can take back. Without an undo it is a plain toast.
-func actionToast(msg string, u undoAction) templ.Component {
+func actionToast(tone toastTone, msg string, u undoAction) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -1027,7 +1027,7 @@ func actionToast(msg string, u undoAction) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		if u.URL == "" {
-			templ_7745c5c3_Err = toast(toastOK, msg, true).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = toast(tone, msg, true).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1067,7 +1067,7 @@ func actionToast(msg string, u undoAction) templ.Component {
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = osToast(toastOK, msg, undoButton(u)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var47), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = osToast(tone, msg, undoButton(u)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var47), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

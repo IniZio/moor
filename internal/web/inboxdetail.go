@@ -220,6 +220,14 @@ func (s inboxSettle) rowTarget() string {
 	return s.Sel.Key
 }
 
+// tone is the mark of the toast: the warning mark when Warn holds, else the success mark.
+func (s inboxSettle) tone() toastTone {
+	if s.Warn {
+		return toastWarn
+	}
+	return toastOK
+}
+
 // inboxSettle is what an answer to an action on one item redraws.
 type inboxSettle struct {
 	Msg  string

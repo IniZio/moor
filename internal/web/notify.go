@@ -198,7 +198,7 @@ func (s *server) putLevel(w http.ResponseWriter, r *http.Request) {
 	if !on {
 		undo = undoStop(scope, label)
 	}
-	render(w, r, http.StatusOK, actionToast(watchToast(label, on), undo))
+	render(w, r, http.StatusOK, actionToast(toastOK, watchToast(label, on), undo))
 }
 
 func (s *server) pushKey(w http.ResponseWriter, r *http.Request) {
