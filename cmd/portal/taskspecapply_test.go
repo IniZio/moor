@@ -70,7 +70,7 @@ func TestAProposalIsMadeAndAppliedOnlyWhileItsTaskIsLive(t *testing.T) {
 	}
 	a.do(get("Mia", "/tasks/61")).has(t, http.StatusOK, "unanswered: the task ended, so its change can no longer be applied")
 	text, isErr := a.propose("61", map[string]any{"why": "Read more docs", "task_spec": withDocs(t, v1) + "# more\n"})
-	if !isErr || text != "this task is cancelled, so it proposes no change to its spec\n" {
+	if !isErr || text != "this task is cancelled, so it proposes no change to this task's stored prompt\n" {
 		t.Errorf("a proposal of an ended task: error %v, text %q", isErr, text)
 	}
 }
@@ -99,7 +99,7 @@ func TestADoneTaskProposesToItsSpecOnlyInsideItsKeepWindow(t *testing.T) {
 	}
 
 	text, isErr := a.propose("62", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, texts["62"])})
-	if !isErr || text != "this task is done, so it proposes no change to its spec\n" {
+	if !isErr || text != "this task is done, so it proposes no change to this task's stored prompt\n" {
 		t.Errorf("a done task past its keep window: error %v, text %q", isErr, text)
 	}
 	if asks := a.taskSpecAsks("62"); len(asks) != 0 {

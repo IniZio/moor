@@ -219,7 +219,7 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 }
 
 // errHomeNotOnForge refuses a proposed change of a home that is not on GitHub.
-var errHomeNotOnForge = fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused)
+var errHomeNotOnForge = fmt.Errorf("%w: the organisation home is not on GitHub, so it takes no proposed change", domain.ErrRefused)
 
 // proposingTask is the task a proposal is for, once its token holds and it loads.
 func (a asks) proposingTask(ctx context.Context, id domain.TaskID, token string) (domain.Task, error) {
@@ -288,7 +288,7 @@ func (a asks) settle(ctx context.Context, ask domain.Ask, answer string, by doma
 	case !merge && answer != domain.KeepAnswer:
 		return ask, fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.RevertAnswer, domain.KeepAnswer)
 	case a.home == nil:
-		return ask, fmt.Errorf("%w: the organisation home is not on a forge, so it has no revert to merge", domain.ErrRefused)
+		return ask, fmt.Errorf("%w: the organisation home is not on GitHub, so it has no revert to merge", domain.ErrRefused)
 	}
 	err := a.home.settle(ctx, ask.Branch, merge)
 	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {

@@ -58,7 +58,7 @@ func (a asks) taskSpecBase(ctx context.Context, t domain.Task) (domain.StoredSpe
 
 func (a asks) takesProposalOf(ctx context.Context, t domain.Task, cur domain.StoredSpec) error {
 	if t.Measured() && t.DraftOf != "" {
-		return a.keepsOpen(ctx, t)
+		return a.keepsOpen(ctx, t, cur.File)
 	}
 	return a.takesProposal(ctx, t, cur)
 }

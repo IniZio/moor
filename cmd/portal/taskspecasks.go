@@ -111,7 +111,7 @@ func (a asks) settingsBase(ctx context.Context, t domain.Task) (domain.SettingsV
 
 // takesProposal refuses a task that ended, or that started from the home's spec, a proposal of its spec cur.
 func (a asks) takesProposal(ctx context.Context, t domain.Task, cur domain.StoredSpec) error {
-	if err := a.keepsOpen(ctx, t); err != nil {
+	if err := a.keepsOpen(ctx, t, cur.File); err != nil {
 		return err
 	}
 	if t.Spec != nil && t.SpecVersion == 0 {
@@ -120,14 +120,14 @@ func (a asks) takesProposal(ctx context.Context, t domain.Task, cur domain.Store
 	return nil
 }
 
-// keepsOpen refuses a task that ended a proposal of its spec.
-func (a asks) keepsOpen(ctx context.Context, t domain.Task) error {
+// keepsOpen refuses a task that ended a proposal of its spec, the document file names.
+func (a asks) keepsOpen(ctx context.Context, t domain.Task, file string) error {
 	kept, err := keepsSession(ctx, a.db, t)
 	if err != nil {
 		return err
 	}
 	if !kept {
-		return fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
+		return fmt.Errorf("%w: this task is %s, so it proposes no change to %s", domain.ErrRefused, t.State, domain.DocNounOf(file))
 	}
 	return nil
 }
@@ -395,7 +395,7 @@ func (a asks) specAllowable(ctx context.Context, ids []domain.BlockedID, by doma
 	t := tasks[i]
 	switch {
 	case !by.Decides():
-		return rows, t, fmt.Errorf("%w: a person writes a task spec from here, not the task's agent, its terminal or a service token: sign in as yourself", domain.ErrRefused)
+		return rows, t, fmt.Errorf("%w: a person adds the line to %s from here, not the task's agent, its terminal or a service token: sign in as yourself", domain.ErrRefused, domain.DocNounOf(domain.SpecFileOf(t)))
 	case !t.State.Live():
 		return rows, t, fmt.Errorf("%w: task %s is %s", domain.ErrRefused, t.ID, t.State)
 	case t.Spec != nil && t.SpecVersion == 0:
@@ -419,7 +419,7 @@ func (a asks) blockedRows(ctx context.Context, ids []domain.BlockedID) ([]domain
 		}
 		rows, tasks = append(rows, b), append(tasks, t)
 		if !b.AllowsForTaskSpec() || t.SpecRef() != tasks[0].SpecRef() {
-			return nil, nil, fmt.Errorf("%w: %s cannot be allowed in the task spec of %s", domain.ErrRefused, b.Request(), tasks[0].SpecRef())
+			return nil, nil, fmt.Errorf("%w: %s cannot be allowed in the saved task or stored prompt of task %s", domain.ErrRefused, b.Request(), tasks[0].ID)
 		}
 	}
 	if len(rows) == 0 {
@@ -436,7 +436,7 @@ func (a asks) writeAllowed(ctx context.Context, t domain.Task, w domain.TaskSpec
 	}
 	spec, err := a.taskSpecs.Own(w.Text)
 	if err != nil {
-		return fmt.Errorf("%w: the spec with the line does not read: %w", domain.ErrRefused, err)
+		return fmt.Errorf("%w: %s with the line does not read: %w", domain.ErrRefused, domain.DocNounOf(w.File), err)
 	}
 	_, err = a.tasks.ApplySpec(ctx, t.ID, w, spec.Forge, domain.Sight{})
 	return err //nolint:wrapcheck // the service names the task

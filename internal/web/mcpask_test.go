@@ -175,7 +175,7 @@ func TestProposeOfTheTasksSpecKeepsOneAskOverItsNewestVersion(t *testing.T) {
 func TestReadingTheSpecsEndsWithTheTasksOwnSpecAndItsVersion(t *testing.T) {
 	p := newProposals()
 	text, isErr := callTool(t, proposePortal(t, p), "propose", nil)
-	if want := "this task's stored prompt, task/7 v2, follows. To change it, call propose again with why, target task_spec and edits, each a key and its whole new value as YAML, such as edits: [{\"key\": \"permissions.hosts\", \"value\": \"[api.example.com]\"}]. Give text only to rewrite the whole document.\n```yaml\n" + p.own.Text + "```\n"; isErr || !strings.HasSuffix(text, want) {
+	if want := "v2 of this task's stored prompt follows. To change it, call propose again with why, target task_spec and edits, each a key and its whole new value as YAML, such as edits: [{\"key\": \"permissions.hosts\", \"value\": \"[api.example.com]\"}]. Give text only to rewrite the whole document.\n```yaml\n" + p.own.Text + "```\n"; isErr || !strings.HasSuffix(text, want) {
 		t.Errorf("error %v, text %q, want it to end with %q", isErr, text, want)
 	}
 }
@@ -183,7 +183,7 @@ func TestReadingTheSpecsEndsWithTheTasksOwnSpecAndItsVersion(t *testing.T) {
 func TestProposeWithNeitherFilesNorASpecGivesTheRepoSpecAndProposesNothing(t *testing.T) {
 	p := newProposals()
 	text, isErr := callTool(t, proposePortal(t, p), "propose", nil)
-	if isErr || !strings.Contains(text, "repository settings v3") || !strings.Contains(text, "\n```yaml\nhosts:\n  - download.redis.io\n```\n") || len(p.sent) != 0 {
+	if isErr || !strings.Contains(text, "v3 of this repository's settings follows.") || !strings.Contains(text, "\n```yaml\nhosts:\n  - download.redis.io\n```\n") || len(p.sent) != 0 {
 		t.Errorf("error %v, text %q, proposed %d", isErr, text, len(p.sent))
 	}
 	p.err = fmt.Errorf("%w: this portal keeps no repository settings", domain.ErrRefused)
@@ -226,7 +226,7 @@ func TestProposeRefusesWhatTheRouteRefusesAsAToolError(t *testing.T) {
 		"a target moor lacks":      {map[string]any{"why": "w", "target": "wiki", "text": "x"}, nil, "give one target"},
 		"text with no target":      {map[string]any{"why": "w", "text": "x"}, nil, "give one target"},
 		"more than the cap":        {map[string]any{"why": "w", "files": []any{map[string]any{"path": "big", "text": strings.Repeat("x", maxProposal)}}}, nil, "at most 1 MiB"},
-		"a home with no forge":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused), "not on a forge"},
+		"a home with no forge":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: the organisation home is not on GitHub, so it takes no proposed change", domain.ErrRefused), "not on GitHub"},
 		"a spec that has problems": {map[string]any{"why": "w", "target": "repo_spec", "text": "bad"}, fmt.Errorf("%w: the proposed text has problems: line 1: nope", domain.ErrRefused), "line 1: nope"},
 		"a file that moved on":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: %w", domain.ErrRefused, domain.ErrConflict), "changed since it was read"},
 	}

@@ -239,16 +239,21 @@ func (a Ask) readCall() string {
 	return specKinds[a.Spec.Kind()].read
 }
 
-// DocNoun names the document the ask's proposal changes, as the sentences that tell the agent of a decision say it.
+// DocNoun names the document the ask's proposal changes, as DocNounOf says it.
 func (a Ask) DocNoun() string {
 	if a.Spec == nil {
-		return "this repository's settings"
+		return DocNounOf("")
 	}
-	switch a.Spec.Kind() {
+	return DocNounOf(a.Spec.File)
+}
+
+// DocNounOf names the document the file of a SpecChange names, as every sentence an agent reads says it.
+func DocNounOf(file string) string {
+	switch SpecKindOf(file) {
 	case TaskSpecKind:
 		return "this task's stored prompt"
 	case SavedTaskKind:
-		return "saved task " + a.Spec.File
+		return "saved task " + file
 	case SettingsKind:
 		return "the organisation settings"
 	case RepoSpecKind:

@@ -193,7 +193,7 @@ func TestAProposalOfAHomeChangeOfATaskATryMeasuresIsRefusedWhenTheHomeIsNotOnGit
 	t.Parallel()
 	a, _ := accessApp(t)
 	a.seed(measuredBy("43"))
-	a.proposeHome("43").refuses(t, "the organisation home is not on a forge, so it takes no proposed change")
+	a.proposeHome("43").refuses(t, "the organisation home is not on GitHub, so it takes no proposed change")
 	a.keptNone("43")
 	a.hasNoAsks("43")
 	if n := a.keptNotes("43", "Run the dependency check at seven"); n != 0 {
