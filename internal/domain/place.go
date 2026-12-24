@@ -10,9 +10,8 @@ type Room struct {
 	Wake     *QueuedTask // the waking task whose slots do not fit, nil when none
 	Updating bool
 	Draining bool
-	Proto    int       // the runner's protocol
-	Typed    bool      // whether this portal types a task's prompt, which an old runner cannot take
-	Short    HostShort // what the host is short of while it holds tasks back
+	Proto    int  // the runner's protocol
+	Typed    bool // whether this portal types a task's prompt, which an old runner cannot take
 }
 
 // Takes tells whether Place could start a queued task in the room. While it cannot, a pass need not read the queue.
