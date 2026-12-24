@@ -9,8 +9,8 @@ import (
 	"github.com/IniZio/moor/internal/taskspec"
 )
 
-// ProposeSavedTask keeps the proposal as a person's agent made it, so a test reads which file it is over.
-func (q *questions) ProposeSavedTask(_ context.Context, in domain.Ask) (domain.Ask, error) {
+// ProposeTaskless keeps the proposal as a person's agent made it, so a test reads which file it is over.
+func (q *questions) ProposeTaskless(_ context.Context, in domain.Ask) (domain.Ask, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	in.ID = int64(len(q.list) + 1)
@@ -27,6 +27,12 @@ func proposeRig(files ...domain.SpecFile) *personRig {
 	g := newPersonRig()
 	g.specs = taskspec.New(newTable(), forgeParser{}, fixedClock{})
 	g.source = homeSpecs{files}
+	g.notify = knownNotify{}
+	for _, f := range files {
+		if _, err := g.specs.Save(context.Background(), domain.TaskSpecSave{File: f.File, SettingsSave: domain.SettingsSave{Text: "name: " + string(f.Spec.Name) + "\n", By: miaPerson}}); err != nil {
+			panic(err)
+		}
+	}
 	return g
 }
 

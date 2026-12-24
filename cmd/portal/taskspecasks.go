@@ -134,31 +134,6 @@ func (a asks) checkedRepoSpec(ctx context.Context, cur domain.SettingsVersion, i
 	return text, nil
 }
 
-// ProposeSavedTask keeps a person's agent's proposal of a saved task as an ask with no task.
-func (a asks) ProposeSavedTask(ctx context.Context, in domain.Ask) (domain.Ask, error) {
-	list, err := a.db.Asks(ctx, "")
-	if err != nil {
-		return domain.Ask{}, err //nolint:wrapcheck // the store names the ask
-	}
-	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == in.Key }); i >= 0 {
-		return list[i], nil
-	}
-	cur, err := a.taskSpecs.Current(ctx, in.Spec.File)
-	if err != nil {
-		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
-	}
-	if cur.Text == "" {
-		return domain.Ask{}, fmt.Errorf("%w: no saved task is named %q", domain.ErrRefused, domain.SavedName(in.Spec.File))
-	}
-	text, err := a.checkedText(ctx, domain.StoredSpec{File: in.Spec.File, SettingsVersion: cur}, in)
-	if err != nil {
-		return domain.Ask{}, err
-	}
-	in.Task = ""
-	in.Spec, in.SpecEdits = &domain.SpecChange{File: in.Spec.File, Base: cur.N, Text: text}, nil
-	return a.raise(ctx, in)
-}
-
 // proposedText is the whole text a proposal of a spec whose newest text is cur gives: its Spec.Text, or cur with its
 // SpecEdits applied by apply, and cur itself with the error for edits that do not apply.
 func proposedText(cur string, in domain.Ask, apply func([]byte, []domain.SpecEdit) ([]byte, error)) (string, error) {

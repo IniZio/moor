@@ -116,6 +116,9 @@ func (aud Audience) AskTo(t Task, a Ask) AskReach {
 	return d
 }
 
+// TasklessTo says who an ask with no task reaches, as the Inbox tells it: with its saved task stood in for the task.
+func (aud Audience) TasklessTo(a Ask) AskReach { return aud.AskTo(standIn(a), a) }
+
 // instead is who an ask that reaches nobody goes to, and whether it goes to anyone instead: for an ask with no task,
 // the people who saved its saved task, never a service or the agent; for one of a saved task or a Prepare, the people
 // with push on its repository.

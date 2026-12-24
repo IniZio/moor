@@ -46,6 +46,18 @@ type personRig struct {
 	specs TaskSpecService
 	// source lists the saved tasks by name, none by default.
 	source SpecSource
+	// notify and org tell who a proposal with no task reaches and what the organisation settings hold, none by default.
+	notify Notify
+	org    SettingsService
+	// proposer takes the place of asks for a proposal with no task, none by default.
+	proposer Asks
+}
+
+func (g *personRig) askers() Asks {
+	if g.proposer != nil {
+		return g.proposer
+	}
+	return g.asks
 }
 
 func newPersonRig() *personRig {
@@ -160,7 +172,7 @@ func (g *personRig) handler(t *testing.T, services ServiceTokens) http.Handler {
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
 		SignIn: fakeSignIn{g: g}, Services: services, Tasks: fakeTasks{g: g}, Start: flaky{g: g}, Repos: fakeRepos{},
 		TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Terms: g.kb, Forge: &fakeForge{},
-		Asks: g.asks, Act: liveSteer{g: g}, TaskSpecs: g.specs, Messages: g.svc, Specs: g.source,
+		Asks: g.askers(), Act: liveSteer{g: g}, TaskSpecs: g.specs, Messages: g.svc, Specs: g.source, Notify: g.notify, Settings: g.org,
 	})
 	if err != nil {
 		t.Fatal(err)

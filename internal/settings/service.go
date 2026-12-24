@@ -55,6 +55,20 @@ func (s *Service) Check(text string) []domain.SettingsProblem {
 	return nil
 }
 
+// Stored is the text a Save of text stores, as the parser renders it, or the problems that refuse it. A failure of the
+// parser that is no problem of the text is the error.
+func (s *Service) Stored(text string) (string, []domain.SettingsProblem, error) {
+	parsed, err := s.parser.Parse(text)
+	var invalid *domain.InvalidSettingsError
+	switch {
+	case errors.As(err, &invalid):
+		return "", invalid.Problems, nil
+	case err != nil:
+		return "", nil, fmt.Errorf("check settings: %w", err)
+	}
+	return parsed.Text, nil, nil
+}
+
 // Save stores the document as a new version. A document with a secret field is refused: secrets are set apart from it.
 func (s *Service) Save(ctx context.Context, in domain.SettingsSave) (domain.SettingsSaved, error) {
 	cur, err := s.newest(ctx)
