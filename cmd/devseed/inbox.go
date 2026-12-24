@@ -71,6 +71,16 @@ func asking(key, text string, options ...string) func(context.Context, *staged) 
 
 const settingsProposalKey = "settings-1"
 
+// settingsProposalNote is a title and a reason of two sentences.
+const settingsProposalNote = "Limit the tracker to queries and open the files hosts\n" +
+	"The tracker has no use for mutations. The nightly report links files kept on three hosts under example.com."
+
+// savedTaskProposalNote is a title and a long reason, of about fourteen rows at the width of a phone.
+const savedTaskProposalNote = "Let Dependency check reach pypi.org to look up Python advisories\n" +
+	"The last four runs listed the Python packages of shop-api and could not look up one advisory for them, so the report said nothing about a third of what the repository installs.\n" +
+	"Each of those runs asked for the same two requests, GET https://pypi.org/simple/ and GET https://pypi.org/pypi/example-package/json, and a person refused both while the task was waiting.\n" +
+	"The change adds pypi.org with GET only, so a run reads advisories and can write nothing there. Nothing else in the saved task changes, and a run that never meets a Python package never reaches the host."
+
 // seedSettingsProposal has a service token propose a change of the organisation settings, with no task: a line added to
 // one rule and one rule added, over the newest version. Mia is the person the local portal signs in as, and she saves that
 // version first, so she is among the people who saved the settings and her Inbox holds the proposal. It does nothing once the proposal is there.
@@ -91,7 +101,7 @@ func seedSettingsProposal(ctx context.Context, db *store.Store, now time.Time) e
 	text += "  files-host:\n    hosts: [files.example.com, cdn.example.com, uploads.example.com]\n    allow: [\"GET /**\"]\n"
 	_, err = db.AddAsk(ctx, domain.Ask{
 		Key: settingsProposalKey, Kind: domain.AskPropose, From: domain.ServicePerson("nightly"),
-		Text: "Limit the tracker to queries and open the files hosts\nThe tracker has no use for mutations, and the nightly report links files kept on three hosts under example.com",
+		Text: settingsProposalNote,
 		Spec: &domain.SpecChange{File: domain.SettingsDoc, Base: v.N, Text: text},
 	})
 	return wrap("settings proposal", err)
@@ -109,7 +119,7 @@ func proposingToSavedTask(ctx context.Context, s *staged) error {
 	}
 	text := strings.Replace(dependencyCheck, "    - registry.npmjs.org\n", "    - registry.npmjs.org\n    - pypi.org: [GET]\n", 1)
 	_, err = a.AddAsk(ctx, domain.Ask{
-		Task: s.id, Key: "s1", Kind: domain.AskPropose, Text: "Let Dependency check reach pypi.org to look up Python advisories",
+		Task: s.id, Key: "s1", Kind: domain.AskPropose, Text: savedTaskProposalNote,
 		Spec: &domain.SpecChange{File: domain.SavedSpecDir + "dependency-check.yaml", Base: 1, Text: text},
 	})
 	if err == nil {
