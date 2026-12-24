@@ -64,7 +64,7 @@ func TestAProposalIsMadeAndAppliedOnlyWhileItsTaskIsLive(t *testing.T) {
 	if _, err := a.service().Cancel(context.Background(), "61"); err != nil {
 		t.Fatal(err)
 	}
-	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusConflict, "task 61 is cancelled, so its spec takes no change from this proposal")
+	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusConflict, "task 61 is cancelled, so its stored prompt takes no change from this proposal")
 	if got := a.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
 		t.Errorf("an Apply after the task ended moved it to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
 	}

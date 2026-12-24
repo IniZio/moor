@@ -68,8 +68,8 @@ func TestThePersonProposeToolTakesEditsOrTextAndRefusesNeitherAndBothInTheTasksW
 		args map[string]any
 		want string
 	}{
-		"neither": {map[string]any{"task": "pr-evidence", "note": "Say it plainly"}, "give edits or text: edits change some keys, text is the whole spec\n"},
-		"both":    {map[string]any{"task": "pr-evidence", "note": "Say it plainly", "text": evidenceSpec, "edits": promptEdit("x")}, "give edits or text, not both: edits change some keys, text is the whole spec\n"},
+		"neither": {map[string]any{"task": "pr-evidence", "note": "Say it plainly"}, "give edits or text: edits change some keys, text is the whole document\n"},
+		"both":    {map[string]any{"task": "pr-evidence", "note": "Say it plainly", "text": evidenceSpec, "edits": promptEdit("x")}, "give edits or text, not both: edits change some keys, text is the whole document\n"},
 		"no note": {map[string]any{"task": "pr-evidence", "edits": promptEdit("x")}, "a proposal needs its note: the title line, then the reason\n"},
 		"unknown": {map[string]any{"task": "ghost", "note": "Say it plainly", "edits": promptEdit("x")}, "no saved task is named \"ghost\". Saved tasks: PR evidence.\n"},
 	} {
@@ -78,13 +78,13 @@ func TestThePersonProposeToolTakesEditsOrTextAndRefusesNeitherAndBothInTheTasksW
 		}
 	}
 	if text, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Allow a ghost", "edits": []map[string]any{{"key": "permissions.tasks", "value": "[ghost]"}}}); !isErr ||
-		!strings.Contains(text, "the proposed task spec has problems") || !strings.Contains(text, "no saved task is named \"ghost\"") {
+		!strings.Contains(text, "the proposed text has problems") || !strings.Contains(text, "no saved task is named \"ghost\"") {
 		t.Errorf("a failed check: error %v, %q, want the save's refusal", isErr, text)
 	}
 	if text, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Break it", "edits": []map[string]any{{"key": "prompt.x.y", "value": "z"}}}); !isErr || !strings.Contains(text, "the edits do not apply") {
 		t.Errorf("edits that do not apply: error %v, %q", isErr, text)
 	}
-	if text, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Same", "text": evidenceSpec}); !isErr || !strings.Contains(text, "the proposed task spec is the same as v1") {
+	if text, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Same", "text": evidenceSpec}); !isErr || !strings.Contains(text, "the proposed text is the same as v1") {
 		t.Errorf("no change: error %v, %q", isErr, text)
 	}
 	inboxPage := p.ana.call(get("", "/inbox"))

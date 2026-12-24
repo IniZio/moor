@@ -431,9 +431,9 @@ func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
 // own spec, or none from a portal that names none, reads as this task's spec.
 func proposal(spec SpecName) (who, last string) {
 	if spec == "" || strings.HasPrefix(string(spec), OwnSpecDir) {
-		return "this task", "Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value."
+		return "this task", "Propose that line as a change to this task's stored prompt with the propose tool: call it with no arguments to read the stored prompt, then again with why, target task_spec and edits that set that line's key to its whole new value."
 	}
-	return "the saved task " + string(spec), "Propose it with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value."
+	return "the saved task " + string(spec), "Propose it with the propose tool: call it with no arguments to read the saved task, then again with why, target task_spec and edits that set that line's key to its whole new value."
 }
 
 // ForgeRefusalIn finds the four lines of a forge refusal in a client's output, where git puts "remote: " before each,

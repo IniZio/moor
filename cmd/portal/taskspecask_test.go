@@ -120,12 +120,12 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	githubRules(r)
 	v1 := r.startOwn("61")
 	read, isErr := r.propose("61", nil)
-	if isErr || !strings.Contains(read, "this task's spec, task/61 v1, follows") || !strings.Contains(read, "\n```yaml\n"+v1+"```\n") {
+	if isErr || !strings.Contains(read, "this task's stored prompt, task/61 v1, follows") || !strings.Contains(read, "\n```yaml\n"+v1+"```\n") {
 		t.Fatalf("error %v, the read:\n%s", isErr, read)
 	}
 	v2 := withDocs(t, v1)
 	text, isErr := r.propose("61", map[string]any{"why": "Read the docs\n\nThe guide lives in docs-site.", "task_spec": v2})
-	if isErr || text != "Proposed a change to this task's spec over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
+	if isErr || text != "Proposed a change to this task's stored prompt over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
@@ -268,7 +268,7 @@ func TestAProposalOnASavedSpecSavesItsNextVersionAndItsPermissionsReachThisRun(t
 	}
 	proposed := strings.Replace(withDocs(t, evidenceSpec), "permissions:\n", "permissions:\n  hosts:\n    - fonts.example.com\n", 1)
 	text, isErr := a.propose("45", map[string]any{"why": "Read the docs", "task_spec": proposed})
-	if isErr || text != "Proposed a change to task spec tasks/pr-evidence.yaml over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
+	if isErr || text != "Proposed a change to saved task tasks/pr-evidence.yaml over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	page := a.do(get("Mia", "/tasks/45"))

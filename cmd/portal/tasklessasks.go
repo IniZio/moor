@@ -11,7 +11,7 @@ import (
 // decideSavedTask applies or drops a proposal of a saved task that has no task; no agent waits on it.
 func (a asks) decideSavedTask(ctx context.Context, ask domain.Ask, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
 	save := func() error { return a.saveProposedSpec(ctx, ask, by, sight) }
-	return a.decideTaskless(ctx, ask, answer, by, save, refusalWords{"task spec " + ask.Spec.File, "the saved task now refuses"})
+	return a.decideTaskless(ctx, ask, answer, by, save, refusalWords{"saved task " + ask.Spec.File, "the saved task now refuses"})
 }
 
 // refusalWords name the document a refusal is about: moved is the one that moved on past the base, and refuses says

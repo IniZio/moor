@@ -45,7 +45,7 @@ func (a asks) kindRefusal(ask domain.Ask) error {
 	switch ask.Spec.Kind() {
 	case domain.RepoSpecKind:
 		if a.repoSpecs == nil {
-			return fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
+			return fmt.Errorf("%w: this portal keeps no repository settings", domain.ErrRefused)
 		}
 	case domain.SettingsKind:
 		if a.settings == nil {

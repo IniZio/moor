@@ -23,12 +23,12 @@ type Forge interface {
 }
 
 type forgeCloneArgs struct {
-	Repo string `json:"repo" jsonschema:"the repository: owner/name, host/owner/name, or . for this task's own; this task's spec must grant a read of it"`
+	Repo string `json:"repo" jsonschema:"the repository: owner/name, host/owner/name, or . for this task's own; this task's stored prompt must grant a read of it"`
 	Ref  string `json:"ref,omitempty" jsonschema:"a branch, tag or commit of it; the commit this task recorded for it, or the default branch's tip, when not given"`
 }
 
 func (t taskScope) addForgeClone(s *server, m *mcp.Server) {
-	mcp.AddTool(m, &mcp.Tool{Name: "forge_clone", Description: "Check out a repository this task's spec grants a read of at /workspace/<name>, " +
+	mcp.AddTool(m, &mcp.Tool{Name: "forge_clone", Description: "Check out a repository this task's stored prompt grants a read of at /workspace/<name>, " +
 		"with no Box: for one granted after the task started. A repository granted at the start is there already."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in forgeCloneArgs) (*mcp.CallToolResult, any, error) {
 			task, why, err := s.runningTask(ctx, t.task)

@@ -21,12 +21,12 @@ func TestAPromptTaskRefusedAHostAndAForgeReadProposesBothInOneSpecAndAnApplyGran
 	a.report(tk, "61", advisoryReport)
 	a.report(tk, "61", docsReport)
 	read, isErr := a.propose("61", nil)
-	if want := "this task's spec, task/61 v1, follows. To change it, call propose again with why, target task_spec and edits, each a key and its whole new value as YAML, such as edits: [{\"key\": \"permissions.hosts\", \"value\": \"[api.example.com]\"}]. Give text only to rewrite the whole spec.\n```yaml\n" + v1 + "```\n"; isErr || !strings.HasSuffix(read, want) {
+	if want := "this task's stored prompt, task/61 v1, follows. To change it, call propose again with why, target task_spec and edits, each a key and its whole new value as YAML, such as edits: [{\"key\": \"permissions.hosts\", \"value\": \"[api.example.com]\"}]. Give text only to rewrite the whole document.\n```yaml\n" + v1 + "```\n"; isErr || !strings.HasSuffix(read, want) {
 		t.Fatalf("error %v, the read:\n%s", isErr, read)
 	}
 	v2 := strings.Replace(withDocs(t, v1), "permissions:\n", "permissions:\n  hosts: ["+advisoryHost+"]\n", 1)
 	text, isErr := a.propose("61", map[string]any{"why": "Read the advisories and the docs", "target": "task_spec", "text": v2})
-	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's spec over v1. ") {
+	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's stored prompt over v1. ") {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	asks := a.taskSpecAsks("61")
@@ -62,7 +62,7 @@ func TestAProposeCallInTheOlderShapeStillProposes(t *testing.T) {
 	a, _ := accessApp(t)
 	v1 := a.startOwn("61")
 	text, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, v1)})
-	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's spec over v1. ") {
+	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's stored prompt over v1. ") {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	if asks := a.taskSpecAsks("61"); len(asks) != 1 || asks[0].TaskSpec == nil || asks[0].TaskSpec.Text != withDocs(t, v1) {

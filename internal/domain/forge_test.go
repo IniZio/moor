@@ -83,8 +83,8 @@ func TestAForgeRefusalNamesTheTasksSpecAndOnlyAnOwnSpecsTaskIsToldToProposeAChan
 	kit := domain.Repo{Host: "github.com", Path: "oursky/ui-kit"}
 	own := domain.Task{ID: "t1", Repo: repo}
 	saved := domain.Task{ID: "t2", Repo: repo, Spec: &domain.Spec{Name: "pr-evidence", File: "tasks/pr-evidence.yaml"}}
-	ownLast := "Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value. List every refusal in this task: the refused tool\n"
-	savedLast := "Propose it with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value. List every refusal in this task: the refused tool\n"
+	ownLast := "Propose that line as a change to this task's stored prompt with the propose tool: call it with no arguments to read the stored prompt, then again with why, target task_spec and edits that set that line's key to its whole new value. List every refusal in this task: the refused tool\n"
+	savedLast := "Propose it with the propose tool: call it with no arguments to read the saved task, then again with why, target task_spec and edits that set that line's key to its whole new value. List every refusal in this task: the refused tool\n"
 	cases := []struct {
 		name string
 		spec domain.SpecName

@@ -34,7 +34,7 @@ func TestAProposalOnASavedTaskThatMovedOnGoesStaleAndTheApplyNamesTheNewestVersi
 		t.Fatal(err)
 	}
 	ask := a.taskSpecAsks("45")[0]
-	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusConflict, "stale, task spec "+savedEvidence+" moved on to v2")
+	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusConflict, "stale, saved task "+savedEvidence+" moved on to v2")
 	if asks := a.taskSpecAsks("45"); asks[0].Answer != domain.StaleAnswer {
 		t.Errorf("ask %+v, want it stale", asks[0])
 	}

@@ -112,7 +112,7 @@ func TestAPersonsAgentAppliesNothingToATaskThatEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := strconv.FormatInt(answer["ask"].(int64), 10)
-	r.says(c.session(), "ask_answer", answer, true, "ask "+n+" of 61: transition refused: task 61 is cancelled, so its spec takes no change from this proposal\n")
+	r.says(c.session(), "ask_answer", answer, true, "ask "+n+" of 61: transition refused: task 61 is cancelled, so its stored prompt takes no change from this proposal\n")
 	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
 		t.Errorf("an Apply after the task ended moved it to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
 	}

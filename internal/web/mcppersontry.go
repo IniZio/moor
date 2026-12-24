@@ -14,12 +14,12 @@ import (
 
 // tryStartArgs are the fields of the Try page's form, under its names, and a key.
 type tryStartArgs struct {
-	Spec        string            `json:"spec" jsonschema:"the saved task spec to try, by name"`
+	Spec        string            `json:"spec" jsonschema:"the saved task to try, by name"`
 	Cases       []string          `json:"cases" jsonschema:"what to run it on, one run per case and arm: a repository such as example-org/shop-web, or a pull request link"`
 	SpecVersion int               `json:"spec_version,omitempty" jsonschema:"the saved version to try as the candidate; give this or spec_text"`
-	SpecText    string            `json:"spec_text,omitempty" jsonschema:"an unsaved draft of the spec to try as the candidate; give this or spec_version"`
+	SpecText    string            `json:"spec_text,omitempty" jsonschema:"an unsaved draft of the saved task to try as the candidate; give this or spec_version"`
 	BaseVersion int               `json:"base_version,omitempty" jsonschema:"the saved version to compare against; left out, the live one"`
-	HomeRef     string            `json:"home_ref,omitempty" jsonschema:"for a Try of the organisation home instead of the spec: the ref the candidate runs at"`
+	HomeRef     string            `json:"home_ref,omitempty" jsonschema:"for a Try of the organisation home instead of the saved task: the ref the candidate runs at"`
 	BaseRef     string            `json:"base_ref,omitempty" jsonschema:"for a Try of the organisation home: the ref the baseline runs at; left out, the newest home"`
 	Runs        int               `json:"runs,omitempty" jsonschema:"how many times each case runs per arm, 1 to 5; left out, 1"`
 	Inputs      map[string]string `json:"inputs,omitempty" jsonschema:"the saved task's inputs by name, as text; both arms get the same values, and an input a saved task requires and gives no default must be here"`
@@ -31,7 +31,7 @@ func (p personScope) addTryTools(s *server, m *mcp.Server) {
 	if s.deps.HomeTries == nil {
 		return
 	}
-	mcp.AddTool(m, &mcp.Tool{Name: "try_start", Description: "Start a Try of a saved task spec: the candidate against the baseline, on the same cases and the same " +
+	mcp.AddTool(m, &mcp.Tool{Name: "try_start", Description: "Start a Try of a saved task: the candidate against the baseline, on the same cases and the same " +
 		"default-branch commits, with the checks and refusals of the Try page. The answer gives the Try's number, each arm's task and where to read the comparison. " +
 		"Give a key to send the start again after a failure without a second Try."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in tryStartArgs) (*mcp.CallToolResult, any, error) {

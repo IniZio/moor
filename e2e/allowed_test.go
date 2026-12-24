@@ -145,7 +145,7 @@ func grantedBySpecChange(t *testing.T, pt *portal, db *store.Store, box string, 
 	must(t, err)
 	text := strings.Replace(own.Text, "  forge:\n", "  forge:\n    \"example-org/secret-lib\": [read]\n", 1)
 	got := playTools(t, desk, call("propose", map[string]any{"why": "Read secret-lib\n\nThe clone was refused.", "task_spec": text})+"wait moor answer to ask\n"+held, 1)
-	wantText(t, "propose", got[0], "^Proposed a change to this task's spec over v1\\. ")
+	wantText(t, "propose", got[0], "^Proposed a change to this task's stored prompt over v1\\. ")
 	var asks struct {
 		Asks []struct {
 			ID int64 `json:"id"`
@@ -161,7 +161,7 @@ func grantedBySpecChange(t *testing.T, pt *portal, db *store.Store, box string, 
 	ask := strconv.FormatInt(asks.Asks[0].ID, 10)
 	pt.call(t, "POST", "/api/tasks/"+string(id)+"/asks/"+ask+"/answer", map[string]string{"answer": "Apply"}, nil)
 	eventually(t, time.Minute, "the stand-in heard the decision", func() bool {
-		return strings.Contains(screen(t, pt, id), "standin heard: moor answer to ask "+ask+": Applied: v2 of this task's spec is saved, and this run has its access now: Adds read on example-org/secret-lib. "+
+		return strings.Contains(screen(t, pt, id), "standin heard: moor answer to ask "+ask+": Applied: v2 of this task's stored prompt is saved, and this run has its access now: Adds read on example-org/secret-lib. "+
 			"Call forge_clone for example-org/secret-lib to check it out at /workspace/secret-lib.")
 	})
 	eventually(t, time.Minute, "the task running again", taskIs(t, db, id, domain.Running))
@@ -189,7 +189,7 @@ func secretLibRefusal(addr string) string {
 	return "moor refused git clone http://" + addr + "/example-org/secret-lib.git\n" +
 		"repository github.com/example-org/secret-lib: this task gives no GitHub access on example-org/secret-lib, so it cannot read example-org/secret-lib\n" +
 		"Narrowest line: permissions.forge: {example-org/secret-lib: [read]}\n" +
-		"Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value. List every refusal in this task: the refused tool"
+		"Propose that line as a change to this task's stored prompt with the propose tool: call it with no arguments to read the stored prompt, then again with why, target task_spec and edits that set that line's key to its whole new value. List every refusal in this task: the refused tool"
 }
 
 func checkoutOffTheList(t *testing.T, pt *portal, tasks personTasks, prefix string, src repoSource) {

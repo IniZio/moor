@@ -242,18 +242,18 @@ func (a Ask) readCall() string {
 // DocNoun names the document the ask's proposal changes, as the sentences that tell the agent of a decision say it.
 func (a Ask) DocNoun() string {
 	if a.Spec == nil {
-		return "the repository spec"
+		return "this repository's settings"
 	}
 	switch a.Spec.Kind() {
 	case TaskSpecKind:
-		return "this task's spec"
+		return "this task's stored prompt"
 	case SavedTaskKind:
-		return "task spec " + a.Spec.File
+		return "saved task " + a.Spec.File
 	case SettingsKind:
 		return "the organisation settings"
 	case RepoSpecKind:
 	}
-	return "the repository spec"
+	return "this repository's settings"
 }
 
 // Decided is the sentence typed to the agent once a person answered its spec proposal: applied as version n, with

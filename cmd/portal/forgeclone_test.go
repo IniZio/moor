@@ -194,7 +194,7 @@ func startOn(t *testing.T, p *replica, grants ...domain.ForgeGrant) (domain.Task
 // specRead is the text of this task's spec between the rules of what propose gives with no arguments, and the version it names.
 func specRead(t *testing.T, read string) (string, string) {
 	t.Helper()
-	head, rest, ok := strings.Cut(read[strings.Index(read, "this task's spec, "):], " follows.")
+	head, rest, ok := strings.Cut(read[strings.Index(read, "this task's stored prompt, "):], " follows.")
 	_, body, ok2 := strings.Cut(rest, "\n```yaml\n")
 	text, _, ok3 := strings.Cut(body, "```\n")
 	if !ok || !ok2 || !ok3 {
@@ -241,7 +241,7 @@ func TestAForgeCloneRefusalTellsTheAgentHowToReadTheSpecItProposesAndTheProposal
 	}
 	for _, want := range []string{
 		"Narrowest line: permissions.forge: {example-org/docs-site: [read]}\n",
-		"call it with no arguments to read the spec, then again with why, target task_spec and edits that set that line's key to its whole new value.",
+		"call it with no arguments to read the stored prompt, then again with why, target task_spec and edits that set that line's key to its whole new value.",
 	} {
 		if !strings.Contains(refusal, want) {
 			t.Fatalf("the refusal lacks %q:\n%s", want, refusal)
@@ -252,11 +252,11 @@ func TestAForgeCloneRefusalTellsTheAgentHowToReadTheSpecItProposesAndTheProposal
 		t.Fatalf("propose with no arguments refused: %s", read)
 	}
 	head, spec := specRead(t, read)
-	if want := "this task's spec, task/" + string(id) + " v1"; head != want {
+	if want := "this task's stored prompt, task/" + string(id) + " v1"; head != want {
 		t.Fatalf("the read names %q, want %q", head, want)
 	}
 	text, isErr := p.propose(string(id), map[string]any{"why": "Read the docs", "task_spec": withDocs(t, spec)})
-	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's spec over v1. ") {
+	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's stored prompt over v1. ") {
 		t.Fatalf("the proposal built from the refusal's steps answered error %v, %q", isErr, text)
 	}
 	if asks := p.taskSpecAsks(string(id)); len(asks) != 1 || asks[0].TaskSpec == nil || asks[0].TaskSpec.Base != 1 || asks[0].TaskSpec.File != "task/"+string(id) {

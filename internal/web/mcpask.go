@@ -32,7 +32,7 @@ type proposedEdit struct {
 // organisation home the files it adds or replaces. The tool's schema shows these alone.
 type proposeArgs struct {
 	Why    string         `json:"why,omitempty" jsonschema:"the title line, then why the change is worth making"`
-	Target string         `json:"target,omitempty" jsonschema:"the document the proposal changes: home, repo_spec (this task's repository spec), task_spec (this task's spec) or settings (the organisation settings)"`
+	Target string         `json:"target,omitempty" jsonschema:"the document the proposal changes: home, repo_spec (this task's repository settings), task_spec (this task's stored prompt: the saved task it started from, or the prompt it was started with) or settings (the organisation settings)"`
 	Text   *string        `json:"text,omitempty" jsonschema:"for repo_spec, task_spec or settings, only to rewrite the whole document: its whole new text; change keys with edits"`
 	Edits  []proposedEdit `json:"edits,omitempty" jsonschema:"for repo_spec, task_spec or settings: the keys to change, each set to its whole new value or removed; every other line stays as it is"`
 	Files  []proposedFile `json:"files,omitempty" jsonschema:"for home: files of the organisation home to add or replace, each whole"`
@@ -59,19 +59,19 @@ const oneTarget = "give one target: home with files, or repo_spec, task_spec or 
 // noChange is the refusal of a call that names a document but no change to it, by what that document takes.
 var noChange = map[string]string{
 	targetHome:     "give files: each file whole, by its path from the home's root\n",
-	targetRepoSpec: "give edits or text: edits change some keys, text is the whole spec\n",
-	targetTaskSpec: "give edits or text: edits change some keys, text is the whole spec\n",
+	targetRepoSpec: "give edits or text: edits change some keys, text is the whole document\n",
+	targetTaskSpec: "give edits or text: edits change some keys, text is the whole document\n",
 }
 
 // editsOrText is the refusal of a spec proposal that gives both of its two ways to say the change.
-const editsOrText = "give edits or text, not both: edits change some keys, text is the whole spec\n"
+const editsOrText = "give edits or text, not both: edits change some keys, text is the whole document\n"
 
 // editsExample is the edits of one key, as the model sends them.
 const editsExample = `[{"key": "permissions.hosts", "value": "[api.example.com]"}]`
 
 // editsHint is how the read of a spec says to change it: by edits of its keys, key the example's.
 func editsHint(key string) string {
-	return `edits, each a key and its whole new value as YAML, such as edits: [{"key": "` + key + `", "value": "[api.example.com]"}]. Give text only to rewrite the whole spec`
+	return `edits, each a key and its whole new value as YAML, such as edits: [{"key": "` + key + `", "value": "[api.example.com]"}]. Give text only to rewrite the whole document`
 }
 
 // shape is the call as one proposal, or false for a call that gives more than one document.
@@ -101,11 +101,11 @@ func (t taskScope) addPropose(s *server, m *mcp.Server) {
 	schema.AdditionalProperties = nil
 	mcp.AddTool(m, &mcp.Tool{Name: "propose", InputSchema: schema, Description: "Propose a change a person applies or drops. " +
 		"Give why, target and the change. Target home takes files: each file whole, by its path from the home's root; moor opens a pull request and you carry on. " +
-		"Target repo_spec (this task's repository spec), task_spec (this task's spec) or settings (the organisation settings): change keys with edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; give text, never with edits, only to rewrite the whole document. " +
+		"Target repo_spec (this task's repository settings), task_spec (this task's stored prompt: the saved task it started from, or the prompt it was started with) or settings (the organisation settings): change keys with edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; give text, never with edits, only to rewrite the whole document. " +
 		"A rule of the settings whose name holds a dot is changed with text. " +
 		"Put every line one document needs, such as a refused host and a refused repository, in one proposal. " +
 		"A change's decision arrives later as a message that starts \"moor answer to ask <n>:\"; end your turn to wait for it. " +
-		"Give no arguments to read both specs as they stand, and target settings with no change to read the organisation settings. " +
+		"Give no arguments to read the repository settings and the stored prompt as they stand, and target settings with no change to read the organisation settings. " +
 		"At most 1 MiB in all."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in proposeCall) (*mcp.CallToolResult, any, error) {
 			return t.propose(ctx, s, in)
@@ -264,7 +264,7 @@ func (t taskScope) readSpec(ctx context.Context, s *server) (*mcp.CallToolResult
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	out := fmt.Sprintf("repository spec v%d follows. To change it, call propose again with why, target repo_spec and %s.\n```yaml\n%s```\nThe keys of a repository spec, each optional:\n%s", v.N, editsHint("hosts"), text, keys.String())
+	out := fmt.Sprintf("repository settings v%d follows. To change it, call propose again with why, target repo_spec and %s.\n```yaml\n%s```\nThe keys of the repository settings, each optional:\n%s", v.N, editsHint("hosts"), text, keys.String())
 	own, err := s.deps.Asks.TaskSpec(ctx, t.task, t.token)
 	if errors.Is(err, domain.ErrRefused) {
 		return toolText(out), nil, nil
@@ -272,7 +272,7 @@ func (t taskScope) readSpec(ctx context.Context, s *server) (*mcp.CallToolResult
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
 	}
-	return toolText(out + fmt.Sprintf("this task's spec, %s v%d, follows. To change it, call propose again with why, target task_spec and %s.\n```yaml\n%s```\n", own.File, own.N, editsHint("permissions.hosts"), own.Text)), nil, nil
+	return toolText(out + fmt.Sprintf("this task's stored prompt, %s v%d, follows. To change it, call propose again with why, target task_spec and %s.\n```yaml\n%s```\n", own.File, own.N, editsHint("permissions.hosts"), own.Text)), nil, nil
 }
 
 type askArgs struct {
