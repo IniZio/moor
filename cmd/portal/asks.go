@@ -238,14 +238,19 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	known, err := a.opening(ctx, t, &in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptOf(ctx, t, in, files) })
+	if in.Spec != nil {
+		return a.proposeRepoSpec(ctx, t, in)
+	}
+	known, err := a.opening(ctx, t, &in, func(domain.Task) (domain.KeptProposal, error) {
+		if a.home == nil {
+			return domain.KeptProposal{}, errHomeNotOnForge
+		}
+		return domain.KeptProposal{Files: slices.Clone(files)}, nil
+	})
 	if err != nil || known != nil {
 		return deref(known), err
 	}
 	in.Task = id
-	if in.Spec != nil {
-		return a.proposeSpec(ctx, in, t)
-	}
 	if a.home == nil {
 		return domain.Ask{}, errHomeNotOnForge
 	}
@@ -358,27 +363,6 @@ func (a asks) RepoSpec(ctx context.Context, id domain.TaskID, token string) (dom
 		return domain.SettingsVersion{}, fmt.Errorf("the repo spec of %s: %w", id, err)
 	}
 	return a.repoSpecs.Current(ctx, t.Repo) //nolint:wrapcheck // the service names the spec
-}
-
-// proposeSpec keeps the proposed repository spec as an ask over its newest version, once the spec passes the checks a
-// save makes. A task whose starter is no one a proposal is for gets the ask expiry.
-func (a asks) proposeSpec(ctx context.Context, in domain.Ask, t domain.Task) (domain.Ask, error) {
-	if a.repoSpecs == nil {
-		return domain.Ask{}, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
-	}
-	cur, err := a.repoSpecs.Current(ctx, t.Repo)
-	if err != nil {
-		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
-	}
-	text, err := a.checkedRepoSpec(ctx, cur, in)
-	if err != nil {
-		return domain.Ask{}, err
-	}
-	in.Spec, in.SpecEdits = &domain.SpecChange{Base: cur.N, Text: text}, nil
-	if !t.StarterAnswers(in.Kind) && a.expiry > 0 {
-		in.Expires = time.Now().Add(a.expiry)
-	}
-	return a.raise(ctx, in)
 }
 
 func problemsLine(problems []domain.SettingsProblem) string {

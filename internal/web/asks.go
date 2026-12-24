@@ -25,6 +25,7 @@ type Asks interface {
 	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error)
 	Supersede(ctx context.Context, id domain.TaskID, token string) error
 	// Propose opens the change of the files on a branch of the home and keeps it as the ask in, which never waits.
+	// With in.Spec set it keeps a change of the repository spec instead.
 	Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error)
 	// RepoSpec is the newest spec of the task's repository, which its agent proposes a change over with Propose and
 	// a domain.SpecChange.
@@ -127,7 +128,8 @@ const maxProposal = 1 << 20
 const tooBig = "a proposal holds at most 1 MiB, and this one holds more\n"
 
 // deskAsk stores the agent's ask, or finds it again, and returns it with its answer once there is one. An answer in
-// the body is a line typed into the terminal while the ask was open.
+// the body is a line typed into the terminal while the ask was open. A repository spec proposal is the exception: a
+// repeat after its Apply is refused as the same text, and a repeat after the spec moved on is a new ask.
 func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Key     string                `json:"key"`

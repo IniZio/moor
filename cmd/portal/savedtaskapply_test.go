@@ -25,6 +25,7 @@ func TestAProposalOnASavedTaskThatMovedOnGoesStaleAndTheApplyNamesTheNewestVersi
 	t.Parallel()
 	a, _ := accessApp(t)
 	a.runsFromSavedEvidence(seeded("45", 5, domain.Running, "Kim"))
+	setLevel(a, "Mia", domain.SpecScope("pr-evidence"), "all")
 	if text, isErr := a.propose("45", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)}); isErr {
 		t.Fatalf("the proposal was refused: %s", text)
 	}

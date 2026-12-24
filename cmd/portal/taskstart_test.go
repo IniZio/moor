@@ -115,6 +115,7 @@ func TestTheSameStartWhileItRunsReturnsTheRunningTaskAndTheStartedTaskStartsNoth
 func TestAProposalThatListsATaskNoSavedTaskHasIsRefusedAndOneThatListsASavedTaskIsKept(t *testing.T) {
 	t.Parallel()
 	a := startApp(t)
+	setLevel(a, "Mia", domain.SpecScope("regression-check"), "all")
 	text, isErr := a.propose("71", map[string]any{"why": "Map more", "target": "task_spec", "edits": []map[string]any{{"key": "permissions.tasks", "value": "[ghost]"}}})
 	if !isErr || !strings.Contains(text, "no saved task is named \"ghost\"") {
 		t.Fatalf("error %v, text %q, want the unknown name refused", isErr, text)
