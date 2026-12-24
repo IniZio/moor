@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -54,7 +55,7 @@ func TestEverySignedInPageCarriesTheFailureToastOnceWithItsFourSentencesAndItsSc
 		`data-no-answer="moor did not answer, so this may not be saved. Reload to check."`,
 		`data-refused="moor refused this with status {status}, so nothing was saved."`,
 		`data-failed="moor failed with status {status}, so this may not be saved. Reload to check."`,
-		`data-timeout="0"`, `data-tone="bad"`, `data-failed-text`, `>Sign in</a>`,
+		`data-timeout="0"`, `data-tone="bad"`, `data-failed-text`, `data-failed-signin`, `>Sign in</a>`,
 	} {
 		if !strings.Contains(tmpl, want) {
 			t.Errorf("the failure toast template lacks %s: %s", want, tmpl)
@@ -62,6 +63,64 @@ func TestEverySignedInPageCarriesTheFailureToastOnceWithItsFourSentencesAndItsSc
 	}
 	if n := strings.Count(html, `<script src="/static/failed.js"`); n != 1 {
 		t.Errorf("the page loads the failure script %d times, want once: %s", n, html)
+	}
+}
+
+func TestARefusalThePortalWordsInASwappedStatusSaysThePortalAnswered(t *testing.T) {
+	t.Parallel()
+	htmx := func() *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.Header.Set("HX-Request", "true")
+		return r
+	}
+	for name, answer := range map[string]func(http.ResponseWriter, *http.Request){
+		"toastRefused 403": func(w http.ResponseWriter, r *http.Request) { toastRefused(w, r, http.StatusForbidden, "Refused.") },
+		"toastRefused 400": func(w http.ResponseWriter, r *http.Request) { toastRefused(w, r, http.StatusBadRequest, "Refused.") },
+		"saveRefusal 409": func(w http.ResponseWriter, r *http.Request) {
+			saveRefusal(w, r, http.StatusConflict, "\"x\" is already a saved task. Pick another name.", "name")
+		},
+		"editRefused 403": func(w http.ResponseWriter, r *http.Request) {
+			render(w, r, http.StatusForbidden, editRefused("main refused your push.", true))
+		},
+		"editConflict 409": func(w http.ResponseWriter, r *http.Request) {
+			render(w, r, http.StatusConflict, editConflict(HomeFile{Path: "AGENTS.md"}))
+		},
+	} {
+		w := httptest.NewRecorder()
+		answer(w, htmx())
+		if got := w.Header().Get(answeredHeader); got == "" {
+			t.Errorf("%s answers %d without %s, so the page adds its own toast over the portal's words", name, w.Code, answeredHeader)
+		}
+	}
+}
+
+func TestAnAnswerThePortalDidNotWordForThePageLacksTheAnsweredHeader(t *testing.T) {
+	t.Parallel()
+	for name, answer := range map[string]func(http.ResponseWriter, *http.Request){
+		"signedOut 401": func(w http.ResponseWriter, r *http.Request) { (&server{}).signedOut(w, r, http.StatusUnauthorized, "") },
+		"serverError":   func(w http.ResponseWriter, r *http.Request) { serverError(w, r, errors.New("boom")) },
+		"a rendered 200": func(w http.ResponseWriter, r *http.Request) {
+			render(w, r, http.StatusOK, toastResponse(toastOK, "Done."))
+		},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.Header.Set("HX-Request", "true")
+		answer(w, r)
+		if got := w.Header().Get(answeredHeader); got != "" {
+			t.Errorf("%s answers %d with %s %q, want none", name, w.Code, answeredHeader, got)
+		}
+	}
+}
+
+func TestTheFailureScriptReadsTheAnsweredHeader(t *testing.T) {
+	t.Parallel()
+	js, err := staticFiles.ReadFile("static/failed.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(js), answeredHeader) {
+		t.Errorf("static/failed.js never reads %s, so it cannot tell that the portal answered", answeredHeader)
 	}
 }
 

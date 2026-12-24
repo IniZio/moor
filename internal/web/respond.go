@@ -52,6 +52,10 @@ func refusalTone(status int) toastTone {
 	return toastWarn
 }
 
+// answeredHeader on a response says the portal worded this refusal itself, in a status the page swaps, so the page
+// shows the portal's words and adds none of its own.
+const answeredHeader = "Moor-Answered"
+
 // swapped are the refusal statuses htmxConfig swaps, so a page shows what such a response carries.
 var swapped = map[int]bool{http.StatusForbidden: true, http.StatusConflict: true, http.StatusUnprocessableEntity: true}
 
