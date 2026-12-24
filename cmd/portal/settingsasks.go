@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -22,10 +23,22 @@ func (a asks) decideSettings(ctx context.Context, ask domain.Ask, answer string,
 		_, err := a.settings.Save(ctx, domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by})
 		return err //nolint:wrapcheck // the service names the settings
 	}
-	return a.decideTaskless(ctx, ask, answer, by, save, refusalWords{"the organisation settings", "the organisation settings now refuse"})
+	return a.decideTaskless(ctx, ask, answer, by, save, settingsWords)
 }
 
-var errSettingsOfATask = fmt.Errorf("%w: a proposal of the organisation settings tied to a task cannot be decided yet", domain.ErrRefused)
+var settingsWords = refusalWords{"the organisation settings", "the organisation settings now refuse"}
+
+// applySettings saves the settings a proposal of task's agent holds as the version after its base, by the person who
+// applied it. A check that now refuses the text refuses the Apply in the words decideSettings gives.
+func (a asks) applySettings(ctx context.Context, ask domain.Ask, by domain.Person) error {
+	note := fmt.Sprintf("Applied proposal #%d of task #%s: %s", ask.ID, ask.Task, domain.FirstLine(ask.Text))
+	_, err := a.settings.Save(ctx, domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by})
+	var invalid *domain.InvalidSettingsError
+	if errors.As(err, &invalid) {
+		return settingsWords.refused(invalid)
+	}
+	return err //nolint:wrapcheck // the service names the settings
+}
 
 // kindRefusal says why a portal cannot decide a proposal of the document ask changes, nil when it can.
 func (a asks) kindRefusal(ask domain.Ask) error {
@@ -35,9 +48,6 @@ func (a asks) kindRefusal(ask domain.Ask) error {
 			return fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
 		}
 	case domain.SettingsKind:
-		if !ask.Taskless() {
-			return errSettingsOfATask
-		}
 		if a.settings == nil {
 			return fmt.Errorf("%w: this portal keeps no organisation settings", domain.ErrRefused)
 		}

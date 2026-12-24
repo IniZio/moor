@@ -384,7 +384,7 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		return ask, err
 	}
 	switch {
-	case ask.Spec.Kind() == domain.SettingsKind:
+	case ask.Taskless() && ask.Spec.Kind() == domain.SettingsKind:
 		return a.decideSettings(ctx, ask, answer, by)
 	case ask.Taskless():
 		return a.decideSavedTask(ctx, ask, answer, by, sight)
@@ -402,8 +402,12 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
 	apply := func() error { return a.applySpec(ctx, t, ask, by) }
-	if ask.Spec.Kind().OfTaskSpec() {
+	switch ask.Spec.Kind() {
+	case domain.SavedTaskKind, domain.TaskSpecKind:
 		apply = func() error { return a.applyTaskSpec(ctx, t, ask, by, sight) }
+	case domain.SettingsKind:
+		apply = func() error { return a.applySettings(ctx, ask, by) }
+	case domain.RepoSpecKind:
 	}
 	var stale *domain.StaleSettingsError
 	switch err := apply(); {
