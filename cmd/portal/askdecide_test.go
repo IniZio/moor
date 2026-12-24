@@ -38,8 +38,11 @@ func TestATasksOwnTokenAnswersNoAskOfItsTaskOnThePersonsRoute(t *testing.T) {
 			c.a.do(asProxy(http.MethodPost, path, c.a.taskToken(c.task), `{"answer":"`+answer+`"}`)).has(t, http.StatusUnauthorized)
 		}
 		asks, err := c.a.store().Asks(context.Background(), domain.TaskID(c.task))
-		if err != nil || len(asks) != 2 || asks[0].Answered || asks[1].Answered {
-			t.Errorf("%s: asks %+v (%v), want both unanswered", name, asks, err)
+		if err != nil || len(asks) != 2 || !asks[0].Open() || !asks[1].Open() {
+			t.Errorf("%s: asks %+v (%v), want both still open", name, asks, err)
+		}
+		if got := c.a.loadTask(c.task).State; got != domain.Waiting {
+			t.Errorf("%s: the task is %s after the refused answers, want it still waiting", name, got)
 		}
 		if _, err := c.a.store().LatestRepoSpec(context.Background(), shopWeb); err == nil {
 			t.Errorf("%s: the task's own token applied its repo spec proposal", name)
