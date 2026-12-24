@@ -185,3 +185,30 @@ func TestAnAskOfATaskIsStillPushedThroughTheNotifierAndOneOfAnUnknownTaskIsSkipp
 		t.Errorf("an ask of a task that does not load: err %v, pushed %v; want the notice skipped", err, fmt.Sprint(skipped.got))
 	}
 }
+
+type failsFor struct {
+	pushedTo
+	who domain.Person
+}
+
+func (f *failsFor) Send(ctx context.Context, p domain.Person, m PushMessage) error {
+	if p == f.who {
+		return errors.New("the push service refused")
+	}
+	return f.pushedTo.Send(ctx, p, m)
+}
+
+func TestAFailedPushOfAProposalWithNoTaskDoesNotStopThePushToTheOtherPerson(t *testing.T) {
+	t.Parallel()
+	for failing, other := range map[domain.Person]domain.Person{"Ken": "Mia", "Mia": "Ken"} {
+		ask := tasklessAsk(8, domain.SettingsDoc)
+		notify := &claimedOnce{notices: []domain.Notice{{Ask: &ask}}}
+		log := &failsFor{who: failing}
+		if err := NewNotifier(tasklessDeps(notify, "Ken", "Mia"), log).Once(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got := log.people(); !slices.Equal(got, []domain.Person{other}) {
+			t.Errorf("with the push to %s failing, pushed to %v, want %s", failing, got, other)
+		}
+	}
+}
