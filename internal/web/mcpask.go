@@ -32,9 +32,9 @@ type proposedEdit struct {
 // organisation home the files it adds or replaces. The tool's schema shows these alone.
 type proposeArgs struct {
 	Why    string         `json:"why,omitempty" jsonschema:"the title line, then why the change is worth making"`
-	Target string         `json:"target,omitempty" jsonschema:"the document the proposal changes: home, repo_spec (this task's repository spec) or task_spec (this task's spec)"`
-	Text   *string        `json:"text,omitempty" jsonschema:"for repo_spec or task_spec, only to rewrite the whole spec: its whole new text; change keys with edits"`
-	Edits  []proposedEdit `json:"edits,omitempty" jsonschema:"for repo_spec or task_spec: the keys to change, each set to its whole new value or removed; every other line stays as it is"`
+	Target string         `json:"target,omitempty" jsonschema:"the document the proposal changes: home, repo_spec (this task's repository spec), task_spec (this task's spec) or settings (the organisation settings)"`
+	Text   *string        `json:"text,omitempty" jsonschema:"for repo_spec, task_spec or settings, only to rewrite the whole document: its whole new text; change keys with edits"`
+	Edits  []proposedEdit `json:"edits,omitempty" jsonschema:"for repo_spec, task_spec or settings: the keys to change, each set to its whole new value or removed; every other line stays as it is"`
 	Files  []proposedFile `json:"files,omitempty" jsonschema:"for home: files of the organisation home to add or replace, each whole"`
 }
 
@@ -102,10 +102,11 @@ func (t taskScope) addPropose(s *server, m *mcp.Server) {
 	schema.AdditionalProperties = nil
 	mcp.AddTool(m, &mcp.Tool{Name: "propose", InputSchema: schema, Description: "Propose a change a person applies or drops. " +
 		"Give why, target and the change. Target home takes files: each file whole, by its path from the home's root; moor opens a pull request and you carry on. " +
-		"Target repo_spec (this task's repository spec) or task_spec (this task's spec): change keys with edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; give text, never with edits, only to rewrite the whole spec. " +
-		"Put every line one spec needs, such as a refused host and a refused repository, in one proposal. " +
-		"A spec change's decision arrives later as a message that starts \"moor answer to ask <n>:\"; end your turn to wait for it. " +
-		"Give no arguments to read both specs as they stand. " +
+		"Target repo_spec (this task's repository spec), task_spec (this task's spec) or settings (the organisation settings): change keys with edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; give text, never with edits, only to rewrite the whole document. " +
+		"A rule of the settings whose name holds a dot is changed with text. " +
+		"Put every line one document needs, such as a refused host and a refused repository, in one proposal. " +
+		"A change's decision arrives later as a message that starts \"moor answer to ask <n>:\"; end your turn to wait for it. " +
+		"Give no arguments to read both specs as they stand, and target settings with no change to read the organisation settings. " +
 		"At most 1 MiB in all."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in proposeCall) (*mcp.CallToolResult, any, error) {
 			return t.propose(ctx, s, in)

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -223,4 +224,40 @@ func TestOnlyTheTasksOwnTokenReadsOrProposesTheSettings(t *testing.T) {
 	if len(a.sent) != 0 {
 		t.Errorf("a proposal was kept without the task's token: %v", a.sent)
 	}
+}
+
+func TestTheToolNamesTheSettingsAsATargetInItsDescriptionAndItsSchema(t *testing.T) {
+	srv := settingsPortal(t, newSettingsAsks(), miaPerson, knownNotify{}, v33())
+	cs, err := desk(t, srv, "task.seven", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range list.Tools {
+		if tool.Name != "propose" {
+			continue
+		}
+		b, _ := json.Marshal(tool.InputSchema)
+		var schema struct {
+			Properties map[string]struct{ Description string }
+		}
+		if err := json.Unmarshal(b, &schema); err != nil {
+			t.Fatal(err)
+		}
+		for field, want := range map[string]string{"target": "settings (the organisation settings)", "text": "for repo_spec, task_spec or settings", "edits": "for repo_spec, task_spec or settings"} {
+			if got := schema.Properties[field].Description; !strings.Contains(got, want) {
+				t.Errorf("the schema describes %s as %q, want it to hold %q", field, got, want)
+			}
+		}
+		for _, want := range []string{"or settings (the organisation settings): change keys with edits", "target settings with no change to read the organisation settings"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("the description lacks %q: %s", want, tool.Description)
+			}
+		}
+		return
+	}
+	t.Fatal("the task's tools have no propose")
 }
