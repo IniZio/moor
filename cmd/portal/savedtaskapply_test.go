@@ -43,6 +43,24 @@ func TestAProposalOnASavedTaskThatMovedOnGoesStaleAndTheApplyNamesTheNewestVersi
 	}
 }
 
+func TestAProposalOnATasksStoredPromptThatMovedOnGoesStaleAndTheApplyNamesIt(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	v1 := a.startOwn("61")
+	if text, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, v1)}); isErr {
+		t.Fatalf("the proposal was refused: %s", text)
+	}
+	newer := v1 + "# newer\n"
+	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "task/61", Base: 1, Text: newer, By: "Ken"}); err != nil {
+		t.Fatal(err)
+	}
+	ask := a.taskSpecAsks("61")[0]
+	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusConflict, "stale, this task's stored prompt moved on to v2")
+	if asks := a.taskSpecAsks("61"); asks[0].Answer != domain.StaleAnswer {
+		t.Errorf("ask %+v, want it stale", asks[0])
+	}
+}
+
 // revertOf adds the ask that puts file back to text, over version base, on the ended task id.
 func (a *app) revertOf(id, file string, base int, text string) int64 {
 	a.t.Helper()

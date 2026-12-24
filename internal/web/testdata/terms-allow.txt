@@ -29,3 +29,6 @@ internal/adapter/yamlfile/settings.go put the secret under credentials # migrati
 internal/adapter/yamlfile/settings.go credential # names the credential YAML key
 internal/domain/credential.go a credential is a github_app # names an entry under the credentials YAML key
 internal/domain/settingsform.go Bearer {secret} # the inject form the Network tab writes, a YAML value with the {secret} placeholder
+internal/web/failure.go bad credentials # words matched against a failure's output, never shown
+internal/domain/repospec.go the Secrets list # the old name of the list the repository page now shows as Keys
+internal/adapter/yamlfile/settings.go Secrets are set in the Secrets list # the old name of the list Settings now shows under Connections

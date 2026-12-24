@@ -191,16 +191,32 @@ func startOn(t *testing.T, p *replica, grants ...domain.ForgeGrant) (domain.Task
 	return id, v1.Text
 }
 
-// specRead is the text of this task's spec between the rules of what propose gives with no arguments, and the version it names.
-func specRead(t *testing.T, read string) (string, string) {
+// specRead is the version of doc that what propose gives with no arguments names, and its text between the rules.
+func specRead(t *testing.T, read, doc string) (string, string) {
 	t.Helper()
-	head, rest, ok := strings.Cut(read[strings.Index(read, "this task's stored prompt, "):], " follows.")
+	head, rest, ok := strings.Cut(read, " of "+doc+" follows.")
 	_, body, ok2 := strings.Cut(rest, "\n```yaml\n")
 	text, _, ok3 := strings.Cut(body, "```\n")
 	if !ok || !ok2 || !ok3 {
-		t.Fatalf("no task spec in what propose read:\n%s", read)
+		t.Fatalf("no %s in what propose read:\n%s", doc, read)
 	}
-	return strings.TrimSuffix(head, ","), text
+	return head[strings.LastIndex(head, "\n")+1:], text
+}
+
+func TestATaskStartedFromASavedTaskReadsTheSavedTaskAndNoStoredPrompt(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	a.runsFromSavedEvidence(seeded("45", 5, domain.Running, "Kim"))
+	read, isErr := a.propose("45", nil)
+	if isErr {
+		t.Fatalf("propose with no arguments refused: %s", read)
+	}
+	if version, text := specRead(t, read, "saved task "+savedEvidence); version != "v1" || text != evidenceSpec {
+		t.Errorf("the read names %s holding:\n%s\nwant v1 holding the saved task", version, text)
+	}
+	if strings.Contains(read, "stored prompt") {
+		t.Errorf("the read of a task started from a saved task names a stored prompt:\n%s", read)
+	}
 }
 
 func TestAForgeCloneRefusalIsListedByItsOwnTasksRefusedTool(t *testing.T) {
@@ -251,9 +267,9 @@ func TestAForgeCloneRefusalTellsTheAgentHowToReadTheSpecItProposesAndTheProposal
 	if isErr {
 		t.Fatalf("propose with no arguments refused: %s", read)
 	}
-	head, spec := specRead(t, read)
-	if want := "this task's stored prompt, task/" + string(id) + " v1"; head != want {
-		t.Fatalf("the read names %q, want %q", head, want)
+	version, spec := specRead(t, read, "this task's stored prompt")
+	if version != "v1" {
+		t.Fatalf("the read names %s, want v1", version)
 	}
 	text, isErr := p.propose(string(id), map[string]any{"why": "Read the docs", "task_spec": withDocs(t, spec)})
 	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's stored prompt over v1. ") {

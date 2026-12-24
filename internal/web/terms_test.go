@@ -31,42 +31,65 @@ func termsPattern() *regexp.Regexp {
 			}
 		}
 	}
-	return regexp.MustCompile(`(?i)\b(` + strings.Join(words, "|") + `)\b`)
+	return regexp.MustCompile(`(?i)\b(` + strings.Join(words, "|") + `)s?\b`)
 }
 
 // termsRule is a jsonschema tag that jsonschema-go refuses as a description, such as enum=harness: rules, not text.
 var termsRule = regexp.MustCompile("^[^ \t\n]*=")
 
-// termsText is the text a literal shows: of a struct tag only the jsonschema description, the field's text an agent reads.
-func termsText(s string) string {
-	if !strings.Contains(s, `:"`) {
-		return s
+// termsText is the text a struct field's tag shows: its jsonschema description, the field's text an agent reads.
+func termsText(tag string) []string {
+	if s := reflect.StructTag(tag).Get("jsonschema"); !termsRule.MatchString(s) {
+		return []string{s}
 	}
-	if s = reflect.StructTag(s).Get("jsonschema"); termsRule.MatchString(s) {
-		return ""
-	}
-	return s
+	return nil
 }
 
-// termsLiterals adds the text of each string literal under node that has a space, which leaves out names and routes.
-func termsLiterals(fset *token.FileSet, node ast.Node, base int, add func(int, string)) {
+// termsLiterals adds the text of each string literal under node that has a space and that keep takes, which leaves out
+// names and routes. A struct field's tag adds the text termsText gives; every other literal adds itself whole.
+func termsLiterals(fset *token.FileSet, node ast.Node, base int, keep func(string) bool, add func(int, string)) {
+	tags := map[*ast.BasicLit]bool{}
 	ast.Inspect(node, func(n ast.Node) bool {
-		if lit, ok := n.(*ast.BasicLit); ok {
-			if s, err := strconv.Unquote(lit.Value); err == nil && strings.Contains(s, " ") {
-				add(base+fset.Position(lit.Pos()).Line, termsText(s))
+		for _, s := range termsNodeText(n, tags) {
+			if strings.Contains(s, " ") && keep(s) {
+				add(base+fset.Position(n.Pos()).Line, s)
 			}
 		}
 		return true
 	})
 }
 
-func termsGoFile(t *testing.T, path string, add func(int, string)) {
+// termsNodeText is the text of n: a field's tag through termsText, which it marks in tags, or a literal not so marked.
+func termsNodeText(n ast.Node, tags map[*ast.BasicLit]bool) []string {
+	switch n := n.(type) {
+	case *ast.Field:
+		if n.Tag == nil {
+			return nil
+		}
+		tags[n.Tag] = true
+		if s, err := strconv.Unquote(n.Tag.Value); err == nil {
+			return termsText(s)
+		}
+	case *ast.BasicLit:
+		if s, err := strconv.Unquote(n.Value); err == nil && !tags[n] {
+			return []string{s}
+		}
+	}
+	return nil
+}
+
+func termsAll(string) bool { return true }
+
+// termsRefusal takes a refusal, the one text of cmd/portal a person or an agent reads.
+func termsRefusal(s string) bool { return strings.HasPrefix(s, "%w: ") }
+
+func termsGoFile(t *testing.T, path string, keep func(string) bool, add func(int, string)) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, path, termsRead(path), parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	termsLiterals(fset, f, 0, add)
+	termsLiterals(fset, f, 0, keep, add)
 }
 
 func termsWalk(v reflect.Value, visit func(any)) {
@@ -107,15 +130,17 @@ func termsTemplFile(t *testing.T, path string, add func(int, string)) {
 		case templparser.Expression:
 			fset := token.NewFileSet()
 			if e, err := parser.ParseExprFrom(fset, "", n.Value, 0); err == nil {
-				termsLiterals(fset, e, int(n.Range.From.Line), add)
+				termsLiterals(fset, e, int(n.Range.From.Line), termsAll, add)
 			}
 		}
 	})
 }
 
+// termsFiles are the files whose text a person or an agent reads. Of cmd/portal only the refusals are, through termsRefusal:
+// its other literals are error wraps, flag help and log lines.
 func termsFiles() []string {
 	var out []string
-	for _, p := range []string{"internal/web/*.go", "internal/domain/*.go", "internal/adapter/yamlfile/*.go", "internal/web/*.templ"} {
+	for _, p := range []string{"internal/web/*.go", "internal/domain/*.go", "internal/adapter/yamlfile/*.go", "internal/web/*.templ", "cmd/portal/*.go"} {
 		files, _ := filepath.Glob("../../" + p)
 		out = append(out, files...)
 	}
@@ -162,15 +187,19 @@ func (c termsCheck) report(path string) func(int, string) {
 	}
 }
 
-// TestPortalTextKeepsRetiredTermsOut fails when person-visible text uses a word TERMS.md retires.
+// TestPortalTextKeepsRetiredTermsOut fails when text a person or an agent reads uses a word TERMS.md retires.
 func TestPortalTextKeepsRetiredTermsOut(t *testing.T) {
 	c := newTermsCheck(t)
 	for _, f := range termsFiles() {
-		scan := termsGoFile
-		if strings.HasSuffix(f, ".templ") {
-			scan = termsTemplFile
+		path := strings.TrimPrefix(f, "../../")
+		switch {
+		case strings.HasSuffix(f, ".templ"):
+			termsTemplFile(t, f, c.report(path))
+		case strings.HasPrefix(path, "cmd/portal/"):
+			termsGoFile(t, f, termsRefusal, c.report(path))
+		default:
+			termsGoFile(t, f, termsAll, c.report(path))
 		}
-		scan(t, f, c.report(strings.TrimPrefix(f, "../../")))
 	}
 	for e, used := range c.allowed {
 		if !used {
