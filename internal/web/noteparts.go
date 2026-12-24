@@ -55,23 +55,25 @@ func reasonFold(reason []string) int {
 	}
 	shown, left := 0, reasonFoldRows
 	for _, l := range reason {
-		runes := []rune(l)
-		if rows := reasonRows(l); rows <= left {
-			shown += len(runes)
-			if left -= rows; left == 0 {
-				return shown
-			}
-			shown++
-			continue
+		rows := reasonRows(l)
+		if rows > left {
+			return shown + wordEnd([]rune(l), left*reasonRowChars)
 		}
-		cut := left * reasonRowChars
-		for i := cut; i > 0; i-- {
-			if runes[i] == ' ' {
-				cut = i
-				break
-			}
+		shown += utf8.RuneCountInString(l)
+		if left -= rows; left == 0 {
+			return shown
 		}
-		return shown + cut
+		shown++
 	}
 	return shown
+}
+
+// wordEnd is cut moved back to the space that ends the word before it, and cut itself when a word with no space before it holds it.
+func wordEnd(runes []rune, cut int) int {
+	for i := cut; i > 0; i-- {
+		if runes[i] == ' ' {
+			return i
+		}
+	}
+	return cut
 }

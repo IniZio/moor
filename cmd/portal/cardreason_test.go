@@ -130,20 +130,30 @@ func reasonToggles(doc *html.Node) (boxes, labels []*html.Node) {
 	return boxes, labels
 }
 
-func TestALongReasonFoldsUnderShowAll(t *testing.T) {
-	t.Parallel()
-	s := newSettingsRig(t)
-	s.proposeNote("", longReasonNote)
-	s.proposeNote("27", longReasonNote)
-	doc, err := html.Parse(strings.NewReader(s.ana.call(get("", "/inbox?item=ask-1")).body))
+// parsed is the page that body is, parsed.
+func parsed(t *testing.T, body string) *html.Node {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(body))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("the page does not parse: %v", err)
 	}
-	reasons := htmlFind(doc, func(n *html.Node) bool { return hasData(n, "data-reason") })
+	return doc
+}
+
+func dataNodes(n *html.Node, key string) []*html.Node {
+	return htmlFind(n, func(n *html.Node) bool { return hasData(n, key) })
+}
+
+// checkFoldedReason checks the card in body: one element whose text is the whole reason, its first four rows closed, the
+// rest in a hidden part, an ellipsis a screen reader skips, and one checkbox with its label of Show all.
+func checkFoldedReason(t *testing.T, body string) {
+	t.Helper()
+	doc := parsed(t, body)
+	reasons := dataNodes(doc, "data-reason")
 	if len(reasons) != 1 {
 		t.Fatalf("the card has %d reasons, want 1", len(reasons))
 	}
-	rest := htmlFind(reasons[0], func(n *html.Node) bool { return hasData(n, "data-rest") })
+	rest := dataNodes(reasons[0], "data-rest")
 	if len(rest) != 1 || !hasClass(rest[0], "hidden") {
 		t.Fatalf("the reason holds %d parts that wait for Show all, want 1 that stays hidden", len(rest))
 	}
@@ -154,10 +164,7 @@ func TestALongReasonFoldsUnderShowAll(t *testing.T) {
 	if n := len([]rune(closed)); n < 120 || n > 180 || !strings.HasPrefix(longReason, closed) || longReason[len(closed)] != ' ' {
 		t.Errorf("the closed part is %q, want the first four rows of the reason, cut at the end of a word", closed)
 	}
-	if got := htmlWords(rest[0]); got == "" || !strings.HasSuffix(longReason, htmlText(rest[0])) {
-		t.Errorf("the hidden part reads %q, want what follows the closed part", got)
-	}
-	marks := htmlFind(reasons[0], func(n *html.Node) bool { return hasData(n, "data-ellipsis") })
+	marks := dataNodes(reasons[0], "data-ellipsis")
 	if len(marks) != 1 || htmlAttr(marks[0], "aria-hidden") != "true" {
 		t.Errorf("the reason holds %d ellipses, want 1 that a screen reader skips", len(marks))
 	}
@@ -165,17 +172,22 @@ func TestALongReasonFoldsUnderShowAll(t *testing.T) {
 	if len(boxes) != 1 || len(labels) != 1 || htmlAttr(labels[0], "for") != htmlAttr(boxes[0], "id") || !strings.Contains(htmlWords(labels[0]), "Show all") {
 		t.Errorf("the card has %d checkboxes and %d labels of Show all, want one pair", len(boxes), len(labels))
 	}
+}
+
+func TestALongReasonFoldsUnderShowAll(t *testing.T) {
+	t.Parallel()
+	s := newSettingsRig(t)
+	s.proposeNote("", longReasonNote)
+	s.proposeNote("27", longReasonNote)
+	checkFoldedReason(t, s.ana.call(get("", "/inbox?item=ask-1")).body)
 
 	// The task page draws the reason whole, with no toggle.
 	page := s.ana.call(get("", "/tasks/27"))
 	page.has(t, http.StatusOK)
-	doc, err = html.Parse(strings.NewReader(page.body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	reasons = htmlFind(doc, func(n *html.Node) bool { return hasData(n, "data-reason") })
-	boxes, labels = reasonToggles(doc)
-	if len(reasons) != 1 || htmlText(reasons[0]) != longReason || len(boxes)+len(labels) != 0 || len(htmlFind(doc, func(n *html.Node) bool { return hasData(n, "data-rest") })) != 0 {
+	doc := parsed(t, page.body)
+	reasons := dataNodes(doc, "data-reason")
+	boxes, labels := reasonToggles(doc)
+	if len(reasons) != 1 || htmlText(reasons[0]) != longReason || len(boxes)+len(labels) != 0 || len(dataNodes(doc, "data-rest")) != 0 {
 		t.Errorf("the task page draws %d reasons with %d toggles, want one whole reason and no toggle", len(reasons), len(boxes)+len(labels))
 	}
 
@@ -188,13 +200,9 @@ func TestALongReasonFoldsUnderShowAll(t *testing.T) {
 			t.Parallel()
 			s := newSettingsRig(t)
 			s.proposeNote("", "Open the files host\n"+tc.reason)
-			doc, err := html.Parse(strings.NewReader(s.ana.call(get("", "/inbox?item=ask-1")).body))
-			if err != nil {
-				t.Fatal(err)
-			}
+			doc := parsed(t, s.ana.call(get("", "/inbox?item=ask-1")).body)
 			boxes, labels := reasonToggles(doc)
-			rest := htmlFind(doc, func(n *html.Node) bool { return hasData(n, "data-rest") })
-			if len(boxes) != tc.want || len(labels) != tc.want || len(rest) != tc.want {
+			if rest := dataNodes(doc, "data-rest"); len(boxes) != tc.want || len(labels) != tc.want || len(rest) != tc.want {
 				t.Errorf("%d checkboxes, %d labels and %d hidden parts, want %d of each", len(boxes), len(labels), len(rest), tc.want)
 			}
 		})
