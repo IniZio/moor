@@ -207,7 +207,7 @@ func (d *Docker) StartedOn(ctx context.Context, im Images, harness string) (Star
 // ensureImage returns once im is on the host. A missing image is pulled, and told is called when its pull begins and
 // again with the time it took, so a person waiting on the start sees the wait as it starts.
 func (d *Docker) ensureImage(ctx context.Context, im string, told func(phase, detail string)) error {
-	if _, err := d.run(ctx, "image", "inspect", "--format", "{{.Id}}", im); err == nil {
+	if d.haveImage(ctx, im) {
 		return nil
 	}
 	began := time.Now()
@@ -230,7 +230,8 @@ type flight struct {
 }
 
 // pullShared waits for the pull of im, starting it when none is under way. The pull outlives the caller that began
-// it, so that caller leaving, as a cancelled start does, leaves the others waiting on it with their image.
+// it, so that caller leaving, as a cancelled start does, leaves the others waiting on it with their image. A new pull
+// looks for im first, since a pull that ended after the caller looked may have brought it.
 func (d *Docker) pullShared(ctx context.Context, im string) error {
 	d.mu.Lock()
 	f, ok := d.flights[im]
@@ -239,7 +240,9 @@ func (d *Docker) pullShared(ctx context.Context, im string) error {
 		d.flights[im] = f
 		pullCtx := context.WithoutCancel(ctx)
 		go func() {
-			_, f.err = d.run(pullCtx, "pull", "--quiet", im)
+			if !d.haveImage(pullCtx, im) {
+				_, f.err = d.run(pullCtx, "pull", "--quiet", im)
+			}
 			d.mu.Lock()
 			delete(d.flights, im)
 			d.mu.Unlock()
@@ -253,6 +256,11 @@ func (d *Docker) pullShared(ctx context.Context, im string) error {
 	case <-ctx.Done():
 		return fmt.Errorf("wait for the pull: %w", context.Cause(ctx))
 	}
+}
+
+func (d *Docker) haveImage(ctx context.Context, im string) bool {
+	_, err := d.run(ctx, "image", "inspect", "--format", "{{.Id}}", im)
+	return err == nil
 }
 
 func staleParts(want []Part, k Key, have []Container) []Part {
