@@ -85,7 +85,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"a machine's layout is unknown until noted, and a change is told", machineLayout},
 		{"a machine's row says what its host is short of until cleared", hostShort},
 		{"a machine's slots are 0 until a link notes them", machineSlots},
-		{"a machine holds the slots its tasks hold", slotsHeld},
+		{"a machine counts the tasks that run and those that wait for the tasks they started", slotsHeld},
 		{"the queue gives each waiting task with its slots, in queue order", waitingQueue},
 	}
 	for _, c := range cases {

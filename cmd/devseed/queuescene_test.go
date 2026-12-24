@@ -39,8 +39,8 @@ func TestTheQueueSceneSeedsOneLinkedMachineOfThreeSlotsWhoseRunningTaskHoldsTwo(
 		t.Fatalf("machines %+v, %v; want the one queue machine, from two seeds", ms, err)
 	}
 	m := ms[0]
-	if m.ID != queueMachine || m.Slots != 3 || m.Held != 2 || m.Running != 1 || m.State(later) != domain.MachineLinked {
-		t.Errorf("machine %s reads %s with %d slots, %d held by %d running; want linked, 3, 2 and 1", m.ID, m.State(later), m.Slots, m.Held, m.Running)
+	if m.ID != queueMachine || m.Slots != 3 || m.Running != 1 || m.State(later) != domain.MachineLinked {
+		t.Errorf("machine %s reads %s with %d slots and %d running; want linked, 3 and 1", m.ID, m.State(later), m.Slots, m.Running)
 	}
 	on, err := db.TasksOn(ctx, queueMachine)
 	if err != nil || len(on) != 1 || on[0].Boxes != 2 || on[0].State != domain.Running {
