@@ -149,7 +149,7 @@ func dataNodes(n *html.Node, key string) []*html.Node {
 }
 
 // checkFoldedReason checks the card in body: one element whose text is the whole reason, its first four rows closed, the
-// rest in a hidden part, an ellipsis a screen reader skips, and one checkbox with its label of Show all.
+// rest in a hidden part, an ellipsis a screen reader skips, and one checkbox named Show all with its label.
 func checkFoldedReason(t *testing.T, body string) {
 	t.Helper()
 	doc := parsed(t, body)
@@ -173,7 +173,7 @@ func checkFoldedReason(t *testing.T, body string) {
 		t.Errorf("the reason holds %d ellipses, want 1 that a screen reader skips", len(marks))
 	}
 	boxes, labels := reasonToggles(doc)
-	if len(boxes) != 1 || len(labels) != 1 || htmlAttr(labels[0], "for") != htmlAttr(boxes[0], "id") || !strings.Contains(htmlWords(labels[0]), "Show all") {
+	if len(boxes) != 1 || len(labels) != 1 || htmlAttr(labels[0], "for") != htmlAttr(boxes[0], "id") || !strings.Contains(htmlAttr(boxes[0], "aria-label"), "Show all") {
 		t.Errorf("the card has %d checkboxes and %d labels of Show all, want one pair", len(boxes), len(labels))
 	}
 }

@@ -2270,7 +2270,7 @@ func cardReason(id string, reason []string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 199, "\" class=\"mt-1 block w-fit cursor-pointer text-sm text-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent\"><span class=\"[input:checked~label_&]:hidden\">Show all</span><span class=\"hidden [input:checked~label_&]:inline\">Hide</span></label></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 199, "\" class=\"mt-1 block w-fit cursor-pointer text-sm text-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent\"><span class=\"after:content-['Show_all'] [input:checked~label_&]:after:content-['Hide']\"></span></label></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

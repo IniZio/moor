@@ -415,7 +415,7 @@ templ cardReason(id string, reason []string) {
 		<div class="relative">
 			<input type="checkbox" id={ "reason-" + id } class="peer absolute size-px opacity-0" aria-label="Show all of the reason"/>
 			<p class="mo-dl-text whitespace-pre-line wrap-anywhere" data-reason>{ reasonHead(reason, fold) }<span data-ellipsis aria-hidden="true" class="after:content-['…'] [input:checked~p_&]:hidden"></span><span data-rest class="hidden [input:checked~p_&]:inline">{ reasonRest(reason, fold) }</span></p>
-			<label for={ "reason-" + id } class="mt-1 block w-fit cursor-pointer text-sm text-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"><span class="[input:checked~label_&]:hidden">Show all</span><span class="hidden [input:checked~label_&]:inline">Hide</span></label>
+			<label for={ "reason-" + id } class="mt-1 block w-fit cursor-pointer text-sm text-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"><span class="after:content-['Show_all'] [input:checked~label_&]:after:content-['Hide']"></span></label>
 		</div>
 	}
 }
