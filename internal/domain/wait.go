@@ -53,6 +53,11 @@ type Wait struct {
 	Machines []RunnerID
 	Until    time.Time
 	First    QueuedTask
+	// Tasks are the queued tasks, or those that wake first, a wait behind a task names. Slots is what the task holds, for a
+	// wait on machines too small for it, and Detail what a wait on an old runner says of it.
+	Tasks  []TaskID
+	Slots  int
+	Detail string
 }
 
 // unlinkedWait is the wait when no machine is linked: for the machine that can link again and was heard last, within
