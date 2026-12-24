@@ -981,11 +981,7 @@ func optionVariant(i int) string {
 templ specAsk(v runView, a askView) {
 	<section class="os-conversation-card abody" data-tone="attention" id={ "ask-" + a.ID }>
 		@askKicker(a.At, true) {
-			if a.Spec != "" {
-				{ askingAgent(v) + " proposes a change to " + a.Spec }
-			} else {
-				{ askingAgent(v) + " proposes a change to this repository's settings" }
-			}
+			{ askingAgent(v) + " proposes a change to " + a.Spec }
 		}
 		@askText(a)
 		<p class="os-conversation-card-meta">{ "over v" + strconv.Itoa(a.Base) + toSuffix(a) }</p>

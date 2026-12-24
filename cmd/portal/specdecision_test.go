@@ -49,7 +49,7 @@ func TestAnOpenTaskSpecProposalAloneHoldsTheTaskWaitingAndItsApplyIsTypedWithThe
 	}
 	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
 	got := a.storedAsk("61", ask.ID)
-	want := fmt.Sprintf("moor answer to ask %d: Applied: this task's spec is now v2, and this run has its access now: Adds read on example-org/docs-site. "+
+	want := fmt.Sprintf("moor answer to ask %d: Applied: v2 of this task's spec is saved, and this run has its access now: Adds read on example-org/docs-site. "+
 		"Call forge_clone for example-org/docs-site to check it out at /workspace/docs-site.", ask.ID)
 	if line := got.AnswerLine(); line != want || !owed(got.Delivery) {
 		t.Errorf("typed %q (delivery %q), want %q owed to the agent", line, got.Delivery, want)
@@ -65,7 +65,7 @@ func TestADroppedTaskSpecProposalIsTypedAsNothingChanged(t *testing.T) {
 	ask := a.proposeDocsOn("61")
 	a.answerAsk("61", ask.ID, "Drop").has(t, http.StatusOK, `"answer":"Drop"`)
 	got := a.storedAsk("61", ask.ID)
-	want := fmt.Sprintf("moor answer to ask %d: Dropped: a person dropped your proposal, so this task's spec stays as it was and nothing changed.", ask.ID)
+	want := fmt.Sprintf("moor answer to ask %d: Dropped: a person dropped your proposal, so nothing changed.", ask.ID)
 	if line := got.AnswerLine(); line != want || !owed(got.Delivery) {
 		t.Errorf("typed %q (delivery %q), want %q owed to the agent", line, got.Delivery, want)
 	}
@@ -104,7 +104,7 @@ func TestADecidedRepoSpecProposalIsTypedToTheAgentAndRunsTheTask(t *testing.T) {
 	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com", specFonts)
 	a.answerSpec("41", ask, "Apply").has(t, http.StatusOK)
 	got := a.storedAsk("41", ask.ID)
-	want := fmt.Sprintf("moor answer to ask %d: Applied: the repository spec is now v2.", ask.ID)
+	want := fmt.Sprintf("moor answer to ask %d: Applied: v2 of the repository spec is saved.", ask.ID)
 	if line := got.AnswerLine(); line != want || !owed(got.Delivery) {
 		t.Errorf("typed %q (delivery %q), want %q owed to the agent", line, got.Delivery, want)
 	}

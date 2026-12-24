@@ -137,15 +137,17 @@ func TestADropOfAProposalOfTheSettingsSavesNothing(t *testing.T) {
 	}
 }
 
-func TestAProposalOfTheSettingsTiedToATaskIsRefusedInOnePlainLine(t *testing.T) {
+func TestAPortalThatKeepsTheSettingsRefusesNoProposalOfThemForHavingATask(t *testing.T) {
 	t.Parallel()
 	tied := domain.Ask{ID: 3, Task: "21", Kind: domain.AskPropose, Spec: &domain.SpecChange{File: domain.SettingsDoc, Base: 2, Text: "x"}}
-	err := asks{settings: &settings.Service{}}.kindRefusal(tied)
-	if !errors.Is(err, domain.ErrRefused) || err.Error() != "transition refused: a proposal of the organisation settings tied to a task cannot be decided yet" {
+	if err := (asks{settings: &settings.Service{}}).kindRefusal(tied); err != nil {
 		t.Errorf("a settings proposal of task 21 is refused with %v", err)
 	}
 	if err := (asks{settings: &settings.Service{}}).kindRefusal(domain.Ask{ID: 3, Spec: tied.Spec}); err != nil {
 		t.Errorf("a settings proposal with no task is refused with %v", err)
+	}
+	if err := (asks{}).kindRefusal(tied); !errors.Is(err, domain.ErrRefused) {
+		t.Errorf("a portal with no settings decides a settings proposal: %v", err)
 	}
 }
 

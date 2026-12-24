@@ -18,6 +18,11 @@ func (a asks) decideSavedTask(ctx context.Context, ask domain.Ask, answer string
 // what refuses the text.
 type refusalWords struct{ moved, refuses string }
 
+// refused is the refusal of an Apply whose text a check now refuses.
+func (w refusalWords) refused(invalid *domain.InvalidSettingsError) error {
+	return fmt.Errorf("%w: %s the proposed text: %s", domain.ErrRefused, w.refuses, problemsLine(invalid.Problems))
+}
+
 // decideTaskless applies a proposal that has no task with save, or drops it. A save over a document that moved on past
 // the base ends the ask stale. A save a check refuses leaves the ask open with the problems.
 func (a asks) decideTaskless(ctx context.Context, ask domain.Ask, answer string, by domain.Person, save func() error, words refusalWords) (domain.Ask, error) {
@@ -30,7 +35,7 @@ func (a asks) decideTaskless(ctx context.Context, ask domain.Ask, answer string,
 			got, keepErr := a.db.AnswerAsk(ctx, "", ask.ID, domain.StaleAnswer, "", by)
 			return got, errors.Join(keepErr, fmt.Errorf("ask %d: %w: stale, %s moved on to v%d: %w", ask.ID, domain.ErrRefused, words.moved, stale.Newest, stale))
 		case errors.As(err, &invalid):
-			return ask, fmt.Errorf("%w: %s the proposed text: %s", domain.ErrRefused, words.refuses, problemsLine(invalid.Problems))
+			return ask, words.refused(invalid)
 		case err != nil:
 			return ask, err
 		}

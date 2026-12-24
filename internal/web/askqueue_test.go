@@ -183,7 +183,7 @@ func TestADecidedProposalIsTypedOnceWhenTheKeyboardIsFreeAndQueuedWhileAnotherPe
 	proposal := func() *questions {
 		return &questions{list: []domain.Ask{{ID: 1, Task: "7", Key: "p", Kind: domain.AskPropose, Text: "Read the docs", Spec: &domain.SpecChange{File: "task/7", Base: 1, Text: "x"}}}}
 	}
-	line := "moor answer to ask 1: Applied: this task's spec is now v2, and this run has its access now: Adds read on example-org/docs-site."
+	line := "moor answer to ask 1: Applied: v2 of this task's spec is saved, and this run has its access now: Adds read on example-org/docs-site."
 	k := &keyboard{}
 	free := askServer(t, askDeps(proposal(), k))
 	if got := answerAs(t, free, "Mia", "answer", "Apply"); got.Delivery != "delivered" || !slices.Equal(k.typed(), []string{line}) {

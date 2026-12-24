@@ -50,8 +50,8 @@ type askView struct {
 	ToMe bool
 	// ToNames are the people the ask reaches, for the status line of a viewer it does not reach.
 	ToNames []string
-	// Base is the spec version a proposal is over, and Diff its change from it. Spec names a task spec proposal's
-	// spec, empty for the repository's, and Reach says what applying it changes.
+	// Base is the spec version a proposal is over, and Diff its change from it. Spec names the document it
+	// changes, and Reach says what applying it changes.
 	Base  int
 	Diff  []domain.DiffLine
 	Spec  string
@@ -119,10 +119,11 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 		return false
 	}
 	v.Short = domain.FirstLine(a.Text)
+	v.Spec = specTitle(*a.Spec)
 	what := "this repository's settings"
 	switch {
 	case a.Spec.Kind().OfTaskSpec():
-		what, v.Spec = "the saved task", specTitle(*a.Spec)
+		what = "the saved task"
 	case a.Spec.Kind() == domain.SettingsKind:
 		what = "the organisation settings"
 	}
@@ -144,10 +145,16 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 	return true
 }
 
-// specTitle is how the run page names a task spec proposal's spec: the task's own as this task's spec.
+// specTitle is how the run page names the document a spec proposal changes: the task's own as this task.
 func specTitle(c domain.SpecChange) string {
-	if c.Kind() == domain.TaskSpecKind {
+	switch c.Kind() {
+	case domain.TaskSpecKind:
 		return "this task"
+	case domain.SettingsKind:
+		return "the organisation settings"
+	case domain.RepoSpecKind:
+		return "this repository's settings"
+	case domain.SavedTaskKind:
 	}
 	return "saved task " + c.File
 }
