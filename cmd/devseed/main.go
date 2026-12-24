@@ -94,5 +94,8 @@ func run(ctx context.Context, dsn string, now time.Time, total int) error {
 	if err := seedScenes(ctx, db, now, append(list, olderScenes(total-len(list))...)); err != nil {
 		return err
 	}
+	if err := seedQueue(ctx, db, now); err != nil {
+		return err
+	}
 	return wrap("watch", db.SetWatch(ctx, "mia", domain.SpecScope("Dependency check"), true))
 }
