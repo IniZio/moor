@@ -35,7 +35,6 @@
       if (xhr.status >= 400 && !toasted) show(xhr.status);
     });
   });
-  // A page that Back puts back carries the toast it showed when it was left; that toast is old news.
   document.addEventListener('htmx:historyRestore', () => document.getElementById('notes')?.replaceChildren());
   document.addEventListener('moor:failed', (e) => show(e.detail.status, e.detail.text));
   document.addEventListener('moor:sent', () => {
