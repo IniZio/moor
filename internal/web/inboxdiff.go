@@ -3,6 +3,8 @@ package web
 import (
 	"slices"
 
+	"github.com/a-h/templ"
+
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -23,6 +25,18 @@ func (d diffRow) sign() string {
 }
 
 func (d diffRow) class() string { return diffTone(d.Kind) }
+
+// diffMark is data-diff on a line that was added or removed, for a script and a test to find it.
+func diffMark(k domain.DiffKind) templ.Attributes {
+	switch k {
+	case domain.DiffAdded:
+		return templ.Attributes{"data-diff": "added"}
+	case domain.DiffRemoved:
+		return templ.Attributes{"data-diff": "removed"}
+	case domain.DiffSame:
+	}
+	return nil
+}
 
 // firstChange is the first line of the diff that was added or removed, the one the card shows before Show all.
 func firstChange(lines []domain.DiffLine) diffRow {
