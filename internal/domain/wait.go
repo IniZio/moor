@@ -31,6 +31,14 @@ const (
 	// WaitBehindQueued is a task that waits for slots on a machine that has them free, because an earlier queued task that
 	// holds more of them goes first. Wait.First is that task.
 	WaitBehindQueued WaitKind = "behind_queued"
+	// WaitMachineSmall is a task that holds more slots than a machine has.
+	WaitMachineSmall WaitKind = "machine_small"
+	// WaitOtherMachine is a Prepare task offered to a machine other than the one it prepares.
+	WaitOtherMachine WaitKind = "other_machine"
+	// WaitRunnerOld is a task that needs more than a machine's runner can do.
+	WaitRunnerOld WaitKind = "runner_old"
+	// WaitBehindWake is a task behind a task on the machine that carries on first, once its slots fit.
+	WaitBehindWake WaitKind = "behind_wake"
 )
 
 // Wait says why a waiting task is not placed. Kind is empty when nothing holds it back, such as a linked machine

@@ -18,17 +18,22 @@ type wakeLine struct {
 }
 
 // wakeable is, oldest first, the tasks on this machine that wait for the tasks they started once those all ended, and
-// the slots left for queued tasks after them. A wake goes ahead of any queued task: one whose slots do not fit wakes
-// nobody after it and leaves no slot for a queued task.
-func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, int, error) {
+// the room they leave for queued tasks. A wake goes ahead of any queued task: one whose slots do not fit wakes nobody
+// after it and is the room's Wake, which no queued task passes.
+func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, domain.Room, error) {
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
-		return nil, 0, fmt.Errorf("tasks on the machine: %w", err)
+		return nil, domain.Room{}, fmt.Errorf("tasks on the machine: %w", err)
 	}
 	hs := holders(on)
 	free := h.slotsFree(m, hs)
+	room := domain.Room{
+		Slots: h.slots, Holders: taskIDs(hs), Updating: m.Update.State == domain.UpdateUpdating, Draining: !m.DrainingSince.IsZero(),
+		Proto: h.proto, Typed: h.c.cfg.Lock != nil,
+	}
 	if free <= 0 || h.c.cfg.StartsEnded == nil {
-		return nil, free, nil
+		room.Free = max(free, 0)
+		return nil, room, nil
 	}
 	var out []wakeLine
 	for _, t := range on {
@@ -38,11 +43,22 @@ func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, i
 		}
 		adds := slotsTaken(append(slices.Clip(hs), t), h.listed) - slotsTaken(hs, h.listed)
 		if adds > free {
-			return out, 0, nil
+			room.Wake = &domain.QueuedTask{ID: t.ID, Slots: adds}
+			break
 		}
 		out, hs, free = append(out, w), append(hs, t), free-adds
+		room.Holders = append(room.Holders, t.ID)
 	}
-	return out, free, nil
+	room.Free = max(free, 0)
+	return out, room, nil
+}
+
+func taskIDs(ts []domain.Task) []domain.TaskID {
+	out := make([]domain.TaskID, len(ts))
+	for i, t := range ts {
+		out[i] = t.ID
+	}
+	return out
 }
 
 // endedLine is t with its line once t waits for the tasks it started and they have all ended.
@@ -58,14 +74,6 @@ func (h *holding) endedLine(ctx context.Context, t domain.Task) (wakeLine, bool)
 		return wakeLine{}, false
 	}
 	return wakeLine{t: t, line: line}, true
-}
-
-func wokenIDs(ws []wakeLine) []domain.TaskID {
-	out := make([]domain.TaskID, len(ws))
-	for i, w := range ws {
-		out[i] = w.t.ID
-	}
-	return out
 }
 
 // wake moves a task that waited for the tasks it started back to running, then types the line of how they came out into
@@ -130,14 +138,6 @@ func (h *holding) owedLine(ctx context.Context, t domain.Task) (wakeLine, bool) 
 		return wakeLine{}, false
 	}
 	return wakeLine{t: t, line: line}, true
-}
-
-// placeable is the queued tasks a machine with free slots takes now, in queue order: none while it drains.
-func (h *holding) placeable(ctx context.Context, m domain.Machine, free int) ([]domain.TaskID, error) {
-	if free <= 0 || !m.DrainingSince.IsZero() {
-		return nil, nil
-	}
-	return h.startable(ctx, free)
 }
 
 // holders is the tasks on the machine that hold slots: all but those that wait for the tasks they started.

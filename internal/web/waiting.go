@@ -124,7 +124,8 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 		return shortView(w, ms)
 	case domain.WaitBehindQueued:
 		return behindQueuedView(w.First)
-	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks:
+	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks,
+		domain.WaitMachineSmall, domain.WaitOtherMachine, domain.WaitRunnerOld, domain.WaitBehindWake:
 	}
 	return nil
 }

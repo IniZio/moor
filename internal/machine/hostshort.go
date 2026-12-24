@@ -43,13 +43,12 @@ func (h *holding) shortOf(ctx context.Context, m domain.Machine) domain.HostShor
 	return domain.HostShort{}
 }
 
-// heldBack tells whether the host is short of something while this machine would take ids, and if so notes it on each
-// of them. The note reads the same on every tick, so a task gets it once. The machine row says the shortage while it
-// holds tasks back, and nothing once the machine would take none or its host is short of nothing, so a wait read from
-// the row never names a shortage that ended.
-func (h *holding) heldBack(ctx context.Context, m domain.Machine, ids []domain.TaskID) bool {
+// shortage is what the host is short of while the pass would wake or start a task, which only then asks the runner,
+// and the zero value otherwise. The machine row says the shortage while it holds tasks back, and nothing once the
+// machine would take none or its host is short of nothing, so a wait read from the row never names a shortage that ended.
+func (h *holding) shortage(ctx context.Context, m domain.Machine, would bool) domain.HostShort {
 	var short domain.HostShort
-	if len(ids) > 0 {
+	if would {
 		short = h.shortOf(ctx, m)
 	}
 	if short != m.Short {
@@ -57,17 +56,22 @@ func (h *holding) heldBack(ctx context.Context, m domain.Machine, ids []domain.T
 			h.log.Warn("shortage not kept on the machine", "err", err)
 		}
 	}
-	if short == (domain.HostShort{}) {
-		return false
-	}
+	return short
+}
+
+// noteShort notes the shortage on each task it holds back: those that would wake and those that would start. The note
+// reads the same on every tick, so a task gets it once.
+func (h *holding) noteShort(ctx context.Context, short domain.HostShort, wakes []wakeLine, q *queueRead, starts []domain.TaskID) {
 	text := domain.NoteText(short.Phase, short.Detail)
-	for _, id := range ids {
-		t, err := h.c.cfg.Store.Load(ctx, id)
-		if err != nil {
-			h.log.Warn("shortage not noted", "task", id, "err", err)
+	for _, w := range wakes {
+		h.report(ctx, w.t.ID, task.Report{Kind: task.Noted, Run: w.t.Run, Text: text})
+	}
+	for _, id := range starts {
+		t, ok := q.tasks[id]
+		if !ok {
+			h.log.Warn("shortage not noted: task not read", "task", id)
 			continue
 		}
 		h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: text})
 	}
-	return true
 }

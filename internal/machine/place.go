@@ -21,22 +21,23 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read machine: %w", err)
 	}
-	wakes, free, err := h.wakeable(ctx, m)
+	wakes, room, err := h.wakeable(ctx, m)
 	if err != nil {
 		return err
 	}
-	ids, err := h.placeable(ctx, m, free)
+	q, p, err := h.offered(ctx, room)
 	if err != nil {
 		return err
 	}
-	held := append(wokenIDs(wakes), ids...)
-	if h.heldBack(ctx, m, held) || len(held) == 0 {
-		return nil
+	h.noteWaits(ctx, q, p)
+	if short := h.shortage(ctx, m, len(wakes)+len(p.Starts) > 0); short != (domain.HostShort{}) {
+		h.noteShort(ctx, short, wakes, q, p.Starts)
+		wakes, p = nil, p.HeldBack(short)
 	}
 	for _, w := range wakes {
 		h.wake(ctx, w)
 	}
-	for _, id := range ids {
+	for _, id := range p.Starts {
 		out, err := h.c.cfg.Tasks.Report(ctx, id, task.Report{Kind: task.SlotTaken, Runner: h.id})
 		if err != nil || len(out.Events) == 0 {
 			h.log.Debug("not claimed", "task", id, "err", err)
@@ -110,7 +111,7 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 func (h *holding) recordOf(ctx context.Context, t domain.Task) (*domain.Lock, error) {
 	l, err := h.lockOf(ctx, t)
 	t.Lock = l
-	if n, ok := h.lacks(t); err == nil && ok {
+	if n, ok := lacks(t, h.proto); err == nil && ok {
 		return nil, &RefusedStart{Reason: fmt.Sprintf("this task %s, which machine %s's runner, of protocol %d, cannot do; it needs %d", n.what, h.id, h.proto, n.proto)}
 	}
 	return l, err
