@@ -33,7 +33,7 @@ func readOnlyRig(t *testing.T, opts ...func(*proxy.Config)) (*forgeRig, *fakeSha
 	git := withCred(rule("git", "github.com", "GET|POST /{repo}.git/**"), "github", wire.Inject{BasicUser: "x-access-token"})
 	other := rule("gitlab", "gitlab.com", "GET|POST /{repo}.git/**")
 	pol := policy(2, api, git, other)
-	pol.ReadOnly = true
+	pol.ReadOnly, pol.Copies = true, []wire.PolicyCopy{{Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, PullRequests: "write"}}
 	g.portal.set(pol)
 	waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
 	return g, sh
@@ -284,7 +284,7 @@ func TestATaskATryMeasuresStillReadsOtherRepositoriesFromTheForge(t *testing.T) 
 func TestARunOfTheSameRulesStillWrites(t *testing.T) {
 	g, sh := readOnlyRig(t)
 	pol := g.portal.policy
-	pol.Version, pol.ReadOnly = 3, false
+	pol.Version, pol.ReadOnly, pol.Copies = 3, false, nil
 	g.portal.set(pol)
 	waitFor(t, "version 3", func() bool { return g.p.Refresh(context.Background()) == nil })
 	if code, got := g.sendTo(t, http.MethodPost, "https://api.github.com/repos/example-org/shop-web/pulls", []byte("{}")); code != http.StatusCreated {
@@ -341,7 +341,7 @@ func TestATryOfATaskGrantedNothingOnItsRepositoryFetchesAsARealRunDoes(t *testin
 			git := withCred(rule("git", "github.com", "GET|POST /{repo}.git/**"), "github", wire.Inject{BasicUser: "x-access-token"})
 			git.Set = len(u.Credentials) == 0
 			pol := policy(2, git)
-			pol.ReadOnly, pol.Ungranted = true, u
+			pol.ReadOnly, pol.Copies, pol.Ungranted = true, []wire.PolicyCopy{{Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, PullRequests: "write"}}, u
 			g.portal.set(pol)
 			waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
 			if code, got := g.sendTo(t, http.MethodGet, "https://github.com/example-org/shop-web.git/info/refs?service=git-upload-pack", nil); code != http.StatusCreated || g.forge.calls() != 1 {

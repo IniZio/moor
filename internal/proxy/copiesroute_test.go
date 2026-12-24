@@ -75,10 +75,8 @@ func (f *fakeCopies) seen() ([]string, []string) {
 	return slices.Clone(f.opens), slices.Clone(f.calls)
 }
 
-// copyReports is what the fake portal keeps for these tests: the Moor-Copies header of each policy call, and each
-// opened call, which fails when openedFails is set.
+// copyReports is what the fake portal keeps for these tests: each opened call, which fails when openedFails is set.
 type copyReports struct {
-	headers     []string
 	opened      []copyCall
 	openedFails bool
 }
@@ -102,12 +100,6 @@ func (f *fakePortal) copyRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (f *fakePortal) copiesHeaders() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.headers)
 }
 
 func (f *fakePortal) openedCalls() []copyCall {
@@ -148,13 +140,6 @@ func copiesRig(t *testing.T, pol wire.Policy, copies *fakeCopies) *forgeRig {
 	g.portal.set(pol)
 	waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
 	return g
-}
-
-func TestEveryPolicyCallSaysTheProxyServesCopies(t *testing.T) {
-	g := copiesRig(t, copiesPolicy(), &fakeCopies{})
-	if got := g.portal.copiesHeaders(); len(got) == 0 || slices.ContainsFunc(got, func(h string) bool { return h != "1" }) {
-		t.Errorf("the policy calls carried %s %q, want 1 on each", wire.CopiesHeader, got)
-	}
 }
 
 // A fetch and a REST read of each repository of the list, in any letter case, reach that repository's copy and not
@@ -375,25 +360,4 @@ func TestAFailedOpenedCallStillAnswersTheRequest(t *testing.T) {
 		t.Errorf("%d %q, want the copy's answer", code, got)
 	}
 	waitFor(t, "the opened call", func() bool { return len(g.portal.openedCalls()) == 1 })
-}
-
-// A portal of an earlier release sends read_only and no list: the list is then the task's own repository, with pull
-// request write, and no pin.
-func TestReadOnlyWithNoListIsAListOfTheOwnRepository(t *testing.T) {
-	pol := copiesPolicy()
-	pol.Copies, pol.ReadOnly = nil, true
-	copies := &fakeCopies{}
-	g := copiesRig(t, pol, copies)
-	if code, got := g.sendTo(t, http.MethodPost, "https://api.github.com/repos/example-org/shop-web/pulls", []byte("{}")); code != http.StatusCreated {
-		t.Errorf("a pull request: %d %q, want the own copy's answer", code, got)
-	}
-	if code, got := g.sendTo(t, http.MethodPost, "https://github.com/"+uiRepo+".git/git-receive-pack", receivePack(t, gitCaps, create("refs/heads/fix"))); code != http.StatusForbidden || !strings.HasPrefix(got, "shadow_unsimulated ") {
-		t.Errorf("a push to shop-web-ui: %d %q, want shadow_unsimulated", code, got)
-	}
-	if opens, _ := copies.seen(); !slices.Equal(opens, []string{"example-org/shop-web   write " + value}) {
-		t.Errorf("the copies opened %q, want the own repository's alone with write", opens)
-	}
-	if n := g.forge.calls(); n != 0 {
-		t.Errorf("GitHub saw %d requests, want none", n)
-	}
 }

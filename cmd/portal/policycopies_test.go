@@ -33,18 +33,9 @@ func armWithRepos(id string) domain.Task {
 	return t
 }
 
-func withCopies(r req) req {
-	r.headers[wire.CopiesHeader] = "1"
-	return r
-}
-
-func policyOfTask(t *testing.T, a *app, tk tokens, id string, kind domain.ProxyKind, header bool) (reply, wire.Policy) {
+func policyOfTask(t *testing.T, a *app, tk tokens, id string, kind domain.ProxyKind) (reply, wire.Policy) {
 	t.Helper()
-	r := asProxy(http.MethodGet, "/internal/policy/"+id, tk.mint(domain.TaskID(id), kind), "")
-	if header {
-		r = withCopies(r)
-	}
-	got := a.do(r)
+	got := a.do(asProxy(http.MethodGet, "/internal/policy/"+id, tk.mint(domain.TaskID(id), kind), ""))
 	got.has(t, http.StatusOK)
 	var p wire.Policy
 	if err := json.Unmarshal([]byte(got.body), &p); err != nil {
@@ -53,11 +44,13 @@ func policyOfTask(t *testing.T, a *app, tk tokens, id string, kind domain.ProxyK
 	return got, p
 }
 
-func TestABoxProxyOfAMeasuredTaskThatSetsTheHeaderGetsItsCopiesAndNoReadOnly(t *testing.T) {
+// The policy of a task a Try measures says read_only and lists the arm's copies, own repository first, whatever the
+// proxy sets on its call.
+func TestABoxProxyOfAMeasuredTaskGetsReadOnlyAndItsCopies(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(armWithRepos("51"))
-	got, p := policyOfTask(t, a, tk, "51", domain.BoxProxy, true)
+	got, p := policyOfTask(t, a, tk, "51", domain.BoxProxy)
 	repo := func(r domain.Repo) wire.Repo { return wire.Repo{Host: string(r.Host), Path: string(r.Path)} }
 	want := []wire.PolicyCopy{
 		{Repo: repo(shopWeb), Ref: "refs/pull/129/head", Commit: "4f0c2d1", PullRequests: "write"},
@@ -68,19 +61,7 @@ func TestABoxProxyOfAMeasuredTaskThatSetsTheHeaderGetsItsCopiesAndNoReadOnly(t *
 	if !reflect.DeepEqual(p.Copies, want) {
 		t.Errorf("copies %+v, want %+v", p.Copies, want)
 	}
-	got.lacks(t, "read_only")
-}
-
-func TestTheSameProxyWithoutTheHeaderGetsReadOnlyAndNoCopies(t *testing.T) {
-	t.Parallel()
-	a, tk := accessApp(t)
-	a.seed(armWithRepos("51"))
-	got, p := policyOfTask(t, a, tk, "51", domain.BoxProxy, false)
 	got.has(t, http.StatusOK, `"read_only":true`)
-	got.lacks(t, "copies")
-	if len(p.Copies) != 0 {
-		t.Errorf("copies %+v without the header", p.Copies)
-	}
 }
 
 func TestADeskProxyGetsNeitherReadOnlyNorCopiesAndATaskNoTryMeasuresGetsNoCopies(t *testing.T) {
@@ -97,7 +78,7 @@ func TestADeskProxyGetsNeitherReadOnlyNorCopiesAndATaskNoTryMeasuresGetsNoCopies
 		"a Box proxy of an unmeasured":    {"52", domain.BoxProxy},
 		"a desk proxy of an unmeasured":   {"52", domain.DeskProxy},
 	} {
-		got, _ := policyOfTask(t, a, tk, c.id, c.kind, true)
+		got, _ := policyOfTask(t, a, tk, c.id, c.kind)
 		if strings.Contains(got.body, "copies") || strings.Contains(got.body, "read_only") {
 			t.Errorf("%s: policy holds copies or read_only: %s", name, got.body)
 		}

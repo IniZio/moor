@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/proxy"
-	"github.com/IniZio/moor/internal/wire"
 )
 
 func TestAPolicyReadAnsweredBeforeTheTaskEndedDoesNotOutliveTheEnd(t *testing.T) {
@@ -36,10 +35,8 @@ func TestAPolicyReadAnsweredBeforeTheTaskEndedDoesNotOutliveTheEnd(t *testing.T)
 	}
 }
 
-// answerPolicy answers a policy read, called with mu held, which a hold lets go of while it waits. It keeps the
-// read's Moor-Copies header.
-func (f *fakePortal) answerPolicy(w http.ResponseWriter, r *http.Request) {
-	f.headers = append(f.headers, r.Header.Get(wire.CopiesHeader))
+// answerPolicy answers a policy read, called with mu held, which a hold lets go of while it waits.
+func (f *fakePortal) answerPolicy(w http.ResponseWriter, _ *http.Request) {
 	pol, hold := f.policy, f.hold
 	if hold != nil {
 		f.hold = nil

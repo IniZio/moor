@@ -75,7 +75,7 @@ func TestATryOfATaskGrantedNoPushRefusesThePushBeforeTheShadow(t *testing.T) {
 	sh := &fakeShadow{}
 	g := newForgeRig(t, func(c *proxy.Config) { c.Shadow = sh.open })
 	pol := policy(2, withCred(rule("git", "github.com", "GET|POST /{repo}.git/**"), "github", wire.Inject{BasicUser: "x-access-token"}))
-	pol.ReadOnly, pol.NoOwnPush = true, true
+	pol.ReadOnly, pol.Copies, pol.NoOwnPush = true, []wire.PolicyCopy{{Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, PullRequests: "write"}}, true
 	g.portal.set(pol)
 	waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
 	_, got := g.sendTo(t, http.MethodPost, "https://github.com/example-org/shop-web.git/git-receive-pack", receivePack(t, gitCaps, create("refs/heads/fix")))

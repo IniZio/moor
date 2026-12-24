@@ -151,7 +151,7 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 	p.DefaultPush = defaultPushesOf(w.DefaultPush)
 	p.NoOwnPush = w.NoOwnPush
 	p.OwnPulls = slices.Clone(w.OwnPulls)
-	p.Copies = copiesOf(w, p.Repo)
+	p.Copies = copiesOf(w)
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)
 		if err != nil {
@@ -165,12 +165,8 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 	return p, nil
 }
 
-// copiesOf is the list of copies the portal sent. A portal of an earlier release sends read_only and no list, which
-// stands for the task's own repository with pull request write, as that portal's proxy had.
-func copiesOf(w wire.Policy, own domain.Repo) []domain.Copy {
-	if w.ReadOnly && len(w.Copies) == 0 {
-		return []domain.Copy{{Repo: own, PullRequests: domain.AccessWrite}}
-	}
+// copiesOf is the list of copies the portal sent.
+func copiesOf(w wire.Policy) []domain.Copy {
 	var out []domain.Copy
 	for _, c := range w.Copies {
 		out = append(out, domain.Copy{
@@ -287,7 +283,6 @@ func (p *Proxy) exchange(ctx context.Context, method, path string, body, out any
 	req.Header.Set("Authorization", "Bearer "+p.cfg.Token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(wire.PushRulesHeader, "1")
-	req.Header.Set(wire.CopiesHeader, "1")
 	resp, err := p.cfg.Client.Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("portal %s: %w", path, err)
