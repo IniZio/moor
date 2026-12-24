@@ -82,6 +82,13 @@ func (h *holding) noteLayout(ctx context.Context) {
 	}
 }
 
+// noteSlots records the slots the runner said it has. A failed write is logged and the link goes on.
+func (h *holding) noteSlots(ctx context.Context) {
+	if err := h.c.cfg.Store.NoteSlots(context.WithoutCancel(ctx), h.id, h.slots); err != nil {
+		h.log.Warn("slots not recorded", "err", err)
+	}
+}
+
 // offerImages names the operator's task images, so a runner that is new or just updated fetches the ones it lacks before
 // a task start needs them. A runner that does not know the op is left as it is. Its answer, the Box image's content,
 // is recorded, and a change sweeps the warm keys.

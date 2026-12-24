@@ -102,6 +102,8 @@ func (noMachines) Machine(context.Context, domain.RunnerID) (domain.Machine, err
 
 func (noMachines) Machines(context.Context) ([]domain.Machine, error) { return nil, nil }
 
+func (noMachines) Queue(context.Context) ([]domain.QueuedTask, error) { return nil, nil }
+
 func pageAt(t *testing.T, deps Deps, path string) (int, string) {
 	t.Helper()
 	deps.Machines = noMachines{}

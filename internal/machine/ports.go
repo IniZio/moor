@@ -20,6 +20,8 @@ type Store interface {
 	NoteUpdate(ctx context.Context, id domain.RunnerID, u domain.MachineUpdate) error
 	NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error)
 	NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error)
+	// NoteSlots records how many slots the machine's runner has.
+	NoteSlots(ctx context.Context, id domain.RunnerID, slots int) error
 	// NoteShort records what the machine's host is short of while it holds tasks back, the zero value for nothing.
 	NoteShort(ctx context.Context, id domain.RunnerID, short domain.HostShort) error
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
@@ -30,6 +32,8 @@ type Store interface {
 	// WaitingTasks lists up to limit queued tasks in queue order: oldest first, each at the age of the oldest task that
 	// waits for the tasks it started and waits for it, when that is older.
 	WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error)
+	// WaitingQueue lists every queued task with the slots it holds, in the order of WaitingTasks.
+	WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error)
 	TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.Task, error)
 	// QueuedPrepares lists the queued Prepare tasks that wait for the machine.
 	QueuedPrepares(ctx context.Context, id domain.RunnerID) ([]domain.TaskID, error)

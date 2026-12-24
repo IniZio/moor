@@ -28,19 +28,23 @@ const (
 	// WaitHostShort is no linked machine able to take the task, and at least one holding it back as its host is short
 	// of memory or processors.
 	WaitHostShort WaitKind = "host_short"
+	// WaitBehindQueued is a task that waits for slots on a machine that has them free, because an earlier queued task that
+	// holds more of them goes first. Wait.First is that task.
+	WaitBehindQueued WaitKind = "behind_queued"
 )
 
 // Wait says why a waiting task is not placed. Kind is empty when nothing holds it back, such as a linked machine
 // that is idle and takes it on the next placement. Busy lists the machines whose slots are taken, and Holders the
 // tasks on them, which the caller reads from the store. Machines are those an update holds, those whose host is
 // short of something, or the one machine a reconnecting wait names, and Until is when a
-// model limit ends, zero when the host gave no time.
+// model limit ends, zero when the host gave no time. First is the queued task that goes first, for a wait behind one.
 type Wait struct {
 	Kind     WaitKind
 	Busy     []RunnerID
 	Holders  []TaskID
 	Machines []RunnerID
 	Until    time.Time
+	First    QueuedTask
 }
 
 // unlinkedWait is the wait when no machine is linked: for the machine that can link again and was heard last, within

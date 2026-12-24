@@ -23,14 +23,15 @@ const holdsSlot = "t.state IN " + onMachine + " AND NOT " + waitsForStarted
 const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubkey, m.build, m.link_gen, m.holder_addr,
 	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content, m.layout, m.join_expires_at, m.short_phase, m.short_detail,
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `),
-	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + waitsForStarted + `)
+	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + waitsForStarted + `),
+	m.slots, (SELECT COALESCE(sum(GREATEST(t.boxes, 1)), 0) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `)
 FROM machines m `
 
 func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var m domain.Machine
 	var heard, draining, revoked, since, joinBy *time.Time
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &m.Held)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan machine: %w", err)
 	}
@@ -125,6 +126,12 @@ func (s *Store) NoteLayout(ctx context.Context, id domain.RunnerID, layout domai
 	return n == 1, err
 }
 
+// NoteSlots records how many slots the machine's runner has.
+func (s *Store) NoteSlots(ctx context.Context, id domain.RunnerID, slots int) error {
+	_, err := s.exec(ctx, "note machine slots", "UPDATE machines SET slots = $2 WHERE id = $1", string(id), slots)
+	return err
+}
+
 // NoteShort records what the machine's host is short of while it holds tasks back, the zero value for nothing.
 func (s *Store) NoteShort(ctx context.Context, id domain.RunnerID, short domain.HostShort) error {
 	_, err := s.exec(ctx, "note machine shortage", "UPDATE machines SET short_phase = $2, short_detail = $3 WHERE id = $1", string(id), short.Phase, short.Detail)
@@ -192,12 +199,30 @@ waited AS (
 	JOIN task_events e ON e.task_id = w.id AND e.kind = $4 AND e.data->>'text' ~ $3)
 SELECT task, min(created_at) AS at FROM waited GROUP BY task`
 
+// waitingQuery reads cols of the queued tasks in queue order, up to the limit in $1, which is none for NULL. WaitingTasks
+// and WaitingQueue both read it, so they share one order.
+func waitingQuery(cols string) string {
+	return "WITH a AS (" + waitedAt + ") SELECT " + cols + " FROM tasks t LEFT JOIN a ON a.task = t.id " +
+		"WHERE t.state = 'queued' ORDER BY LEAST(t.created_at, a.at), t.created_at, t.id LIMIT $1"
+}
+
+// WaitingQueue lists every queued task with the slots it holds, in the order of WaitingTasks.
+func (s *Store) WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error) {
+	rows, err := s.db.Query(ctx, waitingQuery("t.id, GREATEST(t.boxes, 1)"), nil, string(domain.TaskSource), startedNote, string(domain.KindNote))
+	if err != nil {
+		return nil, fmt.Errorf("waiting queue: %w", err)
+	}
+	queue, err := pgx.CollectRows(rows, pgx.RowToStructByPos[domain.QueuedTask])
+	if err != nil {
+		return nil, fmt.Errorf("waiting queue: %w", err)
+	}
+	return queue, nil
+}
+
 // WaitingTasks lists up to limit queued tasks in queue order: each at its age, or at the age of the oldest task that
 // waits for it when that is older, since that task's report waits on it. It is one query per call.
 func (s *Store) WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error) {
-	rows, err := s.db.Query(ctx, "WITH a AS ("+waitedAt+") SELECT t.id FROM tasks t LEFT JOIN a ON a.task = t.id "+
-		"WHERE t.state = 'queued' ORDER BY LEAST(t.created_at, a.at), t.created_at, t.id LIMIT $1",
-		limit, string(domain.TaskSource), startedNote, string(domain.KindNote))
+	rows, err := s.db.Query(ctx, waitingQuery("t.id"), limit, string(domain.TaskSource), startedNote, string(domain.KindNote))
 	if err != nil {
 		return nil, fmt.Errorf("waiting tasks: %w", err)
 	}

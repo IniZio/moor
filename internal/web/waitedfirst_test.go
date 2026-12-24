@@ -14,7 +14,7 @@ type slotsTaken struct {
 	holders []domain.TaskID
 }
 
-func (s slotsTaken) WaitingFor(context.Context) (domain.Wait, error) {
+func (s slotsTaken) WaitingFor(context.Context, domain.Task) (domain.Wait, error) {
 	return domain.Wait{Kind: domain.WaitSlotsTaken, Holders: s.holders}, nil
 }
 

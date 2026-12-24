@@ -32,6 +32,8 @@ type waitView struct {
 	Screen string
 	// Short is the row tail and tag where waitShort words the kind too broadly, such as which tasks it waits for.
 	Short string
+	// Named tells that Text already names the Tasks, so Line adds none.
+	Named bool
 	// Mine tells a prompt only a person can answer that reaches the viewer, who alone sees it as needing them, and
 	// Others one that waits for the person who started the task, someone else.
 	Mine, Others bool
@@ -120,9 +122,25 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms), "")
 	case domain.WaitHostShort:
 		return shortView(w, ms)
+	case domain.WaitBehindQueued:
+		return behindQueuedView(w.First)
 	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks:
 	}
 	return nil
+}
+
+// behindQueuedView says a task waits behind the earlier queued task first, which waits for first.Slots free slots on a
+// machine that has them free for this one, and links it.
+func behindQueuedView(first domain.QueuedTask) *waitView {
+	id, slots := string(first.ID), "a free slot"
+	if first.Slots > 1 {
+		slots = fmt.Sprintf("%d free slots", first.Slots)
+	}
+	waits, more := "Queued behind #"+id+".", "It was queued first and waits for "+slots+"."
+	return &waitView{
+		Kind: domain.WaitBehindQueued, Waits: waits, Head: "Queued behind", More: more, Tasks: []string{id},
+		Text: waits + " " + more, Named: true, Short: "queued behind #" + id,
+	}
 }
 
 // reconnectingText names the machine that was heard last and is expected to link again.
@@ -225,7 +243,7 @@ func waitMore(v waitView) templ.Component {
 
 // Line is the view as one plain line, for the JSON.
 func (v waitView) Line() string {
-	if len(v.Tasks) == 0 {
+	if len(v.Tasks) == 0 || v.Named {
 		return v.Text
 	}
 	ids := make([]string, len(v.Tasks))
@@ -253,7 +271,7 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if w := domain.UpdateWait(ms, s.now()); w.Kind != "" {
 		return waitViewOf(w, ms...)
 	}
-	w, err := s.deps.Machines.WaitingFor(ctx)
+	w, err := s.deps.Machines.WaitingFor(ctx, t)
 	if err != nil {
 		return nil
 	}
@@ -310,6 +328,10 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 	if err != nil {
 		return
 	}
+	queue, err := s.deps.Machines.Queue(ctx)
+	if err != nil {
+		queue = nil
+	}
 	for i, it := range items {
 		if it.Task.State != domain.Queued {
 			continue
@@ -318,13 +340,15 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 			rows[i].Wait = "waiting for " + string(ahead.Spec.Name) + " #" + string(ahead.ID) + " to end"
 			continue
 		}
-		rows[i].Wait = waitTag(waitViewOf(rowWait(ms, s.now()), ms...).holding(it.Task.Slots()))
+		rows[i].Wait = waitTag(waitViewOf(rowWait(ms, queue, it.Task, s.now()), ms...).holding(it.Task.Slots()))
 	}
 }
 
-func rowWait(ms []domain.Machine, now time.Time) domain.Wait {
+// rowWait is the wait of the queued task t, from the machines and the queue as one read gave them. A queue that could not be
+// read, or that lacks t, leaves it to the machines alone.
+func rowWait(ms []domain.Machine, queue []domain.QueuedTask, t domain.Task, now time.Time) domain.Wait {
 	if w := domain.UpdateWait(ms, now); w.Kind != "" {
 		return w
 	}
-	return domain.WaitOf(ms, now)
+	return domain.WaitInQueue(ms, queue, t.ID, t.Slots(), now)
 }
