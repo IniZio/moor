@@ -180,10 +180,8 @@ func inboxSummary(it domain.InboxItem) string {
 		return "prepare failed: " + domain.FirstLine(it.Prepare.Failure) + " · " + it.Why
 	case a == nil:
 		return "ended: " + it.Why
-	case a.Spec != nil && a.Spec.File != "":
-		return "saved task change: " + domain.FirstLine(a.Text) + " · " + it.Why
 	case a.Spec != nil:
-		return "repository settings change: " + domain.FirstLine(a.Text) + " · " + it.Why
+		return specNoun(a.Spec.Kind()) + " change: " + domain.FirstLine(a.Text) + " · " + it.Why
 	case a.Kind == domain.AskPropose:
 		return "home change: " + a.Branch + " · " + it.Why
 	}
@@ -355,11 +353,12 @@ func questionParts(text string) (head, body string) {
 // agent can still take the decision.
 func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a domain.Ask, names personNames, now time.Time) {
 	c.Head = domain.FirstLine(a.Text)
-	switch {
-	case a.Spec.File == "":
+	switch a.Spec.Kind() {
+	case domain.RepoSpecKind:
 		c.Source, c.SourceHref = "Repository settings", "/repositories"
-	case strings.HasPrefix(a.Spec.File, domain.SavedSpecDir):
-		c.Source, c.SourceHref = "Saved task "+strings.TrimSuffix(strings.TrimPrefix(a.Spec.File, domain.SavedSpecDir), ".yaml"), savedTaskHref(a.Spec.File)
+	case domain.SavedTaskKind:
+		c.Source, c.SourceHref = "Saved task "+string(domain.SavedName(a.Spec.File)), savedTaskHref(a.Spec.File)
+	case domain.TaskSpecKind:
 	}
 	views := asksOf(t, []domain.Ask{a}, names, now, t.Harness)
 	s.specDiffs(ctx, t, []domain.Ask{a}, views)

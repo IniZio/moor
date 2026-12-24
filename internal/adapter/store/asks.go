@@ -70,17 +70,17 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 	// task spec.
 	var doc, specText, taskFile, taskText *string
 	var specBase, taskBase *int
-	switch {
-	case a.Spec != nil && a.Spec.File != "":
-		doc, taskFile, taskBase, taskText = &a.Spec.File, &a.Spec.File, &a.Spec.Base, &a.Spec.Text
-	case a.Spec != nil:
-		name := repoSpecDoc
-		doc, specBase, specText = &name, &a.Spec.Base, &a.Spec.Text
-	}
 	var docBase *int
 	var docText *string
 	if a.Spec != nil {
 		docBase, docText = &a.Spec.Base, &a.Spec.Text
+		switch a.Spec.Kind() {
+		case domain.SavedTaskKind, domain.TaskSpecKind:
+			doc, taskFile, taskBase, taskText = &a.Spec.File, &a.Spec.File, &a.Spec.Base, &a.Spec.Text
+		case domain.RepoSpecKind:
+			name := repoSpecDoc
+			doc, specBase, specText = &name, &a.Spec.Base, &a.Spec.Text
+		}
 	}
 	var expires *time.Time
 	if !a.Expires.IsZero() {

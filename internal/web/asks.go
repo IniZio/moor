@@ -74,11 +74,14 @@ func jsonAskOf(a domain.Ask) jsonAsk {
 		Created: a.Created, Answered: a.Answered, Answer: a.Answer, By: string(a.By), Superseded: a.Superseded,
 		Branch: a.Branch, Change: a.Change, Delivery: string(a.Delivery), Undelivered: a.Undelivered,
 	}
-	switch {
-	case a.Spec != nil && a.Spec.File != "":
-		out.TaskSpec = &jsonSpecChange{File: a.Spec.File, Base: a.Spec.Base, Text: a.Spec.Text}
-	case a.Spec != nil:
-		out.RepoSpec = &jsonSpecChange{Base: a.Spec.Base, Text: a.Spec.Text}
+	if a.Spec != nil {
+		change := &jsonSpecChange{File: a.Spec.File, Base: a.Spec.Base, Text: a.Spec.Text}
+		switch a.Spec.Kind() {
+		case domain.SavedTaskKind, domain.TaskSpecKind:
+			out.TaskSpec = change
+		case domain.RepoSpecKind:
+			out.RepoSpec = change
+		}
 	}
 	if !a.Expires.IsZero() {
 		out.Expires = &a.Expires
@@ -204,7 +207,7 @@ func (s *server) answerAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	got, err := s.answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()), sightOf(r.Context()))
 	var stale *domain.StaleSettingsError
-	if errors.As(err, &stale) && got.Spec != nil && got.Spec.File != "" && s.deps.TaskSpecs != nil {
+	if errors.As(err, &stale) && got.Spec != nil && got.Spec.Kind().OfTaskSpec() && s.deps.TaskSpecs != nil {
 		s.staleProposal(w, r, got.Spec.File, err)
 		return
 	}

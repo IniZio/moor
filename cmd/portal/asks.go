@@ -397,7 +397,7 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
 	apply := func() error { return a.applySpec(ctx, t, ask, by) }
-	if ask.Spec.File != "" {
+	if ask.Spec.Kind().OfTaskSpec() {
 		apply = func() error { return a.applyTaskSpec(ctx, t, ask, by, sight) }
 	}
 	var stale *domain.StaleSettingsError
@@ -439,8 +439,10 @@ func (a asks) staleSpec(ctx context.Context, t domain.Task, ask domain.Ask, stal
 	if err != nil {
 		return got, err
 	}
-	if ask.Spec.File != "" {
+	switch ask.Spec.Kind() {
+	case domain.SavedTaskKind, domain.TaskSpecKind:
 		return got, fmt.Errorf("ask %d of %s: %w: stale, task spec %s moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, ask.Spec.File, stale.Newest, stale)
+	case domain.RepoSpecKind:
 	}
 	return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen", ask.ID, ask.Task, domain.ErrRefused, stale.Newest)
 }
@@ -454,7 +456,7 @@ func (a asks) specRefusal(ask domain.Ask, answer string) error {
 		return fmt.Errorf("ask %d of %s: %w: unanswered, nobody answered in time", ask.ID, ask.Task, domain.ErrRefused)
 	case answer != domain.ApplyAnswer && answer != domain.DropAnswer:
 		return fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.ApplyAnswer, domain.DropAnswer)
-	case ask.Spec.File == "" && a.repoSpecs == nil:
+	case ask.Spec.Kind() == domain.RepoSpecKind && a.repoSpecs == nil:
 		return fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
 	}
 	return nil

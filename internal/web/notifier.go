@@ -106,10 +106,8 @@ func (n *Notifier) tellAsk(ctx context.Context, t domain.Task, a domain.Ask) {
 	for _, r := range reach.To {
 		body := "asks: " + domain.FirstQuestion(a.Text)
 		switch {
-		case a.Spec != nil && a.Spec.File != "":
-			body = "saved task change for you: " + domain.FirstLine(a.Text)
 		case a.Spec != nil:
-			body = "repository settings change for you: " + domain.FirstLine(a.Text)
+			body = specNoun(a.Spec.Kind()) + " change for you: " + domain.FirstLine(a.Text)
 		case a.Revert():
 			body = "held-out lost, revert for you: " + a.Branch
 		case a.Kind == domain.AskPropose:

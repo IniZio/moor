@@ -120,15 +120,15 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 	}
 	v.Short = domain.FirstLine(a.Text)
 	what := "this repository's settings"
-	if a.Spec.File != "" {
-		what, v.Spec = "the saved task", specTitle(a.Spec.File)
+	if a.Spec.Kind().OfTaskSpec() {
+		what, v.Spec = "the saved task", specTitle(*a.Spec)
 	}
 	switch {
 	case a.Answer == domain.StaleAnswer:
 		v.State, v.Note = askStale, fmt.Sprintf("stale: %s moved on past v%d", what, a.Spec.Base)
 	case a.Expired(now):
 		v.State, v.Note = askUnanswered, "nobody answered in time"
-	case !a.Answered && a.Spec.File != "" && !a.Taskless() && !t.State.Live() && !a.Kind.AfterEnd():
+	case !a.Answered && a.Spec.Kind().OfTaskSpec() && !a.Taskless() && !t.State.Live() && !a.Kind.AfterEnd():
 		v.State, v.Note = askUnanswered, "unanswered: the task ended, so its change can no longer be applied"
 	case !a.Answered:
 		v.State, v.Base, v.Options = askSpec, a.Spec.Base, []string{domain.ApplyAnswer, domain.DropAnswer}
@@ -142,11 +142,11 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 }
 
 // specTitle is how the run page names a task spec proposal's spec: the task's own as this task's spec.
-func specTitle(file string) string {
-	if strings.HasPrefix(file, domain.OwnSpecDir) {
+func specTitle(c domain.SpecChange) string {
+	if c.Kind() == domain.TaskSpecKind {
 		return "this task"
 	}
-	return "saved task " + file
+	return "saved task " + c.File
 }
 
 // answeredNote is the answer and who gave it, and why it did not reach the agent when it did not.
@@ -239,14 +239,24 @@ func reachTo(views []askView, list []domain.Ask, t domain.Task, aud askAudience,
 // specDiffs shows each open spec proposal as its change from its base version, and a task spec one with what it reaches.
 func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask, views []askView) {
 	for i, a := range list {
-		switch {
-		case views[i].State != askSpec:
-		case a.Spec.File != "" && s.deps.TaskSpecs != nil:
-			views[i].Diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, a.Spec.File, a.Spec.Base, a.Spec.Text)
-			views[i].Reach = s.reach(ctx, t, *a.Spec)
-			views[i].Access, views[i].Refusal = s.access(ctx, t, *a.Spec)
-		case a.Spec.File == "" && s.deps.RepoSpecs != nil:
-			views[i].Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, a.Spec.Base, a.Spec.Text)
+		if views[i].State == askSpec {
+			s.fillSpecDiff(ctx, t, *a.Spec, &views[i])
+		}
+	}
+}
+
+// fillSpecDiff sets the diff of the open spec proposal c, and for a task spec what it reaches.
+func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecChange, v *askView) {
+	switch c.Kind() {
+	case domain.SavedTaskKind, domain.TaskSpecKind:
+		if s.deps.TaskSpecs != nil {
+			v.Diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, c.File, c.Base, c.Text)
+			v.Reach = s.reach(ctx, t, c)
+			v.Access, v.Refusal = s.access(ctx, t, c)
+		}
+	case domain.RepoSpecKind:
+		if s.deps.RepoSpecs != nil {
+			v.Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, c.Base, c.Text)
 		}
 	}
 }
