@@ -69,11 +69,11 @@ func reasonFold(reason []string) int {
 	return shown
 }
 
-// wordEnd is cut moved back to the space that ends the word before it, at most a row back. A word longer than a row is
+// wordEnd is cut moved back to the white space that ends the word before it, at most a row back. A word longer than a row is
 // cut inside itself, before any mark, joiner or variation selector, so the cut parts no character a person sees as one.
 func wordEnd(runes []rune, cut int) int {
 	for i := cut; i > 0 && i >= cut-reasonRowChars; i-- {
-		if runes[i] == ' ' {
+		if unicode.IsSpace(runes[i]) {
 			return i
 		}
 	}

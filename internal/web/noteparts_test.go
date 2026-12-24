@@ -57,6 +57,7 @@ func TestTheFoldOfAReasonCutsAtAWordAndALineBreakStartsARow(t *testing.T) {
 		{"a cut steps back at most a row to end a word", []string{"See " + strings.Repeat("a", 300)}, 4 * n},
 		{"a cut keeps an accent with its letter", []string{strings.Repeat("e", 4*n) + "\u0301" + strings.Repeat("e", 3*n)}, 4*n - 1},
 		{"a cut keeps the marks of a Thai letter with it", []string{strings.Repeat("ก", 4*n-2) + "กี่" + strings.Repeat("ก", 3*n)}, 4*n - 2},
+		{"any white space ends a word", []string{strings.Repeat("a", 4*n-5) + "\t" + strings.Repeat("b", 3*n)}, 4*n - 5},
 		{"a cut keeps a joined emoji whole", []string{strings.Repeat("a", 4*n-2) + "\U0001F468\u200d\U0001F469\u200d\U0001F467" + strings.Repeat("a", 3*n)}, 4*n - 2},
 	}
 	for _, tc := range tests {
