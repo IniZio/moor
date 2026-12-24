@@ -132,7 +132,7 @@ func TestTheTaskIsRefusedAProposalOfTheSettingsThatNobodyWouldBeToldOfUnlessAPer
 		{"a starter who decides", miaPerson, false, knownNotify{}, "Open the shop", taskAnswer},
 		{"a service started it", service, false, knownNotify{}, "Open the shop", nobody},
 		{"a service started it and it names a person who decides", service, false, knownNotify{known: []domain.Person{anaPerson}}, "Open the shop\nAsk @github.com/ana", taskAnswer},
-		{"a service started it and it names a service", service, false, knownNotify{known: []domain.Person{service}}, "Open the shop\nAsk @service:nightly", nobody},
+		{"a service started it and it names a service", service, false, knownNotify{known: []domain.Person{service}}, "Open the shop\nAsk @service:nightly", nobodyWrongLogin("why")},
 		{"no notifier", miaPerson, false, nil, "Open the shop", nobody},
 		{"a Try measures it with no notifier", service, true, nil, "Open the shop", taskAnswer},
 		{"a Try measures it and nobody would be told", service, true, knownNotify{}, "Open the shop", taskAnswer},
@@ -191,7 +191,7 @@ func checkWhoIsToldOf(t *testing.T, target, head string) {
 	}{
 		"no notifier":                    {miaPerson, false, nil, "w", nobody},
 		"a service started it":           {service, false, knownNotify{}, "w", nobody},
-		"it names a service":             {service, false, knownNotify{known: []domain.Person{service}}, "w\nAsk @service:nightly", nobody},
+		"it names a service":             {service, false, knownNotify{known: []domain.Person{service}}, "w\nAsk @service:nightly", nobodyWrongLogin("why")},
 		"a Try measures it, no notifier": {service, true, nil, "w", head},
 		"a Try measures it, nobody told": {service, true, knownNotify{}, "w", head},
 		"a starter who decides":          {miaPerson, false, knownNotify{}, "w", head},

@@ -209,7 +209,7 @@ func (in proposeArgs) whole() bool {
 func (t taskScope) proposeDoc(ctx context.Context, s *server, in proposeArgs, ask domain.Ask, propose func(domain.Ask) (domain.Ask, error)) (*mcp.CallToolResult, any, error) {
 	if in.isDoc() {
 		if nobody, err := t.nobodyDecides(ctx, s, ask); err != nil || nobody {
-			return toolRefusal(nobodyLine("why")), nil, err
+			return toolRefusal(nobodyLine("why", ask.Text)), nil, err
 		}
 	}
 	got, err := propose(ask)

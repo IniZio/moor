@@ -233,7 +233,7 @@ func TestANoteThatNamesAPersonWhoDecidesIsKeptWithNobodyWhoSavedAndOneThatNamesA
 			want string
 		}{
 			"a person who decides": {"Allow files\nAsk @github.com/ana", "Proposed a change to "},
-			"a service":            {"Allow files\nAsk @service:nightly", "nobody can decide this yet, name a person who decides in note with an @ before their login"},
+			"a service":            {"Allow files\nAsk @service:nightly", "nobody can decide this yet, no @ login in note matches a person who decides, name a person who decides in note with an @ before their login"},
 		} {
 			g := unsavedRig(anaPerson, domain.ServicePerson("nightly"))
 			args := map[string]any{"target": target, "note": c.note, "edits": filesEdit()}

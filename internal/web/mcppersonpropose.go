@@ -129,7 +129,7 @@ func (p personScope) keep(ctx context.Context, s *server, doc proposalDoc, in pe
 	ask.Spec, ask.SpecEdits = proposeArgs{Text: in.Text, Edits: in.Edits}.specChange()
 	ask.Spec.File = file
 	if nobody, err := s.nobodyDecides(ctx, nil, ask); err != nil || nobody {
-		return toolRefusal(nobodyLine("note")), nil, err
+		return toolRefusal(nobodyLine("note", ask.Text)), nil, err
 	}
 	got, err := s.deps.Asks.ProposeTaskless(ctx, ask)
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
@@ -143,9 +143,13 @@ func (p personScope) keep(ctx context.Context, s *server, doc proposalDoc, in pe
 }
 
 // nobodyLine is the refusal of a proposal that reaches nobody who decides it: its words, with the name of the field that
-// holds the reason and can name a person.
-func nobodyLine(reason string) string {
-	return "nobody can decide this yet, name a person who decides in " + reason + " with an @ before their login\n"
+// holds the reason and can name a person. A reason that writes an @ login says none matches a person who decides, and
+// repeats nothing of what it wrote.
+func nobodyLine(field, reason string) string {
+	if domain.WritesMention(reason) {
+		return "nobody can decide this yet, no @ login in " + field + " matches a person who decides, name a person who decides in " + field + " with an @ before their login\n"
+	}
+	return "nobody can decide this yet, name a person who decides in " + field + " with an @ before their login\n"
 }
 
 // nobodyDecides tells whether the proposal ask reaches nobody: no person who decides is told of it, by task when it has
