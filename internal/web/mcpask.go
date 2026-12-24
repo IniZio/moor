@@ -117,7 +117,7 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	in, ok := call.shape()
 	files, size := in.parts()
 	switch {
-	case ok && in.isSpec() && in.Text != nil && len(in.Edits) > 0 && len(in.Files) == 0:
+	case ok && in.isDoc() && in.Text != nil && len(in.Edits) > 0 && len(in.Files) == 0:
 		return toolRefusal(editsOrText), nil, nil
 	case ok && in.Text == nil && len(in.Edits) == 0 && len(in.Files) == 0 && noChange[in.Target] != "":
 		return toolRefusal(noChange[in.Target]), nil, nil
@@ -172,8 +172,8 @@ func (in proposeArgs) parts() (files []domain.ProposedFile, size int) {
 	return files, size
 }
 
-// isSpec tells whether the proposal's target is a document kept as text: one of the two specs, or the settings.
-func (in proposeArgs) isSpec() bool {
+// isDoc tells whether the proposal's target is a document kept as text: one of the two specs, or the settings.
+func (in proposeArgs) isDoc() bool {
 	return in.Target == targetRepoSpec || in.Target == targetTaskSpec || in.Target == targetSettings
 }
 
@@ -206,9 +206,10 @@ func (in proposeArgs) whole() bool {
 	return false
 }
 
-// personToolRules tells whether the task's tool holds a proposal of target to the rules the person's tool keeps: the key
-// over the base version, the refusals of a hidden character and of a proposal nobody would be told of, and the answer to
-// a call whose proposal ended. Only the settings are, until every document is.
+// personToolRules tells whether the task's tool holds a proposal of target to two rules the person's tool keeps: the
+// refusal of a proposal nobody would be told of, and the answer to a call whose proposal ended. The key over the base
+// version and the check of a hidden character are kept in cmd/portal. Only the settings are held to these, until every
+// document is.
 func personToolRules(target string) bool { return target == targetSettings }
 
 // proposeDoc keeps the proposal ask of target through propose, and words the answer to the call.
