@@ -38,14 +38,14 @@ type said struct {
 // task that no verdict names is one the machine would start. A run of its saved task ahead of it is the caller's to ask
 // first, as it is no machine's.
 //
-// With no live machine the wait is WaitOf's: draining, reconnecting or no machine. A live machine with no room says
+// With no live machine the wait is noLiveWait's: draining, reconnecting or no machine. A live machine with no room says
 // nothing, and nor does one that would start the task, which leaves no wait at all. Of the others, a machine that can
 // never take the task is left out while another can. Among the rest the first kind in heldKinds wins, and when every
 // machine was left out, the first in neverKinds. The wait merges the verdicts of that kind, machines and tasks in id order.
 func QueuedWait(ms []Machine, now time.Time, id TaskID, slots int, place func(Machine) Placement) Wait {
 	live := slices.DeleteFunc(slices.Clone(ms), func(m Machine) bool { return !m.Live(now) })
 	if len(live) == 0 {
-		return WaitOf(ms, now)
+		return noLiveWait(ms, now)
 	}
 	slices.SortFunc(live, func(a, b Machine) int { return cmp.Compare(a.ID, b.ID) })
 	says, unknown, starts := sayings(live, id, place)
@@ -63,6 +63,16 @@ func QueuedWait(ms []Machine, now time.Time, id TaskID, slots int, place func(Ma
 		}
 	}
 	return Wait{}
+}
+
+// noLiveWait is the wait when no machine is live: draining when any machine drains, else unlinkedWait's.
+func noLiveWait(ms []Machine, now time.Time) Wait {
+	for _, m := range ms {
+		if m.State(now) == MachineDraining {
+			return Wait{Kind: WaitDraining}
+		}
+	}
+	return unlinkedWait(ms, now)
 }
 
 // sayings is what each live machine of live that has a room says of the task id, whether one has none, and whether one

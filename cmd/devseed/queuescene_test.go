@@ -46,7 +46,13 @@ func TestTheQueueSceneSeedsOneLinkedMachineOfThreeSlotsWhoseRunningTaskHoldsTwo(
 	if err != nil || len(on) != 1 || on[0].Boxes != 2 || on[0].State != domain.Running {
 		t.Errorf("tasks on the queue machine %+v, %v; want one running task of 2 Boxes", on, err)
 	}
-	if w := domain.WaitOf(ms, later); w.Kind != domain.WaitSlotsTaken || len(w.Busy) != 1 || w.Busy[0] != queueMachine {
+	if ms[0].Room == nil {
+		t.Fatalf("machine %s stored no room", queueMachine)
+	}
+	place := func(m domain.Machine) domain.Placement {
+		return domain.Place(m.ID, *m.Room, []domain.PlaceTask{{ID: "2", Slots: 2}}).HeldBack(m.Short)
+	}
+	if w := domain.QueuedWait(ms, later, "2", 2, place); w.Kind != domain.WaitSlotsTaken || len(w.Busy) != 1 || w.Busy[0] != queueMachine {
 		t.Errorf("a queued task waits %+v; want every machine's slots taken, by the queue machine", w)
 	}
 }

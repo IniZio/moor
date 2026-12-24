@@ -40,7 +40,7 @@ func ids(s ...string) []domain.RunnerID {
 	return out
 }
 
-func TestQueuedWaitReadsTheRoomOfALiveMachineOnlyAndFallsBackToWaitOfWhenNoneIsLive(t *testing.T) {
+func TestQueuedWaitReadsTheRoomOfALiveMachineOnlyAndFallsBackToWhatCouldLinkWhenNoneIsLive(t *testing.T) {
 	room := &domain.Room{Slots: 3}
 	updating := verdict(domain.WaitUpdating)
 	draining := roomed("d1", &domain.Room{Slots: 3, Draining: true})
