@@ -1,0 +1,46 @@
+package web
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// Where a person presses Apply on a proposal, every opened line is a diffLine, so none is cut at the edge and none
+// needs a sideways scroll: the text wraps at spaces and breaks inside a word that has none. The indent stays, because
+// YAML means it, and it is a span inside the one run of text, so a copy has no break between it and the text, while
+// hang-indent starts every wrapped row under it and cuts a deep one so that the text keeps the room.
+const (
+	diffRowClass    = "@container flex min-h-5"
+	diffSignClass   = "w-4 flex-none text-faint select-none"
+	diffRunClass    = "min-w-0 flex-1 hang-indent"
+	diffIndentClass = "inline-block w-hang overflow-hidden indent-0 align-top whitespace-pre"
+	diffTextClass   = "whitespace-pre-wrap break-words"
+)
+
+func splitIndent(text string) (indent, rest string, cols int) {
+	rest = strings.TrimLeft(text, " \t")
+	indent = text[:len(text)-len(rest)]
+	for _, c := range indent {
+		if c == '\t' {
+			cols += 8 - cols%8
+		} else {
+			cols++
+		}
+	}
+	return indent, rest, cols
+}
+
+// diffLine is one line of a proposal's diff; pad is the sideways padding of the box it sits in.
+templ diffLine(l domain.DiffLine, pad string) {
+	{{ indent, rest, cols := splitIndent(l.Text) }}
+	<div class={ diffRowClass, pad, diffTone(l.Kind) } { diffMark(l.Kind)... }>
+		<span class={ diffSignClass }>{ lineOf(l).sign() }</span>
+		if indent != "" {
+			<span class={ diffRunClass } style={ "--c:" + strconv.Itoa(cols) }><span class={ diffIndentClass }>{ indent }</span><span class={ diffTextClass }>{ rest }</span></span>
+		} else {
+			<span class={ diffRunClass }><span class={ diffTextClass }>{ rest }</span></span>
+		}
+	</div>
+}

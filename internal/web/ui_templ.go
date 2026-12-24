@@ -226,11 +226,11 @@ func kindText(class string) string {
 
 func kindPill(class string) string { return pillBase + pillColors(kindTone(class)) }
 
-// diffClass boxes a change; inAsk is the shorter one inside an open ask, whose lines wrap.
+// diffClass boxes a change; inAsk is the shorter one inside an open ask, whose lines are diffLines that wrap.
 func diffClass(inAsk bool) string {
 	c := "overflow-auto rounded-md border border-line-strong bg-raised py-2 font-mono text-sm leading-5"
 	if inAsk {
-		return c + " my-2 max-h-90 [&>div]:break-words [&>div]:whitespace-pre-wrap"
+		return c + " my-2 max-h-90"
 	}
 	return c + " h-diff min-h-90 [&>div]:whitespace-pre"
 }

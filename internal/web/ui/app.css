@@ -131,6 +131,16 @@
 @utility pl-tree {
   padding-left: calc(12px + var(--d, 0) * 24px);
 }
+/* A line of a proposal's diff: the row's style sets --c, the columns of its indent. The indent is drawn that many characters wide
+   and cut at two fifths of the row, and a wrapped row of the text starts under the first one. */
+@utility hang-indent {
+  --hang: min(calc(var(--c, 0) * 1ch), 40cqw);
+  padding-left: var(--hang);
+  text-indent: calc(var(--hang) * -1);
+}
+@utility w-hang {
+  width: var(--hang);
+}
 /* The editor and the diff of a version fill the window under the head; the short one leaves room for the commit row. */
 @utility h-editor {
   height: calc(100vh - 150px);

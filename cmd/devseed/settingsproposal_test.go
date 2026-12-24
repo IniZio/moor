@@ -77,7 +77,7 @@ func TestTheSeededProposalOfTheSettingsIsOpenOverTheNewestVersionByAServiceAndSe
 	if a.Answered || a.From != domain.ServicePerson("nightly") || !a.Taskless() || a.Spec.Kind() != domain.SettingsKind || a.Spec.Base != 2 {
 		t.Errorf("proposal %+v over %+v; want an open one by the service nightly over v2", a, a.Spec)
 	}
-	holds(t, a.Spec.Text, "github_app", "registry.npmjs.org", "files-host", "files.example.com", "graphql_mutations: []")
+	holds(t, a.Spec.Text, "github_app", "registry.npmjs.org", "files-host", "files.example.com", "cdn.example.com", "uploads.example.com", "graphql_mutations: []")
 	holds(t, versions[0].Text, "staging.example.com")
 	if strings.Contains(versions[0].Text, "files-host") || strings.Contains(versions[0].Text, "graphql_mutations") {
 		t.Errorf("the version it is over holds the changes: %s", versions[0].Text)

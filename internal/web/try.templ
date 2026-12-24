@@ -191,14 +191,23 @@ templ comparePage(p page, v compareView) {
 templ diffLines(label string, lines []domain.DiffLine, inAsk bool) {
 	<div class={ diffClass(inAsk) } role="group" aria-label={ label }>
 		for _, l := range lines {
-			switch l.Kind {
-				case domain.DiffAdded:
-					<div class={ diffLineClass(l.Kind) } data-diff="added">+ { l.Text }</div>
-				case domain.DiffRemoved:
-					<div class={ diffLineClass(l.Kind) } data-diff="removed">- { l.Text }</div>
-				default:
-					<div class={ diffLineClass(l.Kind) }>{ "  " + l.Text }</div>
+			if inAsk {
+				@diffLine(l, "px-3")
+			} else {
+				@plainDiffLine(l)
 			}
 		}
 	</div>
+}
+
+// plainDiffLine is a line of a change nobody presses Apply on: it keeps its width and the box scrolls.
+templ plainDiffLine(l domain.DiffLine) {
+	switch l.Kind {
+		case domain.DiffAdded:
+			<div class={ diffLineClass(l.Kind) } data-diff="added">+ { l.Text }</div>
+		case domain.DiffRemoved:
+			<div class={ diffLineClass(l.Kind) } data-diff="removed">- { l.Text }</div>
+		default:
+			<div class={ diffLineClass(l.Kind) }>{ "  " + l.Text }</div>
+	}
 }
