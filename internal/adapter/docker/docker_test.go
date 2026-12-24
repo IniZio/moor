@@ -263,7 +263,7 @@ func hostRefused(host string) string {
 	return "moor refused GET https://" + host + "/\n" +
 		"host " + host + ": no task, repository or org rule allows GET / on it\n" +
 		"Narrowest line: permissions.hosts: [" + host + "]\n" +
-		"Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, " +
+		"Propose that line as a change to this task's stored prompt with the propose tool: call it with no arguments to read the stored prompt, " +
 		"then again with why, target task_spec and edits that set that line's key to its whole new value. List every refusal in this task: the refused tool\n"
 }
 

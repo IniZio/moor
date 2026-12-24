@@ -100,7 +100,7 @@ func TestTheTaskIsRefusedTheCallsThatAreNoWholeProposalOfTheSettingsInTheWordsOf
 	}{
 		"files":           {map[string]any{"why": "w", "files": noteFiles[:1]}, "give one target: home with files, or repo_spec, task_spec or settings with edits or text\n"},
 		"files and edits": {map[string]any{"why": "w", "files": noteFiles[:1], "edits": edit}, "give one target: home with files, or repo_spec, task_spec or settings with edits or text\n"},
-		"edits and text":  {map[string]any{"why": "w", "edits": edit, "text": settingsV33}, "give edits or text, not both: edits change some keys, text is the whole spec\n"},
+		"edits and text":  {map[string]any{"why": "w", "edits": edit, "text": settingsV33}, "give edits or text, not both: edits change some keys, text is the whole document\n"},
 		"no why":          {map[string]any{"edits": edit}, "a proposal needs its why: the title line, then the reason\n"},
 		"a blank why":     {map[string]any{"why": " \n", "edits": edit}, "a proposal needs its why: the title line, then the reason\n"},
 		"over 1 MiB":      {map[string]any{"why": "w", "text": strings.Repeat("x", maxProposal)}, "a proposal holds at most 1 MiB, and this one holds more\n"},
@@ -165,8 +165,8 @@ func TestTheTaskIsAnsweredWithTheNumberAndTheEndOfAProposalThatEndedWhenTheSameC
 
 // docTargets are the documents of a task other than the settings, by the head of the answer to a proposal of each.
 var docTargets = map[string]string{
-	"repo_spec": "Proposed a change to the repository spec over v3. ",
-	"task_spec": "Proposed a change to this task's spec over v2. ",
+	"repo_spec": "Proposed a change to this repository's settings over v3. ",
+	"task_spec": "Proposed a change to this task's stored prompt over v2. ",
 }
 
 func TestTheTaskHoldsTheRepositorySpecAndItsOwnSpecToTheRulesOfTheSettingsRefusedForNobodyAndAnsweredAsEndedOnceTheAskEnded(t *testing.T) {

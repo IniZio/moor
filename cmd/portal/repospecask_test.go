@@ -132,7 +132,7 @@ func TestARepositorySettingsApplyOverAMovedBaseIsStale(t *testing.T) {
 	path := "/inbox/tasks/41/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"
 	got := a.do(req{method: http.MethodPost, path: path, person: "Mia", form: url.Values{"pick": {"Apply"}}, headers: map[string]string{"HX-Request": "true"}})
 	got.has(t, http.StatusOK, "The repository settings changed first, so nothing was applied. Moved to Done.")
-	got.lacks(t, "the repository spec moved on", "Repositories screen")
+	got.lacks(t, "the repository settings moved on", "Repositories screen")
 	if got := a.asksOf("41"); len(got) != 1 || got[0].Answer != domain.StaleAnswer {
 		t.Errorf("asks %+v, want the proposal stale", got)
 	}

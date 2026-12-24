@@ -111,7 +111,7 @@ func (a asks) settingsBase(ctx context.Context, t domain.Task) (domain.SettingsV
 
 // takesProposal refuses a task that ended, or that started from the home's spec, a proposal of its spec cur.
 func (a asks) takesProposal(ctx context.Context, t domain.Task, cur domain.StoredSpec) error {
-	if err := a.keepsOpen(ctx, t); err != nil {
+	if err := a.keepsOpen(ctx, t, cur.File); err != nil {
 		return err
 	}
 	if t.Spec != nil && t.SpecVersion == 0 {
@@ -120,14 +120,14 @@ func (a asks) takesProposal(ctx context.Context, t domain.Task, cur domain.Store
 	return nil
 }
 
-// keepsOpen refuses a task that ended a proposal of its spec.
-func (a asks) keepsOpen(ctx context.Context, t domain.Task) error {
+// keepsOpen refuses a task that ended a proposal of its spec, the document file names.
+func (a asks) keepsOpen(ctx context.Context, t domain.Task, file string) error {
 	kept, err := keepsSession(ctx, a.db, t)
 	if err != nil {
 		return err
 	}
 	if !kept {
-		return fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
+		return fmt.Errorf("%w: this task is %s, so it proposes no change to %s", domain.ErrRefused, t.State, domain.DocNounOf(file))
 	}
 	return nil
 }
@@ -141,11 +141,11 @@ func (a asks) checkedText(ctx context.Context, cur domain.StoredSpec, in domain.
 	var invalid *domain.InvalidSettingsError
 	switch err := a.taskSpecs.CheckSaved(ctx, cur.File, text); {
 	case errors.As(err, &invalid):
-		return "", fmt.Errorf("%w: the proposed task spec has problems: %s", domain.ErrRefused, problemsLine(invalid.Problems))
+		return "", fmt.Errorf("%w: the proposed text has problems: %s", domain.ErrRefused, problemsLine(invalid.Problems))
 	case err != nil:
 		return "", err //nolint:wrapcheck // the service names the spec
 	case text == cur.Text:
-		return "", fmt.Errorf("%w: the proposed task spec is the same as v%d", domain.ErrRefused, max(cur.N, 1))
+		return "", fmt.Errorf("%w: the proposed text is the same as v%d", domain.ErrRefused, max(cur.N, 1))
 	}
 	return text, nil
 }
@@ -161,9 +161,9 @@ func (a asks) checkedRepoSpec(ctx context.Context, cur domain.SettingsVersion, i
 	case err != nil:
 		return "", err //nolint:wrapcheck // the service names the spec
 	case len(problems) > 0:
-		return "", fmt.Errorf("%w: the proposed repo spec has problems: %s", domain.ErrRefused, problemsLine(problems))
+		return "", fmt.Errorf("%w: the proposed text has problems: %s", domain.ErrRefused, problemsLine(problems))
 	case text == cur.Text:
-		return "", fmt.Errorf("%w: the proposed repo spec is the same as v%d", domain.ErrRefused, cur.N)
+		return "", fmt.Errorf("%w: the proposed text is the same as v%d", domain.ErrRefused, cur.N)
 	}
 	return text, nil
 }
@@ -223,14 +223,14 @@ func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, 
 	c := ask.Spec
 	note := strings.TrimSpace(ask.Text)
 	if !t.State.Live() && !ask.Kind.AfterEnd() {
-		return fmt.Errorf("ask %d of %s: %w: task %s is %s, so its spec takes no change from this proposal", ask.ID, ask.Task, domain.ErrRefused, t.ID, t.State)
+		return fmt.Errorf("ask %d of %s: %w: task %s is %s, so its stored prompt takes no change from this proposal", ask.ID, ask.Task, domain.ErrRefused, t.ID, t.State)
 	}
 	if !t.State.Live() && c.Kind() != domain.TaskSpecKind {
 		return a.applySavedSpec(ctx, t, ask, by, sight)
 	}
 	spec, err := a.taskSpecs.Own(c.Text)
 	if err != nil {
-		return fmt.Errorf("%w: the proposed task spec no longer reads: %w", domain.ErrRefused, err)
+		return fmt.Errorf("%w: the proposed text no longer reads: %w", domain.ErrRefused, err)
 	}
 	_, err = a.tasks.ApplySpec(ctx, ask.Task, domain.TaskSpecWrite{File: c.File, Base: c.Base, Text: c.Text, Note: note, By: by}, spec.Forge, sight)
 	if err == nil && !ask.Kind.Reverts() && a.specSaved != nil {
@@ -269,7 +269,7 @@ func (a asks) saveProposedSpec(ctx context.Context, ask domain.Ask, by domain.Pe
 func savedGrantRefusal(specs *taskspec.Service, t domain.Task, text string, sight domain.Sight) error {
 	spec, err := specs.Check(text)
 	if err != nil {
-		return fmt.Errorf("%w: the proposed task spec no longer reads: %w", domain.ErrRefused, err)
+		return fmt.Errorf("%w: the proposed text no longer reads: %w", domain.ErrRefused, err)
 	}
 	_, changes, err := t.AccessChange(spec.Forge)
 	if err != nil {
@@ -395,7 +395,7 @@ func (a asks) specAllowable(ctx context.Context, ids []domain.BlockedID, by doma
 	t := tasks[i]
 	switch {
 	case !by.Decides():
-		return rows, t, fmt.Errorf("%w: a person writes a task spec from here, not the task's agent, its terminal or a service token: sign in as yourself", domain.ErrRefused)
+		return rows, t, fmt.Errorf("%w: a person adds the line to %s from here, not the task's agent, its terminal or a service token: sign in as yourself", domain.ErrRefused, domain.DocNounOf(domain.SpecFileOf(t)))
 	case !t.State.Live():
 		return rows, t, fmt.Errorf("%w: task %s is %s", domain.ErrRefused, t.ID, t.State)
 	case t.Spec != nil && t.SpecVersion == 0:
@@ -419,7 +419,7 @@ func (a asks) blockedRows(ctx context.Context, ids []domain.BlockedID) ([]domain
 		}
 		rows, tasks = append(rows, b), append(tasks, t)
 		if !b.AllowsForTaskSpec() || t.SpecRef() != tasks[0].SpecRef() {
-			return nil, nil, fmt.Errorf("%w: %s cannot be allowed in the task spec of %s", domain.ErrRefused, b.Request(), tasks[0].SpecRef())
+			return nil, nil, fmt.Errorf("%w: %s cannot be allowed in the saved task or stored prompt of task %s", domain.ErrRefused, b.Request(), tasks[0].ID)
 		}
 	}
 	if len(rows) == 0 {
@@ -436,7 +436,7 @@ func (a asks) writeAllowed(ctx context.Context, t domain.Task, w domain.TaskSpec
 	}
 	spec, err := a.taskSpecs.Own(w.Text)
 	if err != nil {
-		return fmt.Errorf("%w: the spec with the line does not read: %w", domain.ErrRefused, err)
+		return fmt.Errorf("%w: %s with the line does not read: %w", domain.ErrRefused, domain.DocNounOf(w.File), err)
 	}
 	_, err = a.tasks.ApplySpec(ctx, t.ID, w, spec.Forge, domain.Sight{})
 	return err //nolint:wrapcheck // the service names the task

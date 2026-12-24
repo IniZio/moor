@@ -239,7 +239,7 @@ func TestTheAutomationUserCannotApplyAHeldOutRevertAndOtherAsksOfAnEndedTaskStay
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.do(answerReq(cand.ID, propose.ID, "Apply")).has(t, http.StatusConflict, "so its spec takes no change")
+	r.do(answerReq(cand.ID, propose.ID, "Apply")).has(t, http.StatusConflict, "so its stored prompt takes no change")
 	if v := r.latest(); v.N != 2 {
 		t.Fatalf("the spec is v%d after an Apply on an ended task, want v2", v.N)
 	}

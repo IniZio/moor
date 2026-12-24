@@ -133,7 +133,7 @@ func TestProposeRefusesEachWrongCallInTheWordsAnAgentReads(t *testing.T) {
 	edits := settingsArgs
 	for _, c := range []wrongCall{
 		wrong("a task with the settings", edits(map[string]any{"task": "project-map"}), mia, "give task or target settings, not both\n"),
-		wrong("edits and text", edits(map[string]any{"text": settingsV33}), mia, "give edits or text, not both: edits change some keys, text is the whole spec\n"),
+		wrong("edits and text", edits(map[string]any{"text": settingsV33}), mia, "give edits or text, not both: edits change some keys, text is the whole document\n"),
 		wrong("no note", edits(map[string]any{"note": ""}), mia, "a proposal needs its note: the title line, then the reason\n"),
 		wrong("over 1 MiB", edits(map[string]any{"edits": nil, "text": big}), mia, "a proposal holds at most 1 MiB, and this one holds more\n"),
 		wrong("a target that is none", edits(map[string]any{"target": "home"}), mia, "give target task_spec, for a saved task, or settings, for the organisation settings, not \"home\"\n"),

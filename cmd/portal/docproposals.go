@@ -9,7 +9,7 @@ import (
 
 func (a asks) proposeRepoSpec(ctx context.Context, t domain.Task, in domain.Ask) (domain.Ask, error) {
 	if a.repoSpecs == nil {
-		return domain.Ask{}, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
+		return domain.Ask{}, fmt.Errorf("%w: this portal keeps no repository settings", domain.ErrRefused)
 	}
 	cur, err := a.repoSpecBase(ctx, t)
 	if err != nil {
@@ -58,7 +58,7 @@ func (a asks) taskSpecBase(ctx context.Context, t domain.Task) (domain.StoredSpe
 
 func (a asks) takesProposalOf(ctx context.Context, t domain.Task, cur domain.StoredSpec) error {
 	if t.Measured() && t.DraftOf != "" {
-		return a.keepsOpen(ctx, t)
+		return a.keepsOpen(ctx, t, cur.File)
 	}
 	return a.takesProposal(ctx, t, cur)
 }

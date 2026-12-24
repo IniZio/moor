@@ -23,7 +23,7 @@ func (s *server) savedTaskFile(ctx context.Context, ref string) (file, refusal s
 	}
 	files, err := s.deps.Specs.TaskSpecs(ctx)
 	if err != nil {
-		return "", "", fmt.Errorf("task specs: %w", err)
+		return "", "", fmt.Errorf("saved tasks: %w", err)
 	}
 	files = slices.DeleteFunc(files, func(f domain.SpecFile) bool { return !strings.HasPrefix(f.File, domain.SavedSpecDir) })
 	if slugErr == nil && slices.ContainsFunc(files, func(f domain.SpecFile) bool { return f.File == slugFile }) {

@@ -17,9 +17,9 @@ func proposalOf(file string) Ask { return Ask{ID: 41, Spec: &SpecChange{File: fi
 
 func TestEachDocumentOfAProposalHasOneNounThatEverySentenceAboutItUses(t *testing.T) {
 	for _, c := range []struct{ file, noun string }{
-		{"", "the repository spec"},
-		{"tasks/pr-evidence.yaml", "task spec tasks/pr-evidence.yaml"},
-		{OwnSpecDir + "812", "this task's spec"},
+		{"", "this repository's settings"},
+		{"tasks/pr-evidence.yaml", "saved task tasks/pr-evidence.yaml"},
+		{OwnSpecDir + "812", "this task's stored prompt"},
 		{SettingsDoc, "the organisation settings"},
 	} {
 		a := proposalOf(c.file)
@@ -36,9 +36,9 @@ func TestEachDocumentOfAProposalHasOneNounThatEverySentenceAboutItUses(t *testin
 
 func TestADecisionNamesTheVersionSavedAndNeverSaysHowAPluralNounStays(t *testing.T) {
 	for _, c := range []struct{ file, apply string }{
-		{"", "Applied: v34 of the repository spec is saved."},
-		{"tasks/pr-evidence.yaml", "Applied: v34 of task spec tasks/pr-evidence.yaml is saved, and this run has its access now: Adds read on docs-site."},
-		{OwnSpecDir + "812", "Applied: v34 of this task's spec is saved, and this run has its access now: Adds read on docs-site."},
+		{"", "Applied: v34 of this repository's settings is saved."},
+		{"tasks/pr-evidence.yaml", "Applied: v34 of saved task tasks/pr-evidence.yaml is saved, and this run has its access now: Adds read on docs-site."},
+		{OwnSpecDir + "812", "Applied: v34 of this task's stored prompt is saved, and this run has its access now: Adds read on docs-site."},
 		{SettingsDoc, "Applied: v34 of the organisation settings is saved."},
 	} {
 		a := proposalOf(c.file)
@@ -50,7 +50,7 @@ func TestADecisionNamesTheVersionSavedAndNeverSaysHowAPluralNounStays(t *testing
 		}
 	}
 	got := proposalOf(SettingsDoc).Decided(StaleAnswer, 35, nil)
-	if want := "Not applied: the organisation settings moved on to v35 first, so nothing changed; call propose with target settings and no change to read it and propose again."; got != want {
+	if want := "Not applied: the organisation settings moved on to v35 first, so nothing changed; call propose with target settings and no change to read v35 and propose again."; got != want {
 		t.Errorf("a stale Apply is typed %q, want %q", got, want)
 	}
 }

@@ -27,7 +27,7 @@ var docKinds = []docKind{
 	{
 		target: "repo_spec",
 		edits:  []map[string]any{{"key": "setup", "value": "make setup"}},
-		head:   "Proposed a change to the repository spec over v1. ",
+		head:   "Proposed a change to this repository's settings over v1. ",
 		ready: func(s *settingsRig, id string, by domain.Person) string {
 			if s.latestRepoSpecN() == 0 {
 				s.saveSpec(shopWeb, 0, specFonts)
@@ -40,7 +40,7 @@ var docKinds = []docKind{
 	{
 		target: "task_spec",
 		edits:  []map[string]any{{"key": "prompt", "value": "Look around twice"}},
-		head:   "Proposed a change to this task's spec over v1. ",
+		head:   "Proposed a change to this task's stored prompt over v1. ",
 		ready: func(s *settingsRig, id string, by domain.Person) string {
 			s.startOwnBy(id, by)
 			v1, err := s.store().LatestTaskSpec(context.Background(), domain.OwnSpecFile(domain.TaskID(id)))

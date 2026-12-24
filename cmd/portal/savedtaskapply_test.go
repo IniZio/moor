@@ -34,12 +34,30 @@ func TestAProposalOnASavedTaskThatMovedOnGoesStaleAndTheApplyNamesTheNewestVersi
 		t.Fatal(err)
 	}
 	ask := a.taskSpecAsks("45")[0]
-	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusConflict, "stale, task spec "+savedEvidence+" moved on to v2")
+	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusConflict, "stale, saved task "+savedEvidence+" moved on to v2")
 	if asks := a.taskSpecAsks("45"); asks[0].Answer != domain.StaleAnswer {
 		t.Errorf("ask %+v, want it stale", asks[0])
 	}
 	if v, err := a.store().LatestTaskSpec(context.Background(), savedEvidence); err != nil || v.N != 2 || v.Text != newer {
 		t.Errorf("the saved task is v%d (%v), want Ken's v2 kept", v.N, err)
+	}
+}
+
+func TestAProposalOnATasksStoredPromptThatMovedOnGoesStaleAndTheApplyNamesIt(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	v1 := a.startOwn("61")
+	if text, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, v1)}); isErr {
+		t.Fatalf("the proposal was refused: %s", text)
+	}
+	newer := v1 + "# newer\n"
+	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "task/61", Base: 1, Text: newer, By: "Ken"}); err != nil {
+		t.Fatal(err)
+	}
+	ask := a.taskSpecAsks("61")[0]
+	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusConflict, "stale, this task's stored prompt moved on to v2")
+	if asks := a.taskSpecAsks("61"); asks[0].Answer != domain.StaleAnswer {
+		t.Errorf("ask %+v, want it stale", asks[0])
 	}
 }
 

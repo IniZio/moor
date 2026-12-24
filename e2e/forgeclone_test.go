@@ -58,7 +58,7 @@ func (r *prefetchRig) cloneAfterApply(t *testing.T, id domain.TaskID) answer {
 	if lines := domain.ForgeRefusal(uiKit, tk.SpecRef(), "forge_clone", uiKit.String()); !got[0].error || got[0].text != lines {
 		t.Fatalf("forge_clone before the grant answered %q (error %v), want the four lines %q", got[0].text, got[0].error, lines)
 	}
-	wantText(t, "propose", got[1], "^Proposed a change to this task's spec over v1\\. ")
+	wantText(t, "propose", got[1], "^Proposed a change to this task's stored prompt over v1\\. ")
 	var asks struct {
 		Asks []struct {
 			ID int64 `json:"id"`

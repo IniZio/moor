@@ -73,7 +73,7 @@ func (e specEntry) keyOf() string {
 func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]specEntry, error) {
 	files, err := s.deps.Specs.TaskSpecs(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("task specs: %w", err)
+		return nil, fmt.Errorf("saved tasks: %w", err)
 	}
 	out := make([]specEntry, len(files))
 	for i, f := range files {

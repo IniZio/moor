@@ -219,7 +219,7 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 }
 
 // errHomeNotOnForge refuses a proposed change of a home that is not on GitHub.
-var errHomeNotOnForge = fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused)
+var errHomeNotOnForge = fmt.Errorf("%w: the organisation home is not on GitHub, so it takes no proposed change", domain.ErrRefused)
 
 // proposingTask is the task a proposal is for, once its token holds and it loads.
 func (a asks) proposingTask(ctx context.Context, id domain.TaskID, token string) (domain.Task, error) {
@@ -288,7 +288,7 @@ func (a asks) settle(ctx context.Context, ask domain.Ask, answer string, by doma
 	case !merge && answer != domain.KeepAnswer:
 		return ask, fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.RevertAnswer, domain.KeepAnswer)
 	case a.home == nil:
-		return ask, fmt.Errorf("%w: the organisation home is not on a forge, so it has no revert to merge", domain.ErrRefused)
+		return ask, fmt.Errorf("%w: the organisation home is not on GitHub, so it has no revert to merge", domain.ErrRefused)
 	}
 	err := a.home.settle(ctx, ask.Branch, merge)
 	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {
@@ -310,7 +310,7 @@ func (a asks) RepoSpec(ctx context.Context, id domain.TaskID, token string) (dom
 		return domain.SettingsVersion{}, domain.ErrBadToken
 	}
 	if a.repoSpecs == nil {
-		return domain.SettingsVersion{}, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
+		return domain.SettingsVersion{}, fmt.Errorf("%w: this portal keeps no repository settings", domain.ErrRefused)
 	}
 	t, err := a.db.Load(ctx, id)
 	if err != nil {
@@ -381,12 +381,12 @@ func (a asks) staleSpec(ctx context.Context, t domain.Task, ask domain.Ask, stal
 	}
 	switch ask.Spec.Kind() {
 	case domain.SavedTaskKind, domain.TaskSpecKind:
-		return got, fmt.Errorf("ask %d of %s: %w: stale, task spec %s moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, ask.Spec.File, stale.Newest, stale)
+		return got, fmt.Errorf("ask %d of %s: %w: stale, %s moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, ask.DocNoun(), stale.Newest, stale)
 	case domain.SettingsKind:
 		return got, fmt.Errorf("ask %d of %s: %w: stale, the organisation settings moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, stale.Newest, stale)
 	case domain.RepoSpecKind:
 	}
-	return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen: %w", ask.ID, ask.Task, domain.ErrRefused, stale.Newest, stale)
+	return got, fmt.Errorf("ask %d of %s: %w: stale, the repository settings moved on to v%d; edit them on the Repositories screen: %w", ask.ID, ask.Task, domain.ErrRefused, stale.Newest, stale)
 }
 
 // specRefusal says why answer cannot settle the spec proposal ask, nil when it can.
@@ -408,7 +408,7 @@ func (a asks) applySpec(ctx context.Context, t domain.Task, ask domain.Ask, by d
 	_, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: t.Repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
 	var invalid *domain.InvalidSettingsError
 	if errors.As(err, &invalid) {
-		return fmt.Errorf("%w: the org settings now refuse the proposed repo spec: %s", domain.ErrRefused, problemsLine(invalid.Problems))
+		return fmt.Errorf("%w: the organisation settings now refuse the proposed text: %s", domain.ErrRefused, problemsLine(invalid.Problems))
 	}
 	return err //nolint:wrapcheck // the service names the spec
 }

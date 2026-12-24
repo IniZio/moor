@@ -22,7 +22,7 @@ func TestProposeOfATasksSpecByEditsGivesThePortalTheEditsAndNoText(t *testing.T)
 	p := newProposals()
 	srv := proposePortal(t, p)
 	text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Allow fonts", "target": "task_spec", "edits": editArgs()})
-	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's spec over v2.") {
+	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's stored prompt over v2.") {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	if len(p.sent) != 1 || p.sent[0].Spec == nil || p.sent[0].Spec.Text != "" || !slices.Equal(p.sent[0].SpecEdits, wantEdits) {
@@ -35,7 +35,7 @@ func TestProposeOfARepoSpecByEditsGivesThePortalTheEditsAndNoText(t *testing.T) 
 	srv := proposePortal(t, p)
 	edits := []any{map[string]any{"key": "setup", "value": "make setup"}}
 	text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Name the setup", "target": "repo_spec", "edits": edits})
-	if isErr || !strings.HasPrefix(text, "Proposed a change to the repository spec over v3.") {
+	if isErr || !strings.HasPrefix(text, "Proposed a change to this repository's settings over v3.") {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	if len(p.sent) != 1 || p.sent[0].Spec == nil || p.sent[0].Spec.Text != "" || !slices.Equal(p.sent[0].SpecEdits, []domain.SpecEdit{{Key: "setup", Value: "make setup"}}) {

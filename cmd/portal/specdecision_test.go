@@ -49,7 +49,7 @@ func TestAnOpenTaskSpecProposalAloneHoldsTheTaskWaitingAndItsApplyIsTypedWithThe
 	}
 	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
 	got := a.storedAsk("61", ask.ID)
-	want := fmt.Sprintf("moor answer to ask %d: Applied: v2 of this task's spec is saved, and this run has its access now: Adds read on example-org/docs-site. "+
+	want := fmt.Sprintf("moor answer to ask %d: Applied: v2 of this task's stored prompt is saved, and this run has its access now: Adds read on example-org/docs-site. "+
 		"Call forge_clone for example-org/docs-site to check it out at /workspace/docs-site.", ask.ID)
 	if line := got.AnswerLine(); line != want || !owed(got.Delivery) {
 		t.Errorf("typed %q (delivery %q), want %q owed to the agent", line, got.Delivery, want)
@@ -91,7 +91,7 @@ func TestAnApplyThatFailsTypesNothingToTheAgent(t *testing.T) {
 	if _, err := a.service().Cancel(context.Background(), "62"); err != nil {
 		t.Fatal(err)
 	}
-	a.answerAsk("62", ask.ID, "Apply").has(t, http.StatusConflict, "so its spec takes no change")
+	a.answerAsk("62", ask.ID, "Apply").has(t, http.StatusConflict, "so its stored prompt takes no change")
 	if got := a.storedAsk("62", ask.ID); got.Answered || got.Delivery != domain.AnswerInCall {
 		t.Errorf("an Apply on an ended task left %+v", got)
 	}
@@ -104,7 +104,7 @@ func TestADecidedRepoSpecProposalIsTypedToTheAgentAndRunsTheTask(t *testing.T) {
 	ask := a.proposedSpec("41", "Allow fonts.example.com", specFonts)
 	a.answerSpec("41", ask, "Apply").has(t, http.StatusOK)
 	got := a.storedAsk("41", ask.ID)
-	want := fmt.Sprintf("moor answer to ask %d: Applied: v2 of the repository spec is saved.", ask.ID)
+	want := fmt.Sprintf("moor answer to ask %d: Applied: v2 of this repository's settings is saved.", ask.ID)
 	if line := got.AnswerLine(); line != want || !owed(got.Delivery) {
 		t.Errorf("typed %q (delivery %q), want %q owed to the agent", line, got.Delivery, want)
 	}

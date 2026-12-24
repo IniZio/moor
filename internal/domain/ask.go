@@ -239,21 +239,26 @@ func (a Ask) readCall() string {
 	return specKinds[a.Spec.Kind()].read
 }
 
-// DocNoun names the document the ask's proposal changes, as the sentences that tell the agent of a decision say it.
+// DocNoun names the document the ask's proposal changes, as DocNounOf says it.
 func (a Ask) DocNoun() string {
 	if a.Spec == nil {
-		return "the repository spec"
+		return DocNounOf("")
 	}
-	switch a.Spec.Kind() {
+	return DocNounOf(a.Spec.File)
+}
+
+// DocNounOf names the document the file of a SpecChange names, as every sentence an agent reads says it.
+func DocNounOf(file string) string {
+	switch SpecKindOf(file) {
 	case TaskSpecKind:
-		return "this task's spec"
+		return "this task's stored prompt"
 	case SavedTaskKind:
-		return "task spec " + a.Spec.File
+		return "saved task " + file
 	case SettingsKind:
 		return "the organisation settings"
 	case RepoSpecKind:
 	}
-	return "the repository spec"
+	return "this repository's settings"
 }
 
 // Decided is the sentence typed to the agent once a person answered its spec proposal: applied as version n, with
@@ -263,7 +268,7 @@ func (a Ask) Decided(answer string, n int, access []string) string {
 	case DropAnswer:
 		return "Dropped: a person dropped your proposal, so nothing changed."
 	case StaleAnswer:
-		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose %s to read it and propose again.", a.DocNoun(), n, a.readCall())
+		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose %s to read v%d and propose again.", a.DocNoun(), n, a.readCall(), n)
 	}
 	head := fmt.Sprintf("Applied: v%d of %s is saved", n, a.DocNoun())
 	if a.Spec == nil || !a.Spec.Kind().OfTaskSpec() {
