@@ -22,28 +22,44 @@ func QueuedWaitOf(ms []Machine, ahead []QueuedTask, slots int, now time.Time) Wa
 	if base.Kind != WaitSlotsTaken && base.Kind != "" {
 		return base
 	}
-	var first *QueuedTask
+	first, takes := firstBehind(ms, ahead, slots, now)
+	switch {
+	case takes:
+		return Wait{}
+	case first != nil:
+		return Wait{Kind: WaitBehindQueued, First: *first}
+	}
+	return base
+}
+
+// firstBehind tells whether a linked machine whose host is short of nothing takes a task of slots slots after the tasks
+// ahead, and else the task that the first machine which would take it but for that task makes it wait behind.
+func firstBehind(ms []Machine, ahead []QueuedTask, slots int, now time.Time) (first *QueuedTask, takes bool) {
 	for _, m := range ms {
 		if m.State(now) != MachineLinked || m.Short != (HostShort{}) {
 			continue
 		}
-		if m.Slots == 0 {
-			if m.Running == 0 {
-				return Wait{}
-			}
-			continue
+		takes, end := m.roomFor(ahead, slots)
+		if takes {
+			return nil, true
 		}
-		_, left, end := CutQueue(ahead, m.Slots-m.Held)
-		switch {
-		case left < slots:
-		case end == nil:
-			return Wait{}
-		case first == nil:
+		if first == nil {
 			first = end
 		}
 	}
-	if first != nil {
-		return Wait{Kind: WaitBehindQueued, First: *first}
+	return first, false
+}
+
+// roomFor tells whether m takes a task of slots slots after the tasks ahead of it, and when it does not, the task it waits
+// behind: the one that ends the walk of the queue, while what is left of the free slots covers this task. A machine whose
+// slot count is unknown takes it while it runs nothing, and holds it behind no task.
+func (m Machine) roomFor(ahead []QueuedTask, slots int) (takes bool, behind *QueuedTask) {
+	if m.Slots == 0 {
+		return m.Running == 0, nil
 	}
-	return base
+	_, left, end := CutQueue(ahead, m.Slots-m.Held)
+	if left < slots {
+		return false, nil
+	}
+	return end == nil, end
 }
