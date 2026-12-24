@@ -156,6 +156,43 @@ func TestAStaleApplyOnTheInboxSettlesTheCard(t *testing.T) {
 	s.ana.call(get("", "/inbox?list=done")).has(t, http.StatusOK, "Gone stale: Open the files host", "Organisation settings")
 }
 
+// toastOf is the tone and the words of the one toast the answer r draws.
+func (r reply) toastOf(t *testing.T) (tone, words string) {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(r.body))
+	if err != nil {
+		t.Fatalf("the answer does not parse: %v", err)
+	}
+	found := htmlFind(doc, func(n *html.Node) bool { return htmlAttr(n, "class") == "os-toast" })
+	if len(found) != 1 {
+		t.Fatalf("the answer draws %d toasts, want one: %s", len(found), r.body)
+	}
+	return htmlAttr(found[0], "data-tone"), htmlWords(found[0])
+}
+
+func TestAStaleApplyOnTheInboxToastsWithTheWarningMark(t *testing.T) {
+	t.Parallel()
+	s := newSettingsRig(t)
+	s.propose(2, s.proposed)
+	s.ben.call(put("", 2, strings.Replace(s.current().Text, "api.example.com", "api.example.org", 1))).has(t, http.StatusOK, `"version":3`)
+	got := s.decide(s.ana, domain.ApplyAnswer)
+	got.has(t, http.StatusOK)
+	if tone, words := got.toastOf(t); tone != "warn" || !strings.Contains(words, "The organisation settings changed first, so nothing was applied. Moved to Done.") {
+		t.Errorf("the toast is %q reading %q, want the warning mark and the stale words", tone, words)
+	}
+}
+
+func TestAnApplyOnTheInboxToastsWithTheSuccessMark(t *testing.T) {
+	t.Parallel()
+	s := newSettingsRig(t)
+	s.propose(2, s.proposed)
+	got := s.decide(s.ana, domain.ApplyAnswer)
+	got.has(t, http.StatusOK)
+	if tone, words := got.toastOf(t); tone != "ok" || !strings.Contains(words, "Applied. Moved to Done.") {
+		t.Errorf("the toast is %q reading %q, want the success mark and Applied", tone, words)
+	}
+}
+
 func TestADropOfAProposalOfTheSettingsSavesNothing(t *testing.T) {
 	t.Parallel()
 	s := newSettingsRig(t)

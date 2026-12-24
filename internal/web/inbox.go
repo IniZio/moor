@@ -428,7 +428,7 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 	default:
 		s.inboxSettled(w, r, func(it domain.InboxItem) bool { return it.Ask != nil && it.Ask.ID == ask },
-			inboxSettle{Key: "ask-" + chi.URLParam(r, "ask"), Line: settleText(got), Msg: doneText(got) + " Moved to Done."})
+			inboxSettle{Key: "ask-" + chi.URLParam(r, "ask"), Line: settleText(got), Msg: doneText(got) + " Moved to Done.", Warn: got.Answer == domain.StaleAnswer})
 	}
 }
 

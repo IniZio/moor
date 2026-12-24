@@ -224,6 +224,8 @@ func (s inboxSettle) rowTarget() string {
 type inboxSettle struct {
 	Msg  string
 	Undo undoAction
+	// Warn draws the toast with the warning mark, for an answer that settled the item without doing what was asked.
+	Warn bool
 	// Key is the item acted on and Line its settle line, empty while it still waits.
 	Key, Line     string
 	Sel           *inboxDetail

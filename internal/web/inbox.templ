@@ -426,7 +426,11 @@ templ inboxCounts(waiting, done int) {
 // inboxSettledResponse answers an action on one item: the toast, the counts, the item's row as its settle line, the
 // selected row marked current, and its detail.
 templ inboxSettledResponse(s inboxSettle) {
-	@actionToast(s.Msg, s.Undo)
+	if s.Warn {
+		@toast(toastWarn, s.Msg, true)
+	} else {
+		@actionToast(s.Msg, s.Undo)
+	}
 	@inboxCounts(s.Waiting, s.Done)
 	@inboxMarkAll(s.MarkAll, true)
 	if s.Line != "" {
