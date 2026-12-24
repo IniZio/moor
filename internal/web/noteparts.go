@@ -2,6 +2,7 @@ package web
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -68,13 +69,23 @@ func reasonFold(reason []string) int {
 	return shown
 }
 
-// wordEnd is cut moved back to the space that ends the word before it, at most a row back, and cut itself when a word
-// longer than a row holds it.
+// wordEnd is cut moved back to the space that ends the word before it, at most a row back. A word longer than a row is
+// cut inside itself, before any mark, joiner or variation selector, so the cut parts no character a person sees as one.
 func wordEnd(runes []rune, cut int) int {
 	for i := cut; i > 0 && i >= cut-reasonRowChars; i-- {
 		if runes[i] == ' ' {
 			return i
 		}
 	}
+	for cut > 0 && (joinsBefore(runes[cut]) || runes[cut-1] == zeroWidthJoiner) {
+		cut--
+	}
 	return cut
+}
+
+const zeroWidthJoiner = '\u200d'
+
+// joinsBefore is whether r draws as one character with the one before it: a mark, a zero width joiner or a variation selector.
+func joinsBefore(r rune) bool {
+	return r == zeroWidthJoiner || unicode.Is(unicode.M, r) || unicode.Is(unicode.Variation_Selector, r)
 }
