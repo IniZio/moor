@@ -42,16 +42,3 @@ func TestCutQueueEndsAtTheFirstTaskTheFreeSlotsDoNotCover(t *testing.T) {
 		}
 	}
 }
-
-func TestAheadOfGivesTheTasksBeforeOneInTheQueue(t *testing.T) {
-	q := queuedOf(1, 2, 1)
-	if got, ok := domain.AheadOf(q, "c"); !ok || !reflect.DeepEqual(got, q[:2]) {
-		t.Errorf("ahead of c: %+v, %v; want a and b", got, ok)
-	}
-	if got, ok := domain.AheadOf(q, "a"); !ok || len(got) != 0 {
-		t.Errorf("ahead of a: %+v, %v; want none ahead, found", got, ok)
-	}
-	if _, ok := domain.AheadOf(q, "z"); ok {
-		t.Errorf("a task not in the queue reported found")
-	}
-}

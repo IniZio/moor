@@ -18,13 +18,3 @@ func CutQueue(q []QueuedTask, free int) (fit []QueuedTask, left int, end *Queued
 	}
 	return q, free, nil
 }
-
-// AheadOf is the tasks before id in the queue, and false when id is not queued.
-func AheadOf(q []QueuedTask, id TaskID) ([]QueuedTask, bool) {
-	for i, t := range q {
-		if t.ID == id {
-			return q[:i], true
-		}
-	}
-	return nil, false
-}
