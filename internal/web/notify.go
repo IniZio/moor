@@ -68,6 +68,7 @@ func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audi
 	names := s.namesOf(ctx, people...)
 	pushers := map[domain.Repo][]domain.Person{}
 	savers := map[string][]domain.Person{}
+	var specNames map[string]domain.SpecName
 	return domain.Audience{
 		Watches: watches,
 		Author:  func(t domain.Task) domain.Person { return authors[t.ID] },
@@ -86,7 +87,32 @@ func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audi
 			}
 			return savers[file]
 		},
+		SpecNameOf: func(file string) domain.SpecName {
+			if specNames == nil {
+				specNames = s.specNames(ctx)
+			}
+			return specNames[file]
+		},
 	}, names, nil
+}
+
+// specNames is the name the tasks of each saved task carry, by file, as the saved tasks read now: none when they do not.
+func (s *server) specNames(ctx context.Context) map[string]domain.SpecName {
+	out := map[string]domain.SpecName{}
+	if s.deps.Specs == nil {
+		return out
+	}
+	files, err := s.deps.Specs.TaskSpecs(ctx)
+	if err != nil {
+		slog.Warn("notify: read the saved tasks' names", "err", err)
+		return out
+	}
+	for _, f := range files {
+		if f.Valid() {
+			out[f.File] = f.Spec.Name
+		}
+	}
+	return out
 }
 
 // saversOf lists who saved each version of the saved task in file, or of the organisation settings, none when the portal

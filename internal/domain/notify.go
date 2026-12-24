@@ -58,6 +58,8 @@ type Audience struct {
 	Author func(Task) Person
 	// Savers are the people who saved a version of the saved task in file. It may be nil.
 	Savers func(file string) []Person
+	// SpecNameOf is the name a task started now from the saved task in file carries, empty when none there reads.
+	SpecNameOf func(file string) SpecName
 }
 
 // author is who wrote the pull request of t, empty when unknown.
@@ -117,7 +119,7 @@ func (aud Audience) AskTo(t Task, a Ask) AskReach {
 }
 
 // TasklessTo says who an ask with no task reaches, as the Inbox tells it: with its saved task stood in for the task.
-func (aud Audience) TasklessTo(a Ask) AskReach { return aud.AskTo(standIn(a), a) }
+func (aud Audience) TasklessTo(a Ask) AskReach { return aud.AskTo(aud.standIn(a), a) }
 
 // instead is who an ask that reaches nobody goes to, and whether it goes to anyone instead: for an ask with no task,
 // the people who saved its saved task, never a service or the agent; for one of a saved task or a Prepare, the people

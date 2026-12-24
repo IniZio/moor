@@ -30,7 +30,7 @@ func newProposeRig(t *testing.T, watch bool) *proposeRig {
 	p := &proposeRig{reachRig: r, ana: r.as(ana), ben: r.as(ben)}
 	p.svc = p.ana.mint("nightly")
 	if watch {
-		p.ana.call(req{method: http.MethodPut, path: "/api/notify/levels", form: url.Values{"scope": {"spec:pr-evidence"}, "level": {"all"}, "label": {"pr-evidence"}}}).has(t, http.StatusOK)
+		p.ana.call(req{method: http.MethodPut, path: "/api/notify/levels", form: url.Values{"scope": {"spec:PR evidence"}, "level": {"all"}, "label": {"PR evidence"}}}).has(t, http.StatusOK)
 	}
 	return p
 }
@@ -102,7 +102,7 @@ func TestAServiceTokenProposesEditsToASavedTaskAndItsWatcherSeesTheDiffInTheInbo
 		t.Fatalf("the proposal moved the saved task to v%d", got.N)
 	}
 	page := p.ana.call(get("", "/inbox?item=ask-1"))
-	page.has(t, http.StatusOK, waiting(1), "nightly proposes a change to pr-evidence", "Say it plainly", "Show plain evidence.", "You watch pr-evidence",
+	page.has(t, http.StatusOK, waiting(1), "nightly proposes a change to pr-evidence", "Say it plainly", "Show plain evidence.", "You watch PR evidence",
 		`name="pick" value="Apply"`, `name="pick" value="Drop"`, "Apply to v2", `hx-post="/inbox/asks/1/answer"`)
 	p.ben.call(get("", "/inbox")).has(t, http.StatusOK, waiting(0))
 	again, isErr := p.proposes(p.svc, map[string]any{"task": "pr-evidence", "note": "Say it plainly\nThe old prompt is vague", "edits": promptEdit("Show plain evidence.")})
