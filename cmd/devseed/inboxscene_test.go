@@ -26,6 +26,19 @@ func waitingKeys(t *testing.T, now time.Time) []string {
 	if err := run(ctx, dsn, now, 0); err != nil {
 		t.Fatal(err)
 	}
+	var keys []string
+	for _, it := range domain.InboxOf(inboxInput(t, db, askTasks(t, dsn), now)).Waiting {
+		if it.Ask != nil {
+			keys = append(keys, it.Ask.Key)
+		}
+	}
+	return keys
+}
+
+// askTasks is the tasks of the schema at dsn that hold an ask.
+func askTasks(t *testing.T, dsn string) []domain.TaskID {
+	t.Helper()
+	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +52,13 @@ func waitingKeys(t *testing.T, now time.Time) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return ids
+}
+
+// inboxInput is what Mia's Inbox reads at now: the tasks of ids and their asks, and the watches, from db.
+func inboxInput(t *testing.T, db *store.Store, ids []domain.TaskID, now time.Time) domain.InboxInput {
+	t.Helper()
+	ctx := context.Background()
 	in := domain.InboxInput{Me: "Mia", Now: now, Since: now.AddDate(0, 0, -1)}
 	for _, id := range ids {
 		task, err := db.Load(ctx, id)
@@ -57,13 +77,7 @@ func waitingKeys(t *testing.T, now time.Time) []string {
 		t.Fatal(err)
 	}
 	in.Aud = domain.Audience{Watches: watches, Push: func(domain.Repo) []domain.Person { return nil }, Named: func(domain.Ask) []domain.Person { return nil }}
-	var keys []string
-	for _, it := range domain.InboxOf(in).Waiting {
-		if it.Ask != nil {
-			keys = append(keys, it.Ask.Key)
-		}
-	}
-	return keys
+	return in
 }
 
 func TestTheSeededQuestionsAndTheProposalOfASavedTaskReachMiaTheLocalPortalSignsIn(t *testing.T) {
