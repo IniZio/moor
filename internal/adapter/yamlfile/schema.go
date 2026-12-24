@@ -115,7 +115,7 @@ type repoSpecDoc struct {
 	Hosts    []repoHostDoc         `json:"hosts,omitempty" jsonschema_description:"Hosts this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."`
 	EtcHosts map[string]string     `json:"etc_hosts,omitempty" jsonschema_description:"Names written to /etc/hosts for the task. The address is an IP address, or box for the task's own address."`
 	Setup    string                `json:"setup,omitempty" jsonschema_description:"The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree, before the agent starts." jsonschema:"pattern=^[^\\r\\n]*$"`
-	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"A credentialed host for this repository alone. Its value is set in the Secrets list, never in this text."`
+	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"A credentialed host for this repository alone. Its value is set on the repository's Keys tab, never in this text."`
 	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub App must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
 	Slack    string                `json:"slack,omitempty" jsonschema_description:"The Slack channel, by id or #name, that saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to post nothing."`
 }

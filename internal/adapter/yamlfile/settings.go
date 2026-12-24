@@ -34,7 +34,7 @@ const droppedRepositories = "repositories is no longer used, so it was left out:
 
 // SecretRefusal is what a document being saved is refused with on each line that holds a secret field. It never
 // holds what the field says.
-const SecretRefusal = "Secrets are set in the Secrets list, not in this document."
+const SecretRefusal = "Key values are set in Connections or on the Keys tab of a repository, not in this document."
 
 // ParseSettings reads a settings document that is being saved, refusing every secret field it holds.
 func ParseSettings(data []byte) (SettingsDoc, error) {
