@@ -55,29 +55,6 @@ func (a asks) keptOf(ctx context.Context, t domain.Task, in domain.Ask, files []
 	return domain.KeptProposal{Spec: &domain.SpecChange{Base: cur.N, Text: text}}, nil
 }
 
-// keptTaskSpec is the proposal of the task's spec as a Try keeps it: over the text the task runs, and with no version
-// made for a task whose spec nobody stored. That text is the version the task started under, or for a task that runs
-// a draft the draft, kept over the version it was made over.
-func (a asks) keptTaskSpec(ctx context.Context, t domain.Task, in domain.Ask) (domain.KeptProposal, error) {
-	var cur domain.StoredSpec
-	var err error
-	if t.DraftOf != "" {
-		if cur, err = a.draftSpec(ctx, t); err == nil {
-			err = a.keepsOpen(ctx, t)
-		}
-	} else if cur, err = a.armTaskSpec(ctx, t); err == nil {
-		err = a.takesProposal(ctx, t, cur)
-	}
-	if err != nil {
-		return domain.KeptProposal{}, err
-	}
-	text, err := a.checkedText(ctx, cur, in)
-	if err != nil {
-		return domain.KeptProposal{}, err
-	}
-	return domain.KeptProposal{Spec: &domain.SpecChange{File: cur.File, Base: cur.N, Text: text}}, nil
-}
-
 // armRepoSpec is the version of the repository's settings the task started under, which is the text it runs, and the
 // newest one for a task with no lock yet.
 func (a asks) armRepoSpec(ctx context.Context, t domain.Task) (domain.SettingsVersion, error) {

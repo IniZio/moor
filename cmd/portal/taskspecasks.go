@@ -43,37 +43,38 @@ func (a asks) taskSpecOf(ctx context.Context, t domain.Task) (domain.StoredSpec,
 	return domain.StoredSpec{File: file, SettingsVersion: cur}, nil
 }
 
-// ProposeTaskSpec keeps the task's proposed spec as an ask over its newest version, once it passes a save's checks.
+// ProposeTaskSpec keeps the task's proposed spec as an ask over its newest version, once it passes a save's checks and
+// holds no hidden character on an added line. Its key holds that version. A task a Try measures keeps the proposal
+// apart, over the version of its arm.
 func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
 	t, err := a.proposingTask(ctx, id, token)
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	known, err := a.opening(ctx, t, &in, func(t domain.Task) (domain.KeptProposal, error) { return a.keptTaskSpec(ctx, t, in) })
-	if err != nil || known != nil {
-		return deref(known), err
-	}
-	cur, err := a.taskSpecOf(ctx, t)
+	cur, err := a.taskSpecBase(ctx, t)
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	if err := a.takesProposal(ctx, t, cur); err != nil {
-		return domain.Ask{}, err
-	}
-	text, err := a.checkedText(ctx, cur, in)
-	if err != nil {
-		return domain.Ask{}, err
-	}
-	if cur.N == 0 {
-		if cur, err = a.firstOwnSpec(ctx, t, cur); err != nil {
-			return domain.Ask{}, err
-		}
-	}
-	in.Task = id
-	in.Spec, in.SpecEdits = &domain.SpecChange{File: cur.File, Base: cur.N, Text: text}, nil
 	// An older build reads this ask as a proposal whose page is the task's own, and applies nothing.
 	in.Change = "/tasks/" + string(id)
-	return a.raise(ctx, a.expiring(t, in))
+	return a.proposeOver(ctx, t, max(cur.N, 1), in, func() (*domain.SpecChange, error) {
+		if err := a.takesProposalOf(ctx, t, cur); err != nil {
+			return nil, err
+		}
+		checked := func(ctx context.Context, _ domain.SettingsVersion, in domain.Ask) (string, error) {
+			return a.checkedText(ctx, cur, in)
+		}
+		c, err := checkedChange(ctx, cur.File, cur.SettingsVersion, in, checked)
+		if err != nil || t.Measured() || cur.N != 0 {
+			return c, err
+		}
+		first, err := a.firstOwnSpec(ctx, t, cur)
+		if err != nil {
+			return nil, err
+		}
+		c.Base = first.N
+		return c, nil
+	})
 }
 
 // ProposeSettings keeps the task's proposed organisation settings as an ask over their newest version, once the text
@@ -88,24 +89,9 @@ func (a asks) ProposeSettings(ctx context.Context, id domain.TaskID, token strin
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	in.Key = keyOver(in.Key, cur.N)
-	change := func() (*domain.SpecChange, error) {
+	return a.proposeOver(ctx, t, cur.N, in, func() (*domain.SpecChange, error) {
 		return checkedChange(ctx, domain.SettingsDoc, cur, in, a.checkedSettings)
-	}
-	known, err := a.opening(ctx, t, &in, func(domain.Task) (domain.KeptProposal, error) {
-		c, err := change()
-		return domain.KeptProposal{Spec: c}, err
 	})
-	if err != nil || known != nil {
-		return deref(known), err
-	}
-	c, err := change()
-	if err != nil {
-		return domain.Ask{}, err
-	}
-	in.Task = id
-	in.Spec, in.SpecEdits = c, nil
-	return a.raise(ctx, a.expiring(t, in))
 }
 
 // expiring is the proposal in with the time it lapses, unless t's starter answers it.

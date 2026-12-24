@@ -24,7 +24,8 @@ type Asks interface {
 	// Answer answers as by, whose sight bounds what an Apply of a task spec proposal may grant.
 	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error)
 	Supersede(ctx context.Context, id domain.TaskID, token string) error
-	// Propose opens the change of the files on a branch of the home and keeps it as the ask in, which never waits.
+	// Propose opens the change of the files on a branch of the home and keeps it as the ask in, which never waits. The
+	// desk's ask route also keeps a change of the repository spec with it, as the ask in whose key it names.
 	Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error)
 	// RepoSpec is the newest spec of the task's repository, which its agent proposes a change over with Propose and
 	// a domain.SpecChange.
@@ -35,6 +36,9 @@ type Asks interface {
 	// proposes a change over with ProposeTaskSpec, whose in.Spec holds the whole new text.
 	TaskSpec(ctx context.Context, id domain.TaskID, token string) (domain.StoredSpec, error)
 	ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
+	// ProposeRepoSpec keeps the task's agent's change of its repository spec, which in.Spec holds whole or as edits, as
+	// an ask over the newest version. A task a Try measures keeps it apart, over the version the task started under.
+	ProposeRepoSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
 	// ProposeSettings keeps the task's agent's change of the organisation settings, which in.Spec holds whole or as
 	// edits, as an ask over the newest version. A task a Try measures keeps it apart, over the version the task started under.
 	ProposeSettings(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)

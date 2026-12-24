@@ -163,22 +163,69 @@ func TestTheTaskIsAnsweredWithTheNumberAndTheEndOfAProposalThatEndedWhenTheSameC
 	}
 }
 
-func TestTheTaskKeepsTheRulesOfTodayForTheRepositorySpecAndItsOwnSpecWhoseCallsNeedNoNotifierAndWordAnEndedAskAsOpen(t *testing.T) {
-	a := newProposals()
-	srv := settingsPortal(t, settingsAsks{proposals: a}, domain.ServicePerson("nightly"), nil, v33())
-	for target, want := range map[string]string{
-		"repo_spec": "Proposed a change to the repository spec over v3. ",
-		"task_spec": "Proposed a change to this task's spec over v2. ",
+// docTargets are the documents of a task other than the settings, by the head of the answer to a proposal of each.
+var docTargets = map[string]string{
+	"repo_spec": "Proposed a change to the repository spec over v3. ",
+	"task_spec": "Proposed a change to this task's spec over v2. ",
+}
+
+func TestTheTaskHoldsTheRepositorySpecAndItsOwnSpecToTheRulesOfTheSettingsRefusedForNobodyAndAnsweredAsEndedOnceTheAskEnded(t *testing.T) {
+	for target, head := range docTargets {
+		checkWhoIsToldOf(t, target, head)
+		checkAnEndedAsk(t, target, head)
+	}
+}
+
+// checkWhoIsToldOf calls the tool for target by tasks whose starters and notifiers differ, and wants the answer head only
+// where somebody who decides would be told, or a Try measures the task.
+func checkWhoIsToldOf(t *testing.T, target, head string) {
+	t.Helper()
+	const nobody = "nobody can decide this yet, name a person who decides in why with an @ before their login\n"
+	service := domain.ServicePerson("nightly")
+	for name, c := range map[string]struct {
+		started domain.Person
+		measure bool
+		notify  Notify
+		why     string
+		want    string
+	}{
+		"no notifier":                    {miaPerson, false, nil, "w", nobody},
+		"a service started it":           {service, false, knownNotify{}, "w", nobody},
+		"it names a service":             {service, false, knownNotify{known: []domain.Person{service}}, "w\nAsk @service:nightly", nobody},
+		"a Try measures it, no notifier": {service, true, nil, "w", head},
+		"a Try measures it, nobody told": {service, true, knownNotify{}, "w", head},
+		"a starter who decides":          {miaPerson, false, knownNotify{}, "w", head},
+		"it names a person who decides":  {service, false, knownNotify{known: []domain.Person{anaPerson}}, "w\nAsk @github.com/ana", head},
 	} {
-		text, isErr := callTool(t, srv, "propose", map[string]any{"target": target, "why": "w", "text": "hosts: []\n"})
-		if isErr || !strings.HasPrefix(text, want) {
-			t.Errorf("%s: error %v, %q, want it to start %q", target, isErr, text, want)
+		a := newProposals()
+		task := domain.Task{ID: "7", State: domain.Running, StartedBy: c.started}
+		if c.measure {
+			task.ArmRun = "t1"
 		}
+		args := map[string]any{"target": target, "why": c.why, "text": "hosts: []\n"}
+		text, _ := callTool(t, proposePortalOf(t, a, task, c.notify, v33()), "propose", args)
+		if !strings.HasPrefix(text, c.want) || (len(a.sent) == 1) != (c.want == head) {
+			t.Errorf("%s, %s: got %q after %d proposals, want it to start %q", target, name, text, len(a.sent), c.want)
+		}
+	}
+}
+
+// checkAnEndedAsk makes the proposal for target, ends its ask each way, and wants the call repeated to name how it ended.
+func checkAnEndedAsk(t *testing.T, target, head string) {
+	t.Helper()
+	a := newProposals()
+	srv := proposePortalOf(t, a, domain.Task{ID: "7", State: domain.Running, StartedBy: miaPerson}, knownNotify{}, v33())
+	args := map[string]any{"target": target, "why": "w", "text": "hosts: []\n"}
+	if text, isErr := callTool(t, srv, "propose", args); isErr || !strings.HasPrefix(text, head) {
+		t.Fatalf("%s: error %v, %q, want it to start %q", target, isErr, text, head)
+	}
+	for _, ended := range []string{domain.ApplyAnswer, domain.DropAnswer, domain.StaleAnswer} {
 		ask := a.byKey[a.sent[len(a.sent)-1].Key]
-		ask.Answered, ask.Answer = true, domain.DropAnswer
+		ask.Answered, ask.Answer = true, ended
 		a.byKey[ask.Key] = ask
-		if again, isErr := callTool(t, srv, "propose", map[string]any{"target": target, "why": "w", "text": "hosts: []\n"}); isErr || !strings.HasPrefix(again, want) {
-			t.Errorf("%s again after a Drop: error %v, %q, want the answer of a proposal still", target, isErr, again)
+		want := "This change was proposed before as ask 1, which ended as " + ended + ".\n"
+		if again, isErr := callTool(t, srv, "propose", args); isErr || again != want {
+			t.Errorf("%s again after %s: error %v, %q, want %q", target, ended, isErr, again, want)
 		}
 	}
 }

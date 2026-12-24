@@ -139,19 +139,22 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	switch in.Target {
 	case targetTaskSpec:
 		ask.Spec, ask.SpecEdits = in.specChange()
-		return t.proposeDoc(ctx, s, in.Target, ask, func(ask domain.Ask) (domain.Ask, error) {
+		return t.proposeDoc(ctx, s, in, ask, func(ask domain.Ask) (domain.Ask, error) {
 			return s.deps.Asks.ProposeTaskSpec(ctx, t.task, t.token, ask)
 		})
 	case targetSettings:
 		ask.Spec, ask.SpecEdits = in.specChange()
 		ask.Spec.File = domain.SettingsDoc
-		return t.proposeDoc(ctx, s, in.Target, ask, func(ask domain.Ask) (domain.Ask, error) {
+		return t.proposeDoc(ctx, s, in, ask, func(ask domain.Ask) (domain.Ask, error) {
 			return s.deps.Asks.ProposeSettings(ctx, t.task, t.token, ask)
 		})
 	case targetRepoSpec:
 		ask.Spec, ask.SpecEdits = in.specChange()
+		return t.proposeDoc(ctx, s, in, ask, func(ask domain.Ask) (domain.Ask, error) {
+			return s.deps.Asks.ProposeRepoSpec(ctx, t.task, t.token, ask)
+		})
 	}
-	return t.proposeDoc(ctx, s, in.Target, ask, func(ask domain.Ask) (domain.Ask, error) {
+	return t.proposeDoc(ctx, s, in, ask, func(ask domain.Ask) (domain.Ask, error) {
 		return s.deps.Asks.Propose(ctx, t.task, t.token, ask, files)
 	})
 }
@@ -206,15 +209,12 @@ func (in proposeArgs) whole() bool {
 	return false
 }
 
-// personToolRules tells whether the task's tool holds a proposal of target to two rules the person's tool keeps: the
-// refusal of a proposal nobody would be told of, and the answer to a call whose proposal ended. The key over the base
-// version and the check of a hidden character are kept in cmd/portal. Only the settings are held to these, until every
-// document is.
-func personToolRules(target string) bool { return target == targetSettings }
-
-// proposeDoc keeps the proposal ask of target through propose, and words the answer to the call.
-func (t taskScope) proposeDoc(ctx context.Context, s *server, target string, ask domain.Ask, propose func(domain.Ask) (domain.Ask, error)) (*mcp.CallToolResult, any, error) {
-	if personToolRules(target) {
+// proposeDoc keeps the proposal ask of in through propose, and words the answer to the call. A document is held to the
+// rules the person's tool keeps: the refusal of a proposal nobody would be told of, and the answer to a call whose
+// proposal ended. The key over the base version and the check of a hidden character are kept in cmd/portal. The home is
+// no document: a person decides it on GitHub.
+func (t taskScope) proposeDoc(ctx context.Context, s *server, in proposeArgs, ask domain.Ask, propose func(domain.Ask) (domain.Ask, error)) (*mcp.CallToolResult, any, error) {
+	if in.isDoc() {
 		if nobody, err := t.nobodyDecides(ctx, s, ask); err != nil || nobody {
 			return toolRefusal(nobodyLine("why")), nil, err
 		}
@@ -228,7 +228,7 @@ func (t taskScope) proposeDoc(ctx context.Context, s *server, target string, ask
 		return toolText(got.Answer), nil, nil
 	case got.Spec == nil:
 		return toolText(fmt.Sprintf("Proposed %s on branch %s. A person merges or drops it there; carry on with the task.\n", got.Change, got.Branch)), nil, nil
-	case personToolRules(target) && !got.Open():
+	case !got.Open():
 		return toolText(proposedBefore(got)), nil, nil
 	}
 	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. %s", got.DocNoun(), got.Spec.Base, decisionDue(got.ID))), nil, nil
