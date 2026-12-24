@@ -144,6 +144,26 @@ func TestTheInboxReadsOpenAsksRecentDecisionsAndTheEndedTasksOfThePerson(t *test
 	}
 }
 
+func TestASupersededAskStaysOutOfTheOpenAsks(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	mustCreate(t, s, newTask("t1", "t1"))
+	if _, err := s.AddAsk(ctx, domain.Ask{Task: "t1", Key: "k1", Kind: domain.AskQuestion, Text: "Which?"}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.SupersedeAsks(ctx, "t1"); err != nil || n != 1 {
+		t.Fatalf("superseded %d asks (%v), want 1", n, err)
+	}
+	open, err := s.AddAsk(ctx, domain.Ask{Task: "t1", Key: "k2", Kind: domain.AskQuestion, Text: "Again?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.OpenAsks(ctx, []domain.TaskID{"t1"})
+	if err != nil || len(got) != 1 || got[0].ID != open.ID {
+		t.Fatalf("open asks %+v (%v), want only the one asked after the supersede", got, err)
+	}
+}
+
 func seenOf(t *testing.T, s *Store, p domain.Person) map[domain.TaskID]time.Time {
 	t.Helper()
 	got, err := s.Seen(context.Background(), p, []domain.TaskID{"t1", "t2", "t3"})

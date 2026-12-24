@@ -33,7 +33,7 @@ func TestTheDeskProxyAddsTheTaskTokenOnlyToItsTasksPortalRoutes(t *testing.T) {
 		"/internal/tasks/7/mcp":            "Bearer " + taskToken,
 		"/internal/tasks/8/mcp":            "Bearer moor-placeholder-task",
 		"/internal/tasks/7/asks":           "Bearer moor-placeholder-task",
-		"/internal/tasks/7/asks/supersede": "Bearer " + taskToken,
+		"/internal/tasks/7/asks/supersede": "Bearer moor-placeholder-task",
 		"/internal/tasks/8/asks/supersede": "Bearer moor-placeholder-task",
 		"/internal/tasks/7/boxes":          "Bearer " + taskToken,
 		"/internal/tasks/7/boxes/web":      "Bearer " + taskToken,

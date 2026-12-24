@@ -12,8 +12,47 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func supersedeReq(id, token string) req {
-	return req{method: http.MethodPost, path: "/internal/tasks/" + id + "/asks/supersede", headers: map[string]string{"Authorization": "Bearer " + token}}
+// relaunched stores what a relaunch of an older desk left: the open asks but a proposal superseded, and one superseded
+// row of the task's stream for each. Nothing in the portal closes asks that way now, but those asks are stored still.
+// The task keeps its state: no move of it went with that relaunch now.
+func relaunched(t *testing.T, a *app, id string) {
+	t.Helper()
+	ctx := context.Background()
+	svc, db := a.tasks()
+	list, err := db.Asks(ctx, domain.TaskID(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SupersedeAsks(ctx, domain.TaskID(id)); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range list {
+		if !x.Answered && !x.Superseded && x.Kind != domain.AskPropose {
+			if _, err := svc.RecordAsk(ctx, domain.TaskID(id), domain.AskDataOf(x, domain.AskSuperseded)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestTheSupersedeRouteOfOlderDesksIsAnUnknownPathAndLeavesTheTaskAndItsAsksAlone(t *testing.T) {
+	t.Parallel()
+	a := newApp(t).withRepos()
+	id := runningPlain(t, a, "")
+	open := a.asked(id, "Which greeting?")
+	token := a.taskToken(id)
+	gone := a.do(asProxy(http.MethodPost, "/internal/tasks/"+id+"/asks/supersede", token, ""))
+	unknown := a.do(asProxy(http.MethodPost, "/internal/tasks/"+id+"/nowhere", token, ""))
+	if gone.code != unknown.code || gone.body != unknown.body || unknown.code != http.StatusNotFound {
+		t.Errorf("the supersede route gave %d %q, want what an unknown path gives: %d %q", gone.code, gone.body, unknown.code, unknown.body)
+	}
+	_, db := a.tasks()
+	if got, err := db.Load(context.Background(), domain.TaskID(id)); err != nil || got.State != domain.Waiting {
+		t.Errorf("the task is %s (%v), want it still waiting on its ask", got.State, err)
+	}
+	if asks, err := db.Asks(context.Background(), domain.TaskID(id)); err != nil || len(asks) != 1 || asks[0].ID != open.ID || !asks[0].Open() {
+		t.Errorf("asks %+v (%v), want the one ask still open", asks, err)
+	}
 }
 
 func TestTheAskRouteOfOlderDesksIsAnUnknownPathAndKeepsNoAsk(t *testing.T) {
@@ -30,7 +69,7 @@ func TestTheAskRouteOfOlderDesksIsAnUnknownPathAndKeepsNoAsk(t *testing.T) {
 	}
 }
 
-func TestARelaunchSupersedesTheOpenAskOfTheDeadSessionAndOnlyTheNewAskStaysOpen(t *testing.T) {
+func TestAnAskAnOlderRelaunchSupersededIsListedAndTakesNoAnswerWhileTheNewAskStaysOpen(t *testing.T) {
 	t.Parallel()
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
@@ -43,11 +82,7 @@ func TestARelaunchSupersedesTheOpenAskOfTheDeadSessionAndOnlyTheNewAskStaysOpen(
 		return got.State
 	}
 	a.asked(id, "Which greeting?")
-	a.do(supersedeReq(id, a.taskToken("other"))).has(t, http.StatusUnauthorized)
-	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
-	if s := state(); s != domain.Running {
-		t.Fatalf("after the relaunch the task is %s, want running", s)
-	}
+	relaunched(t, a, id)
 	a.asked(id, "Hello or howdy?")
 	var list struct {
 		Asks []jsonAskRow `json:"asks"`
@@ -169,7 +204,7 @@ func askRowSeen(t *testing.T, stream <-chan frame, want string) {
 	}
 }
 
-func TestAskRowsReachTheTaskEventStreamWhenAnAskIsCreatedAnsweredAndSuperseded(t *testing.T) {
+func TestAskRowsReachTheTaskEventStreamWhenAnAskIsCreatedAndAnswered(t *testing.T) {
 	t.Parallel()
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
@@ -186,9 +221,7 @@ func TestAskRowsReachTheTaskEventStreamWhenAnAskIsCreatedAnsweredAndSuperseded(t
 	a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(list.Asks[0].ID, 10) + "/answer", person: "Mia", json: true, body: `{"answer":"howdy"}`}).has(t, http.StatusOK)
 	askRowSeen(t, stream, "answered/question/Which greeting?/howdy")
 	a.asked(id, "Again?")
-	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
 	askRowSeen(t, stream, "created/question/Again?/")
-	askRowSeen(t, stream, "superseded/question/Again?/")
 }
 
 type jsonAskRow struct {
@@ -206,7 +239,7 @@ func TestTheRunPageShowsAnOpenAskWithItsOptionsAndThenHowEachAskEnded(t *testing
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
 	a.asked(id, "Which greeting?")
-	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
+	relaunched(t, a, id)
 	a.asked(id, "Hello or howdy? Both fit.")
 	runPageOf(a, id, "").has(t, http.StatusOK, "claude asks", "Hello or howdy?</h3>", "Both fit.</p>", `data-answer="hello"`, `data-answer="howdy"`,
 		"Which greeting?", "superseded: claude was relaunched")

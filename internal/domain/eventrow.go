@@ -88,8 +88,9 @@ type DeliveredData struct {
 type AskEvent string
 
 const (
-	AskCreated    AskEvent = "created"
-	AskAnswered   AskEvent = "answered"
+	AskCreated  AskEvent = "created"
+	AskAnswered AskEvent = "answered"
+	// AskSuperseded is read from the rows an older desk's relaunch left. Nothing writes it now.
 	AskSuperseded AskEvent = "superseded"
 )
 

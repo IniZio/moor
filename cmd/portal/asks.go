@@ -87,28 +87,6 @@ func (a asks) List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error) 
 	return a.db.Asks(ctx, id) //nolint:wrapcheck // the store names the task
 }
 
-// Supersede closes the open asks of the task's dead session, and puts the task back to running when it waited on one.
-func (a asks) Supersede(ctx context.Context, id domain.TaskID, token string) error {
-	if !a.tokens.VerifyTask(id, token) {
-		return domain.ErrBadToken
-	}
-	list, err := a.db.Asks(ctx, id)
-	if err != nil {
-		return err //nolint:wrapcheck // the store names the task
-	}
-	n, err := a.db.SupersedeAsks(ctx, id)
-	if err != nil || n == 0 {
-		return err //nolint:wrapcheck // the store names the task
-	}
-	if err := a.recordSuperseded(ctx, id, list); err != nil {
-		return err
-	}
-	if _, err := a.tasks.AsksSuperseded(ctx, id); err != nil {
-		return fmt.Errorf("supersede the asks of %s: %w", id, err)
-	}
-	return nil
-}
-
 // Answer moves the task first, so an answer to a task that no longer waits is refused and not kept. An ask that is
 // not open is refused before that, so its answer cannot move a task that waits on a newer ask, or on another open one.
 // An Apply grants only what sight, the sight of the person applying, could start a task on.
@@ -179,18 +157,6 @@ func openBesides(list []domain.Ask, ask int64) int {
 		}
 	}
 	return n
-}
-
-// recordSuperseded records the asks of list that the supersede just closed, the open ones but for a proposal.
-func (a asks) recordSuperseded(ctx context.Context, id domain.TaskID, list []domain.Ask) error {
-	for _, x := range list {
-		if !x.Answered && !x.Superseded && x.Kind != domain.AskPropose {
-			if err := a.record(ctx, id, x, domain.AskSuperseded); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 func (a asks) record(ctx context.Context, id domain.TaskID, ask domain.Ask, ev domain.AskEvent) error {

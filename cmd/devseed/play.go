@@ -98,13 +98,21 @@ func propose(key, text string) step {
 	}}
 }
 
+// relaunched stores what a relaunch of an older desk left: the open asks but a proposal superseded, and one superseded
+// row of the task's stream for each.
 func relaunched(ctx context.Context, p *player) error {
 	s, err := asker(p)
+	var list []domain.Ask
+	if err == nil {
+		list, err = s.Asks(ctx, p.id)
+	}
 	if err == nil {
 		_, err = s.SupersedeAsks(ctx, p.id)
 	}
-	if err == nil {
-		_, err = p.svc.AsksSuperseded(ctx, p.id)
+	for _, x := range list {
+		if err == nil && !x.Answered && !x.Superseded && x.Kind != domain.AskPropose {
+			_, err = p.svc.RecordAsk(ctx, p.id, domain.AskDataOf(x, domain.AskSuperseded))
+		}
 	}
 	return wrap("relaunch", err)
 }
