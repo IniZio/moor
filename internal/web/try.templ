@@ -179,23 +179,18 @@ templ comparePage(p page, v compareView) {
 			if len(v.Diff) > 0 {
 				<section class={ clipPanel }>
 					<div class={ boxHeadClass }><b>{ "Saved task " + v.Cand + " over " + v.Base }</b></div>
-					@diffLines("Saved task "+v.Cand+" over "+v.Base, v.Diff, false)
+					@diffLines("Saved task "+v.Cand+" over "+v.Base, v.Diff)
 				</section>
 			}
 		</div>
 	}
 }
 
-// diffLines draws a change line by line, as a spec proposal, a spec Try and a version of a document show it.
-// inAsk is the shorter box with wrapping lines that an open ask holds.
-templ diffLines(label string, lines []domain.DiffLine, inAsk bool) {
-	<div class={ diffClass(inAsk) } role="group" aria-label={ label }>
+// diffLines draws a change line by line, as a spec Try and a version of a document show it.
+templ diffLines(label string, lines []domain.DiffLine) {
+	<div class={ diffClass(false) } role="group" aria-label={ label }>
 		for _, l := range lines {
-			if inAsk {
-				@diffLine(l, "px-3")
-			} else {
-				@plainDiffLine(l)
-			}
+			@plainDiffLine(l)
 		}
 	</div>
 }

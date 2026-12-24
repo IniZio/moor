@@ -39,38 +39,10 @@ func diffMark(k domain.DiffKind) templ.Attributes {
 }
 
 // firstChange is the first line of the diff that was added or removed, the one the card shows before Show all.
-func firstChange(lines []domain.DiffLine) diffRow {
-	i := slices.IndexFunc(lines, func(l domain.DiffLine) bool { return l.Kind != domain.DiffSame })
+func firstChange(lines []cutRow) diffRow {
+	i := slices.IndexFunc(lines, func(l cutRow) bool { return l.Kind != domain.DiffSame })
 	if i < 0 {
 		return diffRow{}
 	}
-	return diffRow(lines[i])
-}
-
-// diffExcerpt keeps the changed lines of a diff with two lines around each, and a … for the lines left out, so a card
-// shows what a proposal changes and not the whole document.
-func diffExcerpt(lines []domain.DiffLine) []domain.DiffLine {
-	const around = 2
-	keep := make([]bool, len(lines))
-	for i, l := range lines {
-		if l.Kind == domain.DiffSame {
-			continue
-		}
-		for j := max(i-around, 0); j <= min(i+around, len(lines)-1); j++ {
-			keep[j] = true
-		}
-	}
-	if !slices.Contains(keep, true) {
-		return lines
-	}
-	var out []domain.DiffLine
-	for i, l := range lines {
-		switch {
-		case keep[i]:
-			out = append(out, l)
-		case i == 0 || keep[i-1]:
-			out = append(out, domain.DiffLine{Text: "…"})
-		}
-	}
-	return out
+	return diffRow(lines[i].DiffLine)
 }
