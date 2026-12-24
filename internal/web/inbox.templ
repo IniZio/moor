@@ -246,6 +246,9 @@ templ inboxEvent(d inboxDetail) {
 				</p>
 			}
 			<h2 class="mo-dl-event-title">{ d.eventTitle() }</h2>
+			if len(d.Reason) > 0 {
+				@cardReason(d.AskID, d.Reason)
+			}
 			if d.Body != "" {
 				<p class="mo-dl-text">{ d.Body }</p>
 			}
@@ -401,6 +404,20 @@ templ inboxDoneList(rows []inboxRow) {
 			</li>
 		}
 	</ul>
+}
+
+// cardReason is the reason of a proposal's note under its title. A reason of more than six rows shows its first four, an
+// ellipsis and Show all, and the rest opens in place. A checkbox opens it so the detail needs no script.
+templ cardReason(id string, reason []string) {
+	if fold := reasonFold(reason); fold < 0 {
+		<p class="mo-dl-text whitespace-pre-line wrap-anywhere" data-reason>{ reasonText(reason) }</p>
+	} else {
+		<div class="relative">
+			<input type="checkbox" id={ "reason-" + id } class="peer absolute size-px opacity-0" aria-label="Show all of the reason"/>
+			<p class="mo-dl-text whitespace-pre-line wrap-anywhere" data-reason>{ reasonHead(reason, fold) }<span data-ellipsis aria-hidden="true" class="after:content-['…'] [input:checked~p_&]:hidden"></span><span data-rest class="hidden [input:checked~p_&]:inline">{ reasonRest(reason, fold) }</span></p>
+			<label for={ "reason-" + id } class="mt-1 block w-fit cursor-pointer text-sm text-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"><span class="after:content-['Show_all'] [input:checked~label_&]:after:content-['Hide']"></span></label>
+		</div>
+	}
 }
 
 // inboxDiff shows the first changed line of a proposal, and the lines around every change under it once the label is

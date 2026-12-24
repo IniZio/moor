@@ -25,8 +25,12 @@ templ armProposalsPanel(v armProposalsView) {
 						@noAccess()
 					}
 				</div>
-				if r.Text != "" {
-					<p class="text-sm text-muted">{ r.Text }</p>
+				{{ head, reason := noteParts(r.Text) }}
+				if head != "" {
+					<p class="text-sm text-muted">{ head }</p>
+				}
+				if len(reason) > 0 {
+					<p class="text-sm text-muted whitespace-pre-line wrap-anywhere" data-reason>{ reasonText(reason) }</p>
 				}
 				if r.Paths != "" {
 					<p class="font-mono text-sm text-faint">{ r.Paths }</p>
