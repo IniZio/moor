@@ -410,11 +410,11 @@ templ inboxDoneList(rows []inboxRow) {
 // ellipsis and Show all, and the rest opens in place. A checkbox opens it so the detail needs no script.
 templ cardReason(id string, reason []string) {
 	if fold := reasonFold(reason); fold < 0 {
-		<p class="mo-dl-text mo-dl-reason" data-reason>{ reasonText(reason) }</p>
+		<p class="mo-dl-text whitespace-pre-line wrap-anywhere" data-reason>{ reasonText(reason) }</p>
 	} else {
 		<div class="relative">
 			<input type="checkbox" id={ "reason-" + id } class="peer absolute size-px opacity-0" aria-label="Show all of the reason"/>
-			<p class="mo-dl-text mo-dl-reason" data-reason>{ reasonHead(reason, fold) }<span data-ellipsis aria-hidden="true" class="after:content-['…'] [input:checked~p_&]:hidden"></span><span data-rest class="hidden [input:checked~p_&]:inline">{ reasonRest(reason, fold) }</span></p>
+			<p class="mo-dl-text whitespace-pre-line wrap-anywhere" data-reason>{ reasonHead(reason, fold) }<span data-ellipsis aria-hidden="true" class="after:content-['…'] [input:checked~p_&]:hidden"></span><span data-rest class="hidden [input:checked~p_&]:inline">{ reasonRest(reason, fold) }</span></p>
 			<label for={ "reason-" + id } class="mt-1 block w-fit cursor-pointer text-sm text-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"><span class="[input:checked~label_&]:hidden">Show all</span><span class="hidden [input:checked~label_&]:inline">Hide</span></label>
 		</div>
 	}
