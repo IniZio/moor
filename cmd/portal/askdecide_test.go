@@ -30,7 +30,7 @@ func TestATasksAgentCannotApplyItsOwnRepoSpecProposalThroughTheDeskAskRoute(t *t
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, specV1)
 	a.proposedSpec("41", "s1", "Allow fonts.example.com", specSecrets)
-	a.do(deskAnswer("41", a.taskToken("41"), "s1", "question", "Apply")).has(t, http.StatusConflict, "a person decides a proposal")
+	a.do(deskAnswer("41", a.taskToken("41"), "s1@v1", "question", "Apply")).has(t, http.StatusConflict, "a person decides a proposal")
 	if spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb); err != nil || spec.N != 1 {
 		t.Fatalf("repo spec v%d (%v), want v1 untouched", spec.N, err)
 	}
@@ -69,8 +69,8 @@ func TestATasksAgentCannotSettleAHomeProposalThroughTheDeskAskRoute(t *testing.T
 func TestADeskAskWhoseKindDiffersFromTheStoredAskOfItsKeyIsRefused(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)
-	a.do(askReq("41", a.taskToken("41"), "q1", "Which greeting?")).has(t, http.StatusOK, `"kind":"question"`)
-	a.proposeSpec("41", "q1", "Allow fonts.example.com", specFonts).has(t, http.StatusConflict, "key q1 holds a question")
+	a.do(askReq("41", a.taskToken("41"), "q1@v0", "Which greeting?")).has(t, http.StatusOK, `"kind":"question"`)
+	a.proposeSpec("41", "q1", "Allow fonts.example.com", specFonts).has(t, http.StatusConflict, "key q1@v0 holds a question")
 	if got := a.asksOf("41"); len(got) != 1 || got[0].Kind != "question" || got[0].RepoSpec != nil {
 		t.Fatalf("asks %+v, want the one question", got)
 	}

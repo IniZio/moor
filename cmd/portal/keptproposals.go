@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -30,29 +29,6 @@ func (a asks) keep(ctx context.Context, t domain.Task, in domain.Ask, build func
 	}
 	answer := got.Answer()
 	return &answer, nil
-}
-
-// keptOf is the proposal of a change of the home, or of the repository's settings when in holds a text of them, as a Try
-// keeps it: the settings over the version the task started under, which is the text it runs.
-func (a asks) keptOf(ctx context.Context, t domain.Task, in domain.Ask, files []domain.ProposedFile) (domain.KeptProposal, error) {
-	if in.Spec == nil && a.home == nil {
-		return domain.KeptProposal{}, errHomeNotOnForge
-	}
-	if in.Spec == nil {
-		return domain.KeptProposal{Files: slices.Clone(files)}, nil
-	}
-	if a.repoSpecs == nil {
-		return domain.KeptProposal{}, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
-	}
-	cur, err := a.armRepoSpec(ctx, t)
-	if err != nil {
-		return domain.KeptProposal{}, err
-	}
-	text, err := a.checkedRepoSpec(ctx, cur, in)
-	if err != nil {
-		return domain.KeptProposal{}, err
-	}
-	return domain.KeptProposal{Spec: &domain.SpecChange{Base: cur.N, Text: text}}, nil
 }
 
 // armRepoSpec is the version of the repository's settings the task started under, which is the text it runs, and the

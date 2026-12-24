@@ -10,14 +10,10 @@ import (
 // The proposals a task's agent makes of the documents it changes through its propose tool all go through proposeOver:
 // the key of the ask is over the version of the document the change is over, and the change passes checkedChange.
 
-// ProposeRepoSpec keeps the task's proposed repository spec as an ask over its newest version, once the spec passes the
+// proposeRepoSpec keeps t's proposed repository spec as an ask over its newest version, once the spec passes the
 // checks a save makes and holds no hidden character on an added line. Its key holds that version. A task a Try measures
 // keeps the proposal apart, over the version the task started under.
-func (a asks) ProposeRepoSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
-	t, err := a.proposingTask(ctx, id, token)
-	if err != nil {
-		return domain.Ask{}, err
-	}
+func (a asks) proposeRepoSpec(ctx context.Context, t domain.Task, in domain.Ask) (domain.Ask, error) {
 	if a.repoSpecs == nil {
 		return domain.Ask{}, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
 	}

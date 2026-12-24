@@ -150,9 +150,6 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 		})
 	case targetRepoSpec:
 		ask.Spec, ask.SpecEdits = in.specChange()
-		return t.proposeDoc(ctx, s, in, ask, func(ask domain.Ask) (domain.Ask, error) {
-			return s.deps.Asks.ProposeRepoSpec(ctx, t.task, t.token, ask)
-		})
 	}
 	return t.proposeDoc(ctx, s, in, ask, func(ask domain.Ask) (domain.Ask, error) {
 		return s.deps.Asks.Propose(ctx, t.task, t.token, ask, files)

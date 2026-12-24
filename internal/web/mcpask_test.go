@@ -62,10 +62,6 @@ func (p *proposals) TaskSpec(context.Context, domain.TaskID, string) (domain.Sto
 	return p.own, p.err
 }
 
-func (p *proposals) ProposeRepoSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
-	return p.Propose(ctx, id, token, in, nil)
-}
-
 func (p *proposals) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
 	got, err := p.Propose(ctx, id, token, in, nil)
 	if got.Spec != nil {
