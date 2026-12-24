@@ -2,6 +2,7 @@ package web
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -19,4 +20,53 @@ func noteParts(text string) (head string, reason []string) {
 		}
 	}
 	return head, reason
+}
+
+// reasonRowChars is how many characters one row of a card's reason holds at the width of a phone, 360 px: the mean of the
+// rows a wrapped reason drew there.
+const reasonRowChars = 41
+
+// reasonFoldRows is how many rows of a reason show before Show all, and reasonFoldAbove the rows it may fill and show whole.
+const (
+	reasonFoldRows  = 4
+	reasonFoldAbove = 6
+)
+
+// reasonRows is how many rows a line of a reason takes: its characters over a row, and at least one.
+func reasonRows(line string) int {
+	return max(1, (utf8.RuneCountInString(line)+reasonRowChars-1)/reasonRowChars)
+}
+
+// reasonFold is how many characters of a card's reason, as reasonText joins it, show before Show all, and -1 when the
+// reason shows whole. It counts a line as its rows, so a line break starts a row, and ends the first rows at the end of a
+// word, so a wider card shows the same words in fewer rows.
+func reasonFold(reason []string) int {
+	total := 0
+	for _, l := range reason {
+		total += reasonRows(l)
+	}
+	if total <= reasonFoldAbove {
+		return -1
+	}
+	shown, left := 0, reasonFoldRows
+	for _, l := range reason {
+		runes := []rune(l)
+		if rows := reasonRows(l); rows <= left {
+			shown += len(runes)
+			if left -= rows; left == 0 {
+				return shown
+			}
+			shown++
+			continue
+		}
+		cut := left * reasonRowChars
+		for i := cut; i > 0; i-- {
+			if runes[i] == ' ' {
+				cut = i
+				break
+			}
+		}
+		return shown + cut
+	}
+	return shown
 }
