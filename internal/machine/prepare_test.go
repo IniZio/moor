@@ -214,7 +214,9 @@ func TestAnotherMachineLeavesAPrepareTaskAndSaysWhereItWaits(t *testing.T) {
 	if _, err := k.svc.StartPrepare(context.Background(), domain.PrepareStart{ID: "t1", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, By: "ann", Prompt: "p", Mark: mark}); err != nil {
 		t.Fatal(err)
 	}
-	if !k.h.passes(context.Background(), "t1") || k.notes("t1", domain.PhaseQueuedForMachine) != 1 {
+	k.h.slots = 1
+	k.place()
+	if k.load("t1").State != domain.Queued || k.notes("t1", domain.PhaseQueuedForMachine) != 1 {
 		t.Error("r1 took a task that prepares r2, or left it without a word")
 	}
 }
