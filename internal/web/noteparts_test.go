@@ -54,6 +54,7 @@ func TestTheFoldOfAReasonCutsAtAWordAndALineBreakStartsARow(t *testing.T) {
 		{"a line with a second row counts its rows and the next line starts after it", []string{strings.Repeat("a", n+1), strings.Repeat("b", n+1), strings.Repeat("c", n+1), "d"}, 2*(n+1) + 1},
 		{"characters count, not bytes", []string{strings.Repeat("é", 7*n)}, 4 * n},
 		{"six rows of characters of two bytes are six rows", []string{strings.Repeat("é", 6*n)}, -1},
+		{"a cut steps back at most a row to end a word", []string{"See " + strings.Repeat("a", 300)}, 4 * n},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

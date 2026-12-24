@@ -68,9 +68,10 @@ func reasonFold(reason []string) int {
 	return shown
 }
 
-// wordEnd is cut moved back to the space that ends the word before it, and cut itself when a word with no space before it holds it.
+// wordEnd is cut moved back to the space that ends the word before it, at most a row back, and cut itself when a word
+// longer than a row holds it.
 func wordEnd(runes []rune, cut int) int {
-	for i := cut; i > 0; i-- {
+	for i := cut; i > 0 && i >= cut-reasonRowChars; i-- {
 		if runes[i] == ' ' {
 			return i
 		}
