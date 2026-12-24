@@ -37,8 +37,14 @@ type Lock struct {
 }
 
 // RepoSpecVersion is the version number the lock's RepoSpec names, 0 when the task started with no spec.
-func (l Lock) RepoSpecVersion() int {
-	v, _, _ := strings.Cut(strings.TrimPrefix(l.RepoSpec, "v"), " ")
+func (l Lock) RepoSpecVersion() int { return stampVersion(l.RepoSpec) }
+
+// SettingsVersion is the version number the lock's Settings names, 0 when the task started with none saved.
+func (l Lock) SettingsVersion() int { return stampVersion(l.Settings) }
+
+// stampVersion is the version a stamp such as "v12 sha256:1b1b1b1b1b1b" names, 0 for a stamp that names none.
+func stampVersion(stamp string) int {
+	v, _, _ := strings.Cut(strings.TrimPrefix(stamp, "v"), " ")
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
 		return 0

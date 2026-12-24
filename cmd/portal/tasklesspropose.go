@@ -7,7 +7,6 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/settings"
 )
 
 // proposable is what differs between the documents a person's agent proposes a change of with no task: how to read its
@@ -24,7 +23,7 @@ func (a asks) proposableOf(file string) (proposable, error) {
 		return a.savedTask(file), nil
 	case domain.SettingsKind:
 		if a.settings == nil {
-			return proposable{}, fmt.Errorf("%w: this portal keeps no organisation settings", domain.ErrRefused)
+			return proposable{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
 		}
 		return a.organisationSettings(), nil
 	case domain.RepoSpecKind, domain.TaskSpecKind:
@@ -49,6 +48,14 @@ func (a asks) savedTask(file string) proposable {
 
 func (a asks) organisationSettings() proposable {
 	return proposable{newest: a.settings.Current, checked: a.checkedSettings}
+}
+
+// newestSettings is the newest version of the organisation settings, which a proposal is made over.
+func (a asks) newestSettings(ctx context.Context) (domain.SettingsVersion, error) {
+	if a.settings == nil {
+		return domain.SettingsVersion{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
+	}
+	return a.settings.Current(ctx) //nolint:wrapcheck // the service names the settings
 }
 
 // checkedSettings is the text a proposal over cur gives once it passes the checks of a save, as a save would store it.
@@ -80,7 +87,7 @@ func (a asks) ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, e
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	in.Key = fmt.Sprintf("%s@v%d", in.Key, cur.N)
+	in.Key = keyOver(in.Key, cur.N)
 	list, err := a.db.Asks(ctx, "")
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the store names the ask
@@ -88,14 +95,11 @@ func (a asks) ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, e
 	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == in.Key }); i >= 0 {
 		return list[i], nil
 	}
-	text, err := doc.checked(ctx, cur, in)
+	change, err := checkedChange(ctx, in.Spec.File, cur, in, doc.checked)
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	if line := domain.HiddenAddedLine(settings.Diff(cur.Text, text)); line > 0 {
-		return domain.Ask{}, fmt.Errorf("%w: a line the proposal adds holds a character that does not show, on line %d", domain.ErrRefused, line)
-	}
 	in.Task = ""
-	in.Spec, in.SpecEdits = &domain.SpecChange{File: in.Spec.File, Base: cur.N, Text: text}, nil
+	in.Spec, in.SpecEdits = change, nil
 	return a.raise(ctx, in)
 }

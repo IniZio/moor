@@ -35,6 +35,9 @@ type Asks interface {
 	// proposes a change over with ProposeTaskSpec, whose in.Spec holds the whole new text.
 	TaskSpec(ctx context.Context, id domain.TaskID, token string) (domain.StoredSpec, error)
 	ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
+	// ProposeSettings keeps the task's agent's change of the organisation settings, which in.Spec holds whole or as
+	// edits, as an ask over the newest version. A task a Try measures keeps it apart, over the version the task started under.
+	ProposeSettings(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
 	// ProposeTaskless keeps a person's agent's change of the saved task or the organisation settings in in.Spec.File, as
 	// an ask with no task.
 	ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, error)
@@ -119,6 +122,9 @@ func cleanProposal(files []domain.ProposedFile) bool {
 
 // maxProposal bounds the body of a proposal, whose files are skills and specs.
 const maxProposal = 1 << 20
+
+// tooBig is the refusal of a proposal that holds more than maxProposal.
+const tooBig = "a proposal holds at most 1 MiB, and this one holds more\n"
 
 // deskAsk stores the agent's ask, or finds it again, and returns it with its answer once there is one. An answer in
 // the body is a line typed into the terminal while the ask was open.

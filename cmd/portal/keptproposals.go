@@ -12,24 +12,24 @@ import (
 // keep keeps the proposal that build makes for t, a task a Try measures, and gives the answer to the call. The Try keeps
 // it apart from the asks: no GitHub branch, no saved task, no ask, and the task does not wait. A repeated call of the
 // key keeps nothing more and gets the same answer.
-func (a asks) keep(ctx context.Context, t domain.Task, in domain.Ask, build func(domain.Task) (domain.KeptProposal, error)) (*domain.Ask, domain.Task, error) {
+func (a asks) keep(ctx context.Context, t domain.Task, in domain.Ask, build func(domain.Task) (domain.KeptProposal, error)) (*domain.Ask, error) {
 	p, err := build(t)
 	if err != nil {
-		return nil, domain.Task{}, err
+		return nil, err
 	}
 	p.Task, p.Key, p.Text = t.ID, in.Key, in.Text
 	got, added, err := a.db.KeepProposal(ctx, p)
 	if err != nil {
-		return nil, domain.Task{}, fmt.Errorf("keep a proposal of %s: %w", t.ID, err)
+		return nil, fmt.Errorf("keep a proposal of %s: %w", t.ID, err)
 	}
 	if added {
 		title, _, _ := strings.Cut(strings.TrimSpace(in.Text), "\n")
 		if _, err := a.tasks.RecordNote(ctx, t.ID, "The Try kept a proposal: "+title); err != nil {
-			return nil, domain.Task{}, fmt.Errorf("note the proposal kept for %s: %w", t.ID, err)
+			return nil, fmt.Errorf("note the proposal kept for %s: %w", t.ID, err)
 		}
 	}
 	answer := got.Answer()
-	return &answer, domain.Task{}, nil
+	return &answer, nil
 }
 
 // keptOf is the proposal of a change of the home, or of the repository's settings when in holds a text of them, as a Try
@@ -89,6 +89,22 @@ func (a asks) armRepoSpec(ctx context.Context, t domain.Task) (domain.SettingsVe
 		return domain.SettingsVersion{}, nil
 	}
 	return a.db.RepoSpecAt(ctx, t.Repo, n) //nolint:wrapcheck // the store names the version
+}
+
+// armSettings is the version of the organisation settings the task started under, which is the text it runs, and the
+// newest one for a task with no lock yet.
+func (a asks) armSettings(ctx context.Context, t domain.Task) (domain.SettingsVersion, error) {
+	if t.Lock == nil {
+		return a.newestSettings(ctx)
+	}
+	if a.settings == nil {
+		return domain.SettingsVersion{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
+	}
+	n := t.Lock.SettingsVersion()
+	if n == 0 {
+		return domain.SettingsVersion{}, nil
+	}
+	return a.db.SettingsAt(ctx, n) //nolint:wrapcheck // the store names the version
 }
 
 // draftSpec is the draft text of the Try that started t, over the version the draft was made over, for a task that runs

@@ -152,11 +152,20 @@ const (
 // task spec takes the name.
 const SettingsDoc = "settings"
 
+// NoSettings is why a portal with no organisation settings refuses a proposal of them, and a read of them.
+const NoSettings = "this portal keeps no organisation settings"
+
 // specKinds holds what sets a kind of document apart. taskSpec: a saved task's or a task's own spec, which a task's
-// access follows and a task that ended can no longer take.
-var specKinds = map[SpecKind]struct{ taskSpec bool }{
-	SavedTaskKind: {taskSpec: true},
-	TaskSpecKind:  {taskSpec: true},
+// access follows and a task that ended can no longer take. read: the words of the call of propose that reads the
+// document.
+var specKinds = map[SpecKind]struct {
+	taskSpec bool
+	read     string
+}{
+	RepoSpecKind:  {read: "with no arguments"},
+	SavedTaskKind: {taskSpec: true, read: "with no arguments"},
+	TaskSpecKind:  {taskSpec: true, read: "with no arguments"},
+	SettingsKind:  {read: "with target settings and no change"},
 }
 
 // OfTaskSpec tells whether a document of kind k is a task spec: a saved task's, or the one a task started with.
@@ -220,6 +229,14 @@ func (a Ask) Open() bool {
 	return !a.Kind.AfterEnd() && (a.Kind != AskPropose || a.Spec != nil) && !a.Answered && !a.Superseded
 }
 
+// readCall gives the words of the call of propose that reads the document the ask's proposal changes.
+func (a Ask) readCall() string {
+	if a.Spec == nil {
+		return specKinds[RepoSpecKind].read
+	}
+	return specKinds[a.Spec.Kind()].read
+}
+
 // DocNoun names the document the ask's proposal changes, as the sentences that tell the agent of a decision say it.
 func (a Ask) DocNoun() string {
 	if a.Spec == nil {
@@ -244,7 +261,7 @@ func (a Ask) Decided(answer string, n int, access []string) string {
 	case DropAnswer:
 		return "Dropped: a person dropped your proposal, so nothing changed."
 	case StaleAnswer:
-		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose with no arguments to read it and propose again.", a.DocNoun(), n)
+		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose %s to read it and propose again.", a.DocNoun(), n, a.readCall())
 	}
 	head := fmt.Sprintf("Applied: v%d of %s is saved", n, a.DocNoun())
 	if a.Spec == nil || !a.Spec.Kind().OfTaskSpec() {

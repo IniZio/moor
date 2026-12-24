@@ -50,7 +50,7 @@ func TestADecisionNamesTheVersionSavedAndNeverSaysHowAPluralNounStays(t *testing
 		}
 	}
 	got := proposalOf(SettingsDoc).Decided(StaleAnswer, 35, nil)
-	if want := "Not applied: the organisation settings moved on to v35 first, so nothing changed; call propose with no arguments to read it and propose again."; got != want {
+	if want := "Not applied: the organisation settings moved on to v35 first, so nothing changed; call propose with target settings and no change to read it and propose again."; got != want {
 		t.Errorf("a stale Apply is typed %q, want %q", got, want)
 	}
 }

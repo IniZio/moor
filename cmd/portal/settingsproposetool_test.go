@@ -158,7 +158,7 @@ func TestTheToolRefusesAProposalOfTheSettingsThatAPortalCheckRefusesInTheWordsOf
 		"edits that do not apply":         {map[string]any{"edits": []map[string]any{{"key": "rules.shop-staging.hosts", "value": "[unclosed"}}}, "the edits do not apply: invalid file: edit \"rules.shop-staging.hosts\": the value is not valid YAML: invalid file: line 1: did not find expected ',' or ']'\n"},
 		"a text a check refuses":          {map[string]any{"text": "bogus: 1\n"}, "the organisation settings refuse the proposed text: line 1: unknown key \"bogus\" in the file, which has harness, experiments, held_out, protected_branches, preset_hosts, credentials, rules, allow, connections\n"},
 		"a secret field":                  {map[string]any{"text": secret}, "the organisation settings refuse the proposed text: line 3: " + yamlfile.SecretRefusal + "\n"},
-		"a character that does not print": {map[string]any{"text": hidden}, hiddenRefusal + strconv.Itoa(hiddenLine) + "\n"},
+		"a character that does not print": {map[string]any{"text": hidden}, hiddenLineWords + strconv.Itoa(hiddenLine) + "\n"},
 		"the same settings":               {map[string]any{"text": s.current().Text}, "the proposed organisation settings are the same as v2\n"},
 	} {
 		args := map[string]any{"target": "settings", "note": filesNote}
