@@ -115,32 +115,6 @@ func (s *Service) Queue(ctx context.Context) ([]domain.QueuedTask, error) {
 	return q, nil
 }
 
-// WaitingFor says why the queued task t is not placed, and names the tasks that hold the slots when that is why, or the
-// queued task that goes first when it waits behind one.
-func (s *Service) WaitingFor(ctx context.Context, t domain.Task) (domain.Wait, error) {
-	ms, err := s.store.Machines(ctx)
-	if err != nil {
-		return domain.Wait{}, fmt.Errorf("machines: %w", err)
-	}
-	queue, err := s.Queue(ctx)
-	if err != nil {
-		return domain.Wait{}, err
-	}
-	w := domain.WaitInQueue(ms, queue, t.ID, t.Slots(), s.clock.Now())
-	for _, id := range w.Busy {
-		on, err := s.store.TasksOn(ctx, id)
-		if err != nil {
-			return domain.Wait{}, fmt.Errorf("tasks on %s: %w", id, err)
-		}
-		for _, t := range on {
-			if !t.WaitsForStarted() {
-				w.Holders = append(w.Holders, t.ID)
-			}
-		}
-	}
-	return w, nil
-}
-
 // Act runs a row action for the member who enrolled the machine and refuses anyone else. It returns the machine
 // as it was and, for a revoke, how many tasks it failed.
 func (s *Service) Act(ctx context.Context, id domain.RunnerID, by domain.Person, a domain.MachineAction) (domain.MachineActed, error) {

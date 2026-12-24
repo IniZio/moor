@@ -5,31 +5,22 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// rowMachines is machines read from their rows, as the machine service reads them, with holders on the busy ones.
+// rowMachines is machines read from their rows, as the machine service reads them.
 type rowMachines struct {
 	noMachines
-	ms      []domain.Machine
-	holders []domain.TaskID
+	ms []domain.Machine
 }
 
 func (s rowMachines) Machines(context.Context) ([]domain.Machine, error) { return s.ms, nil }
 
-func (s rowMachines) WaitingFor(context.Context, domain.Task) (domain.Wait, error) {
-	w := domain.WaitOf(s.ms, time.Now())
-	if len(w.Busy) > 0 {
-		w.Holders = s.holders
-	}
-	return w, nil
-}
-
 func busyMachine(short domain.HostShort) rowMachines {
-	m := domain.Machine{ID: "m1", Name: "engine-03", PubKey: []byte{1}, Holder: "r1", HeardAt: time.Now(), Running: 1, Short: short}
-	return rowMachines{ms: []domain.Machine{m}, holders: []domain.TaskID{"1932"}}
+	m := stored("m1", "engine-03", domain.Room{Slots: 2, Holders: []domain.TaskID{"1932"}})
+	m.Short = short
+	return rowMachines{ms: []domain.Machine{m}}
 }
 
 // shortWaitOf is the card, the JSON and the row tail of a queued task that holds boxes slots on machines ms.

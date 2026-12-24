@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/a-h/templ"
 
@@ -50,6 +49,9 @@ var waitShort = map[domain.WaitKind]string{
 	domain.WaitPerson:       "needs you",
 	domain.WaitBehindRun:    "waiting for its turn",
 	domain.WaitStartedTasks: "waiting for its started tasks",
+	domain.WaitMachineSmall: "queued for a bigger machine",
+	domain.WaitOtherMachine: "queued for a machine",
+	domain.WaitRunnerOld:    "queued for a newer runner",
 }
 
 // shortWait is the short reason for a task that holds slots slots. A task that holds more than one waits for that many.
@@ -123,25 +125,80 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 	case domain.WaitHostShort:
 		return shortView(w, ms)
 	case domain.WaitBehindQueued:
-		return behindQueuedView(w.First)
-	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks,
-		domain.WaitMachineSmall, domain.WaitOtherMachine, domain.WaitRunnerOld, domain.WaitBehindWake:
+		return behindQueuedView(w)
+	case domain.WaitBehindWake:
+		return behindWakeView(w)
+	case domain.WaitMachineSmall:
+		return smallView(w, ms)
+	case domain.WaitOtherMachine:
+		return otherView(w, ms)
+	case domain.WaitRunnerOld:
+		return waitOf(w.Kind, "Queued for a newer runner.", w.Detail, "")
+	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks:
 	}
 	return nil
 }
 
 // behindQueuedView says a task waits behind the earlier queued task first, which waits for first.Slots free slots on a
-// machine that has them free for this one, and links it.
-func behindQueuedView(first domain.QueuedTask) *waitView {
-	id, slots := string(first.ID), "a free slot"
-	if first.Slots > 1 {
-		slots = fmt.Sprintf("%d free slots", first.Slots)
+// machine that has them free for this one, and links it. Machines that each say another task name them all.
+func behindQueuedView(w domain.Wait) *waitView {
+	slots := "a free slot"
+	if w.First.Slots > 1 {
+		slots = fmt.Sprintf("%d free slots", w.First.Slots)
 	}
-	waits, more := "Queued behind #"+id+".", "It was queued first and waits for "+slots+"."
+	more := "It was queued first and waits for " + slots + "."
+	if len(w.Tasks) > 1 {
+		more = "They were queued first."
+	}
+	return queuedBehindView(w.Kind, w.Tasks, more)
+}
+
+// behindWakeView says a task waits behind the task that wakes first on a machine, which carries on once its slots fit.
+func behindWakeView(w domain.Wait) *waitView {
+	more := "It carries on first, when a slot is free."
+	if len(w.Tasks) > 1 {
+		more = "They carry on first, when a slot is free."
+	}
+	return queuedBehindView(w.Kind, w.Tasks, more)
+}
+
+// queuedBehindView says a task waits behind the tasks ids, and links them.
+func queuedBehindView(kind domain.WaitKind, ids []domain.TaskID, more string) *waitView {
+	names := make([]string, len(ids))
+	marks := make([]string, len(ids))
+	for i, id := range ids {
+		names[i], marks[i] = string(id), "#"+string(id)
+	}
+	waits := "Queued behind " + strings.Join(marks, ", ") + "."
 	return &waitView{
-		Kind: domain.WaitBehindQueued, Waits: waits, Head: "Queued behind", More: more, Tasks: []string{id},
-		Text: waits + " " + more, Named: true, Short: "queued behind #" + id,
+		Kind: kind, Waits: waits, Head: "Queued behind", More: more, Tasks: names,
+		Text: waits + " " + more, Named: true, Short: "queued behind " + strings.Join(marks, ", "),
 	}
+}
+
+// smallView says no linked machine is big enough for the task, and how many slots each has.
+func smallView(w domain.Wait, ms []domain.Machine) *waitView {
+	var has []string
+	for _, id := range w.Machines {
+		if i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == id }); i >= 0 && ms[i].Room != nil {
+			has = append(has, fmt.Sprintf("%s has %d.", displayName(ms[i]), ms[i].Room.Slots))
+		}
+	}
+	slots := fmt.Sprintf("%d slots", w.Slots)
+	if w.Slots == 1 {
+		slots = "1 slot"
+	}
+	return waitOf(w.Kind, "Queued for a bigger machine.", "No linked machine has "+slots+".", strings.Join(has, " "))
+}
+
+// otherView says the task prepares a machine that is not linked.
+func otherView(w domain.Wait, ms []domain.Machine) *waitView {
+	if len(w.Machines) == 0 {
+		return nil
+	}
+	id := w.Machines[0]
+	name := displayName(domain.Machine{ID: id, Name: machineNamed(ms, id)})
+	return waitOf(w.Kind, "Queued for "+name+".", "This task prepares "+name+", which is not linked.", "")
 }
 
 // reconnectingText names the machine that was heard last and is expected to link again.
@@ -269,13 +326,7 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if err != nil {
 		return nil
 	}
-	if w := domain.UpdateWait(ms, s.now()); w.Kind != "" {
-		return waitViewOf(w, ms...)
-	}
-	w, err := s.deps.Machines.WaitingFor(ctx, t)
-	if err != nil {
-		return nil
-	}
+	w := s.queuedWaits(ctx, ms, []domain.Task{t})[t.ID]
 	return s.waitedFor(ctx, t, waitViewOf(w, ms...).holding(t.Slots()))
 }
 
@@ -320,7 +371,7 @@ func waitTag(v *waitView) string {
 	return cmp.Or(v.Short, waitShort[v.Kind])
 }
 
-// markWaits puts the short reason in the tail of each row whose task waits, from one read of the machines.
+// markWaits puts the short reason in the tail of each row whose task waits, from one read of the machines and the queue.
 func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows []rowView) {
 	if !slices.ContainsFunc(items, func(it domain.TaskListing) bool { return it.Task.State == domain.Queued }) {
 		return
@@ -329,10 +380,17 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 	if err != nil {
 		return
 	}
-	queue, err := s.deps.Machines.Queue(ctx)
-	if err != nil {
-		queue = nil
+	waits := s.queuedWaits(ctx, ms, s.markBehind(ctx, items, rows))
+	for i, it := range items {
+		if w, ok := waits[it.Task.ID]; ok && it.Task.State == domain.Queued {
+			rows[i].Wait = waitTag(waitViewOf(w, ms...).holding(it.Task.Slots()))
+		}
 	}
+}
+
+// markBehind marks each queued row that waits for a run ahead of it, and gives the other queued tasks.
+func (s *server) markBehind(ctx context.Context, items []domain.TaskListing, rows []rowView) []domain.Task {
+	var asked []domain.Task
 	for i, it := range items {
 		if it.Task.State != domain.Queued {
 			continue
@@ -341,15 +399,7 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 			rows[i].Wait = "waiting for " + string(ahead.Spec.Name) + " #" + string(ahead.ID) + " to end"
 			continue
 		}
-		rows[i].Wait = waitTag(waitViewOf(rowWait(ms, queue, it.Task, s.now()), ms...).holding(it.Task.Slots()))
+		asked = append(asked, it.Task)
 	}
-}
-
-// rowWait is the wait of the queued task t, from the machines and the queue as one read gave them. A queue that could not be
-// read, or that lacks t, leaves it to the machines alone.
-func rowWait(ms []domain.Machine, queue []domain.QueuedTask, t domain.Task, now time.Time) domain.Wait {
-	if w := domain.UpdateWait(ms, now); w.Kind != "" {
-		return w
-	}
-	return domain.WaitInQueue(ms, queue, t.ID, t.Slots(), now)
+	return asked
 }

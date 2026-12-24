@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -15,10 +14,20 @@ func TestAWaitBehindAQueuedTaskNamesItAndHowManySlotsItWaitsFor(t *testing.T) {
 	wantBehind(t, 1, "It was queued first and waits for a free slot.")
 }
 
+func TestAWaitBehindSeveralQueuedTasksNamesEachAndSaysTheyWereQueuedFirst(t *testing.T) {
+	v := waitViewOf(domain.Wait{Kind: domain.WaitBehindQueued, Tasks: []domain.TaskID{"2039", "2041"}, First: domain.QueuedTask{ID: "2039", Slots: 2}})
+	if want := "Queued behind #2039, #2041. They were queued first."; v == nil || v.Line() != want || !reflect.DeepEqual(v.Tasks, []string{"2039", "2041"}) {
+		t.Fatalf("wait = %+v, want the line %q", v, want)
+	}
+	if got := waitTag(v); got != "queued behind #2039, #2041" {
+		t.Errorf("tag %q", got)
+	}
+}
+
 // wantBehind checks the card, the JSON line and the tag of a wait behind task 2039, which holds slots slots.
 func wantBehind(t *testing.T, slots int, more string) {
 	t.Helper()
-	v := waitViewOf(domain.Wait{Kind: domain.WaitBehindQueued, First: domain.QueuedTask{ID: "2039", Slots: slots}})
+	v := waitViewOf(domain.Wait{Kind: domain.WaitBehindQueued, Tasks: []domain.TaskID{"2039"}, First: domain.QueuedTask{ID: "2039", Slots: slots}})
 	if v == nil || v.Waits != "Queued behind #2039." || v.Head != "Queued behind" || !reflect.DeepEqual(v.Tasks, []string{"2039"}) || v.More != more {
 		t.Fatalf("%d slots: wait = %+v", slots, v)
 	}
@@ -58,7 +67,7 @@ type queuedMachines struct {
 }
 
 func (q queuedMachines) machines() []domain.Machine {
-	return []domain.Machine{{ID: "m1", PubKey: []byte{1}, Holder: "r1", HeardAt: time.Now(), Running: 1, Slots: 3, Held: 2}}
+	return []domain.Machine{stored("m1", "", domain.Room{Slots: 3, Free: 1, Holders: []domain.TaskID{"18"}})}
 }
 
 func (q queuedMachines) Machines(context.Context) ([]domain.Machine, error) {
@@ -71,16 +80,12 @@ func (q queuedMachines) Queue(context.Context) ([]domain.QueuedTask, error) {
 	return q.queue, nil
 }
 
-func (q queuedMachines) WaitingFor(_ context.Context, t domain.Task) (domain.Wait, error) {
-	return domain.WaitInQueue(q.machines(), q.queue, t.ID, t.Slots(), time.Now()), nil
-}
-
 func TestAListOfQueuedTasksReadsTheMachinesAndTheQueueOnceAndTagsEachRow(t *testing.T) {
 	first, second := queuedHolding(2), queuedHolding(1)
 	first.ID, second.ID = "19", "20"
 	var machines, queue int
 	m := queuedMachines{queue: []domain.QueuedTask{{ID: "19", Slots: 2}, {ID: "20", Slots: 1}}, machineReads: &machines, queueReads: &queue}
-	s := &server{deps: Deps{Tasks: parentTask{oneTask{t: second}}, Machines: m}}
+	s := &server{deps: Deps{Tasks: placedTasks{tasks: map[domain.TaskID]domain.Task{"19": first, "20": second}}, Machines: m}}
 
 	rows := make([]rowView, 2)
 	s.markWaits(context.Background(), []domain.TaskListing{{Task: first}, {Task: second}}, rows)

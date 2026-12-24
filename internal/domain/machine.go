@@ -74,8 +74,6 @@ type Machine struct {
 	Running int
 	// Slots is how many slots the machine's runner said it has when its link last came up, 0 when no link has said yet.
 	Slots int
-	// Held is the slots the tasks that Running counts hold: each holds its Boxes, and one when its Boxes is 0.
-	Held int
 	// Waiting counts the tasks on this machine that wait for the tasks they started. They hold no slot, but the machine
 	// must still finish them.
 	Waiting int
@@ -114,29 +112,6 @@ type MachineUpdate struct {
 	Build  string
 	Reason string
 	Since  time.Time
-}
-
-// UpdateWait is the wait of a waiting task that machine updates hold back: every linked machine is updating or busy and
-// one is updating. Placement skips a machine whose update is out, so no task starts on one. Kind is empty otherwise.
-func UpdateWait(ms []Machine, now time.Time) Wait {
-	var updating, busy []RunnerID
-	for _, m := range ms {
-		if m.State(now) != MachineLinked {
-			continue
-		}
-		switch {
-		case m.Update.State == UpdateUpdating:
-			updating = append(updating, m.ID)
-		case m.Running == 0:
-			return Wait{}
-		default:
-			busy = append(busy, m.ID)
-		}
-	}
-	if len(updating) == 0 {
-		return Wait{}
-	}
-	return Wait{Kind: WaitUpdating, Machines: updating, Busy: busy}
 }
 
 // State reads the row at now. A revoke outranks a drain, and a drain outranks the link.

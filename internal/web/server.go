@@ -89,7 +89,10 @@ type Deps struct {
 	Reposts  Reposter
 	Tasks    TaskReader
 	Machines MachineService
-	Terms    Terminals
+	// PlaceTaskOf is a queued task as machine id weighs it in its room, with ahead the run it waits behind, empty when none.
+	// Left nil, a task is weighed by its slots and the run ahead of it alone.
+	PlaceTaskOf func(t domain.Task, ahead domain.TaskID, id domain.RunnerID, room domain.Room) domain.PlaceTask
+	Terms       Terminals
 	// Shells opens a shell in a task's Box. Left nil, the portal serves none.
 	Shells BoxShells
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.

@@ -53,6 +53,11 @@ type Wait struct {
 	Machines []RunnerID
 	Until    time.Time
 	First    QueuedTask
+	// Tasks are the queued tasks, or those that wake first, a wait behind a task names. Slots is what the task holds, for a
+	// wait on machines too small for it, and Detail what a wait on an old runner says of it.
+	Tasks  []TaskID
+	Slots  int
+	Detail string
 }
 
 // unlinkedWait is the wait when no machine is linked: for the machine that can link again and was heard last, within
@@ -69,38 +74,4 @@ func unlinkedWait(ms []Machine, now time.Time) Wait {
 		return Wait{Kind: WaitNoMachine}
 	}
 	return Wait{Kind: WaitReconnecting, Machines: []RunnerID{last.ID}}
-}
-
-// WaitOf reads the machines as the scheduler places on them: a task goes to a linked machine with a free slot whose
-// host is short of nothing. A machine's slot count is known only to its own link, so a linked machine counts as busy
-// while it runs any task, and a task waits only for slots when every linked machine does. A machine whose host is short
-// takes no task, so when no machine can take one and any is short, the task waits for its host.
-func WaitOf(ms []Machine, now time.Time) Wait {
-	var busy, short []RunnerID
-	linked, draining := 0, 0
-	for _, m := range ms {
-		switch m.State(now) {
-		case MachineLinked:
-			linked++
-			if m.Short != (HostShort{}) {
-				short = append(short, m.ID)
-			} else if m.Running > 0 {
-				busy = append(busy, m.ID)
-			}
-		case MachineDraining:
-			draining++
-		case MachineJoining, MachineOffline, MachineRevoked:
-		}
-	}
-	switch {
-	case linked == 0 && draining > 0:
-		return Wait{Kind: WaitDraining}
-	case linked == 0:
-		return unlinkedWait(ms, now)
-	case len(short) > 0 && len(busy)+len(short) == linked:
-		return Wait{Kind: WaitHostShort, Machines: short}
-	case len(busy) == linked:
-		return Wait{Kind: WaitSlotsTaken, Busy: busy}
-	}
-	return Wait{}
 }
