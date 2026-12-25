@@ -83,6 +83,19 @@ func (s *server) taskURL(id domain.TaskID) string {
 // startsWaitRefusal is why a task waiting for the tasks it started is refused a tool: it holds no slot, so it runs nothing.
 var startsWaitRefusal = strings.TrimPrefix(domain.ErrWaitsForStarted.Error(), domain.ErrRefused.Error()+": ") + "\n"
 
+// slotGivenUp is why a task that gave up its slot is refused a Box, which it now waits to get back.
+var slotGivenUp = strings.TrimPrefix(domain.ErrSlotGivenUp.Error(), domain.ErrRefused.Error()+": ")
+
+// slotWait is the wait of a task a person answered after it gave up its slot.
+func slotWait(t domain.Task) *waitView {
+	if !t.WantsSlot() || t.WaitsForPerson() {
+		return nil
+	}
+	v := waitOf(domain.WaitSlotBack, "Waiting for a free slot to carry on.", "Its question is answered.", "The agent gets the answer when this task's machine has a free slot. It goes ahead of queued tasks.")
+	v.Short = "waiting for a free slot"
+	return v
+}
+
 // startsWait is the wait of a task for the tasks it started, linking those that still run. One whose started tasks
 // cannot be read, or have all ended so it waits for a free slot to carry on, says so without links.
 func (s *server) startsWait(ctx context.Context, t domain.Task) *waitView {

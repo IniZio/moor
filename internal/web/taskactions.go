@@ -22,6 +22,8 @@ type TaskActions interface {
 	// Steer is typing to the task. It is refused on one that cannot take it. A done task reopens once its agent starts
 	// a turn, not on the keys themselves.
 	Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+	// WantSlot has a task that gave up its machine slot wait to get it back. It changes nothing on any other task.
+	WantSlot(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 }
 
 // MessageRecorder adds a line of a task's conversation to its stream.

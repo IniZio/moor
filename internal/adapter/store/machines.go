@@ -17,13 +17,16 @@ const onMachine = "('starting', 'running', 'waiting', 'delivering')"
 // waitsForStarted is a task that waits for the tasks it started: on its machine, which must finish it, but holding no slot.
 const waitsForStarted = "(t.state = 'waiting' AND t.awaits = '" + string(domain.AwaitsStarted) + "')"
 
-// holdsSlot is the tasks on their machine that hold a slot there: all but one that waits for the tasks it started.
-const holdsSlot = "t.state IN " + onMachine + " AND NOT " + waitsForStarted
+// holdsNoSlot is a waiting task that is on its machine but holds no slot there, as domain.Task.HoldsNoSlot says.
+const holdsNoSlot = "(t.state = 'waiting' AND t.awaits <> '" + string(domain.AwaitsPerson) + "')"
+
+// holdsSlot is the tasks on their machine that hold a slot there.
+const holdsSlot = "t.state IN " + onMachine + " AND NOT " + holdsNoSlot
 
 const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubkey, m.build, m.link_gen, m.holder_addr,
 	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content, m.layout, m.join_expires_at, m.short_phase, m.short_detail,
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `),
-	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + waitsForStarted + `),
+	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsNoSlot + `),
 	m.slots,
 	m.room
 FROM machines m `

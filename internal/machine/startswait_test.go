@@ -10,14 +10,14 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// slotStore counts slots as the store does: a task waiting for the tasks it started holds none.
+// slotStore counts slots as the store does: a waiting task that gave its slot up holds none.
 type slotStore struct{ readStore }
 
 func (s slotStore) Machine(ctx context.Context, id domain.RunnerID) (domain.Machine, error) {
 	on, _ := s.TasksOn(ctx, id)
 	n := 0
 	for _, t := range on {
-		if !t.WaitsForStarted() {
+		if !t.HoldsNoSlot() {
 			n++
 		}
 	}

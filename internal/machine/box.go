@@ -48,7 +48,7 @@ func runningBoxes(lt wire.ListedTask) []domain.BoxName {
 	return out
 }
 
-// stopBox stops the running Boxes of a done task the runner lists, so a kept task holds no memory. The task is read
+// stopBox stops the running Boxes of a task the runner lists that is done or holds no slot, so a kept task holds no memory. The task is read
 // again under every Box's lock: a steer may have reopened it meanwhile, and a command of the reopened task starts a Box.
 func (h *holding) stopBox(ctx context.Context, lt wire.ListedTask) error {
 	names := runningBoxes(lt)
@@ -79,7 +79,7 @@ func (h *holding) stopBox(ctx context.Context, lt wire.ListedTask) error {
 	for _, n := range names {
 		h.boxMoved(ctx, t, n, domain.BoxStopped, "")
 	}
-	h.log.Info("stopped the Boxes of a done task", "task", t.ID, "run", t.Run, "boxes", len(names))
+	h.log.Info("stopped the Boxes of a task that holds no slot", "task", t.ID, "run", t.Run, "boxes", len(names))
 	return nil
 }
 
@@ -132,6 +132,9 @@ func (c *Control) holder(ctx context.Context, id domain.TaskID) (*holding, error
 	}
 	if !t.State.HasSession() {
 		return nil, fmt.Errorf("box of %s: the task is %s: %w", id, t.State, domain.ErrNoSession)
+	}
+	if err := c.slotGivenUp(ctx, t); err != nil {
+		return nil, fmt.Errorf("box of %s: %w", id, err)
 	}
 	h, ok := c.held(t.Runner)
 	if !ok {
@@ -362,6 +365,9 @@ func (h *holding) runningHere(ctx context.Context, id domain.TaskID) (domain.Tas
 	}
 	if !t.State.HasSession() || t.Runner != h.id {
 		return t, fmt.Errorf("box of %s: the task is no longer running here: %w", id, domain.ErrNoSession)
+	}
+	if err := h.c.slotGivenUp(ctx, t); err != nil {
+		return t, fmt.Errorf("box of %s: %w", id, err)
 	}
 	return t, nil
 }

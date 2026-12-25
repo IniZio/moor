@@ -67,6 +67,8 @@ type Tasks interface {
 	MachineRevoked(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	// TimeLimit fails a running task whose deadline has passed. Before the deadline it changes nothing.
 	TimeLimit(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+	// WantSlot has a task that gave up its slot wait to get it back. It changes nothing on any other task.
+	WantSlot(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	// Released records that the keep window of a done or failed task ended. It is refused while the window runs.
 	Released(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	// ReleasedOverCap records that a machine holding more than keep ended tasks releases this one.

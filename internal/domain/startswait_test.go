@@ -41,6 +41,15 @@ func TestAWaitForStartedTasksIsNoWaitForAPerson(t *testing.T) {
 	if asked.WaitsForStarted() || !asked.WaitsForPerson() || asked.BoxesStop() {
 		t.Errorf("a task waiting for a person reads as %v %v %v", asked.WaitsForStarted(), asked.WaitsForPerson(), asked.BoxesStop())
 	}
+	for _, c := range []struct {
+		awaits        domain.Awaits
+		person, wants bool
+	}{{domain.AwaitsParked, true, false}, {domain.AwaitsSlotAsked, true, true}, {domain.AwaitsSlot, false, true}} {
+		parked := domain.Task{State: domain.Waiting, Awaits: c.awaits}
+		if parked.WaitsForPerson() != c.person || parked.WantsSlot() != c.wants || !parked.BoxesStop() || !parked.HoldsNoSlot() || parked.WaitsForStarted() {
+			t.Errorf("%s reads as %+v", c.awaits, parked)
+		}
+	}
 }
 
 func TestAWaitForStartedTasksMovesBackToRunningOrFailsAtItsTime(t *testing.T) {

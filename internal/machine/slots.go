@@ -10,15 +10,15 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// wakeLine is a task on this machine that waited for the tasks it started, which have all ended, and the line of how
-// they did.
+// wakeLine is a task on this machine to give a slot again: one that waited for the tasks it started, which have all
+// ended, with the line of how they did, or one that gave up its slot and wants it back, with no line.
 type wakeLine struct {
 	t    domain.Task
 	line string
 }
 
-// wakeable is, oldest first, the tasks on this machine that wait for the tasks they started once those all ended, and
-// the room they leave for queued tasks. A wake goes ahead of any queued task: one whose slots do not fit wakes nobody
+// wakeable is, oldest first, the tasks on this machine that wait for the tasks they started once those all ended, or for
+// the slot they gave up, and the room they leave for queued tasks. A wake goes ahead of any queued task: one whose slots do not fit wakes nobody
 // after it and is the room's Wake, which no queued task passes.
 func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, domain.Room, error) {
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
@@ -31,7 +31,7 @@ func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, d
 		Slots: h.slots, Holders: taskIDs(hs), Updating: m.Update.State == domain.UpdateUpdating, Draining: !m.DrainingSince.IsZero(),
 		Proto: h.proto, Typed: h.c.cfg.Lock != nil,
 	}
-	if free <= 0 || h.c.cfg.StartsEnded == nil {
+	if free <= 0 {
 		room.Free = max(free, 0)
 		return nil, room, nil
 	}
@@ -61,9 +61,13 @@ func taskIDs(ts []domain.Task) []domain.TaskID {
 	return out
 }
 
-// endedLine is t with its line once t waits for the tasks it started and they have all ended.
+// endedLine is t with its line once t waits for the tasks it started and they have all ended, or t alone when it wants its
+// slot back.
 func (h *holding) endedLine(ctx context.Context, t domain.Task) (wakeLine, bool) {
-	if !t.WaitsForStarted() {
+	if t.WantsSlot() {
+		return wakeLine{t: t}, true
+	}
+	if !t.WaitsForStarted() || h.c.cfg.StartsEnded == nil {
 		return wakeLine{}, false
 	}
 	line, ended, err := h.c.cfg.StartsEnded(ctx, t.ID)
@@ -80,6 +84,10 @@ func (h *holding) endedLine(ctx context.Context, t domain.Task) (wakeLine, bool)
 // its terminal, so the agent acts on the line only once its tools work again. A move not written leaves it waiting for
 // the next tick and types nothing.
 func (h *holding) wake(ctx context.Context, w wakeLine) {
+	if w.t.WantsSlot() {
+		h.giveSlotBack(ctx, w.t)
+		return
+	}
 	out, err := h.c.cfg.Tasks.Report(ctx, w.t.ID, task.Report{Kind: task.StartsEnded, Run: w.t.Run, Runner: h.id})
 	if err != nil || len(out.Events) == 0 {
 		h.log.Info("not woken", "task", w.t.ID, "err", err)
@@ -106,11 +114,8 @@ func (h *holding) typeWakeLine(ctx context.Context, w wakeLine) {
 const wakeTail = 50
 
 // retypeWakeLines types again the line of each running task on this machine that its wake owes still: its newest state
-// row is the wake, and no note after it says the line went out.
+// row is the wake, and no note after it says the line went out. It does the same for a slot given back.
 func (h *holding) retypeWakeLines(ctx context.Context) {
-	if h.c.cfg.StartsEnded == nil {
-		return
-	}
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
 		h.log.Warn("woken tasks not read", "err", err)
@@ -120,12 +125,13 @@ func (h *holding) retypeWakeLines(ctx context.Context) {
 		if w, owed := h.owedLine(ctx, t); owed {
 			h.typeWakeLine(ctx, w)
 		}
+		h.typeOwed(ctx, t)
 	}
 }
 
 // owedLine is the line of how t's started tasks ended, when t runs and its wake has not typed it yet.
 func (h *holding) owedLine(ctx context.Context, t domain.Task) (wakeLine, bool) {
-	if t.State != domain.Running {
+	if t.State != domain.Running || h.c.cfg.StartsEnded == nil {
 		return wakeLine{}, false
 	}
 	rows, err := h.c.cfg.Store.EventsAfter(ctx, t.ID, max(0, t.LastSeq-wakeTail), wakeTail)
@@ -140,9 +146,9 @@ func (h *holding) owedLine(ctx context.Context, t domain.Task) (wakeLine, bool) 
 	return wakeLine{t: t, line: line}, true
 }
 
-// holders is the tasks on the machine that hold slots: all but those that wait for the tasks they started.
+// holders is the tasks on the machine that hold slots: all but those that wait and gave theirs up.
 func holders(on []domain.Task) []domain.Task {
-	return slices.DeleteFunc(slices.Clone(on), domain.Task.WaitsForStarted)
+	return slices.DeleteFunc(slices.Clone(on), domain.Task.HoldsNoSlot)
 }
 
 // slotsTaken is the one count of the slots taken on a machine, for a task and a Box alike: the slots the holders take and
@@ -154,7 +160,7 @@ func slotsTaken(holders []domain.Task, listed []wire.ListedTask) int {
 
 // slotParts is the two parts of the slots taken. Each task that holds slots takes what it holds, or more while it runs
 // more Boxes than that; a task holds one slot for its main Box when its saved task does not say. Every other task the
-// runner lists, a kept one or one that waits for the tasks it started, takes one for each running Box beside its main
+// runner lists, a kept one or one that waits with no slot, takes one for each running Box beside its main
 // one: those are the loose Boxes.
 func slotParts(holders []domain.Task, listed []wire.ListedTask) (held, loose int) {
 	beside := map[domain.TaskID]int{}

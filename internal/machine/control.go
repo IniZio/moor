@@ -72,6 +72,9 @@ type ControlConfig struct {
 	// StartsEnded, when set, reads how the tasks a task started came out: the line typed into its terminal, and whether
 	// they have all ended. Unset, a task waiting for the tasks it started waits until its time runs out.
 	StartsEnded func(ctx context.Context, id domain.TaskID) (line string, ended bool, err error)
+	// AnswersDue, when set, types each answer a person gave while the task held no slot with send, and says how many there
+	// were. An answer send failed on is due again.
+	AnswersDue func(ctx context.Context, id domain.TaskID, send func(ask int64, text string) error) (int, error)
 	// KeepEnded is how many ended tasks a machine keeps the containers of; zero takes DefaultKeepEnded.
 	KeepEnded int
 	// CPUFloor is the fewest free processors a host takes a new task with; nil takes DefaultCPUFloor and zero holds no

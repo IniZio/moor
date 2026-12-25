@@ -12,6 +12,9 @@ import (
 // Asked moves a task whose agent asked a person to waiting. A repeat while it waits changes nothing.
 func (s *Service) Asked(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+		if t.GaveUpSlot() {
+			return e.askedParked(t), nil
+		}
 		return e.run(t, op{signal: domain.Asked, settled: []domain.State{domain.Waiting}, reason: "asked a person"})
 	})
 }
@@ -113,9 +116,12 @@ func transcribed(r domain.TranscriptRow) (any, json.RawMessage, error) {
 }
 
 // Answered moves a waiting task back to running once a person answered its last open ask. While open asks stay, it
-// only refuses a task that takes no answer, and the task keeps waiting.
+// only refuses a task that takes no answer, and the task keeps waiting. A task that gave up its slot waits for one first.
 func (s *Service) Answered(ctx context.Context, id domain.TaskID, by domain.Person, open int) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+		if t.GaveUpSlot() {
+			return e.answeredParked(t, open), nil
+		}
 		d, err := e.run(t, op{signal: domain.Answered, settled: []domain.State{domain.Running}, reason: "answered by " + string(by)})
 		if err != nil || open == 0 {
 			return d, err

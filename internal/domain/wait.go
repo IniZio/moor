@@ -25,6 +25,8 @@ const (
 	WaitBehindRun WaitKind = "behind_run"
 	// WaitStarted is a task that waits for the tasks it started to end, then for a free slot to carry on.
 	WaitStartedTasks WaitKind = "started_tasks"
+	// WaitSlotBack is a task a person answered after it gave up its slot, which waits for a free one to carry on.
+	WaitSlotBack WaitKind = "slot_back"
 	// WaitHostShort is no linked machine able to take the task, and at least one holding it back as its host is short
 	// of memory or processors.
 	WaitHostShort WaitKind = "host_short"

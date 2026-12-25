@@ -13,7 +13,8 @@ const (
 	Queued State = iota + 1
 	Starting
 	Running
-	// Waiting is a running task whose agent asked a person and waits for the answer. It keeps its slot and its session.
+	// Waiting is a running task whose agent asked a person, or waits for the tasks it started. It keeps its session, and
+	// Task.HoldsNoSlot says whether it gave up its slot.
 	Waiting
 	Delivering
 	Done
