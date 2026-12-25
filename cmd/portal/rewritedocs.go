@@ -13,7 +13,7 @@ import (
 // secretsOut is who a version saved for a document still in the old form is by, and rewriteNote says why.
 var secretsOut = domain.ServicePerson("secrets-out")
 
-const rewriteNote = "Rewritten without its secret fields. Secrets are set in the Secrets list, and no value changed."
+const rewriteNote = "Rewritten without its secret fields. Key values are set in Connections or on the Keys tab of a repository, and no value changed."
 
 // settleStored seeds the settings when none are stored, then saves the stored documents still in the old form in the
 // new form.

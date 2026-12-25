@@ -123,7 +123,7 @@
         ]
       },
       "type": "object",
-      "description": "A credentialed host for this repository alone. Its value is set in the Secrets list, never in this text."
+      "description": "A credentialed host for this repository alone. Its value is set on the repository's Keys tab, never in this text."
     },
     "read": {
       "items": {

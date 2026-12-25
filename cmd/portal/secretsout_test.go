@@ -17,7 +17,7 @@ import (
 )
 
 // secretRefusal is what a save of a document with a secret field in it answers.
-const secretRefusal = "Secrets are set in the Secrets list, not in this document."
+const secretRefusal = "Key values are set in Connections or on the Keys tab of a repository, not in this document."
 
 // shopDoc is the settings of one rule whose credential, shop, has no entry under credentials: its secret is shop/value.
 const shopDoc = `# shop settings
