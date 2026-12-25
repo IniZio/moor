@@ -196,12 +196,17 @@
   /* A button shrinks to its content, so the rail's account button sat at the rail's left edge. Filling the foot lets its centring act. */
   .os-sidebar[data-rail] .os-sidebar-person { width: 100%; }
   /* A toast sits 8px above a bar pinned to the bottom of the screen, so the bar's buttons stay in reach: the page's own
-     bar, and on a phone the tab bar too, whichever reaches higher. The fallbacks are plain lengths, never var(): a
+     bar (a Settings Save bar while a change waits), and on a phone the tab bar too, whichever reaches higher. The fallbacks are plain lengths, never var(): a
      browser with no anchor positioning then drops the rule and keeps the package's place, not the top of the screen. */
-  .os-list-detail-foot, #msg { anchor-name: --mo-pinned-bar; }
-  :root:has(.os-list-detail-foot, #msg) .os-toast-viewport { bottom: calc(anchor(--mo-pinned-bar top, 8px) + 8px); }
+  .os-list-detail-foot, #msg, .os-save-bar { anchor-name: --mo-pinned-bar; }
+  :root:has(.os-list-detail-foot, #msg, [data-savebar]:not([hidden])) .os-toast-viewport { bottom: calc(anchor(--mo-pinned-bar top, 8px) + 8px); }
+  /* anchor() keeps the sticky Save bar's offset from when the toast appeared; only the default anchor is followed as it
+     moves, so the bar is made the default. "always" keeps the toast shown while the bar is off screen. */
+  :root:has([data-savebar]:not([hidden])) .os-toast-viewport { position-anchor: --mo-pinned-bar; position-visibility: always; }
   @media (width < 640px) {
     .os-app-shell[data-phone-nav='bar'] .os-app-shell-side { anchor-name: --mo-tab-bar; }
+    /* With no anchor positioning, a waiting Save bar docks over the tab bar: the toast clears both. The rule below outweighs this one. */
+    :root:has(.os-app-shell[data-phone-nav='bar']):has([data-savebar]:not([hidden])) .os-toast-viewport { bottom: calc(56px + 56px + var(--os-safe-bottom) + 8px); }
     :root:has(.os-app-shell[data-phone-nav='bar'], .os-list-detail-foot, #msg) .os-toast-viewport {
       bottom: calc(max(anchor(--mo-tab-bar top, 0px), anchor(--mo-pinned-bar top, 0px)) + 8px);
     }

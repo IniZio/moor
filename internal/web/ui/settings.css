@@ -107,6 +107,8 @@
   .mo-st-addrow > td { background: var(--os-hover); }
   .mo-st-addrow .os-input, .mo-st-addrow .os-select { inline-size: 100%; }
   .mo-st-savebar { margin-block-start: 16px; }
+  /* The wrapper steps aside while a change waits, so the package's sticky bar docks to the scrolling region and not to the wrapper. */
+  [data-savebar]:not([hidden]) { display: contents; }
   .mo-st-savebar .mo-st-save-note { inline-size: 240px; min-inline-size: 140px; }
   /* The package's top bar note is a status text; this one is a field, so it stops at 240px and reads as typed text. */
   .os-top-bar-note.mo-st-save-note { max-inline-size: 240px; color: var(--os-text); text-align: start; }
@@ -187,6 +189,8 @@
     .mo-st-note-phone { display: block; margin-block: 8px; } .mo-st-note-phone .os-input { inline-size: 100%; }
     .mo-st-col .mo-st-note-phone { margin: 12px 0 0; }
     .mo-st-savebar .mo-st-save-note { display: none; }
+    /* The pane's own padding clears the tab bar and the safe area, so the docked bar needs none of its own. */
+    .mo-st-savebar { padding-bottom: 8px; }
     .mo-st-vers tr[data-detail] .mo-st-diff { margin-inline-start: 0; }
   }
 }
