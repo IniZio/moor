@@ -195,12 +195,16 @@
   }
   /* A button shrinks to its content, so the rail's account button sat at the rail's left edge. Filling the foot lets its centring act. */
   .os-sidebar[data-rail] .os-sidebar-person { width: 100%; }
-  /* A toast sits 8px above a bar pinned to the bottom of the screen, as the package's stack does above its save bar, so
-     the bar's buttons stay in reach. Elsewhere, or with no anchor positioning, it keeps the package's place. */
+  /* A toast sits 8px above a bar pinned to the bottom of the screen, so the bar's buttons stay in reach: the page's own
+     bar, and on a phone the tab bar too, whichever reaches higher. The fallbacks are plain lengths, never var(): a
+     browser with no anchor positioning then drops the rule and keeps the package's place, not the top of the screen. */
   .os-list-detail-foot, #msg { anchor-name: --mo-pinned-bar; }
   :root:has(.os-list-detail-foot, #msg) .os-toast-viewport { bottom: calc(anchor(--mo-pinned-bar top, 8px) + 8px); }
   @media (width < 640px) {
-    :root:has(.os-list-detail-foot, #msg) .os-toast-viewport { bottom: calc(anchor(--mo-pinned-bar top, var(--os-safe-bottom)) + 8px); }
+    .os-app-shell[data-phone-nav='bar'] .os-app-shell-side { anchor-name: --mo-tab-bar; }
+    :root:has(.os-app-shell[data-phone-nav='bar'], .os-list-detail-foot, #msg) .os-toast-viewport {
+      bottom: calc(max(anchor(--mo-tab-bar top, 0px), anchor(--mo-pinned-bar top, 0px)) + 8px);
+    }
   }
 }
 
