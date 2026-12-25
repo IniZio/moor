@@ -72,7 +72,9 @@ type RepositoryList interface {
 
 // Deps are the parts the server calls.
 type Deps struct {
-	Settings SettingsService
+	// Keyboards is shared with the machine control, which types nothing into a terminal a person holds; nil keeps its own.
+	Keyboards *Keyboards
+	Settings  SettingsService
 	// RepoSpecs is the repository specs. Left nil, the portal serves none.
 	RepoSpecs RepoSpecService
 	// TaskSpecs is the saved tasks kept in the portal's own store. Left nil, the portal serves none.
@@ -154,7 +156,7 @@ type Deps struct {
 type server struct {
 	cfg         Config
 	deps        Deps
-	seats       seats
+	seats       *seats
 	originHosts []string
 	// public is PublicURL as a policy source, empty when it is not an http or https address.
 	public string
@@ -176,7 +178,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		return nil, fmt.Errorf("web: static files: %w", err)
 	}
 	cfg.Build = cmp.Or(cfg.Build, "dev")
-	s := &server{cfg: cfg, deps: deps, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
+	s := &server{cfg: cfg, deps: deps, seats: &cmp.Or(deps.Keyboards, &Keyboards{}).seats, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, requestLog(os.Stdout), middleware.Recoverer)
 	s.openRoutes(r, static, guard.Handler)

@@ -48,7 +48,7 @@ func TestAShutMessageBoxIsDisabledWithADisabledSendAndSaysWhoHasTheKeyboard(t *t
 }
 
 func TestAChangeOfHandsRedrawsThePageOfAFeedThatWatches(t *testing.T) {
-	s := &server{}
+	s := &server{seats: &seats{}}
 	f := &runFeed{s: s, id: "7", page: true}
 	if _, name := s.seats.holder("7"); name != f.seat {
 		t.Fatal("a fresh feed starts at the seat as it is")

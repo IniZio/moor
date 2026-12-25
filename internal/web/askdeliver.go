@@ -36,7 +36,8 @@ const keyboardHeader = "X-Moor-Keyboard"
 // heldHeader marks a typed line the runner held for an agent not ready for input.
 const heldHeader = "X-Moor-Held"
 
-func queued(name string) string {
+// QueuedBehind says an answer waits for name to let go of the keyboard.
+func QueuedBehind(name string) string {
 	return "Reply saved. It is typed when " + name + " lets go of the keyboard."
 }
 
@@ -107,7 +108,7 @@ func (s *server) deliver(ctx context.Context, a domain.Ask, by domain.Person) (d
 	}
 	d, why := domain.AnswerUndelivered, err.Error()
 	if seat := seatHeld(""); errors.As(err, &seat) {
-		d, why = domain.AnswerDue, queued(string(seat))
+		d, why = domain.AnswerDue, QueuedBehind(string(seat))
 	}
 	got, err := s.deps.Asks.Deliver(ctx, a.Task, a.ID, d, why)
 	if err != nil {

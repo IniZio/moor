@@ -48,6 +48,7 @@ type runners struct {
 
 // runnerSources are where a start reads its repository's setup line and warm state.
 type runnerSources struct {
+	keys  keyboards
 	home  skillSource
 	warm  machine.Warm
 	reads *readSets
@@ -70,7 +71,11 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 		StartsEnded: func(ctx context.Context, id domain.TaskID) (string, bool, error) {
 			return inbound.StartsEnded(ctx, db, id)
 		},
-		AnswersDue: answersDue(db),
+		AnswersDue: answersDue(db, from.keys),
+		KeyboardHeld: func(id domain.TaskID) bool {
+			by, _ := from.keys.Holder(id)
+			return by != ""
+		},
 	})
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {

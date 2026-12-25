@@ -34,6 +34,8 @@ func TestAWakeTypesItsLineUnderAnIDOnlyOnceTheTaskRunsAgain(t *testing.T) {
 	k, ended := startsRig(t)
 	lw := &lostWake{Tasks: k.svc, link: k.link}
 	k.h.c.cfg.Tasks = lw
+	held := true
+	k.h.c.cfg.KeyboardHeld = func(domain.TaskID) bool { return held }
 	*ended = true
 	k.placeOnce()
 	if got := k.load("t1"); !got.WaitsForStarted() || len(k.link.sends) != 0 {
@@ -43,6 +45,11 @@ func TestAWakeTypesItsLineUnderAnIDOnlyOnceTheTaskRunsAgain(t *testing.T) {
 	if got := k.load("t1"); got.State != domain.Running {
 		t.Fatalf("t1 is %s after the retry, want running", got.State)
 	}
+	if len(k.link.sends) != 0 {
+		t.Fatalf("typed %+v into a terminal a person holds", k.link.sends)
+	}
+	held = false
+	k.h.retypeWakeLines(context.Background())
 	if s := k.link.sends; len(s) != 1 || s[0].ID == "" {
 		t.Fatalf("sent %+v, want the line once under an id", s)
 	}

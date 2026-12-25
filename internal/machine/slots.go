@@ -100,6 +100,9 @@ func (h *holding) wake(ctx context.Context, w wakeLine) {
 // once the runner took it: typed, or held, which the runner keeps and types itself. A line the link did not take has no
 // note, so retypeWakeLines sends it again on the next tick.
 func (h *holding) typeWakeLine(ctx context.Context, w wakeLine) {
+	if h.keyboardHeld(w.t.ID) {
+		return
+	}
 	id := domain.StartsEndedLineID(w.t.Run, w.line)
 	send := wire.TermSend{Task: string(w.t.ID), Text: w.line, ID: id}
 	if err := call(ctx, h.link, wire.KindTermSend, send, &wire.TermSendReply{}); err != nil {

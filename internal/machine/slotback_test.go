@@ -104,6 +104,13 @@ func TestALineOwedForASlotGivenBackIsTypedOnALaterTick(t *testing.T) {
 		t.Fatalf("t1 = %+v with %d lines, want its slot back and the line owed", got, len(k.link.sends))
 	}
 	fail = false
+	held := true
+	k.h.c.cfg.KeyboardHeld = func(domain.TaskID) bool { return held }
+	k.h.retypeWakeLines(context.Background())
+	if len(k.link.sends) != 0 {
+		t.Fatalf("typed %+v into a terminal a person holds", k.link.sends)
+	}
+	held = false
 	k.h.retypeWakeLines(context.Background())
 	k.h.retypeWakeLines(context.Background())
 	texts := []string{}

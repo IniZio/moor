@@ -40,6 +40,12 @@ type room struct {
 	viewers []*viewer
 }
 
+// Keyboards is who holds the keyboard of each task's terminal on this replica, shared with what types without a person.
+type Keyboards struct{ seats seats }
+
+// Holder is the person who holds the keyboard of task id and the name they show by, empty when nobody does.
+func (k *Keyboards) Holder(id domain.TaskID) (domain.Person, string) { return k.seats.holder(id) }
+
 // join adds a connection. One that steers takes the seat, and the one that had it is dropped.
 func (s *seats) join(id domain.TaskID, person domain.Person, name string, steer bool) *viewer {
 	v := &viewer{person: person, name: name, notices: make(chan seatNotice, 1), dropped: make(chan struct{})}
@@ -92,6 +98,9 @@ func (s *seats) steering(id domain.TaskID, v *viewer) bool {
 
 // holder is the person who holds the seat and the name they show by, empty when nobody does.
 func (s *seats) holder(id domain.TaskID) (domain.Person, string) {
+	if s == nil {
+		return "", ""
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r := s.rooms[id]; r != nil && r.holder != nil {
