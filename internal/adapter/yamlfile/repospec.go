@@ -213,7 +213,7 @@ func (w *walker) readList(n *yaml.Node) []domain.Repo {
 // value is stored apart from the text. secret: stored is the key a stored spec may still hold.
 func (w *walker) repoSecret(name string, n *yaml.Node) (domain.Rule, bool) {
 	r := domain.Rule{Name: name, Credential: name}
-	o := w.object(n, "secret "+name, repoSecretKeys)
+	o := w.object(n, "secrets."+name, repoSecretKeys)
 	if o == nil {
 		return r, false
 	}
