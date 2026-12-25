@@ -38,7 +38,7 @@ func RepoSpecKeys() []RepoSpecKey {
 		{"hosts", "list of hosts reachable with no key: a host alone allows GET and HEAD, or host: [\"GET /path/**\"]"},
 		{"etc_hosts", "map of a host name to an IP address, or box for the Box's own"},
 		{"setup", "the setup command, one line; there is no default"},
-		{"secrets", "map of a name to {hosts, send, allow}, a credentialed host; its value is set on the repository's Keys tab, never here"},
+		{"secrets", "map of a name to {hosts, send, allow}, a key and the hosts it is sent to; its value is set on the repository's Keys tab, never here"},
 		{"read", "list of extra repositories to read, as host/owner/name"},
 		{string(NotifySlack), "the Slack channel, by id or #name, that saved tasks which notify slack tell this repository's results in"},
 	}
@@ -222,7 +222,7 @@ func (s Settings) RepoSpecRefusals(spec RepoSpec, portal HostPattern) []RepoSpec
 	for _, sec := range spec.Secrets {
 		for _, h := range sec.Hosts {
 			if why := s.secretHostRefusal(h, portal); why != "" {
-				out = append(out, RepoSpecRefusal{Host: h.Host, Message: "secret " + sec.Credential + ": host " + h.String() + " " + why})
+				out = append(out, RepoSpecRefusal{Host: h.Host, Message: "secrets." + sec.Credential + ": host " + h.String() + " " + why})
 			}
 		}
 	}

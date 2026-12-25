@@ -345,7 +345,7 @@ func (w *walker) credentials(n *yaml.Node) []domain.Credential {
 // that now needs no entry, so it makes none.
 func (w *walker) credential(name string, n *yaml.Node) (domain.Credential, bool) {
 	c := domain.Credential{Name: name}
-	o := w.object(n, "credential "+name, []string{"value", "github_app"})
+	o := w.object(n, "credentials."+name, []string{"value", "github_app"})
 	if o == nil {
 		return c, false
 	}
