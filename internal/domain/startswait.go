@@ -28,6 +28,14 @@ func (a Awaits) what() string {
 	return "a person"
 }
 
+// kind is the wait a belongs to: every stage of a wait for a person takes the signals of that wait.
+func (a Awaits) kind() Awaits {
+	if a == AwaitsStarted {
+		return a
+	}
+	return AwaitsPerson
+}
+
 // waitSignals is the signals of one kind of wait. A waiting task takes one only while it waits for that, so an answer
 // cannot end a wait for the tasks it started, nor their end a wait for a person: only the wake, which checks for a free
 // slot, or an end takes a task out of a wait for the tasks it started.
@@ -36,7 +44,7 @@ var waitSignals = map[Signal]Awaits{Asked: AwaitsPerson, Answered: AwaitsPerson,
 // Takes tells whether t takes signal on at all: a waiting task takes no signal of a wait other than its own.
 func (t Task) Takes(on Signal) bool {
 	w, ok := waitSignals[on]
-	return t.State != Waiting || !ok || w == t.Awaits
+	return t.State != Waiting || !ok || w == t.Awaits.kind()
 }
 
 // NextOn gives the state t moves to on a signal, as Next does, once t takes it at all.
@@ -54,12 +62,14 @@ var ErrWaitsForStarted = fmt.Errorf("%w: this task waits for the tasks it starte
 // WaitsForStarted tells a task that waits for the tasks it started to end.
 func (t Task) WaitsForStarted() bool { return t.State == Waiting && t.Awaits == AwaitsStarted }
 
-// WaitsForPerson tells a task that waits for a person's answer.
-func (t Task) WaitsForPerson() bool { return t.State == Waiting && t.Awaits == AwaitsPerson }
+// WaitsForPerson tells a task that waits for a person's answer, whether or not it still holds its slot.
+func (t Task) WaitsForPerson() bool {
+	return t.State == Waiting && t.Awaits != AwaitsStarted && t.Awaits != AwaitsSlot
+}
 
 // BoxesStop tells a task whose machine stops its Boxes, keeping their files: a done task, kept for its keep window, and
-// one that waits for the tasks it started. box_start starts one again.
-func (t Task) BoxesStop() bool { return t.State == Done || t.WaitsForStarted() }
+// one that waits and holds no slot. box_start starts one again.
+func (t Task) BoxesStop() bool { return t.State == Done || t.HoldsNoSlot() }
 
 // ReasonStartsEnded is why a task that waited for the tasks it started runs again: its state row says so, and until a
 // note says its line went out, it is the stored fact that the line is still owed.

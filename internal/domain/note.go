@@ -98,6 +98,10 @@ const (
 	PhaseTaskRefused = "task start refused"
 	// PhaseLineOut says the runner typed in a line a person typed that it held. Its detail is the line's MessageData.ID.
 	PhaseLineOut = "line out"
+	// PhaseParked says a task that waited for a person gave up its machine slot, and PhaseSlotBack that it has one again.
+	// Each detail is the time, so every one has its own note.
+	PhaseParked   = "slot given up"
+	PhaseSlotBack = "slot back"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.

@@ -126,6 +126,7 @@ type Task struct {
 	Deadline time.Time
 	// IdleUntil is when a free-prompt task whose agent's turn ended cleanly with nothing published goes to done, as
 	// ReasonIdleDone says. It is zero while the agent works and on any other task.
+	// On a task that waits for a person it is when the task gives up its slot, as ParkAfter says.
 	IdleUntil time.Time
 	// StuckUntil is when a task an event started fails at a terminal prompt nobody can be told of, zero when none holds it.
 	StuckUntil time.Time
@@ -141,12 +142,12 @@ type Task struct {
 // again before it is done.
 const IdleDone = 30 * time.Minute
 
-// Due tells whether the time-limit sweep ends the task now: a running or waiting task past its deadline, or a running
-// one past its idle time or its time at a terminal prompt.
+// Due tells whether the time-limit sweep moves the task now: a running or waiting task past its deadline, a running
+// one past its idle time or its time at a terminal prompt, or one that waited for a person long enough to give up its slot.
 func (t Task) Due(now time.Time) bool {
 	switch t.State {
 	case Waiting:
-		return reached(t.Deadline, now)
+		return reached(t.Deadline, now) || t.ParkDue(now)
 	case Running:
 		return reached(t.Deadline, now) || reached(t.IdleUntil, now) || reached(t.StuckUntil, now)
 	case Queued, Starting, Delivering, Done, Failed, Unanswered, Superseded, Cancelled:

@@ -74,8 +74,8 @@ type Machine struct {
 	Running int
 	// Slots is how many slots the machine's runner said it has when its link last came up, 0 when no link has said yet.
 	Slots int
-	// Waiting counts the tasks on this machine that wait for the tasks they started. They hold no slot, but the machine
-	// must still finish them.
+	// Waiting counts the tasks on this machine that wait and hold no slot, but the machine must
+	// still finish them.
 	Waiting int
 	// Short is what the machine's host is short of while it holds back the tasks it would take, empty otherwise.
 	Short HostShort

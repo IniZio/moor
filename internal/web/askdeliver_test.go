@@ -137,6 +137,21 @@ func (openSteer) Steer(context.Context, domain.TaskID) (task.Outcome, error) {
 	return task.Outcome{}, nil
 }
 
+func (openSteer) WantSlot(context.Context, domain.TaskID) (task.Outcome, error) {
+	return task.Outcome{}, nil
+}
+
+// slotSteer counts the calls for a slot.
+type slotSteer struct {
+	openSteer
+	wants *int
+}
+
+func (s slotSteer) WantSlot(context.Context, domain.TaskID) (task.Outcome, error) {
+	*s.wants++
+	return task.Outcome{}, nil
+}
+
 func askDeps(q *questions, terms Terminals) Deps {
 	return Deps{
 		TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Asks: q, Terms: terms, Act: openSteer{},
@@ -170,6 +185,22 @@ func answerAs(t *testing.T, srv *httptest.Server, person, path, answer string) j
 		t.Fatalf("%s answered %d %s", path, resp.StatusCode, body)
 	}
 	return got
+}
+
+func TestAnAnswerToATaskWithNoSlotIsKeptAndNotTyped(t *testing.T) {
+	q, k := &questions{list: []domain.Ask{{ID: 1, Task: "7", Kind: domain.AskQuestion, Text: "Which?", Delivery: domain.AnswerDue}}}, &keyboard{}
+	d := askDeps(q, k)
+	d.Tasks = oneTask{t: domain.Task{ID: "7", State: domain.Waiting, Awaits: domain.AwaitsParked}}
+	wants := 0
+	d.Act = slotSteer{wants: &wants}
+	srv := askServer(t, d)
+	for i, path := range []string{"answer", "deliver"} {
+		answerAs(t, srv, "ann", path, "yes")
+		if got := q.at(0); len(k.typed()) != 0 || !got.Answered || got.Delivery != domain.AnswerDue || got.Undelivered != "" || wants != i+1 {
+			t.Fatalf("%s typed %q, asked %d times for the slot and left ask %+v, want the answer due and the slot asked for", path, k.typed(), wants, got)
+		}
+		q.list[0].Delivery, q.list[0].Undelivered = domain.AnswerUndelivered, "the link moved"
+	}
 }
 
 func TestTheAskToolKeepsOneAskForACallRepeatedWhileItIsOpen(t *testing.T) {

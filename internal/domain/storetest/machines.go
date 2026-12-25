@@ -388,7 +388,10 @@ func startsWaitHoldsNoSlot(t *testing.T, s MachineStore) {
 	joined(t, s, "m1", "host-a")
 	asked, starter := onMachine("a1", domain.Waiting, "m1", 1), onMachine("p1", domain.Waiting, "m1", 2)
 	starter.Awaits = domain.AwaitsStarted
-	for _, task := range []domain.Task{asked, starter, onMachine("r1", domain.Running, "m1", 3)} {
+	parked := onMachine("a2", domain.Waiting, "m2", 4)
+	parked.Awaits = domain.AwaitsParked
+	joined(t, s, "m2", "host-b")
+	for _, task := range []domain.Task{asked, starter, onMachine("r1", domain.Running, "m1", 3), parked} {
 		if _, err := s.Save(ctx, domain.TaskWrite{Task: task, Create: true, Events: eventsFrom(task.ID, 1, 1)}); err != nil {
 			t.Fatal(err)
 		}
@@ -400,6 +403,9 @@ func startsWaitHoldsNoSlot(t *testing.T, s MachineStore) {
 	m, err := s.Machine(ctx, "m1")
 	if err != nil || m.Running != 2 {
 		t.Errorf("m1 holds %d slots, %v; want 2: the task waiting for a person and the running one", m.Running, err)
+	}
+	if m, err := s.Machine(ctx, "m2"); err != nil || m.Running != 0 || m.Waiting != 1 {
+		t.Errorf("m2 runs %d and waits on %d, %v; want the task that gave up its slot to hold none", m.Running, m.Waiting, err)
 	}
 }
 

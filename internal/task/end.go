@@ -28,7 +28,8 @@ func (s *Service) Cancel(ctx context.Context, id domain.TaskID) (Outcome, error)
 }
 
 // TimeLimit fails a running task whose deadline has passed, ends a waiting one whose ask expired unanswered, and
-// returns a running one past its idle time to done. Before then it changes nothing.
+// returns a running one past its idle time to done. A task that waited long for a person gives up its slot. Before then
+// it changes nothing.
 func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		switch live := t.State == domain.Running || t.State == domain.Waiting; {
@@ -38,6 +39,8 @@ func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, err
 			return s.stuck(ctx, e, t)
 		case t.WaitsForStarted():
 			return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: "the tasks it started did not all end in time"})
+		case t.ParkDue(e.now) && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
+			return e.park(t), nil
 		case t.State == domain.Waiting:
 			return e.run(t, op{signal: domain.AskExpired, settled: []domain.State{domain.Unanswered}, reason: "nobody answered the ask in time"})
 		case t.State == domain.Running && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
@@ -157,10 +160,10 @@ func (s *Service) inputPending(ctx context.Context, t domain.Task) (bool, error)
 
 // working reopens a done task whose agent started a turn inside the keep window on a teammate's input sent since the
 // task was done. A working line with no such input is the turn the person ended, heard again, and the end stands. On a
-// running task it stops the idle time, as the agent works again, or says the review prompt was taken. It changes
+// running or waiting task it stops the idle time, as the agent works again, or says the review prompt was taken. It changes
 // nothing on a task in any other state.
 func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
-	if t.State == domain.Running && !t.IdleUntil.IsZero() {
+	if (t.State == domain.Running || t.State == domain.Waiting) && !t.IdleUntil.IsZero() {
 		t.IdleUntil = time.Time{}
 		return decision{task: t, write: true}, nil
 	}

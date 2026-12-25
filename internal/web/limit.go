@@ -53,6 +53,9 @@ func (s *server) heldWait(ctx context.Context, t domain.Task) *waitView {
 	if v := s.startsWait(ctx, t); v != nil {
 		return v
 	}
+	if v := slotWait(t); v != nil {
+		return v
+	}
 	if v := s.personWait(ctx, t); v != nil {
 		return v
 	}

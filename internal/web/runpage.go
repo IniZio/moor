@@ -79,7 +79,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	v.ReplacedBy = s.replacedBy(ctx, t, v.replacedRev)
 	v.WaitsFor = s.waitsFor(ctx, t)
 	v.Tag = waitTag(v.WaitsFor)
-	if (t.State == domain.Running || t.WaitsForStarted()) && v.WaitsFor != nil {
+	if (t.State == domain.Running || t.HoldsNoSlot()) && v.WaitsFor != nil {
 		v.markHeld()
 	}
 	v.Containers, v.ContainersGone, v.BoxLine = s.containers(ctx, t, rows)

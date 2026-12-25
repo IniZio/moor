@@ -137,13 +137,20 @@ func (a asks) decideKind(ctx context.Context, list []domain.Ask, ask int64, answ
 	return domain.Ask{}, false, nil
 }
 
-// lastAnswered moves the task to running when ask, answered, was the last open one after all.
+// lastAnswered moves the task to running when ask, answered, was the last open one after all, and has a task that gave
+// up its slot wait for one either way.
 func (a asks) lastAnswered(ctx context.Context, id domain.TaskID, ask int64, by domain.Person) error {
 	list, err := a.db.Asks(ctx, id)
-	if err != nil || openBesides(list, ask) > 0 {
+	if err != nil {
 		return err //nolint:wrapcheck // the store names the task
 	}
-	if _, err := a.tasks.Answered(ctx, id, by, 0); err != nil {
+	open := openBesides(list, ask)
+	if open > 0 {
+		if t, err := a.db.Load(ctx, id); err != nil || !t.GaveUpSlot() {
+			return err //nolint:wrapcheck // the store names the task
+		}
+	}
+	if _, err := a.tasks.Answered(ctx, id, by, open); err != nil {
 		return fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
 	}
 	return nil
