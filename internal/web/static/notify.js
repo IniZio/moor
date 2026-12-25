@@ -14,12 +14,12 @@
 		await navigator.serviceWorker.ready;
 		const { key } = await (await fetch('/api/push/key')).json();
 		const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) });
-		if (!(await tell('POST', sub.toJSON())).ok) throw new Error('The portal did not keep the subscription.');
+		if (!(await tell('POST', sub.toJSON())).ok) throw new Error('moor did not keep the subscription.');
 	}
 	async function off() {
 		const sub = await (await register()).pushManager.getSubscription();
 		if (sub) {
-			await tell('DELETE', sub.toJSON());
+			if (!(await tell('DELETE', sub.toJSON())).ok) throw new Error('moor did not remove the subscription.');
 			await sub.unsubscribe();
 		}
 	}

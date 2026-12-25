@@ -147,6 +147,17 @@ func termsFiles() []string {
 	return slices.DeleteFunc(out, func(f string) bool { return strings.HasSuffix(f, "_test.go") || strings.HasSuffix(f, "_templ.go") })
 }
 
+func termsScan(t *testing.T, f string, add func(int, string)) {
+	switch {
+	case strings.HasSuffix(f, ".templ"):
+		termsTemplFile(t, f, add)
+	case strings.HasPrefix(f, "../../cmd/portal/"):
+		termsGoFile(t, f, termsRefusal, add)
+	default:
+		termsGoFile(t, f, termsAll, add)
+	}
+}
+
 // termsCheck holds the retired-word pattern and the allow list, whose map value says whether a hit used the entry.
 type termsCheck struct {
 	t       *testing.T
@@ -191,15 +202,7 @@ func (c termsCheck) report(path string) func(int, string) {
 func TestPortalTextKeepsRetiredTermsOut(t *testing.T) {
 	c := newTermsCheck(t)
 	for _, f := range termsFiles() {
-		path := strings.TrimPrefix(f, "../../")
-		switch {
-		case strings.HasSuffix(f, ".templ"):
-			termsTemplFile(t, f, c.report(path))
-		case strings.HasPrefix(path, "cmd/portal/"):
-			termsGoFile(t, f, termsRefusal, c.report(path))
-		default:
-			termsGoFile(t, f, termsAll, c.report(path))
-		}
+		termsScan(t, f, c.report(strings.TrimPrefix(f, "../../")))
 	}
 	for e, used := range c.allowed {
 		if !used {

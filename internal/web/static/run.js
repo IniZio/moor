@@ -1,22 +1,31 @@
 (() => {
   const staleOf = (body) => { try { return JSON.parse(body).stale || ''; } catch { return ''; } };
+  const refusal = async (res) => {
+    if (![403, 409, 422].includes(res.status)) return '';
+    const body = (await res.text().catch(() => '')).trim();
+    const type = res.headers.get('Content-Type') || '';
+    return (res.status === 409 && staleOf(body)) || (type.startsWith('text/plain') ? body : '');
+  };
   const answer = async (form, text) => {
     const run = document.getElementById('run');
     const status = form.querySelector('[role=status]');
     if (!run || !text.trim()) return;
-    form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    status.textContent = '';
+    const pressed = [...form.querySelectorAll('button')].filter((b) => !b.disabled);
+    pressed.forEach((b) => { b.disabled = true; });
     const res = await fetch('/api/tasks/' + run.dataset.task + '/asks/' + form.dataset.ask + '/answer', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer: text }),
     }).catch(() => null);
-    form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    pressed.forEach((b) => { b.disabled = false; });
     if (res && res.ok) {
       form.querySelector('input').value = '';
       const got = await res.json().catch(() => ({}));
       status.textContent = got.delivery === 'due' && got.undelivered ? got.undelivered : 'Sent.';
+      document.dispatchEvent(new CustomEvent('moor:sent'));
       return;
     }
-    const body = res ? (await res.text()).trim() : '';
-    status.textContent = res && res.status === 409 && staleOf(body) || body || 'The reply was not sent.';
+    const detail = { status: res ? res.status : 0, text: res ? await refusal(res) : '' };
+    document.dispatchEvent(new CustomEvent('moor:failed', { detail }));
   };
   document.addEventListener('submit', (e) => {
     const form = e.target;

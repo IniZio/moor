@@ -1,0 +1,18 @@
+package web
+
+// failedChange is the one hidden copy of the toast that a failed change shows. failed.js puts its toast in #notes with
+// its timeout, and picks one of the four sentences.
+templ failedChange() {
+	<template id="failed-change" data-signed-out={ failedSignedOut } data-no-answer={ failedNoAnswer } data-refused={ failedRefused } data-failed={ failedStatus }>
+		@notes(stayTime, false) {
+			@osToast(toastBad, "this message", failedSignIn()) {
+				<span data-failed-text></span>
+			}
+		}
+	</template>
+}
+
+// failedSignIn is the way back for a person who is signed out: failed.js points it at the sign-in, which returns to the page.
+templ failedSignIn() {
+	<a class="os-button" data-size="sm" data-failed-signin href="/">Sign in</a>
+}

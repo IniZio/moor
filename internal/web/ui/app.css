@@ -195,6 +195,13 @@
   }
   /* A button shrinks to its content, so the rail's account button sat at the rail's left edge. Filling the foot lets its centring act. */
   .os-sidebar[data-rail] .os-sidebar-person { width: 100%; }
+  /* A toast sits 8px above a bar pinned to the bottom of the screen, as the package's stack does above its save bar, so
+     the bar's buttons stay in reach. Elsewhere, or with no anchor positioning, it keeps the package's place. */
+  .os-list-detail-foot, #msg { anchor-name: --mo-pinned-bar; }
+  :root:has(.os-list-detail-foot, #msg) .os-toast-viewport { bottom: calc(anchor(--mo-pinned-bar top, 8px) + 8px); }
+  @media (width < 640px) {
+    :root:has(.os-list-detail-foot, #msg) .os-toast-viewport { bottom: calc(anchor(--mo-pinned-bar top, var(--os-safe-bottom)) + 8px); }
+  }
 }
 
 /* CodeMirror writes its own unlayered style tag, so only an unlayered rule beats it. These style the DOM it builds inside .cm-host. */

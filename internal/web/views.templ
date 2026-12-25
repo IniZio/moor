@@ -85,6 +85,7 @@ templ layout(p page, nav string, b bar) {
 			<script src="/static/htmx-ext-sse.min.js"></script>
 			<script src="/static/idiomorph-ext.min.js"></script>
 			<script src="/static/morph.js"></script>
+			<script src="/static/failed.js" defer></script>
 			<script src="/static/busy.js" defer></script>
 			<script src="/static/run.js" defer></script>
 			<script src="/static/machines.js" defer></script>
@@ -110,6 +111,7 @@ templ layout(p page, nav string, b bar) {
 				</div>
 			}
 			@toast(toastInfo, "", false)
+			@failedChange()
 		</body>
 	</html>
 }
@@ -124,7 +126,7 @@ templ notFoundPage(p page) {
 }
 
 templ toast(tone toastTone, msg string, oob bool) {
-	@notes(noteTime, oob) {
+	@notes(toastTime(tone, noteTime), oob) {
 		if msg != "" {
 			@osToast(tone, msg, nil) {
 				{ msg }
@@ -219,7 +221,7 @@ templ actionToast(tone toastTone, msg string, u undoAction) {
 	if u.URL == "" {
 		@toast(tone, msg, true)
 	} else {
-		@notes(undoTime, true) {
+		@notes(toastTime(tone, undoTime), true) {
 			@osToast(tone, msg, undoButton(u)) {
 				{ msg }
 			}
@@ -236,7 +238,7 @@ templ toastResponse(tone toastTone, msg string) {
 }
 
 templ takenToast(slug string) {
-	@notes(noteTime, true) {
+	@notes(toastTime(toastWarn, noteTime), true) {
 		@osToast(toastWarn, takenText(slug), nil) {
 			<a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }
 		}
