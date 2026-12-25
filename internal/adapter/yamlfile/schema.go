@@ -30,12 +30,12 @@ type settingsDoc struct {
 	HeldOut           heldOutDoc            `json:"held_out,omitempty" jsonschema_description:"The cases a home change is tried on after it merges: the new home against the one before, in the background. A loss opens a pull request on the home that reverts the change. Merging never waits for it."`
 	ProtectedBranches []string              `json:"protected_branches,omitempty" jsonschema_description:"Branch patterns no task may push to, besides a repository's default branch. * is text within one segment, ** is any segments. Leave the key out for the built-in list, or write [] to protect the default branch alone."`
 	PresetHosts       []presetHost          `json:"preset_hosts,omitempty" jsonschema_description:"Host groups a task reads with no rule of yours: package registries, system package repositories, toolchain downloads. Leave the key out for every group, write [] for none."`
-	Credentials       map[string]credential `json:"credentials,omitempty" jsonschema_description:"GitHub Apps the product acts as. A key is never here: set it under Connections in Settings. A rule names any other credential by its name alone."`
-	Rules             map[string]ruleDoc    `json:"rules,omitempty" jsonschema_description:"Named rules for hosts a task may reach: what is allowed, what asks first, and which credential is injected."`
+	Credentials       map[string]credential `json:"credentials,omitempty" jsonschema_description:"GitHub Apps the product acts as. A key is never here: set it under Connections in Settings. A rule names a key set there by its name alone."`
+	Rules             map[string]ruleDoc    `json:"rules,omitempty" jsonschema_description:"Named rules for hosts a task may reach: what is allowed, what asks first, and which key is put into a request."`
 }
 
 type experiment struct {
-	Field string         `json:"field" jsonschema_description:"The lock field the test sets. harness is the one there is so far." jsonschema:"enum=harness"`
+	Field string         `json:"field" jsonschema_description:"The lock field the test sets. harness, the agent a task runs, is the one there is so far." jsonschema:"enum=harness"`
 	Arms  map[string]int `json:"arms" jsonschema_description:"Each value the field takes, such as an agent name, and its weight of 1 to 100. Two arms or more." jsonschema:"minProperties=2"`
 }
 
@@ -77,10 +77,10 @@ func githubApp() *jsonschema.Schema {
 type ruleDoc struct {
 	Hosts            []string          `json:"hosts" jsonschema_description:"Hosts the rule covers, as host or host:port. A leading *. matches subdomains."`
 	Credential       string            `json:"credential,omitempty" jsonschema_description:"A GitHub App under credentials, or the name of a key NAME/value set under Connections in Settings. Goes with inject."`
-	Inject           inject            `json:"inject,omitempty" jsonschema_description:"How the credential is put into a request. Goes with credential."`
+	Inject           inject            `json:"inject,omitempty" jsonschema_description:"How the key is put into a request. Goes with credential."`
 	Allow            access            `json:"allow" jsonschema_description:"* for any request, or entries such as \"GET /**\" or \"GET|POST /repos/{repo}/pulls\"."`
 	Ask              []string          `json:"ask,omitempty" jsonschema_description:"Entries that wait for a person's yes before they go through."`
-	BoxEnv           map[string]string `json:"box_env,omitempty" jsonschema_description:"Environment variables set in the task. A value of placeholder stands for the rule's credential."`
+	BoxEnv           map[string]string `json:"box_env,omitempty" jsonschema_description:"Environment variables set in the task. A value of placeholder stands for what the rule puts into a request."`
 	GraphQLMutations []string          `json:"graphql_mutations,omitempty" jsonschema_description:"GraphQL mutations a task may make with POST /graphql. On a host other than GitHub's API, a rule with this key, also when it is empty, lets through only a JSON POST to /graphql, and moor refuses a mutation in it that is not listed. Requests to GitHub's API are always read, and merging there is refused whatever this says."`
 }
 
@@ -112,10 +112,10 @@ func (inject) JSONSchema() *jsonschema.Schema {
 }
 
 type repoSpecDoc struct {
-	Hosts    []repoHostDoc         `json:"hosts,omitempty" jsonschema_description:"Hosts this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."`
+	Hosts    []repoHostDoc         `json:"hosts,omitempty" jsonschema_description:"Hosts this repository's tasks may reach with no key. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no key, the entries add to that rule's; a host an org rule adds a key to is refused."`
 	EtcHosts map[string]string     `json:"etc_hosts,omitempty" jsonschema_description:"Names written to /etc/hosts for the task. The address is an IP address, or box for the task's own address."`
 	Setup    string                `json:"setup,omitempty" jsonschema_description:"The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree, before the agent starts." jsonschema:"pattern=^[^\\r\\n]*$"`
-	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"A credentialed host for this repository alone. Its value is set on the repository's Keys tab, never in this text."`
+	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"Keys for this repository alone, by name, each with the hosts it is sent to. Their values are set on the repository's Keys tab, never in this text."`
 	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub App must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
 	Slack    string                `json:"slack,omitempty" jsonschema_description:"The Slack channel, by id or #name, that saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to post nothing."`
 }
@@ -134,11 +134,11 @@ func (repoHostDoc) JSONSchema() *jsonschema.Schema {
 }
 
 type repoSecret struct {
-	Hosts []string          `json:"hosts" jsonschema_description:"Hosts the secret is sent to, as host or host:port. A leading *. matches subdomains."`
-	Send  inject            `json:"send" jsonschema_description:"How the secret is put into a request."`
+	Hosts []string          `json:"hosts" jsonschema_description:"Hosts the key is sent to, as host or host:port. A leading *. matches subdomains."`
+	Send  inject            `json:"send" jsonschema_description:"How the key is put into a request."`
 	Allow access            `json:"allow" jsonschema_description:"* for any request, or entries such as \"GET /**\"."`
 	Ask   []string          `json:"ask,omitempty" jsonschema_description:"Entries that wait for a person's yes before they go through."`
-	Env   map[string]string `json:"env,omitempty" jsonschema_description:"Environment variables set in the task. A value of secret stands for the secret's placeholder."`
+	Env   map[string]string `json:"env,omitempty" jsonschema_description:"Environment variables set in the task. A value of secret stands for the key's placeholder."`
 }
 
 type specDoc struct {

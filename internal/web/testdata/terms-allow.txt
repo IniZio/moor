@@ -30,3 +30,7 @@ internal/adapter/yamlfile/settings.go credential # names the credential YAML key
 internal/domain/credential.go a credential is a github_app # names an entry under the credentials YAML key
 internal/domain/settingsform.go Bearer {secret} # the inject form the Network tab writes, a YAML value with the {secret} placeholder
 internal/web/failure.go bad credentials # words matched against a failure's output, never shown
+internal/adapter/yamlfile/schema.go harness, the agent # names the harness value the field key takes
+internal/adapter/yamlfile/schema.go under credentials # names the credentials YAML key
+internal/adapter/yamlfile/schema.go Goes with credential # names the credential YAML key
+internal/adapter/yamlfile/schema.go A value of secret # names the value this key takes for the placeholder
