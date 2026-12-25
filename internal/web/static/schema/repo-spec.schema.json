@@ -23,7 +23,7 @@
         "description": "A host, or a host with the entries it allows."
       },
       "type": "array",
-      "description": "Hosts this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."
+      "description": "Hosts this repository's tasks may reach with no key. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no key, the entries add to that rule's; a host an org rule adds a key to is refused."
     },
     "etc_hosts": {
       "additionalProperties": {
@@ -45,7 +45,7 @@
               "type": "string"
             },
             "type": "array",
-            "description": "Hosts the secret is sent to, as host or host:port. A leading *. matches subdomains."
+            "description": "Hosts the key is sent to, as host or host:port. A leading *. matches subdomains."
           },
           "send": {
             "oneOf": [
@@ -81,7 +81,7 @@
                 ]
               }
             ],
-            "description": "How the secret is put into a request."
+            "description": "How the key is put into a request."
           },
           "allow": {
             "oneOf": [
@@ -111,7 +111,7 @@
               "type": "string"
             },
             "type": "object",
-            "description": "Environment variables set in the task. A value of secret stands for the secret's placeholder."
+            "description": "Environment variables set in the task. A value of secret stands for the key's placeholder."
           }
         },
         "additionalProperties": false,
@@ -123,7 +123,7 @@
         ]
       },
       "type": "object",
-      "description": "A credentialed host for this repository alone. Its value is set on the repository's Keys tab, never in this text."
+      "description": "Keys for this repository alone, by name, each with the hosts it is sent to. Their values are set on the repository's Keys tab, never in this text."
     },
     "read": {
       "items": {

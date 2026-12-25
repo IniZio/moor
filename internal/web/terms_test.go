@@ -1,9 +1,11 @@
 package web
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -37,12 +39,17 @@ func termsPattern() *regexp.Regexp {
 // termsRule is a jsonschema tag that jsonschema-go refuses as a description, such as enum=harness: rules, not text.
 var termsRule = regexp.MustCompile("^[^ \t\n]*=")
 
-// termsText is the text a struct field's tag shows: its jsonschema description, the field's text an agent reads.
+// termsText is the text a struct field's tag shows: its jsonschema description, the field's text an agent reads, and its
+// jsonschema_description, the hint the settings editors show for the YAML key.
 func termsText(tag string) []string {
+	var out []string
 	if s := reflect.StructTag(tag).Get("jsonschema"); !termsRule.MatchString(s) {
-		return []string{s}
+		out = append(out, s)
 	}
-	return nil
+	if s := reflect.StructTag(tag).Get("jsonschema_description"); s != "" {
+		out = append(out, s)
+	}
+	return out
 }
 
 // termsLiterals adds the text of each string literal under node that has a space and that keep takes, which leaves out
@@ -211,5 +218,67 @@ func TestPortalTextKeepsRetiredTermsOut(t *testing.T) {
 	}
 	if t.Failed() {
 		t.Log("Reword it per TERMS.md, or add it to internal/web/testdata/terms-allow.txt with a reason.")
+	}
+}
+
+// termsHints returns every string under a key named description, which an editor shows as a hint.
+func termsHints(v any) []string {
+	var out []string
+	switch v := v.(type) {
+	case map[string]any:
+		if d, ok := v["description"].(string); ok {
+			out = append(out, d)
+		}
+		for _, x := range v {
+			out = append(out, termsHints(x)...)
+		}
+	case []any:
+		for _, x := range v {
+			out = append(out, termsHints(x)...)
+		}
+	}
+	return out
+}
+
+// termsSchemaHints returns the hints of each schema file an editor loads, by file.
+func termsSchemaHints(t *testing.T) map[string][]string {
+	files, _ := filepath.Glob("static/schema/*.schema.json")
+	if len(files) == 0 {
+		t.Fatal("no file matches static/schema/*.schema.json")
+	}
+	out := map[string][]string{}
+	for _, f := range files {
+		var doc any
+		if err := json.Unmarshal([]byte(termsRead(f)), &doc); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		out[f] = termsHints(doc)
+	}
+	return out
+}
+
+// TestTheTermsCheckReadsEveryEditorHint fails when a description of a schema file is a text the terms check never reads.
+func TestTheTermsCheckReadsEveryEditorHint(t *testing.T) {
+	t.Parallel()
+	read := map[string]bool{}
+	for _, f := range termsFiles() {
+		termsScan(t, f, func(_ int, s string) { read[s] = true })
+	}
+	byFile := termsSchemaHints(t)
+	total, unread := 0, 0
+	for _, f := range slices.Sorted(maps.Keys(byFile)) {
+		total += len(byFile[f])
+		for _, h := range byFile[f] {
+			if !read[h] {
+				unread++
+				t.Errorf("internal/web/%s: the terms check never reads the hint %q", f, h)
+			}
+		}
+	}
+	if unread > 0 {
+		t.Log("Write the hint as a jsonschema_description tag or a string literal in a file termsFiles lists, with two words or more, or add its file to termsFiles.")
+	}
+	if total == 0 {
+		t.Error("the schema files hold no hint. Run make generate, then check that termsHints still finds the description keys.")
 	}
 }
