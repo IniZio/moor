@@ -36,8 +36,7 @@ const keyboardHeader = "X-Moor-Keyboard"
 // heldHeader marks a typed line the runner held for an agent not ready for input.
 const heldHeader = "X-Moor-Held"
 
-// QueuedBehind says an answer waits for name to let go of the keyboard.
-func QueuedBehind(name string) string {
+func queued(name string) string {
 	return "Reply saved. It is typed when " + name + " lets go of the keyboard."
 }
 
@@ -108,7 +107,7 @@ func (s *server) deliver(ctx context.Context, a domain.Ask, by domain.Person) (d
 	}
 	d, why := domain.AnswerUndelivered, err.Error()
 	if seat := seatHeld(""); errors.As(err, &seat) {
-		d, why = domain.AnswerDue, QueuedBehind(string(seat))
+		d, why = domain.AnswerDue, queued(string(seat))
 	}
 	got, err := s.deps.Asks.Deliver(ctx, a.Task, a.ID, d, why)
 	if err != nil {
@@ -150,7 +149,11 @@ func (s *server) typeDue(ctx context.Context, id domain.TaskID, by domain.Person
 
 // letGo frees v's seat, and types the answers due on the task once that freed the keyboard.
 func (s *server) letGo(ctx context.Context, id domain.TaskID, v *viewer) {
-	if !s.seats.leave(id, v) || s.deps.Asks == nil {
+	freed := s.seats.leave(id, v)
+	if freed {
+		s.deps.Typing.done(id)
+	}
+	if !freed || s.deps.Asks == nil {
 		return
 	}
 	if err := s.typeDue(context.WithoutCancel(ctx), id, ""); err != nil {

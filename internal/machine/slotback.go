@@ -23,15 +23,15 @@ func (h *holding) giveSlotBack(ctx context.Context, t domain.Task) {
 }
 
 func (h *holding) typeSlotBack(ctx context.Context, t domain.Task, id string) {
+	if h.typing(t.ID) {
+		return
+	}
 	n := 0
 	var err error
 	if h.c.cfg.AnswersDue != nil {
 		n, err = h.c.cfg.AnswersDue(ctx, t.ID, func(ask int64, text string) error {
 			return call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: text, ID: fmt.Sprintf("answer-%d-%d", t.Run, ask)}, &wire.TermSendReply{})
 		})
-	}
-	if err == nil && n == 0 && h.keyboardHeld(t.ID) {
-		return
 	}
 	if err == nil && n == 0 {
 		err = call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: domain.SlotBackLine, ID: id}, &wire.TermSendReply{})
@@ -43,10 +43,8 @@ func (h *holding) typeSlotBack(ctx context.Context, t domain.Task, id string) {
 	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseLineOut, id)})
 }
 
-// keyboardHeld tells whether a line to task id waits, owed, for a person to let go of its keyboard.
-func (h *holding) keyboardHeld(id domain.TaskID) bool {
-	return h.c.cfg.KeyboardHeld != nil && h.c.cfg.KeyboardHeld(id)
-}
+// typing tells whether a line to task id stays owed for the next tick, as a person is in the middle of theirs.
+func (h *holding) typing(id domain.TaskID) bool { return h.c.cfg.Typing != nil && h.c.cfg.Typing(id) }
 
 // typeOwed types the line t's slot given back owes still.
 func (h *holding) typeOwed(ctx context.Context, t domain.Task) {

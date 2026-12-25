@@ -100,7 +100,7 @@ func (h *holding) wake(ctx context.Context, w wakeLine) {
 // once the runner took it: typed, or held, which the runner keeps and types itself. A line the link did not take has no
 // note, so retypeWakeLines sends it again on the next tick.
 func (h *holding) typeWakeLine(ctx context.Context, w wakeLine) {
-	if h.keyboardHeld(w.t.ID) {
+	if h.typing(w.t.ID) {
 		return
 	}
 	id := domain.StartsEndedLineID(w.t.Run, w.line)

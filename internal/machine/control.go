@@ -75,8 +75,9 @@ type ControlConfig struct {
 	// AnswersDue, when set, types each answer a person gave while the task held no slot with send, and says how many there
 	// were. An answer send failed on is due again.
 	AnswersDue func(ctx context.Context, id domain.TaskID, send func(ask int64, text string) error) (int, error)
-	// KeyboardHeld, when set, tells whether a person holds the keyboard of the task's terminal, where a line would join theirs.
-	KeyboardHeld func(id domain.TaskID) bool
+	// Typing, when set, tells whether a person is in the middle of a line in the task's terminal, which a line typed now
+	// would join.
+	Typing func(id domain.TaskID) bool
 	// KeepEnded is how many ended tasks a machine keeps the containers of; zero takes DefaultKeepEnded.
 	KeepEnded int
 	// CPUFloor is the fewest free processors a host takes a new task with; nil takes DefaultCPUFloor and zero holds no
