@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -207,6 +208,18 @@ func TestRunOnARepositoryTakesTheHarnessTypedInTheForm(t *testing.T) {
 	}
 	if got := r.load("2").Harness; got == "cursor" || got == "" {
 		t.Errorf("a Run with no harness got %q, want the default", got)
+	}
+}
+
+func TestARunKeepsTheSavedModelUnlessItNamesAnotherAgent(t *testing.T) {
+	t.Parallel()
+	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": strings.Replace(sweepSpec, "\nprompt:", "\nharness: claude\nmodel: large-2\nprompt:", 1)})
+	r.do(get("Mia", "/saved/sweep")).has(t, http.StatusOK, "· large-2")
+	for i, c := range []struct{ harness, want string }{{"", "large-2"}, {"claude", "large-2"}, {"cursor", ""}} {
+		r.do(hx(req{method: http.MethodPost, path: "/api/task-specs/CVE%20sweep/run", person: "Ken", form: url.Values{"input": {"example-org/shop-web"}, "harness": {c.harness}}})).has(t, http.StatusOK)
+		if got := r.load(strconv.Itoa(i + 1)).Model; got != c.want {
+			t.Errorf("a Run on agent %q has the model %q, want %q", c.harness, got, c.want)
+		}
 	}
 }
 

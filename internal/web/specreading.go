@@ -108,7 +108,11 @@ func readAgent(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {
 		return nil, nil
 	}
 	name, _ := agentName(spec.Harness, "", false)
-	return []readLine{{Text: name}}, nil
+	lines := []readLine{{Text: name}}
+	if spec.Model != "" {
+		lines = append(lines, readLine{Text: spec.Model, Mono: true})
+	}
+	return lines, nil
 }
 
 func readConcurrency(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {

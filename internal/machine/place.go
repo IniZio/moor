@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -239,6 +240,9 @@ func (h *holding) startOf(ctx context.Context, t domain.Task) wire.TaskStart {
 	s.TypePrompt = t.Lock == nil || t.Lock.PromptTyped
 	if h.c.cfg.DeskEnv != nil {
 		s.DeskEnv = h.c.cfg.DeskEnv(ctx, t)
+	}
+	if t.Model != "" {
+		s.DeskEnv = append(slices.Clone(s.DeskEnv), wire.EnvVar{Name: "MOOR_MODEL", Value: t.Model})
 	}
 	if h.proto >= wire.ProtoHeldLines {
 		s.Held = h.heldLines(ctx, t)

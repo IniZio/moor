@@ -50,8 +50,8 @@ func (s *Service) specOn(ctx context.Context, spec string, on domain.RunOn) (dom
 	if err != nil {
 		return file, fmt.Errorf("%w: %q", err, spec)
 	}
-	if on.Harness != "" {
-		file.Spec.Harness = on.Harness
+	if on.Harness != "" && on.Harness != file.Spec.Harness {
+		file.Spec.Harness, file.Spec.Model = on.Harness, ""
 	}
 	return file, nil
 }

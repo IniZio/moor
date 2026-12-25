@@ -98,6 +98,20 @@ func TestALauncherGivenTASKPROMPTLaunchesWithItForAPortalOneReleaseBack(t *testi
 	}
 }
 
+func TestALauncherRunsOnTheModelTheTaskNames(t *testing.T) {
+	dockerTest(t)
+	script := "mkdir -p /tmp/shim && cat > /tmp/shim/claude <<'SH'\n#!/bin/bash.real\nprintf '%s:' \"$(basename \"$0\")\"; printf ' [%s]' \"$@\"; echo\nSH\n" +
+		"cp /tmp/shim/claude /tmp/shim/grok && chmod +x /tmp/shim/*\n" +
+		"for h in claude grok; do\n  MOOR_MODEL='large-2' MOOR_INSTRUCTIONS=/dev/null PATH=/tmp/shim:$PATH /usr/local/lib/harness/$h\ndone"
+	out, err := runCmd("docker", "run", "--rm", "-w", "/workspace", "--entrypoint", "/usr/bin/bash.real", image("desk"), "-c", script)
+	if err != nil {
+		t.Fatalf("the launcher run: %v: %s", err, out)
+	}
+	if runs := strings.Split(strings.TrimSpace(out), "\n"); len(runs) != 2 || strings.Count(out, " [--model] [large-2]") != 2 {
+		t.Errorf("want each agent launched on the model large-2, got: %s", out)
+	}
+}
+
 // perRepo lays out two repositories at /workspace/<name> with the import lists the runner writes for them.
 const perRepo = "mkdir -p /workspace/.moor-imports /workspace/shop-web /workspace/handbook && " +
 	"echo 'Marker web-claude-3c1d.' > /workspace/shop-web/CLAUDE.md && echo 'Marker book-agents-8e2f.' > /workspace/handbook/AGENTS.md && " +

@@ -119,6 +119,8 @@ type TaskSpec struct {
 	ReviewPrompt string
 	// Harness is the launcher the spec's tasks run, empty for the settings' default.
 	Harness string
+	// Model is the model Harness runs on, empty for the launcher's own choice.
+	Model string
 	// Forge is the spec's permissions.forge entries. None gives its tasks no forge token.
 	Forge []ForgeGrant
 	// Hosts is the spec's permissions.hosts, read as a repo spec's hosts are. None adds no host to its tasks' Boxes.
