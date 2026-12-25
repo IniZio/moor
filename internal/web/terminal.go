@@ -262,6 +262,9 @@ func (s *server) pass(ctx context.Context, st io.Writer, id domain.TaskID, typ w
 		}
 		*steered = true
 	}
+	if !mouseReport(b) {
+		s.deps.Typing.keys(id, b)
+	}
 	return keysIn(st, b)
 }
 

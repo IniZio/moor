@@ -72,6 +72,8 @@ type RepositoryList interface {
 
 // Deps are the parts the server calls.
 type Deps struct {
+	// Typing is shared with the machine control, which holds its lines back while a person is in the middle of one.
+	Typing   *Typing
 	Settings SettingsService
 	// RepoSpecs is the repository specs. Left nil, the portal serves none.
 	RepoSpecs RepoSpecService

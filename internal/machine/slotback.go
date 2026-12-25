@@ -23,6 +23,9 @@ func (h *holding) giveSlotBack(ctx context.Context, t domain.Task) {
 }
 
 func (h *holding) typeSlotBack(ctx context.Context, t domain.Task, id string) {
+	if h.typing(t.ID) {
+		return
+	}
 	n := 0
 	var err error
 	if h.c.cfg.AnswersDue != nil {
@@ -39,6 +42,9 @@ func (h *holding) typeSlotBack(ctx context.Context, t domain.Task, id string) {
 	}
 	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseLineOut, id)})
 }
+
+// typing tells whether a line to task id stays owed for the next tick, as a person is in the middle of theirs.
+func (h *holding) typing(id domain.TaskID) bool { return h.c.cfg.Typing != nil && h.c.cfg.Typing(id) }
 
 // typeOwed types the line t's slot given back owes still.
 func (h *holding) typeOwed(ctx context.Context, t domain.Task) {

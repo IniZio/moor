@@ -149,7 +149,11 @@ func (s *server) typeDue(ctx context.Context, id domain.TaskID, by domain.Person
 
 // letGo frees v's seat, and types the answers due on the task once that freed the keyboard.
 func (s *server) letGo(ctx context.Context, id domain.TaskID, v *viewer) {
-	if !s.seats.leave(id, v) || s.deps.Asks == nil {
+	freed := s.seats.leave(id, v)
+	if freed {
+		s.deps.Typing.done(id)
+	}
+	if !freed || s.deps.Asks == nil {
 		return
 	}
 	if err := s.typeDue(context.WithoutCancel(ctx), id, ""); err != nil {
