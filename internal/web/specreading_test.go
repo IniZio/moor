@@ -31,7 +31,7 @@ func readingSpec(t *testing.T) domain.TaskSpec {
 	}
 	os := mustRepo(t, "example-org/os-agent")
 	return domain.TaskSpec{
-		Name: "Regression check", Harness: "grok",
+		Name: "Regression check", Harness: "grok", Model: "large-2",
 		Repositories: []domain.Repo{mustRepo(t, "example-org/shop-web")},
 		On: domain.On{
 			PullRequest:      &domain.PullRequestOn{Repositories: []domain.Repo{mustRepo(t, "example-org/school-web"), mustRepo(t, "example-org/shop-web")}},
@@ -74,7 +74,7 @@ func TestASavedTaskReadsBackOneRowPerFieldItSetsInOneOrder(t *testing.T) {
 	want := []string{
 		"Starts [on] | Pull requests, or by hand | school-web, shop-web",
 		"Runs on [repositories] | example-org/shop-web",
-		"Agent [harness] | grok",
+		"Agent [harness] | grok | large-2",
 		"If a run starts during another [concurrency] | The older run stops",
 		"GitHub access [permissions.forge] | Its own repository (read) | example-org/os-agent (read, push)",
 		"Hosts it may reach [permissions.hosts] | api.osv.dev (GET, under /v1)",

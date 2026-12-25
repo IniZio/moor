@@ -100,6 +100,8 @@ type Task struct {
 	DraftOf SpecName
 	// Harness is the launcher in the desk image that runs the task. Empty only on a task from before it was stored.
 	Harness string
+	// Model is the model Harness runs on, as its saved task says. Empty leaves it to the launcher.
+	Model string
 	// Boxes is how many Boxes the task holds at once, as its saved task says. 0 when that does not say: Slots reads it as 1.
 	Boxes int
 	// SpecVersion is the version of SpecFileOf the task started under, 0 when it has none stored.

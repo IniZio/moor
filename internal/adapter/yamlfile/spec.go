@@ -49,7 +49,7 @@ func ParseOwnSpec(data []byte) (domain.OwnSpec, error) {
 	return spec, nil
 }
 
-var specKeys = []string{"name", "repositories", "on", "concurrency", "boxes", "permissions", "prompt", "review", "harness", "results", "notify"}
+var specKeys = []string{"name", "repositories", "on", "concurrency", "boxes", "permissions", "prompt", "review", "harness", "model", "results", "notify"}
 
 func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	var s domain.TaskSpec
@@ -77,6 +77,7 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 		s.ReviewPrompt = w.prompt(n, "review")
 	}
 	s.Harness = w.harness(o)
+	s.Model = w.model(o, s.Harness)
 	s.Forge, s.Hosts, s.Tasks = w.permissions(o)
 	s.Results = w.results(o)
 	s.Notify = w.notify(o)

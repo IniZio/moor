@@ -151,6 +151,7 @@ type specDoc struct {
 	Prompt       string       `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ … }} is filled in for each run."`
 	Review       string       `json:"review,omitempty" jsonschema_description:"What the agent checks in its own work before it ends."`
 	Harness      string       `json:"harness,omitempty" jsonschema_description:"The agent that runs it, such as claude or grok. Leave out for the one in Settings." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
+	Model        string       `json:"model,omitempty" jsonschema_description:"The model that agent runs on, by the name the agent knows it by. Only for a task that names its agent. Leave out for the agent's own choice."`
 	Notify       []notifyDoc  `json:"notify,omitempty" jsonschema_description:"Where new rows to fix or check are posted besides the run page: slack."`
 	Results      resultsDoc   `json:"results,omitempty" jsonschema_description:"The words the report's Result column uses, and what each counts as: pass, fail, look, blocked or skip."`
 }

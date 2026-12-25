@@ -20,6 +20,22 @@ func TestASpecAndTheSettingsMayNameALauncher(t *testing.T) {
 	}
 }
 
+func TestASpecMayNameTheModelOfTheAgentItNames(t *testing.T) {
+	spec, err := yamlfile.ParseTaskSpec(yml("name: a", "on:", "  workflow_dispatch:", "harness: cursor", "model: large-2", "prompt: p"))
+	if err != nil || spec.Model != "large-2" {
+		t.Fatalf("spec model %q, %v", spec.Model, err)
+	}
+	for name, lines := range map[string][]string{
+		"no agent beside it": {"model: large-2"},
+		"a flag":             {"harness: cursor", "model: --yolo"},
+		"a space":            {"harness: cursor", "model: large 2"},
+	} {
+		if _, err := yamlfile.ParseTaskSpec(yml(append([]string{"name: a", "on:", "  workflow_dispatch:", "prompt: p"}, lines...)...)); err == nil {
+			t.Errorf("%s: the spec was read", name)
+		}
+	}
+}
+
 func TestAnythingButALauncherNameIsRefusedWithItsLine(t *testing.T) {
 	if _, err := yamlfile.ParseTaskSpec(yml("name: a", "on:", "  workflow_dispatch:", "harness: ../claude", "prompt: p")); err == nil {
 		t.Error("a spec with a path as its harness was read")

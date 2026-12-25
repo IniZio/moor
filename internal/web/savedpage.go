@@ -38,6 +38,8 @@ type savedPageView struct {
 	Starts        startsView
 	RunsOn, Agent string
 	AgentDefault  bool
+	// Model is the model the saved task names, empty for the agent's own choice.
+	Model string
 	// AgentKey says whose agent key the saved task's runs use, empty when its agent needs none.
 	AgentKey            string
 	RunsOnTitle         string
@@ -126,6 +128,7 @@ func (s *server) savedPageOf(ctx context.Context, slug string, cur domain.Settin
 		v.RunsOnFull = []string{"every repository"}
 	}
 	v.Agent, v.AgentDefault = s.agentOf(ctx, spec)
+	v.Model = spec.Model
 	v.AgentKey = s.savedKeyNote(ctx, v.Agent, v.Starts)
 	v.Next = s.nextStart(spec)
 	v.Access, v.MayDo = accessOf(spec)

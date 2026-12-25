@@ -305,6 +305,9 @@ templ agentText(v savedPageView) {
 	if v.AgentDefault {
 		<span class="mo-sv-muted">default</span>
 	}
+	if v.Model != "" {
+		<span class="mo-sv-muted">{ "· " + v.Model }</span>
+	}
 }
 
 templ savedBlock(label string) {
