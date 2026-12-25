@@ -17,6 +17,6 @@ Words the portal uses. One word per thing.
 | ask | A question the agent puts to a person. | |
 | Inbox | What waits on you: questions, proposed changes, blocked requests and your own tasks when they end. | |
 | watch | To also get every question, proposal, blocked request and end of a repository or a saved task in your Inbox. | notify level, notification level |
-| connection | A service tasks sign in to, such as GitHub or Anthropic, with its keys. | credential, secret |
+| connection | A service tasks sign in to, such as GitHub or Anthropic, with its keys. | credential, credentialed, secret |
 
 YAML keys, API fields, routes, CLI flags and Go names keep their old words. This page covers what a person reads on a page and what an agent reads from moor (tool texts, answers and refusals).

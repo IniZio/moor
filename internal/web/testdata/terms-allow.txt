@@ -1,7 +1,11 @@
 internal/web/notify.go repo: or spec: # names the notification scope keys, which are API values
 internal/web/tries.go Try: spec, cases # names the JSON fields of the request body
 internal/domain/experiment.go can be harness # names the harness YAML field
-internal/domain/forge.go forge # refusal text typed to the agent, and errors that name the permissions.forge key
+internal/domain/forge.go permissions.forge entries # names the permissions.forge key in the refusal of two entries with one name
+internal/domain/forge.go forge %s: %w # labels an entry of the permissions.forge key in a bad action refusal
+internal/domain/forge.go needs push in permissions.forge # names the permissions.forge key
+internal/domain/forge.go has a push rule in permissions.forge # names the permissions.forge key
+internal/domain/forge.go Narrowest line: permissions.forge # line typed to the agent, which names the permissions.forge key it may write
 internal/domain/ownspec.go forge: # YAML key the stored task writes
 internal/domain/ownspec.go harness: # YAML key the stored task writes
 internal/adapter/yamlfile/spec.go permissions.forge # names the YAML key
@@ -10,13 +14,11 @@ internal/domain/blockedhosts.go a Try only reads the forge # refusal reason the 
 internal/web/connections.go Webhook secret # GitHub names this field a webhook secret, and the page shows the name GitHub shows
 internal/web/proxyapi.go no such credential # answer of the proxy API that a machine reads
 internal/domain/repospec.go secret %q is repeated # names the secrets block of the repository settings YAML
-internal/domain/repospec.go secret # names the secret field of a repository settings block
 internal/domain/rule.go credential and inject go together # names the credential and inject YAML keys
 internal/domain/rule.go the credential is not a name # names the credential YAML key
 internal/domain/rule.go needs a GitHub App credential # names the credential YAML key
 internal/domain/rule.go needs a credential # names the credential YAML key
 internal/domain/settings.go credential %q is repeated # names an entry under the credentials YAML key
-internal/adapter/yamlfile/repospec.go secret # names the secret field of a repository settings block
 internal/adapter/yamlfile/rules.go whose credential is a GitHub App # names the credential YAML key
 internal/adapter/yamlfile/rules.go has credential and inject # names the credential and inject YAML keys
 internal/adapter/yamlfile/rules.go ... {secret} ... # the placeholder written in an inject form
@@ -26,7 +28,9 @@ internal/adapter/yamlfile/schema.go puts the secret # describes the {secret} pla
 internal/adapter/yamlfile/schema.go {secret} where the secret goes # describes the {secret} placeholder of an inject form
 internal/adapter/yamlfile/schema.go Bearer {secret} # example of the {secret} placeholder of an inject form
 internal/adapter/yamlfile/settings.go put the secret under credentials # migration message that names the credentials YAML key
-internal/adapter/yamlfile/settings.go credential # names the credential YAML key
+internal/adapter/yamlfile/settings.go connections are now credentials and rules # migration message that names the credentials and rules YAML keys
+internal/adapter/yamlfile/settings.go credential %s has value or github_app # names the credential YAML key
+internal/adapter/yamlfile/settings.go credential %s needs github_app: a rule names any other credential # names the credential YAML key
 internal/domain/credential.go a credential is a github_app # names an entry under the credentials YAML key
 internal/domain/settingsform.go Bearer {secret} # the inject form the Network tab writes, a YAML value with the {secret} placeholder
 internal/web/failure.go bad credentials # words matched against a failure's output, never shown

@@ -205,6 +205,21 @@ func (c termsCheck) report(path string) func(int, string) {
 	}
 }
 
+// termsBareWord is a fragment of letters alone, which exempts every hit of that word in its file.
+var termsBareWord = regexp.MustCompile("^[A-Za-z_]+$")
+
+// TestTermsAllowNamesTexts fails when an allow entry's fragment is one bare word, which would let the word pass anywhere
+// in its file, and not the one text it was written for.
+func TestTermsAllowNamesTexts(t *testing.T) {
+	t.Parallel()
+	for i, line := range strings.Split(termsRead("testdata/terms-allow.txt"), "\n") {
+		head, _, _ := strings.Cut(strings.TrimSpace(line), " # ")
+		if _, fragment, _ := strings.Cut(head, " "); termsBareWord.MatchString(fragment) {
+			t.Errorf("terms-allow.txt:%d: fragment %q is one bare word: write enough of the text to name just that text", i+1, fragment)
+		}
+	}
+}
+
 // TestPortalTextKeepsRetiredTermsOut fails when text a person or an agent reads uses a word TERMS.md retires.
 func TestPortalTextKeepsRetiredTermsOut(t *testing.T) {
 	c := newTermsCheck(t)
