@@ -230,6 +230,9 @@ func (b *threadBuilder) message(r domain.EventRow) {
 		delete(b.unposted, d.ID)
 	}
 	it := threadItem{Kind: itemAgent, Paras: paragraphs(d.Text), HTML: agentHTML(d.Text)}
+	if d.Source == domain.SourceReply && d.Origin != nil {
+		it.By, it.ByURL = d.Writer(), d.Origin.URL
+	}
 	if s, ok := b.lines[d.ID]; ok && d.ID != "" {
 		s.tn.entries[s.i].item = it
 		return
@@ -251,11 +254,11 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 		return
 	}
 	if s, ok := pop(b.terminal, text); ok {
-		s.tn.entries[s.i].item.By = b.writer(d)
+		b.name(&s.tn.entries[s.i].item, d)
 		b.mention(d, s)
 		return
 	}
-	item.By = b.writer(d)
+	b.name(&item, d)
 	if d.Held != "" && !b.out[d.ID] {
 		item.Note = heldNote(b.task, d.Held)
 	}
@@ -306,6 +309,14 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 
 // reviewLine is the folded line moor's review prompt shows as.
 const reviewLine = "Review by moor"
+
+// name puts the writer over the line, and for a comment from outside moor its address, and the id a link to the line lands on.
+func (b *threadBuilder) name(it *threadItem, d domain.MessageData) {
+	it.By = b.writer(d)
+	if d.Origin != nil {
+		it.ByURL, it.Anchor = d.Origin.URL, d.ID
+	}
+}
 
 func (b *threadBuilder) writer(d domain.MessageData) string {
 	if d.Origin != nil {

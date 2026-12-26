@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -35,10 +36,18 @@ const (
 // run of lines by someone else carries their name above the first only.
 func namedOncePerRun(items []threadItem, i int) threadItem {
 	it := items[i]
-	if i > 0 && it.By != "" && items[i-1].Kind == it.Kind && items[i-1].By == it.By {
+	if i > 0 && it.By != "" && items[i-1].Kind == it.Kind && items[i-1].By == it.By && items[i-1].ByURL == it.ByURL {
 		it.By = ""
 	}
 	return it
+}
+
+// anchorAttr is the id of a row a link lands on, and nothing for a row with none.
+func anchorAttr(it threadItem) templ.Attributes {
+	if it.Anchor == "" {
+		return nil
+	}
+	return templ.Attributes{"id": it.Anchor}
 }
 
 // threadItem is one thing in the conversation: a message of a person or the agent, one call of a tool, or the place an
@@ -63,6 +72,9 @@ type threadItem struct {
 	Nested []threadItem
 	// Note is the sentence under a person's line that has not gone in.
 	Note string
+	// ByURL is the address of what By wrote when it was outside moor, such as a comment on GitHub, and Anchor the id the
+	// row answers to, so a link to the line lands on it.
+	ByURL, Anchor string
 }
 
 // planEntryView is a step of the plan; State is done, now or next.
