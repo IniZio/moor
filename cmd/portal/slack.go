@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -22,21 +24,25 @@ const (
 	slackAppSecret = "slack-app"
 	// slackReadEvery is how often a replica reads the Slack deliveries kept and not read yet, besides after each keep.
 	slackReadEvery = 5 * time.Second
-	// slackLinkEvery is how long a replica waits to look for the app-level token again after Slack refused it or there
-	// was none.
+	// slackLinkEvery is how long a replica waits to try the app-level token again after Slack refused it.
 	slackLinkEvery = time.Minute
+	// slackAbsentEvery is how long a replica with no app-level token waits to read the secret again: one indexed read.
+	slackAbsentEvery = 5 * time.Minute
 )
 
 // slackFront is one replica's link to Slack: its socket, which keeps each envelope before acknowledging it, and the
 // passes that read, route and finish what was kept.
 type slackFront struct {
-	sock      *slack.Socket
-	reader    inbound.SaidReader
-	events    *inbound.Service
-	links     surfaceLinks
-	readEvery time.Duration
-	linkEvery time.Duration
-	nudge     chan struct{}
+	sock        *slack.Socket
+	reader      inbound.SaidReader
+	events      *inbound.Service
+	links       surfaceLinks
+	readEvery   time.Duration
+	linkEvery   time.Duration
+	absentEvery time.Duration
+	wait        func(ctx context.Context, d time.Duration) bool
+	nudge       chan struct{}
+	noted       *string
 }
 
 // surfaceLinks keeps why a replica's link to a chat surface is not open, for Settings to show.
@@ -59,48 +65,77 @@ func newSlackFront(c slackSetup) *slackFront {
 	hc := &http.Client{Timeout: slackTimeout}
 	f := &slackFront{
 		reader: keptEnvelopes{&slack.Reader{API: c.api, HTTP: hc, Token: c.botToken, Repos: c.repos}},
-		events: c.events, links: c.links, readEvery: slackReadEvery, linkEvery: slackLinkEvery, nudge: make(chan struct{}, 1),
+		events: c.events, links: c.links, readEvery: slackReadEvery, linkEvery: slackLinkEvery, absentEvery: slackAbsentEvery,
+		wait: wallClock{}.Wait, nudge: make(chan struct{}, 1),
 	}
-	f.sock = &slack.Socket{API: c.api, HTTP: hc, Token: c.appToken, Handle: f.keep, Greeted: func(ctx context.Context) { f.note(ctx, "") }}
+	f.sock = &slack.Socket{API: c.api, HTTP: hc, Token: c.appToken, Handle: f.keep}
 	return f
 }
 
-// run keeps the link and the passes going until ctx ends, and returns once both stopped.
-func (f *slackFront) run(ctx context.Context) {
-	var passes sync.WaitGroup
-	passes.Go(func() { f.read(ctx) })
-	f.link(ctx)
-	passes.Wait()
-}
+// run keeps the link going until ctx ends, with the passes beside each socket Slack greeted.
+func (f *slackFront) run(ctx context.Context) { f.link(ctx, f.read) }
 
-// link runs the socket. With no app-level token, or one Slack refuses, there is no socket: the reason is kept for
-// Settings and the replica looks again after linkEvery, serving on meanwhile.
-func (f *slackFront) link(ctx context.Context) {
+// link runs the socket. With no app-level token, or one Slack refuses, there is no socket and no pass: the reason is
+// kept once for Settings, and the replica looks again after absentEvery or linkEvery, serving on meanwhile.
+func (f *slackFront) link(ctx context.Context, passes func(context.Context)) {
 	for {
-		err := f.sock.Run(ctx)
+		err := f.session(ctx, passes)
 		if ctx.Err() != nil {
 			return
 		}
 		f.note(ctx, "Slack is not connected: "+domain.SourceReason(err))
-		if !(wallClock{}).Wait(ctx, f.linkEvery) {
+		every := f.linkEvery
+		if errors.Is(err, domain.ErrNotFound) {
+			every = f.absentEvery
+		}
+		if !f.wait(ctx, every) {
 			return
 		}
 	}
 }
 
-func (f *slackFront) note(ctx context.Context, reason string) {
-	if err := f.links.SetSurfaceLink(ctx, string(slack.Source), reason, time.Now()); err != nil && ctx.Err() == nil {
-		slog.Warn("slack: keep the link's state", "err", err)
+// session runs the socket until it gives up, and the passes from Slack's first greeting until then.
+func (f *slackFront) session(ctx context.Context, passes func(context.Context)) error {
+	sctx, cancel := context.WithCancel(ctx)
+	var running sync.WaitGroup
+	var once sync.Once
+	sock := *f.sock
+	sock.Greeted = func(gctx context.Context) {
+		f.note(gctx, "")
+		if passes != nil {
+			once.Do(func() { running.Go(func() { passes(sctx) }) })
+		}
 	}
+	err := sock.Run(sctx)
+	cancel()
+	running.Wait()
+	return err //nolint:wrapcheck // the socket's error carries the reason Settings shows
+}
+
+func (f *slackFront) note(ctx context.Context, reason string) {
+	if f.noted != nil && *f.noted == reason {
+		return
+	}
+	if err := f.links.SetSurfaceLink(ctx, string(slack.Source), reason, time.Now()); err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("slack: keep the link's state", "err", err)
+		}
+		return
+	}
+	f.noted = &reason
 }
 
 // keep stores an envelope as it came, which is all the socket waits for before it acknowledges it, and wakes a pass.
 func (f *slackFront) keep(ctx context.Context, env slack.Envelope) error {
-	body, err := json.Marshal(env)
-	if err != nil {
+	ev := domain.InboundEvent{Source: slack.Source, DeliveryID: slack.Key(env), Event: env.Type}
+	if in, skip := slack.Ignored(env); skip {
+		ev.Outcome = in.Ignored
+	} else if body, err := json.Marshal(env); err != nil {
 		return fmt.Errorf("keep envelope %s: %w", env.ID, err)
+	} else {
+		ev.Body = body
 	}
-	if err := f.events.Keep(ctx, domain.InboundEvent{Source: slack.Source, DeliveryID: slack.Key(env), Event: env.Type, Body: body}); err != nil {
+	if err := f.events.Keep(ctx, ev); err != nil {
 		return err //nolint:wrapcheck // the service names the delivery
 	}
 	select {
@@ -129,7 +164,7 @@ func (f *slackFront) read(ctx context.Context) {
 func portalSlack(svc *settings.Service, db *store.Store, repos *settings.RepoList, events *inbound.Service) *slackFront {
 	return newSlackFront(slackSetup{
 		api: slack.API, appToken: orgSecret(svc, slackAppSecret), botToken: orgSecret(svc, string(domain.NotifySlack)),
-		repos: slackRepos{allowed: repos.Allowed, spec: latestSpec(db)}, events: events, links: db,
+		repos: newSlackRepos(repos.Allowed, latestSpec(db), slog.Default()), events: events, links: db,
 	})
 }
 
@@ -152,10 +187,17 @@ func (k keptEnvelopes) Read(ctx context.Context, ev domain.InboundEvent) (domain
 }
 
 // slackRepos answers the reader from the settings: the allowed repositories, and those whose repository settings name a
-// channel in their slack key, by its id or by #name.
+// channel in their slack key, by its id or by #name. A repository whose settings do not read names no channel, and is
+// logged once by its name and error.
 type slackRepos struct {
 	allowed func(ctx context.Context) ([]domain.Repo, error)
 	spec    func(ctx context.Context, repo domain.Repo) (domain.RepoSpec, error)
+	log     *slog.Logger
+	logged  *sync.Map
+}
+
+func newSlackRepos(allowed func(context.Context) ([]domain.Repo, error), spec func(context.Context, domain.Repo) (domain.RepoSpec, error), log *slog.Logger) slackRepos {
+	return slackRepos{allowed: allowed, spec: spec, log: log, logged: &sync.Map{}}
 }
 
 func (r slackRepos) Allowed(ctx context.Context) ([]domain.Repo, error) { return r.allowed(ctx) }
@@ -169,13 +211,23 @@ func (r slackRepos) InChannel(ctx context.Context, c slack.ChannelRef) ([]domain
 	for _, repo := range all {
 		s, err := r.spec(ctx, repo)
 		if err != nil {
-			return nil, err
+			r.unreadable(repo, err)
+			continue
 		}
 		if namesChannel(s.Channel, c) {
 			in = append(in, repo)
 		}
 	}
 	return in, nil
+}
+
+func (r slackRepos) unreadable(repo domain.Repo, err error) {
+	if r.logged != nil {
+		if _, seen := r.logged.LoadOrStore(repo.String()+" "+err.Error(), true); seen {
+			return
+		}
+	}
+	cmp.Or(r.log, slog.Default()).Warn("slack: a repository's settings do not read, so it names no channel", "repo", repo.String(), "err", err)
 }
 
 func namesChannel(channel string, c slack.ChannelRef) bool {

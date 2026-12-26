@@ -27,6 +27,7 @@ const (
 	slackMei  = "U0MEI"
 	shopChan  = "C0SHOP"
 	bothChan  = "C0BOTH"
+	quietChan = "C0QUIET"
 	kaiPerson = domain.Person("kai@example.com")
 	slackLine = "fix the login copy"
 )
@@ -38,6 +39,8 @@ var (
 	// slackChannels is the slack key of each repository's settings: #shop by name for the web, #both by id and by name.
 	slackChannels = map[domain.Repo]string{slackWeb: "#shop", slackAPI: bothChan, slackDocs: "#both"}
 	slackCfg      = task.Config{TimeLimit: time.Hour, KeepWindow: 24 * time.Hour}
+	// errBadSettings is how a repository's settings that do not parse read.
+	errBadSettings = &domain.InvalidSettingsError{Problems: []domain.SettingsProblem{{Line: 3, Message: "bad"}}}
 )
 
 // slackRig is a fake Slack workspace with Kai and Mei, and a Postgres that every replica of it shares.
@@ -47,8 +50,10 @@ type slackRig struct {
 	fake  *slacktest.Fake
 	clock *tasktest.Clock
 	known func(context.Context, domain.Person) (bool, error)
-	mu    sync.Mutex
-	keys  map[domain.Person]bool
+	// broken names the repositories whose settings do not read.
+	broken map[domain.Repo]bool
+	mu     sync.Mutex
+	keys   map[domain.Person]bool
 }
 
 func newSlackRig(t *testing.T) *slackRig {
@@ -57,6 +62,7 @@ func newSlackRig(t *testing.T) *slackRig {
 	f.SetResendAfter(0)
 	f.AddChannel(slacktest.Channel{ID: shopChan, Name: "shop"})
 	f.AddChannel(slacktest.Channel{ID: bothChan, Name: "both"})
+	f.AddChannel(slacktest.Channel{ID: quietChan, Name: "quiet"})
 	f.AddUser(slacktest.User{ID: slackKai, Name: "kai", DisplayName: "Kai", Email: string(kaiPerson)})
 	f.AddUser(slacktest.User{ID: slackMei, Name: "mei", DisplayName: "Mei", Email: "mei@example.com"})
 	return &slackRig{
@@ -83,6 +89,12 @@ func (r *slackRig) ownKey(_ context.Context, who domain.Person, harness string) 
 func (r *slackRig) config() task.Config {
 	c := slackCfg
 	c.OwnKey = r.ownKey
+	c.PromptForge = func(_ context.Context, repo domain.Repo) ([]domain.ForgeGrant, int, error) {
+		if r.broken[repo] {
+			return nil, 0, errBadSettings
+		}
+		return nil, 0, nil
+	}
 	return c
 }
 
@@ -116,6 +128,9 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 		api: r.fake.API(), appToken: func(context.Context) (string, error) { return slacktest.AppToken, nil },
 		botToken: func(context.Context) (string, error) { return slacktest.BotToken, nil },
 		repos: slackRepos{allowed: allowed, spec: func(_ context.Context, repo domain.Repo) (domain.RepoSpec, error) {
+			if r.broken[repo] {
+				return domain.RepoSpec{}, errBadSettings
+			}
 			return domain.RepoSpec{Channel: slackChannels[repo]}, nil
 		}}, events: events, links: db,
 	})
@@ -131,7 +146,7 @@ func (p *slackReplica) linked(t *testing.T) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); p.front.link(ctx) }()
+	go func() { defer close(done); p.front.link(ctx, nil) }()
 	t.Cleanup(func() { cancel(); <-done })
 }
 
