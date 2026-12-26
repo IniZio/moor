@@ -72,7 +72,7 @@ var rowReaders = map[domain.EventKind]func(json.RawMessage) (string, string){
 	domain.KindNote:  rowFrom(func(d domain.NoteData) (string, string) { return "", d.Text }),
 	domain.KindError: rowFrom(func(d domain.ErrorData) (string, string) { return "", d.Text }),
 	domain.KindMessage: rowFrom(func(d domain.MessageData) (string, string) {
-		return strings.TrimSpace(d.Role + " " + string(d.By)), d.Text
+		return strings.TrimSpace(d.Role + " " + d.Writer()), d.Text
 	}),
 	domain.KindAsk: rowFrom(func(d domain.AskData) (string, string) {
 		return fmt.Sprintf("ask %d %s %s", d.Ask, d.Kind, d.Event), strings.TrimSpace(d.Text + "\n" + d.Answer)

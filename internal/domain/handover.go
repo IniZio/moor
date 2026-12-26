@@ -100,7 +100,7 @@ func (s *story) prepare(rows []EventRow) {
 	for _, r := range rows {
 		var d MessageData
 		if r.Kind == KindMessage && json.Unmarshal(r.Data, &d) == nil && d.Role == RolePerson && d.Source != SourceTranscript {
-			s.typed[strings.TrimSpace(d.Text)]++
+			s.typed[strings.TrimSpace(d.Line())]++
 		}
 	}
 }
@@ -117,7 +117,7 @@ func (s *story) message(r EventRow) {
 	if json.Unmarshal(r.Data, &d) != nil || d.Role != RolePerson || strings.TrimSpace(d.Text) == "" || s.held[d.ID] {
 		return
 	}
-	who, at := string(d.By)+" wrote", r.At
+	who, at := d.Writer()+" wrote", r.At
 	if d.Source == SourceTranscript {
 		if !s.heard(d.Text) {
 			return

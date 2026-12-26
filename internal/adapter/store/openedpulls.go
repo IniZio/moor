@@ -2,14 +2,34 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
 // maxOpenedPulls caps how many addresses OpenedPulls gives, which a proxy keeps in its policy.
 const maxOpenedPulls = 100
+
+// PullOpener is the newest task whose output row is pull request pull on repo, of those OpenedPulls counts.
+func (s *Store) PullOpener(ctx context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error) {
+	var id string
+	err := s.db.QueryRow(ctx, `SELECT t.id FROM task_events e JOIN tasks t ON t.id = e.task_id
+		WHERE t.repo_host = $1 AND t.repo_path = $2 AND t.draft_of = '' AND t.arm_run = ''
+			AND e.kind = 'output' AND e.data->>'kind' = 'pull_request' AND lower(e.data->>'url') = $3
+		ORDER BY e.at DESC, t.id DESC LIMIT 1`,
+		string(repo.Host), string(repo.Path), strings.ToLower(fmt.Sprintf("https://%s/pull/%d", repo, pull))).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("the task that opened %s#%d: %w", repo, pull, err)
+	}
+	return domain.TaskID(id), true, nil
+}
 
 // OpenedPulls lists the addresses of the pull requests that moor's tasks opened on repo, newest first, each once. A
 // draft the person tried and a task a Try measured are left out, since a Try's pull requests live on a shadow forge,

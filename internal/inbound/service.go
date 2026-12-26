@@ -51,6 +51,7 @@ type Deps struct {
 	Clock  task.Clock
 	Config task.Config
 	Stop   func(ctx context.Context, effects []task.Effect)
+	Hands  Hands
 	Log    *slog.Logger
 }
 
@@ -71,6 +72,9 @@ func New(d Deps) *Service {
 // starts nothing, and a spec that cannot fill its prompt from the event is passed over, with the reason in the
 // delivery's outcome.
 func (s *Service) Receive(ctx context.Context, in domain.Inbound) (domain.InboundResult, error) {
+	if routes(in) {
+		return s.receiveMention(ctx, in)
+	}
 	return s.receiveFor(ctx, in, s.matching)
 }
 

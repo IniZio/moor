@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -233,22 +234,22 @@ func (b *threadBuilder) message(r domain.EventRow) {
 // the typed row gives. A line only the log tells was typed in the terminal. The prompt and what moor itself types are
 // not lines of a person.
 func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
-	text := strings.TrimSpace(d.Text)
+	text := strings.TrimSpace(d.Line())
 	item := threadItem{Kind: itemPerson, Paras: paragraphs(d.Text)}
 	if d.Source == domain.SourceTranscript {
 		b.logLine(d, text, at, item)
 		return
 	}
 	if s, ok := pop(b.terminal, text); ok {
-		s.tn.entries[s.i].item.By = b.author(d.By)
+		s.tn.entries[s.i].item.By = b.writer(d)
 		return
 	}
-	item.By = b.author(d.By)
+	item.By = b.writer(d)
 	if d.Held != "" && !b.out[d.ID] {
 		item.Note = heldNote(b.task, d.Held)
 	}
 	if b.reopened {
-		item.Note, b.reopened = "Reopened by "+b.names.label(d.By)+". "+agentOr(b.task.Harness, "The agent")+" reads the conversation so far, then this line.", false
+		item.Note, b.reopened = "Reopened by "+cmp.Or(b.writer(d), b.names.label(d.By))+". "+agentOr(b.task.Harness, "The agent")+" reads the conversation so far, then this line.", false
 	}
 	b.typed[text] = append(b.typed[text], b.add(at, item))
 }
@@ -292,6 +293,13 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 
 // reviewLine is the folded line moor's review prompt shows as.
 const reviewLine = "Review by moor"
+
+func (b *threadBuilder) writer(d domain.MessageData) string {
+	if d.Origin != nil {
+		return d.Writer()
+	}
+	return b.author(d.By)
+}
 
 // author is the name to show above a person's line: nobody for the viewer's own.
 func (b *threadBuilder) author(p domain.Person) string {

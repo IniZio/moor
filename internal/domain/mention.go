@@ -2,6 +2,7 @@ package domain
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -34,7 +35,21 @@ type PullComment struct {
 	// comment's text. It is false for a new comment.
 	Mentioned bool
 	CanWrite  bool
+	// Surface is the source as a person names it, such as GitHub.
+	Surface string
 }
+
+// Heard is the comment as a person's line, named by the source and comment id so a redelivery is the same line.
+func (c PullComment) Heard(source EventSource) MessageData {
+	ref := strconv.FormatInt(c.ID, 10)
+	return MessageData{
+		Role: RolePerson, Text: c.Text, Source: SourceTyped, ID: string(source) + "-comment-" + ref,
+		Origin: &Origin{Surface: c.Surface, Account: c.Author, Ref: ref, URL: c.URL},
+	}
+}
+
+// UnroutedMention is the outcome older replicas stored for a mention they passed to no task.
+const UnroutedMention = "noted: a mention of the bot, not passed to a task yet"
 
 // Addressed is true for a new comment, by a person, that names the App: the only kind that can reach a task, once its
 // author is known to write to the repository.

@@ -23,10 +23,6 @@ func isComment(event string) bool { return event == eventIssueComment || event =
 // comment. Any other leaves no row and no text, since moor has no use for what people say to each other.
 func keeps(in domain.Inbound) bool { return in.Comment != nil && in.Comment.Kept() }
 
-// unrouted is the outcome of a mention that could reach a task, which moor does not pass on yet. It is worded as a fact
-// about moor, since nobody did anything wrong.
-const unrouted = "noted: a mention of the bot, not passed to a task yet"
-
 // said is what a comment delivery says, whichever of the two events carried it.
 type said struct {
 	action string
@@ -68,7 +64,7 @@ func (a *Adapter) readComment(ctx context.Context, payload []byte, in *domain.In
 	c := domain.PullComment{
 		Repo: repo, Pull: s.pull, ID: s.id, OnLine: s.onLine, Action: domain.CommentAction(s.action), Author: s.author.GetLogin(),
 		Bot: s.author.GetType() == "Bot" || strings.EqualFold(s.author.GetLogin(), slug+"[bot]"), Text: s.text, URL: s.url,
-		Mentions: domain.MentionsApp(s.text, slug),
+		Mentions: domain.MentionsApp(s.text, slug), Surface: "GitHub",
 	}
 	c.Mentioned = mentionedBefore(c, s.was, slug)
 	if c.Action == domain.CommentDeleted {
@@ -79,7 +75,7 @@ func (a *Adapter) readComment(ctx context.Context, payload []byte, in *domain.In
 			return err
 		}
 	}
-	in.Comment, in.Ignored = &c, cmpOr(c.Unheard(), unrouted)
+	in.Comment, in.Ignored = &c, c.Unheard()
 	return nil
 }
 
@@ -95,14 +91,6 @@ func mentionedBefore(c domain.PullComment, was, slug string) bool {
 		return false
 	}
 	return false
-}
-
-// cmpOr is the first of a and b that is not empty.
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // saidIn parses the payload of a comment event.

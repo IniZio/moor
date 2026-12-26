@@ -41,11 +41,36 @@ func (h *holding) handed(ctx context.Context, t domain.Task, s *wire.TaskStart) 
 	return true
 }
 
-// handHeld sends the runner of a task that is up the lines people typed while it started, which its start may not
-// have carried. The runner drops a line it holds or typed already. A line it typed at once, and any line a runner before
-// ProtoHeldLines took with no id, is noted as gone in here, as the runner notes only the lines it held.
-func (h *holding) handHeld(ctx context.Context, t domain.Task) {
-	for _, l := range h.heldLines(ctx, t) {
+// handStarted sends a task that is up the lines of its run not typed yet, which its start may not have carried.
+func (h *holding) handStarted(ctx context.Context, t domain.Task) {
+	rows, err := h.c.rowsOf(ctx, t.ID)
+	if err != nil {
+		h.log.Warn("read the held lines", "task", t.ID, "err", err)
+		return
+	}
+	h.handHeld(ctx, t, domain.LinesOwed(rows))
+}
+
+const heldTail = 200
+
+// handOwed sends a task whose agent is up the lines of its run no note says went in, such as a mention a replica stored
+// and left untyped. A runner before ProtoHeldLines could not drop a line sent twice, so it gets none.
+func (h *holding) handOwed(ctx context.Context, t domain.Task) {
+	if !t.State.HasSession() || h.proto < wire.ProtoHeldLines {
+		return
+	}
+	rows, err := h.c.cfg.Store.EventsAfter(ctx, t.ID, max(0, t.LastSeq-heldTail), heldTail)
+	if err != nil {
+		h.log.Warn("read the held lines", "task", t.ID, "err", err)
+		return
+	}
+	h.handHeld(ctx, t, domain.LinesOwed(rows))
+}
+
+// handHeld sends the runner the lines given, which drops one it holds or typed. A line typed at once, or sent with no id
+// to a runner before ProtoHeldLines, is noted out here, as the runner notes only the lines it held.
+func (h *holding) handHeld(ctx context.Context, t domain.Task, lines []domain.HeldLine) {
+	for _, l := range lines {
 		send := wire.TermSend{Task: string(t.ID), Text: l.Text, ID: l.ID}
 		if h.proto < wire.ProtoHeldLines {
 			send.ID = ""

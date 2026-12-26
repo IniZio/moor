@@ -153,6 +153,32 @@ type MessageData struct {
 	// Held says what a typed line waits for when it did not go in at once: HeldStart or HeldScreen, empty for a line
 	// typed in at once. A held line has an ID, which the note of PhaseLineOut names once it went in.
 	Held string `json:"held,omitempty"`
+	// Origin is who wrote a line outside moor and where, such as a comment on GitHub; By is empty then.
+	Origin *Origin `json:"origin,omitempty"`
+}
+
+// Origin is the surface, the writer's account there, the source's id of the text and its address.
+type Origin struct {
+	Surface string `json:"surface"`
+	Account string `json:"account"`
+	Ref     string `json:"ref"`
+	URL     string `json:"url"`
+}
+
+// Writer is who wrote the line: the person, or the account and surface.
+func (d MessageData) Writer() string {
+	if d.Origin != nil {
+		return d.Origin.Account + " on " + d.Origin.Surface
+	}
+	return string(d.By)
+}
+
+// Line is what the agent is typed: the text, after who wrote it and where when it came from outside moor.
+func (d MessageData) Line() string {
+	if d.Origin == nil {
+		return d.Text
+	}
+	return d.Writer() + " wrote at " + d.Origin.URL + ":\n\n" + d.Text
 }
 
 // What a held line waits for: the agent to start, or the agent to finish what is on its screen.

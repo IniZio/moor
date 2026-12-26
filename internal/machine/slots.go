@@ -129,6 +129,7 @@ func (h *holding) retypeWakeLines(ctx context.Context) {
 			h.typeWakeLine(ctx, w)
 		}
 		h.typeOwed(ctx, t)
+		h.handOwed(ctx, t)
 	}
 }
 

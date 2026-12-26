@@ -19,6 +19,15 @@ type Tx interface {
 	FinishInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) error
 	// Inbound reads a stored delivery and the tasks it started.
 	Inbound(ctx context.Context, source domain.EventSource, delivery string) (domain.InboundEvent, []domain.TaskID, error)
+	// ReclaimInbound takes a stored delivery whose outcome is still outcome as received again; of two at once, one does.
+	ReclaimInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) (bool, error)
+	// PullOpener is the newest task that opened the pull request numbered pull on repo, and false when none did.
+	PullOpener(ctx context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error)
+}
+
+// Hands types a stored held line into its task's session when this replica holds the task's link.
+type Hands interface {
+	HandHeld(ctx context.Context, id domain.TaskID, d domain.MessageData)
 }
 
 // Store runs fn in one transaction, which commits when fn returns nil.

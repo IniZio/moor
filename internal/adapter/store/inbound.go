@@ -19,6 +19,16 @@ func (s *Store) RecordInbound(ctx context.Context, ev domain.InboundEvent) (bool
 	return tag.RowsAffected() == 1, nil
 }
 
+// ReclaimInbound takes a stored delivery whose outcome is still outcome as received again; of two at once, one does.
+func (s *Store) ReclaimInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) (bool, error) {
+	tag, err := s.db.Exec(ctx, "UPDATE inbound_events SET outcome = 'received' WHERE source = $1 AND delivery_id = $2 AND outcome = $3",
+		string(source), delivery, outcome)
+	if err != nil {
+		return false, fmt.Errorf("reclaim delivery %s: %w", delivery, err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 // LinkInbound says that a delivery started a task.
 func (s *Store) LinkInbound(ctx context.Context, source domain.EventSource, delivery string, id domain.TaskID) error {
 	_, err := s.db.Exec(ctx, "INSERT INTO inbound_event_tasks (source, delivery_id, task_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
