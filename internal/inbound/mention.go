@@ -9,7 +9,12 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-const noOpener = "ignored: no task opened this pull request"
+const (
+	noOpener = "ignored: no task opened this pull request"
+	// noIssueTask is what a mention on a plain issue is stored with. It looks for no task, since a task is found by the
+	// pull request it opened, and an issue is none.
+	noIssueTask = "ignored: a comment on an issue starts no task yet"
+)
 
 func routes(in domain.Inbound) bool {
 	return in.Comment != nil && in.Comment.Addressed() && in.Comment.Unheard() == ""
@@ -79,6 +84,9 @@ func (s *Service) claim(ctx context.Context, tx Tx, in domain.Inbound) (bool, er
 
 func (s *Service) route(ctx context.Context, tx Tx, in domain.Inbound) (domain.InboundResult, []task.Effect, *heardLine, error) {
 	c := in.Comment
+	if c.OnIssue {
+		return domain.InboundResult{Outcome: noIssueTask}, nil, nil, nil
+	}
 	id, found, err := tx.PullOpener(ctx, c.Repo, c.Number)
 	if err != nil {
 		return domain.InboundResult{}, nil, nil, fmt.Errorf("find the task that opened the pull request: %w", err)

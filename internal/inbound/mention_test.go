@@ -201,6 +201,32 @@ func TestAMentionOnAPullRequestNoTaskOpenedStartsNothing(t *testing.T) {
 	}
 }
 
+func onIssue(in domain.Inbound, number int) domain.Inbound {
+	c := *in.Comment
+	c.Number, c.OnIssue = number, true
+	c.URL = fmt.Sprintf("https://github.com/example-org/shop-web/issues/%d#issuecomment-%d", number, c.ID)
+	in.Comment = &c
+	return in
+}
+
+func TestAMentionOnAnIssueTouchesNoTaskEvenWhenAPullRequestHasItsNumber(t *testing.T) {
+	for name, pulls := range map[string]map[int]domain.TaskID{"no task opened a pull request": {}, "a task opened pull request 7": {7: "t1"}} {
+		w := newMentionWorld(t, mentionCfg)
+		w.running("t1")
+		for n, id := range pulls {
+			w.pulls[n] = id
+		}
+		res := w.receive(onIssue(mention("d1", 7, "why does checkout fail?"), 7))
+		const want = "ignored: a comment on an issue starts no task yet"
+		if res.Outcome != want || len(res.Tasks) != 0 || w.events["d1"].Outcome != want {
+			t.Errorf("%s: result %+v, stored %q; want %q and no task", name, res, w.events["d1"].Outcome, want)
+		}
+		if len(w.messages("t1")) != 0 || len(w.handed) != 0 || len(w.Tasks()) != 1 {
+			t.Errorf("%s: rows %+v, hands %+v, %d tasks: want nothing", name, w.messages("t1"), w.handed, len(w.Tasks()))
+		}
+	}
+}
+
 func (w *mentionWorld) released(id domain.TaskID) {
 	w.t.Helper()
 	ctx := context.Background()
