@@ -158,6 +158,21 @@ const notReadableTail = " is not this task's repository, a submodule on its defa
 // NotReadable is the refusal of a read of path, owner/name, a repository off the task's read set.
 func NotReadable(path string) string { return path + notReadableTail }
 
+// SubmodulesNotInstalled is the refusal of a start whose own repository declares submodules on repositories the App is
+// not installed on. No permission a task holds reaches one, so it says to install the App or remove the submodule.
+func SubmodulesNotInstalled(own Repo, subs []Repo) string {
+	names := make([]string, len(subs))
+	for i, s := range subs {
+		names[i] = string(s.Path)
+	}
+	list, is, it, them := names[0], "is a submodule", "it", "the submodule"
+	if n := len(names); n > 1 {
+		list, is, it, them = strings.Join(names[:n-1], ", ")+" and "+names[n-1], "are submodules", "them", "the submodules"
+	}
+	return list + " " + is + " of " + string(own.Path) + ", but the GitHub App is not installed on " + it + ". Install the App on " + it +
+		", or remove " + them + ". A permissions line cannot help."
+}
+
 const notReadMid = " is in this task's read set, but no git rule names {allowed}, so the task cannot fetch it. "
 
 // NotRead is the refusal of a fetch of path, a read set member, when no rule names {allowed}: rule is the git rule.
