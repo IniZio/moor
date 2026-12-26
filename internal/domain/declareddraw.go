@@ -2,6 +2,8 @@ package domain
 
 import (
 	"fmt"
+	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,25 +14,44 @@ import (
 // draw is the GFM table of the cells, one line for each row, with the columns in declared order.
 func (o DeclaredOutput) draw(cells [][]string) string {
 	var b strings.Builder
-	line := func(vals []string) {
-		b.WriteString("|")
-		for _, v := range vals {
-			b.WriteString(" " + drawCell(v) + " |")
+	b.WriteString("|")
+	for _, c := range o.columns {
+		b.WriteString(" " + drawCell(c.name) + " |")
+	}
+	b.WriteString("\n|")
+	b.WriteString(strings.Repeat(" --- |", len(o.columns)))
+	for _, r := range cells {
+		b.WriteString("\n|")
+		for ci, v := range r {
+			b.WriteString(" " + o.columns[ci].drawValue(v) + " |")
 		}
 	}
-	names := make([]string, len(o.columns))
-	dashes := make([]string, len(o.columns))
-	for i, c := range o.columns {
-		names[i], dashes[i] = c.name, "---"
-	}
-	line(names)
-	b.WriteString("\n|")
-	b.WriteString(strings.Repeat(" --- |", len(dashes)))
-	for _, r := range cells {
-		b.WriteString("\n")
-		line(r)
-	}
 	return b.String()
+}
+
+// drawValue is one cell as the table shows it: each file of a files cell as a picture or a link, any other as text.
+func (c Column) drawValue(v string) string {
+	if c.typ != ColumnFiles || v == "" {
+		return drawCell(v)
+	}
+	paths := strings.Split(v, "; ")
+	for i, p := range paths {
+		paths[i] = drawFile(p)
+	}
+	return strings.Join(paths, " ")
+}
+
+// drawFile is a file of the publish as a picture when it is an image, else as a link with its name. A path a link
+// cannot hold as written is drawn as text.
+func drawFile(p string) string {
+	switch {
+	case !summaryFileOK(p) || strings.ContainsAny(p, " \t|()[]"):
+		return drawCell(p)
+	case slices.Contains(summaryPictureTypes, strings.ToLower(path.Ext(p))):
+		return "![](" + p + ")"
+	default:
+		return "[" + drawCell(path.Base(p)) + "](" + p + ")"
+	}
 }
 
 // cases are the check rows of cells: the first column that is not the check column is the case, and a row with no
@@ -105,13 +126,52 @@ func (d Declared) drawnTable(summary string) CaseTable {
 		return CaseTable{}
 	}
 	t := CaseTable{Header: header}
+	files := d.drawnFiles(header)
 	for _, l := range lines[2:] {
 		cells := splitDrawn(l)
+		for _, at := range files {
+			if at < len(cells) {
+				cells[at] = undrawFiles(cells[at])
+			}
+		}
 		if cr, ok := d.drawnCase(cells, checkAt, caseAt); ok {
 			t.Rows = append(t.Rows, TableRow{CaseRow: cr, Cells: cells})
 		}
 	}
 	return t
+}
+
+// drawnFiles are where the files columns of the check output sit in a drawn header.
+func (d Declared) drawnFiles(header []string) []int {
+	var at []int
+	for i, h := range header {
+		c := slices.IndexFunc(d.outputs[d.check.output].columns, func(c Column) bool { return strings.EqualFold(c.name, h) })
+		if c >= 0 && d.outputs[d.check.output].columns[c].typ == ColumnFiles {
+			at = append(at, i)
+		}
+	}
+	return at
+}
+
+// drawnFile is one file drawValue drew as a picture or a link, its path the first group.
+var drawnFile = regexp.MustCompile(`!?\[[^\]]*\]\(([^()\s]*)\)`)
+
+// undrawFiles is a files cell as it was published, its paths joined with "; ", from the pictures and links drawValue drew
+// it as. A path drawn as text stays as it reads.
+func undrawFiles(cell string) string {
+	var paths []string
+	last := 0
+	for _, m := range drawnFile.FindAllStringSubmatchIndex(cell, -1) {
+		if text := strings.TrimSpace(cell[last:m[0]]); text != "" {
+			paths = append(paths, text)
+		}
+		paths = append(paths, cell[m[2]:m[3]])
+		last = m[1]
+	}
+	if text := strings.TrimSpace(cell[last:]); text != "" {
+		paths = append(paths, text)
+	}
+	return strings.Join(paths, "; ")
 }
 
 // drawnColumns are where the check column and the case column sit in a drawn header, -1 for a column it lacks.
@@ -157,10 +217,11 @@ func drawnNote(after []string) string {
 
 // drawMarks are the characters a drawn cell escapes with a backslash, so GFM reads them as text and splitDrawn reads
 // them back.
-const drawMarks = "\\|`*_[]<>&~"
+const drawMarks = "\\|`*_[]&~"
 
 // drawCell writes s so that one GFM table cell shows it and splitDrawn gives it back: marks escaped, a line break as
-// <br>, and a control character or a space at either end as a character reference.
+// <br>, and an angle bracket, a control character or a space at either end as a character reference, so no cleaning
+// of the report reads a tag in it.
 func drawCell(s string) string {
 	runes := []rune(s)
 	lead := 0
@@ -179,7 +240,7 @@ func drawCell(s string) string {
 		case strings.ContainsRune(drawMarks, r):
 			b.WriteRune('\\')
 			b.WriteRune(r)
-		case unicode.IsControl(r), i < lead || i >= trail:
+		case r == '<', r == '>', unicode.IsControl(r), i < lead || i >= trail:
 			fmt.Fprintf(&b, "&#%d;", r)
 		default:
 			b.WriteRune(r)

@@ -50,6 +50,27 @@ func resultOutputs(t *testing.T, s Subject) {
 	}
 }
 
+// includedVersions: the versions of the tables a page includes are stored in the write of the page's version, numbered
+// after it, and a refused one undoes the whole write.
+func includedVersions(t *testing.T, s Subject) {
+	ctx := context.Background()
+	cur := create(t, s, person("t1"))
+	page := domain.ResultVersion{N: 1, Output: "report", Digest: "report"}
+	cases := domain.ResultVersion{N: 2, Output: "cases", Line: "2 cases · 2 Pass", Summary: "| case |", Digest: "included cases"}
+	saved, err := s.Store.Save(ctx, domain.TaskWrite{Task: cur, Result: &page, Page: []byte("<p>r</p>"), Included: []domain.ResultVersion{cases}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := domain.ResultVersion{N: 3, Output: "report", Digest: "report again"}
+	dup := domain.ResultVersion{N: 4, Output: "cases", Digest: "included cases"}
+	_, err = s.Store.Save(ctx, domain.TaskWrite{Task: saved, Result: &again, Included: []domain.ResultVersion{dup}})
+	wantErr(t, "an included version of a digest the task holds", err, domain.ErrExists)
+	v, err := s.Store.Versions(ctx, "t1")
+	if err != nil || len(v) != 2 || v[0].Output != "report" || v[1].Output != "cases" || v[1].N != 2 || v[1].Line != cases.Line || v[1].Summary != cases.Summary {
+		t.Errorf("versions = %+v, %v", v, err)
+	}
+}
+
 // resultWithoutAPage: a version published with no page has none to read.
 func resultWithoutAPage(t *testing.T, s Subject) {
 	ctx := context.Background()

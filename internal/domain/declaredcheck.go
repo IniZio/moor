@@ -52,6 +52,11 @@ func (d Declared) Check(output, entry string, data []byte, has func(path string)
 	if err != nil {
 		return Checked{}, err
 	}
+	return d.checkOutput(i, entry, data, has)
+}
+
+// checkOutput checks a publish to the output at i, with no rule on what was published before it.
+func (d Declared) checkOutput(i int, entry string, data []byte, has func(path string) bool) (Checked, error) {
 	o := d.outputs[i]
 	ext := strings.ToLower(path.Ext(entry))
 	switch o.typ {

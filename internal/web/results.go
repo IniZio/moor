@@ -78,6 +78,8 @@ type Results interface {
 	PublishFiles(ctx context.Context, id domain.TaskID, in FilesResult) (ResultReceipt, error)
 	// ResultWords are the words the task's case tables use, none for the defaults.
 	ResultWords(ctx context.Context, id domain.TaskID) (domain.ResultWords, error)
+	// Outputs are the outputs the task's saved task declares, whose tables a markdown report includes by name.
+	Outputs(ctx context.Context, id domain.TaskID) (domain.Declared, error)
 	// PublishRules is what the publish tool tells the task's agent about what to publish: the outputs the task
 	// declares and the rules of each, or the case tables of a report when it declares none.
 	PublishRules(ctx context.Context, id domain.TaskID) (string, error)

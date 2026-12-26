@@ -75,6 +75,7 @@ type decision struct {
 	task     domain.Task
 	rows     []row
 	result   *domain.ResultVersion
+	included []domain.ResultVersion
 	page     []byte
 	withdraw []domain.Withdrawal
 	spec     *domain.TaskSpecWrite
@@ -136,7 +137,7 @@ func (s *Service) commit(ctx context.Context, e env, d decision, create bool) (O
 		return Outcome{}, err
 	}
 	d.task.LastSeq += int64(len(events))
-	saved, err := s.store.Save(ctx, domain.TaskWrite{Task: d.task, Create: create, Events: events, Result: d.result, Page: d.page, Withdraw: d.withdraw, Spec: d.spec})
+	saved, err := s.store.Save(ctx, domain.TaskWrite{Task: d.task, Create: create, Events: events, Result: d.result, Included: d.included, Page: d.page, Withdraw: d.withdraw, Spec: d.spec})
 	if err != nil {
 		return Outcome{}, fmt.Errorf("save task %s: %w", d.task.ID, err)
 	}

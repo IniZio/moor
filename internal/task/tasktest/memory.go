@@ -259,6 +259,11 @@ func (m *Memory) Save(_ context.Context, w domain.TaskWrite) (domain.Task, error
 		v.Task = t.ID
 		m.versions[t.ID] = append(m.versions[t.ID], v)
 		m.pages[t.ID] = append(m.pages[t.ID], bytes.Clone(w.Page))
+		for _, inc := range w.Included {
+			inc.Task = t.ID
+			m.versions[t.ID] = append(m.versions[t.ID], inc)
+			m.pages[t.ID] = append(m.pages[t.ID], nil)
+		}
 		m.withdraw(t.ID, v, w.Withdraw)
 	}
 	return clone(t), nil
@@ -351,9 +356,12 @@ func (m *Memory) check(w domain.TaskWrite) error {
 	if w.Result == nil {
 		return nil
 	}
-	have := m.versions[w.Task.ID]
-	if w.Result.N != len(have)+1 || slices.ContainsFunc(have, func(v domain.ResultVersion) bool { return v.Digest == w.Result.Digest }) {
-		return fmt.Errorf("task %s result %d: %w", w.Task.ID, w.Result.N, domain.ErrExists)
+	have := slices.Clone(m.versions[w.Task.ID])
+	for _, v := range append([]domain.ResultVersion{*w.Result}, w.Included...) {
+		if v.N != len(have)+1 || slices.ContainsFunc(have, func(h domain.ResultVersion) bool { return h.Digest == v.Digest }) {
+			return fmt.Errorf("task %s result %d: %w", w.Task.ID, v.N, domain.ErrExists)
+		}
+		have = append(have, v)
 	}
 	return nil
 }

@@ -37,8 +37,9 @@ type scene struct {
 // staged is a scene being played: the player that writes its rows and the clock they read.
 type staged struct {
 	*player
-	clk *handClock
-	db  *store.Store
+	clk   *handClock
+	db    *store.Store
+	blobs domain.BlobStore
 }
 
 func (s *staged) wait(d time.Duration) { s.clk.now = s.clk.now.Add(d) }
@@ -86,13 +87,13 @@ func steps(fs ...func(context.Context, *staged) error) []func(context.Context, *
 	return fs
 }
 
-func seedScenes(ctx context.Context, db *store.Store, now time.Time, list []scene) error {
+func seedScenes(ctx context.Context, db *store.Store, blobs domain.BlobStore, now time.Time, list []scene) error {
 	for _, sc := range list {
 		id, err := db.NextTaskID(ctx)
 		if err != nil {
 			return fmt.Errorf("task number: %w", err)
 		}
-		if err := sc.play(ctx, db, id, now); err != nil {
+		if err := sc.play(ctx, db, blobs, id, now); err != nil {
 			return fmt.Errorf("scene %s: %w", id, err)
 		}
 	}
@@ -100,14 +101,14 @@ func seedScenes(ctx context.Context, db *store.Store, now time.Time, list []scen
 }
 
 // play starts the scene's task at its time, sets it up when the scene says, then takes its further steps.
-func (sc scene) play(ctx context.Context, db *store.Store, id domain.TaskID, now time.Time) error {
+func (sc scene) play(ctx context.Context, db *store.Store, blobs domain.BlobStore, id domain.TaskID, now time.Time) error {
 	clk := &handClock{now: now.Add(-sc.ago)}
-	svc := task.New(db, clk, task.Config{KeepWindow: 24 * time.Hour, TimeLimit: 4 * time.Hour, Answerable: map[domain.EventSource]bool{"github": true}})
+	svc := task.New(db, clk, task.Config{KeepWindow: 24 * time.Hour, TimeLimit: 4 * time.Hour, Answerable: map[domain.EventSource]bool{"github": true}, Blobs: blobs})
 	repo, err := domain.ParseRepo(sc.repo)
 	if err != nil {
 		return fmt.Errorf("scene repository: %w", err)
 	}
-	s := &staged{player: &player{svc: svc, store: db, id: id, repo: repo, resultURL: resultBase() + string(id), runner: "build-1", at: clk.Now}, clk: clk, db: db}
+	s := &staged{player: &player{svc: svc, store: db, id: id, repo: repo, resultURL: resultBase() + string(id), runner: "build-1", at: clk.Now}, clk: clk, db: db, blobs: blobs}
 	if err := sc.start(ctx, s); err != nil {
 		return err
 	}

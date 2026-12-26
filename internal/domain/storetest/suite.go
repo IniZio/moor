@@ -52,6 +52,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Subject) {
 		{"result pages", resultPages},
 		{"a result with no page", resultWithoutAPage},
 		{"the output of a result", resultOutputs},
+		{"the versions of the tables a page includes", includedVersions},
 		{"a result published as files", resultManifests},
 		{"withdrawn versions", withdrawnVersions},
 		{"notes", notes},
