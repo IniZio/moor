@@ -158,8 +158,11 @@ func TestACommentDeliveredTwiceIsOneEventEvenOnTwoPortals(t *testing.T) {
 		if !got.Duplicate {
 			t.Errorf("redelivery %d was not told it was a duplicate: %+v", i, got)
 		}
+		t.Logf("redelivery %d to portal %d: duplicate=%v", i+1, i%2+1, got.Duplicate)
 	}
-	if n := storedDeliveries(t, r.dsn); n != 1 {
+	n := storedDeliveries(t, r.dsn)
+	t.Logf("rows in inbound_events after five deliveries of one id to two portals: %d", n)
+	if n != 1 {
 		t.Errorf("%d rows after one comment delivered five times to two portals, want 1", n)
 	}
 }
@@ -176,10 +179,13 @@ func TestTwoPortalsHearingTheSameFirstDeliveryAtOnceStoreOneEvent(t *testing.T) 
 			firsts++
 		}
 	}
+	t.Logf("portals that took the same delivery id as new, sent to both at once: %d", firsts)
 	if firsts != 1 {
 		t.Errorf("%d portals took the delivery as new, want exactly 1", firsts)
 	}
-	if n := storedDeliveries(t, r.dsn); n != 1 {
+	n := storedDeliveries(t, r.dsn)
+	t.Logf("rows in inbound_events: %d", n)
+	if n != 1 {
 		t.Errorf("%d rows, want 1", n)
 	}
 }
