@@ -57,7 +57,7 @@ func (e env) move(t domain.Task, sig domain.Signal, reason string) (domain.Task,
 // stamp sets the times that depend on the state a task enters.
 func (e env) stamp(t *domain.Task, from domain.State, reason string) {
 	t.IdleUntil = time.Time{}
-	if from == domain.Failed {
+	if from == domain.Failed && t.State == domain.Done {
 		t.Failure = ""
 		return
 	}
@@ -80,7 +80,9 @@ func (e env) stamp(t *domain.Task, from domain.State, reason string) {
 		if t.StartedBy.Kind() == domain.PersonEvent || t.Awaits == domain.AwaitsStarted {
 			t.Deadline = e.after(e.cfg.AskExpiry)
 		}
-	case domain.Queued, domain.Starting, domain.Delivering:
+	case domain.Queued:
+		t.Deadline, t.EndedAt, t.KeepUntil, t.Failure = time.Time{}, time.Time{}, time.Time{}, ""
+	case domain.Starting, domain.Delivering:
 	}
 }
 

@@ -208,7 +208,14 @@ func (p personScope) steer(ctx context.Context, s *server, in taskSteerArgs) (*m
 	case len(in.Text) > maxTyped:
 		return toolRefusal(fmt.Sprintf("A line holds at most %d bytes.\n", maxTyped)), nil, nil
 	}
-	held, err := s.talk.Say(ctx, t.ID, p.person, in.Text)
+	_, reopened, err := s.talk.Reopen(ctx, t.ID, p.person, in.Text)
+	held := false
+	if err == nil && !reopened {
+		held, err = s.talk.Say(ctx, t.ID, p.person, in.Text)
+	}
+	if msg, gone := s.keyGoneText(ctx, err); gone {
+		return toolRefusal(msg + "\n"), nil, nil
+	}
 	var seat conversation.SeatHeld
 	var refused conversation.Refusal
 	switch {
@@ -216,6 +223,8 @@ func (p personScope) steer(ctx context.Context, s *server, in taskSteerArgs) (*m
 		return toolRefusal("Not sent: " + err.Error() + "\n"), nil, nil
 	case err != nil:
 		return nil, nil, fmt.Errorf("type to %s: %w", t.ID, err)
+	case reopened:
+		return toolText(reopenedText(t.ID, "") + "\n"), nil, nil
 	}
 	return toolText(sentText(held, t.State, t.ID, "") + "\n"), nil, nil
 }

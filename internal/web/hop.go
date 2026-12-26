@@ -287,6 +287,12 @@ func typedText(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return "", false
 }
 
+// reopenedText is what a person is told once their line started task id again, which agent reads after its prompt. The
+// MCP reply passes no name, so it keeps saying "the agent".
+func reopenedText(id domain.TaskID, agent string) string {
+	return "Sent. Task #" + string(id) + " starts again; " + agentOr(agent, "the agent") + " reads the task's prompt, then your line."
+}
+
 // sentText is what a person is told once their line to task id went to agent, or is held for it. The MCP reply passes
 // no name, so it keeps saying "the agent".
 func sentText(held bool, state domain.State, id domain.TaskID, agent string) string {

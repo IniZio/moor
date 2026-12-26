@@ -28,11 +28,11 @@ func TestTheContainersLineSaysUntilWhenTheyAreKeptAndWhenTheyWereRemoved(t *test
 		want  string
 	}{
 		"the newest run inside its window":     {done, false, ended.Add(time.Hour), "Containers kept until Nov 30, 09:00 for follow-up."},
-		"the newest run after its window":      {done, false, ended.Add(25 * time.Hour), "Containers removed Nov 30, 09:00. Re-run to continue."},
+		"the newest run after its window":      {done, false, ended.Add(25 * time.Hour), "Containers removed Nov 30, 09:00. A message starts it again."},
 		"an earlier run inside the 30 minutes": {done, true, ended.Add(10 * time.Minute), "Containers kept until Nov 29, 09:30 for follow-up."},
-		"an earlier run after them":            {done, true, ended.Add(time.Hour), "Containers removed Nov 29, 09:30. Re-run to continue."},
+		"an earlier run after them":            {done, true, ended.Add(time.Hour), "Containers removed Nov 29, 09:30. A message starts it again."},
 		"a failed task that had a session":     {failed, false, ended.Add(time.Hour), "Containers kept until Nov 30, 09:00 for follow-up."},
-		"a task that failed before a session":  {noSession, false, ended, "Containers removed Nov 29, 09:00. Re-run to continue."},
+		"a task that failed before a session":  {noSession, false, ended, "Containers removed Nov 29, 09:00. A message starts it again."},
 		"a running task":                       {running, false, ended, ""},
 		"a window with no end":                 {forever, false, ended.Add(1000 * time.Hour), ""},
 	}

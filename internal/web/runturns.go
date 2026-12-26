@@ -90,6 +90,8 @@ type threadBuilder struct {
 	// closedAsks are the asks a row says were answered or superseded. An ask not among them is open, and its card closes
 	// the thread outside any fold.
 	closedAsks map[string]bool
+	// reopened says the last note was a reopen, whose person's line follows it and says who started the task again.
+	reopened bool
 }
 
 func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames, viewer domain.Person) thread {
@@ -193,10 +195,13 @@ func (b *threadBuilder) note(r domain.EventRow) {
 	if json.Unmarshal(r.Data, &d) != nil {
 		return
 	}
-	if phase, _ := domain.NotePhase(d.Text); phase == domain.PhaseTurn {
+	switch phase, _ := domain.NotePhase(d.Text); phase {
+	case domain.PhaseTurn:
 		if n := len(b.turns); n > 0 && !b.turns[n-1].ended() {
 			b.turns[n-1].end = r.At
 		}
+	case domain.PhaseReopened:
+		b.reopened = true
 	}
 }
 
@@ -242,6 +247,9 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 	item.By = b.author(d.By)
 	if d.Held != "" && !b.out[d.ID] {
 		item.Note = heldNote(b.task, d.Held)
+	}
+	if b.reopened {
+		item.Note, b.reopened = strings.TrimSpace("Reopened by "+b.names.label(d.By)+". "+item.Note), false
 	}
 	b.typed[text] = append(b.typed[text], b.add(at, item))
 }

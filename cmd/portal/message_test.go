@@ -112,7 +112,7 @@ func TestAMessageIsRefusedWhileSomeoneElseHasTheKeyboard(t *testing.T) {
 	p.do(messageFrom("Mia", id, "from the holder")).has(t, http.StatusNoContent)
 }
 
-func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing.T) {
+func TestADoneTaskWhoseContainersAreGoneTakesAMessageAndACancelledOneOffersReRun(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	a.seedEnded("1", domain.Done, 3*24*time.Hour)
@@ -120,15 +120,16 @@ func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing
 	a.seedEnded("3", domain.Failed, time.Hour)
 	a.dropRunner("3")
 	gone := "Re-run starts it again with the same input."
-	for _, path := range []string{"/tasks/1/activity", "/tasks/1/setup", "/tasks/2/activity"} {
-		page := a.do(get("Mia", path))
-		page.has(t, http.StatusOK, `<div id="msg"`, gone)
-		page.lacks(t, `<form id="msg"`)
+	for _, path := range []string{"/tasks/1/activity", "/tasks/1/setup"} {
+		a.do(get("Mia", path)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Message the agent to start it again from the task&#39;s prompt. Files it never pushed are gone."`)
 	}
+	cancelled := a.do(get("Mia", "/tasks/2/activity"))
+	cancelled.has(t, http.StatusOK, `<div id="msg"`, gone)
+	cancelled.lacks(t, `<form id="msg"`)
 	failed := a.do(get("Mia", "/tasks/3"))
 	failed.has(t, http.StatusOK)
 	failed.lacks(t, `id="msg"`, gone, "Message claude")
-	for _, id := range []domain.TaskID{"1", "2", "3"} {
+	for _, id := range []domain.TaskID{"2", "3"} {
 		refused := a.do(messageFrom("Mia", id, "go on"))
 		refused.has(t, http.StatusConflict, `id="notes"`)
 		if refused.header.Get("HX-Reswap") != "none" {
@@ -157,7 +158,7 @@ func TestAReadOnlyPersonSeesWhyTheyCannotMessageOrReRun(t *testing.T) {
 func TestSendOnATaskWithNoLiveLinkAnswersWithAToast(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	a.seedEnded("4", domain.Failed, time.Hour)
+	a.seedEnded("4", domain.Failed, 10*time.Minute)
 	running := seeded("5", 0, domain.Running, "Mia")
 	running.Runner = "gone-1"
 	a.seed(running)

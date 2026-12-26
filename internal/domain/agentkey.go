@@ -101,6 +101,14 @@ func (e *MissingKeyError) Need() string {
 	return e.Agent + " needs your own " + e.Key + " key"
 }
 
+// KeyGoneError refuses to start an ended task again when Holder, whose own agent key it runs on, has no value of
+// that key now.
+type KeyGoneError struct{ Holder Person }
+
+func (e *KeyGoneError) Error() string {
+	return string(e.Holder) + " has no agent key now"
+}
+
 // NoOwnKey is the reason a proxy gives for a task started by hand whose starter has no value of the agent key.
 func NoOwnKey(connection string) string {
 	return "the person who started this task has no " + connection + " key of their own; they set it in Settings, Your keys"

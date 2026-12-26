@@ -48,9 +48,10 @@ func agentOr(name, fallback string) string {
 	return name
 }
 
-// messageOf decides what stands at the foot of Summary and of each part. Only a running task, or a done one whose
-// containers are kept, takes a message: a done task reopens once its agent starts on it, and a failed task stays
-// failed. A person who may only read gets the sentence that says so, whatever the state.
+// messageOf decides what stands at the foot of Summary and of each part. A running task takes a message, and so does a
+// done one whose containers are kept, which reopens once its agent starts on it. A done, failed or unanswered task whose
+// containers are gone takes one too, which starts it again from its prompt. A person who may only read gets the
+// sentence that says so, whatever the state.
 func messageOf(t domain.Task, v runView) messageView {
 	switch {
 	case v.Locked != "":
@@ -63,6 +64,8 @@ func messageOf(t domain.Task, v runView) messageView {
 		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + ". It reads it once it starts."}
 	case t.State == domain.Done && !v.ContainersGone:
 		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + " to start it again"}
+	case t.Ended() && v.ContainersGone:
+		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + " to start it again from the task's prompt. Files it never pushed are gone."}
 	case t.State == domain.Done, t.State == domain.Cancelled, t.State == domain.Superseded:
 		return messageView{Mode: messageGone, Placeholder: goneNote}
 	}

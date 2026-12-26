@@ -11,6 +11,9 @@ import (
 // RunnerReconnecting is why a line to a running task fails while its runner's link is not there.
 const RunnerReconnecting = "The runner is reconnecting to the portal."
 
+// NoLongerTyped is why a line to a task that took its last line, such as a cancelled one, fails.
+const NoLongerTyped = "This task can no longer be typed to. Re-run to continue."
+
 // SeatHeld refuses a line while another person, whose name it is, holds the steering seat, which may be mid-line: a
 // pasted line would join theirs.
 type SeatHeld string
@@ -44,7 +47,7 @@ func Why(ctx context.Context, tasks Tasks, id domain.TaskID, err error) string {
 		}
 		return strings.TrimSpace("The task has no live session. " + state)
 	case refused:
-		return "This task can no longer be typed to. Re-run to continue."
+		return NoLongerTyped
 	}
 	return ""
 }

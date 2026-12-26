@@ -40,7 +40,7 @@ func boxKeptLine(t domain.Task, newer bool, now time.Time) string {
 	switch {
 	case !t.Ended() || until.IsZero():
 		return ""
-	case containersGone(t, newer, now):
+	case t.ContainersGone(now, newer):
 		return "Its Box was removed " + until.UTC().Format("2 Jan 15:04") + "."
 	}
 	return "Its Box is kept until " + until.UTC().Format("2 Jan 15:04") + "."

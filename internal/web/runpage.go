@@ -122,7 +122,7 @@ func (s *server) containers(ctx context.Context, t domain.Task, rows []domain.Ev
 	}
 	state, _ := domain.BoxStateOf(rows)
 	now := s.now()
-	return containersLine(t, newer, now, state), containersGone(t, newer, now), boxKeptLine(t, newer, now)
+	return containersLine(t, newer, now, state), t.ContainersGone(now, newer), boxKeptLine(t, newer, now)
 }
 
 type jsonWaiting struct {
