@@ -113,6 +113,29 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
+// List names the keys under prefix after the key after, at most limit of them, as ListObjectsV2 gives them: in key
+// order, the store's own prefix left off. A limit under 1 lists nothing.
+func (s *Store) List(ctx context.Context, prefix, after string, limit int) (domain.BlobPage, error) {
+	if limit < 1 {
+		return domain.BlobPage{}, nil
+	}
+	in := &s3.ListObjectsV2Input{Bucket: &s.bucket, Prefix: s.key(prefix), MaxKeys: aws.Int32(int32(min(limit, domain.MaxBlobPage)))}
+	if after != "" {
+		in.StartAfter = s.key(after)
+	}
+	out, err := s.client.ListObjectsV2(ctx, in)
+	if err != nil {
+		return domain.BlobPage{}, s.fail("list", prefix, err)
+	}
+	page := domain.BlobPage{Entries: make([]domain.BlobEntry, 0, len(out.Contents)), More: aws.ToBool(out.IsTruncated)}
+	for _, o := range out.Contents {
+		page.Entries = append(page.Entries, domain.BlobEntry{
+			Key: strings.TrimPrefix(aws.ToString(o.Key), s.prefix), Size: aws.ToInt64(o.Size), Modified: aws.ToTime(o.LastModified),
+		})
+	}
+	return page, nil
+}
+
 // PresignPut signs the size and the sha256 into the request, so the uploader must send the headers in the result and
 // the store holds it to them.
 func (s *Store) PresignPut(ctx context.Context, key string, size int64, sum domain.BlobSum, expiry time.Duration) (domain.BlobUpload, error) {

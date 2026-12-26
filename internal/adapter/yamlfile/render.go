@@ -83,6 +83,9 @@ func listNodes(s domain.Settings) []*yaml.Node {
 	if s.Harness != "" {
 		out = append(out, str("harness"), str(s.Harness))
 	}
+	if s.SessionDays != 0 {
+		out = append(out, str("session_days"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(s.SessionDays)})
+	}
 	if len(s.Experiments) > 0 {
 		out = append(out, str("experiments"), experimentsNode(s.Experiments))
 	}

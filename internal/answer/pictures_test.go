@@ -40,6 +40,10 @@ func (b heldBlobs) Head(_ context.Context, key string) (domain.BlobInfo, error) 
 
 func (b heldBlobs) Delete(_ context.Context, key string) error { delete(b, key); return nil }
 
+func (heldBlobs) List(context.Context, string, string, int) (domain.BlobPage, error) {
+	return domain.BlobPage{}, fmt.Errorf("not listed here")
+}
+
 func (heldBlobs) PresignPut(context.Context, string, int64, domain.BlobSum, time.Duration) (domain.BlobUpload, error) {
 	return domain.BlobUpload{}, fmt.Errorf("not uploaded here")
 }
