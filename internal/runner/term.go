@@ -164,8 +164,17 @@ func (r *Runner) termSend(st Stream) error {
 // heldLine is a line held for the agent. ID names a line a person typed, which is noted by it once it went in; the
 // prompt's line and a line sent with no id have none.
 type heldLine struct {
-	ID   string `json:"id,omitempty"`
-	Text string `json:"text"`
+	ID   string   `json:"id,omitempty"`
+	Text string   `json:"text"`
+	With []string `json:"with,omitempty"`
+}
+
+// ids are the ids of the people's lines l carries: its own, and those of the lines folded into it.
+func (l heldLine) ids() []string {
+	if l.ID == "" {
+		return l.With
+	}
+	return append([]string{l.ID}, l.With...)
 }
 
 // UnmarshalJSON reads a held line as a runner before ids kept it, a bare string, too.
@@ -179,7 +188,7 @@ func (l *heldLine) UnmarshalJSON(b []byte) error {
 
 // knows tells whether the line of id is held or went in already, under typing, so a line sent twice goes in once.
 func (j *job) knows(id string) bool {
-	return id != "" && (j.out[id] || slices.ContainsFunc(j.held, func(l heldLine) bool { return l.ID == id }))
+	return id != "" && (j.out[id] || slices.ContainsFunc(j.held, func(l heldLine) bool { return slices.Contains(l.ids(), id) }))
 }
 
 // waits is what a line held now waits for, under typing: the agent to start, or to finish what is on its screen.
@@ -273,9 +282,9 @@ func (r *Runner) typeHeldLines(ctx context.Context, j *job, task string) []strin
 			break
 		}
 		j.held = j.held[1:]
-		if l.ID != "" {
-			j.markOut(l.ID)
-			out = append(out, l.ID)
+		for _, id := range l.ids() {
+			j.markOut(id)
+			out = append(out, id)
 		}
 		r.saveHeld(j, task)
 	}

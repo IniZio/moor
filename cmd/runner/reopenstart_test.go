@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,8 +17,49 @@ import (
 )
 
 // A task started again after its containers were removed has the written summary of its conversation put in its desk
-// before its agent starts, and is typed the reopen line in place of its prompt, then the line that reopened it.
-func TestAReopenedStartLeavesTheSummaryInTheDeskThenTypesTheReopenLineAndTheHeldLine(t *testing.T) {
+// before its agent starts, and is typed the reopen line in place of its prompt with the line that reopened it after a
+// blank line, as one prompt the agent answers in one turn.
+func TestAReopenedStartLeavesTheSummaryInTheDeskThenTypesTheReopenLineWithTheHeldLine(t *testing.T) {
+	handover := "# The conversation so far\n\n> Mia wrote: also add a test\n"
+	sent, wrote := reopenTyped(t, handover, []wire.HeldLine{{ID: "l1", Text: "and add a test"}})
+	if want := []string{runner.ReopenLine + "\n\nand add a test"}; !slices.Equal(sent, want) {
+		t.Fatalf("the second run got %q, want %q: the reopen line and the held line in one prompt", sent, want)
+	}
+	if got := wrote[runner.HandoverFile]; got != handover {
+		t.Errorf("%s holds %q, want the summary the start carried", runner.HandoverFile, got)
+	}
+	if got := wrote[runner.PromptFile]; got != "fix the build" {
+		t.Errorf("%s holds %q, want the prompt kept for a later launch", runner.PromptFile, got)
+	}
+}
+
+// Every line held for a reopened start goes in the reopen line's prompt, in order, each after a blank line, its
+// writer's line kept.
+func TestAReopenedStartTypesEveryHeldLineInTheOnePrompt(t *testing.T) {
+	held := []wire.HeldLine{{ID: "l1", Text: "Mia wrote on GitHub:\nwhy did the build fail?"}, {ID: "l2", Text: "and add a test"}}
+	sent, _ := reopenTyped(t, "# The conversation so far\n", held)
+	want := []string{runner.ReopenLine + "\n\nMia wrote on GitHub:\nwhy did the build fail?\n\nand add a test"}
+	if !slices.Equal(sent, want) {
+		t.Fatalf("the second run got %q, want %q", sent, want)
+	}
+}
+
+// A reopened start with no line held, as when the portal could not read them, types the reopen line alone, which
+// promises no message.
+func TestAReopenedStartWithNoHeldLineTypesTheReopenLineAlone(t *testing.T) {
+	sent, _ := reopenTyped(t, "# The conversation so far\n", nil)
+	if !slices.Equal(sent, []string{runner.ReopenLine}) {
+		t.Fatalf("the second run got %q, want the reopen line alone", sent)
+	}
+	if strings.Contains(runner.ReopenLine, "follows") {
+		t.Errorf("the reopen line %q promises a message that may not come", runner.ReopenLine)
+	}
+}
+
+// reopenTyped runs a task, releases it and starts it again with handover and held, and gives what the second run was
+// typed once its tools were listed and the files written to its desk.
+func reopenTyped(t *testing.T, handover string, held []wire.HeldLine) ([]string, map[string]string) {
+	t.Helper()
 	g := newRig(t)
 	g.promptWait = time.Hour
 	s, stop := g.startFake()
@@ -40,8 +83,7 @@ func TestAReopenedStartLeavesTheSummaryInTheDeskThenTypesTheReopenLineAndTheHeld
 		return herdrtest.Exit(0, "")
 	})
 	again := typedStart("t1", 2, "fix the build")
-	again.Handover = "# The conversation so far\n\n> Mia wrote: also add a test\n"
-	again.Held = []wire.HeldLine{{ID: "l1", Text: "and add a test"}}
+	again.Handover, again.Held = handover, held
 	if err := call(g.ctx, s, wire.KindTaskStart, again, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -49,18 +91,15 @@ func TestAReopenedStartLeavesTheSummaryInTheDeskThenTypesTheReopenLineAndTheHeld
 	if err := listTools(g, s, "L2"); err != nil {
 		t.Fatal(err)
 	}
-	await(t, g.ctx, lines, "the second run's prompt noted", func(l wire.TaskWatchLine) bool { return noteIs("t1", domain.PhasePrompt)(l) && l.Run == 2 })
-	if sent := g.desks.core("t1").Sent(sessionName); !slices.Equal(sent, []string{runner.ReopenLine, "and add a test"}) {
-		t.Fatalf("the second run got %q, want the reopen line and then the held line", sent)
+	for _, l := range held {
+		await(t, g.ctx, lines, "the held line noted out", func(w wire.TaskWatchLine) bool {
+			return noteIs("t1", domain.NoteText(domain.PhaseLineOut, l.ID))(w) && w.Run == 2
+		})
 	}
+	await(t, g.ctx, lines, "the second run's prompt noted", func(l wire.TaskWatchLine) bool { return noteIs("t1", domain.PhasePrompt)(l) && l.Run == 2 })
 	mu.Lock()
 	defer mu.Unlock()
-	if got := wrote[runner.HandoverFile]; got != again.Handover {
-		t.Errorf("%s holds %q, want the summary the start carried", runner.HandoverFile, got)
-	}
-	if got := wrote[runner.PromptFile]; got != "fix the build" {
-		t.Errorf("%s holds %q, want the prompt kept for a later launch", runner.PromptFile, got)
-	}
+	return g.desks.core("t1").Sent(sessionName), maps.Clone(wrote)
 }
 
 // A runner that cannot write the summary does not start the task without it.

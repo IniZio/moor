@@ -31,15 +31,15 @@ func TestLinesTypedBeforeTheStartGoInAfterThePromptOnceTheToolsAreListed(t *test
 		t.Fatal(err)
 	}
 	await(t, g.ctx, lines, "the line out", noteIs("t1", domain.NoteText(domain.PhaseLineOut, "line-a")))
-	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build", "skip the legacy package"}) {
-		t.Fatalf("typed %q, want the prompt then the held line once", sent)
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build\n\nskip the legacy package"}) {
+		t.Fatalf("typed %q, want the prompt then the held line once, in one prompt", sent)
 	}
 	var late wire.TermSendReply
 	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "skip the legacy package", ID: "line-a"}, &late); err != nil || late.Held {
 		t.Fatalf("a line that went in, sent again: %+v %v", late, err)
 	}
-	if n := countOf(core.Sent(sessionName), "skip the legacy package"); n != 1 {
-		t.Fatalf("the held line was typed %d times", n)
+	if sent := core.Sent(sessionName); len(sent) != 1 {
+		t.Fatalf("typed %q, want the held line once", sent)
 	}
 }
 

@@ -56,8 +56,8 @@ func TestAStartedSessionGetsItsPromptOnceTheTaskListsTheMoorTools(t *testing.T) 
 	}
 	wg.Wait()
 	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
-	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build", "and add a test"}) {
-		t.Fatalf("typed %q, want the prompt once and then the held line", sent)
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build\n\nand add a test"}) {
+		t.Fatalf("typed %q, want the prompt once and then the held line, in one prompt", sent)
 	}
 }
 
@@ -354,8 +354,8 @@ func TestALaterLaunchOfTheTasksHarnessGetsTheRestartLineOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	await(t, g.ctx, lines, "the restart line noted", noteIs("t1", domain.NoteText(domain.PhasePrompt, runner.RestartNote)))
-	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build", runner.RestartLine, "and add a test"}) {
-		t.Fatalf("typed %q, want the prompt, then on the later launch the restart line and the held line", sent)
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build", runner.RestartLine + "\n\nand add a test"}) {
+		t.Fatalf("typed %q, want the prompt, then on the later launch the restart line and the held line in one prompt", sent)
 	}
 }
 
@@ -452,7 +452,7 @@ func TestATaskStartedAgainAfterItsContainersWereRemovedGetsThePromptAgain(t *tes
 		t.Fatal(err)
 	}
 	await(t, g.ctx, lines, "the second run's prompt noted", func(l wire.TaskWatchLine) bool { return noteIs("t1", domain.PhasePrompt)(l) && l.Run == 2 })
-	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build", "and add a test"}) {
-		t.Fatalf("the second run got %q, want the prompt and then the held line", sent)
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build\n\nand add a test"}) {
+		t.Fatalf("the second run got %q, want the prompt and then the held line, in one prompt", sent)
 	}
 }
