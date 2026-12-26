@@ -193,7 +193,7 @@ func TestConnectingLinksTheAccountGitHubNamesAndYourKeysShowsIt(t *testing.T) {
 	after.has(t, http.StatusOK, "@kai", "Disconnect")
 	after.lacks(t, "Not connected")
 	if got := gh.revokedTokens(); len(got) != 1 || got[0] != "ghu_kai" || len(gh.badAuth) != 0 {
-		t.Errorf("revoked %v with a wrong login of %v, want the proof token as the App", got, gh.badAuth)
+		t.Errorf("%d tokens revoked, %d with a wrong login; want the proof token once, as the App", len(got), len(gh.badAuth))
 	}
 }
 
@@ -312,7 +312,58 @@ func TestSigningInWithGitHubLinksTheAccountAndYourKeysNamesItWithNothingToChange
 		t.Fatalf("GitHub 3001 is %q, %v, %v; want the forge person they signed in as", who, ok, err)
 	}
 	page := b.call(get("", "/settings/keys"))
-	page.has(t, http.StatusOK, "@ana", "The account you signed in with")
+	page.has(t, http.StatusOK, "@ana", "Connected through sign-in")
 	page.lacks(t, "Disconnect", "/connect/github", "Not connected")
 	b.call(req{method: http.MethodDelete, path: "/api/me/github/3001"}).has(t, http.StatusBadRequest, "signed in")
+}
+
+func TestAPersonSignedInWithGitHubCannotBeginOrFinishAConnect(t *testing.T) {
+	t.Parallel()
+	r := reachAppWith(t, func(c *config) { c.publicURL = publicAddress })
+	b := r.as(ana)
+	b.call(get("", "/connect/github?return=/settings/keys")).has(t, http.StatusBadRequest, msgSignedInWithGitHub)
+	b.call(get("", "/connect/github/callback?code=c&state=s")).has(t, http.StatusBadRequest, msgSignedInWithGitHub)
+}
+
+const (
+	msgSignedInWithGitHub = "You signed in with GitHub, so that account is already connected."
+	msgTakenAccount       = "That GitHub account is connected to another person here. They can disconnect it under Your keys."
+)
+
+func TestConnectingAnAccountAnotherPersonHoldsIsRefusedAndNamesNobody(t *testing.T) {
+	t.Parallel()
+	a, gh := connectApp(t)
+	to, cookie := a.beginConnect("mia@example.com")
+	gh.approve(t, to, kaiAtGitHub, "code-1")
+	a.finishConnect("mia@example.com", cookie, stateOf(t, to), "code-1").has(t, http.StatusFound)
+	to, cookie = a.beginConnect("lee@example.com")
+	gh.approve(t, to, kaiAtGitHub, "code-2")
+	done := a.finishConnect("lee@example.com", cookie, stateOf(t, to), "code-2")
+	back := done.header.Get("Location")
+	if done.code != http.StatusFound || !strings.HasPrefix(back, "/settings/keys?") {
+		t.Fatalf("callback answers %d to %q: %s", done.code, back, done.body)
+	}
+	page := a.do(get("lee@example.com", back))
+	page.has(t, http.StatusOK, msgTakenAccount, "Not connected")
+	page.lacks(t, "mia", "@kai")
+	if who, _, _ := a.store().PersonOf(context.Background(), domain.Account{Surface: domain.SurfaceGitHub, ID: "1234"}); who != "mia@example.com" {
+		t.Fatalf("GitHub 1234 is %q, want it left with mia", who)
+	}
+	if got := gh.revokedTokens(); len(got) != 2 {
+		t.Errorf("%d tokens revoked, want both proofs", len(got))
+	}
+}
+
+func TestConnectingTheAccountOneHoldsAgainKeepsIt(t *testing.T) {
+	t.Parallel()
+	a, gh := connectApp(t)
+	for _, code := range []string{"code-1", "code-2"} {
+		to, cookie := a.beginConnect("mia@example.com")
+		gh.approve(t, to, kaiAtGitHub, code)
+		done := a.finishConnect("mia@example.com", cookie, stateOf(t, to), code)
+		if done.code != http.StatusFound || done.header.Get("Location") != "/settings/keys" {
+			t.Fatalf("%s: callback answers %d to %q: %s", code, done.code, done.header.Get("Location"), done.body)
+		}
+	}
+	a.do(get("mia@example.com", "/settings/keys")).has(t, http.StatusOK, "@kai", "Disconnect")
 }

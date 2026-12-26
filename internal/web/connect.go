@@ -30,24 +30,27 @@ const (
 	connectCookie       = "__Host-moor_connect"
 	connectBack         = "/settings/keys"
 	msgConnectFail      = "Connecting GitHub did not finish. Start it again from Your keys."
+	msgSignedInGitHub   = "You signed in with GitHub, so that account is already connected."
+	// msgTakenAccount names nobody, so a person learns no other person's name or email from it.
+	msgTakenAccount = "That GitHub account is connected to another person here. They can disconnect it under Your keys."
+	takenQuery      = "github"
+	takenValue      = "taken"
 )
 
 // gitHubView is the GitHub account row of Your keys. Offer is the address that starts a connect, empty when the portal
-// cannot connect one. SignedIn says the person is their GitHub account, so there is nothing to connect or drop.
+// cannot connect one. SignedIn says the person is their GitHub account, so there is nothing to connect or drop. Taken
+// says the account they asked for, or signed in with, is linked to another person.
 type gitHubView struct {
 	Accounts []domain.Account
 	Offer    string
 	SignedIn bool
+	Taken    bool
 }
 
 func (s *server) gitHubOf(r *http.Request) (gitHubView, error) {
 	who := personOf(r.Context())
 	if who.Kind() == domain.PersonForge {
-		v := gitHubView{SignedIn: true}
-		if a, ok := accountOf(r.Context()); ok {
-			v.Accounts = []domain.Account{domain.GitHubAccount(a)}
-		}
-		return v, nil
+		return s.signedInGitHubOf(r)
 	}
 	if s.deps.Connect == nil {
 		return gitHubView{}, nil
@@ -56,7 +59,27 @@ func (s *server) gitHubOf(r *http.Request) (gitHubView, error) {
 	if err != nil {
 		return gitHubView{}, err //nolint:wrapcheck // the service names what it read
 	}
-	return gitHubView{Accounts: linked, Offer: connectPath + "?" + url.Values{"return": {connectBack}}.Encode()}, nil
+	return gitHubView{Accounts: linked, Offer: connectPath + "?" + url.Values{"return": {connectBack}}.Encode(), Taken: r.URL.Query().Get(takenQuery) == takenValue}, nil
+}
+
+// signedInGitHubOf is the row of a person signed in with GitHub: the account they signed in with when it is linked to
+// them, and Taken when another person connected it first.
+func (s *server) signedInGitHubOf(r *http.Request) (gitHubView, error) {
+	v := gitHubView{SignedIn: true}
+	a, ok := accountOf(r.Context())
+	if !ok {
+		return v, nil
+	}
+	if s.deps.Connect == nil {
+		v.Accounts = []domain.Account{domain.GitHubAccount(a)}
+		return v, nil
+	}
+	linked, err := s.deps.Connect.Linked(r.Context(), personOf(r.Context()))
+	if err != nil {
+		return gitHubView{}, err //nolint:wrapcheck // the service names what it read
+	}
+	v.Accounts, v.Taken = linked, len(linked) == 0
+	return v, nil
 }
 
 // connectRoutes are the routes that link and drop a person's GitHub account. Without a Connect the portal serves none.
@@ -69,7 +92,19 @@ func (s *server) connectRoutes(r chi.Router) {
 	r.Delete("/api/me/github/{id}", s.disconnectGitHub)
 }
 
+// refuseSignedInGitHub refuses a connect to a person signed in with GitHub, whose account is linked by the sign-in.
+func refuseSignedInGitHub(w http.ResponseWriter, r *http.Request) bool {
+	if personOf(r.Context()).Kind() != domain.PersonForge {
+		return false
+	}
+	refusal(w, r, http.StatusBadRequest, msgSignedInGitHub)
+	return true
+}
+
 func (s *server) connectStart(w http.ResponseWriter, r *http.Request) {
+	if refuseSignedInGitHub(w, r) {
+		return
+	}
 	ret := r.URL.Query().Get("return")
 	if ret == "" {
 		ret = connectBack
@@ -88,6 +123,9 @@ func (s *server) connectStart(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) connectCallback(w http.ResponseWriter, r *http.Request) {
+	if refuseSignedInGitHub(w, r) {
+		return
+	}
 	var cookie string
 	if c, err := r.Cookie(connectCookie); err == nil {
 		cookie = c.Value
@@ -98,6 +136,8 @@ func (s *server) connectCallback(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, domain.ErrSignInState), errors.Is(err, domain.ErrTokenRefused):
 		refusal(w, r, http.StatusBadRequest, msgConnectFail)
+	case errors.Is(err, domain.ErrAccountTaken):
+		http.Redirect(w, r, connectBack+"?"+url.Values{takenQuery: {takenValue}}.Encode(), http.StatusFound)
 	case err != nil:
 		serverError(w, r, err)
 	default:

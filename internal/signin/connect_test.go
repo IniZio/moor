@@ -24,6 +24,9 @@ type githubUser struct {
 	revoked    []string
 	meBroken   bool
 	refuseCode bool
+	// onMe runs when the token is read, as a browser that leaves mid-request; revokeErrs are the revokes' contexts' errors.
+	onMe       func()
+	revokeErrs []error
 }
 
 func (g *githubUser) AuthorizeURL(state, challenge string) string {
@@ -41,22 +44,29 @@ func (g *githubUser) Exchange(_ context.Context, code, verifier string) (domain.
 }
 
 func (g *githubUser) Me(_ context.Context, token string) (domain.ForgeAccount, error) {
+	if g.onMe != nil {
+		g.onMe()
+	}
 	if g.meBroken || token != "ghu_proof" {
 		return domain.ForgeAccount{}, errors.New("bad credentials")
 	}
 	return g.account, nil
 }
 
-func (g *githubUser) Revoke(_ context.Context, t domain.UserTokens) error {
+func (g *githubUser) Revoke(ctx context.Context, t domain.UserTokens) error {
 	g.revoked = append(g.revoked, t.Access)
+	g.revokeErrs = append(g.revokeErrs, ctx.Err())
 	return nil
 }
 
 type links map[domain.Account]domain.Person
 
 func (l links) Link(_ context.Context, a domain.Account, p domain.Person, _ time.Time) error {
-	for k := range l {
+	for k, who := range l {
 		if k.Surface == a.Surface && k.ID == a.ID {
+			if who != p {
+				return domain.ErrAccountTaken
+			}
 			delete(l, k)
 		}
 	}
@@ -138,7 +148,20 @@ func TestTheTokenThatProvedTheAccountIsRevoked(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(r.gh.revoked) != 1 || r.gh.revoked[0] != "ghu_proof" {
-		t.Errorf("revoked %v, want the proof token", r.gh.revoked)
+		t.Errorf("%d tokens revoked, want the proof token once", len(r.gh.revoked))
+	}
+}
+
+func TestTheTokenIsRevokedWhenTheBrowserLeavesMidConnect(t *testing.T) {
+	t.Parallel()
+	r := newConnectRig()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.gh.onMe = cancel
+	cookie, state := r.begin(t, mia, "/")
+	_, _, _ = r.svc.Finish(ctx, mia, cookie, state, "good")
+	if len(r.gh.revokeErrs) != 1 || r.gh.revokeErrs[0] != nil {
+		t.Fatalf("the revoke ran with a request context that ended: %v", r.gh.revokeErrs)
 	}
 }
 
@@ -242,7 +265,7 @@ func TestAnAccountGitHubWillNotNameLinksNothingAndTheTokenIsStillRevoked(t *test
 		t.Fatal("finished with no account")
 	}
 	if len(r.links) != 0 || len(r.gh.revoked) != 1 {
-		t.Errorf("links %v, revoked %v", r.links, r.gh.revoked)
+		t.Errorf("links %v, %d tokens revoked", r.links, len(r.gh.revoked))
 	}
 }
 

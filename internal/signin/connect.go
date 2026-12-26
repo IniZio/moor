@@ -47,7 +47,10 @@ type connecting struct {
 	At       time.Time     `json:"t"`
 }
 
-const kindConnect = "connect-pending"
+const (
+	kindConnect = "connect-pending"
+	revokeLife  = 10 * time.Second
+)
 
 // Begin starts a connect for who that comes back to ret, a path on the portal. It gives the cookie to keep in the
 // browser and the address to send it to.
@@ -77,7 +80,7 @@ func (c *Connect) Finish(ctx context.Context, who domain.Person, cookie, state, 
 	if err != nil {
 		return domain.Account{}, "", fmt.Errorf("exchange the code: %w", err)
 	}
-	defer c.revoke(ctx, t)
+	defer c.revoke(context.WithoutCancel(ctx), t)
 	me, err := c.id.Me(ctx, t.Access)
 	if err != nil {
 		return domain.Account{}, "", fmt.Errorf("read who connected: %w", err)
@@ -92,7 +95,11 @@ func (c *Connect) Finish(ctx context.Context, who domain.Person, cookie, state, 
 	return a, pend.Return, nil
 }
 
+// revoke deletes the token at GitHub, which revokes that one token and leaves the person's authorization of the App.
+// It runs on a context that outlives the request, so a browser that leaves mid-connect still leaves moor holding nothing.
 func (c *Connect) revoke(ctx context.Context, t domain.UserTokens) {
+	ctx, cancel := context.WithTimeout(ctx, revokeLife)
+	defer cancel()
 	if err := c.id.Revoke(ctx, t); err != nil {
 		slog.Warn("connect: revoke the token", "err", err)
 	}

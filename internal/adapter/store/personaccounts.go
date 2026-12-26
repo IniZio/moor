@@ -24,15 +24,26 @@ func (s *Store) PersonOf(ctx context.Context, a domain.Account) (domain.Person, 
 	return p, true, nil
 }
 
-// Link links the account to the person at at. An account is one row: linking one already linked moves it to the new
-// person and keeps the login the surface gave last.
+// Link links the account to the person at at. An account is one row, and a link never moves: an account linked to
+// another person stays theirs, Link writes nothing and gives domain.ErrAccountTaken. Linking an account the person
+// already holds keeps its row and takes the login the surface gave last.
 func (s *Store) Link(ctx context.Context, a domain.Account, p domain.Person, at time.Time) error {
-	if _, err := s.db.Exec(ctx, `INSERT INTO person_accounts (surface, account_id, person, login, linked_at) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (surface, account_id) DO UPDATE SET person = EXCLUDED.person, login = EXCLUDED.login, linked_at = EXCLUDED.linked_at`,
-		a.Surface, a.ID, p, a.Login, at.UTC()); err != nil {
-		return fmt.Errorf("link %s account %s: %w", a.Surface, a.ID, err)
+	linked, err := s.link(ctx, a, p, at)
+	if err == nil && !linked {
+		err = fmt.Errorf("link %s account %s: %w", a.Surface, a.ID, domain.ErrAccountTaken)
 	}
-	return nil
+	return err
+}
+
+// link is Link saying whether the account is the person's after it, false when another person holds it.
+func (s *Store) link(ctx context.Context, a domain.Account, p domain.Person, at time.Time) (bool, error) {
+	tag, err := s.db.Exec(ctx, `INSERT INTO person_accounts (surface, account_id, person, login, linked_at) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (surface, account_id) DO UPDATE SET login = EXCLUDED.login WHERE person_accounts.person = EXCLUDED.person`,
+		a.Surface, a.ID, p, a.Login, at.UTC())
+	if err != nil {
+		return false, fmt.Errorf("link %s account %s: %w", a.Surface, a.ID, err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 // AccountsOf are the accounts linked to the person, the newest first.

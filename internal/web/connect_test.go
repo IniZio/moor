@@ -56,7 +56,7 @@ func TestYourKeysSaysConnectingIsNotSetUpAndLinksNowhere(t *testing.T) {
 func TestAPersonSignedInWithGitHubSeesTheAccountTheySignedInWithAndNothingToChange(t *testing.T) {
 	t.Parallel()
 	html := gitHubRow(t, gitHubView{Accounts: []domain.Account{kaiOnGitHub}, SignedIn: true})
-	if !strings.Contains(html, "@kai") || !strings.Contains(html, "signed in") {
+	if !strings.Contains(html, "@kai") || !strings.Contains(html, "Connected through sign-in") {
 		t.Errorf("the row does not name the account they signed in with: %s", html)
 	}
 	for _, bad := range []string{"Disconnect", "hx-delete", "/connect/github", "Connect<"} {
