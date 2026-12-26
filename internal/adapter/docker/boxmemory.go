@@ -55,6 +55,7 @@ echo $(($(cat memory.max) - $3)) >work/memory.max
 chown $1:$1 cgroup.procs work work/cgroup.procs
 ok=/run/user/$1/memory-guard-ok
 setsid sh -c "sleep $4; [ -e $ok ] || { echo -memory >cgroup.subtree_control; for p in \$(cat sys/cgroup.procs work/cgroup.procs); do echo \$p >cgroup.procs; done; rmdir sys work; }" </dev/null >/dev/null 2>&1 &
+echo $! >/run/user/$1/memory-guard-watcher
 ' sh "$1" "$2" "$3" "$4" 2>&1 >/dev/null) && { echo split; exit 0; }
 echo "failed $(printf %s "$err" | tail -n 1)"`
 
@@ -65,6 +66,9 @@ const guardConfirm = `set -eu
 m=/proc/$(cat /run/user/$(id -u)/docker.pid)/root/sys/fs/cgroup
 [ -w $m/work/cgroup.procs ] || { echo old; exit 0; }
 echo "on $(cat $m/memory.max) $(cat $m/work/memory.max)"`
+
+// guardDone ends the watcher of a split the runner confirmed, which leads its own process group.
+const guardDone = `kill -- -"$(cat /run/user/$1/memory-guard-watcher)" 2>/dev/null || :`
 
 // guardWait is how long the split stands unconfirmed before its watcher takes it down.
 var guardWait = 20 * time.Second
@@ -132,6 +136,7 @@ func (d *Docker) guardBox(ctx context.Context, name string) Guard {
 	}
 	out, err := d.run(ctx, "exec", "-u", BoxUID, name, "sh", "-c", guardConfirm)
 	if err == nil {
+		_, _ = d.run(ctx, "exec", "-u", "0", name, "sh", "-c", guardDone, "sh", BoxUID)
 		return guardOf(split, out)
 	}
 	select {
