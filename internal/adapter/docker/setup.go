@@ -47,7 +47,8 @@ export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
 fi`
 
 // setupLook says on its first line how the setup line stands: done, running, failed with its status, or lost when a
-// restart of the Box left no result. The last $1 lines of the output, at most $2 bytes, follow. Done writes the marker.
+// restart of the Box left no result. The last $1 lines of the output, at most $2 bytes, follow. Done writes the marker
+// from a file of this look's own, as two looks may run at once.
 const setupLook = `set -u
 cd "/workspace/${3:-}"
 pid=/tmp/moor-setup.pid
@@ -56,12 +57,13 @@ if ! flock -n .git/moor-setup.lock true; then
 	echo running
 elif [ -f .git/moor-setup-exit ]; then
 	code=$(cat .git/moor-setup-exit)
-	tail -n "$1" .git/moor-setup-out | tail -c "$2" >.git/moor-setup-tail
+	part=.git/moor-setup-tail.$$
+	tail -n "$1" .git/moor-setup-out | tail -c "$2" >"$part"
 	if [ "$code" = 0 ]; then
-		mv .git/moor-setup-tail .git/moor-setup
+		mv "$part" .git/moor-setup
 		echo done; cat .git/moor-setup
 	else
-		echo "failed $code"; cat .git/moor-setup-tail
+		echo "failed $code"; cat "$part"; rm -f "$part"
 	fi
 	exit 0
 else
