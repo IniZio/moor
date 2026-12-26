@@ -133,6 +133,9 @@ func (s *Service) startThread(ctx context.Context, tx SaidTx, o opening, repo do
 	}
 	out, err := task.New(tx, s.d.Clock, s.d.Config).StartByPerson(ctx, task.StartInput{ID: id, Repo: repo, Prompt: line.Text, By: o.by, RepoDefault: true, Said: &line})
 	if why := notStarted(err); why != "" {
+		if err := tx.ClearThreadText(ctx, o.key); err != nil {
+			return routed{}, fmt.Errorf("clear the thread's text: %w", err)
+		}
 		return routed{outcome: "not started: " + why}, nil
 	}
 	if err != nil {

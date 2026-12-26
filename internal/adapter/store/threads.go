@@ -86,14 +86,23 @@ func (s *Store) OpenThread(ctx context.Context, k domain.ThreadKey, th domain.Th
 	return tag.RowsAffected() == 1, nil
 }
 
-// StartThread gives a waiting thread its task and says whether it was still waiting. Of two at once, one does.
+// StartThread gives a waiting thread its task, clearing the text it waited with, and says whether it was still waiting.
+// Of two at once, one does.
 func (s *Store) StartThread(ctx context.Context, k domain.ThreadKey, id domain.TaskID) (bool, error) {
-	tag, err := s.db.Exec(ctx, "UPDATE threads SET task_id = $3 WHERE surface = $1 AND ref = $2 AND task_id IS NULL",
+	tag, err := s.db.Exec(ctx, "UPDATE threads SET task_id = $3, line = line - 'text' WHERE surface = $1 AND ref = $2 AND task_id IS NULL",
 		k.Surface, k.Ref, string(id))
 	if err != nil {
 		return false, fmt.Errorf("start thread %s %s: %w", k.Surface, k.Ref, err)
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// ClearThreadText clears the text of the line a waiting thread holds, once moor refused its start.
+func (s *Store) ClearThreadText(ctx context.Context, k domain.ThreadKey) error {
+	if _, err := s.db.Exec(ctx, "UPDATE threads SET line = line - 'text' WHERE surface = $1 AND ref = $2", k.Surface, k.Ref); err != nil {
+		return fmt.Errorf("clear the text of thread %s %s: %w", k.Surface, k.Ref, err)
+	}
+	return nil
 }
 
 // SetSurfaceLink keeps why the link to a chat surface is not open, empty once it is.

@@ -23,9 +23,13 @@ const (
 var errRaced = errors.New("another start took the thread first")
 
 // Keep stores a chat surface's delivery as it came, once by its key, and reads nothing else, so the caller can
-// acknowledge it within the surface's bound. A pass reads, routes and finishes it after.
+// acknowledge it within the surface's bound. A pass reads, routes and finishes it after. A delivery the caller already
+// set aside comes with its outcome and no body, and no pass reads it.
 func (s *Service) Keep(ctx context.Context, ev domain.InboundEvent) error {
-	ev.ReceivedAt, ev.Outcome = s.d.Clock.Now(), domain.UnreadDelivery
+	ev.ReceivedAt = s.d.Clock.Now()
+	if ev.Outcome == "" {
+		ev.Outcome = domain.UnreadDelivery
+	}
 	if _, err := s.d.Said.RecordInbound(ctx, ev); err != nil {
 		return fmt.Errorf("keep delivery %s: %w", ev.DeliveryID, err)
 	}

@@ -45,6 +45,7 @@ type SaidTx interface {
 	OpenThread(ctx context.Context, k domain.ThreadKey, th domain.Thread, at time.Time) (bool, error)
 	// StartThread gives a waiting thread its task and says whether it was still waiting; of two at once, one does.
 	StartThread(ctx context.Context, k domain.ThreadKey, id domain.TaskID) (bool, error)
+	ClearThreadText(ctx context.Context, k domain.ThreadKey) error
 }
 
 // SaidReader reads a delivery stored as it came into what the route needs, asking the surface who wrote it and where.

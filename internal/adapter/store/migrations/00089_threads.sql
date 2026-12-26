@@ -1,5 +1,5 @@
 -- +goose Up
--- A delivery kept before it is read: its body as it came, which only its adapter reads, and how many passes failed it.
+-- A delivery kept before it is read: its body until it is finished, and how many passes failed it.
 ALTER TABLE inbound_events
     ADD COLUMN body jsonb,
     ADD COLUMN tries integer NOT NULL DEFAULT 0;

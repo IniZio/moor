@@ -43,9 +43,9 @@ func (s *Store) LinkInbound(ctx context.Context, source domain.EventSource, deli
 	return nil
 }
 
-// FinishInbound sets what the portal did with a delivery.
+// FinishInbound sets what the portal did with a delivery and clears the body it was kept with, in one statement.
 func (s *Store) FinishInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) error {
-	if _, err := s.db.Exec(ctx, "UPDATE inbound_events SET outcome = $3 WHERE source = $1 AND delivery_id = $2", string(source), delivery, outcome); err != nil {
+	if _, err := s.db.Exec(ctx, "UPDATE inbound_events SET outcome = $3, body = NULL WHERE source = $1 AND delivery_id = $2", string(source), delivery, outcome); err != nil {
 		return fmt.Errorf("finish delivery %s: %w", delivery, err)
 	}
 	return nil
