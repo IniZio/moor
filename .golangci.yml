@@ -222,7 +222,7 @@ linters:
         adapter-slack:
           files: ["**/internal/adapter/slack/**"]
           list-mode: strict
-          allow: [$gostd, github.com/IniZio/moor/internal/domain, github.com/IniZio/moor/internal/adapter/slack]
+          allow: [$gostd, github.com/coder/websocket, github.com/IniZio/moor/internal/domain, github.com/IniZio/moor/internal/adapter/slack, github.com/IniZio/moor/internal/adapter/slack/slacktest]
         adapter-secretbox:
           files: ["**/internal/adapter/secretbox/**"]
           list-mode: strict
