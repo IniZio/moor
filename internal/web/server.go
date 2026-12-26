@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -74,8 +75,9 @@ type RepositoryList interface {
 
 // Deps are the parts the server calls.
 type Deps struct {
-	// Typing is shared with the machine control, which holds its lines back while a person is in the middle of one.
-	Typing   *Typing
+	// Keyboard is shared with the machine control, which holds its lines back while a person is in the middle of one.
+	// Left nil, the portal keeps its own.
+	Keyboard *conversation.Keyboard
 	Settings SettingsService
 	// RepoSpecs is the repository specs. Left nil, the portal serves none.
 	RepoSpecs RepoSpecService
@@ -158,10 +160,20 @@ type Deps struct {
 type server struct {
 	cfg         Config
 	deps        Deps
-	seats       seats
+	talk        *conversation.Service
 	originHosts []string
 	// public is PublicURL as a policy source, empty when it is not an http or https address.
 	public string
+}
+
+// newServer is the server with the conversation of tasks over its parts.
+func newServer(cfg Config, deps Deps) *server {
+	deps.Keyboard = cmp.Or(deps.Keyboard, &conversation.Keyboard{})
+	talk := conversation.New(conversation.Deps{
+		Tasks: deps.Tasks, Act: deps.Act, Lines: deps.Terms, Peers: peers{secret: cfg.InternalSecret},
+		Asks: deps.Asks, Messages: deps.Messages, Keyboard: deps.Keyboard,
+	})
+	return &server{cfg: cfg, deps: deps, talk: talk, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
 }
 
 // New builds the portal's handler. Every route but the health checks and the static files needs a person.
@@ -180,7 +192,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		return nil, fmt.Errorf("web: static files: %w", err)
 	}
 	cfg.Build = cmp.Or(cfg.Build, "dev")
-	s := &server{cfg: cfg, deps: deps, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
+	s := newServer(cfg, deps)
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, requestLog(os.Stdout), middleware.Recoverer)
 	s.openRoutes(r, static, guard.Handler)

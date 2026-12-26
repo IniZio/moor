@@ -14,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -53,7 +54,7 @@ func (o oneTask) Load(context.Context, domain.TaskID) (domain.Task, error) { ret
 // session, has no live session now; an ended one can be run again.
 func TestTheSentenceForATaskWithNoTypeableSessionFollowsItsState(t *testing.T) {
 	const refused = "This task can no longer be typed to. Re-run to continue."
-	const reconnecting = runnerReconnecting
+	const reconnecting = conversation.RunnerReconnecting
 	for _, c := range []struct {
 		state     domain.State
 		refused   string

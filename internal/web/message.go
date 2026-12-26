@@ -1,6 +1,9 @@
 package web
 
-import "github.com/IniZio/moor/internal/domain"
+import (
+	"github.com/IniZio/moor/internal/conversation"
+	"github.com/IniZio/moor/internal/domain"
+)
 
 // goneNote is the row that stands where the message box would be once the task's containers are removed.
 const goneNote = "Re-run starts it again with the same input."
@@ -28,7 +31,7 @@ func (m messageView) heldBy(holder, viewer domain.Person, name string) messageVi
 	if m.Mode != messageForm || holder == "" || holder == viewer {
 		return m
 	}
-	return messageView{Mode: messageHeld, Placeholder: seatHeld(name).Error()}
+	return messageView{Mode: messageHeld, Placeholder: conversation.SeatHeld(name).Error()}
 }
 
 // turnAgent is the task's agent as a person would call it, or the agent without a name.
@@ -56,7 +59,7 @@ func messageOf(t domain.Task, v runView) messageView {
 		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + ". It reads it when the wait ends."}
 	case t.State == domain.Running:
 		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v)}
-	case waitsStart(t.State):
+	case conversation.WaitsStart(t.State):
 		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + ". It reads it once it starts."}
 	case t.State == domain.Done && !v.ContainersGone:
 		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + " to start it again"}

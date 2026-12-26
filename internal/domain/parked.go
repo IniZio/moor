@@ -27,6 +27,11 @@ func (t Task) HoldsNoSlot() bool { return t.State == Waiting && t.Awaits != Awai
 // GaveUpSlot tells a task that holds no slot because a person took long to answer it.
 func (t Task) GaveUpSlot() bool { return t.HoldsNoSlot() && t.Awaits != AwaitsStarted }
 
+// Rerunnable tells an ended task that Re-run starts again with the same input.
+func (t Task) Rerunnable() bool {
+	return !t.State.Live() && t.DraftOf == "" && (t.Event == nil || t.Spec != nil)
+}
+
 // WantsSlot tells a task that gave up its slot and goes on once its machine has room for it.
 func (t Task) WantsSlot() bool {
 	return t.State == Waiting && (t.Awaits == AwaitsSlot || t.Awaits == AwaitsSlotAsked)

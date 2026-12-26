@@ -86,7 +86,7 @@ type runFeed struct {
 
 func (f *runFeed) step(ctx context.Context) error {
 	if f.page {
-		if _, now := f.s.seats.holder(f.id); now != f.seat {
+		if _, now := f.s.deps.Keyboard.Holder(f.id); now != f.seat {
 			f.seat = now
 			if err := f.sendPage(ctx, 0); err != nil {
 				return err
@@ -180,7 +180,7 @@ func (s *server) runEvents(w http.ResponseWriter, r *http.Request) {
 	f := &runFeed{s: s, id: id, sess: sess, seen: after, sent: after, page: q.Get("view") == "page", part: q.Get("part"), pane: q.Get("pane"), lockWith: q.Get("lockwith"), box: q.Get("box")}
 	if f.page {
 		f.seen = 0
-		_, f.seat = s.seats.holder(id)
+		_, f.seat = s.deps.Keyboard.Holder(id)
 	}
 	if err := pump(r.Context(), f.step, f.idle); err != nil {
 		log.Printf("events of task %s: %v", id, err)

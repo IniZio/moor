@@ -13,6 +13,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -66,7 +67,7 @@ func taskID(r *http.Request) domain.TaskID { return domain.TaskID(chi.URLParam(r
 // trusted origin. When another replica holds the link, the connection hops there.
 func (s *server) terminal(w http.ResponseWriter, r *http.Request) {
 	id := taskID(r)
-	if r.URL.Query().Get("mode") == seatSteer {
+	if r.URL.Query().Get("mode") == conversation.SeatSteer {
 		if why := sightOf(r.Context()).Refusal(taskOf(r.Context()).Repo); why != "" {
 			refusal(w, r, http.StatusForbidden, why)
 			return
@@ -96,10 +97,10 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 		s.end(r.Context(), c, id, routeErr)
 		return
 	}
-	steer := r.URL.Query().Get("mode") == seatSteer
+	steer := r.URL.Query().Get("mode") == conversation.SeatSteer
 	person := personOf(r.Context())
-	v := s.seats.join(id, person, s.namesOf(r.Context(), person).label(person), steer)
-	defer s.letGo(r.Context(), id, v)
+	v := s.deps.Keyboard.Join(id, person, s.namesOf(r.Context(), person).label(person), steer)
+	defer s.talk.Leave(r.Context(), id, v)
 	st, err := s.deps.Terms.TermAttach(r.Context(), id, attachOf(r.URL.Query(), steer))
 	if err != nil {
 		s.end(r.Context(), c, id, err)
@@ -199,14 +200,14 @@ func termOut(ctx context.Context, c *websocket.Conn, st io.Reader) bool {
 }
 
 // tellSeat sends each seat notice, and closes the connection once another one takes its seat.
-func tellSeat(ctx context.Context, c *websocket.Conn, v *viewer) {
+func tellSeat(ctx context.Context, c *websocket.Conn, v *conversation.Viewer) {
 	for {
 		select {
-		case n := <-v.notices:
+		case n := <-v.Notices:
 			if writeText(ctx, c, n) != nil {
 				return
 			}
-		case <-v.dropped:
+		case <-v.Dropped:
 			_ = c.Close(closeSeatTaken, "another connection took the keyboard")
 			return
 		case <-ctx.Done():
@@ -232,14 +233,14 @@ func ping(ctx context.Context, c *websocket.Conn) {
 
 // termIn passes the seat holder's keys and size to the session and drops a watcher's. The first key
 // is a steer, and a task that cannot be steered gets none.
-func (s *server) termIn(ctx context.Context, c *websocket.Conn, st io.Writer, id domain.TaskID, v *viewer) {
+func (s *server) termIn(ctx context.Context, c *websocket.Conn, st io.Writer, id domain.TaskID, v *conversation.Viewer) {
 	steered := false
 	for {
 		typ, b, err := c.Read(ctx)
 		if err != nil {
 			return
 		}
-		if s.seats.steering(id, v) && s.pass(ctx, st, id, typ, b, &steered) != nil {
+		if s.deps.Keyboard.Steering(id, v) && s.pass(ctx, st, id, typ, b, &steered) != nil {
 			return
 		}
 	}
@@ -263,7 +264,7 @@ func (s *server) pass(ctx context.Context, st io.Writer, id domain.TaskID, typ w
 		*steered = true
 	}
 	if !mouseReport(b) {
-		s.deps.Typing.keys(id, b)
+		s.deps.Keyboard.Keys(id, b)
 	}
 	return keysIn(st, b)
 }

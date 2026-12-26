@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/wire"
@@ -319,7 +320,7 @@ func TestAnAnswerDueWhileTheRunnerRestartsIsKeptUntilAPersonSendsItAgain(t *test
 	q, k := &questions{}, &keyboard{err: fmt.Errorf("terminal of 7: its machine is not linked: %w", domain.ErrNoSession)}
 	srv := askServer(t, askDeps(q, k))
 	callTool(t, srv, "ask", map[string]any{"question": "Which port?"})
-	if got := answerAs(t, srv, "Mia", "answer", "use port 8080"); got.Delivery != "failed" || got.Undelivered != runnerReconnecting {
+	if got := answerAs(t, srv, "Mia", "answer", "use port 8080"); got.Delivery != "failed" || got.Undelivered != conversation.RunnerReconnecting {
 		t.Fatalf("answer while the runner restarts: %+v", got)
 	}
 	k.mu.Lock()

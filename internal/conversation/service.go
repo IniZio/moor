@@ -1,0 +1,70 @@
+// Package conversation puts what people say to a task's agent into its session: a line at once, one held until the agent
+// starts, and the answers to its asks, each in turn and never into the middle of a person's own line.
+package conversation
+
+import (
+	"context"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+)
+
+// Tasks reads a task.
+type Tasks interface {
+	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
+}
+
+// Steerer tells the task of what is typed to it.
+type Steerer interface {
+	// Steer is typing to the task. It is refused on one that cannot take it.
+	Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+	// WantSlot has a task that gave up its machine slot wait to get it back.
+	WantSlot(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+}
+
+// Typist types a line into a task's session over its machine's link. TermHolder says whether this replica holds that
+// link, and if not, the holder another replica named for itself.
+type Typist interface {
+	TermHolder(ctx context.Context, id domain.TaskID) (holder string, here bool, err error)
+	// Type says what the line waits for when the runner held it, domain.HeldStart or domain.HeldScreen, empty when it
+	// went in. line names a person's line, which the runner notes by it once it went in.
+	Type(ctx context.Context, id domain.TaskID, text, line string) (string, error)
+	// TypeHeld types a person's held line as Type does, and notes it out when it went in at once, which the runner
+	// does not.
+	TypeHeld(ctx context.Context, id domain.TaskID, text, line string) (string, error)
+}
+
+// Peers says a line as by on the replica holder, which holds the task's link, and tells whether the runner held it.
+type Peers interface {
+	SayAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error)
+}
+
+// Asks is the asks of a task whose answers are typed.
+type Asks interface {
+	List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
+	// Claim takes an answer due or failed for typing, so one caller types it, and refuses one taken already.
+	Claim(ctx context.Context, id domain.TaskID, ask int64) (domain.Ask, error)
+	// Deliver keeps how typing an answer went.
+	Deliver(ctx context.Context, id domain.TaskID, ask int64, d domain.AnswerDelivery, why string) (domain.Ask, error)
+}
+
+// Recorder adds a line of a task's conversation to its stream.
+type Recorder interface {
+	RecordMessage(ctx context.Context, id domain.TaskID, d domain.MessageData) (task.Outcome, error)
+}
+
+// Deps are the parts the service calls. Left nil, Messages keeps no line, and Asks has no answer to type.
+type Deps struct {
+	Tasks    Tasks
+	Act      Steerer
+	Lines    Typist
+	Peers    Peers
+	Asks     Asks
+	Messages Recorder
+	Keyboard *Keyboard
+}
+
+// Service is the one way a line reaches a task's agent.
+type Service struct{ d Deps }
+
+func New(d Deps) *Service { return &Service{d: d} }

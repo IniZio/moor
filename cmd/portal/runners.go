@@ -21,13 +21,13 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/inbound"
 	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/task"
-	"github.com/IniZio/moor/internal/web"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -49,13 +49,13 @@ type runners struct {
 
 // runnerSources are where a start reads its repository's setup line and warm state.
 type runnerSources struct {
-	typing *web.Typing
-	home   skillSource
-	warm   machine.Warm
-	reads  *readSets
-	git    machine.GitCache
-	specs  *repospec.Service
-	heads  func(context.Context, domain.Repo) (domain.WarmHead, error)
+	keyboard *conversation.Keyboard
+	home     skillSource
+	warm     machine.Warm
+	reads    *readSets
+	git      machine.GitCache
+	specs    *repospec.Service
+	heads    func(context.Context, domain.Repo) (domain.WarmHead, error)
 	// public tells whether the forge serves a repository with no token.
 	public func(context.Context, domain.Repo) (bool, error)
 }
@@ -73,7 +73,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 			return inbound.StartsEnded(ctx, db, id)
 		},
 		AnswersDue: answersDue(db),
-		Typing:     from.typing.Now,
+		Typing:     from.keyboard.Typing,
 	})
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {

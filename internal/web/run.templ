@@ -65,7 +65,7 @@ templ runBody(v runView, part string) {
 	<div class="mo-run-grid" data-pane={ v.Pane } data-tab={ tab }>
 		@runSwitch(v, tab)
 		<div class="mo-run-col">
-			@conversation(v)
+			@conversationLog(v)
 			@messageBox(v)
 		</div>
 		<section class="mo-run-stage" aria-label="What the task shows">
@@ -138,7 +138,7 @@ templ startedFacts(v runView) {
 
 // conversation is the thread: the first person line, the plan folded after it, then the messages, tool calls and asks in the order they
 // happened, the requests refused, what needs a person, what the task made and last the one status line.
-templ conversation(v runView) {
+templ conversationLog(v runView) {
 	<div class="mo-run-thread" id="run-scroll" tabindex="0">
 		<div class="os-conversation" role="log" aria-label="Conversation">
 			@threadItems(v, v.Thread.Items[:v.Thread.Lead])
