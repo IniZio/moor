@@ -70,6 +70,7 @@ func (p personScope) addProposeTool(s *server, m *mcp.Server) {
 		"Give target task_spec with task, the saved task by its name or slug, or target settings with no task; left out, the target is task_spec. " +
 		"Give note and the change: edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; " +
 		"give text, never with edits, only to rewrite the whole document. A rule whose name holds a dot is changed with text. " +
+		"Read a saved task's text with saved_task_read first. " +
 		"Target settings with no change reads the newest organisation settings. The answer gives the address to pass to the person. At most 1 MiB in all."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in personProposeArgs) (*mcp.CallToolResult, any, error) {
 			return p.propose(p.in(ctx), s, in)
