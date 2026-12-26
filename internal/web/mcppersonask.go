@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -141,6 +142,9 @@ func (p personScope) askAnswer(ctx context.Context, s *server, in askAnswerArgs)
 	case len(in.Answer) > maxTyped:
 		return toolRefusal(fmt.Sprintf("An answer holds at most %d bytes.\n", maxTyped)), nil, nil
 	}
+	if why, err := p.undecidable(ctx, s, t.ID, in.Ask); why != "" || err != nil {
+		return toolRefusal(why), nil, err
+	}
 	got, err := s.answer(ctx, t.ID, in.Ask, in.Answer, p.person, p.sight)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -151,6 +155,24 @@ func (p personScope) askAnswer(ctx context.Context, s *server, in askAnswerArgs)
 		return nil, nil, fmt.Errorf("answer ask %d of %s: %w", in.Ask, t.ID, err)
 	}
 	return toolText(answeredText(got)), nil, nil
+}
+
+// agentDecides is why an agent signed in as a person decides no proposal: it may have written the proposal itself.
+const agentDecides = "a person decides a proposal, not their agent: open the task's page to apply or drop it\n"
+
+// undecidable is why the caller may not answer the ask, empty when it may.
+func (p personScope) undecidable(ctx context.Context, s *server, id domain.TaskID, ask int64) (string, error) {
+	if !p.agent {
+		return "", nil
+	}
+	list, err := s.deps.Asks.List(ctx, id)
+	if err != nil {
+		return "", fmt.Errorf("asks of %s: %w", id, err)
+	}
+	if slices.ContainsFunc(list, func(a domain.Ask) bool { return a.ID == ask && a.Kind.NeedsDecider() }) {
+		return agentDecides, nil
+	}
+	return "", nil
 }
 
 // answeredText is what became of an answer, a line each: kept, then typed to the agent, or queued behind the keyboard,

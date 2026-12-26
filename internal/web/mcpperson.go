@@ -21,26 +21,25 @@ type personScope struct {
 	person  domain.Person
 	account *domain.ForgeAccount
 	sight   domain.Sight
+	// agent says the bearer was issued to an agent, which acts as the person but decides no proposal.
+	agent bool
 }
 
 // personBearer reads a bearer as a request to the HTTP API is read: a service token sees every repository, and a
-// session id, which the command line's device flow hands out, is the person it belongs to. No other bearer is valid,
+// session id, which the command line's device flow hands out, is the person it belongs to. An access token the sign-in's
+// provider issued for /mcp is the person who approved it. No other bearer is valid,
 // so a task's token reaches no person tool. A read that fails is an error, not a bearer that is not valid.
 func (s *server) personBearer(r *http.Request, token string) (mcpScope, error) {
 	if s.deps.Services != nil && strings.HasPrefix(token, domain.ServiceTokenPrefix) {
-		name, err := s.deps.Services.Resolve(r.Context(), token)
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, auth.ErrInvalidToken
-		}
-		if err != nil {
-			return nil, fmt.Errorf("read the service token: %w", err)
-		}
-		return personScope{person: domain.ServicePerson(name)}, nil
+		return s.serviceBearer(r, token)
 	}
 	if s.deps.SignIn == nil {
 		return nil, auth.ErrInvalidToken
 	}
 	sg, err := s.deps.SignIn.Resolve(r.Context(), token)
+	if b, ok := s.deps.SignIn.(Bearers); ok && errors.Is(err, domain.ErrSignedOut) {
+		return s.agentBearer(r, b, token)
+	}
 	if errors.Is(err, domain.ErrSignedOut) {
 		return nil, auth.ErrInvalidToken
 	}
@@ -48,6 +47,32 @@ func (s *server) personBearer(r *http.Request, token string) (mcpScope, error) {
 		return nil, fmt.Errorf("read the session: %w", err)
 	}
 	return sg.scope(), nil
+}
+
+func (s *server) serviceBearer(r *http.Request, token string) (mcpScope, error) {
+	name, err := s.deps.Services.Resolve(r.Context(), token)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, auth.ErrInvalidToken
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the service token: %w", err)
+	}
+	return personScope{person: domain.ServicePerson(name)}, nil
+}
+
+// agentBearer reads an access token. The answer to one that is not valid says why, such as another audience, since the
+// person setting up their agent has nothing else to go by.
+func (s *server) agentBearer(r *http.Request, b Bearers, token string) (mcpScope, error) {
+	sg, err := b.ResolveBearer(r.Context(), token)
+	if errors.Is(err, domain.ErrSignedOut) {
+		return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the access token: %w", err)
+	}
+	p := sg.scope()
+	p.agent = true
+	return p, nil
 }
 
 // in is ctx as the HTTP API's handlers have it for this person.

@@ -273,6 +273,16 @@ func timedServer(t *testing.T, h http.Handler) *httptest.Server {
 	return srv
 }
 
+// deadlineServer reads a request as long as the portal does.
+func deadlineServer(t *testing.T, h http.Handler) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(h)
+	srv.Config = HTTPServer(h, t.Context(), RequestDeadline)
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return srv
+}
+
 func TestABoxStartLongerThanTheServersTimeoutsStillAnswersHereAndAcrossAHop(t *testing.T) {
 	far := slowBoxes{&fakeBoxes{reply: wire.BoxAnswer{Box: wire.BoxStarted}}, 600 * time.Millisecond}
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{Boxes: far, Terms: holderTerms{}, Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Running}}})
