@@ -35,7 +35,8 @@ func ownSpec(db *store.Store) func(context.Context, domain.Task) (domain.Setting
 	}
 }
 
-// taskSpecOf reads the spec version the task holds, the zero spec for a task with no stored spec.
+// taskSpecOf reads the spec version the task holds, the zero spec for a task with no stored spec. A Try's draft arm
+// holds no version, so its text is never read here: publishSpec reads it.
 func taskSpecOf(db *store.Store) func(context.Context, domain.Task) (domain.TaskSpec, error) {
 	return func(ctx context.Context, t domain.Task) (domain.TaskSpec, error) {
 		v, err := ownSpec(db)(ctx, t)
@@ -47,6 +48,21 @@ func taskSpecOf(db *store.Store) func(context.Context, domain.Task) (domain.Task
 			return domain.TaskSpec{}, fmt.Errorf("the spec of task %s: %w", t.ID, err)
 		}
 		return domain.TaskSpec(spec), nil
+	}
+}
+
+// What a task publishes and what it may reach are read apart, so a Try's draft never widens its reach.
+//
+// publishSpec is what the task publishes: the outputs, check and result words of the text it runs, the draft's own for a
+// Try's draft arm. It carries no permissions, so no caller can take reach from it.
+//
+// grantedHosts is what the task may reach: a draft gets the hosts of the saved version it is tried against only when it
+// grants the same permissions, and none otherwise.
+func publishSpec(db *store.Store) func(context.Context, domain.Task) (domain.TaskSpec, error) {
+	return func(ctx context.Context, t domain.Task) (domain.TaskSpec, error) {
+		spec, err := runText(db)(ctx, t)
+		spec.Forge, spec.Hosts, spec.Tasks = nil, nil, nil
+		return spec, err
 	}
 }
 
