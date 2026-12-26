@@ -199,7 +199,11 @@ func (g *personRig) portal(t *testing.T) *httptest.Server { return g.replica(t, 
 // portalAtItsDeadline reads a request as long as the portal does, for a body of many KiB that a loaded host delivers past timedServer's 100ms.
 func (g *personRig) portalAtItsDeadline(t *testing.T) *httptest.Server {
 	t.Helper()
-	h := g.handler(t, fakeServices{})
+	return deadlineServer(t, g.handler(t, fakeServices{}))
+}
+
+func deadlineServer(t *testing.T, h http.Handler) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewUnstartedServer(h)
 	srv.Config = HTTPServer(h, t.Context(), RequestDeadline)
 	srv.Start()
