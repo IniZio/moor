@@ -13,8 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/domain"
 )
+
+var cal = githubtest.User{ID: 3009, Login: "cal", Name: "Cal Example", Repositories: []string{"example-org/shop-web"}}
 
 func TestATasklessProposalFromTheProposeToolIsPushedOnceToItsWatcherThroughTheStoreAndToNoOtherPerson(t *testing.T) {
 	t.Parallel()
@@ -27,15 +30,18 @@ func TestATasklessProposalFromTheProposeToolIsPushedOnceToItsWatcherThroughTheSt
 		w.WriteHeader(http.StatusCreated)
 	}))
 	t.Cleanup(srv.Close)
-	r := reachAppWith(t, func(c *config) { c.notifyEvery = time.Hour })
+	r := reachAppWith(t, func(c *config) { c.notifyEvery, c.pushClient = time.Hour, srv.Client() })
 	if _, err := r.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: proposedSaved, Text: evidenceSpec, By: "Ken"}); err != nil {
 		t.Fatal(err)
 	}
 	p := &proposeRig{reachRig: r, ana: r.as(ana), ben: r.as(ben)}
+	last := r.as(cal)
 	p.svc = p.ana.mint("nightly")
-	p.ana.call(req{method: http.MethodPut, path: "/api/notify/levels", form: url.Values{"scope": {"spec:PR evidence"}, "level": {"all"}, "label": {"PR evidence"}}}).has(t, http.StatusOK)
+	for _, b := range []*browser{p.ana, last} {
+		b.call(req{method: http.MethodPut, path: "/api/notify/levels", form: url.Values{"scope": {"spec:PR evidence"}, "level": {"all"}, "label": {"PR evidence"}}}).has(t, http.StatusOK)
+	}
 	p.ana.call(get("", "/api/push/key")).has(t, http.StatusOK, `"key":"B`)
-	for who, b := range map[string]*browser{"ana": p.ana, "ben": p.ben} {
+	for who, b := range map[string]*browser{"ana": p.ana, "ben": p.ben, "cal": last} {
 		priv, _ := ecdh.P256().GenerateKey(rand.Reader)
 		auth := make([]byte, 16)
 		_, _ = rand.Read(auth)
@@ -58,10 +64,17 @@ func TestATasklessProposalFromTheProposeToolIsPushedOnceToItsWatcherThroughTheSt
 			t.Fatal(err)
 		}
 	}
+	// Any portal's notifier may claim the ask first, and tells people one after another by person key. cal sorts after
+	// ben, so once cal is told, the round that claimed the ask is past ana and ben.
+	eventually(t, "the push to cal, whom the round that claimed the ask tells last", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return got["/cal"] == 1
+	})
 	mu.Lock()
 	defer mu.Unlock()
 	t.Logf("pushes by endpoint: %v", got)
-	if got["/ana"] != 1 || got["/ben"] != 0 {
-		t.Fatalf("pushes %v, want one to ana, who watches the saved task, and none to ben", got)
+	if got["/ana"] != 1 || got["/ben"] != 0 || got["/cal"] != 1 {
+		t.Fatalf("pushes %v, want one each to ana and cal, who watch the saved task, and none to ben", got)
 	}
 }
