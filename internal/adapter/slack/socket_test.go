@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,8 +21,9 @@ import (
 )
 
 const (
-	shop = "C0SHOP"
-	kai  = "U0KAI"
+	shop  = "C0SHOP"
+	quiet = "C0QUIET"
+	kai   = "U0KAI"
 )
 
 // newFake is a workspace with the channel #shop and Kai, who has an email.
@@ -77,7 +79,7 @@ var bounds = slack.Backoff{Min: 10 * time.Millisecond, Max: 80 * time.Millisecon
 func socketOn(f *slacktest.Fake, w *waits, handle func(context.Context, slack.Envelope) error) *slack.Socket {
 	return &slack.Socket{
 		API: f.API(), Token: func(context.Context) (string, error) { return slacktest.AppToken, nil },
-		Handle: handle, Backoff: bounds, Wait: w.wait,
+		Handle: handle, Backoff: bounds, Wait: w.wait, Rand: rand.New(still{}),
 	}
 }
 
@@ -250,7 +252,7 @@ func TestADroppedLinkReconnectsWithABackoffThatGrowsToItsBound(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	w := &waits{stopAfter: 6, stop: cancel}
-	s := &slack.Socket{API: api, Token: func(context.Context) (string, error) { return slacktest.AppToken, nil }, Handle: ignore, Backoff: bounds, Wait: w.wait}
+	s := &slack.Socket{API: api, Token: func(context.Context) (string, error) { return slacktest.AppToken, nil }, Handle: ignore, Backoff: bounds, Wait: w.wait, Rand: rand.New(still{})}
 	if err := s.Run(ctx); err != nil {
 		t.Fatalf("Run = %v, want nil once its context ended", err)
 	}

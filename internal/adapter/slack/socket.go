@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -85,6 +86,9 @@ type Socket struct {
 	// Wait pauses between tries and returns the context's error if it ends first. Nil waits for the delay. A test sets
 	// it to read the delays.
 	Wait func(ctx context.Context, d time.Duration) error
+	// Rand spreads each backoff by up to half again, so replicas that lost Slack together come back apart. Nil draws
+	// from a source seeded per process.
+	Rand *rand.Rand
 }
 
 // Run keeps the link open until ctx ends, which closes it and makes Run return nil once the envelope in hand is handled. A
@@ -109,13 +113,24 @@ func (s *Socket) Run(ctx context.Context) error {
 	}
 }
 
-// delay is the backoff, or Slack's Retry-After when that is longer.
+// delay is the spread backoff, or Slack's Retry-After when that is longer.
 func (s *Socket) delay(attempt int, err error) time.Duration {
 	d := s.Backoff.Delay(attempt)
+	d += s.spread(d / 2)
 	if e, ok := errors.AsType[*apiError](err); ok {
 		d = max(d, min(e.RetryAfter, longestRetryAfter))
 	}
 	return d
+}
+
+func (s *Socket) spread(most time.Duration) time.Duration {
+	if most <= 0 {
+		return 0
+	}
+	if s.Rand == nil {
+		return rand.N(most + 1) //nolint:gosec // a backoff spread, no secret
+	}
+	return time.Duration(s.Rand.Int64N(int64(most) + 1))
 }
 
 func (s *Socket) pause(ctx context.Context, d time.Duration) error {
