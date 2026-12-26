@@ -359,6 +359,9 @@ templ repositoryBody(v repoRowView) {
 		<div><dt>Tasks</dt><dd><a class="mo-st-link" href={ templ.URL("/tasks?q=" + v.Name) }>{ tasksWord(v) }</a></dd></div>
 		<div><dt>A Box is</dt><dd class="mo-sv-muted">the repository checked out and set up, built once on each machine</dd></div>
 	</dl>
+	if v.AppSlug != "" && v.Can != "not installed" {
+		<p class="mo-st-foot">{ "Mentioning @" + v.AppSlug + " on a pull request a task opened sends that line to the task; where the GitHub App lacks the Issues permission, a mention gets a reply but no reaction." }</p>
+	}
 	if len(v.Machines) == 0 {
 		<p class="mo-st-foot">No machines yet. Each machine builds the Box once it is added in <a class="mo-st-link" href="/machines">Machines</a>.</p>
 	} else {

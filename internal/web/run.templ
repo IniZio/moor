@@ -224,9 +224,15 @@ func sourceGlyph(it threadItem) string {
 // else typed it, the agent's as plain text.
 templ messageRow(it threadItem) {
 	if it.By != "" {
-		<small class="os-conversation-author">{ it.By }</small>
+		<small class="os-conversation-author">
+			if it.ByURL != "" {
+				<a href={ templ.URL(it.ByURL) } target="_blank" rel="noopener noreferrer">{ it.By }</a>
+			} else {
+				{ it.By }
+			}
+		</small>
 	}
-	<div class="os-conversation-message" data-from={ it.Kind } data-prose?={ it.HTML != "" }>
+	<div class="os-conversation-message" data-from={ it.Kind } data-prose?={ it.HTML != "" } { anchorAttr(it)... }>
 		if it.HTML != "" {
 			@templ.Raw(it.HTML)
 		} else {

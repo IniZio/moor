@@ -74,6 +74,8 @@ type repoRowView struct {
 	NotInstalled string
 	// Prompts is what a prompt started here takes from the repository's settings, nil where that is not known.
 	Prompts *domain.StartAccess
+	// AppSlug is the GitHub App's public name on the pages of one repository, empty where it is not known.
+	AppSlug string
 }
 
 // repoBoxView is the Box column of a repository's row: the state worth seeing first across its machines.
@@ -189,6 +191,7 @@ func (s *server) repoRowWithPrompts(ctx context.Context, info domain.RepositoryI
 	if a, ok := s.promptAccess(ctx, info.Repo); ok {
 		v.Prompts = &a
 	}
+	v.AppSlug = s.appSlug(ctx)
 	return v
 }
 
