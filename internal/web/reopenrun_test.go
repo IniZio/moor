@@ -54,11 +54,12 @@ func TestAnEndedTaskWhoseContainersAreGoneSaysWhatAMessageDoesAboveTheBox(t *tes
 	task := taskIn("9", domain.Done)
 	task.EndedAt = start
 	task.KeepUntil = start.Add(min2(1, 0))
+	task.Harness = "standin"
 	v := runView{Facts: factsView{Harness: "standin"}, ContainersGone: true}
 	if got := messageOf(task, v).Placeholder; got != "Message standin to start it again" {
 		t.Errorf("placeholder %q", got)
 	}
-	want := "Its Box was removed 28 Nov 11:43. A message starts it again from its prompt; files it never pushed are gone."
+	want := "Its Box was removed 28 Nov 11:43. A message starts it again, and standin reads the conversation so far first. Files it never pushed are gone."
 	if got := boxKeptLine(task, false, start.Add(min2(5, 0))); got != want {
 		t.Errorf("box line %q, want %q", got, want)
 	}

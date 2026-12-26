@@ -48,6 +48,10 @@ func (t Task) LacksArmRun() bool {
 // writes to it, and posts nothing back to its event.
 func (t Task) Measured() bool { return t.ArmRun != "" }
 
+// Reopened tells whether the task starts again after it ran: a run's number counts the starts, so a task queued with a
+// run behind it, or starting on its second, was queued again once it ended.
+func (t Task) Reopened() bool { return t.Run > 1 || t.Run == 1 && t.State == Queued }
+
 // Pins are the commits the task reads at, by repository: the pin of each other repository it names, and the commit of
 // its own repository's default branch when it checks that out, which a pull request's ref is not.
 func (t Task) Pins() map[Repo]Commit {

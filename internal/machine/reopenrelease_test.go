@@ -14,7 +14,7 @@ import (
 // lists them.
 func TestAMessageAfterTheKeepWindowBeforeTheReleaseStartsTheTaskOnlyOnceItsOldContainersAreGone(t *testing.T) {
 	k := newKeepRig(t)
-	k.h.slots = 2
+	k.h.slots, k.h.proto = 2, wire.Proto
 	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
 	k.taskOn("t1")
 	k.end("t1")

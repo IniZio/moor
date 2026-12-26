@@ -15,12 +15,16 @@ const (
 	// ToolsLate details the prompt's note when its deadline typed it before the moor tools were listed.
 	ToolsLate = "the agent had not listed the moor tools yet"
 	// PromptFile holds the task's prompt as given, and PromptFileLine is typed in its place when a paste cannot carry it.
-	PromptFile     = "/share/prompt.md"
+	PromptFile     = domain.PromptFile
 	PromptFileLine = "Your task is in " + PromptFile + ". Read it and do what it says."
 	// RestartLine is typed in place of the prompt to every launch of the task's harness after the first, and RestartNote
 	// details its note. It serves tasks on desk images from before the ask tool.
 	RestartLine = "[desk] The session restarted. The task's prompt is in " + PromptFile + ". If you were waiting on ask, run the same ask command again; otherwise carry on with the task."
 	RestartNote = "the restart line, to a later launch"
+	// HandoverFile holds the written summary of the conversation so far in the desk of a task that starts again after
+	// its containers were removed, and ReopenLine is typed in place of its prompt, before the line that reopened it.
+	HandoverFile = "/share/handover.md"
+	ReopenLine   = "[desk] This task was reopened after it ended. The conversation so far is in " + HandoverFile + ". Read it first; files that were never pushed are gone. The message that reopened the task follows."
 	// LaunchLabel is the session's label the desk's wrapper sets to each launch of the harness it starts.
 	LaunchLabel = "moor.launch"
 	// HarnessLabel is the session's label its start sets to the launcher's name, which outlives the runner.
@@ -57,7 +61,10 @@ func pasteable(text string) bool {
 func (r *Runner) keepPrompt(ctx context.Context, j *job, s wire.TaskStart) error {
 	r.loadHeld(j, s.Fence)
 	text := strings.ReplaceAll(s.Prompt, "\r\n", "\n")
-	if !pasteable(text) {
+	switch {
+	case s.Handover != "":
+		text = ReopenLine
+	case !pasteable(text):
 		text = PromptFileLine
 	}
 	j.typing.Lock()
@@ -68,6 +75,42 @@ func (r *Runner) keepPrompt(ctx context.Context, j *job, s wire.TaskStart) error
 	j.typing.Unlock()
 	if err := r.cfg.Sessions.Put(ctx, s.Task, PromptFile, s.Prompt); err != nil {
 		return fmt.Errorf("runner: write the prompt of %s: %w", s.Task, err)
+	}
+	return nil
+}
+
+// keepStart keeps what the start gives the session before it runs: the prompt it types, the summary of the conversation
+// it carries, and the lines held for it.
+func (r *Runner) keepStart(ctx context.Context, j *job, s wire.TaskStart) error {
+	if s.TypePrompt && (s.Prompt != "" || s.Handover != "") {
+		if err := r.keepPrompt(ctx, j, s); err != nil {
+			return err
+		}
+	}
+	if err := r.keepHandover(ctx, s); err != nil {
+		return err
+	}
+	r.keepHeld(j, s)
+	return nil
+}
+
+// LaunchPrompt is the prompt a harness that takes it at launch gets: the task's, or for a task that starts again after
+// its containers were removed the line that sends it to the summary of its conversation.
+func LaunchPrompt(s wire.TaskStart) string {
+	if s.Handover != "" {
+		return ReopenLine
+	}
+	return s.Prompt
+}
+
+// keepHandover writes the summary of the conversation a start carries to HandoverFile, before the agent starts. A start
+// that cannot write it fails, as one without it would say to the person that the agent read what it did not.
+func (r *Runner) keepHandover(ctx context.Context, s wire.TaskStart) error {
+	if s.Handover == "" {
+		return nil
+	}
+	if err := r.cfg.Sessions.Put(ctx, s.Task, HandoverFile, s.Handover); err != nil {
+		return fmt.Errorf("runner: write the summary of the conversation of %s: %w", s.Task, err)
 	}
 	return nil
 }

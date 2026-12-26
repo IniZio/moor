@@ -25,6 +25,22 @@ func (h *holding) heldLines(ctx context.Context, t domain.Task) []wire.HeldLine 
 	return out
 }
 
+// handed puts the written summary of the conversation in the start of a task that starts again after it ran, and tells
+// whether the start goes on. A task whose rows cannot be read is not started: the next tick sends its start again, as a
+// start without the summary would say the agent read what it did not.
+func (h *holding) handed(ctx context.Context, t domain.Task, s *wire.TaskStart) bool {
+	if !t.Reopened() {
+		return true
+	}
+	rows, err := h.c.rowsOf(ctx, t.ID)
+	if err != nil {
+		h.log.Warn("start held back: the conversation was not read", "task", t.ID, "err", err)
+		return false
+	}
+	s.Handover = domain.Handover(t.Prompt, rows)
+	return true
+}
+
 // handHeld sends the runner of a task that is up the lines people typed while it started, which its start may not
 // have carried. The runner drops a line it holds or typed already. A line it typed at once, and any line a runner before
 // ProtoHeldLines took with no id, is noted as gone in here, as the runner notes only the lines it held.

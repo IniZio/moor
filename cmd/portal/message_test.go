@@ -121,7 +121,7 @@ func TestADoneTaskWhoseContainersAreGoneTakesAMessageAndACancelledOneOffersReRun
 	a.dropRunner("3")
 	gone := "Re-run starts it again with the same input."
 	for _, path := range []string{"/tasks/1/activity", "/tasks/1/setup"} {
-		a.do(get("Mia", path)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Message the agent to start it again"`, "A message starts it again from its prompt; files it never pushed are gone.")
+		a.do(get("Mia", path)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Message the agent to start it again"`, "A message starts it again, and the agent reads the conversation so far first. Files it never pushed are gone.")
 	}
 	cancelled := a.do(get("Mia", "/tasks/2/activity"))
 	cancelled.has(t, http.StatusOK, `<div id="msg"`, gone)

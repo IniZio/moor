@@ -34,6 +34,7 @@ var needs = []need{
 	{wire.ProtoPrefetch, "keeps a work tree per repository", func(t domain.Task) bool { return t.Layout() == domain.LayoutPerRepo }},
 	{wire.ProtoTypedPrompt, "has its prompt typed once its agent lists the moor tools", func(t domain.Task) bool { return t.Lock != nil && t.Lock.PromptTyped }},
 	{wire.ProtoWarmSave, "saves its Box as its repository's warm state", func(t domain.Task) bool { return t.Prepare != nil }},
+	{wire.ProtoHandover, "starts again from a written summary of its conversation", domain.Task.Reopened},
 }
 
 // lacks is the newest need of t that a runner of protocol proto is too old for.

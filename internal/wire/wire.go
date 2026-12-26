@@ -17,8 +17,10 @@ import (
 // ProtoForgeClone the first that serves forge.clone. ProtoWarmSave is the first that serves warm.save and warm.check,
 // ProtoBoxShell the first that serves box.shell, and ProtoBoxShellName the first that reads its Box name. ProtoHeldLines
 // is the first that reads TaskStart.Held and TermSend.ID, answers TermSendReply.Waits and notes held lines typed in.
+// ProtoHandover is the first that reads TaskStart.Handover. A peer decodes strictly, so a start of a task reopened after
+// its containers were removed goes only to a runner of ProtoHandover or newer, and waits for one otherwise.
 const (
-	Proto             = ProtoHeldLines
+	Proto             = ProtoHandover
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -33,6 +35,7 @@ const (
 	ProtoBoxShell     = ProtoWarmSave + 1
 	ProtoBoxShellName = ProtoBoxShell + 1
 	ProtoHeldLines    = ProtoBoxShellName + 1
+	ProtoHandover     = ProtoHeldLines + 1
 )
 
 type Kind string
@@ -255,6 +258,10 @@ type TaskStart struct {
 	// Held are the lines people typed before the task started, which the runner types after the prompt once the agent
 	// is ready, noting each by its id as it goes in.
 	Held []HeldLine `json:"held,omitempty"`
+	// Handover is the written summary of the conversation so far, sent when the task starts again after its containers
+	// were removed. The runner writes it to the desk before the agent starts and types a line that names it in place of
+	// the prompt.
+	Handover string `json:"handover,omitempty"`
 }
 
 type TaskWatch struct{}
