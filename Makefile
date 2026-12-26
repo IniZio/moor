@@ -27,7 +27,7 @@ WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,w
 CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
 CI_CHECKS := $(if $(STORE_TESTS),$(patsubst test,test-no-portal,$(CHECKS)),$(CHECKS))
 
-.PHONY: setup tailwind idiomorph os-ui generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check ci ci-held herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: setup tailwind idiomorph os-ui generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check ci ci-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -205,8 +205,11 @@ chart-tools:
 
 chart-lint: chart-tools
 	helm lint deploy/chart -f deploy/chart/ci/values.yaml
-	helm template portal deploy/chart -f deploy/chart/ci/values.yaml | kubeconform -strict -summary -kubernetes-version 1.31.0
+	helm template portal deploy/chart -f deploy/chart/ci/values.yaml | sh deploy/chart-schemas.sh lint
 	sh deploy/chart-test.sh
+
+chart-schemas-fetch:
+	sh deploy/chart-schemas.sh fetch $(NAMES)
 
 cluster-test: image
 	@echo "cluster-test is not in make ci: it pulls a node image of about 1 GB, starts three containers and takes minutes, so it proves a deploy rather than gating each commit"
