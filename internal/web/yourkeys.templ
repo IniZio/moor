@@ -1,10 +1,13 @@
 package web
 
+import "github.com/IniZio/moor/internal/domain"
+
 templ yourKeysPage(p page, v yourKeysView) {
 	@layout(p, "settings", settingsBar("keys", yourKeysLead(v, false), nil)) {
 		@settingsFrame(p, "keys") {
 			<div class="mo-sv">
 				@yourKeysList(v)
+				@yourGitHub(v.GitHub)
 			</div>
 		}
 	}
@@ -33,4 +36,79 @@ templ yourKeysList(v yourKeysView) {
 		@keysTable(v.table(), "Your key", "Stored")
 		<p class="mo-st-foot">Only you see your keys; nobody else can tell whether you have one. A task you start calls its agent with your key for as long as it runs, also when someone else steers it. The organisation's key never stands in for yours. Dots mean a value is stored. They do not mean the service accepted it.</p>
 	</section>
+}
+
+// yourGitHub is the GitHub account row: the account a comment on GitHub is read as yours through, with the way to
+// connect or drop it. Without a way to connect, it says so and links nowhere.
+templ yourGitHub(v gitHubView) {
+	<section id="your-github" aria-label="Your GitHub account">
+		<table class="os-table mo-st-conn" data-rows="lined" data-density="compact" data-phone="list" aria-label="Your GitHub account">
+			<colgroup><col width="180"/><col data-hide="below-1200"/><col width="188"/><col data-hide="below-1200" width="232"/><col width="140"/></colgroup>
+			<thead>
+				<tr>
+					<th scope="col">Account</th>
+					<th scope="col">Used for</th>
+					<th scope="col">Connected as</th>
+					<th scope="col"><span class="os-visually-hidden">Note</span></th>
+					<th scope="col"><span class="os-visually-hidden">Actions</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				if len(v.Accounts) == 0 {
+					@gitHubNone(v)
+				}
+				for _, a := range v.Accounts {
+					@gitHubAccountRow(v, a)
+				}
+			</tbody>
+		</table>
+		<p class="mo-st-foot">A comment on GitHub that mentions moor starts a task only when moor knows whose it is. Connecting asks GitHub who you are and keeps no token.</p>
+	</section>
+}
+
+templ gitHubNone(v gitHubView) {
+	<tr data-row="github">
+		<td data-part="title" data-truncate><span class="os-table-title" data-strong><span class="os-table-title-text">GitHub</span></span></td>
+		<td class="mo-st-use" data-part="line" data-truncate data-kind="muted">Starts tasks from comments</td>
+		<td class="mo-st-value" data-part="meta">
+			if v.Offer != "" {
+				<span class="mo-st-warn">
+					@stateGlyph("needs", "")
+					Not connected
+				</span>
+			} else {
+				<span class="mo-sv-muted">Not set up on this portal</span>
+			}
+		</td>
+		<td class="mo-st-by" data-part="meta" data-align="end" data-kind="muted"></td>
+		<td class="mo-st-go" data-part="trailing" data-align="end">
+			if v.Offer != "" {
+				<a class="os-button" data-variant="default" data-size="sm" href={ templ.SafeURL(v.Offer) }>Connect</a>
+			}
+		</td>
+	</tr>
+}
+
+templ gitHubAccountRow(v gitHubView, a domain.Account) {
+	<tr data-account={ a.ID }>
+		<td data-part="title" data-truncate><span class="os-table-title" data-strong><span class="os-table-title-text">GitHub</span></span></td>
+		<td class="mo-st-use" data-part="line" data-truncate data-kind="muted">Starts tasks from comments</td>
+		<td class="mo-st-value" data-part="meta"><span class="mo-mono">{ "@" + a.Login }</span></td>
+		<td class="mo-st-by" data-part="meta" data-align="end" data-kind="muted">
+			if v.SignedIn {
+				The account you signed in with
+			}
+		</td>
+		<td class="mo-st-go" data-part="trailing" data-align="end">
+			if !v.SignedIn {
+				<button type="button" class="os-button" data-variant="quiet" data-size="sm" hx-delete={ "/api/me/github/" + a.ID } hx-confirm={ "Disconnect @" + a.Login + "? A comment from it no longer starts a task for you." } hx-target="#your-github" hx-swap="outerHTML">Disconnect</button>
+			}
+		</td>
+	</tr>
+}
+
+// yourGitHubSaved draws the row again after a disconnect.
+templ yourGitHubSaved(v gitHubView, msg string) {
+	@yourGitHub(v)
+	@toast(toastOK, msg, true)
 }

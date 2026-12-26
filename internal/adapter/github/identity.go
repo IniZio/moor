@@ -17,10 +17,11 @@ import (
 )
 
 // IdentityConfig is the GitHub App's user authorization: its client id and secret, the site people authorize on, and
-// the API.
+// the API. RedirectURL is the callback to name when the App lists more than one, left empty to take the first.
 type IdentityConfig struct {
 	ClientID, ClientSecret string
 	WebURL, APIBase        string
+	RedirectURL            string
 }
 
 // Identity signs people in through the GitHub App's user authorization, the web flow with PKCE and expiring tokens.
@@ -49,11 +50,18 @@ func NewIdentity(cfg IdentityConfig) (*Identity, error) {
 
 func (i *Identity) AuthorizeURL(state, challenge string) string {
 	q := url.Values{"client_id": {i.cfg.ClientID}, "state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"}}
+	if i.cfg.RedirectURL != "" {
+		q.Set("redirect_uri", i.cfg.RedirectURL)
+	}
 	return i.cfg.WebURL + "/login/oauth/authorize?" + q.Encode()
 }
 
 func (i *Identity) Exchange(ctx context.Context, code, verifier string) (domain.UserTokens, error) {
-	return i.token(ctx, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {verifier}})
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {verifier}}
+	if i.cfg.RedirectURL != "" {
+		form.Set("redirect_uri", i.cfg.RedirectURL)
+	}
+	return i.token(ctx, form)
 }
 
 func (i *Identity) Refresh(ctx context.Context, t domain.UserTokens) (domain.UserTokens, error) {

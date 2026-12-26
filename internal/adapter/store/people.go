@@ -67,7 +67,7 @@ func (s *Store) SignIn(ctx context.Context, a domain.ForgeAccount, t domain.Seal
 			ss.ID, a.Host, a.ID, ss.Started, ss.Used); err != nil {
 			return fmt.Errorf("add a session of %s: %w", a.Login, err)
 		}
-		return nil
+		return tx.Link(ctx, domain.GitHubAccount(a), a.Key(), ss.Started)
 	})
 }
 

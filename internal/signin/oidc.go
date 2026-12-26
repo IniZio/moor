@@ -3,11 +3,8 @@ package signin
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -109,7 +106,7 @@ func (o *OIDC) Begin(ctx context.Context, ret string) (cookie, authorizeURL stri
 		return "", "", err
 	}
 	state, verifier := random(), oauth2.GenerateVerifier()
-	cookie, err = o.seal(pending{Kind: kindPending, State: state, Verifier: verifier, Return: ret, At: o.now()})
+	cookie, err = sealCookie(o.box, pending{Kind: kindPending, State: state, Verifier: verifier, Return: ret, At: o.now()})
 	if err != nil {
 		return "", "", err
 	}
@@ -120,7 +117,7 @@ func (o *OIDC) Begin(ctx context.Context, ret string) (cookie, authorizeURL stri
 // It gives the session cookie and the path the sign-in began for.
 func (o *OIDC) Finish(ctx context.Context, cookie, state, code string) (string, string, error) {
 	var pend pending
-	if err := o.open(cookie, kindPending, &pend); err != nil || state == "" ||
+	if err := openCookie(o.box, cookie, kindPending, &pend); err != nil || state == "" ||
 		subtle.ConstantTimeCompare([]byte(pend.State), []byte(state)) != 1 || o.now().Sub(pend.At) >= stateLife {
 		return "", "", domain.ErrSignInState
 	}
@@ -143,7 +140,7 @@ func (o *OIDC) Finish(ctx context.Context, cookie, state, code string) (string, 
 	if err != nil {
 		return "", "", err
 	}
-	s, err := o.seal(session{Kind: kindSession, Email: email, At: o.now()})
+	s, err := sealCookie(o.box, session{Kind: kindSession, Email: email, At: o.now()})
 	return s, pend.Return, err
 }
 
@@ -199,7 +196,7 @@ func (p *provider) userinfo(ctx context.Context, t *oauth2.Token, subject string
 // its life.
 func (o *OIDC) Resolve(_ context.Context, cookie string) (string, error) {
 	var s session
-	if err := o.open(cookie, kindSession, &s); err != nil || s.Email == "" || o.now().Sub(s.At) >= oidcSessionLife {
+	if err := openCookie(o.box, cookie, kindSession, &s); err != nil || s.Email == "" || o.now().Sub(s.At) >= oidcSessionLife {
 		return "", domain.ErrSignedOut
 	}
 	return s.Email, nil
@@ -210,40 +207,4 @@ func (o *OIDC) Resolve(_ context.Context, cookie string) (string, error) {
 // post-logout redirect and ends at its own login page.
 func (o *OIDC) SignOut(context.Context, string) (string, error) {
 	return "/signed-out", nil
-}
-
-// seal is v sealed for a cookie: the key id, a dot, and the sealed JSON.
-func (o *OIDC) seal(v any) (string, error) {
-	plain, err := json.Marshal(v)
-	if err != nil {
-		return "", fmt.Errorf("seal a sign-in cookie: %w", err)
-	}
-	sealed, keyID, err := o.box.Seal(plain)
-	if err != nil {
-		return "", fmt.Errorf("seal a sign-in cookie: %w", err)
-	}
-	return keyID + "." + base64.RawURLEncoding.EncodeToString(sealed), nil
-}
-
-// open reads into v a cookie seal made for kind.
-func (o *OIDC) open(cookie, kind string, v any) error {
-	keyID, enc, ok := strings.Cut(cookie, ".")
-	if !ok {
-		return errors.New("not a sealed cookie")
-	}
-	sealed, err := base64.RawURLEncoding.DecodeString(enc)
-	if err != nil {
-		return fmt.Errorf("decode the cookie: %w", err)
-	}
-	plain, err := o.box.Open(sealed, keyID)
-	if err != nil {
-		return fmt.Errorf("open the cookie: %w", err)
-	}
-	var k struct {
-		Kind string `json:"k"`
-	}
-	if err := json.Unmarshal(plain, &k); err != nil || k.Kind != kind {
-		return errors.New("a cookie of another kind")
-	}
-	return json.Unmarshal(plain, v) //nolint:wrapcheck // the caller refuses any error alike
 }
