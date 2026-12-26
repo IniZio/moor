@@ -6,6 +6,7 @@ import (
 	stdhtml "html"
 	"io"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 
@@ -74,6 +75,25 @@ func (s *server) servePage(w http.ResponseWriter, r *http.Request, id domain.Tas
 	}
 	page = signRefs(page, n, f.Path, m, func(v int, p string) string { return s.signedFile(id, v, p) })
 	writePage(w, page, filesSandbox(s.public, taskFiles(id)))
+	return true
+}
+
+// serveDrawn serves version n as its report drawn, with a link to its entry, when the report is the page but the entry
+// is no page, as the table moor drew from a table's data is. It gives false for any other version.
+func (s *server) serveDrawn(w http.ResponseWriter, r *http.Request, id domain.TaskID, n int, page domain.ResultPage, entry domain.ResultFile) bool {
+	if page.Report == "" || domain.IsMarkdown(entry.Path) || entry.IsHTML() {
+		return false
+	}
+	words, err := s.deps.Results.ResultWords(r.Context(), id)
+	if err != nil {
+		serverError(w, r, err)
+		return true
+	}
+	name := path.Base(entry.Path)
+	link := "<p>Drawn from <a href=\"" + stdhtml.EscapeString(escapePath(name)) + "\" target=\"_blank\" rel=\"noopener\">" + stdhtml.EscapeString(name) + "</a>.</p>\n"
+	drawn := reportHTML([]byte(page.Report+"\n\n"+link), words)
+	drawn = signRefs(drawn, n, entry.Path, *page.Manifest, func(v int, p string) string { return s.signedFile(id, v, p) })
+	writePage(w, drawn, filesSandbox(s.public, taskFiles(id)))
 	return true
 }
 

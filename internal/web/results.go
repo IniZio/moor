@@ -333,7 +333,8 @@ func pageError(w http.ResponseWriter, r *http.Request, err error) bool {
 
 // resultPage serves a version's page to a signed-in person: a page kept inline as it is, and the entry of a page
 // published as files with each address of a file of the task's results signed, so the page reads them with no cookie
-// though its sandbox gives it no origin. An entry that is no page is opened at its own signed address.
+// though its sandbox gives it no origin. An entry that is no page is drawn from the version's report when it has one,
+// else opened at its own signed address.
 func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
 	n, ok := version(w, r)
 	if !ok {
@@ -346,7 +347,7 @@ func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if page.Manifest != nil {
 		entry, _ := page.Manifest.File(page.Manifest.Entry)
-		if s.servePage(w, r, id, n, *page.Manifest, entry) {
+		if s.servePage(w, r, id, n, *page.Manifest, entry) || s.serveDrawn(w, r, id, n, page, entry) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")

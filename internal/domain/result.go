@@ -45,10 +45,12 @@ type ResultManifest struct {
 	Files []ResultFile `json:"files"`
 }
 
-// ResultPage is what a version serves: its page kept inline, or the manifest of its files.
+// ResultPage is what a version serves: its page kept inline, or the manifest of its files. Report is the version's
+// summary when that summary is its page's own markdown, such as the table moor drew from a table's data, else empty.
 type ResultPage struct {
 	Inline   []byte
 	Manifest *ResultManifest
+	Report   string
 }
 
 // ResultBlobKey is where a task's file with sum lives. The key is per task, so withdrawing a version deletes blobs

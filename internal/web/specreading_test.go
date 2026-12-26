@@ -115,6 +115,26 @@ func TestSpecReadingShowsOutputsAndCheck(t *testing.T) {
 	}
 }
 
+// A saved task whose check follows a declared column lists that column's words on its own page, not the default words.
+func TestASavedTasksPageListsTheWordsOfTheColumnItsCheckFollows(t *testing.T) {
+	t.Parallel()
+	spec := reviewSpec(t)
+	spec.Outputs = casesDeclared(t)
+	h, _, _ := formReplica(t, spec)
+	w := call(h, http.MethodGet, "/saved/review?tab=prompt", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("the saved task's page: %d %s", w.Code, w.Body)
+	}
+	body := w.Body.String()
+	if i := strings.Index(body, ">Results<"); i < 0 {
+		t.Fatalf("the Prompt tab has no Results block:\n%s", body)
+	}
+	hasAll(t, body, "<span>Pass</span>", "<span>Looks off</span>", "<span>Fail</span>", "<span>Blocked</span>")
+	if strings.Contains(body, "<span>Skipped</span>") {
+		t.Errorf("the page lists Skipped, a default word the check column does not have")
+	}
+}
+
 // A task whose outputs are declared but whose check is not has an Outputs row and no Check row.
 func TestSpecReadingOfOutputsWithNoCheckHasNoCheckRow(t *testing.T) {
 	d, errs := domain.DeclareOutputs([]domain.OutputDecl{{Name: "report", Type: domain.OutputPage}}, "")

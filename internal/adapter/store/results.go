@@ -19,9 +19,11 @@ func (s *Store) Page(ctx context.Context, id domain.TaskID, n int) (domain.Resul
 		by     *int
 		reason string
 	)
-	err := s.db.QueryRow(ctx, "SELECT p.page, v.manifest, v.withdrawn_by, v.withdraw_reason FROM result_versions v "+
-		"LEFT JOIN result_pages p ON p.task_id = v.task_id AND p.version = v.version WHERE v.task_id = $1 AND v.version = $2",
-		string(id), n).Scan(&page.Inline, &page.Manifest, &by, &reason)
+	err := s.db.QueryRow(ctx, "SELECT p.page, v.manifest, v.withdrawn_by, v.withdraw_reason, "+
+		"CASE WHEN EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = v.task_id AND e.kind = $3 "+
+		"AND e.data::jsonb @> jsonb_build_object('version', v.version, 'report', true)) THEN v.summary ELSE '' END "+
+		"FROM result_versions v LEFT JOIN result_pages p ON p.task_id = v.task_id AND p.version = v.version WHERE v.task_id = $1 AND v.version = $2",
+		string(id), n, string(domain.KindPublished)).Scan(&page.Inline, &page.Manifest, &by, &reason, &page.Report)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return domain.ResultPage{}, fmt.Errorf("task %s page %d: %w", id, n, domain.ErrNotFound)

@@ -44,6 +44,12 @@ type file struct{ path, kind, body string }
 // publish uploads files through presigned PUTs and publishes them as the next version of id through the task service.
 func (r filesRig) publish(id, digest string, files []file, withdraw ...domain.Withdrawal) {
 	r.t.Helper()
+	r.publishWith(id, files, func(in *task.PublishInput) { in.Digest, in.Withdraw = digest, withdraw })
+}
+
+// publishWith is publish with the input as change leaves it, its digest the entry's path unless change sets one.
+func (r filesRig) publishWith(id string, files []file, change func(*task.PublishInput)) {
+	r.t.Helper()
 	ctx := context.Background()
 	m := &domain.ResultManifest{Entry: files[0].path}
 	for _, f := range files {
@@ -65,7 +71,8 @@ func (r filesRig) publish(id, digest string, files []file, withdraw ...domain.Wi
 	}
 	_, db := r.tasks()
 	svc := task.New(db, systemClock{}, task.Config{Blobs: r.blobs})
-	in := task.PublishInput{Line: "ok", EntryURL: "https://portal.example.test/results/" + id + "/" + task.EntryURLVersion, Digest: digest, Manifest: m, Withdraw: withdraw}
+	in := task.PublishInput{Line: "ok", EntryURL: "https://portal.example.test/results/" + id + "/" + task.EntryURLVersion, Digest: files[0].path, Manifest: m}
+	change(&in)
 	if _, err := svc.Publish(ctx, domain.TaskID(id), in); err != nil {
 		r.t.Fatal(err)
 	}
