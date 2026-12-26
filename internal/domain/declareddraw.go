@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,25 +13,44 @@ import (
 // draw is the GFM table of the cells, one line for each row, with the columns in declared order.
 func (o DeclaredOutput) draw(cells [][]string) string {
 	var b strings.Builder
-	line := func(vals []string) {
-		b.WriteString("|")
-		for _, v := range vals {
-			b.WriteString(" " + drawCell(v) + " |")
+	b.WriteString("|")
+	for _, c := range o.columns {
+		b.WriteString(" " + drawCell(c.name) + " |")
+	}
+	b.WriteString("\n|")
+	b.WriteString(strings.Repeat(" --- |", len(o.columns)))
+	for _, r := range cells {
+		b.WriteString("\n|")
+		for ci, v := range r {
+			b.WriteString(" " + o.columns[ci].drawValue(v) + " |")
 		}
 	}
-	names := make([]string, len(o.columns))
-	dashes := make([]string, len(o.columns))
-	for i, c := range o.columns {
-		names[i], dashes[i] = c.name, "---"
-	}
-	line(names)
-	b.WriteString("\n|")
-	b.WriteString(strings.Repeat(" --- |", len(dashes)))
-	for _, r := range cells {
-		b.WriteString("\n")
-		line(r)
-	}
 	return b.String()
+}
+
+// drawValue is one cell as the table shows it: each file of a files cell as a picture or a link, any other as text.
+func (c Column) drawValue(v string) string {
+	if c.typ != ColumnFiles || v == "" {
+		return drawCell(v)
+	}
+	paths := strings.Split(v, "; ")
+	for i, p := range paths {
+		paths[i] = drawFile(p)
+	}
+	return strings.Join(paths, " ")
+}
+
+// drawFile is a file of the publish as a picture when it is an image, else as a link with its name. A path a link
+// cannot hold as written is drawn as text.
+func drawFile(p string) string {
+	switch {
+	case !summaryFileOK(p) || strings.ContainsAny(p, " \t|()[]"):
+		return drawCell(p)
+	case slices.Contains(summaryPictureTypes, strings.ToLower(path.Ext(p))):
+		return "![](" + p + ")"
+	default:
+		return "[" + drawCell(path.Base(p)) + "](" + p + ")"
+	}
 }
 
 // cases are the check rows of cells: the first column that is not the check column is the case, and a row with no
