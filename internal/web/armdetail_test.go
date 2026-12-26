@@ -26,7 +26,7 @@ func TestTheTryTabIsTheLastOfAViewWithATryAndNoOtherViewHasIt(t *testing.T) {
 		t.Errorf("tabs = %v, want the Try tab last", got)
 	}
 	withResult := withTry()
-	withResult.Result = &resultView{Name: "v1"}
+	withResult.Outputs = oneOutput(resultView{Name: "v1"})
 	if got := withResult.tabs(); !slices.Equal(got[len(got)-2:], []string{partResult, partTry}) {
 		t.Errorf("tabs = %v, want Try after Result", got)
 	}

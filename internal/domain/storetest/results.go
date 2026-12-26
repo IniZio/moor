@@ -32,6 +32,24 @@ func resultPages(t *testing.T, s Subject) {
 	}
 }
 
+// resultOutputs: a version keeps the output it is of, and one that names none is of the default.
+func resultOutputs(t *testing.T, s Subject) {
+	ctx := context.Background()
+	cur := create(t, s, person("t1"))
+	for n, name := range []string{"report", "cases"} {
+		r := domain.ResultVersion{N: n + 1, Output: name, Digest: name}
+		saved, err := s.Store.Save(ctx, domain.TaskWrite{Task: cur, Result: &r})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cur = saved
+	}
+	v, err := s.Store.Versions(ctx, "t1")
+	if err != nil || len(v) != 2 || v[0].Output != "report" || v[1].Output != "cases" {
+		t.Errorf("versions = %+v, %v", v, err)
+	}
+}
+
 // resultWithoutAPage: a version published with no page has none to read.
 func resultWithoutAPage(t *testing.T, s Subject) {
 	ctx := context.Background()

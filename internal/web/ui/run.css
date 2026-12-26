@@ -131,6 +131,13 @@
   .mo-result { padding: 32px; font: 400 14px/22px var(--os-font-text); color: var(--os-ink); overflow-x: auto; }
   .mo-sheet[data-frame] { overflow: visible; }
   .mo-result-frame { display: block; inline-size: 100%; block-size: max(380px, calc(100dvh - 300px)); border: 0; border-radius: inherit; background: var(--os-raised); }
+  .mo-stage[hidden] { display: none; }
+  .mo-stage:has(> .mo-output-comment) .mo-result-frame { block-size: max(380px, calc(100dvh - 352px)); }
+  .mo-output-comment { display: flex; gap: 8px; inline-size: 100%; max-inline-size: 760px; padding-block: 12px 4px; }
+  .mo-output-comment .os-input { flex: 1; min-inline-size: 0; background: var(--os-raised); }
+  .mo-stage:has(> .mo-sheet[data-frame]) > .mo-output-comment { max-inline-size: none; }
+  .mo-output-main { margin-inline-start: 8px; padding: 0 7px; border: 1px solid var(--os-line); border-radius: 99px; font-size: 11px; font-weight: 400; color: var(--os-muted); }
+  #outs .os-list-row[aria-current] { border-radius: var(--os-radius-control); background: var(--os-hover); }
   .mo-earlier { inline-size: 100%; max-inline-size: 760px; margin-block-start: 16px; }
   .mo-earlier-list { display: grid; margin: 0; padding: 0; list-style: none; }
   .mo-earlier-list li { display: grid; grid-template-columns: 48px 56px minmax(0, 1fr); gap: 8px; align-items: center; min-block-size: 28px; font-size: 13px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
@@ -138,7 +145,7 @@
     .mo-stage { border-radius: 0; }
     .os-stage.mo-stage[data-measure='page'] { padding: 0; }
     .mo-result { padding: 16px 12px 20px; }
-    .mo-earlier { padding-inline: 12px; }
+    .mo-earlier, .mo-output-comment { padding-inline: 12px; }
   }
 
   /* ---------- Aside: blocked requests, then Details ---------- */

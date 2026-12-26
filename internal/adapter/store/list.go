@@ -133,7 +133,7 @@ func (s *Store) listings(ctx context.Context, args []any) ([]domain.TaskListing,
 
 // A published row is read for its version, line and counts only, since its summary can be long.
 const outputRowsSQL = `SELECT task_id, seq, at, kind,
-	CASE WHEN kind = 'published' THEN json_build_object('version', data->'version', 'line', data->'line', 'raised', data->'raised', 'counts', data->'counts', 'worst', data->'worst') ELSE data END
+	CASE WHEN kind = 'published' THEN json_build_object('version', data->'version', 'output', data->'output', 'rev', data->'rev', 'line', data->'line', 'raised', data->'raised', 'counts', data->'counts', 'worst', data->'worst') ELSE data END
 FROM task_events
 WHERE task_id = ANY($1) AND kind IN ('output', 'delivered', 'published') ORDER BY task_id, seq`
 

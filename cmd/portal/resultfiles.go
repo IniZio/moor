@@ -158,7 +158,7 @@ func (r results) PublishFiles(ctx context.Context, id domain.TaskID, in web.File
 		return web.ResultReceipt{}, err
 	}
 	_, err = r.answers.Publish(ctx, id, task.PublishInput{
-		Line: in.Line, Summary: in.Summary, EntryURL: r.public + "/results/" + string(id) + "/" + task.EntryURLVersion,
+		Output: in.Output, Line: in.Line, Summary: in.Summary, EntryURL: r.public + "/results/" + string(id) + "/" + task.EntryURLVersion,
 		Digest: sum, Manifest: &in.Manifest, Report: in.Report, Withdraw: in.Withdraw,
 	})
 	if err != nil {

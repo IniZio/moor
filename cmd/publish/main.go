@@ -32,7 +32,8 @@ const maxPage = 8 << 20
 const maxFolderTime = 30 * time.Minute
 
 const usage = "usage: publish <page.html | folder> --verdict \"one line that says how it went\" [--summary <file.md>] " +
-	"[--entry <page in the folder>] [--withdraw <earlier version> --reason \"one line that says why\", once per version]\n" +
+	"[--entry <page in the folder>] [--withdraw <earlier version> --reason \"one line that says why\", once per version] [--name <output>]\n" +
+	"A task may publish several outputs: the first is the main one, and each other has its own --name, such as cases or orders.csv. " +
 	"A page is one self-contained file: pictures in it must be data URLs. " +
 	"A folder below /share holds the page and the files it links, screenshots and recordings, and a person sees them on the result page. " +
 	"The page is --entry, else index.html, else index.md, else the one .html or .md file\n" +
@@ -47,6 +48,7 @@ func say(w io.Writer, format string, args ...any) { _, _ = fmt.Fprintf(w, format
 
 type job struct {
 	file, verdict, entry string
+	name                 string
 	folder               bool
 	summaryFile          string
 	portal, task, token  string
@@ -80,6 +82,9 @@ func (j job) check() error {
 	}
 	if j.entry != "" && !j.folder {
 		return errors.New("--entry names the page to open in a folder, and " + j.file + " is not one: a file is the page itself")
+	}
+	if err := domain.CheckOutputName(j.name); err != nil {
+		return fmt.Errorf("--name: %w", err)
 	}
 	for _, w := range j.withdraw {
 		if w.Reason == "" {
@@ -117,6 +122,10 @@ func run(args []string, getenv func(string) string, out, errw io.Writer) int {
 		say(errw, "publish: %v\n", err)
 		return 1
 	}
+	if got.Output != "" {
+		say(out, "published %s v%d (version %d of the task), the task is %s: %s\n", got.Output, got.Rev, got.Version, got.State, got.URL)
+		return 0
+	}
 	say(out, "published v%d, the task is %s: %s\n", got.Version, got.State, got.URL)
 	return 0
 }
@@ -131,6 +140,9 @@ func (j job) call() (map[string]any, error) {
 	call := map[string]any{"line": strings.TrimSpace(j.verdict), "summary": note, "key": j.key}
 	if len(j.withdraw) > 0 {
 		call["withdraw"] = j.withdraw
+	}
+	if j.name != "" {
+		call["name"] = j.name
 	}
 	if j.folder {
 		call["path"] = j.file
@@ -149,19 +161,13 @@ func (j job) call() (map[string]any, error) {
 		return nil, fmt.Errorf("%s is %d bytes, over the portal's cap of %d", j.file, len(page), maxPage)
 	}
 	call["page"] = string(page)
-	if isMarkdown(j.file) {
+	if domain.IsMarkdown(j.file) {
 		call["markdown"] = true
 		if note == "" {
 			return call, checkReport(j.file, page)
 		}
 	}
 	return call, nil
-}
-
-// isMarkdown says the page is a Markdown report, which the portal draws.
-func isMarkdown(name string) bool {
-	ext := strings.ToLower(filepath.Ext(name))
-	return ext == ".md" || ext == ".markdown"
 }
 
 // checkReport refuses a report with broken folds before anything is sent. Its size is the page's own limit, already
@@ -201,6 +207,7 @@ func parse(args []string, getenv func(string) string) (job, error) {
 	fs.StringVar(&j.verdict, "verdict", "", "")
 	fs.StringVar(&j.summaryFile, "summary", "", "")
 	fs.StringVar(&j.entry, "entry", "", "")
+	fs.StringVar(&j.name, "name", "", "")
 	fs.Var(withdrawFlag{&j.withdraw}, "withdraw", "")
 	fs.Var(reasonFlag{&j.withdraw}, "reason", "")
 	var files []string
@@ -253,6 +260,8 @@ func (j *job) readEnv(getenv func(string) string) error {
 
 type receipt struct {
 	Version int    `json:"version"`
+	Output  string `json:"output"`
+	Rev     int    `json:"rev"`
 	URL     string `json:"url"`
 	State   string `json:"state"`
 }

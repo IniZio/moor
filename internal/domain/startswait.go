@@ -132,13 +132,3 @@ func endedPart(t Task, results map[TaskID]ResultVersion) string {
 	}
 	return out + ", result: " + FirstLine(r.Line) + " " + r.EntryURL
 }
-
-// NewestStanding is the newest result version a later one did not withdraw, false when there is none.
-func NewestStanding(vs []ResultVersion) (ResultVersion, bool) {
-	for i := len(vs) - 1; i >= 0; i-- {
-		if vs[i].WithdrawnBy == 0 {
-			return vs[i], true
-		}
-	}
-	return ResultVersion{}, false
-}

@@ -50,8 +50,8 @@ func reportHTML(md []byte, words domain.ResultWords) []byte {
 // is, each with the addresses of the task's files it names signed. It gives false for any other file, and for a page
 // larger than the portal draws, which the caller serves as it is.
 func (s *server) servePage(w http.ResponseWriter, r *http.Request, id domain.TaskID, n int, m domain.ResultManifest, f domain.ResultFile) bool {
-	markdown := isMarkdown(f.Path)
-	if !markdown && !isHTML(f) || f.Size > maxReportDraw {
+	markdown := domain.IsMarkdown(f.Path)
+	if !markdown && !f.IsHTML() || f.Size > maxReportDraw {
 		return false
 	}
 	body, err := s.deps.Results.Read(r.Context(), id, f, domain.BlobRange{})

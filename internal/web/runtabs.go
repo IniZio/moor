@@ -1,6 +1,9 @@
 package web
 
-import "slices"
+import (
+	"slices"
+	"strconv"
+)
 
 // partResult is the tab that shows the result page. It is not a part of the run, so it has no steps.
 const partResult = "result"
@@ -31,10 +34,21 @@ func (v runView) paneFor(part string) string {
 	return paneOf(part)
 }
 
-// tabLabel is the name of a tab: the result's own, with its version, once a page is published.
+// tabLabel is the name of a tab: the one output's own, with its version, or how many there are.
 func (v runView) tabLabel(k string) string {
-	if k == partResult && v.Result != nil {
-		return "Result page " + v.Result.Name
+	switch {
+	case k != partResult || v.result() == nil:
+		return tabNames[k]
+	case len(v.Outputs) > 1:
+		return "Outputs " + strconv.Itoa(len(v.Outputs))
+	}
+	return v.Outputs[0].Title + " " + v.result().Name
+}
+
+// paneLabel is the tab's name in the switch of a narrow page.
+func (v runView) paneLabel(k string) string {
+	if k == partResult && len(v.Outputs) > 1 {
+		return "Outputs"
 	}
 	return tabNames[k]
 }
@@ -84,7 +98,7 @@ var allTabs = []string{partAgent, partBox, partActivity, partResult, partTry}
 func (v runView) showsTry() bool { return v.Try != nil }
 
 // showsResult says the Result tab is worth showing: a result page is published, or something has left the Box.
-func (v runView) showsResult() bool { return v.Result != nil || len(v.Produced.Items) > 0 }
+func (v runView) showsResult() bool { return v.result() != nil || len(v.Produced.Items) > 0 }
 
 // tabKey is the tab a part's address opens: the steps of Set up, Self-check and Reply are all in Activity.
 func tabKey(part string) string {
@@ -111,7 +125,7 @@ func (v runView) tabOf(part string) string {
 	switch {
 	case part != "" && slices.Contains(tabs, tabKey(part)):
 		return tabKey(part)
-	case v.Result != nil && !v.Live, !agent && v.showsResult():
+	case v.result() != nil && !v.Live, !agent && v.showsResult():
 		return partResult
 	case agent && (v.has(partAgent) || !v.has(partSetup)):
 		return partAgent

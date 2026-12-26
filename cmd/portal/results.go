@@ -69,7 +69,7 @@ func (r results) Publish(ctx context.Context, id domain.TaskID, token string, in
 	}
 	page := []byte(in.Page)
 	out, err := r.answers.Publish(ctx, id, task.PublishInput{
-		Line: strings.TrimSpace(in.Line), Summary: in.Summary, EntryURL: r.public + "/results/" + string(id) + "/" + task.EntryURLVersion,
+		Output: in.Name, Line: strings.TrimSpace(in.Line), Summary: in.Summary, EntryURL: r.public + "/results/" + string(id) + "/" + task.EntryURLVersion,
 		Digest: digest(in), Page: page, Report: in.Report, Withdraw: in.Withdraw,
 	})
 	if err != nil {
@@ -104,10 +104,19 @@ func (r results) receipt(ctx context.Context, id domain.TaskID, digest string) (
 	}
 	for _, v := range versions {
 		if v.Digest == digest {
-			return web.ResultReceipt{Version: v.N, URL: v.EntryURL, State: t.State.String()}, nil
+			return receiptOf(t, versions, v), nil
 		}
 	}
 	return web.ResultReceipt{}, fmt.Errorf("task %s: %w: the version just published is gone", t.ID, domain.ErrNotFound)
+}
+
+// receiptOf names the output once the task has several, or its main one has a name.
+func receiptOf(t domain.Task, versions []domain.ResultVersion, v domain.ResultVersion) web.ResultReceipt {
+	got := web.ResultReceipt{Version: v.N, URL: v.EntryURL, State: t.State.String()}
+	if v.Output != domain.ResultOutput || len(domain.MainVersions(versions)) < len(versions) {
+		got.Output, got.Rev = v.Output, domain.OutputRev(versions, v.N)
+	}
+	return got
 }
 
 func (r results) Page(ctx context.Context, id domain.TaskID, version int) (domain.ResultPage, error) {

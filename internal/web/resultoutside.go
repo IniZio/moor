@@ -13,6 +13,3 @@ func ownResultPage(addr, public string, id domain.TaskID) bool {
 	page := "/results/" + url.PathEscape(string(id)) + "/"
 	return strings.HasPrefix(addr, page) || (public != "" && strings.HasPrefix(addr, public+page))
 }
-
-// outsideResult says the result page is published outside moor.
-func (v runView) outsideResult() bool { return v.Result != nil && v.Result.URL != "" && !v.Result.Own }

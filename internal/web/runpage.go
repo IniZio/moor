@@ -45,7 +45,7 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.runOf(r.Context(), t, rows, r.URL.Query().Get("lockwith"))
 	v.Page = s.pageData(r)
-	v.AskedBox = r.URL.Query().Get("box")
+	v.AskedBox, v.AskedOutput = r.URL.Query().Get("box"), r.URL.Query().Get("output")
 	if to := v.missingTab(part); to != "" {
 		http.Redirect(w, r, string(runHref(string(t.ID), to)), http.StatusSeeOther)
 		return
@@ -142,6 +142,7 @@ func jsonWaitingOf(v *waitView) *jsonWaiting {
 
 type jsonResultVersion struct {
 	N           int       `json:"version"`
+	Output      string    `json:"output"`
 	EntryURL    string    `json:"entry_url"`
 	Line        string    `json:"line"`
 	Summary     string    `json:"summary,omitempty"`
@@ -311,7 +312,7 @@ func resultVersionsOf(vs []domain.ResultVersion) []jsonResultVersion {
 	out := make([]jsonResultVersion, len(vs))
 	for i, v := range vs {
 		out[i] = jsonResultVersion{
-			N: v.N, EntryURL: v.EntryURL, Line: v.Line, Summary: v.Summary, PublishedAt: v.PublishedAt,
+			N: v.N, Output: v.Output, EntryURL: v.EntryURL, Line: v.Line, Summary: v.Summary, PublishedAt: v.PublishedAt,
 			WithdrawnBy: v.WithdrawnBy, WithdrawReason: v.WithdrawReason,
 		}
 		if v.WithdrawnBy != 0 {

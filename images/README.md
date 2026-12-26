@@ -132,6 +132,8 @@ and checksum.
   proxy like every desk call. The token is in the desk only, never in the Box or a proxy.
   `publish <folder> --verdict "..." [--entry <page>]` posts the folder's path, which is below /share. The portal reads
   the files from the desk's share, as the MCP `publish` tool does.
+  `--name <output>` publishes another output beside the main one, which is the one published first. The main one is what
+  the task answers with. Each output has its own versions.
   A Markdown report is `publish report.md --verdict "..."`, or a folder's `--entry report.md`. The portal draws it as the result
   page with a default style. `--summary` is a short text shown with the result of an HTML page. The portal checks a report's
   case tables at publish and adds their counts at the top. `domain.CaseTableRules` states the rules.

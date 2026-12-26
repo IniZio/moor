@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -76,15 +75,6 @@ func (h HeldOut) validate() error {
 func StandingLine(versions []ResultVersion) string {
 	v, _ := StandingVersion(versions)
 	return v.Line
-}
-
-func StandingVersion(versions []ResultVersion) (ResultVersion, bool) {
-	for _, v := range slices.Backward(versions) {
-		if v.WithdrawnAt.IsZero() {
-			return v, true
-		}
-	}
-	return ResultVersion{}, false
 }
 
 // HeldOutPlan groups the cases by spec in the order each spec first appears, each input once, at most maxTryCases a

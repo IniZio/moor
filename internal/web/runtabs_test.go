@@ -26,14 +26,14 @@ func TestAPageOpensOnTheTabThatShowsWhatTheTaskIsDoingOrProduced(t *testing.T) {
 		t.Errorf("a running task opens on %q, want the terminal", got)
 	}
 	ended := running
-	ended.Live, ended.Result = false, &resultView{Name: "v1"}
+	ended.Live, ended.Outputs = false, oneOutput(resultView{Name: "v1"})
 	if got := ended.tabOf(""); got != partResult {
 		t.Errorf("an ended task with a result opens on %q, want the result", got)
 	}
 	if got := ended.tabOf(partSetup); got != partActivity {
 		t.Errorf("an address that names Setup opens on %q", got)
 	}
-	ended.Result = nil
+	ended.Outputs = nil
 	if got := ended.tabOf(""); got != partAgent {
 		t.Errorf("an ended task with no result opens on %q, want the terminal", got)
 	}

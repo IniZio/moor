@@ -62,7 +62,7 @@ templ runPage(p page, v runView, part string) {
 templ runBody(v runView, part string) {
 	@heldOutLines(v)
 	{{ tab := v.tabOf(part) }}
-	<div class="mo-run-grid" data-pane={ v.Pane } data-tab={ tab }>
+	<div class="mo-run-grid" data-pane={ v.Pane } data-tab={ tab } data-picked={ v.pickedOutput() }>
 		@runSwitch(v, tab)
 		<div class="mo-run-col">
 			@conversationLog(v)
@@ -310,10 +310,10 @@ func stepGlyph(state string) string {
 // outputRows are what a finished task made: what it produced, then the result page. Each row is one link, with its
 // glyph, its title, a short meta and an arrow out when it leaves.
 templ outputRows(v runView) {
-	if len(v.Produced.Items) > 0 || v.Produced.None != "" || v.Result != nil || v.Answer != nil || v.Slack != nil || len(v.Started) > 0 {
+	if len(v.Produced.Items) > 0 || v.Produced.None != "" || v.result() != nil || v.Answer != nil || v.Slack != nil || len(v.Started) > 0 {
 		<div class="os-list" id="outs" role="list" aria-label="What the task made">
 			for _, it := range v.Produced.Items {
-				if !(it.Kind == "pg" && v.Result != nil) {
+				if !(it.Kind == "pg" && v.result() != nil) {
 					<div class="os-list-item" role="listitem">
 						@madeRow(it)
 					</div>
@@ -324,12 +324,15 @@ templ outputRows(v runView) {
 					<span class="os-list-row"><span class="os-text os-list-title" data-tone="faint" data-weight="strong">{ v.Produced.None }</span></span>
 				</div>
 			}
-			if v.Result != nil {
+			for _, o := range v.Outputs {
 				<div class="os-list-item" role="listitem">
-					<a class="os-list-row" href={ runHref(v.Row.ID, partResult) }>
-						<span class="os-list-leading">@osIcon("file-text")</span>
-						<span class="os-list-title">Result page { v.Result.Name }</span>
-						<span class="os-list-meta">published { v.Result.At }</span>
+					<a class="os-list-row" href={ outputHref(v, o) } { v.outputAttrs(o)... }>
+						<span class="os-list-leading">@osIcon(o.glyph())</span>
+						<span class="os-list-title">{ v.outputLabel(o) }</span>
+						if o.Key == "" && len(v.Outputs) > 1 {
+							<span class="mo-output-main">opens first</span>
+						}
+						<span class="os-list-meta">published { o.Result.At }</span>
 					</a>
 				</div>
 			}
@@ -574,11 +577,17 @@ templ runTabs(v runView, tab string) {
 				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } data-tab={ k } { savedTabAttrs(tab == k)... }>{ v.tabLabel(k) }</a>
 			}
 		</div></nav>
-		if v.Result != nil {
-			<span class="mo-run-tabs-more" data-tab-only={ partResult } hidden?={ tab != partResult }>
-				<span class="os-text mo-mono" data-tone="muted">published { v.Result.At }</span>
-				if v.Result.URL != "" {
-					<a class="mo-run-open" href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">
+		for _, o := range v.Outputs {
+			<span class="mo-run-tabs-more" data-tab-only={ partResult } { v.outputAttrs(o)... } hidden?={ tab != partResult || o.Key != v.pickedOutput() }>
+				<span class="os-text mo-mono" data-tone="muted">
+					if len(v.Outputs) > 1 {
+						{ o.Title } { o.Result.Name }, published { o.Result.At }
+					} else {
+						published { o.Result.At }
+					}
+				</span>
+				if o.Result.URL != "" {
+					<a class="mo-run-open" href={ templ.URL(o.Result.URL) } target="_blank" rel="noopener noreferrer">
 						Open in a new tab
 						@osIcon("external-link")
 					</a>
@@ -594,7 +603,7 @@ templ runSwitch(v runView, tab string) {
 		<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Task panes"><div class="os-tabs-list">
 			<a class="os-tabs-tab" href={ runHref(v.Row.ID, "") } data-pane={ paneChat } { savedTabAttrs(v.Pane == paneChat)... }>Chat</a>
 			for _, k := range v.tabs() {
-				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } data-tab={ k } { savedTabAttrs(v.Pane != paneChat && tab == k)... }>{ tabNames[k] }</a>
+				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } data-tab={ k } { savedTabAttrs(v.Pane != paneChat && tab == k)... }>{ v.paneLabel(k) }</a>
 			}
 		</div></nav>
 	</div>
@@ -608,28 +617,49 @@ templ factDetail(f factsView) {
 	}
 }
 
-// resultPane is the result page as a sheet on a stage, with the version and when it was published above it.
+// resultPane is each output the task published as a sheet on a stage, one shown at a time, with its earlier versions
+// below it.
 templ resultPane(v runView) {
-	<div class="os-stage mo-stage" data-measure="page">
-		<div class="os-stage-sheet mo-sheet" id="result-sheet" data-frame?={ v.Result != nil && v.Result.URL != "" && v.Result.Summary == "" && !v.outsideResult() }>
-			switch  {
-				case v.outsideResult():
-					if v.Result.Summary != "" {
-						<div data-summary class={ "mo-result", proseClass }>@templ.Raw(v.Result.Summary)</div>
+	for _, o := range v.Outputs {
+		<div class="os-stage mo-stage" data-measure="page" { v.outputAttrs(o)... } hidden?={ o.Key != v.pickedOutput() }>
+			<div class="os-stage-sheet mo-sheet" id={ sheetID(o) } data-frame?={ o.Result.framesAlone() }>
+				if o.Result.outside() {
+					if o.Result.Summary != "" {
+						<div data-summary class={ "mo-result", proseClass }>@templ.Raw(o.Result.Summary)</div>
 					}
 					<div class="mo-result">
-						@resultOutside(v.Result.URL)
+						@resultOutside(o.Result.URL)
 					</div>
-				case v.Result != nil:
-					@resultBox(v)
-				case v.Live:
-					@sheetEmpty("Nothing published yet.", "The result page shows here when the agent publishes it.")
-				default:
-					@sheetEmpty("No result page was published.", "")
-			}
+				} else {
+					@resultBox(o)
+				}
+			</div>
+			@outputComment(v, o)
+			@earlierVersions(o.Earlier)
 		</div>
-		@earlierVersions(v)
-	</div>
+	}
+	if len(v.Outputs) == 0 {
+		<div class="os-stage mo-stage" data-measure="page">
+			<div class="os-stage-sheet mo-sheet" id="result-sheet">
+				if v.Live {
+					@sheetEmpty("Nothing published yet.", "The result page shows here when the agent publishes it.")
+				} else {
+					@sheetEmpty("No result page was published.", "")
+				}
+			</div>
+		</div>
+	}
+}
+
+// outputComment sends the agent a message about the output, while the task takes messages from this person.
+templ outputComment(v runView, o outputView) {
+	if v.Message.Mode == messageForm {
+		<form class="mo-output-comment" hx-post={ actionURL(v, "input") } hx-swap="none" hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset() }">
+			<input type="hidden" name="on" value={ o.Title + " " + o.Result.Name }/>
+			<input class="os-input" data-size="md" id={ "cin-" + o.Frame } name="text" aria-label={ "Comment on " + o.Title } placeholder={ "Comment on " + o.Title } autocomplete="off"/>
+			<button class="os-button" data-variant="default" data-size="md" type="submit" data-busy-on-submit>Send</button>
+		</form>
+	}
 }
 
 // sheetEmpty is the result sheet with no page in it: the package empty state, its text only when there is one.
@@ -659,12 +689,12 @@ templ resultOutside(addr string) {
 	</div>
 }
 
-templ earlierVersions(v runView) {
-	if len(v.Earlier) > 0 {
+templ earlierVersions(earlier []versionView) {
+	if len(earlier) > 0 {
 		<section class="mo-earlier">
 			<h3 class="mo-aside-head">Earlier versions</h3>
 			<ul class="mo-earlier-list">
-				for _, e := range v.Earlier {
+				for _, e := range earlier {
 					<li>
 						<span class="mo-mono">
 							if e.Withdrawn {
@@ -684,15 +714,26 @@ templ earlierVersions(v runView) {
 	}
 }
 
-templ resultBox(v runView) {
-	if v.Result.Summary == "" && v.Result.URL == "" {
-		@sheetEmpty(v.Result.Line, "")
+templ resultBox(o outputView) {
+	if o.Result.Summary == "" && o.Result.URL == "" {
+		@sheetEmpty(o.Result.Line, "")
 	}
-	if v.Result.Summary != "" {
-		<div data-summary class={ "mo-result", proseClass }>@templ.Raw(v.Result.Summary)</div>
+	if o.Result.Summary != "" {
+		<div data-summary class={ "mo-result", proseClass }>@templ.Raw(o.Result.Summary)</div>
 	}
-	if v.Result.URL != "" {
-		<iframe class="mo-result-frame" id={ "result-" + v.Result.Name } hx-preserve="true" title="Result page" src={ v.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe>
+	if o.Result.File != nil {
+		<div class="mo-result">
+			<div class="os-empty-state">
+				@osIcon("download")
+				<h3 class="os-empty-state-title">{ o.Result.File.Name }</h3>
+				<p class="os-empty-state-text">{ o.Result.File.Size }. { o.Result.Line }</p>
+				<div class="os-empty-state-action">
+					<a class="os-button" data-variant="default" data-size="md" href={ templ.URL(o.Result.URL) } download={ o.Result.File.Name }>Download</a>
+				</div>
+			</div>
+		</div>
+	} else if o.Result.URL != "" {
+		<iframe class="mo-result-frame" id={ o.Frame } hx-preserve="true" title={ o.Title } src={ o.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" { lazyFrame(o)... }></iframe>
 	}
 }
 

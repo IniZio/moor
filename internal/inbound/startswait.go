@@ -57,7 +57,7 @@ func startsEnded(ctx context.Context, c Started, id domain.TaskID) ([]domain.Tas
 		if err != nil {
 			return nil, "", false, fmt.Errorf("results of %s: %w", t.ID, err)
 		}
-		if v, ok := domain.NewestStanding(vs); ok {
+		if v, ok := domain.StandingVersion(vs); ok {
 			results[t.ID] = v
 		}
 	}

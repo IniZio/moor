@@ -22,6 +22,8 @@ const EntryURLVersion = "{version}"
 // wrote it. Digest names the page's content. Page is the page itself, kept with the version when the portal serves it,
 // and empty when the page lives at EntryURL elsewhere.
 type PublishInput struct {
+	// Output names the output this is a version of, empty for the main one, which is the one the task published first.
+	Output   string
 	Line     string
 	Summary  string
 	EntryURL string
@@ -87,6 +89,9 @@ func (s *Service) checkPublish(ctx context.Context, id domain.TaskID, in Publish
 	if in.Digest == "" || in.EntryURL == "" || (in.Manifest != nil && len(in.Page) != 0) {
 		return in, fmt.Errorf("%w: a publish needs a digest, an entry url, and a page or a manifest", ErrBadInput)
 	}
+	if err := domain.CheckOutputName(in.Output); err != nil {
+		return in, fmt.Errorf("%w: %w", ErrBadInput, err)
+	}
 	cleaner, subject := domain.CleanSummary, "summary"
 	if in.Report {
 		cleaner, subject = domain.CleanReport, "report"
@@ -151,13 +156,16 @@ func (s *Service) holds(ctx context.Context, id domain.TaskID, f domain.ResultFi
 	return nil
 }
 
+// publish makes the next version. The main output moves the task on; a version of any other is kept beside it, in a state
+// that takes a publish or while the main one is being posted, and moves nothing.
 func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishInput) (decision, error) {
-	review := t.ReviewPrompt != "" && len(versions) == 0
+	latest := newestMain(versions)
 	if i := slices.IndexFunc(versions, func(v domain.ResultVersion) bool { return v.Digest == in.Digest }); i >= 0 {
-		return decision{task: t, effects: e.owed(t, versions[i], len(versions))}, nil
+		return decision{task: t, effects: e.owed(t, versions[i], latest)}, nil
 	}
-	n := len(versions) + 1
-	withdraw, err := withdrawals(t.ID, versions, in.Withdraw)
+	n, output := len(versions)+1, domain.OutputNamed(versions, in.Output)
+	main := n == 1 || output == versions[0].Output
+	withdraw, err := withdrawals(t.ID, versions, output, in.Withdraw)
 	if err != nil {
 		return decision{}, err
 	}
@@ -167,16 +175,15 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 		summary = domain.CutReport(summary, domain.MaxKeptReportChars, url)
 	}
 	cases := domain.CaseRows(summary, in.Words)
-	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
+	v := domain.ResultVersion{Task: t.ID, N: n, Output: output, EntryURL: url, Line: in.Line, Summary: summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
 	published := row{domain.KindPublished, domain.PublishedData{
-		Version: v.N, Line: in.Line, Summary: summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw,
+		Version: v.N, Output: output, Rev: domain.OutputRev(append(slices.Clone(versions), v), n), File: in.Manifest.EntryFile(), Line: in.Line, Summary: summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw,
 		Raised: domain.RaisedCounts(cases, in.Words), Counts: domain.WordCounts(cases, in.Words), Worst: domain.WorstOutcome(cases),
 	}}
-	if review {
-		if _, err := t.NextOn(e.flow(t), domain.Published); err != nil {
-			return decision{}, fmt.Errorf("task %s: %w", t.ID, err)
-		}
-		return decision{task: t, rows: []row{published}, result: &v, page: in.Page, withdraw: withdraw, effects: e.owed(t, v, v.N)}, nil
+	kept := decision{task: t, rows: []row{published}, result: &v, page: in.Page, withdraw: withdraw}
+	if !main || (t.ReviewPrompt != "" && n == 1) {
+		kept.effects = e.owed(t, v, max(latest, 1))
+		return kept, e.takes(t, main)
 	}
 	next, rows, err := e.move(t, domain.Published, fmt.Sprintf("published version %d", v.N))
 	if err != nil {
@@ -185,15 +192,38 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	return decision{task: next, rows: append([]row{published}, rows...), result: &v, page: in.Page, withdraw: withdraw, effects: e.owed(next, v, v.N)}, nil
 }
 
-// withdrawals checks that each names an earlier version and says why, and leaves out a version already withdrawn,
+// takes says why t takes no publish that leaves its state as it is. The main output may be on its way to the source
+// while another is published.
+func (e env) takes(t domain.Task, main bool) error {
+	if !main && t.State == domain.Delivering {
+		return nil
+	}
+	if _, err := t.NextOn(e.flow(t), domain.Published); err != nil {
+		return fmt.Errorf("task %s: %w", t.ID, err)
+	}
+	return nil
+}
+
+// newestMain is the number of the newest version of the main output, zero for none.
+func newestMain(versions []domain.ResultVersion) int {
+	own := domain.MainVersions(versions)
+	if len(own) == 0 {
+		return 0
+	}
+	return own[len(own)-1].N
+}
+
+// withdrawals checks that each names an earlier version of output and says why, and leaves out a version already withdrawn,
 // so the new version's row lists only what it took back.
-func withdrawals(id domain.TaskID, versions []domain.ResultVersion, ws []domain.Withdrawal) ([]domain.Withdrawal, error) {
+func withdrawals(id domain.TaskID, versions []domain.ResultVersion, output string, ws []domain.Withdrawal) ([]domain.Withdrawal, error) {
 	var out []domain.Withdrawal
 	for _, w := range ws {
 		w.Reason = strings.TrimSpace(w.Reason)
 		switch {
 		case w.Version < 1 || w.Version > len(versions):
 			return nil, fmt.Errorf("task %s: %w: version %d is no earlier version to withdraw", id, ErrBadInput, w.Version)
+		case versions[w.Version-1].Output != output:
+			return nil, fmt.Errorf("task %s: %w: version %d is of the output %q, and only a new version of that one withdraws it", id, ErrBadInput, w.Version, versions[w.Version-1].Output)
 		case w.Reason == "" || strings.ContainsAny(w.Reason, "\r\n"):
 			return nil, fmt.Errorf("task %s: %w: withdrawing version %d needs one line that says why", id, ErrBadInput, w.Version)
 		case versions[w.Version-1].WithdrawnBy != 0 || slices.ContainsFunc(out, func(o domain.Withdrawal) bool { return o.Version == w.Version }):
@@ -252,8 +282,8 @@ func (s *Service) checkNewest(ctx context.Context, t domain.Task, version int) e
 	if err != nil {
 		return fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
-	if version != len(versions) {
-		return fmt.Errorf("task %s: %w: delivered version %d, newest is %d", t.ID, domain.ErrRefused, version, len(versions))
+	if newest := newestMain(versions); version != newest {
+		return fmt.Errorf("task %s: %w: delivered version %d, newest is %d", t.ID, domain.ErrRefused, version, newest)
 	}
 	return nil
 }
@@ -354,7 +384,7 @@ func (s *Service) awaitsReview(ctx context.Context, t domain.Task) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
-	return len(versions) == 1, nil
+	return len(domain.MainVersions(versions)) == 1, nil
 }
 
 // reviewOwed is true while a task that awaits its review has not been sent the prompt.

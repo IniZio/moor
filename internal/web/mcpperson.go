@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -236,10 +237,11 @@ func noResultText(t domain.Task) string {
 // refusal.
 func resultText(t domain.Task, versions []domain.ResultVersion, n int) (string, bool) {
 	id := t.ID
-	var v domain.ResultVersion
-	for _, c := range versions {
-		if n == 0 && c.WithdrawnBy == 0 || c.N == n {
-			v = c
+	v, _ := domain.StandingVersion(versions)
+	if n != 0 {
+		v = domain.ResultVersion{}
+		if i := slices.IndexFunc(versions, func(c domain.ResultVersion) bool { return c.N == n }); i >= 0 {
+			v = versions[i]
 		}
 	}
 	switch {

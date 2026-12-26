@@ -11,11 +11,13 @@ import (
 	"unicode"
 )
 
-// ResultVersion is one published result page of a task. Digest is unique within a task. WithdrawnBy is the later
+// ResultVersion is one publish of a task: a version of its output Output, and the Nth publish of the task. Digest is
+// unique within a task. WithdrawnBy is the later
 // version that took this one back, zero while it stands; a withdrawn version keeps its row and loses its page.
 type ResultVersion struct {
 	Task           TaskID
 	N              int
+	Output         string
 	EntryURL       string
 	Line           string
 	Summary        string

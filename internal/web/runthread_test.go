@@ -348,7 +348,7 @@ func TestMoorsOwnToolsHavePlainTitlesAndOthersKeepTheirs(t *testing.T) {
 
 func TestTheResultPageIsListedOnceAmongWhatTheTaskMade(t *testing.T) {
 	v := runView{
-		Row: rowView{ID: "9"}, Result: &resultView{Name: "v2", At: "07:04"},
+		Row: rowView{ID: "9"}, Outputs: oneOutput(resultView{Name: "v2", At: "07:04"}),
 		Produced: producedView{Items: []producedItem{{Text: "Pull request #12", URL: "https://example.com/pull/12", Kind: "pr"}, {Text: "result page v2", URL: "#result-v2", Kind: "pg"}}},
 	}
 	var out strings.Builder
@@ -454,7 +454,7 @@ func TestTheBarHoldsTheStateTheFactsAndTheActionsAndTheRepositoryIsInTheCrumb(t 
 }
 
 func TestTheStageTabRowHoldsTheResultsTabItsTimeAndTheLinkOutAndTheNarrowSwitchHasChat(t *testing.T) {
-	v := runView{Row: rowView{ID: "9"}, Result: &resultView{Name: "v2", At: "07:54", URL: "https://results.example/9/v2"}}
+	v := runView{Row: rowView{ID: "9"}, Outputs: oneOutput(resultView{Name: "v2", At: "07:54", URL: "https://results.example/9/v2"})}
 	tabs := renderOf(t, runTabs(v, partResult))
 	for _, want := range []string{">Result page v2</a>", "published 07:54", "Open in a new tab"} {
 		if !strings.Contains(tabs, want) {
@@ -475,7 +475,7 @@ func TestTheStageTabRowHoldsTheResultsTabItsTimeAndTheLinkOutAndTheNarrowSwitchH
 }
 
 func TestTheOutputsAreOneLinkEachWithAGlyphAMetaAndAnArrowOutAndTheResultPageOnce(t *testing.T) {
-	v := runView{Row: rowView{ID: "9"}, Result: &resultView{Name: "v2", At: "07:54"}, Produced: producedView{Items: []producedItem{
+	v := runView{Row: rowView{ID: "9"}, Outputs: oneOutput(resultView{Name: "v2", At: "07:54"}), Produced: producedView{Items: []producedItem{
 		{Text: "branch fix-sum", URL: "https://example.com/tree/fix-sum", Kind: "branch", Meta: "pushed 07:53"},
 		{Text: "result page v2", URL: "#result-v2", Kind: "pg"},
 	}}}

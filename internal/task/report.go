@@ -142,6 +142,7 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Rep
 		if err != nil {
 			return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
 		}
+		versions = domain.MainVersions(versions)
 		if len(versions) == 1 {
 			return e.accept(t, versions[0], "session ended after the first version", sessionOver)
 		}
@@ -184,6 +185,7 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if err != nil {
 		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
+	versions = domain.MainVersions(versions)
 	var d decision
 	switch o, moves := turnMove(t, len(versions), r); {
 	case t.ReviewPrompt != "" && len(versions) == 1 && r.Text != "":

@@ -2,7 +2,6 @@ package web
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -310,7 +309,7 @@ func reviewLines(t domain.Task, first published) []string {
 	if t.Spec != nil {
 		from = "from " + t.Spec.File
 	}
-	return append([]string{from + ", after v" + strconv.Itoa(first.Version) + " at " + hhmm(first.at), ""}, lines(t.ReviewPrompt)...)
+	return append([]string{from + ", after " + first.Name() + " at " + hhmm(first.at), ""}, lines(t.ReviewPrompt)...)
 }
 
 func nextPublishLines(tl *timeline) []string {
@@ -318,7 +317,7 @@ func nextPublishLines(tl *timeline) []string {
 		return nil
 	}
 	p := tl.published[1]
-	return []string{"published v" + strconv.Itoa(p.Version) + " at " + hhmm(p.at)}
+	return []string{"published " + p.Name() + " at " + hhmm(p.at)}
 }
 
 // answerSteps has one step for each answer posted, and a running one while the next is still being posted.
@@ -327,7 +326,7 @@ func answerSteps(tl *timeline, partMark domain.StateGroup, now time.Time) []step
 	for _, d := range tl.delivered {
 		out = append(out, stepView{
 			Name: "Comment on " + d.Target, Mark: domain.GroupDone, Dur: lasted(tl.answerStart(d.at), d.at), At: clockAt(tl.answerStart(d.at)),
-			Log: []string{d.Target + ", answer for v" + strconv.Itoa(d.Version) + " at " + clock(d.at), "id " + d.ExternalID},
+			Log: []string{d.Target + ", answer for " + tl.versionName(d.Version) + " at " + clock(d.at), "id " + d.ExternalID},
 			URL: d.url,
 		})
 	}

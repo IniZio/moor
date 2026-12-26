@@ -16,13 +16,13 @@ func TestAWithdrawnEarlierVersionShowsItsReasonAndNoLink(t *testing.T) {
 	})
 	task := domain.Task{ID: "142", State: domain.Done, CreatedAt: start}
 	v := buildRun(task, s.rows, start.Add(time.Hour))
-	if v.Result == nil || v.Result.Name != "v3" || len(v.Earlier) != 2 {
-		t.Fatalf("result %+v, earlier %+v", v.Result, v.Earlier)
+	if v.result() == nil || v.result().Name != "v3" || len(v.Outputs[0].Earlier) != 2 {
+		t.Fatalf("result %+v, earlier %+v", v.result(), v.Outputs[0].Earlier)
 	}
-	if e := v.Earlier[0]; e.Name != "v2" || e.Withdrawn || e.URL == "" {
+	if e := v.Outputs[0].Earlier[0]; e.Name != "v2" || e.Withdrawn || e.URL == "" {
 		t.Errorf("the standing version = %+v", e)
 	}
-	if e := v.Earlier[1]; e.Name != "v1" || !e.Withdrawn || e.URL != "" || e.Note != "withdrawn by v3: it showed part of a token" {
+	if e := v.Outputs[0].Earlier[1]; e.Name != "v1" || !e.Withdrawn || e.URL != "" || e.Note != "withdrawn by v3: it showed part of a token" {
 		t.Errorf("the withdrawn version = %+v", e)
 	}
 }
