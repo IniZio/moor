@@ -55,7 +55,7 @@ type mentionRig struct {
 	desk   string
 }
 
-func newMentionRig(t *testing.T) *mentionRig {
+func newMentionRig(t *testing.T, env ...string) *mentionRig {
 	t.Helper()
 	dockerTest(t)
 	dir := t.TempDir()
@@ -65,7 +65,7 @@ func newMentionRig(t *testing.T) *mentionRig {
 	fake.SetPermission(mentionRepo, "kai", "write")
 	keyFile, err := githubtest.WriteKey(dir)
 	must(t, err)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_KEEP_WINDOW=12s"}}
+	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: append([]string{"PORTAL_KEEP_WINDOW=12s"}, env...)}
 	pt.start(t)
 	prefix := "moormn-" + randHex(t, 4)
 	t.Cleanup(func() {
@@ -124,7 +124,7 @@ func TestAMentionOnAPullRequestReachesTheAgentOfTheTaskThatOpenedIt(t *testing.T
 	}
 	eventually(t, 3*time.Minute, "the reopened task running", taskIs(t, r.db, r.id, domain.Running))
 	heard := r.heardUntil(t, second)
-	want := reopenLine + "\n\n" + "kai on GitHub wrote at " + where + ":\n\n" + second
+	want := reopenLine + "\n\n" + "kai on GitHub wrote at " + where + "; answer with the reply tool:\n\n" + second
 	if strings.TrimSpace(heard) != want {
 		t.Errorf("the second run's agent heard %q, want the reopen line, a blank line, then the mention: %q", heard, want)
 	}
@@ -153,7 +153,7 @@ func (r *mentionRig) firstMention(t *testing.T, text string) {
 		t.Errorf("the first delivery answered %+v, want it passed to task %s", got, r.id)
 	}
 	heard := r.heardUntil(t, text)
-	if line := "kai on GitHub wrote at " + where + ":\n\n" + text; strings.Count(heard, line) != 1 {
+	if line := "kai on GitHub wrote at " + where + "; answer with the reply tool:\n\n" + text; strings.Count(heard, line) != 1 {
 		t.Errorf("the agent did not hear the mention once, with who wrote it and where, in %q", heard)
 	}
 	_, again := mentioned(t, r.fake, r.pt, "mention-1", commentIDOf(t, where), text)

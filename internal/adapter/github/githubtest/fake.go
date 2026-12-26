@@ -151,11 +151,22 @@ func (f *Fake) Uninstall(owner string) {
 	f.uninstalled[strings.ToLower(owner)] = true
 }
 
-// Grant limits the installation's permissions; a token request asking for more answers 422.
+// Grant limits the installation's permissions, which its lookup shows; a token request asking for more answers 422.
 func (f *Fake) Grant(perms map[string]string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.granted = perms
+}
+
+// asked are the permissions an installation shows when Grant set none: those moor asks of an organisation, which leave
+// Issues at read.
+var asked = map[string]string{"contents": "write", "pull_requests": "write", "checks": "write", "issues": "read", "metadata": "read"}
+
+func (f *Fake) installationPermissions() map[string]string {
+	if f.granted == nil {
+		return asked
+	}
+	return f.granted
 }
 
 // FailPosts makes the next n requests that create or edit a comment fail with a server error.
@@ -220,7 +231,7 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 			reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 			return
 		}
-		reply(w, http.StatusOK, map[string]any{"id": 4242})
+		reply(w, http.StatusOK, map[string]any{"id": 4242, "permissions": f.installationPermissions()})
 	case len(parts) >= 3 && parts[0] == "repos":
 		f.repoRoute(w, r, parts[1]+"/"+parts[2], parts[3:])
 	default:

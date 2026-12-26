@@ -3,6 +3,7 @@ package githubtest
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -98,6 +99,28 @@ func (f *Fake) addReviewComment(c ReviewComment) ReviewComment {
 	return c
 }
 
+// RemoveComment deletes the comment with this id, in the conversation or on a diff, as its author can.
+func (f *Fake) RemoveComment(id int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.comments = slices.DeleteFunc(f.comments, func(c Comment) bool { return c.ID == id })
+	f.reviews = slices.DeleteFunc(f.reviews, func(c ReviewComment) bool { return c.ID == id })
+}
+
+// listReviewComments serves GET .../pulls/{n}/comments: the comments on the pull request's diff, replies included.
+func (f *Fake) listReviewComments(w http.ResponseWriter, repo string, n int) {
+	if !f.outage.Made && f.broken(w) {
+		return
+	}
+	mine := []map[string]any{}
+	for _, c := range f.reviews {
+		if c.Repo == repo && c.Number == n {
+			mine = append(mine, reviewCommentDoc(c, f.headSHA(repo, n)))
+		}
+	}
+	reply(w, http.StatusOK, mine)
+}
+
 // ReviewComments lists the comments on diffs, replies included, oldest first.
 func (f *Fake) ReviewComments() []ReviewComment {
 	f.mu.Lock()
@@ -123,6 +146,8 @@ func (f *Fake) commentRoute(w http.ResponseWriter, r *http.Request, repo string,
 		f.editComment(w, r, id(rest[2]))
 	case post && len(rest) == 4 && (rest[0] == "issues" || rest[0] == "pulls") && rest[1] == "comments" && rest[3] == "reactions":
 		f.react(w, r, repo, rest[0] == "pulls", id(rest[2]))
+	case r.Method == http.MethodGet && len(rest) == 3 && rest[0] == "pulls" && rest[2] == "comments":
+		f.listReviewComments(w, repo, int(id(rest[1])))
 	case post && len(rest) == 5 && rest[0] == "pulls" && rest[2] == "comments" && rest[4] == "replies":
 		f.replyToReview(w, r, repo, int(id(rest[1])), id(rest[3]))
 	default:

@@ -178,7 +178,7 @@ func (d MessageData) Line() string {
 	if d.Origin == nil {
 		return d.Text
 	}
-	return d.Writer() + " wrote at " + d.Origin.URL + ":\n\n" + d.Text
+	return d.Writer() + " wrote at " + d.Origin.URL + "; answer with the reply tool:\n\n" + d.Text
 }
 
 // What a held line waits for: the agent to start, or the agent to finish what is on its screen.

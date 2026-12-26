@@ -3,7 +3,7 @@ package githubtest
 import "net/http"
 
 // Outage is how the next N calls on comments and of git push fail: with Status and RetryAfter, or with a broken connection when Status
-// is 0. With Made, a comment such a call posts is there all the same.
+// is 0. With Made, a comment such a call posts is there all the same, and reads of comments answer.
 type Outage struct {
 	N, Status  int
 	RetryAfter string
@@ -31,8 +31,9 @@ func (f *Fake) broken(w http.ResponseWriter) bool {
 	return true
 }
 
+// listComments serves a pull request's conversation comments. A Made outage is for the posts, so a read answers.
 func (f *Fake) listComments(w http.ResponseWriter, repo string, n int) {
-	if f.broken(w) {
+	if !f.outage.Made && f.broken(w) {
 		return
 	}
 	var mine []map[string]any
