@@ -23,11 +23,19 @@ func envVars(in []wire.EnvVar) []domain.EnvVar {
 }
 
 func (h host) Setup(ctx context.Context, s runner.Setup, tail func(string)) (runner.SetupDone, error) {
-	done, err := h.d.RunSetup(ctx, docker.SetupRun{Task: domain.TaskID(s.Task), Box: boxOf(s.Box), Dir: s.Dir, Line: s.Line, Clean: s.Clean}, tail)
+	done, err := h.d.RunSetup(ctx, docker.SetupRun{Task: domain.TaskID(s.Task), Box: boxOf(s.Box), Dir: s.Dir, Line: s.Line, Clean: s.Clean, Skip: s.Skip}, tail)
 	if err != nil {
 		return runner.SetupDone{}, fmt.Errorf("in the Box: %w", err)
 	}
 	return runner.SetupDone{PutBack: done.PutBack, Output: done.Output}, nil
+}
+
+func (h host) SetupInputs(ctx context.Context, task string, box domain.BoxName, dir string) (runner.SetupInputs, error) {
+	s, err := h.d.SetupState(ctx, domain.TaskID(task), boxOf(box), dir)
+	if err != nil {
+		return runner.SetupInputs{}, fmt.Errorf("in the Box: %w", err)
+	}
+	return runner.SetupInputs{Started: s.Started, Skipped: s.Skipped, Warm: s.Warm, Built: s.Built, Files: s.Files}, nil
 }
 
 func (h host) SaveWarm(ctx context.Context, s wire.WarmSave) (wire.WarmState, error) {

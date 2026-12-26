@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -125,13 +127,21 @@ func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, name domain.Bo
 	if failed := j.setupFailures[name]; failed.fence == f {
 		return "", failed.err
 	}
+	v := r.setupVerdict(ctx, f, name, b, dir)
+	if v.Skip {
+		return r.skipSetup(ctx, j, f, b, Setup{Task: f.Task, Box: asField(name), Line: b.Setup, Dir: dir, Skip: v.Why})
+	}
+	why := ""
+	if v.Why != "" {
+		why = "setup ran: " + v.Why
+	}
 	r.send(j, f, domain.NoteText(domain.PhaseSetupRunning, b.Setup))
 	tail := func(output string) {
 		r.send(j, f, domain.NoteText(domain.PhaseSetupRunning, b.Setup+"\n"+output))
 	}
 	done, err := r.cfg.Host.Setup(ctx, Setup{Task: f.Task, Box: asField(name), Line: b.Setup, Dir: dir, Clean: b.Save}, tail)
 	if err != nil {
-		failed := b.Setup + "\n" + err.Error()
+		failed := lines(b.Setup, why, err.Error())
 		err = fmt.Errorf("set up %s/%s with %s: %w", b.Repo.Host, b.Repo.Path, b.Setup, err)
 		if ctx.Err() != nil {
 			return "", err
@@ -143,14 +153,40 @@ func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, name domain.Bo
 		j.setupFailures[name] = setupFail{f, &setupError{err}}
 		return "", j.setupFailures[name].err
 	}
-	note := b.Setup
-	for _, s := range []string{done.PutBack, done.Output} {
-		if s != "" {
-			note += "\n" + s
-		}
-	}
-	r.send(j, f, domain.NoteText(domain.PhaseSetup, note))
+	r.send(j, f, domain.NoteText(domain.PhaseSetup, lines(b.Setup, why, done.PutBack, done.Output)))
 	return done.PutBack, nil
+}
+
+// setupVerdict says whether a Box from a prepared state leaves setup out; a host it cannot read runs it, saying why.
+func (r *Runner) setupVerdict(ctx context.Context, f wire.Fence, name domain.BoxName, b wire.BoxSpec, dir string) domain.SetupVerdict {
+	if b.Warm == nil {
+		return domain.SetupVerdict{}
+	}
+	in, err := r.cfg.Host.SetupInputs(ctx, f.Task, asField(name), dir)
+	switch {
+	case err != nil:
+		return domain.SetupVerdict{Why: "moor could not compare the checkout with the prepared state: " + err.Error()}
+	case in.Skipped:
+		return domain.SetupVerdict{Skip: true, Why: domain.SetupSkipped}
+	case in.Started || in.Warm == "":
+		return domain.SetupVerdict{}
+	}
+	matched := b.Warm.Current && domain.BaseKey(in.Warm) == domain.BaseKey(b.Warm.Key)
+	return domain.SetupSkip(matched, in.Built, b.Setup, in.Files)
+}
+
+// skipSetup puts the prepared state's saved files back and marks the work tree set up without running the line.
+func (r *Runner) skipSetup(ctx context.Context, j *job, f wire.Fence, b wire.BoxSpec, s Setup) (string, error) {
+	done, err := r.cfg.Host.Setup(ctx, s, nil)
+	if err != nil {
+		return "", fmt.Errorf("set up %s/%s from the prepared state: %w", b.Repo.Host, b.Repo.Path, err)
+	}
+	r.send(j, f, domain.NoteText(domain.PhaseSetup, lines(b.Setup, "setup skipped: "+s.Skip, done.PutBack)))
+	return done.PutBack, nil
+}
+
+func lines(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), "\n")
 }
 
 // boxStop stops one Box of a task, or with no name every Box of it, and keeps everything else up. A stop with an older

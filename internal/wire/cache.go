@@ -9,6 +9,9 @@ type WarmState struct {
 	Volume  string    `json:"volume"`
 	BuiltAt time.Time `json:"built_at"`
 	Commit  string    `json:"commit"`
+	// Current says the portal found no build of other inputs after this state, so a Box from it may leave its setup line
+	// out. A runner older than it reads no such field, and a portal older than it sends none: both run setup.
+	Current bool `json:"current,omitempty"`
 	// Output and ImageBytes come only in the answer to warm.build: the setup output's tail and the image's size.
 	Output     string `json:"output,omitempty"`
 	ImageBytes int64  `json:"image_bytes,omitempty"`

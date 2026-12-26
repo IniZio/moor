@@ -155,6 +155,10 @@ func (d *Docker) saveBox(ctx context.Context, b setBox, key string) (domain.Warm
 	if err != nil {
 		return ws, err
 	}
+	record, err := setupRecord(ctx, b.name, b.from.Dir)
+	if err != nil {
+		return ws, err
+	}
 	if _, err := boxScript(ctx, b.name, forgetScript); err != nil {
 		return ws, fmt.Errorf("remove the Box's keys: %w", err)
 	}
@@ -177,6 +181,7 @@ func (d *Docker) saveBox(ctx context.Context, b setBox, key string) (domain.Warm
 	}
 	for k, v := range map[string]string{
 		labelProduct: d.cfg.Prefix, labelWarm: ws.Key, labelWarmCommit: ws.Commit, labelWarmBuilt: ws.BuiltAt.Format(time.RFC3339), labelWarmActive: active,
+		labelWarmSetup: record,
 	} {
 		args = append(args, "--change", "LABEL "+k+"="+strconv.Quote(v))
 	}

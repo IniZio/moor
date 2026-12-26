@@ -201,6 +201,8 @@ type WarmPick struct {
 	Use    *WarmRow
 	Failed *WarmRow
 	Cold   string
+	// Current says no build of other inputs came after Use, so its key matches the inputs the portal last read.
+	Current bool
 }
 
 // The reasons a task starts cold.
@@ -228,6 +230,9 @@ func PickWarm(rows []WarmRow, warmOK bool, box string) WarmPick {
 		p.Failed = nil
 	}
 	if p.Use != nil {
+		p.Current = !slices.ContainsFunc(rows, func(r WarmRow) bool {
+			return BaseKey(r.Key) != BaseKey(p.Use.Key) && !r.QueuedAt.Before(p.Use.QueuedAt)
+		})
 		return p
 	}
 	p.Cold = ColdNone
