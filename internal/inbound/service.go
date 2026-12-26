@@ -52,6 +52,10 @@ type Deps struct {
 	Stop   func(ctx context.Context, effects []task.Effect)
 	Hands  Hands
 	Log    *slog.Logger
+	// Said keeps a chat surface's deliveries; nil when the portal reads none.
+	Said SaidStore
+	// Known tells whether a surface's person, an email, is a person of moor; nil knows everyone.
+	Known func(ctx context.Context, p domain.Person) (bool, error)
 }
 
 type Service struct{ d Deps }

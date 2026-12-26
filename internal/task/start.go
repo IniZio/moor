@@ -26,6 +26,9 @@ type StartInput struct {
 	// RepoDefault is a start where the person picked no access: the task takes what the repository's settings give
 	// prompts, or read when they give none. Forge is then not read.
 	RepoDefault bool
+	// Said is the line written outside moor that started the task, such as a mention in Slack, nil for a start in moor.
+	// The task records it as a line that went in with the prompt, so a reply finds the mention and nothing types it again.
+	Said *domain.MessageData
 }
 
 // RepoSettingsError is a start that took the repository's access, whose settings do not read.
@@ -74,6 +77,9 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 	rows := []row{createdRow("started by " + string(in.By))}
 	if note != "" {
 		rows = append(rows, row{domain.KindNote, domain.NoteData{Text: note}})
+	}
+	if in.Said != nil {
+		rows = append(rows, row{domain.KindMessage, *in.Said}, row{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseLineOut, in.Said.ID)}})
 	}
 	return s.create(ctx, t, rows, spec)
 }

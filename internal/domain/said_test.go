@@ -7,26 +7,33 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+const (
+	kai domain.Person = "kai@example.com"
+	mei domain.Person = "mei@example.com"
+)
+
 func TestRouteSaid(t *testing.T) {
 	t.Parallel()
 	shop := domain.Repo{Host: "github.com", Path: "oursky/shop-web"}
 	api := domain.Repo{Host: "github.com", Path: "oursky/shop-api"}
-	running := &domain.Thread{Task: "t-7"}
-	waiting := &domain.Thread{}
+	running := &domain.Thread{Task: "t-7", StartedBy: kai}
+	waiting := &domain.Thread{StartedBy: kai, Line: &domain.MessageData{Origin: &domain.Origin{Account: "Kai"}}}
 	cases := []struct {
 		name   string
 		thread *domain.Thread
 		said   domain.Said
 		want   domain.Route
 	}{
-		{"a thread with a task hears the line", running, domain.Said{}, domain.Route{Kind: domain.RouteHear, Task: "t-7"}},
+		{"a thread with a task hears the line", running, domain.Said{By: kai}, domain.Route{Kind: domain.RouteHear, Task: "t-7"}},
+		{"a thread with a task hears another member", running, domain.Said{By: mei}, domain.Route{Kind: domain.RouteHear, Task: "t-7"}},
 		{"a thread with a task hears it though the line names a repository", running, domain.Said{Named: &api}, domain.Route{Kind: domain.RouteHear, Task: "t-7"}},
 		{"a line that names a repository starts on it", nil, domain.Said{Named: &shop, Channel: []domain.Repo{api}}, domain.Route{Kind: domain.RouteStart, Repo: shop}},
-		{"a thread still asking which repository starts on a named one", waiting, domain.Said{Named: &api}, domain.Route{Kind: domain.RouteStart, Repo: api}},
+		{"a thread still asking which repository starts on a named one", waiting, domain.Said{By: kai, Named: &api}, domain.Route{Kind: domain.RouteStart, Repo: api}},
+		{"a waiting thread refuses a new try by another member", waiting, domain.Said{By: mei, Named: &api}, domain.Route{Kind: domain.RouteRefuse, Why: "Only Kai can pick: the task runs on Kai's key."}},
 		{"a channel with one repository starts on it", nil, domain.Said{Channel: []domain.Repo{shop}}, domain.Route{Kind: domain.RouteStart, Repo: shop}},
 		{"a channel with several repositories asks which", nil, domain.Said{Channel: []domain.Repo{shop, api}}, domain.Route{Kind: domain.RouteAsk, Choices: []domain.Repo{shop, api}}},
 		{"a channel no repository names asks among all", nil, domain.Said{}, domain.Route{Kind: domain.RouteAsk}},
-		{"a thread still asking asks again", waiting, domain.Said{}, domain.Route{Kind: domain.RouteAsk}},
+		{"a thread still asking asks again", waiting, domain.Said{By: kai}, domain.Route{Kind: domain.RouteAsk}},
 		{"a refused person is refused whatever the thread holds", running, domain.Said{Refused: "a guest account", Named: &shop}, domain.Route{Kind: domain.RouteRefuse, Why: "a guest account"}},
 		{"a refused person with no thread is refused", nil, domain.Said{Refused: "a Slack Connect channel", Channel: []domain.Repo{shop}}, domain.Route{Kind: domain.RouteRefuse, Why: "a Slack Connect channel"}},
 	}
@@ -37,5 +44,46 @@ func TestRouteSaid(t *testing.T) {
 				t.Errorf("RouteSaid = %+v, want %+v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestRoutePick(t *testing.T) {
+	t.Parallel()
+	shop := domain.Repo{Host: "github.com", Path: "oursky/shop-web"}
+	waiting := &domain.Thread{StartedBy: kai, Line: &domain.MessageData{Origin: &domain.Origin{Account: "Kai"}}}
+	started := &domain.Thread{Task: "t-7", StartedBy: kai, Line: &domain.MessageData{Origin: &domain.Origin{Account: "Kai"}}}
+	cases := []struct {
+		name   string
+		thread *domain.Thread
+		pick   domain.Pick
+		want   domain.Route
+	}{
+		{"the starter's press starts", waiting, domain.Pick{By: kai, Repo: shop}, domain.Route{Kind: domain.RouteStart, Repo: shop}},
+		{"another member's press is refused with the starter's name", waiting, domain.Pick{By: mei, Repo: shop}, domain.Route{Kind: domain.RouteRefuse, Why: "Only Kai can pick: the task runs on Kai's key."}},
+		{"a press by no member is refused", waiting, domain.Pick{Repo: shop}, domain.Route{Kind: domain.RouteRefuse, Why: domain.SaidNotMember}},
+		{"a second press after the start starts nothing", started, domain.Pick{By: kai, Repo: shop}, domain.Route{Kind: domain.RouteRefuse, Why: "task t-7 already started", Task: "t-7"}},
+		{"another member's press after the start hears the same sentence", started, domain.Pick{By: mei, Repo: shop}, domain.Route{Kind: domain.RouteRefuse, Why: "Only Kai can pick: the task runs on Kai's key."}},
+		{"a press in no thread starts nothing", nil, domain.Pick{By: kai, Repo: shop}, domain.Route{Kind: domain.RouteRefuse, Why: "no thread asked which repository"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := domain.RoutePick(c.thread, c.pick); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("RoutePick = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestASaidLineIsNamedByItsDeliverySoAResendIsTheSameLine(t *testing.T) {
+	t.Parallel()
+	s := domain.Said{By: kai, Name: "Kai", Text: "fix it", Ref: "C1/1.0/1.0", URL: "https://x.slack.com/archives/C1/p10"}
+	got := s.Line("EvONE")
+	want := domain.MessageData{
+		Role: domain.RolePerson, By: kai, Text: "fix it", Source: domain.SourceTyped, ID: "slack-EvONE",
+		Origin: &domain.Origin{Surface: "Slack", Account: "Kai", Ref: "C1/1.0/1.0", URL: "https://x.slack.com/archives/C1/p10"},
+	}
+	if !reflect.DeepEqual(got, want) || got.Writer() != "Kai on Slack" {
+		t.Errorf("line %+v (writer %q), want %+v written by Kai on Slack", got, got.Writer(), want)
 	}
 }

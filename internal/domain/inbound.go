@@ -44,6 +44,19 @@ type InboundEvent struct {
 	Action     string
 	ReceivedAt time.Time
 	Outcome    string
+	// Body is the delivery as it came, which only its source's adapter reads, kept for a delivery stored before it is
+	// read. Tries counts the passes that failed to read or route it.
+	Body  []byte
+	Tries int
+}
+
+// UnreadDelivery is the outcome of a delivery stored as it came and not read yet: a pass reads, routes and finishes it.
+const UnreadDelivery = "stored: not read yet"
+
+// ThreadKey names a conversation on a chat surface: the surface, such as slack, and its key there, Said.Thread.
+type ThreadKey struct {
+	Surface string
+	Ref     string
 }
 
 // Occurrence is an event a source reported, read by that source's adapter into what the product needs.

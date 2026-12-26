@@ -28,6 +28,21 @@ const (
 	typeBlockActions  = "block_actions"
 )
 
+// The owner's answers to how Slack reaches moor, each in one place so another answer is a one-line change. The fourth,
+// who may add a line to a thread's task, is domain.RouteSaid's.
+const (
+	// takesPrivateChannels: a private channel the bot was invited to takes requests as a public one does. Inviting the
+	// bot is the consent.
+	takesPrivateChannels = true
+	// firstWordNamesRepo: the first word after the mention names the repository when it names an allowed one, and
+	// otherwise stays part of the prompt.
+	firstWordNamesRepo = true
+)
+
+// heard tells whether moor reads an event of this type. Only mentions of the bot are read, so a line in a task's thread
+// reaches the task only when it mentions the bot: moor never reads a channel's other messages.
+func heard(eventType string) bool { return eventType == typeAppMention }
+
 // ChannelRef names a channel as Slack does, by id and by name without the #.
 type ChannelRef struct{ ID, Name string }
 
@@ -51,8 +66,35 @@ type Reader struct {
 // Read reads an envelope into an Inbound: a Said for a mention of the bot, a Pick for a press of the repository
 // button, and for anything else a delivery with Ignored saying why. A delivery that Slack's own documentation says
 // cannot look as it does, or a lookup that failed, is an error: no line is guessed at, so the caller decides whether
-// to say so. Two deliveries of one event read the same, with the same DeliveryID.
+// to say so. Two deliveries of one event read the same, with the same DeliveryID, which is Key's.
 func (r *Reader) Read(ctx context.Context, env Envelope) (domain.Inbound, error) {
+	in, err := r.read(ctx, env)
+	in.DeliveryID = Key(env)
+	return in, err
+}
+
+// Key is the delivery key of an envelope, read with no lookup, so it can be stored before anything else is asked: the
+// event id of an event, which every resend of it carries in a new envelope, the trigger of a button press, and the
+// envelope's own id for anything else.
+func Key(env Envelope) string {
+	var k struct {
+		EventID   string `json:"event_id"`
+		Type      string `json:"type"`
+		TriggerID string `json:"trigger_id"`
+	}
+	if json.Unmarshal(env.Payload, &k) != nil {
+		return env.ID
+	}
+	switch {
+	case env.Type == typeEventsAPI && k.EventID != "":
+		return k.EventID
+	case env.Type == typeInteractive && k.Type == typeBlockActions && k.TriggerID != "":
+		return "pick:" + k.TriggerID
+	}
+	return env.ID
+}
+
+func (r *Reader) read(ctx context.Context, env Envelope) (domain.Inbound, error) {
 	switch env.Type {
 	case typeEventsAPI:
 		return r.readEvent(ctx, env)
@@ -120,7 +162,7 @@ func (r *Reader) readEvent(ctx context.Context, env Envelope) (domain.Inbound, e
 	if err := json.Unmarshal(env.Payload, &cb); err != nil {
 		return domain.Inbound{}, fmt.Errorf("read an events_api payload: %w", err)
 	}
-	if cb.Type != typeEventCallback || cb.Event.Type != typeAppMention {
+	if cb.Type != typeEventCallback || !heard(cb.Event.Type) {
 		return ignored(env.ID, cb.Event.Type, "a "+cb.Type+" "+cb.Event.Type+" event, and only mentions of the bot are read"), nil
 	}
 	if err := cb.checked(); err != nil {
@@ -159,11 +201,13 @@ func (r *Reader) said(ctx context.Context, cb callback) (domain.Said, error) {
 		return s, nil
 	}
 	s.By, s.Text = who.person, mentionless(ev.Text, cb.bots())
-	allowed, err := r.Repos.Allowed(ctx)
-	if err != nil {
-		return s, fmt.Errorf("read the allowed repositories: %w", err)
+	if firstWordNamesRepo {
+		allowed, err := r.Repos.Allowed(ctx)
+		if err != nil {
+			return s, fmt.Errorf("read the allowed repositories: %w", err)
+		}
+		s.Named, s.Text = nameRepo(s.Text, allowed)
 	}
-	s.Named, s.Text = nameRepo(s.Text, allowed)
 	if s.Channel, err = r.Repos.InChannel(ctx, ChannelRef{ID: ch.id, Name: ch.name}); err != nil {
 		return s, fmt.Errorf("read the repositories of channel %s: %w", ch.id, err)
 	}
@@ -198,6 +242,8 @@ func refusal(who account, ch channelInfo, wrapperShared bool) string {
 		return "a guest account"
 	case who.person == "":
 		return "an account with no email"
+	case ch.private && !takesPrivateChannels:
+		return "a private channel"
 	}
 	return ""
 }
@@ -366,8 +412,8 @@ func (l lookups) account(ctx context.Context, id string) (account, error) {
 
 // channelInfo is a channel as conversations.info shows it. Shared is true for a Slack Connect channel.
 type channelInfo struct {
-	id, name string
-	shared   bool
+	id, name        string
+	shared, private bool
 }
 
 func (l lookups) channel(ctx context.Context, id string) (channelInfo, error) {
@@ -376,10 +422,11 @@ func (l lookups) channel(ctx context.Context, id string) (channelInfo, error) {
 			ID          string `json:"id"`
 			Name        string `json:"name"`
 			IsExtShared bool   `json:"is_ext_shared"`
+			IsPrivate   bool   `json:"is_private"`
 		} `json:"channel"`
 	}
 	if err := l.call(ctx, l.token, "conversations.info", url.Values{"channel": {id}}, &out); err != nil {
 		return channelInfo{}, fmt.Errorf("look up channel %s: %w", id, err)
 	}
-	return channelInfo{id: id, name: out.Channel.Name, shared: out.Channel.IsExtShared}, nil
+	return channelInfo{id: id, name: out.Channel.Name, shared: out.Channel.IsExtShared, private: out.Channel.IsPrivate}, nil
 }

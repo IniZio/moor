@@ -35,9 +35,46 @@ type Pick struct {
 }
 
 // Thread is what moor holds of a conversation on a chat surface: the task it started, empty while it still asks which
-// repository to start on.
+// repository to start on or its starter has no agent key, and the person whose first line opened it, on whose key its
+// task runs. Line is that first line, which a start waits with.
 type Thread struct {
-	Task TaskID
+	Task      TaskID
+	StartedBy Person
+	Line      *MessageData
+}
+
+// Starter is how the surface shows the thread's starter, such as Kai, or their person when no line names them.
+func (t Thread) Starter() string {
+	if t.Line != nil && t.Line.Origin != nil && t.Line.Origin.Account != "" {
+		return t.Line.Origin.Account
+	}
+	return string(t.StartedBy)
+}
+
+// SurfaceSlack is the Origin.Surface of a line written in Slack, as "Kai on Slack" reads it.
+const SurfaceSlack = "Slack"
+
+// What moor answers a said line it takes no request from, in the design's words.
+const (
+	// SaidNotMember answers a guest, an account of another workspace, a Slack Connect channel, an account with no email,
+	// and an email no moor person has.
+	SaidNotMember = "moor takes requests only from members of this workspace in its own channels."
+	// SaidStopped answers a line in the thread of a task that was cancelled or superseded.
+	SaidStopped = "This task was stopped and takes no messages. Open in moor to run it again."
+)
+
+// OnlyStarter answers a pick, or a line in a thread still waiting for its start, by anyone but the starter.
+func OnlyStarter(t Thread) string {
+	name := t.Starter()
+	return "Only " + name + " can pick: the task runs on " + name + "'s key."
+}
+
+// Line is the said line as a line of its task's conversation, named by its delivery so a resend is the same line.
+func (s Said) Line(delivery string) MessageData {
+	return MessageData{
+		Role: RolePerson, By: s.By, Text: s.Text, Source: SourceTyped, ID: "slack-" + delivery,
+		Origin: &Origin{Surface: SurfaceSlack, Account: s.Name, Ref: s.Ref, URL: s.URL},
+	}
 }
 
 // RouteKind is where a said line goes.
@@ -65,18 +102,38 @@ type Route struct {
 
 // RouteSaid decides where a said line goes, given the thread it was written in, nil for the first line of one. A
 // refused writer is refused first, so a guest cannot steer a task by writing in its thread. A thread with a task
-// hears every other line. Otherwise a repository the line names starts, then the one repository the channel names; a
-// channel that names several asks which of them, and a channel that names none asks among all.
+// hears every other line. A thread still waiting for its start takes a new try only from its starter. Otherwise a
+// repository the line names starts, then the one repository the channel names; a channel that names several asks
+// which of them, and a channel that names none asks among all.
 func RouteSaid(thread *Thread, s Said) Route {
 	switch {
 	case s.Refused != "":
 		return Route{Kind: RouteRefuse, Why: s.Refused}
+	// The owner's answer to who may add a line to someone else's task: any member of the workspace, on the starter's key.
 	case thread != nil && thread.Task != "":
 		return Route{Kind: RouteHear, Task: thread.Task}
+	case thread != nil && s.By != thread.StartedBy:
+		return Route{Kind: RouteRefuse, Why: OnlyStarter(*thread)}
 	case s.Named != nil:
 		return Route{Kind: RouteStart, Repo: *s.Named}
 	case len(s.Channel) == 1:
 		return Route{Kind: RouteStart, Repo: s.Channel[0]}
 	}
 	return Route{Kind: RouteAsk, Choices: s.Channel}
+}
+
+// RoutePick decides what a press of the repository choice does, given the thread it was pressed in, nil when moor holds
+// none. Only the starter's press starts, since the task runs on the starter's key, and only while nothing started.
+func RoutePick(thread *Thread, p Pick) Route {
+	switch {
+	case p.By == "":
+		return Route{Kind: RouteRefuse, Why: SaidNotMember}
+	case thread == nil:
+		return Route{Kind: RouteRefuse, Why: "no thread asked which repository"}
+	case p.By != thread.StartedBy:
+		return Route{Kind: RouteRefuse, Why: OnlyStarter(*thread)}
+	case thread.Task != "":
+		return Route{Kind: RouteRefuse, Why: "task " + string(thread.Task) + " already started", Task: thread.Task}
+	}
+	return Route{Kind: RouteStart, Repo: p.Repo}
 }

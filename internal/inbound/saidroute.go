@@ -1,0 +1,200 @@
+package inbound
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+)
+
+// notKnown is the refusal of a writer whose email no moor person has. A person is matched by email alone, never by name.
+const notKnown = "an email no moor person has"
+
+// routeSaid routes a said line by its thread. The first line of a thread opens the thread's row before it starts or asks,
+// so a second line at the same instant waits for that row and becomes a line of its task, or is refused, never a second
+// start.
+func (s *Service) routeSaid(ctx context.Context, tx SaidTx, in domain.Inbound, known bool) (routed, error) {
+	said := *in.Said
+	if said.Refused == "" && !known {
+		said.Refused = notKnown
+	}
+	k := domain.ThreadKey{Surface: string(in.Source), Ref: said.Thread}
+	th, found, err := tx.Thread(ctx, k)
+	if err != nil {
+		return routed{}, fmt.Errorf("read the thread: %w", err)
+	}
+	line := said.Line(in.DeliveryID)
+	route := domain.RouteSaid(threadOf(th, found), said)
+	opens := route.Kind == domain.RouteStart || route.Kind == domain.RouteAsk
+	if opens && !found {
+		th = domain.Thread{StartedBy: said.By, Line: &line}
+		if opened, err := tx.OpenThread(ctx, k, th, s.d.Clock.Now()); err != nil || !opened {
+			return s.reread(ctx, tx, in, known, err)
+		}
+	}
+	return s.take(ctx, tx, route, said, opening{key: k, by: th.StartedBy, delivery: in.DeliveryID}, waitingLine(th, line))
+}
+
+// reread routes a line again once another transaction opened its thread first, which OpenThread waited for.
+func (s *Service) reread(ctx context.Context, tx SaidTx, in domain.Inbound, known bool, err error) (routed, error) {
+	if err != nil {
+		return routed{}, fmt.Errorf("open the thread: %w", err)
+	}
+	return s.routeSaid(ctx, tx, in, known)
+}
+
+// opening is the thread a start fills: its key, the starter on whose key the task runs, and the delivery that starts it.
+type opening struct {
+	key      domain.ThreadKey
+	by       domain.Person
+	delivery string
+}
+
+func (s *Service) take(ctx context.Context, tx SaidTx, route domain.Route, said domain.Said, o opening, line domain.MessageData) (routed, error) {
+	switch route.Kind {
+	case domain.RouteRefuse:
+		return routed{outcome: refusedSaid(said, route.Why)}, nil
+	case domain.RouteHear:
+		return s.hearSaid(ctx, tx, route.Task, line)
+	case domain.RouteAsk:
+		return routed{outcome: asked(route.Choices)}, nil
+	case domain.RouteStart:
+		return s.startThread(ctx, tx, o, route.Repo, line)
+	}
+	return routed{}, fmt.Errorf("route kind %d: %w", route.Kind, errRouteKind)
+}
+
+var errRouteKind = errors.New("no such route")
+
+func threadOf(th domain.Thread, found bool) *domain.Thread {
+	if !found {
+		return nil
+	}
+	return &th
+}
+
+// waitingLine is the line a waiting thread starts with: a new try's, keeping the text the thread waited with when the
+// new try only named the repository.
+func waitingLine(th domain.Thread, line domain.MessageData) domain.MessageData {
+	if strings.TrimSpace(line.Text) == "" && th.Line != nil {
+		line.Text = th.Line.Text
+	}
+	return line
+}
+
+func refusedSaid(said domain.Said, why string) string {
+	if said.Refused != "" {
+		return "refused (" + said.Refused + "): " + domain.SaidNotMember
+	}
+	return "refused: " + why
+}
+
+func asked(choices []domain.Repo) string {
+	if len(choices) == 0 {
+		return "asked which repository, among every allowed one"
+	}
+	names := make([]string, len(choices))
+	for i, r := range choices {
+		names[i] = r.String()
+	}
+	return "asked which repository: " + strings.Join(names, ", ")
+}
+
+// routePick starts a waiting thread's task on the repository its starter picked. Anyone else's press, or a press after
+// the start, starts nothing.
+func (s *Service) routePick(ctx context.Context, tx SaidTx, in domain.Inbound, allowed []domain.Repo) (routed, error) {
+	p := *in.Pick
+	k := domain.ThreadKey{Surface: string(in.Source), Ref: p.Thread}
+	th, found, err := tx.Thread(ctx, k)
+	if err != nil {
+		return routed{}, fmt.Errorf("read the thread: %w", err)
+	}
+	route := domain.RoutePick(threadOf(th, found), p)
+	switch {
+	case route.Kind == domain.RouteRefuse:
+		return routed{outcome: "refused: " + route.Why}, nil
+	case !slices.Contains(allowed, route.Repo):
+		return routed{outcome: "refused: " + domain.NotInstalled(route.Repo.Path)}, nil
+	}
+	return s.startThread(ctx, tx, opening{key: k, by: th.StartedBy, delivery: in.DeliveryID}, route.Repo, *th.Line)
+}
+
+// startThread starts the thread's task as its starter's prompt start, the one the web form makes, with the said line as
+// the task's first line. A start moor refuses, such as one with no agent key, leaves the thread waiting, so a new try
+// starts it. Of two starts at once the second finds the thread taken and routes again.
+func (s *Service) startThread(ctx context.Context, tx SaidTx, o opening, repo domain.Repo, line domain.MessageData) (routed, error) {
+	id, err := tx.NextTaskID(ctx)
+	if err != nil {
+		return routed{}, fmt.Errorf("task number: %w", err)
+	}
+	out, err := task.New(tx, s.d.Clock, s.d.Config).StartByPerson(ctx, task.StartInput{ID: id, Repo: repo, Prompt: line.Text, By: o.by, RepoDefault: true, Said: &line})
+	if why := notStarted(err); why != "" {
+		return routed{outcome: "not started: " + why}, nil
+	}
+	if err != nil {
+		return routed{}, fmt.Errorf("start on %s: %w", repo, err)
+	}
+	took, err := tx.StartThread(ctx, o.key, out.Task.ID)
+	if err != nil {
+		return routed{}, fmt.Errorf("start the thread: %w", err)
+	}
+	if !took {
+		return routed{}, errRaced
+	}
+	if err := tx.LinkInbound(ctx, domain.EventSource(o.key.Surface), o.delivery, out.Task.ID); err != nil {
+		return routed{}, fmt.Errorf("link the delivery: %w", err)
+	}
+	effects := append(out.Effects, task.Effect{Kind: task.Started, Task: out.Task.ID})
+	return routed{outcome: "started task " + string(out.Task.ID) + " on " + repo.String(), effects: effects}, nil
+}
+
+// notStarted is why moor refused a start, as a person reads it, empty for an error that is no refusal.
+func notStarted(err error) string {
+	var key *domain.MissingKeyError
+	var unread *task.RepoSettingsError
+	var cannot *domain.StartRefusedError
+	switch {
+	case errors.As(err, &key), errors.As(err, &unread), errors.As(err, &cannot):
+		return strings.TrimPrefix(err.Error(), "Not started: ")
+	case errors.Is(err, task.ErrBadInput):
+		return "no prompt after the repository's name"
+	}
+	return ""
+}
+
+// hearSaid passes a line to its thread's task, which reopens, holds or steers, as a GitHub mention is.
+func (s *Service) hearSaid(ctx context.Context, tx SaidTx, id domain.TaskID, line domain.MessageData) (routed, error) {
+	t, err := tx.Load(ctx, id)
+	if err != nil {
+		return routed{}, fmt.Errorf("load task %s: %w", id, err)
+	}
+	out, err := task.New(tx, s.d.Clock, s.d.Config).Hear(ctx, id, line)
+	if why := notHeard(t, err); why != "" {
+		return routed{outcome: why}, nil
+	}
+	if err != nil {
+		return routed{}, fmt.Errorf("pass the line to task %s: %w", id, err)
+	}
+	outcome := "passed to task " + string(id)
+	if t.Ended() && out.Task.State == domain.Queued {
+		outcome += ", which starts again"
+	}
+	return routed{outcome: outcome, effects: out.Effects, heard: &heardLine{task: id, line: line}}, nil
+}
+
+// notHeard is the outcome of a line its task refused, in the design's words for a stopped task and a starter whose key
+// is gone, empty for an error that is no refusal.
+func notHeard(t domain.Task, err error) string {
+	var gone *domain.KeyGoneError
+	switch {
+	case errors.As(err, &gone):
+		return "not passed: Not sent: " + gone.Error() + "."
+	case errors.Is(err, domain.ErrRefused) && (t.State == domain.Cancelled || t.State == domain.Superseded):
+		return "not passed: " + domain.SaidStopped
+	}
+	return notPassed(t, err)
+}
