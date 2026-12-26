@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
@@ -46,7 +48,7 @@ func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, b
 		return domain.PromptsMoved(n, t.Repo, cur.N)
 	}
 	actions := spec.Prompts.With(applied.PlainGrant(t.Repo))
-	text, err := yamlfile.EditRepoSpec([]byte(cur.Text), []domain.SpecEdit{{Key: promptsKey, Value: promptsValue(actions)}})
+	text, err := yamlfile.EditRepoSpec([]byte(cur.Text), []domain.SpecEdit{{Key: promptsKey, Value: promptsValue(actions, spec.Prompts.Rules())}})
 	if err != nil {
 		return domain.PromptsUnchanged(n, t.Repo, err.Error())
 	}
@@ -65,14 +67,26 @@ func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, b
 	return domain.PromptsAllowed(n, t.Repo, actions, saved.Version.N)
 }
 
-// promptsValue is the YAML value of promptsKey that starts prompts with actions.
-func promptsValue(actions []domain.ForgeAction) string {
-	out := `{".": [`
-	for i, act := range actions {
-		if i > 0 {
-			out += ", "
-		}
-		out += string(act)
+// promptsValue is the YAML value of promptsKey that starts prompts with actions and the push rules they already have.
+func promptsValue(actions []domain.ForgeAction, rules []domain.PushRule) string {
+	items := make([]string, 0, len(actions)+len(rules))
+	for _, act := range actions {
+		items = append(items, string(act))
 	}
-	return out + "]}"
+	for _, r := range rules {
+		item := "{push: {branches: [" + quoted(r.Branches) + "]"
+		if len(r.Paths) > 0 {
+			item += ", paths: [" + quoted(r.Paths) + "]"
+		}
+		items = append(items, item+"}}")
+	}
+	return `{".": [` + strings.Join(items, ", ") + "]}"
+}
+
+func quoted(texts []string) string {
+	out := make([]string, len(texts))
+	for i, s := range texts {
+		out[i] = strconv.Quote(s)
+	}
+	return strings.Join(out, ", ")
 }

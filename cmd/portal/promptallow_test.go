@@ -83,7 +83,7 @@ func TestAllowForPromptsHereOnSettingsThatMovedOnAppliesTheTaskAndLeavesTheRepos
 		t.Fatal(err)
 	}
 	path := "/inbox/tasks/61/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"
-	moved := "Applied v2 here. The settings of example-org/shop-web moved to v1 meanwhile and were not changed. Add the line on Repositories."
+	moved := "Applied v2 here. The settings of example-org/shop-web moved on to version 1 meanwhile, so they were left as they are. Set what prompts start with on Repositories."
 	a.do(req{method: http.MethodPost, path: path, person: "Mia", form: url.Values{"pick": {allowPrompts}}, headers: map[string]string{"HX-Request": "true"}}).
 		has(t, http.StatusOK, moved+" Moved to Done.")
 	if got := a.loadTask("61"); got.SpecVersion != 2 || !slices.Contains(got.Grant(shopWeb), domain.ForgePush) {

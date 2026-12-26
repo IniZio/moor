@@ -51,6 +51,14 @@ func (p RepoPrompts) With(actions []ForgeAction) []ForgeAction {
 	return out
 }
 
+// Rules are the push rules p starts prompts with, which Allow for prompts here keeps.
+func (p RepoPrompts) Rules() []PushRule {
+	if len(p.Forge) == 0 {
+		return nil
+	}
+	return p.Forge[0].Pushes
+}
+
 // PromptsAlso is the line of a proposal's card that says what Allow for prompts here adds besides Apply.
 func PromptsAlso(repo Repo, added []ForgeAction) string {
 	return "Also lets every new prompt on " + shownRepo(repo) + " start with " + actionList(added) + "."
@@ -69,7 +77,7 @@ func PromptsAllowed(n int, repo Repo, actions []ForgeAction, saved int) string {
 // PromptsMoved is the decision of Allow for prompts here that applied the task's version n and left repo's settings,
 // which moved on to version newest while the person decided.
 func PromptsMoved(n int, repo Repo, newest int) string {
-	return fmt.Sprintf("Applied v%d here. The settings of %s moved to v%d meanwhile and were not changed. Add the line on Repositories.", n, shownRepo(repo), newest)
+	return fmt.Sprintf("Applied v%d here. The settings of %s moved on to version %d meanwhile, so they were left as they are. Set what prompts start with on Repositories.", n, shownRepo(repo), newest)
 }
 
 // PromptsUnchanged is the decision of Allow for prompts here that applied the task's version n and could not save repo's
