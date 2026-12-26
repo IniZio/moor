@@ -439,7 +439,7 @@ func (h *holding) pickWarm(ctx context.Context, t domain.Task) *wire.WarmState {
 	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseWarm, p.Line(h.c.cfg.Clock.Now()))})
 	if u := p.Use; u != nil {
 		st := u.State()
-		return &wire.WarmState{Key: st.Key, Image: st.Image, Volume: st.Volume, BuiltAt: st.BuiltAt, Commit: st.Commit}
+		return &wire.WarmState{Key: st.Key, Image: st.Image, Volume: st.Volume, BuiltAt: st.BuiltAt, Commit: st.Commit, Current: p.Current}
 	}
 	return nil
 }

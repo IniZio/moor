@@ -126,6 +126,10 @@ func (h *fakeHost) ListGitCache(context.Context) ([]runner.GitMirror, error) {
 	return slices.Clone(h.mirrors), nil
 }
 
+func (h *fakeHost) SetupInputs(context.Context, string, domain.BoxName, string) (runner.SetupInputs, error) {
+	return runner.SetupInputs{}, nil
+}
+
 func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (runner.SetupDone, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

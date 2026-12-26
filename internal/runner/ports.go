@@ -125,6 +125,17 @@ type Setup struct {
 	// Dir is the work tree's directory below /workspace the line runs in, empty for /workspace itself.
 	Dir   string
 	Clean bool
+	// Skip, when set, is why the line is left out: the saved files go back and the work tree is marked set up.
+	Skip string
+}
+
+// SetupInputs is how a Box's work tree stands before setup: started or skipped there, the key and record (nil for none)
+// of the prepared state the Box was made from, and the setup inputs of the checkout.
+type SetupInputs struct {
+	Started, Skipped bool
+	Warm             string
+	Built            *domain.SetupRecord
+	Files            []domain.DepFile
 }
 
 // SetupDone is how a setup line that worked ended: the line that names the saved files put back before it, and the tail
@@ -179,6 +190,7 @@ type Host interface {
 	// Place writes the files the mirror holds and lists them for the desk's harness to import. It gives the commit.
 	Place(ctx context.Context, p Place) (string, error)
 	Setup(ctx context.Context, s Setup, tail func(output string)) (SetupDone, error)
+	SetupInputs(ctx context.Context, task string, box domain.BoxName, dir string) (SetupInputs, error)
 	Down(ctx context.Context, f wire.Fence) error
 	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes. StartBox starts a stopped
 	// one and returns once it answers exec, true when it was stopped. Both leave a Box already so as it is.

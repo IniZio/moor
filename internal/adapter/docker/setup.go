@@ -112,6 +112,7 @@ type SetupRun struct {
 	Box       domain.BoxName
 	Dir, Line string
 	Clean     bool
+	Skip      string
 }
 
 // SetupDone is how a setup line that worked ended: the line that names the files put back before it, empty for none,
@@ -131,6 +132,9 @@ func (d *Docker) RunSetup(ctx context.Context, s SetupRun, tail func(string)) (S
 	kept, err := d.putBack(ctx, w)
 	if err != nil {
 		return SetupDone{}, err
+	}
+	if s.Skip != "" {
+		return SetupDone{PutBack: kept}, skipSetup(ctx, w, s.Skip)
 	}
 	out, err := setupKeeping(ctx, w, s.Line, taskKeep, taskBytes, tail)
 	if err != nil && kept != "" {
