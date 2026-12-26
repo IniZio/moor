@@ -98,10 +98,10 @@ func TestAMentionIsReadIntoASaidWithItsKeys(t *testing.T) {
 	f := newFake(t)
 	f.AddUser(slacktest.User{ID: kai, Name: "kai", RealName: "Kai Chan", DisplayName: "Kai", Email: "kai@example.com"})
 	r := settings()
-	in := mustRead(t, readerOn(f, r), callback("Ev1", mentionOf("oursky/shop-api fix the login copy")))
+	in := mustRead(t, readerOn(f, r), callback("Ev1", mentionOf("oursky/shop-web fix the login copy")))
 	want := domain.Said{
 		Thread: "T0FAKE/C0SHOP/" + rootTS, Ref: "C0SHOP/" + rootTS + "/" + rootTS, By: "kai@example.com", Name: "Kai",
-		Text: "fix the login copy", Named: &shopAPI, Channel: []domain.Repo{shopWeb},
+		Text: "fix the login copy", Named: &shopWeb, Channel: []domain.Repo{shopWeb},
 		URL: "https://fake-workspace.slack.com/archives/C0SHOP/p1800000000000100",
 	}
 	if in.Source != slack.Source || in.DeliveryID != "Ev1" || in.Event != "app_mention" || in.Ignored != "" || in.Pick != nil {
@@ -129,29 +129,36 @@ func TestAMentionInAThreadIsKeyedByThePlaceTheThreadStartedAt(t *testing.T) {
 	}
 }
 
+// In #shop, which names shop-web, the first word picks only shop-web; in #quiet, which names none, it picks among every
+// allowed repository. A word that picks none stays part of the prompt.
 func TestTheFirstWordNamesTheRepository(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
+	f.AddChannel(slacktest.Channel{ID: quiet, Name: "quiet"})
 	cases := []struct {
-		text, rest string
-		named      *domain.Repo
+		channel, text, rest string
+		named               *domain.Repo
 	}{
-		{"shop-web fix the copy", "fix the copy", &shopWeb},
-		{"oursky/shop-web fix the copy", "fix the copy", &shopWeb},
-		{"github.com/oursky/shop-web fix the copy", "fix the copy", &shopWeb},
-		{"SHOP-WEB, fix the copy", "fix the copy", &shopWeb},
-		{"shop-web", "", &shopWeb},
-		{"shop-api fix it", "shop-api fix it", nil},
-		{"acme/shop-api fix it", "fix it", &acmeAPI},
-		{"fix the copy in shop-web", "fix the copy in shop-web", nil},
-		{"please fix it", "please fix it", nil},
-		{"", "", nil},
-		{"shop-web line one\nline two", "line one\nline two", &shopWeb},
+		{shop, "shop-web fix the copy", "fix the copy", &shopWeb},
+		{shop, "oursky/shop-web fix the copy", "fix the copy", &shopWeb},
+		{shop, "github.com/oursky/shop-web fix the copy", "fix the copy", &shopWeb},
+		{shop, "SHOP-WEB, fix the copy", "fix the copy", &shopWeb},
+		{shop, "shop-web", "", &shopWeb},
+		{shop, "acme/shop-api fix it", "acme/shop-api fix it", nil},
+		{shop, "fix the copy in shop-web", "fix the copy in shop-web", nil},
+		{shop, "please fix it", "please fix it", nil},
+		{shop, "", "", nil},
+		{shop, "shop-web line one\nline two", "line one\nline two", &shopWeb},
+		{quiet, "shop-api fix it", "shop-api fix it", nil},
+		{quiet, "acme/shop-api fix it", "fix it", &acmeAPI},
+		{quiet, "shop-web fix the copy", "fix the copy", &shopWeb},
 	}
 	for _, c := range cases {
-		t.Run(c.text, func(t *testing.T) {
+		t.Run(c.channel+" "+c.text, func(t *testing.T) {
 			t.Parallel()
-			s := mustSaid(t, readerOn(f, settings()), callback("Ev3", mentionOf(c.text)))
+			ev := mentionOf(c.text)
+			ev["channel"] = c.channel
+			s := mustSaid(t, readerOn(f, settings()), callback("Ev3", ev))
 			if !reflect.DeepEqual(s.Named, c.named) || s.Text != c.rest {
 				t.Errorf("named %v, text %q; want named %v, text %q", s.Named, s.Text, c.named, c.rest)
 			}
@@ -169,16 +176,23 @@ func TestSlacksEscapesAreReadAndOnlyTheBotsMentionIsTakenOut(t *testing.T) {
 	}
 }
 
+// The allowed repositories are asked only in a channel that names none, where the first word picks among them.
 func TestAnUnreadableSettingsListIsAnErrorNotAGuess(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
-	for name, set := range map[string]func(*repos){
-		"the allowed repositories":   func(r *repos) { r.allowedErr = errors.New("the database is down") },
-		"the channel's repositories": func(r *repos) { r.channelErr = errors.New("the database is down") },
+	f.AddChannel(slacktest.Channel{ID: quiet, Name: "quiet"})
+	for name, c := range map[string]struct {
+		set     func(*repos)
+		channel string
+	}{
+		"the allowed repositories":   {func(r *repos) { r.allowedErr = errors.New("the database is down") }, quiet},
+		"the channel's repositories": {func(r *repos) { r.channelErr = errors.New("the database is down") }, shop},
 	} {
 		r := settings()
-		set(r)
-		if _, err := readerOn(f, r).Read(context.Background(), callback("Ev5", mentionOf("shop-web fix it"))); err == nil {
+		c.set(r)
+		ev := mentionOf("shop-web fix it")
+		ev["channel"] = c.channel
+		if _, err := readerOn(f, r).Read(context.Background(), callback("Ev5", ev)); err == nil {
 			t.Errorf("Read gave no error with %s unreadable, want one so the line is not started on a guess", name)
 		}
 	}
@@ -204,6 +218,15 @@ func TestSomeoneMoorTakesNoRequestFromIsMarkedOnTheSaidNotDropped(t *testing.T) 
 		{"a Slack Connect channel", func(f *slacktest.Fake) { f.AddChannel(slacktest.Channel{ID: shop, Name: "shop", ExtShared: true}) }, kai, "Slack Connect"},
 		{"an account with no email", func(f *slacktest.Fake) { f.AddUser(slacktest.User{ID: "U0G", Name: "g"}) }, "U0G", "no email"},
 		{"a bot with no users:read.email scope", func(f *slacktest.Fake) { f.SetScopes("app_mentions:read", "users:read", "channels:read") }, kai, "no email"},
+		{"a deactivated account", func(f *slacktest.Fake) {
+			f.AddUser(slacktest.User{ID: "U0G", Name: "g", Email: "g@x.com", Deleted: true})
+		}, "U0G", "deactivated"},
+		{"an email Slack has not confirmed", func(f *slacktest.Fake) {
+			f.AddUser(slacktest.User{ID: "U0G", Name: "g", Email: "g@x.com", EmailUnconfirmed: true})
+		}, "U0G", "not confirmed"},
+		{"an account Slack shows no is_email_confirmed for", func(f *slacktest.Fake) {
+			f.AddUser(slacktest.User{ID: "U0G", Name: "g", Email: "g@x.com", NoEmailConfirmed: true})
+		}, "U0G", "not confirmed"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

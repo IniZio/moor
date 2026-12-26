@@ -19,6 +19,9 @@ func (f *Fake) userInfo(a args) (map[string]any, error) {
 		"is_ultra_restricted": u.SingleChannelGuest, "is_bot": u.ID == BotUserID, "updated": f.now(), "is_app_user": false,
 		"color": "9f69e7", "tz": "UTC", "tz_label": "Coordinated Universal Time", "tz_offset": 0, "has_2fa": false,
 	}
+	if !u.NoEmailConfirmed {
+		doc["is_email_confirmed"] = !u.EmailUnconfirmed
+	}
 	if u.Connect {
 		doc["team_id"], doc["is_stranger"] = "T0OTHER", true
 	}

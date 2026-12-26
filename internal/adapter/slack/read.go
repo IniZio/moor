@@ -95,13 +95,32 @@ func Key(env Envelope) string {
 }
 
 func (r *Reader) read(ctx context.Context, env Envelope) (domain.Inbound, error) {
-	switch env.Type {
-	case typeEventsAPI:
-		return r.readEvent(ctx, env)
-	case typeInteractive:
+	if in, skip := Ignored(env); skip {
+		return in, nil
+	}
+	if env.Type == typeInteractive {
 		return r.readPress(ctx, env)
 	}
-	return ignored(env.ID, env.Type, "a "+env.Type+" message, which moor does not read"), nil
+	return r.readEvent(ctx, env)
+}
+
+// Ignored is the delivery moor sets aside on what the envelope alone shows, with no lookup, and false for any other.
+func Ignored(env Envelope) (domain.Inbound, bool) {
+	switch env.Type {
+	case typeEventsAPI:
+		var cb callback
+		if json.Unmarshal(env.Payload, &cb) != nil {
+			return domain.Inbound{}, false
+		}
+		return cb.ignored(env.ID)
+	case typeInteractive:
+		var p press
+		if json.Unmarshal(env.Payload, &p) != nil {
+			return domain.Inbound{}, false
+		}
+		return p.ignored(env.ID)
+	}
+	return ignored(env.ID, env.Type, "a "+env.Type+" message, which moor does not read"), true
 }
 
 func ignored(id, event, why string) domain.Inbound {
@@ -144,6 +163,16 @@ func (c callback) bots() []string {
 	return ids
 }
 
+func (c callback) ignored(id string) (domain.Inbound, bool) {
+	switch {
+	case c.Type != typeEventCallback || !heard(c.Event.Type):
+		return ignored(id, c.Event.Type, "a "+c.Type+" "+c.Event.Type+" event, and only mentions of the bot are read"), true
+	case c.Event.BotID != "" || slices.Contains(c.bots(), c.Event.User):
+		return ignored(cmpOr(c.EventID, id), c.Event.Type, "a mention written by a bot"), true
+	}
+	return domain.Inbound{}, false
+}
+
 // checked refuses a mention that lacks what the app_mention page shows every one has.
 func (c callback) checked() error {
 	switch {
@@ -162,14 +191,8 @@ func (r *Reader) readEvent(ctx context.Context, env Envelope) (domain.Inbound, e
 	if err := json.Unmarshal(env.Payload, &cb); err != nil {
 		return domain.Inbound{}, fmt.Errorf("read an events_api payload: %w", err)
 	}
-	if cb.Type != typeEventCallback || !heard(cb.Event.Type) {
-		return ignored(env.ID, cb.Event.Type, "a "+cb.Type+" "+cb.Event.Type+" event, and only mentions of the bot are read"), nil
-	}
 	if err := cb.checked(); err != nil {
 		return domain.Inbound{}, fmt.Errorf("read an events_api payload: %w", err)
-	}
-	if cb.Event.BotID != "" || slices.Contains(cb.bots(), cb.Event.User) {
-		return ignored(cb.EventID, cb.Event.Type, "a mention written by a bot"), nil
 	}
 	said, err := r.said(ctx, cb)
 	if err != nil {
@@ -201,17 +224,30 @@ func (r *Reader) said(ctx context.Context, cb callback) (domain.Said, error) {
 		return s, nil
 	}
 	s.By, s.Text = who.person, mentionless(ev.Text, cb.bots())
-	if firstWordNamesRepo {
-		allowed, err := r.Repos.Allowed(ctx)
-		if err != nil {
-			return s, fmt.Errorf("read the allowed repositories: %w", err)
-		}
-		s.Named, s.Text = nameRepo(s.Text, allowed)
-	}
 	if s.Channel, err = r.Repos.InChannel(ctx, ChannelRef{ID: ch.id, Name: ch.name}); err != nil {
 		return s, fmt.Errorf("read the repositories of channel %s: %w", ch.id, err)
 	}
+	if firstWordNamesRepo {
+		among, err := r.firstWordPicksAmong(ctx, s.Channel)
+		if err != nil {
+			return s, err
+		}
+		s.Named, s.Text = nameRepo(s.Text, among)
+	}
 	return s, nil
+}
+
+// firstWordPicksAmong is the owner's answer to what the first word may pick: the channel's repositories when it names
+// any, and else every allowed repository.
+func (r *Reader) firstWordPicksAmong(ctx context.Context, channel []domain.Repo) ([]domain.Repo, error) {
+	if len(channel) > 0 {
+		return channel, nil
+	}
+	allowed, err := r.Repos.Allowed(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the allowed repositories: %w", err)
+	}
+	return allowed, nil
 }
 
 func cmpOr(a, b string) string {
@@ -236,14 +272,28 @@ func (r *Reader) link(ev event, root string) string {
 // refusal is why moor takes no request from this person here, or empty when it takes it.
 func refusal(who account, ch channelInfo, wrapperShared bool) string {
 	switch {
-	case who.stranger || ch.shared || wrapperShared:
+	case ch.shared || wrapperShared:
 		return "a Slack Connect channel or a person from another workspace"
-	case who.guest:
-		return "a guest account"
-	case who.person == "":
-		return "an account with no email"
 	case ch.private && !takesPrivateChannels:
 		return "a private channel"
+	}
+	return who.refused()
+}
+
+// refused is the owner's answer to whose email counts: a workspace member, no guest, not deactivated, with an email
+// Slack marks confirmed. Slack's user page does not say when is_email_confirmed is left out, so absent is unconfirmed.
+func (a account) refused() string {
+	switch {
+	case a.stranger:
+		return "a Slack Connect channel or a person from another workspace"
+	case a.guest:
+		return "a guest account"
+	case a.deleted:
+		return "a deactivated account"
+	case a.person == "":
+		return "an account with no email"
+	case !a.confirmed:
+		return "an email Slack has not confirmed"
 	}
 	return ""
 }
@@ -317,6 +367,18 @@ func (p press) team() string {
 
 func (p press) channel() string { return cmpOr(p.Channel.ID, p.Container.ChannelID) }
 
+func isPick(a action) bool { return a.ActionID == PickAction }
+
+func (p press) ignored(id string) (domain.Inbound, bool) {
+	switch {
+	case p.Type != typeBlockActions:
+		return ignored(id, p.Type, "a "+p.Type+" interaction, and only button presses are read"), true
+	case !slices.ContainsFunc(p.Actions, isPick):
+		return ignored("pick:"+p.TriggerID, p.Type, "a button that does not pick a repository"), true
+	}
+	return domain.Inbound{}, false
+}
+
 // checked refuses a press that lacks what the block_actions page shows every one has.
 func (p press) checked() error {
 	if p.TriggerID == "" || p.User.ID == "" || p.team() == "" || p.channel() == "" || p.Container.MessageTS == "" {
@@ -330,13 +392,7 @@ func (r *Reader) readPress(ctx context.Context, env Envelope) (domain.Inbound, e
 	if err := json.Unmarshal(env.Payload, &p); err != nil {
 		return domain.Inbound{}, fmt.Errorf("read an interactive payload: %w", err)
 	}
-	if p.Type != typeBlockActions {
-		return ignored(env.ID, p.Type, "a "+p.Type+" interaction, and only button presses are read"), nil
-	}
-	i := slices.IndexFunc(p.Actions, func(a action) bool { return a.ActionID == PickAction })
-	if i < 0 {
-		return ignored("pick:"+p.TriggerID, p.Type, "a button that does not pick a repository"), nil
-	}
+	i := slices.IndexFunc(p.Actions, isPick)
 	if err := p.checked(); err != nil {
 		return domain.Inbound{}, fmt.Errorf("read an interactive payload: %w", err)
 	}
@@ -353,7 +409,7 @@ func (r *Reader) readPress(ctx context.Context, env Envelope) (domain.Inbound, e
 		return domain.Inbound{}, err
 	}
 	pick := domain.Pick{Thread: p.team() + "/" + p.channel() + "/" + cmpOr(p.Message.ThreadTS, p.Container.MessageTS), Repo: repo}
-	if !who.stranger && !who.guest {
+	if who.refused() == "" {
 		pick.By = who.person
 	}
 	return domain.Inbound{Source: Source, DeliveryID: "pick:" + p.TriggerID, Event: p.Type, Pick: &pick}, nil
@@ -379,10 +435,12 @@ func (r *Reader) api(ctx context.Context) (lookups, error) {
 
 // account is a person as users.info shows them. Person is their email, empty when Slack shows none.
 type account struct {
-	person   domain.Person
-	name     string
-	guest    bool
-	stranger bool
+	person    domain.Person
+	name      string
+	guest     bool
+	stranger  bool
+	deleted   bool
+	confirmed bool
 }
 
 func (l lookups) account(ctx context.Context, id string) (account, error) {
@@ -393,6 +451,8 @@ func (l lookups) account(ctx context.Context, id string) (account, error) {
 			Restricted   bool   `json:"is_restricted"`
 			UltraRestric bool   `json:"is_ultra_restricted"`
 			Stranger     bool   `json:"is_stranger"`
+			Deleted      bool   `json:"deleted"`
+			Confirmed    *bool  `json:"is_email_confirmed"`
 			Profile      struct {
 				Email       string `json:"email"`
 				DisplayName string `json:"display_name"`
@@ -406,7 +466,7 @@ func (l lookups) account(ctx context.Context, id string) (account, error) {
 	u := out.User
 	return account{
 		person: domain.Person(u.Profile.Email), name: cmpOr(u.Profile.DisplayName, cmpOr(u.Profile.RealName, cmpOr(u.RealName, u.Name))),
-		guest: u.Restricted || u.UltraRestric, stranger: u.Stranger,
+		guest: u.Restricted || u.UltraRestric, stranger: u.Stranger, deleted: u.Deleted, confirmed: u.Confirmed != nil && *u.Confirmed,
 	}, nil
 }
 
