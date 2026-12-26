@@ -44,6 +44,7 @@ type portal struct {
 	notifier *web.Notifier
 	heldOut  *heldOut
 	owing    answer.Owing
+	slack    *slackFront
 	shows    *sync.WaitGroup
 	close    func()
 }
@@ -75,6 +76,7 @@ func build(ctx context.Context, cfg config) (http.Handler, func(), error) {
 	}
 	loops.Go(func() { p.heldOut.loop(clock, heldOutEvery) })
 	loops.Go(func() { sweepDeliveries(clock, p.answers, p.owing, deliverEvery) })
+	loops.Go(func() { p.slack.run(clock) })
 	return p.handler, func() { stop(); loops.Wait(); p.close() }, nil
 }
 
@@ -128,6 +130,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
 		OwnKey: tasks.OwnKey, Clock: systemClock{}, Config: taskCfg,
 		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: heardHands{conversation.New(conversation.Deps{Tasks: db, Lines: terms{rn.control}}), hub},
+		Said: saidStore{db}, Known: knownBySignIn(cfg.signIn.mode),
 	})
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable))
 	hub.people = signIn
@@ -150,7 +153,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
 		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, read.list, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier,
-		heldOut: held, owing: db, shows: &hub.shows,
+		heldOut: held, owing: db, shows: &hub.shows, slack: portalSlack(svc, db, repos, events),
 		close: func() { stopNotify(); closeHome(); rn.close(); hub.shows.Wait(); db.Close() },
 	}, nil
 }

@@ -25,6 +25,34 @@ type Tx interface {
 	PullOpener(ctx context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error)
 }
 
+// SaidStore keeps the deliveries of a chat surface, stored as they came before anything reads them, and runs the
+// transaction that routes one.
+type SaidStore interface {
+	RecordInbound(ctx context.Context, ev domain.InboundEvent) (bool, error)
+	// UnreadInbound lists at most limit deliveries of source stored and not read yet, oldest first.
+	UnreadInbound(ctx context.Context, source domain.EventSource, limit int) ([]domain.InboundEvent, error)
+	// TriedInbound counts a failed pass of a delivery not read yet and gives the count, 0 once it was read.
+	TriedInbound(ctx context.Context, source domain.EventSource, delivery string) (int, error)
+	FinishInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) error
+	InSaidTx(ctx context.Context, fn func(tx SaidTx) error) error
+}
+
+// SaidTx is the store inside the transaction that routes a chat surface's delivery: the delivery's rows and the threads.
+type SaidTx interface {
+	Tx
+	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
+	// OpenThread stores a new waiting thread and says whether it was the first of its key; a second waits for the first.
+	OpenThread(ctx context.Context, k domain.ThreadKey, th domain.Thread, at time.Time) (bool, error)
+	// StartThread gives a waiting thread its task and says whether it was still waiting; of two at once, one does.
+	StartThread(ctx context.Context, k domain.ThreadKey, id domain.TaskID) (bool, error)
+	ClearThreadText(ctx context.Context, k domain.ThreadKey) error
+}
+
+// SaidReader reads a delivery stored as it came into what the route needs, asking the surface who wrote it and where.
+type SaidReader interface {
+	Read(ctx context.Context, ev domain.InboundEvent) (domain.Inbound, error)
+}
+
 // Hands types a stored held line into its task's session when this replica holds the task's link.
 type Hands interface {
 	HandHeld(ctx context.Context, id domain.TaskID, d domain.MessageData)

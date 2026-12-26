@@ -42,7 +42,11 @@ type User struct {
 	Guest, SingleChannelGuest bool
 	// Connect is a person from another workspace in a Slack Connect channel.
 	Connect bool
+	// Deleted is a deactivated account.
 	Deleted bool
+	// EmailUnconfirmed is an account whose email Slack has not confirmed, and NoEmailConfirmed one whose users.info
+	// leaves is_email_confirmed out.
+	EmailUnconfirmed, NoEmailConfirmed bool
 }
 
 // Channel is a conversation of the workspace.

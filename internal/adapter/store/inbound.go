@@ -10,9 +10,13 @@ import (
 // RecordInbound stores a delivery and says whether it was the first of its id. A delivery already stored is left
 // as it is.
 func (s *Store) RecordInbound(ctx context.Context, ev domain.InboundEvent) (bool, error) {
-	tag, err := s.db.Exec(ctx, `INSERT INTO inbound_events (source, delivery_id, event, action, received_at, outcome)
-		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (source, delivery_id) DO NOTHING`,
-		string(ev.Source), ev.DeliveryID, ev.Event, ev.Action, ev.ReceivedAt.UTC(), ev.Outcome)
+	var body any
+	if ev.Body != nil {
+		body = string(ev.Body)
+	}
+	tag, err := s.db.Exec(ctx, `INSERT INTO inbound_events (source, delivery_id, event, action, received_at, outcome, body)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (source, delivery_id) DO NOTHING`,
+		string(ev.Source), ev.DeliveryID, ev.Event, ev.Action, ev.ReceivedAt.UTC(), ev.Outcome, body)
 	if err != nil {
 		return false, fmt.Errorf("record delivery %s: %w", ev.DeliveryID, err)
 	}
@@ -39,9 +43,9 @@ func (s *Store) LinkInbound(ctx context.Context, source domain.EventSource, deli
 	return nil
 }
 
-// FinishInbound sets what the portal did with a delivery.
+// FinishInbound sets what the portal did with a delivery and clears the body it was kept with, in one statement.
 func (s *Store) FinishInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) error {
-	if _, err := s.db.Exec(ctx, "UPDATE inbound_events SET outcome = $3 WHERE source = $1 AND delivery_id = $2", string(source), delivery, outcome); err != nil {
+	if _, err := s.db.Exec(ctx, "UPDATE inbound_events SET outcome = $3, body = NULL WHERE source = $1 AND delivery_id = $2", string(source), delivery, outcome); err != nil {
 		return fmt.Errorf("finish delivery %s: %w", delivery, err)
 	}
 	return nil
