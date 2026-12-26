@@ -1,11 +1,12 @@
 #!/bin/sh
-# Drives host-slot.sh with stub commands: runs queue behind the holder and name it, a nested call under the slot passes through, a stale marker does not, and a SIGKILLed holder frees the slot.
+# Drives host-slot.sh with stub commands: runs queue behind the holders and name them, at most MOOR_HOST_SLOTS run at once, a nested call under a slot passes through, a stale marker does not, and a SIGKILLed holder frees its slot.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-MOOR_DOCKER_SLOT=$dir/slot
-export MOOR_DOCKER_SLOT
+MOOR_SLOT_DIR=$dir/slots
+MOOR_HOST_SLOTS=1
+export MOOR_SLOT_DIR MOOR_HOST_SLOTS
 mkfifo "$dir/ready"
 fail=0
 check() {
@@ -20,7 +21,8 @@ read -r _ <"$dir/ready"
 sh "$here/host-slot.sh" sh -c 'echo second-start >>"$1"' sh "$dir/order" 2>"$dir/err"
 wait "$first"
 check "second run starts after the first ends" test "$(tr '\n' ' ' <"$dir/order")" = "first-start first-end second-start "
-check "second run says it waits and names the holder" grep -q "waiting for the Docker test slot, held by worktree $(pwd) pid $first\$" "$dir/err"
+check "second run says it waits and names the holder" grep -q "waiting for a free slot of 1 since .*, held by: worktree $(pwd) pid $first\. " "$dir/err"
+check "second run says how long it waited" grep -q "got slot 1 of 1, waited [1-9][0-9]* s" "$dir/err"
 
 sh "$here/host-slot.sh" sh -c 'echo >"$1"; exec sleep 60' sh "$dir/ready" &
 holder=$!
@@ -42,10 +44,10 @@ ready_within || fail=1
 sh "$here/host-slot.sh" sh -c 'echo second >>"$1"' sh "$dir/nested-order" 2>"$dir/nested-err"
 wait "$first"
 check "a nested call under a held slot does not wait" test "$(tr '\n' ' ' <"$dir/nested-order")" = "nested holder-end second "
-check "a top-level run still queues after a nested call and names the holder" grep -q "held by worktree $(pwd) pid $first\$" "$dir/nested-err"
+check "a top-level run still queues after a nested call and names the holder" grep -q ", held by: worktree $(pwd) pid $first\. " "$dir/nested-err"
 
 env -u MOOR_HOST_SLOT sh "$here/host-slot.sh" printenv MOOR_HOST_SLOT >"$dir/marker"
-check "the holder exports the lock it holds" test "$(cat "$dir/marker")" = "$MOOR_DOCKER_SLOT"
+check "the holder exports the lock it holds" test "$(cat "$dir/marker")" = "$MOOR_SLOT_DIR/slot-1"
 
 cat >"$dir/stale-holder.sh" <<'EOF'
 echo holder-start >>"$ORDER"
@@ -56,10 +58,10 @@ EOF
 ORDER=$dir/stale-order READY=$dir/ready sh "$here/host-slot.sh" sh "$dir/stale-holder.sh" &
 first=$!
 ready_within || fail=1
-MOOR_HOST_SLOT=$MOOR_DOCKER_SLOT sh "$here/host-slot.sh" sh -c 'echo stale-start >>"$1"' sh "$dir/stale-order" 2>"$dir/stale-err"
+MOOR_HOST_SLOT=$MOOR_SLOT_DIR/slot-1 sh "$here/host-slot.sh" sh -c 'echo stale-start >>"$1"' sh "$dir/stale-order" 2>"$dir/stale-err"
 wait "$first"
 check "a stale marker without the lock held does not skip the wait" test "$(tr '\n' ' ' <"$dir/stale-order")" = "holder-start holder-end stale-start "
-check "a stale marker run names the holder it waited for" grep -q "held by worktree $(pwd) pid $first\$" "$dir/stale-err"
+check "a stale marker run names the holder it waited for" grep -q ", held by: worktree $(pwd) pid $first\. " "$dir/stale-err"
 
 sh "$here/host-slot.sh" sh -c 'exec sh "$1" sh -c "echo >\"\$1\"; exec sleep 60" sh "$2"' sh "$here/host-slot.sh" "$dir/ready" &
 holder=$!
@@ -67,4 +69,23 @@ ready_within || fail=1
 kill -9 "$holder"
 wait "$holder" 2>/dev/null || true
 check "a SIGKILLed holder that made a nested call frees the slot" timeout 5 sh "$here/host-slot.sh" true
+
+cat >"$dir/job.sh" <<'EOF'
+echo start >>"$LOG"
+sleep 1
+echo end >>"$LOG"
+EOF
+for _ in 1 2 3 4 5; do LOG=$dir/jobs MOOR_HOST_SLOTS=2 sh "$here/host-slot.sh" sh "$dir/job.sh" 2>/dev/null & done
+wait
+peak=$(awk '/start/ { run++ } /end/ { run-- } run > max { max = run } END { print max }' "$dir/jobs")
+check "five runs on two slots run all five, two at a time" test "$(grep -c end "$dir/jobs")" = 5 -a "$peak" = 2
+
+MOOR_HOST_SLOTS=2 sh "$here/host-slot.sh" sh -c 'echo >"$1"; exec sleep 60' sh "$dir/ready" &
+holder=$!
+ready_within || fail=1
+check "a second slot is free while the first is held" timeout 5 env MOOR_HOST_SLOTS=2 sh "$here/host-slot.sh" true
+kill -9 "$holder"
+wait "$holder" 2>/dev/null || true
+check "a process outside any slot is not held" test "$(env -u MOOR_HOST_SLOT sh "$here/host-slot.sh" --held && echo held || echo free)" = free
+check "a process under a slot is held" sh "$here/host-slot.sh" sh "$here/host-slot.sh" --held
 exit "$fail"
