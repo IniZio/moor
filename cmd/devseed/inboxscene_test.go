@@ -23,7 +23,7 @@ func waitingKeys(t *testing.T, now time.Time) []string {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if err := run(ctx, dsn, now, 0); err != nil {
+	if err := run(ctx, dsn, testBlobs(t), now, 0); err != nil {
 		t.Fatal(err)
 	}
 	var keys []string
