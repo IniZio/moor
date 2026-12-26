@@ -276,3 +276,17 @@ func TestACommentOnAPlainIssueCarriesNoPullRequestKey(t *testing.T) {
 		t.Errorf("comment html_url = %q, want a link into the issue", url)
 	}
 }
+
+func TestSentCarriesWhatTheReceiverAnswered(t *testing.T) {
+	t.Parallel()
+	f := NewForTest(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = io.WriteString(w, `{"outcome":"noted"}`)
+	}))
+	t.Cleanup(srv.Close)
+	sent, err := f.SendComment(Hook{URL: srv.URL, Secret: "s"}, CommentEvent{Repo: shop, Number: 90, Commenter: "kai", Body: "@moor-app go"})
+	if err != nil || sent.Status != http.StatusAccepted || sent.Reply != `{"outcome":"noted"}` {
+		t.Errorf("sent %+v, err %v", sent, err)
+	}
+}

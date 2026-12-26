@@ -30,13 +30,22 @@ type PullComment struct {
 	Text     string
 	URL      string
 	Mentions bool
-	CanWrite bool
+	// Mentioned is true when the comment named the App before this delivery: in the text an edit replaced, or in a deleted
+	// comment's text. It is false for a new comment.
+	Mentioned bool
+	CanWrite  bool
 }
 
 // Addressed is true for a new comment, by a person, that names the App: the only kind that can reach a task, once its
 // author is known to write to the repository.
 func (c PullComment) Addressed() bool {
 	return c.Action == CommentCreated && !c.Bot && c.Mentions
+}
+
+// Kept is true for a comment that moor stores a delivery for: one that is Addressed, and an edit or a delete, by a person, of
+// a comment that named the App. Every other comment leaves no row and no text.
+func (c PullComment) Kept() bool {
+	return c.Addressed() || (c.Action != CommentCreated && !c.Bot && c.Mentioned)
 }
 
 // Unheard is why the comment reaches no task, in the words a delivery's outcome is stored with, or empty when it does.

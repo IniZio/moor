@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"time"
@@ -41,11 +42,12 @@ type CommentEvent struct {
 	DeliveryID string
 }
 
-// Sent is what SendComment did: the comment's id, the delivery's, and the status the receiver answered.
+// Sent is what SendComment did: the comment's id, the delivery's, and the status and the body the receiver answered.
 type Sent struct {
 	CommentID  int64
 	DeliveryID string
 	Status     int
+	Reply      string
 }
 
 // Sign is the X-Hub-Signature-256 of a payload: sha256= and the hex HMAC-SHA256 of its bytes under the webhook secret.
@@ -73,14 +75,14 @@ func (f *Fake) SendComment(h Hook, ev CommentEvent) (Sent, error) {
 	if err != nil {
 		return Sent{}, fmt.Errorf("encode the %s delivery: %w", event, err)
 	}
-	status, err := post(h, event, ev.DeliveryID, body)
-	return Sent{CommentID: id, DeliveryID: ev.DeliveryID, Status: status}, err
+	status, reply, err := post(h, event, ev.DeliveryID, body)
+	return Sent{CommentID: id, DeliveryID: ev.DeliveryID, Status: status, Reply: reply}, err
 }
 
-func post(h Hook, event, delivery string, body []byte) (int, error) {
+func post(h Hook, event, delivery string, body []byte) (int, string, error) {
 	req, err := http.NewRequest(http.MethodPost, h.URL, bytes.NewReader(body))
 	if err != nil {
-		return 0, fmt.Errorf("build the delivery: %w", err)
+		return 0, "", fmt.Errorf("build the delivery: %w", err)
 	}
 	for k, v := range map[string]string{
 		"Content-Type": "application/json", "User-Agent": "GitHub-Hookshot/fakegithub", "X-GitHub-Event": event,
@@ -94,10 +96,14 @@ func post(h Hook, event, delivery string, body []byte) (int, error) {
 	}
 	resp, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: time.Minute}).Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("send the delivery: %w", err)
+		return 0, "", fmt.Errorf("send the delivery: %w", err)
 	}
-	_ = resp.Body.Close()
-	return resp.StatusCode, nil
+	defer func() { _ = resp.Body.Close() }()
+	reply, err := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+	if err != nil {
+		return resp.StatusCode, "", fmt.Errorf("read the receiver's answer: %w", err)
+	}
+	return resp.StatusCode, string(reply), nil
 }
 
 // newGUID makes a delivery id, which GitHub names a globally unique identifier.

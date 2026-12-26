@@ -73,14 +73,24 @@ func (a *Adapter) hook(sink Sink, pushes Pushes, installs Installs) http.Handler
 			http.Error(w, "the delivery could not be read, send it again", http.StatusInternalServerError)
 			return
 		}
-		res, err := sink.Receive(r.Context(), in)
-		if err != nil {
-			log.Printf("github hook %s: %v", in.DeliveryID, err)
-			http.Error(w, "the delivery could not be stored, send it again", http.StatusInternalServerError)
-			return
-		}
-		accepted(w, res)
+		hand(w, r, sink, in)
 	})
+}
+
+// hand gives a read delivery to the sink and answers it. A comment that is not kept is answered 202 and handed on to
+// no one, so it leaves no row and no text.
+func hand(w http.ResponseWriter, r *http.Request, sink Sink, in domain.Inbound) {
+	if isComment(in.Event) && !keeps(in) {
+		accepted(w, domain.InboundResult{Outcome: in.Ignored})
+		return
+	}
+	res, err := sink.Receive(r.Context(), in)
+	if err != nil {
+		log.Printf("github hook %s: %v", in.DeliveryID, err)
+		http.Error(w, "the delivery could not be stored, send it again", http.StatusInternalServerError)
+		return
+	}
+	accepted(w, res)
 }
 
 // setAside answers a delivery that is neither a pull request nor a comment on one, and says whether it did.
