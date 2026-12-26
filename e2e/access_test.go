@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"net"
 	"os"
@@ -188,16 +189,59 @@ func cancelAccessTask(t *testing.T, svc *task.Service, up, prefix string, id dom
 	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(id))) == 0 })
 }
 
+// curlTry is one curl of the allowed host, with the clock at both ends and what curl printed: the response headers,
+// then the status.
+type curlTry struct {
+	sent, back time.Time
+	out        string
+}
+
+// stamp prints a time at nanosecond precision in UTC, the form docker logs -t uses, so the two read side by side.
+func stamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000000000Z") }
+
+// valuesHidden swaps the synthetic values for a name, so a log can be printed and still show whether a value was on a line.
+var valuesHidden = strings.NewReplacer(apiKey, "<shop value>", ghKey, "<github value>")
+
 func valueOnTheWire(t *testing.T, box, up string) {
-	code := ""
-	eventually(t, 30*time.Second, "the proxy reading the policy", func() bool {
-		code = inBox(t, box, `curl -s -o /dev/null -w '%{http_code}' http://shop-api.test/hello`)
-		return code == "200"
-	})
-	logs := mustRun(t, "docker", "logs", up)
-	if n := strings.Count(logs, "host=shop-api.test key="+apiKey); n != 1 {
-		t.Fatalf("the upstream saw the connection value on %d requests, want 1", n)
+	var tries []curlTry
+	if !waitFor(30*time.Second, func() bool {
+		try := curlTry{sent: time.Now().UTC()}
+		try.out = inBox(t, box, `curl -s -D - -o /dev/null -w 'status=%{http_code}' http://shop-api.test/hello`)
+		try.back = time.Now().UTC()
+		tries = append(tries, try)
+		return strings.HasSuffix(try.out, "status=200")
+	}) {
+		t.Fatalf("timed out after 30s waiting for the proxy reading the policy\n%s", describeTries(tries))
 	}
+	logs := mustRun(t, "docker", "logs", "-t", up)
+	read := time.Now().UTC()
+	n := strings.Count(logs, "host=shop-api.test key="+apiKey)
+	if n == 1 {
+		return
+	}
+	// The upstream writes each log line straight to stderr before it answers, so the line is out of its process when
+	// curl returns. A second read after a pause says whether Docker only showed it late.
+	time.Sleep(2 * time.Second)
+	again := mustRun(t, "docker", "logs", "-t", up)
+	proxy := strings.TrimSuffix(box, "-box") + "-boxproxy"
+	proxyLog, _ := runCmd("docker", "logs", "-t", proxy)
+	t.Fatalf("the upstream saw the connection value on %d requests, want 1\n%s\nupstream log, docker logs -t, read at %s:\n%s\n"+
+		"the same log read 2s later: the value on %d requests\n"+
+		"Box proxy log, docker logs -t, read at %s. It logs no line per request, so whether it attached the value is not in it:\n%s",
+		n, describeTries(tries), stamp(read), valuesHidden.Replace(logs),
+		strings.Count(again, "host=shop-api.test key="+apiKey), stamp(time.Now()), valuesHidden.Replace(proxyLog))
+}
+
+// describeTries lists each curl with the time it was sent and came back, its status and its response headers.
+func describeTries(tries []curlTry) string {
+	var b strings.Builder
+	for i, try := range tries {
+		fmt.Fprintf(&b, "curl %d sent %s, back %s (%s):\n", i+1, stamp(try.sent), stamp(try.back), try.back.Sub(try.sent))
+		for _, line := range strings.Split(try.out, "\n") {
+			b.WriteString("    " + strings.TrimRight(line, "\r") + "\n")
+		}
+	}
+	return b.String()
 }
 
 // intercepted fetches a host with a connection over HTTPS. The proxy intercepts it and cannot verify the fake
