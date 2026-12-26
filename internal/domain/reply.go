@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 )
@@ -11,12 +12,60 @@ const SourceReply = "reply"
 
 // Reply is what the agent says back where a person mentioned the App. To is the mention's Origin, as its message row
 // holds it. Key is ReplyKey of the mention's line: the one name of the reply, so a retry, another replica or the turn's end
-// posts it no more than once. More is the task's page, which a text cut short links.
+// posts it no more than once. Text is the agent's words and Links the line of outputs that follows them, which a text cut
+// short keeps. More is the task's page, which a text cut short links.
 type Reply struct {
-	To   Origin
-	Key  string
-	Text string
-	More string
+	To    Origin
+	Key   string
+	Text  string
+	Links string
+	More  string
+}
+
+// Full is the reply as it reads whole: the words, then the links.
+func (r Reply) Full() string {
+	if r.Text == "" || r.Links == "" {
+		return r.Text + r.Links
+	}
+	return r.Text + "\n\n" + r.Links
+}
+
+// ErrReplyHeld is a reply that an earlier try holds by its key: one being posted now, or one the surface may have posted
+// without saying so. It is posted no more, and the try that lost it left the row that says so.
+var ErrReplyHeld = errors.New("the reply is held by an earlier try")
+
+// ClaimState is how far the one try that claimed a reply's key got.
+type ClaimState uint8
+
+const (
+	// ClaimWon is this try's own claim: it posts.
+	ClaimWon ClaimState = iota + 1
+	// ClaimPosting is another try's claim, posting now.
+	ClaimPosting
+	// ClaimPosted is a reply posted at At.
+	ClaimPosted
+	// ClaimLost is a post the surface took or not without saying: never posted again.
+	ClaimLost
+)
+
+// ClaimLostMark is what a claim's row holds for a lost post, beside empty while it posts and the address once posted.
+const ClaimLostMark = "lost"
+
+// ReplyClaim is the claim a try found on a reply's key, and where the reply is once posted.
+type ReplyClaim struct {
+	State ClaimState
+	At    string
+}
+
+// ClaimOf reads the claim another try left in its row: empty while it posts, ClaimLostMark, or the reply's address.
+func ClaimOf(at string) ReplyClaim {
+	switch at {
+	case "":
+		return ReplyClaim{State: ClaimPosting}
+	case ClaimLostMark:
+		return ReplyClaim{State: ClaimLost}
+	}
+	return ReplyClaim{State: ClaimPosted, At: at}
 }
 
 // ReplyKey names the reply to the mention whose line id is line.
@@ -24,7 +73,7 @@ func ReplyKey(line string) string { return "reply-" + line }
 
 // Replied is the agent's message row of a reply posted at url, by its key.
 func Replied(r Reply, url string) MessageData {
-	return MessageData{Role: RoleAgent, Text: r.Text, Source: SourceReply, ID: r.Key, Origin: &Origin{Surface: r.To.Surface, Account: "moor", URL: url}}
+	return MessageData{Role: RoleAgent, Text: r.Full(), Source: SourceReply, ID: r.Key, Origin: &Origin{Surface: r.To.Surface, Account: "moor", URL: url}}
 }
 
 // Mentioned is a task's conversation with the people who mentioned the App, read from its rows. Open are the mentions

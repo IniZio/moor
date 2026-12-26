@@ -152,7 +152,7 @@ func (s *Service) startThread(ctx context.Context, tx SaidTx, o opening, repo do
 		return routed{}, fmt.Errorf("link the delivery: %w", err)
 	}
 	effects := append(out.Effects, task.Effect{Kind: task.Started, Task: out.Task.ID})
-	return routed{outcome: "started task " + string(out.Task.ID) + " on " + repo.String(), effects: effects}, nil
+	return routed{outcome: "started task " + string(out.Task.ID) + " on " + repo.String(), effects: effects, started: &heardLine{task: out.Task.ID, line: line}}, nil
 }
 
 // notStarted is why moor refused a start, as a person reads it, empty for an error that is no refusal.

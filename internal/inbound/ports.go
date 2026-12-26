@@ -58,6 +58,11 @@ type Hands interface {
 	HandHeld(ctx context.Context, id domain.TaskID, d domain.MessageData)
 }
 
+// Seen acknowledges, on the surface it was written on, a line a person wrote outside moor that started a task.
+type Seen interface {
+	Saw(ctx context.Context, id domain.TaskID, d domain.MessageData)
+}
+
 // Store runs fn in one transaction, which commits when fn returns nil.
 type Store interface {
 	InTx(ctx context.Context, fn func(tx Tx) error) error

@@ -53,7 +53,7 @@ func replyBody(r domain.Reply, th thread) string {
 	if !th.onLine {
 		head += "In reply to [" + r.To.Account + "'s comment](" + r.To.URL + "):\n\n"
 	}
-	body := head + r.Text
+	body := head + r.Full()
 	if len(body) <= replyMax {
 		return body
 	}

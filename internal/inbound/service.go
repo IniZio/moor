@@ -51,7 +51,9 @@ type Deps struct {
 	Config task.Config
 	Stop   func(ctx context.Context, effects []task.Effect)
 	Hands  Hands
-	Log    *slog.Logger
+	// Seen acknowledges a chat surface's line that started a task; nil acknowledges none.
+	Seen Seen
+	Log  *slog.Logger
 	// Said keeps a chat surface's deliveries; nil when the portal reads none.
 	Said SaidStore
 	// Known tells whether a surface's person, an email, is a person of moor; nil knows everyone.

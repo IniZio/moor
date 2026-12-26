@@ -54,6 +54,9 @@ type slackRig struct {
 	broken map[domain.Repo]bool
 	mu     sync.Mutex
 	keys   map[domain.Person]bool
+	// hands and seen are the portal's hands a replica gives its inbound service, nil for none.
+	hands inbound.Hands
+	seen  inbound.Seen
 }
 
 func newSlackRig(t *testing.T) *slackRig {
@@ -121,7 +124,7 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 	}
 	allowed := func(context.Context) ([]domain.Repo, error) { return []domain.Repo{slackWeb, slackAPI, slackDocs}, nil }
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: r.config(), Allowed: allowedList(allowed), Said: said, Known: r.known,
+		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: r.config(), Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	front := newSlackFront(slackSetup{

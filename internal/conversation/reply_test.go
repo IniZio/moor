@@ -136,8 +136,8 @@ func TestReplyAnswersTheNewestMentionOnceAcrossRetriesAndReplicas(t *testing.T) 
 	if got.Key != "reply-github-comment-8" || got.To.Ref != "8" || got.More != "https://moor.example/tasks/t1" {
 		t.Errorf("reply %+v, want it under comment 8, the newest, with the task's page", got)
 	}
-	if got.Text != "Added. The change is pushed.\n\n[Report v2](https://results.example/7/report)" {
-		t.Errorf("text %q, want the agent's words, then the outputs published since the mention", got.Text)
+	if got.Text != "Added. The change is pushed." || got.Full() != "Added. The change is pushed.\n\n[Report v2](https://results.example/7/report)" {
+		t.Errorf("text %q, links %q, want the agent's words, then the outputs published since the mention", got.Text, got.Links)
 	}
 	w.retryOnTwoReplicas("Added. The change is pushed.")
 	if len(w.posts) != 1 {
@@ -272,7 +272,7 @@ func TestATurnWithNoReplyPostsTheOutputLinksOnce(t *testing.T) {
 		t.Fatalf("%d posts, want 1", len(w.posts))
 	}
 	want := "[Report v2](https://results.example/7/report-2) · [orders.csv v2](https://results.example/7/orders-2)"
-	if w.posts[0].Text != want || w.posts[0].Key != "reply-github-comment-7" {
+	if w.posts[0].Full() != want || w.posts[0].Key != "reply-github-comment-7" {
 		t.Errorf("posted %+v, want %q under comment 7", w.posts[0], want)
 	}
 }
@@ -292,7 +292,7 @@ func TestATurnThatRepliedOrPublishedNothingPostsNothing(t *testing.T) {
 	}
 	w.turn("2")
 	w.replica().TurnEnded(context.Background(), "t1")
-	if len(w.posts) != 1 || w.posts[0].Text != "Done.\n\n[Report v1](https://results.example/7/report-1)" {
+	if len(w.posts) != 1 || w.posts[0].Full() != "Done.\n\n[Report v1](https://results.example/7/report-1)" {
 		t.Errorf("posts %+v, want only the agent's reply", w.posts)
 	}
 }
