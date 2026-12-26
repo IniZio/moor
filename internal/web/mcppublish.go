@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ type publishArgs struct {
 	Path     string              `json:"path" jsonschema:"a folder below /share, or one file there; every file in the folder is published"`
 	Entry    string              `json:"entry,omitempty" jsonschema:"the page a reader opens, a path inside the folder: an .html page or a .md report, which is drawn as the result page with a default style; index.html when not given, or the file itself"`
 	Line     string              `json:"line" jsonschema:"one line, under 500 bytes, that says how it went"`
-	Summary  string              `json:"summary,omitempty" jsonschema:"for an .html page, a short text shown with the result, at most 6000 bytes; leave it empty for a .md report"`
+	Summary  string              `json:"summary,omitempty" jsonschema:"for an .html page, a short text shown with the result, at most 6000 bytes; leave it empty for a .md report, or for a page with an index.md beside it, from which moor then reads the case table"`
 	Withdraw []domain.Withdrawal `json:"withdraw,omitempty" jsonschema:"earlier versions this one takes back, each with one line that says why"`
 }
 
@@ -119,8 +120,8 @@ func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderP
 		return ResultReceipt{}, 0, why, err
 	}
 	call := FilesResult{Line: in.Line, Summary: in.Summary, Manifest: m, Withdraw: in.Withdraw}
-	if isMarkdown(m.Entry) {
-		text, why, err := s.reportText(ctx, id, m, in.Summary == "")
+	if report := reportOf(m, in.Summary == ""); report != "" {
+		text, why, err := s.reportText(ctx, id, m, report, in.Summary == "")
 		if why != "" || err != nil {
 			return ResultReceipt{}, 0, why, err
 		}
@@ -132,26 +133,39 @@ func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderP
 	return got, len(m.Files), "", err
 }
 
-// reportText reads the markdown entry of m, which is the text kept of a publish that gives no summary. An entry the
-// portal does not draw (over maxReportDraw) is no report and keeps none. why says how the entry is faulty as a page, or
+// reportOf names the markdown report of m: its entry, or the index.md beside an HTML entry when the publish gives no
+// summary (kept), so a page made for people still has its case table read. "" is none.
+func reportOf(m domain.ResultManifest, kept bool) string {
+	if isMarkdown(m.Entry) {
+		return m.Entry
+	}
+	beside := path.Join(path.Dir(m.Entry), "index.md")
+	if _, ok := m.File(beside); ok && kept {
+		return beside
+	}
+	return ""
+}
+
+// reportText reads the markdown report of m at name, which is the text kept of a publish that gives no summary. One the
+// portal does not draw (over maxReportDraw) is no report and keeps none. why says how it is faulty as a page, or
 // as the text kept when kept is set.
-func (s *server) reportText(ctx context.Context, id domain.TaskID, m domain.ResultManifest, kept bool) (text, why string, err error) {
-	f, _ := m.File(m.Entry)
+func (s *server) reportText(ctx context.Context, id domain.TaskID, m domain.ResultManifest, name string, kept bool) (text, why string, err error) {
+	f, _ := m.File(name)
 	if f.Size > maxReportDraw {
 		return "", "", nil
 	}
 	body, err := s.deps.Results.Read(ctx, id, f, domain.BlobRange{})
 	if err != nil {
-		return "", "", fmt.Errorf("read the report %s: %w", m.Entry, err)
+		return "", "", fmt.Errorf("read the report %s: %w", name, err)
 	}
 	defer func() { _ = body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(body, maxReportDraw))
 	if err != nil {
-		return "", "", fmt.Errorf("read the report %s: %w", m.Entry, err)
+		return "", "", fmt.Errorf("read the report %s: %w", name, err)
 	}
-	msg := missingPictures(string(reportHTML(b, nil)), m.Entry, m)
+	msg := missingPictures(string(reportHTML(b, nil)), name, m)
 	if kept {
-		msg = cmp.Or(checkReport(string(b), m.Entry), msg)
+		msg = cmp.Or(checkReport(string(b), name), msg)
 	}
 	if msg != "" {
 		return "", msg + "\n", nil

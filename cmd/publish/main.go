@@ -37,7 +37,8 @@ const usage = "usage: publish <page.html | folder> --verdict \"one line that say
 	"A folder below /share holds the page and the files it links, screenshots and recordings, and a person sees them on the result page. " +
 	"The page is --entry, else index.html, else index.md, else the one .html or .md file\n" +
 	"A Markdown report (publish report.md, or a folder's --entry report.md) is drawn as the result page with a default style: write the result once. " +
-	"--summary is a short text shown with the result of an HTML page"
+	"--summary is a short text shown with the result of an HTML page. A folder's index.html with an index.md beside it and no --summary " +
+	"is a page for people, and moor reads the case table from that report"
 
 func main() { os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)) }
 
