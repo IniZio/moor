@@ -65,6 +65,10 @@ type Config struct {
 	// PromptForge reads the GitHub access the settings of repo give the prompts started there, and the version of the
 	// settings it read. No grants means the settings set none. Nil reads none.
 	PromptForge func(ctx context.Context, repo domain.Repo) ([]domain.ForgeGrant, int, error)
+	// Admit refuses a task on repo, before it is made, with a *domain.StartRefusedError when its start would fail for
+	// a reason waiting does not mend. An error stops the task, so Admit answers nil for what it could not read: the task
+	// is then made and its start checks again. Nil refuses none.
+	Admit func(ctx context.Context, repo domain.Repo) error
 }
 
 // EffectKind is something the caller must do after the write, which this package cannot.

@@ -41,9 +41,12 @@ func (s *server) act(w http.ResponseWriter, r *http.Request, do func(context.Con
 	if refuseMissingKey(w, r, err) {
 		return
 	}
+	var cannotRun *domain.StartRefusedError
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
+	case errors.As(err, &cannotRun):
+		s.reply(w, r, http.StatusUnprocessableEntity, cannotRun.Error(), out)
 	case errors.Is(err, domain.ErrRefused):
 		s.reply(w, r, http.StatusConflict, refused(out), out)
 	case errors.Is(err, domain.ErrBadHarness):

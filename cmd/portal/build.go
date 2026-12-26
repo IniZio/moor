@@ -107,11 +107,11 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		return nil, err
 	}
 	repoSpecs := newRepoSpecs(cfg, db, svc, box)
-	taskCfg := serviceConfig(cfg, db, svc, repoSpecs)
-	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, read, closeHome := specSource(ctx, cfg, hub, db)
 	warmCtx, stopWarm := context.WithCancel(ctx)
 	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs, repoSpecs)
+	taskCfg := serviceConfig(cfg, db, svc, repoSpecs, reads)
+	tasks := task.New(db, systemClock{}, taskCfg)
 	fan := pushFan{warms}
 	if hub.pushes != nil {
 		fan = append(fan, hub.pushes)
@@ -164,10 +164,12 @@ func startNotifier(ctx context.Context, deps web.Deps, every time.Duration) (*we
 }
 
 // serviceConfig is the task service's config: the product's limits and operations, and what it reads of the settings,
-// the stored keys and the repository specs.
-func serviceConfig(cfg config, db *store.Store, svc *settings.Service, repoSpecs *repospec.Service) task.Config {
+// the stored keys, the repository specs and what the App's installation covers, which refuses a task that cannot run as
+// it is made.
+func serviceConfig(cfg config, db *store.Store, svc *settings.Service, repoSpecs *repospec.Service, reads *readSets) task.Config {
 	c := withOperations(taskConfig(), cfg)
 	c.Harnesses, c.Blobs, c.OwnKey, c.Watches, c.PromptForge = svc.Harnesses, cfg.blobStore, svc.CheckOwnKey, db.Watches, repoSpecs.PromptForge
+	c.Admit = admitMaking(reads, makingBound)
 	return c
 }
 

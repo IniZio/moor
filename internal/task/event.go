@@ -62,6 +62,9 @@ func (s *Service) StartByEvent(ctx context.Context, in EventInput) (Outcome, err
 	if err := s.ownKey(ctx, t); err != nil {
 		return Outcome{}, err
 	}
+	if err := s.admit(ctx, t.Repo); err != nil {
+		return Outcome{}, err
+	}
 	var out Outcome
 	err = s.retry(fmt.Sprintf("start %s", t.ID), func() error {
 		var err error
