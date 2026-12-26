@@ -70,6 +70,10 @@ type Inbound struct {
 	Ignored    string
 	// Comment is the comment a comment delivery carried, read whatever came of it; Ignored says why it reaches no task.
 	Comment *Comment
+	// Said is the line a chat message delivery carried, and Pick the repository a button press chose. At most one is
+	// set, and neither when Ignored says why the delivery reaches no task.
+	Said *Said
+	Pick *Pick
 }
 
 // InboundResult is what the portal did with a delivery. Duplicate is true when the delivery id was seen
