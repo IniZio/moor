@@ -135,6 +135,9 @@ func runFields(pf url.Values, f *domain.SpecForm) string {
 		f.Harness = h
 	}
 	if text := pf.Get("forge"); text != "" {
+		if text == repoDefaultValue {
+			text = string(domain.ForgeRead)
+		}
 		forge, err := forgeOf(strings.Split(text, ","))
 		if err != nil {
 			return err.Error()

@@ -133,7 +133,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	hub.people = signIn
 	deps := web.Deps{
 		Keyboard: keyboard,
-		Settings: svc, RepoSpecs: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
+		Settings: svc, RepoSpecs: repoSpecs, PromptSettings: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
 		Machines: rn.machines, PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)},
 		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)).saving(svc), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,

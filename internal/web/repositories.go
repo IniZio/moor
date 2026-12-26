@@ -72,6 +72,8 @@ type repoRowView struct {
 	ForgeURL     string
 	EditHref     string
 	NotInstalled string
+	// Prompts is what a prompt started here takes from the repository's settings, nil where that is not known.
+	Prompts *domain.StartAccess
 }
 
 // repoBoxView is the Box column of a repository's row: the state worth seeing first across its machines.
@@ -176,6 +178,16 @@ func (s *server) repoRowFor(ctx context.Context, info domain.RepositoryInfo, cou
 		v.Can = "read only"
 	default:
 		v.Can = "push"
+	}
+	return v
+}
+
+// repoRowWithPrompts is the row of one repository with the access its prompts start with, for the pages and tools that
+// show one repository.
+func (s *server) repoRowWithPrompts(ctx context.Context, info domain.RepositoryInfo, count domain.RepoTaskCount) repoRowView {
+	v := s.repoRowFor(ctx, info, count)
+	if a, ok := s.promptAccess(ctx, info.Repo); ok {
+		v.Prompts = &a
 	}
 	return v
 }
@@ -288,7 +300,7 @@ func (s *server) repoHeadOf(r *http.Request, info domain.RepositoryInfo, tab str
 	if err != nil {
 		return repoHead{}, err
 	}
-	h := repoHead{Row: s.repoRowFor(r.Context(), info, counts.of(info.Repo)), Tab: tab}
+	h := repoHead{Row: s.repoRowWithPrompts(r.Context(), info, counts.of(info.Repo)), Tab: tab}
 	if s.deps.RepoSpecs != nil {
 		chips, err := s.deps.RepoSpecs.Secrets(r.Context(), info.Repo)
 		if err != nil {
@@ -357,7 +369,7 @@ func (s *server) getRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isHTMX(r) {
-		render(w, r, http.StatusOK, repositoryBody(s.repoRowFor(r.Context(), info, counts.of(info.Repo))))
+		render(w, r, http.StatusOK, repositoryBody(s.repoRowWithPrompts(r.Context(), info, counts.of(info.Repo))))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"repository": s.jsonRepositoryOf(info, counts.of(info.Repo), true)})

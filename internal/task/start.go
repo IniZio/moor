@@ -86,12 +86,12 @@ func (s *Service) startingAccess(ctx context.Context, in StartInput) (StartInput
 	if err != nil {
 		return in, "", err
 	}
-	if len(grants) == 0 {
-		in.Forge = []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}
-		return in, fmt.Sprintf("starting access read, none set in %s settings", in.Repo.Path), nil
-	}
+	got := domain.SettingsAccess(in.Repo, grants, version)
 	in.Forge = grants
-	return in, fmt.Sprintf("starting access from %s settings v%d", in.Repo.Path, version), nil
+	if got.Source == domain.AccessDefault {
+		in.Forge = []domain.ForgeGrant{{Here: true, Actions: got.Actions}}
+	}
+	return in, domain.StartNote(got), nil
 }
 
 // promptForge reads the access the settings of repo give prompts, and their version.

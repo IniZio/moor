@@ -52,6 +52,7 @@
     const empty = !prompt.value.trim();
     const agent = f.elements.namedItem('harness');
     const forge = f.elements.namedItem('forge');
+    const saves = forge?.selectedOptions[0]?.dataset.saves;
     if (agent && forge) {
       const pick = agent.selectedOptions[0];
       const a = pick?.textContent ?? '';
@@ -79,7 +80,7 @@
       : starts === 'hand' ? 'Starts only when someone runs it.'
       : 'Starts ' + DAYS[f.elements.namedItem('days').value] + ' at ' + time.value.trim() + ' on ' + repo + '.';
     const why = empty ? 'Type a prompt to save it.' : !name.value.trim() ? 'Give the saved task a name.' : !timeOk ? 'Type the time as 24-hour HH:MM, such as 09:00.' : '';
-    if (!document.getElementById('sf-sum')?.hasAttribute('data-bad')) text('sf-sum', why && empty ? why : 'Saves "' + name.value.trim() + '". ' + when + ' Nothing runs now.');
+    if (!document.getElementById('sf-sum')?.hasAttribute('data-bad')) text('sf-sum', why && empty ? why : 'Saves "' + name.value.trim() + '"' + (saves ? ' with ' + saves : '') + '. ' + when + ' Nothing runs now.');
     const save = document.getElementById('sf-save');
     save.disabled = !!why;
     if (why) save.title = why; else save.removeAttribute('title');

@@ -246,6 +246,7 @@ func TestHomeDrawsMoreOptionsAndThePanelClosedWithItsFieldsLabelled(t *testing.T
 
 func TestTheNoteSaysEveryAccessLevelInOneClauseAndNeverTwice(t *testing.T) {
 	want := map[string]string{
+		"default":           "claude, starts with this repository's usual GitHub access. Never merges.",
 		"":                  "claude, no GitHub access. Never merges.",
 		"read":              "claude, reads the repository. Never merges.",
 		"push,pull_request": "claude, opens pull requests. Never merges.",
@@ -261,7 +262,7 @@ func TestTheNoteSaysEveryAccessLevelInOneClauseAndNeverTwice(t *testing.T) {
 		if strings.Count(strings.ToLower(got), "access") > 1 || strings.Count(got, "pull request") > 1 {
 			t.Errorf("access %q: %q says one thing twice", a.Value, got)
 		}
-		if len(got) > 60 {
+		if len(got) > 80 {
 			t.Errorf("access %q: %q is not short", a.Value, got)
 		}
 	}

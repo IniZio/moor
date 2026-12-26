@@ -233,7 +233,7 @@ func readStart(w http.ResponseWriter, r *http.Request) (startBody, bool) {
 		return in, false
 	}
 	in = startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt"), Harness: r.PostForm.Get("harness")}
-	if f, sent := r.PostForm["forge"]; sent {
+	if f, sent := r.PostForm["forge"]; sent && f[0] != repoDefaultValue {
 		in.Forge = []string{}
 		if f[0] != "" {
 			in.Forge = strings.Split(f[0], ",")
