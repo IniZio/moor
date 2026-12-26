@@ -277,7 +277,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)
 	}
 	v.markStop(t, tl)
-	if r := tl.endReason; t.State == domain.Done && (r == domain.ReasonAnsweredInSession || r == domain.ReasonIdleDone) {
+	if r := tl.endReason; t.State == domain.Done && (r == domain.ReasonAnsweredInSession || r == domain.ReasonAnsweredNewOutput || r == domain.ReasonIdleDone) {
 		v.Ended = strings.ToUpper(r[:1]) + r[1:] + "."
 	}
 	return v

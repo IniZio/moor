@@ -3,6 +3,7 @@ package task_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -26,6 +27,42 @@ func TestAnOutputBesideTheMainOneIsKeptAndPostsNothing(t *testing.T) {
 	h.ok(h.svc.Delivered(h.ctx(), id, task.DeliveredInput{Target: "pr 7", ExternalID: "c1", Version: 1}))
 	if h.get(id).State != domain.Done {
 		t.Errorf("state = %s", h.get(id).State)
+	}
+}
+
+func TestAReopenedTurnThatPublishesOnlyAnotherOutputSaysSoWhenItEnds(t *testing.T) {
+	h := newHarness(t)
+	id := h.doneAfterTurn(domain.Plain)
+	h.advance(time.Hour)
+	h.reopen(id)
+	h.advance(time.Minute)
+	h.ok(h.svc.Publish(h.ctx(), id, named("d2", "cases")))
+	h.advance(time.Minute)
+	h.turnEnded(id, 2)
+	if got := h.get(id).State; got != domain.Done {
+		t.Fatalf("state = %s, want done", got)
+	}
+	if d := lastState(h, id); d.Reason != domain.ReasonAnsweredNewOutput {
+		t.Fatalf("reason = %q, want %q", d.Reason, domain.ReasonAnsweredNewOutput)
+	}
+}
+
+func TestAnOutputPublishedBeforeTheLastTurnEndedIsNotNewToTheNextTurn(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Plain, domain.Running)
+	h.ok(h.svc.Publish(h.ctx(), id, named("d1", "report")))
+	h.ok(h.svc.Publish(h.ctx(), id, named("d2", "cases")))
+	h.advance(time.Minute)
+	h.turnEnded(id, 1)
+	h.advance(time.Hour)
+	h.reopen(id)
+	h.advance(time.Minute)
+	h.turnEnded(id, 2)
+	if got := h.get(id).State; got != domain.Done {
+		t.Fatalf("state = %s, want done", got)
+	}
+	if d := lastState(h, id); d.Reason != domain.ReasonAnsweredInSession {
+		t.Fatalf("reason = %q, want %q", d.Reason, domain.ReasonAnsweredInSession)
 	}
 }
 

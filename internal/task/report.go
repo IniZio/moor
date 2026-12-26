@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -181,13 +182,12 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if t.State != domain.Running {
 		return noted, nil
 	}
-	versions, err := s.store.Versions(ctx, t.ID)
+	versions, fresh, err := s.turnVersions(ctx, t.ID)
 	if err != nil {
-		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
+		return decision{}, err
 	}
-	versions = domain.MainVersions(versions)
 	var d decision
-	switch o, moves := turnMove(t, len(versions), r); {
+	switch o, moves := turnMove(t, len(versions), fresh, r); {
 	case t.ReviewPrompt != "" && len(versions) == 1 && r.Text != "":
 		d, err = e.accept(t, versions[0], "agent stopped after the first version: "+r.Text, turn)
 		d.rows = append(reopened, d.rows...)
@@ -204,6 +204,21 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	return d, err
 }
 
+// turnVersions loads the main versions of a task, and tells whether the task published a version of any output after its
+// previous turn ended, or at all when no turn ended before.
+func (s *Service) turnVersions(ctx context.Context, id domain.TaskID) (main []domain.ResultVersion, fresh bool, err error) {
+	all, err := s.store.Versions(ctx, id)
+	if err != nil {
+		return nil, false, fmt.Errorf("load versions of %s: %w", id, err)
+	}
+	prev, found, err := s.store.NewestNote(ctx, id, domain.PhaseTurn)
+	if err != nil {
+		return nil, false, fmt.Errorf("look for the previous turn of %s: %w", id, err)
+	}
+	fresh = slices.ContainsFunc(all, func(v domain.ResultVersion) bool { return !found || v.PublishedAt.After(prev.At) })
+	return domain.MainVersions(all), fresh, nil
+}
+
 // turnText is the note of the turn r ends: its number, then the agent's reason for one that failed.
 func turnText(r Report) string {
 	detail := strconv.FormatInt(r.Turn, 10)
@@ -213,13 +228,17 @@ func turnText(r Report) string {
 	return domain.NoteText(domain.PhaseTurn, detail)
 }
 
-// turnMove is what a turn end does to a running task that holds n versions, and false when it leaves it running.
-func turnMove(t domain.Task, n int, r Report) (op, bool) {
+// turnMove is what a turn end does to a running task that holds n main versions, and false when it leaves it running.
+// A turn that published only another output, which fresh says, ends with a reason that says so.
+func turnMove(t domain.Task, n int, fresh bool, r Report) (op, bool) {
 	switch {
 	case n == 0 && r.Text != "":
 		return op{signal: domain.SessionEnded, reason: "agent stopped: " + r.Text}, true
 	case n == 0, t.ReviewPrompt != "" && n == 1:
 		return op{}, false
+	}
+	if fresh {
+		return op{signal: domain.TurnEnded, reason: domain.ReasonAnsweredNewOutput}, true
 	}
 	return op{signal: domain.TurnEnded, reason: domain.ReasonAnsweredInSession}, true
 }
