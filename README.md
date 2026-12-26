@@ -29,6 +29,23 @@ Run the portal with `PORTAL_DATABASE_URL`, `PORTAL_SECRET_KEY` (base64 of 32 byt
 The last one names the request header that the sign-in proxy sets to the person.
 A request without that header gets 401.
 
+## Connect an agent
+
+```sh
+claude mcp add --transport http moor https://portal.example.com/mcp
+```
+
+With `PORTAL_SIGN_IN=oidc` the command needs no token. The first call answers 401 with the address of the provider,
+and the agent opens its sign-in in a browser. The agent then acts as you, except that it cannot apply or drop a proposal.
+
+The provider must let agents register themselves and issue access tokens for `https://portal.example.com/mcp`. On Authgear:
+
+1. Under API Resources, create one whose identifier is that exact address. Turn on "Allow dynamic third-party clients".
+   It needs no scopes.
+2. Under Applications, open the dynamic clients tab. Turn on client registration and turn off "Require initial access token".
+
+Automation with no person to sign in uses a service token as its bearer.
+
 ## Structure rules
 
 `.golangci.yml` holds every rule:

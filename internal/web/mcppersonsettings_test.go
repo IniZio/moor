@@ -83,7 +83,7 @@ func filesEdit() []map[string]any {
 
 func settingsCall(g *personRig, t *testing.T, args map[string]any) (string, bool) {
 	t.Helper()
-	return asPerson(t, g.portal(t), "mia.session", "propose", args)
+	return asPerson(t, g.portalAtItsDeadline(t), "mia.session", "propose", args)
 }
 
 func TestProposeReadsTheSettingsWhenGivenTheTargetAndNoChange(t *testing.T) {

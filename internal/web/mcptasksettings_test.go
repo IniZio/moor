@@ -37,7 +37,7 @@ func (a settingsAsks) ProposeSettings(_ context.Context, _ domain.TaskID, token 
 // settingsPortal is the portal task 7's agent calls, whose organisation settings are v33 and whose Notify is notify.
 func settingsPortal(t *testing.T, a Asks, started domain.Person, notify Notify, org SettingsService) *httptest.Server {
 	t.Helper()
-	return proposePortalOf(t, a, domain.Task{ID: "7", State: domain.Running, StartedBy: started}, notify, org)
+	return deadlineServer(t, proposePortalOf(t, a, domain.Task{ID: "7", State: domain.Running, StartedBy: started}, notify, org).Config.Handler)
 }
 
 func v33() SettingsService {
