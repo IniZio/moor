@@ -175,6 +175,7 @@ func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBui
 	in := docker.WarmBuild{
 		Key: b.Key, Task: domain.TaskID(b.Task), Checkout: docker.Checkout{URL: b.URL, Host: b.Repo.Host, Commit: b.Commit, Mirror: repo, Dir: b.Dir},
 		Setup: b.Setup, Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, GitCache: b.GitCache.Limits, GitCacheWait: b.GitCache.Wait,
+		BoxEnv: envVars(b.BoxEnv),
 	}
 	if im := b.Images; im != nil {
 		in.Images = docker.Images{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy}

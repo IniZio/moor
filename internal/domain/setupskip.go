@@ -2,18 +2,21 @@ package domain
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
 )
 
-// SetupRecord is the setup line a prepared state ran and the setup inputs of its commit, carried by the state itself.
-// Settings is a digest of what else the line ran with that the state's key does not hash: the variables the Box settings
-// set and the work tree's folder. It is a digest, never the values, as anyone who can read the image reads the record.
+// SetupRecord is the setup line a prepared state ran and the setup inputs of its commit, carried by the state itself,
+// with what else the line ran with that the state's key does not hash: the work tree's folder below /workspace, and in
+// Vars each variable the Box settings set, by name, with a digest of its value. Never a value, as anyone who can read
+// the image reads the record.
 type SetupRecord struct {
-	Line     string
-	Files    []DepFile
-	Settings string
+	Line  string
+	Files []DepFile
+	Dir   string
+	Vars  map[string]string `json:",omitempty"`
 }
 
 // SetupVerdict says whether a Box from a prepared state leaves the setup line out, and why in plain words.
@@ -36,8 +39,10 @@ func SetupSkip(keyMatched bool, built *SetupRecord, now SetupRecord) SetupVerdic
 		return SetupVerdict{Why: "the prepared state has no record of how it was set up"}
 	case built.Line != now.Line:
 		return SetupVerdict{Why: "the setup line differs from the one the prepared state ran"}
-	case built.Settings != now.Settings:
-		return SetupVerdict{Why: "the Box settings differ from the ones the prepared state was set up with"}
+	case built.Dir != now.Dir:
+		return SetupVerdict{Why: "the work tree's folder differs from the one the prepared state was set up in"}
+	case !maps.Equal(built.Vars, now.Vars):
+		return SetupVerdict{Why: "the Box variables differ from the prepared state's (" + varsDiffer(built.Vars, now.Vars) + ")"}
 	}
 	differ := differing(built.Files, now.Files)
 	if len(differ) == 0 {
@@ -48,6 +53,34 @@ func SetupSkip(keyMatched bool, built *SetupRecord, now SetupRecord) SetupVerdic
 		why += fmt.Sprintf(", and %d more", n)
 	}
 	return SetupVerdict{Why: why}
+}
+
+// varsDiffer names the variables added, removed and changed from was to now, as "added A, B; changed C".
+func varsDiffer(was, now map[string]string) string {
+	var added, removed, changed []string
+	for n, d := range now {
+		if w, ok := was[n]; !ok {
+			added = append(added, n)
+		} else if w != d {
+			changed = append(changed, n)
+		}
+	}
+	for n := range was {
+		if _, ok := now[n]; !ok {
+			removed = append(removed, n)
+		}
+	}
+	var parts []string
+	for _, p := range []struct {
+		how   string
+		names []string
+	}{{"added", added}, {"removed", removed}, {"changed", changed}} {
+		if len(p.names) > 0 {
+			slices.Sort(p.names)
+			parts = append(parts, p.how+" "+strings.Join(p.names, ", "))
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 func differing(a, b []DepFile) []string {

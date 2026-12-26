@@ -140,27 +140,3 @@ func TestAFolderLinkCountsItsFilesAsThePatchFolderRuleCountsAFolder(t *testing.T
 		t.Errorf("a folder link whose folder went recorded as %q", gone["app/patches"])
 	}
 }
-
-func TestTheBoxSettingsDigestChangesWithAVariableOrTheFolderAndHoldsNoValue(t *testing.T) {
-	base := boxSettings([]string{"BOX_ENV=SETUPENV CI", "SETUPENV=a", "CI=1", "HTTPS_PROXY=http://x:p1@10.0.0.2:8080"}, "shop")
-	for _, c := range []struct {
-		name string
-		env  []string
-		dir  string
-		same bool
-	}{
-		{"the same in another order, another proxy password", []string{"CI=1", "HTTPS_PROXY=http://x:p2@10.0.0.9:8080", "SETUPENV=a", "BOX_ENV=CI SETUPENV"}, "shop", true},
-		{"a changed value with the same names", []string{"BOX_ENV=SETUPENV CI", "SETUPENV=b", "CI=1"}, "shop", false},
-		{"an added name", []string{"BOX_ENV=SETUPENV CI EXTRA", "SETUPENV=a", "CI=1", "EXTRA="}, "shop", false},
-		{"a removed name", []string{"BOX_ENV=SETUPENV", "SETUPENV=a", "CI=1"}, "shop", false},
-		{"another folder", []string{"BOX_ENV=SETUPENV CI", "SETUPENV=a", "CI=1"}, "web", false},
-		{"no settings, as a built state has", nil, "shop", false},
-	} {
-		if got := boxSettings(c.env, c.dir); (got == base) != c.same {
-			t.Errorf("%s: digest the same %v, want %v", c.name, got == base, c.same)
-		}
-	}
-	if strings.Contains(base, "SETUPENV") || len(base) != 64 {
-		t.Errorf("digest %q, want 64 hex characters and no name or value", base)
-	}
-}

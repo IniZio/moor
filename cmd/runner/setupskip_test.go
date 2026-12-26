@@ -60,7 +60,7 @@ func TestAStartRunsTheSetupLineAndSaysWhyWhenItCannotSkip(t *testing.T) {
 		{"a changed patch alone", true, &domain.SetupRecord{Line: "make setup", Files: append(slices.Clone(lockAtState), patched...)}, append(slices.Clone(lockAtState), repatched...), "app/patches/react-native+0.74.0.patch differs from the prepared state"},
 		{"a changed setup line", true, &domain.SetupRecord{Line: "make setup-old", Files: lockAtState}, lockAtState, "the setup line differs from the one the prepared state ran"},
 		{"a state with no record", true, nil, lockAtState, "the prepared state has no record of how it was set up"},
-		{"other Box settings", true, &domain.SetupRecord{Line: "make setup", Files: lockAtState, Settings: "s-other"}, lockAtState, "the Box settings differ from the ones the prepared state was set up with"},
+		{"a state whose Box had a variable the start's has not", true, &domain.SetupRecord{Line: "make setup", Files: lockAtState, Vars: map[string]string{"GH_TOKEN": "d1"}}, lockAtState, "the Box variables differ from the prepared state's (removed GH_TOKEN)"},
 		{"a portal that does not say the state is current", false, same, lockAtState, "the prepared state is not the newest for this repository"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

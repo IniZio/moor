@@ -30,7 +30,10 @@ const skipLine = "sleep 1; echo ran >> .count"
 // envLine writes the value of the Box variable SETUPENV, or unset, to the same file each time it runs.
 const envLine = "sleep 1; echo \"$(printenv SETUPENV || echo unset)\" >> .count"
 
-const settingsDiffer = "the Box settings differ from the ones the prepared state was set up with"
+// varsDiffer is the row of a start whose Box variables differ from the state's: the names and how each differs.
+func varsDiffer(how string) string {
+	return "the Box variables differ from the prepared state's (" + how + ")"
+}
 
 var (
 	envA = []wire.EnvVar{{Name: "SETUPENV", Value: "a"}}
@@ -208,11 +211,11 @@ func (r *skipRun) next(prefix string) string {
 	return prefix + string(rune('a'+r.n))
 }
 
-// prepare builds the prepared state of the commit with the setup line, as the portal asks a runner to, and removes it
-// with the test.
-func (r *skipRun) prepare(commit, line string) wire.WarmState {
+// prepare builds the prepared state of the commit with the setup line and the settings' Box variables env, as the portal
+// asks a runner to, and removes it with the test.
+func (r *skipRun) prepare(commit, line string, env []wire.EnvVar) wire.WarmState {
 	r.t.Helper()
-	b := wire.WarmBuild{Key: "skipproof-" + randSkip(r.t), Task: r.next("warm-skipproof"), Repo: skipRepoName, Commit: commit, Setup: line, Proxies: r.access()}
+	b := wire.WarmBuild{Key: "skipproof-" + randSkip(r.t), Task: r.next("warm-skipproof"), Repo: skipRepoName, Commit: commit, Setup: line, Proxies: r.access(), BoxEnv: env}
 	var got wire.WarmBuildReply
 	if err := call(r.g.ctx, r.s, wire.KindWarmBuild, b, &got); err != nil {
 		r.t.Fatalf("build the prepared state: %v", err)
@@ -349,8 +352,8 @@ func TestAStartOnAPreparedStateSkipsSetupOnlyWhenNoInputChangedAndSaysWhy(t *tes
 		{"source", map[string]string{"src/main.js": "two\n"}},
 	})
 	r := startSkipRun(t, src, 15*time.Minute)
-	state := r.prepare(c["main"], skipLine)
-	built, withA := r.prepare(c["main"], envLine), r.saved(c["main"], envLine, envA)
+	state := r.prepare(c["main"], skipLine, nil)
+	built, withA := r.prepare(c["main"], envLine, nil), r.saved(c["main"], envLine, envA)
 	for _, k := range []struct {
 		name, commit, line string
 		ws                 wire.WarmState
@@ -365,10 +368,10 @@ func TestAStartOnAPreparedStateSkipsSetupOnlyWhenNoInputChangedAndSaysWhy(t *tes
 		{"a changed setup line", c["main"], skipLine + " # b", state, false, "the setup line differs from the one the prepared state ran", "ran\nran", nil},
 		{"a state with no record", c["main"], skipLine, r.unrecorded(state), false, "the prepared state has no record of how it was set up", "ran\nran", nil},
 		{"a changed file a linked lockfile points at", c["relink"], skipLine, state, false, "web/package-lock.json differs from the prepared state", "ran\nran", nil},
-		{"a Box variable on a state built with none", c["main"], envLine, built, false, settingsDiffer, "unset\nb", envB},
+		{"a Box variable on a state built with none", c["main"], envLine, built, false, varsDiffer("added SETUPENV"), "unset\nb", envB},
 		{"the same Box variables as the saved state's", c["main"], envLine, withA, true, domain.SetupSkipped, "a", envA},
-		{"a changed value with the same names", c["main"], envLine, withA, false, settingsDiffer, "a\nb", envB},
-		{"an added name", c["main"], envLine, withA, false, settingsDiffer, "a\na", append(slices.Clone(envA), wire.EnvVar{Name: "OTHER", Value: "1"})},
+		{"a changed value with the same names", c["main"], envLine, withA, false, varsDiffer("changed SETUPENV"), "a\nb", envB},
+		{"an added name", c["main"], envLine, withA, false, varsDiffer("added OTHER"), "a\na", append(slices.Clone(envA), wire.EnvVar{Name: "OTHER", Value: "1"})},
 	} {
 		got := r.startOnState(k.ws, k.commit, k.line, func(m *wire.TaskStart) { m.BoxEnv = k.env })
 		want, other := "\nsetup skipped: "+k.why, "\nsetup ran: "
@@ -376,6 +379,70 @@ func TestAStartOnAPreparedStateSkipsSetupOnlyWhenNoInputChangedAndSaysWhy(t *tes
 			want, other = "\nsetup ran: "+k.why, "\nsetup skipped: "
 		}
 		if !strings.Contains(got.setup, want) || strings.Contains(got.setup, other) || got.count != k.count {
+			t.Errorf("%s: row %q, .count %q, want the row to hold %q and .count %q", k.name, got.setup, got.count, strings.TrimSpace(want), k.count)
+		}
+		t.Logf("%s\n  rows: %q\n  .count: %q", k.name, got.rows, got.count)
+	}
+}
+
+// liveLine writes the Box variable GH_REPO, or unset, to the counter file each time it runs.
+const liveLine = "sleep 1; echo \"${GH_REPO:-unset}\" >> .count"
+
+// plantedEmail is a value no record may hold.
+const plantedEmail = "planted-7f3a9c@users.example.org"
+
+// liveEnv are the variables every task's Box gets on the live service, named in BOX_ENV, with stand-in values.
+var liveEnv = []wire.EnvVar{
+	{Name: "GH_TOKEN", Value: "moor-placeholder-github-api"},
+	{Name: "GH_REPO", Value: string(skipRepoName.Path)},
+	{Name: "GIT_AUTHOR_NAME", Value: "moor bot"},
+	{Name: "GIT_AUTHOR_EMAIL", Value: plantedEmail},
+	{Name: "GIT_COMMITTER_NAME", Value: "moor bot"},
+	{Name: "GIT_COMMITTER_EMAIL", Value: plantedEmail},
+}
+
+// liveEnvWith is liveEnv with the variables of set put in, a variable of an empty value left out.
+func liveEnvWith(set ...wire.EnvVar) []wire.EnvVar {
+	out := slices.Clone(liveEnv)
+	for _, v := range set {
+		out = slices.DeleteFunc(out, func(o wire.EnvVar) bool { return o.Name == v.Name })
+		if v.Value != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func TestAStateTheWarmBuildMadeIsSkippedByATaskWithTheSameBoxVariablesAndRunWhenOneDiffers(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "example-org"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := serveSkipRepos(t, root)
+	c := seedSkipRepo(t, root, "example-org/shop-web", []skipBranch{{"main", map[string]string{".gitignore": ".count\n", "package-lock.json": "{\"v\": 1}\n"}}})
+	r := startSkipRun(t, src, 10*time.Minute)
+	ws := r.prepare(c["main"], liveLine, liveEnv)
+	label := skipSh(t, "docker", "image", "inspect", "-f", "{{index .Config.Labels \"moor.warm.setup\"}}", ws.Image)
+	if !strings.Contains(label, "GIT_AUTHOR_EMAIL") || strings.Contains(label, plantedEmail) || strings.Contains(label, "moor bot") {
+		t.Errorf("the state's record %q, want the variables' names and none of their values", label)
+	}
+	repo := string(skipRepoName.Path)
+	for _, k := range []struct {
+		name, why, count string
+		skipped          bool
+		env              []wire.EnvVar
+	}{
+		{"the same variables", domain.SetupSkipped, repo, true, liveEnv},
+		{"one more variable", varsDiffer("added NPM_TOKEN"), repo + "\n" + repo, false, liveEnvWith(wire.EnvVar{Name: "NPM_TOKEN", Value: "moor-placeholder-npm"})},
+		{"a variable fewer", varsDiffer("removed GH_TOKEN"), repo + "\n" + repo, false, liveEnvWith(wire.EnvVar{Name: "GH_TOKEN"})},
+		{"another value", varsDiffer("changed GIT_AUTHOR_EMAIL"), repo + "\n" + repo, false, liveEnvWith(wire.EnvVar{Name: "GIT_AUTHOR_EMAIL", Value: "other@users.example.org"})},
+	} {
+		got := r.startOnState(ws, c["main"], liveLine, func(m *wire.TaskStart) { m.BoxEnv = k.env })
+		want := "\nsetup ran: " + k.why
+		if k.skipped {
+			want = "\nsetup skipped: " + k.why
+		}
+		if !strings.Contains(got.setup, want) || got.count != k.count || strings.Contains(got.setup, plantedEmail) {
 			t.Errorf("%s: row %q, .count %q, want the row to hold %q and .count %q", k.name, got.setup, got.count, strings.TrimSpace(want), k.count)
 		}
 		t.Logf("%s\n  rows: %q\n  .count: %q", k.name, got.rows, got.count)

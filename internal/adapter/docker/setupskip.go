@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -26,7 +25,7 @@ cd "/workspace/${1:-}"
 printf '\0'
 cat /tmp/moor-setup.pid.line`
 
-// setupRecord is the record of the Box's setup in the work tree at /workspace/<dir>, with the digest of its settings.
+// setupRecord is the record of the Box's setup in the work tree at /workspace/<dir>, with the folder and its variables.
 func (d *Docker) setupRecord(ctx context.Context, box, dir string) (string, error) {
 	got, err := d.inspect(ctx, "container", []string{box})
 	if err != nil || len(got) == 0 {
@@ -40,7 +39,7 @@ func (d *Docker) setupRecord(ctx context.Context, box, dir string) (string, erro
 	if i < 0 {
 		return "", nil
 	}
-	return encodeRecord(domain.SetupRecord{Line: out[i+1:], Files: setupFiles(out[:i]), Settings: boxSettings(got[0].Config.Env, dir)})
+	return encodeRecord(domain.SetupRecord{Line: out[i+1:], Files: setupFiles(out[:i]), Dir: dir, Vars: boxVars(got[0].Config.Env)})
 }
 
 // encodeRecord is the JSON of the record, empty when it is over maxRecord.
@@ -52,26 +51,20 @@ func encodeRecord(rec domain.SetupRecord) (string, error) {
 	return string(b), nil
 }
 
-// boxSettings is the digest of what a setup line runs with besides its text and the tree that a prepared state's key does
-// not hash: the work tree's folder and the variables the Box settings set, named in BOX_ENV, with their values.
-func boxSettings(env []string, dir string) string {
+// boxVars are the variables the Box settings set, named in BOX_ENV of the container's env, each with a digest of its
+// name and value: a build Box and a task's Box read alike, and the record names which differ without holding a value.
+func boxVars(env []string) map[string]string {
 	vals := map[string]string{}
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
 		vals[k] = v
 	}
-	names := strings.Fields(vals["BOX_ENV"])
-	slices.Sort(names)
-	set := [][2]string{}
-	for _, n := range slices.Compact(names) {
-		set = append(set, [2]string{n, vals[n]})
+	out := map[string]string{}
+	for _, n := range strings.Fields(vals["BOX_ENV"]) {
+		sum := sha256.Sum256([]byte(n + "=" + vals[n]))
+		out[n] = hex.EncodeToString(sum[:8])
 	}
-	b, _ := json.Marshal(struct { //nolint:errchkjson // strings always encode
-		Dir string
-		Env [][2]string
-	}{dir, set})
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
+	return out
 }
 
 // SetupState is what a work tree tells of its setup before it runs, as runner.SetupInputs says.
@@ -80,7 +73,7 @@ type SetupState struct {
 	Warm             string
 	Built            *domain.SetupRecord
 	Files            []domain.DepFile
-	Settings         string
+	Vars             map[string]string
 }
 
 const setupStateScript = `set -eu
@@ -116,7 +109,7 @@ func (d *Docker) SetupState(ctx context.Context, t domain.TaskID, n domain.BoxNa
 	}
 	word, listing, _ := strings.Cut(out, "\n")
 	s.Skipped, s.Started, s.Files = word == "skipped", word == "started", setupFiles(listing)
-	s.Settings = boxSettings(got[0].Config.Env, dir)
+	s.Vars = boxVars(got[0].Config.Env)
 	return s, nil
 }
 

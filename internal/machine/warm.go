@@ -33,7 +33,7 @@ func (h *holding) warmBuild(ctx context.Context) error {
 	h.wg.Go(func() {
 		defer h.warming.Store(false)
 		var reply wire.WarmBuildReply
-		err := call(ctx, h.link, wire.KindWarmBuild, h.warmBuildOf(b), &reply)
+		err := call(ctx, h.link, wire.KindWarmBuild, h.warmBuildOf(ctx, b), &reply)
 		var we *wire.Error
 		switch {
 		case err == nil:
@@ -124,16 +124,23 @@ func (h *holding) noteUsers(listed []wire.ListedTask) {
 	h.mu.Unlock()
 }
 
-// warmBuildOf is the op of a build. Its Box egress proxy goes by the build's name, with a token for that name alone.
-func (h *holding) warmBuildOf(b domain.WarmBuild) wire.WarmBuild {
+// warmBuildOf is the op of a build. Its Box egress proxy goes by the build's name, with a token for that name alone. A
+// runner of ProtoWarmEnv also gets the settings' Box variables, read by the function a task's start reads them with,
+// for the repository's baseline task: the build's name on the repository with no grants. The variables come from the
+// settings' rules alone (domain.Policy.Env), which grants never filter, so the baseline gets what every task there gets.
+func (h *holding) warmBuildOf(ctx context.Context, b domain.WarmBuild) wire.WarmBuild {
 	r := b.Row
+	baseline := domain.Task{ID: r.Build(), Repo: r.Repo}
 	out := wire.WarmBuild{
 		Key: r.Key, Task: string(r.Build()), Repo: wire.Repo{Host: string(r.Repo.Host), Path: string(r.Repo.Path)},
 		Commit: string(r.Commit), Dir: r.Dir, Setup: b.Setup, BudgetSeconds: int64(warmBudget / time.Second),
 	}
 	if h.c.cfg.Access != nil {
-		a := h.c.cfg.Access(domain.Task{ID: r.Build(), Repo: r.Repo})
+		a := h.c.cfg.Access(baseline)
 		out.Proxies = wire.ProxyAccess{Portal: a.Portal, BoxToken: a.BoxToken}
+	}
+	if h.c.cfg.BoxEnv != nil && h.proto >= wire.ProtoWarmEnv {
+		out.BoxEnv = h.c.cfg.BoxEnv(ctx, baseline)
 	}
 	for _, p := range b.Patches {
 		out.Patches = append(out.Patches, wire.Patch{Name: p.Name, Diff: p.Diff})

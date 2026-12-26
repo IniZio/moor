@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -35,7 +36,8 @@ func TestASetupIsSkippedOnlyWhenTheKeyTheLineAndEveryDependencyFileMatch(t *test
 			return f
 		}), false, "Makefile differs from the prepared state, and 2 more"},
 		{"no files on either side", true, &domain.SetupRecord{Line: "make setup"}, "make setup", nil, true, domain.SetupSkipped},
-		{"other Box settings", true, &domain.SetupRecord{Line: "make setup", Files: files, Settings: "s1"}, "make setup", files, false, "the Box settings differ from the ones the prepared state was set up with"},
+		{"another folder", true, &domain.SetupRecord{Line: "make setup", Files: files, Dir: "web"}, "make setup", files, false, "the work tree's folder differs from the one the prepared state was set up in"},
+		{"a state with a Box variable the start has not", true, &domain.SetupRecord{Line: "make setup", Files: files, Vars: map[string]string{"CI": "d1"}}, "make setup", files, false, "the Box variables differ from the prepared state's (removed CI)"},
 	} {
 		got := domain.SetupSkip(c.keyMatched, c.built, domain.SetupRecord{Line: c.line, Files: c.now})
 		if got.Skip != c.skip || got.Why != c.why {
@@ -115,5 +117,30 @@ func TestAStateIsCurrentOnlyWhileNoBuildOfOtherInputsCameAfterIt(t *testing.T) {
 	}
 	if domain.PickWarm(nil, true, "").Current {
 		t.Error("a cold start is current")
+	}
+}
+
+func TestTheBoxVariablesSkipOnlyWhenEachNameAndValueDigestMatchAndTheWhyNamesThem(t *testing.T) {
+	live := map[string]string{"GH_TOKEN": "d1", "GH_REPO": "d2", "GIT_AUTHOR_NAME": "d3"}
+	with := func(change func(map[string]string)) map[string]string {
+		m := maps.Clone(live)
+		change(m)
+		return m
+	}
+	built := &domain.SetupRecord{Line: "make setup", Dir: "shop", Vars: live}
+	for _, c := range []struct {
+		name string
+		now  map[string]string
+		why  string
+	}{
+		{"the same variables", maps.Clone(live), domain.SetupSkipped},
+		{"one more", with(func(m map[string]string) { m["NPM_TOKEN"] = "d4" }), "the Box variables differ from the prepared state's (added NPM_TOKEN)"},
+		{"one fewer", with(func(m map[string]string) { delete(m, "GH_TOKEN") }), "the Box variables differ from the prepared state's (removed GH_TOKEN)"},
+		{"one changed, two added", with(func(m map[string]string) { m["GH_REPO"], m["B"], m["A"] = "d9", "x", "y" }), "the Box variables differ from the prepared state's (added A, B; changed GH_REPO)"},
+	} {
+		got := domain.SetupSkip(true, built, domain.SetupRecord{Line: "make setup", Dir: "shop", Vars: c.now})
+		if got.Skip != (c.why == domain.SetupSkipped) || got.Why != c.why {
+			t.Errorf("%s: got %+v, want %q", c.name, got, c.why)
+		}
 	}
 }
