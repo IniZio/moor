@@ -55,7 +55,7 @@ type mentionRig struct {
 	desk   string
 }
 
-func newMentionRig(t *testing.T) *mentionRig {
+func newMentionRig(t *testing.T, env ...string) *mentionRig {
 	t.Helper()
 	dockerTest(t)
 	dir := t.TempDir()
@@ -65,7 +65,7 @@ func newMentionRig(t *testing.T) *mentionRig {
 	fake.SetPermission(mentionRepo, "kai", "write")
 	keyFile, err := githubtest.WriteKey(dir)
 	must(t, err)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_KEEP_WINDOW=12s"}}
+	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: append([]string{"PORTAL_KEEP_WINDOW=12s"}, env...)}
 	pt.start(t)
 	prefix := "moormn-" + randHex(t, 4)
 	t.Cleanup(func() {
