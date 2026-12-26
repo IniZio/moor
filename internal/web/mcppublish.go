@@ -25,6 +25,7 @@ import (
 type publishArgs struct {
 	Path     string              `json:"path" jsonschema:"a folder below /share, or one file there; every file in the folder is published"`
 	Entry    string              `json:"entry,omitempty" jsonschema:"the page a reader opens, a path inside the folder: an .html page or a .md report, which is drawn as the result page with a default style; index.html when not given, or the file itself"`
+	Name     string              `json:"name,omitempty" jsonschema:"which output this is, such as cases or orders.csv, when the task makes more than one thing; the same name again makes its next version; left out, it is the main output, the one published first, which opens first and is what the task answers with"`
 	Line     string              `json:"line" jsonschema:"one line, under 500 bytes, that says how it went"`
 	Summary  string              `json:"summary,omitempty" jsonschema:"for an .html page, a short text shown with the result, at most 6000 bytes; leave it empty for a .md report, or for a page with an index.md beside it, from which moor then reads the case table"`
 	Withdraw []domain.Withdrawal `json:"withdraw,omitempty" jsonschema:"earlier versions this one takes back, each with one line that says why"`
@@ -52,6 +53,7 @@ func (t taskScope) addPublish(ctx context.Context, s *server, m *mcp.Server) {
 	}
 	mcp.AddTool(m, &mcp.Tool{Name: "publish", Description: "Publish this task's result: a folder below /share holding a page and the files it links " +
 		"(screenshots, recordings), or one file: at most 256 files, each at most 5 GiB. Each call makes the next version; the same files and line again give the same version. " +
+		"The first publish is the main output: the task answers with it and ends on it. Publish anything else a person should open by itself after it, each with its own name. " +
 		domain.CaseTableRules(words)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in publishArgs) (*mcp.CallToolResult, any, error) {
 			return t.publish(ctx, s, req, in)
@@ -66,7 +68,7 @@ func (t taskScope) publish(ctx context.Context, s *server, req *mcp.CallToolRequ
 	if msg := checkNotes(in.Summary, in.Withdraw); msg != "" {
 		return toolRefusal(msg + "\n"), nil, nil
 	}
-	call := folderPublish{Path: in.Path, Entry: in.Entry, Line: line, Summary: in.Summary, Withdraw: in.Withdraw}
+	call := folderPublish{Name: in.Name, Path: in.Path, Entry: in.Entry, Line: line, Summary: in.Summary, Withdraw: in.Withdraw}
 	got, n, why, err := s.publishFolder(ctx, t.task, call, func(what string, do func()) {
 		tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), what, do)
 	})
@@ -83,13 +85,13 @@ func (t taskScope) publish(ctx context.Context, s *server, req *mcp.CallToolRequ
 	if n == 1 {
 		files = "1 file"
 	}
-	return toolText(fmt.Sprintf("Published version %d of this task's result, %s: %s\nThe task is %s.\n", got.Version, files, got.URL, got.State)), nil, nil
+	return toolText(fmt.Sprintf("Published %s, %s: %s\nThe task is %s.\n", got.what(), files, got.URL, got.State)), nil, nil
 }
 
 // folderPublish is a publish of the folder or file at Path on the task's desk share, with Entry the page to open.
 type folderPublish struct {
-	Path, Entry, Line, Summary string
-	Withdraw                   []domain.Withdrawal
+	Name, Path, Entry, Line, Summary string
+	Withdraw                         []domain.Withdrawal
 }
 
 // deskPath is Path as the desk knows it: a path that is not absolute is below /share.
@@ -119,7 +121,7 @@ func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderP
 	if why != "" || err != nil {
 		return ResultReceipt{}, 0, why, err
 	}
-	call := FilesResult{Line: in.Line, Summary: in.Summary, Manifest: m, Withdraw: in.Withdraw}
+	call := FilesResult{Output: in.Name, Line: in.Line, Summary: in.Summary, Manifest: m, Withdraw: in.Withdraw}
 	if report := reportOf(m, in.Summary == ""); report != "" {
 		text, why, err := s.reportText(ctx, id, m, report, in.Summary == "")
 		if why != "" || err != nil {
@@ -136,7 +138,7 @@ func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderP
 // reportOf names the markdown report of m: its entry, or the index.md beside an HTML entry when the publish gives no
 // summary (kept), so a page made for people still has its case table read. "" is none.
 func reportOf(m domain.ResultManifest, kept bool) string {
-	if isMarkdown(m.Entry) {
+	if domain.IsMarkdown(m.Entry) {
 		return m.Entry
 	}
 	beside := path.Join(path.Dir(m.Entry), "index.md")

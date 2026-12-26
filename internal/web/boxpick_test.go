@@ -157,7 +157,7 @@ func TestOnceTheContainersAreGoneTheAgentTabIsLeftOutAndItsAddressOpensResultOrA
 	if slices.Contains(gone.tabs(), partAgent) || gone.missingTab(partAgent) != partActivity || gone.tabOf("") != partActivity {
 		t.Errorf("with no result the tabs are %v and /agent goes to %q", gone.tabs(), gone.missingTab(partAgent))
 	}
-	gone.Result = &resultView{Name: "v1"}
+	gone.Outputs = oneOutput(resultView{Name: "v1"})
 	if got := gone.missingTab(partAgent); got != partResult || gone.tabOf("") != partResult {
 		t.Errorf("with a result /agent goes to %q", got)
 	}

@@ -46,7 +46,7 @@ func TestAPublishedRowOfFilesShowsItsPicturesFromThem(t *testing.T) {
 		}
 	}
 	v := buildRunWith(task, rows, start.Add(time.Hour), runLinks{files: func(n int, p string) string { return "/files/142/" + strconv.Itoa(n) + "/" + p + "?sig=s" }})
-	if v.Result == nil || !strings.Contains(v.Result.Summary, `src="/files/142/2/home.png?sig=s"`) {
-		t.Errorf("result %+v", v.Result)
+	if v.result() == nil || !strings.Contains(v.result().Summary, `src="/files/142/2/home.png?sig=s"`) {
+		t.Errorf("result %+v", v.result())
 	}
 }

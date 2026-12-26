@@ -74,8 +74,10 @@ var rowReaders = map[domain.EventKind]func(json.RawMessage) (string, string){
 	domain.KindAsk: rowFrom(func(d domain.AskData) (string, string) {
 		return fmt.Sprintf("ask %d %s %s", d.Ask, d.Kind, d.Event), strings.TrimSpace(d.Text + "\n" + d.Answer)
 	}),
-	domain.KindPublished: rowFrom(func(d domain.PublishedData) (string, string) { return fmt.Sprintf("version %d", d.Version), d.Line }),
-	domain.KindTool:      rowFrom(func(d domain.ToolData) (string, string) { return d.Name + " " + d.Status, d.Title }),
+	domain.KindPublished: rowFrom(func(d domain.PublishedData) (string, string) {
+		return d.OutputName() + fmt.Sprintf(" version %d", d.Version), d.Line
+	}),
+	domain.KindTool: rowFrom(func(d domain.ToolData) (string, string) { return d.Name + " " + d.Status, d.Title }),
 	domain.KindPlan: rowFrom(func(d domain.PlanData) (string, string) {
 		lines := make([]string, len(d.Entries))
 		for i, e := range d.Entries {

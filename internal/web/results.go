@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"path"
 	"strconv"
 	"strings"
 
@@ -25,6 +24,8 @@ const MaxPageBytes = 8 << 20
 // summary, and the key of that run of the tool. The same key sent again is the same publish, so a call the tool
 // repeats after a failure makes no second version.
 type ResultInput struct {
+	// Name is the output this is a version of, empty for the main one.
+	Name    string `json:"name,omitempty"`
 	Line    string `json:"line"`
 	Summary string `json:"summary,omitempty"`
 	Page    string `json:"page"`
@@ -41,11 +42,22 @@ type ResultInput struct {
 	Withdraw []domain.Withdrawal `json:"withdraw,omitempty"`
 }
 
-// ResultReceipt is what a publish made: the version, where its page is served and the state the task is in.
+// ResultReceipt is what a publish made: the version, where its page is served and the state the task is in. Output is
+// the output's name and Rev its own version of it, both left out for the main output that has no name.
 type ResultReceipt struct {
 	Version int    `json:"version"`
+	Output  string `json:"output,omitempty"`
+	Rev     int    `json:"rev,omitempty"`
 	URL     string `json:"url"`
 	State   string `json:"state"`
+}
+
+// what names the version for the agent, which withdraws one by its number among all the task's publishes.
+func (r ResultReceipt) what() string {
+	if r.Output == "" {
+		return fmt.Sprintf("version %d of this task's result", r.Version)
+	}
+	return fmt.Sprintf("%s v%d (version %d of this task)", r.Output, r.Rev, r.Version)
 }
 
 // Results takes the pages the desk publishes and serves them. Publish fails with domain.ErrBadToken for a token that
@@ -71,6 +83,8 @@ type Results interface {
 // FilesResult is one call of the publish tool: the files' manifest, the one line, the optional summary and the
 // versions it withdraws.
 type FilesResult struct {
+	// Output names the output, empty for the main one.
+	Output   string `json:",omitempty"`
 	Line     string
 	Summary  string
 	Manifest domain.ResultManifest
@@ -145,7 +159,7 @@ func (s *server) publishFolderResult(w http.ResponseWriter, r *http.Request, in 
 	rc := http.NewResponseController(w)
 	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
 	got, _, why, err := s.publishFolder(r.Context(), id, folderPublish{
-		Path: in.Path, Entry: in.Entry, Line: strings.TrimSpace(in.Line), Summary: in.Summary, Withdraw: in.Withdraw,
+		Name: in.Name, Path: in.Path, Entry: in.Entry, Line: strings.TrimSpace(in.Line), Summary: in.Summary, Withdraw: in.Withdraw,
 	}, func(_ string, do func()) { do() })
 	switch {
 	case why != "":
@@ -171,6 +185,9 @@ func checkResult(in ResultInput) (status int, msg string) {
 		return http.StatusBadRequest, "a result needs a page and one line that says how it went"
 	case len(in.Line) > maxLine || strings.ContainsAny(in.Line, "\r\n"):
 		return http.StatusBadRequest, "the line is one line of at most " + strconv.Itoa(maxLine) + " bytes"
+	}
+	if err := domain.CheckOutputName(in.Name); err != nil {
+		return http.StatusBadRequest, err.Error()
 	}
 	if msg := checkNotes(in.Summary, in.Withdraw); msg != "" {
 		return http.StatusBadRequest, msg
@@ -401,24 +418,6 @@ func (s *server) resultFile(w http.ResponseWriter, r *http.Request) {
 
 // maxReportDraw is the largest markdown file the portal draws as a page; a larger one is served as the text it is.
 const maxReportDraw = 4 << 20
-
-// isHTML says f is an HTML page by its name or its type.
-func isHTML(f domain.ResultFile) bool {
-	switch strings.ToLower(path.Ext(f.Path)) {
-	case ".html", ".htm":
-		return true
-	}
-	return strings.HasPrefix(f.ContentType, "text/html")
-}
-
-// isMarkdown says the file at p is markdown by its name.
-func isMarkdown(p string) bool {
-	switch strings.ToLower(path.Ext(p)) {
-	case ".md", ".markdown":
-		return true
-	}
-	return false
-}
 
 // byteRange reads a Range header of one range over size bytes. A header it does not read, or one of several ranges,
 // gets the whole file, as RFC 9110 lets a server do.

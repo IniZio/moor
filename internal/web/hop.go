@@ -225,7 +225,11 @@ func typedLine(w http.ResponseWriter, r *http.Request) (string, error) {
 		if err := r.ParseForm(); err != nil {
 			return "", fmt.Errorf("read the message form: %w", err)
 		}
-		return r.PostForm.Get("text"), nil
+		text := r.PostForm.Get("text")
+		if on := strings.Join(strings.Fields(r.PostForm.Get("on")), " "); on != "" && strings.TrimSpace(text) != "" {
+			return "On " + on + ": " + text, nil
+		}
+		return text, nil
 	}
 	var in struct {
 		Text string `json:"text"`

@@ -33,7 +33,7 @@ func TestOnlyTheTasksOwnResultPagesAreThePortals(t *testing.T) {
 
 func TestAResultOutsideMoorIsNamedWithALinkAndNotFramed(t *testing.T) {
 	const addr = "https://results.example/9/v2"
-	v := runView{Row: rowView{ID: "9"}, Result: &resultView{Name: "v2", At: "07:54", URL: addr}}
+	v := runView{Row: rowView{ID: "9"}, Outputs: oneOutput(resultView{Name: "v2", At: "07:54", URL: addr})}
 	html := renderOf(t, resultPane(v))
 	const stage = `<div class="os-stage mo-stage" data-measure="page"><div class="os-stage-sheet mo-sheet" id="result-sheet">`
 	for _, want := range []string{
@@ -52,7 +52,7 @@ func TestAResultOutsideMoorIsNamedWithALinkAndNotFramed(t *testing.T) {
 	if strings.Contains(html, "<iframe") || strings.Contains(html, "data-frame") {
 		t.Errorf("a result outside moor is framed:\n%s", html)
 	}
-	v.Result.URL, v.Result.Own = "/results/9/2", true
+	v.result().URL, v.result().Own = "/results/9/2", true
 	own := renderOf(t, resultPane(v))
 	if !strings.Contains(own, `<iframe class="mo-result-frame"`) || strings.Contains(own, "os-empty-state") || !strings.HasPrefix(own, `<div class="os-stage mo-stage" data-measure="page"><div class="os-stage-sheet mo-sheet" id="result-sheet" data-frame>`) {
 		t.Errorf("the portal's own result page is not framed:\n%s", own)
@@ -63,10 +63,10 @@ func TestAPublishedResultIsTheTasksOwnUnderThePublicURL(t *testing.T) {
 	task := taskIn("142", domain.Done)
 	s := new(script).setUp()
 	s.add(0, domain.KindPublished, domain.PublishedData{Version: 1, Line: "ok", EntryURL: "https://portal.example.com/results/142/1"})
-	if v := buildRunWith(task, s.rows, start, runLinks{public: "https://portal.example.com"}); v.Result == nil || !v.Result.Own {
-		t.Errorf("the result %+v is not the portal's own", v.Result)
+	if v := buildRunWith(task, s.rows, start, runLinks{public: "https://portal.example.com"}); v.result() == nil || !v.result().Own {
+		t.Errorf("the result %+v is not the portal's own", v.result())
 	}
-	if v := buildRunWith(task, s.rows, start, runLinks{public: "https://other.example.com"}); v.Result == nil || v.Result.Own {
-		t.Errorf("the result %+v under another public URL is taken for the portal's own", v.Result)
+	if v := buildRunWith(task, s.rows, start, runLinks{public: "https://other.example.com"}); v.result() == nil || v.result().Own {
+		t.Errorf("the result %+v under another public URL is taken for the portal's own", v.result())
 	}
 }

@@ -72,10 +72,10 @@ func TestAWaitForStartedTasksMovesBackToRunningOrFailsAtItsTime(t *testing.T) {
 
 func TestTheNewestStandingResultSkipsWithdrawnVersions(t *testing.T) {
 	vs := []domain.ResultVersion{{N: 1}, {N: 2}, {N: 3, WithdrawnBy: 4}}
-	if got, ok := domain.NewestStanding(vs); !ok || got.N != 2 {
+	if got, ok := domain.StandingVersion(vs); !ok || got.N != 2 {
 		t.Errorf("newest standing = %d, %v; want 2", got.N, ok)
 	}
-	if _, ok := domain.NewestStanding(nil); ok {
+	if _, ok := domain.StandingVersion(nil); ok {
 		t.Error("no versions gave a result")
 	}
 }

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -178,8 +179,8 @@ func writeResult(ctx context.Context, tx pgx.Tx, id domain.TaskID, r domain.Resu
 	if r.N != latest+1 {
 		return fmt.Errorf("%s: %w", what, domain.ErrExists)
 	}
-	_, err := tx.Exec(ctx, "INSERT INTO result_versions (task_id, version, entry_url, line, summary, digest, published_at, manifest) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-		string(id), r.N, r.EntryURL, r.Line, r.Summary, r.Digest, r.PublishedAt, r.Manifest)
+	_, err := tx.Exec(ctx, "INSERT INTO result_versions (task_id, version, entry_url, line, summary, digest, published_at, manifest, output) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+		string(id), r.N, r.EntryURL, r.Line, r.Summary, r.Digest, r.PublishedAt, r.Manifest, cmp.Or(r.Output, domain.ResultOutput))
 	if err != nil {
 		return exists(err, what)
 	}

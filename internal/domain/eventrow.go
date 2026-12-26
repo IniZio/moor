@@ -58,10 +58,15 @@ type BoxData struct {
 }
 
 type PublishedData struct {
-	Version  int    `json:"version"`
-	Line     string `json:"line"`
-	Summary  string `json:"summary,omitempty"`
-	EntryURL string `json:"entry_url"`
+	Version int `json:"version"`
+	// Output is the output published and Rev its version of it, both empty on rows from before a task had several.
+	Output string `json:"output,omitempty"`
+	Rev    int    `json:"rev,omitempty"`
+	// File is the entry when it is a file and no page.
+	File     *PublishedFile `json:"file,omitempty"`
+	Line     string         `json:"line"`
+	Summary  string         `json:"summary,omitempty"`
+	EntryURL string         `json:"entry_url"`
 	// Files says the version was published as files, so the pictures its summary names are among them.
 	Files bool `json:"files,omitempty"`
 	// Report says the summary is the page's own markdown, which the Run page shows once, in the page.

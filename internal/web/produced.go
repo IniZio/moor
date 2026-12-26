@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"net/url"
 	"path"
 	"slices"
@@ -127,8 +126,8 @@ func producedOf(t domain.Task, rows []domain.EventRow) producedView {
 	for _, o := range domain.OutputsOf(rows) {
 		v.Items = append(v.Items, producedItem{Text: producedText(o), URL: o.URL, Kind: producedKind(o), Meta: producedMeta(o)})
 	}
-	if page := domain.NewestPublished(rows).Version; page > 0 {
-		v.Items = append(v.Items, producedItem{Text: fmt.Sprintf("result page v%d", page), URL: fmt.Sprintf("#result-v%d", page), Kind: "pg"})
+	if page := domain.NewestPublished(rows); page.Version > 0 {
+		v.Items = append(v.Items, producedItem{Text: "result page " + page.Name(), URL: "#result-" + page.Name(), Kind: "pg"})
 	}
 	switch {
 	case len(v.Items) > 0:

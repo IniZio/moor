@@ -99,8 +99,8 @@ func TestARunningTaskShowsSetUpDoneAndAgentRunning(t *testing.T) {
 	if !v.Actions.Cancel || !v.Actions.End || v.Actions.Rerun {
 		t.Errorf("actions = %+v", v.Actions)
 	}
-	if !v.Waiting || v.Result != nil {
-		t.Errorf("a running task with nothing published: waiting %v, result %v", v.Waiting, v.Result)
+	if !v.Waiting || v.result() != nil {
+		t.Errorf("a running task with nothing published: waiting %v, result %v", v.Waiting, v.result())
 	}
 }
 
@@ -228,7 +228,7 @@ func TestAFailureInStartingFailsSetUpAndInRunningFailsAgent(t *testing.T) {
 	if v.Fail == nil || v.Fail.Part != "Agent" || v.Fail.Key != "agent" {
 		t.Errorf("fail = %+v", v.Fail)
 	}
-	if v.Result != nil || v.Waiting {
+	if v.result() != nil || v.Waiting {
 		t.Error("a failed task with nothing published shows a result box")
 	}
 }
@@ -318,11 +318,11 @@ func TestAReviewedTaskHasAllFourPartsAndTheirTimes(t *testing.T) {
 func TestTheSummaryShowsTheNewestVersionAndTheEarlierOnes(t *testing.T) {
 	task, rows := reviewed()
 	v := buildRun(task, rows, start.Add(time.Hour))
-	if v.Result == nil || v.Result.Name != "v2" || v.Result.Line != "Four of five flows passed." || v.Result.At != "11:51" || v.Result.URL != "https://results.example/142/v2" {
-		t.Errorf("result = %+v", v.Result)
+	if v.result() == nil || v.result().Name != "v2" || v.result().Line != "Four of five flows passed." || v.result().At != "11:51" || v.result().URL != "https://results.example/142/v2" {
+		t.Errorf("result = %+v", v.result())
 	}
-	if len(v.Earlier) != 1 || v.Earlier[0].Name != "v1" || v.Earlier[0].Note != "before the review" || v.Earlier[0].At != "11:48" {
-		t.Errorf("earlier = %+v", v.Earlier)
+	if len(v.Outputs[0].Earlier) != 1 || v.Outputs[0].Earlier[0].Name != "v1" || v.Outputs[0].Earlier[0].Note != "before the review" || v.Outputs[0].Earlier[0].At != "11:48" {
+		t.Errorf("earlier = %+v", v.Outputs[0].Earlier)
 	}
 	if v.Answer == nil || v.Answer.Text != "Comment on pull request #90" || v.Answer.At != "posted 11:51" || v.Waiting {
 		t.Errorf("answer = %+v waiting %v", v.Answer, v.Waiting)
@@ -339,8 +339,8 @@ func TestAReopenAddsToTheAgentTime(t *testing.T) {
 	if agent.Mark != domain.GroupRunning || agent.Dur != "2m 29s" {
 		t.Errorf("agent after a reopen = %s %s, want running 2m 29s (1m 29s then 1m 00s)", agent.Mark, agent.Dur)
 	}
-	if v.Result == nil || v.Waiting {
-		t.Errorf("a reopened task keeps its result: %+v waiting %v", v.Result, v.Waiting)
+	if v.result() == nil || v.Waiting {
+		t.Errorf("a reopened task keeps its result: %+v waiting %v", v.result(), v.Waiting)
 	}
 }
 
@@ -444,7 +444,7 @@ func TestAMarkdownReportIsShownOnceInItsPageAndNotAgainAsTheSummary(t *testing.T
 	}).rows
 	v := buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))
 	var out strings.Builder
-	if err := resultBox(v).Render(context.Background(), &out); err != nil {
+	if err := resultBox(v.Outputs[0]).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "data-summary") || strings.Contains(out.String(), "<table>") || !strings.Contains(out.String(), "<iframe") {
@@ -452,7 +452,7 @@ func TestAMarkdownReportIsShownOnceInItsPageAndNotAgainAsTheSummary(t *testing.T
 	}
 	rows[len(rows)-1].Data = []byte(`{"version":1,"line":"ok","summary":"| Flow |\\n| --- |\\n| Cart |","entry_url":"https://results.example/142/v1"}`)
 	out.Reset()
-	if err := resultBox(buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))).Render(context.Background(), &out); err != nil || !strings.Contains(out.String(), "data-summary") {
+	if err := resultBox(buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour)).Outputs[0]).Render(context.Background(), &out); err != nil || !strings.Contains(out.String(), "data-summary") {
 		t.Errorf("a summary beside a page lost its block (%v):\n%s", err, out.String())
 	}
 }
@@ -461,7 +461,7 @@ func TestAResultWithNoSummaryDrawsNoSummaryBlock(t *testing.T) {
 	rows := (&script{id: "142"}).setUp().publish(min2(6, 0), 1, "Done.").rows
 	v := buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))
 	var out strings.Builder
-	if err := resultBox(v).Render(context.Background(), &out); err != nil {
+	if err := resultBox(v.Outputs[0]).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "data-summary") {

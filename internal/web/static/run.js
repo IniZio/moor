@@ -90,14 +90,14 @@
   const base = '/tasks/' + run.dataset.task;
   const grid = () => run.querySelector('.mo-run-grid');
   const first = grid();
-  let cur = { tab: first ? first.dataset.tab : 'agent', pane: first ? first.dataset.pane : 'chat' };
+  let cur = { tab: first ? first.dataset.tab : 'agent', pane: first ? first.dataset.pane : 'chat', output: first ? first.dataset.picked : '' };
   const has = (tab) => run.querySelector('.mo-run-pane[data-part="' + tab + '"]') !== null;
   const at = (url) => {
     if (url.origin !== location.origin) return null;
-    if (url.pathname === base) return { tab: cur.tab, pane: 'chat' };
+    if (url.pathname === base) return { tab: cur.tab, pane: 'chat', output: cur.output };
     const m = url.pathname.slice(base.length).match(/^\/(agent|box|activity|result|setup|review|answer)$/);
     const tab = m && (['setup', 'review', 'answer'].includes(m[1]) ? 'activity' : m[1]);
-    return url.pathname.startsWith(base + '/') && tab ? { tab, pane: 'stage' } : null;
+    return url.pathname.startsWith(base + '/') && tab ? { tab, pane: 'stage', output: tab === 'result' ? url.searchParams.get('output') || '' : cur.output } : null;
   };
   const mark = (a, on) => {
     if (on) {
@@ -108,6 +108,10 @@
       a.removeAttribute('aria-selected');
     }
   };
+  const markRows = () => {
+    run.querySelectorAll('a.os-list-row[data-output]').forEach((a) => mark(a, cur.tab === 'result' && a.dataset.output === cur.output));
+  };
+  markRows();
   const apply = () => {
     const g = grid();
     if (!g) return;
@@ -116,10 +120,14 @@
       cur.tab = pane ? pane.dataset.part : 'activity';
       if (location.pathname !== base) history.replaceState(null, '', base + '/' + cur.tab);
     }
+    const outputs = [...g.querySelectorAll('.mo-stage[data-output]')];
+    if (outputs.length && !outputs.some((o) => o.dataset.output === cur.output)) cur.output = '';
     g.dataset.tab = cur.tab;
     g.dataset.pane = cur.pane;
     run.querySelectorAll('.mo-run-pane').forEach((p) => { p.hidden = p.dataset.part !== cur.tab; });
     run.querySelectorAll('[data-tab-only]').forEach((e) => { e.hidden = e.dataset.tabOnly !== cur.tab; });
+    run.querySelectorAll('.mo-run-stage [data-output]').forEach((e) => { e.hidden = e.dataset.output !== cur.output || (e.dataset.tabOnly || cur.tab) !== cur.tab; });
+    markRows();
     run.querySelectorAll('[data-tab-not]').forEach((e) => { e.hidden = e.dataset.tabNot === cur.tab; });
     run.querySelectorAll('.mo-run-switch a[data-pane]').forEach((a) => mark(a, cur.pane === 'chat'));
     run.querySelectorAll('.mo-run-switch a[data-tab]').forEach((a) => mark(a, cur.pane !== 'chat' && a.dataset.tab === cur.tab));
@@ -127,14 +135,16 @@
     document.dispatchEvent(new CustomEvent('moor:tab', { detail: { tab: cur.tab, pane: cur.pane } }));
   };
   run.addEventListener('click', (e) => {
-    const a = e.target instanceof Element && e.target.closest('.mo-run-tabs a[data-tab], .mo-run-switch a');
+    const a = e.target instanceof Element && e.target.closest('.mo-run-tabs a[data-tab], .mo-run-switch a, a.os-list-row[data-output]');
     if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const next = at(new URL(a.href));
     if (!next) return;
     e.preventDefault();
-    if (next.tab === cur.tab && next.pane === cur.pane) return;
+    if (a.dataset.tab === 'result') next.output = cur.output;
+    if (next.tab === cur.tab && next.pane === cur.pane && next.output === cur.output) return;
     cur = next;
-    history.pushState(null, '', base + (a.dataset.tab ? '/' + a.dataset.tab : ''));
+    const query = next.pane === 'stage' && next.tab === 'result' && next.output ? '?output=' + encodeURIComponent(next.output) : '';
+    history.pushState(null, '', base + (next.pane === 'stage' ? '/' + next.tab : '') + query);
     apply();
   });
   addEventListener('popstate', () => {

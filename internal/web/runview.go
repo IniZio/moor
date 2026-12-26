@@ -43,7 +43,11 @@ type resultView struct {
 	Own bool
 	// Summary is the summary drawn as HTML by summaryHTML, and is empty when the version has none.
 	Summary string
+	// File is the entry when a browser would download it rather than show it, nil otherwise.
+	File *fileView
 }
+
+type fileView struct{ Name, Size string }
 
 type versionView struct {
 	Name string
@@ -67,13 +71,16 @@ type runView struct {
 	Row     rowView
 	Actions actionsView
 	// Locked stands where the actions and the typing would be, for a person who may read the task but not change it.
-	Locked  string
-	Active  string
-	Parts   []partView
-	Facts   factsView
-	Fail    *failView
-	Result  *resultView
-	Waiting bool
+	Locked string
+	Active string
+	Parts  []partView
+	Facts  factsView
+	Fail   *failView
+	// Outputs are what the task published, the main one first.
+	Outputs []outputView
+	// AskedOutput is the Key of the output the page's address picks, empty for the main one.
+	AskedOutput string
+	Waiting     bool
 	// Live says the task has not ended, so a result page may still be published.
 	Live bool
 	// NotStarted says the task is queued or starting: it has no desk, so no agent or Box to reach yet.
@@ -82,7 +89,6 @@ type runView struct {
 	Queued, AgentRuns bool
 	// Asking says the agent waits for a person's answer, which the head and the Agent part show with a pause mark.
 	Asking  bool
-	Earlier []versionView
 	Answer  *answerView
 	Slack   *answerView
 	Blocked blockedView
@@ -260,11 +266,11 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Fail = failOf(t, tl)
 	v.Actions.Repost = unposted(t, tl)
 	v.Produced = producedOf(t, rows)
-	v.Result, v.Earlier = resultOf(t, tl, links.files, links.public)
+	v.Outputs = outputViews(t, tl, links)
 	v.Live, v.NotStarted = t.State.Live(), notStarted(t.State)
 	v.Queued, v.AgentRuns = t.State == domain.Queued, agentRuns(t, tl, v.Thread)
 	v.Asking = t.WaitsForPerson()
-	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
+	v.Waiting = v.result() == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
 	v.Answer = answerOf(tl, v.Actions.Repost)
 	v.Slack = slackOf(tl)
 	if v.has(partAgent) {
@@ -306,51 +312,6 @@ func startedDetail(t domain.Task) string {
 		return string(t.Spec.Name) + ", " + string(t.Event.Group)
 	}
 	return "Run of " + string(t.Spec.Name)
-}
-
-// resultOf reads the newest version as the result, and the others as the earlier versions, newest first.
-func resultOf(t domain.Task, tl *timeline, filesOf func(int, string) string, public string) (*resultView, []versionView) {
-	n := len(tl.published)
-	if n == 0 {
-		return nil, nil
-	}
-	last := tl.published[n-1]
-	res := &resultView{Name: "v" + strconv.Itoa(last.Version), Line: last.Line, At: hhmm(last.at), URL: safeURL(last.EntryURL)}
-	res.Own = ownResultPage(res.URL, public, t.ID)
-	var file func(string) string
-	if last.Files && filesOf != nil {
-		file = func(p string) string { return filesOf(last.Version, p) }
-	}
-	if !last.Report || res.URL == "" {
-		res.Summary = summaryHTML(last.Summary, res.URL, file)
-	}
-	withdrawn := withdrawnNotes(tl)
-	var earlier []versionView
-	for i := n - 2; i >= 0; i-- {
-		p := tl.published[i]
-		ev := versionView{Name: "v" + strconv.Itoa(p.Version), URL: safeURL(p.EntryURL), At: hhmm(p.at)}
-		if tl.reviewBefore(t, p) {
-			ev.Note = "before the review"
-		}
-		if note, ok := withdrawn[p.Version]; ok {
-			ev.URL, ev.Note, ev.Withdrawn = "", note, true
-		}
-		earlier = append(earlier, ev)
-	}
-	return res, earlier
-}
-
-// withdrawnNotes says, for each withdrawn version, which version withdrew it and why. The first withdrawal holds.
-func withdrawnNotes(tl *timeline) map[int]string {
-	notes := map[int]string{}
-	for _, p := range tl.published {
-		for _, w := range p.Withdrew {
-			if _, seen := notes[w.Version]; !seen {
-				notes[w.Version] = "withdrawn by v" + strconv.Itoa(p.Version) + ": " + w.Reason
-			}
-		}
-	}
-	return notes
 }
 
 // answerOf is the comment the task posted, or one it could not post when repost says so.

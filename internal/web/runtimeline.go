@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -102,8 +103,11 @@ type timeline struct {
 	pulls []pull
 	// box holds the notes and pulls of the Boxes' starts, which follow the first Box row: a Box started with the task
 	// wrote none, and its notes stay under Set up.
-	box       boxTimelines
+	box boxTimelines
+	// published are the versions of the main output, which the parts of the task follow, and others those of each other
+	// output, in the order each was first published.
 	published []published
+	others    [][]published
 	delivered []delivered
 	// unposted are the reasons the answer was not posted, one for each time the tries were over.
 	unposted []string
@@ -249,6 +253,10 @@ func (tl *timeline) publish(t domain.Task, r domain.EventRow) {
 	if json.Unmarshal(r.Data, &p.PublishedData) != nil {
 		return
 	}
+	if len(tl.published) > 0 && p.OutputName() != tl.published[0].OutputName() {
+		tl.publishOther(p)
+		return
+	}
 	tl.published = append(tl.published, p)
 	switch {
 	case t.ReviewPrompt != "" && len(tl.published) == 1 && tl.current == partAgent:
@@ -256,6 +264,26 @@ func (tl *timeline) publish(t domain.Task, r domain.EventRow) {
 	case tl.current == partReview:
 		tl.close(r.At)
 	}
+}
+
+func (tl *timeline) publishOther(p published) {
+	for i, o := range tl.others {
+		if o[0].OutputName() == p.OutputName() {
+			tl.others[i] = append(o, p)
+			return
+		}
+	}
+	tl.others = append(tl.others, []published{p})
+}
+
+// versionName is the main output's version made by the nth publish of the task, such as "v2".
+func (tl *timeline) versionName(n int) string {
+	for _, p := range tl.published {
+		if p.Version == n {
+			return p.Name()
+		}
+	}
+	return "v" + strconv.Itoa(n)
 }
 
 // reached tells whether the task has gone into the part, so that the left list shows it.

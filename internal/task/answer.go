@@ -64,7 +64,7 @@ func (s *Service) newestDelivery(ctx context.Context, t domain.Task) (decision, 
 	if err != nil {
 		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
-	return decision{task: t, effects: []Effect{{Kind: Deliver, Task: t.ID, Runner: t.Runner, Run: t.Run, Gen: t.Gen, Version: len(versions)}}}, nil
+	return decision{task: t, effects: []Effect{{Kind: Deliver, Task: t.ID, Runner: t.Runner, Run: t.Run, Gen: t.Gen, Version: newestMain(versions)}}}, nil
 }
 
 type States interface {

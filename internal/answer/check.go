@@ -120,6 +120,7 @@ func (s *Service) shown(ctx context.Context, t domain.Task, target domain.CheckT
 	if err != nil {
 		return c, fmt.Errorf("load versions: %w", err)
 	}
+	versions = domain.MainVersions(versions)
 	if !checkEnds(t.State) && len(versions) == 0 {
 		return c, nil
 	}
