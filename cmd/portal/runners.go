@@ -47,6 +47,14 @@ type runners struct {
 	stopping context.Context
 }
 
+// sessionsOf saves agents' sessions where results' files go, and nothing on a portal with no blob store.
+func sessionsOf(cfg config, db *store.Store) *machine.Sessions {
+	if !keepsFiles(cfg.blobStore) {
+		return nil
+	}
+	return &machine.Sessions{Blobs: cfg.blobStore, Keep: db.SaveSession}
+}
+
 // runnerSources are where a start reads its repository's setup line and warm state.
 type runnerSources struct {
 	keyboard *conversation.Keyboard
@@ -68,7 +76,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
 		BoxEnv: ruleEnv(svc, from.specs, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, nil, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home, lockedSpec(db))), EtcHosts: specEtcHosts(lockedSpec(db)), Admit: admitStart(from.reads, from.home), Settings: db.LatestSettings, RepoSpec: db.LatestRepoSpec, TaskSpec: ownSpec(db), Images: cfg.images, Lock: taskLocks(db, from.home, from.heads), Readable: readableRepos(svc, from.reads), Public: from.public, FillLock: db.FillLock, Cloned: db.RecordClone, Refused: svc.RecordBlocked, Usage: db.KeepUsage, Transcript: recordTranscript(tasks), Locked: db.LockedImages, Tick: cfg.linkTick, Holder: rn.holder, KeepEnded: cfg.keepEnded, CPUFloor: &cfg.cpuFloor, Log: rn.log,
-		Releases: rel, Warm: from.warm, GitCache: from.git,
+		Releases: rel, Warm: from.warm, GitCache: from.git, Sessions: sessionsOf(cfg, db),
 		StartsEnded: func(ctx context.Context, id domain.TaskID) (string, bool, error) {
 			return inbound.StartsEnded(ctx, db, id)
 		},

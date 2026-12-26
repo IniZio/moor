@@ -60,6 +60,8 @@ type ControlConfig struct {
 	// Transcript records the rows the runner read from the harness's log, which the task writes once each.
 	Transcript func(ctx context.Context, id domain.TaskID, rows []domain.TranscriptRow) error
 	Locked     func(ctx context.Context) ([]string, error)
+	// Sessions, when set, saves the agent's session of an ended task off its machine before its containers go.
+	Sessions *Sessions
 	// Releases names the build each runner should run. Nil sends no update.
 	Releases Releases
 	// Warm, when set, picks each start's warm state and gives a runner that builds them its warm builds.

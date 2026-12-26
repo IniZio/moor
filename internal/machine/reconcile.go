@@ -136,13 +136,16 @@ func (h *holding) act(ctx context.Context, hd held) error {
 		}
 		return nil
 	case release:
-		return h.release(ctx, f, h.c.cfg.Tasks.Released, "releasing a task whose keep window ended")
+		return h.release(ctx, hd.t, f, h.c.cfg.Tasks.Released, "releasing a task whose keep window ended")
 	case overCap:
 		record := func(ctx context.Context, id domain.TaskID) (task.Outcome, error) {
 			return h.c.cfg.Tasks.ReleasedOverCap(ctx, id, h.c.cfg.KeepEnded)
 		}
-		return h.release(ctx, f, record, "releasing an ended task past the machine's cap")
+		return h.release(ctx, hd.t, f, record, "releasing an ended task past the machine's cap")
 	case stop:
+		if hd.t.State == domain.Queued && hd.t.Runner == h.id {
+			h.saveSession(ctx, hd.t, f)
+		}
 	}
 	h.log.Info("stopping a task the portal no longer wants", "task", f.Task, "run", f.Run)
 	return tickCall(ctx, h.link, wire.KindTaskStop, wire.TaskStop{Fence: f}, nil)
@@ -194,15 +197,16 @@ func (c *Control) expireOn(ctx context.Context, id domain.RunnerID, now time.Tim
 	return errors.Join(errs...)
 }
 
-// release records why the task is released and tells the runner to remove its containers. A
+// release records why the task is released, saves its agent's session and tells the runner to remove its containers. A
 // record the task service refuses means a person reopened the task meanwhile, so nothing is removed.
-func (h *holding) release(ctx context.Context, f wire.Fence, record func(context.Context, domain.TaskID) (task.Outcome, error), why string) error {
-	if _, err := record(ctx, domain.TaskID(f.Task)); err != nil {
+func (h *holding) release(ctx context.Context, t domain.Task, f wire.Fence, record func(context.Context, domain.TaskID) (task.Outcome, error), why string) error {
+	if _, err := record(ctx, t.ID); err != nil {
 		if errors.Is(err, domain.ErrRefused) {
 			return nil
 		}
 		return fmt.Errorf("record the release of %s: %w", f.Task, err)
 	}
+	h.saveSession(ctx, t, f)
 	h.log.Info(why, "task", f.Task, "run", f.Run)
 	return tickCall(ctx, h.link, wire.KindTaskRelease, wire.TaskRelease{Task: f.Task}, nil)
 }
