@@ -84,7 +84,7 @@ func TestOnlyACommentAddressedToTheBotLeavesARow(t *testing.T) {
 		event githubtest.CommentEvent
 		want  string // the outcome stored, empty for no row at all
 	}{
-		{"a writer's mention", githubtest.CommentEvent{Commenter: "kai", Body: bot + "add a test"}, "noted: a mention of the bot, not passed to a task yet"},
+		{"a writer's mention", githubtest.CommentEvent{Commenter: "kai", Body: bot + "add a test"}, "ignored: no task opened this pull request"},
 		{"a mention inside a quote", githubtest.CommentEvent{Commenter: "kai", Body: "> " + bot + "add a test\n\nthanks"}, ""},
 		{"a mention by a reader", githubtest.CommentEvent{Commenter: "lee", Body: bot + "add a test"}, "ignored: lee cannot write to example-org/shop-web"},
 		{"the bot's own comment", githubtest.CommentEvent{Commenter: githubtest.AppLogin, Body: "Done, " + bot + "again"}, ""},

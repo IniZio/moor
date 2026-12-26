@@ -55,13 +55,13 @@ func (s *Service) Hold(ctx context.Context, id domain.TaskID, by domain.Person, 
 	if _, err := s.d.Messages.RecordMessage(ctx, id, d); err != nil {
 		return fmt.Errorf("hold a line for %s: %w", id, err)
 	}
-	s.handLate(context.WithoutCancel(ctx), id, d)
+	s.HandHeld(context.WithoutCancel(ctx), id, d)
 	return nil
 }
 
-// handLate types a held line whose task got its agent up while the line was kept, as the start that carries held lines
-// may have gone before it. The runner drops a line it holds or typed already.
-func (s *Service) handLate(ctx context.Context, id domain.TaskID, d domain.MessageData) {
+// HandHeld types a held line whose task has its agent up, when this replica holds the task's link, as the start that
+// carries held lines may have gone. The runner drops a line it holds or typed already.
+func (s *Service) HandHeld(ctx context.Context, id domain.TaskID, d domain.MessageData) {
 	t, err := s.d.Tasks.Load(ctx, id)
 	if err != nil || WaitsStart(t.State) || !t.State.HasSession() {
 		return
@@ -69,7 +69,7 @@ func (s *Service) handLate(ctx context.Context, id domain.TaskID, d domain.Messa
 	if _, here, err := s.d.Lines.TermHolder(ctx, id); err != nil || !here {
 		return
 	}
-	if _, err := s.d.Lines.TypeHeld(ctx, id, d.Text, d.ID); err != nil && !errors.Is(err, domain.ErrNoSession) {
+	if _, err := s.d.Lines.TypeHeld(ctx, id, d.Line(), d.ID); err != nil && !errors.Is(err, domain.ErrNoSession) {
 		slog.WarnContext(ctx, "type a held line", "task", id, "err", err)
 	}
 }

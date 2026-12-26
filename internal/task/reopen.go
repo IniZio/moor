@@ -24,11 +24,11 @@ func (s *Service) Reopen(ctx context.Context, id domain.TaskID, d domain.Message
 		if err := s.starterKey(ctx, t); err != nil {
 			return decision{}, err
 		}
-		next, rows, err := e.move(t, domain.Reopened, "reopened by "+string(d.By))
+		next, rows, err := e.move(t, domain.Reopened, "reopened by "+d.Writer())
 		if err != nil {
 			return decision{}, err
 		}
-		reopened := row{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseReopened, string(d.By))}}
+		reopened := row{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseReopened, d.Writer())}}
 		return decision{task: next, rows: append(rows, reopened, row{domain.KindMessage, d})}, nil
 	})
 }
