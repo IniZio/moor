@@ -34,7 +34,7 @@ func TestARunPageSaysHowLongTheContainersAreKeptAndAnEarlierRunsAreRemoved(t *te
 
 	removed := func(t time.Time) string { return "Containers removed " + at(t) + ". A message starts it again." }
 	kept := func(t time.Time) string { return "Containers kept until " + at(t) + " for follow-up." }
-	const reopen = "to start it again from the task&#39;s prompt. Files it never pushed are gone."
+	const reopen = "A message starts it again from its prompt; files it never pushed are gone."
 	for id, want := range map[string]struct{ line, page string }{
 		"1": {removed(older.EndedAt.Add(domain.EarlierRunKeep)), reopen},
 		"2": {kept(newest.KeepUntil), kept(newest.KeepUntil) + "</span>"},

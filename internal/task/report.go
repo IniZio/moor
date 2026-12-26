@@ -263,7 +263,7 @@ func (s *Service) noted(ctx context.Context, _ env, t domain.Task, r Report) (de
 	if !t.State.Live() && t.State != domain.Done {
 		return decision{}, fmt.Errorf("task %s: %w: a note needs a task that lives, not one that is %s", t.ID, domain.ErrRefused, t.State)
 	}
-	have, err := s.store.HasNote(ctx, t.ID, r.Text)
+	have, err := s.store.HasRunNote(ctx, t.ID, r.Text)
 	if err != nil {
 		return decision{}, fmt.Errorf("look for the note of %s: %w", t.ID, err)
 	}

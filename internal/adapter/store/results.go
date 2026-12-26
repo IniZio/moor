@@ -56,3 +56,15 @@ func (s *Store) HasNote(ctx context.Context, id domain.TaskID, text string) (boo
 	}
 	return found, nil
 }
+
+// HasRunNote tells whether the task's newest run, the rows after its newest reopen note, has a note row with exactly this text.
+func (s *Store) HasRunNote(ctx context.Context, id domain.TaskID, text string) (bool, error) {
+	var found bool
+	err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM task_events WHERE task_id = $1 AND kind = 'note' AND data->>'text' = $2 AND seq > "+
+		"COALESCE((SELECT max(seq) FROM task_events WHERE task_id = $1 AND kind = 'note' AND (data->>'text' = $3 OR starts_with(data->>'text', $4))), 0))",
+		string(id), text, domain.PhaseReopened, domain.PhaseReopened+": ").Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("note of the run of %s: %w", id, err)
+	}
+	return found, nil
+}

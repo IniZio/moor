@@ -290,11 +290,13 @@ func (r *Runner) dropHeld(j *job, task string) {
 	r.saveHeld(j, task)
 }
 
-// forgetHeld forgets all the runner keeps of a task it removes, its prompt too.
+// forgetHeld forgets all the runner keeps of a task it removes: its prompt, and the launches its session ran, so the
+// task's next start is typed to as its first.
 func (r *Runner) forgetHeld(j *job, task string) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
 	j.held, j.prompt, j.out = nil, nil, nil
+	j.launch, j.listed, j.ended = "", "", false
 	r.saveHeld(j, task)
 }
 

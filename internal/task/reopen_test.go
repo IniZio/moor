@@ -109,3 +109,19 @@ func TestAReopenWhenTheStarterHasNoAgentKeyNowIsRefusedAndMovesNothing(t *testin
 		t.Errorf("the refused reopen left %s with %d rows, want done with %d", got.State, len(h.mem.Events(id)), before)
 	}
 }
+
+func TestASecondRunNotesTheStepsTheFirstRunNotedToo(t *testing.T) {
+	h := newHarness(t)
+	id := h.doneAfterTurn(domain.Plain)
+	desk := domain.NoteText(domain.PhaseDesk, "m-1")
+	h.ok(h.report(id, task.Report{Kind: task.Noted, Text: desk}))
+	h.released(id)
+	h.ok(h.svc.Reopen(h.ctx(), id, line("mia", "also add a test")))
+	h.running(id)
+	if out := h.ok(h.report(id, task.Report{Kind: task.Noted, Text: desk})); len(out.Events) != 1 {
+		t.Fatalf("the second run's desk note wrote %v, want its own row", kinds(out.Events))
+	}
+	if again := h.ok(h.report(id, task.Report{Kind: task.Noted, Text: desk})); len(again.Events) != 0 {
+		t.Fatalf("the second run's desk note sent again wrote %v", kinds(again.Events))
+	}
+}

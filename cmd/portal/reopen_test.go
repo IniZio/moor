@@ -20,7 +20,7 @@ func TestAMessageToADoneTaskWhoseContainersAreGoneStartsItAgainWithTheMessageAft
 	eventually(t, "the containers released", func() bool { return !m.host.holds(string(id)) })
 	page := "/tasks/" + string(id) + "/activity"
 	p.do(get("Mia", page)).has(t, http.StatusOK, `<form id="msg"`,
-		`placeholder="Message claude to start it again from the task&#39;s prompt. Files it never pushed are gone."`)
+		`placeholder="Message claude to start it again"`, "A message starts it again from its prompt; files it never pushed are gone.")
 
 	var mu sync.Mutex
 	var typed []string

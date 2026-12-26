@@ -65,7 +65,7 @@ func messageOf(t domain.Task, v runView) messageView {
 	case t.State == domain.Done && !v.ContainersGone:
 		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + " to start it again"}
 	case t.Ended() && v.ContainersGone:
-		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + " to start it again from the task's prompt. Files it never pushed are gone."}
+		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + " to start it again"}
 	case t.State == domain.Done, t.State == domain.Cancelled, t.State == domain.Superseded:
 		return messageView{Mode: messageGone, Placeholder: goneNote}
 	}

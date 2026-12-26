@@ -120,6 +120,28 @@ func notes(t *testing.T, s Subject) {
 	}
 }
 
+// runNotes: HasRunNote finds a note row only after the task's newest reopen note, so a reopened run notes its steps again.
+func runNotes(t *testing.T, s Subject) {
+	ctx := context.Background()
+	task := person("t1")
+	task.LastSeq = 3
+	rows := eventsFrom("t1", 1, 3)
+	rows[0].Data = []byte(`{"text":"desk up: m-1"}`)
+	rows[1].Data = []byte(`{"text":"reopened: mia"}`)
+	rows[2].Data = []byte(`{"text":"prompt sent"}`)
+	if _, err := s.Store.Save(ctx, domain.TaskWrite{Task: task, Create: true, Events: rows}); err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]bool{"desk up: m-1": false, "prompt sent": true, "reopened: mia": false} {
+		if got, err := s.Store.HasRunNote(ctx, "t1", text); err != nil || got != want {
+			t.Errorf("HasRunNote(%q) = %v, %v; want %v", text, got, err, want)
+		}
+	}
+	if got, err := s.Store.HasNote(ctx, "t1", "desk up: m-1"); err != nil || !got {
+		t.Errorf("HasNote still finds the first run's note: %v, %v", got, err)
+	}
+}
+
 func readPages(t *testing.T, s Subject) {
 	ctx := context.Background()
 	for n, want := range []string{"<h1>one</h1>", "<h1>two</h1>"} {

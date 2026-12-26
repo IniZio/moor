@@ -19,6 +19,7 @@ type Store interface {
 	RunAhead(ctx context.Context, t domain.Task) (domain.Task, bool, error)
 	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
 	HasNote(ctx context.Context, id domain.TaskID, text string) (bool, error)
+	HasRunNote(ctx context.Context, id domain.TaskID, text string) (bool, error)
 	Save(ctx context.Context, w domain.TaskWrite) (domain.Task, error)
 }
 
@@ -54,6 +55,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Subject) {
 		{"a result published as files", resultManifests},
 		{"withdrawn versions", withdrawnVersions},
 		{"notes", notes},
+		{"run notes", runNotes},
 		{"live tasks in a group", liveInGroup},
 		{"a newer task of the same work", hasNewer},
 		{"the run ahead of a task", runAhead},
