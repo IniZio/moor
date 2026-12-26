@@ -73,9 +73,11 @@ type fakeLink struct {
 	mem       uint64
 	cpu       *float64
 	reportErr *wire.Error
+	// desk, when set, answers session.scan and session.upload.
+	desk *sessionDesk
 }
 
-func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream, error) {
+func (l *fakeLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.ops = append(l.ops, op)
@@ -95,8 +97,15 @@ func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream,
 	if op == wire.KindBoxStop || op == wire.KindBoxStart {
 		return l.box(op, body, out)
 	}
+	return l.answer(ctx, op, body, out)
+}
+
+func (l *fakeLink) answer(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
 	if op == wire.KindRunnerReport {
 		return l.report(out)
+	}
+	if op == wire.KindSessionScan || op == wire.KindSessionUpload {
+		return l.desk.serve(ctx, op, body, out)
 	}
 	l.termReply(out)
 	return nopStream{}, nil

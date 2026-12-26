@@ -24,6 +24,11 @@ func (s *Service) SlackFailed(ctx context.Context, id domain.TaskID, reason stri
 	return s.noteOnce(ctx, id, domain.PhaseSlackFailed, reason)
 }
 
+// SessionNotSaved notes once on the task that its agent's session was not saved, and why.
+func (s *Service) SessionNotSaved(ctx context.Context, id domain.TaskID, reason string) (Outcome, error) {
+	return s.noteOnce(ctx, id, domain.PhaseSessionNotSaved, reason)
+}
+
 func (s *Service) noteOnce(ctx context.Context, id domain.TaskID, phase, reason string) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, _ env, t domain.Task) (decision, error) {
 		_, noted, err := s.store.NewestNote(ctx, id, phase)
