@@ -200,3 +200,32 @@ func TestATurnThatPublishesAReportWithItsTableDoesNotSayAnotherOutput(t *testing
 		t.Errorf("reason = %q, want %q for the table alone", got.Reason, domain.ReasonAnsweredNewOutput)
 	}
 }
+
+// A report that includes a table its output's newest standing version no longer shows makes that table stand again as
+// a new version, even when an earlier version once held the same table.
+func TestAReportIncludingATableAgainMakesItStandAgain(t *testing.T) {
+	h, blobs, id := declHarness(t)
+	d := declSpec(t)
+	first := includingReport(includeDoc, goodCases)
+	h.ok(h.svc.Publish(h.ctx(), id, blobs.publishReport(id, d, "d1", first)))
+	fixed := strings.Replace(goodCases, `"result":"Fail"`, `"result":"Pass","evidence":["shots/b.png"]`, 1)
+	other := map[string]string{"cases.json": fixed, "shots/a.png": "a", "shots/b.png": "b"}
+	in := blobs.declFiles(id, d, "d2", "cases", "cases.json", other)
+	in.Withdraw = []domain.Withdrawal{{Version: 2, Reason: "the export row was wrong"}}
+	h.ok(h.svc.Publish(h.ctx(), id, in))
+	h.ok(h.svc.Publish(h.ctx(), id, blobs.publishReport(id, d, "d3", includingReport("# Regression check\n\nThe export broke after all.\n\n![[cases]]\n", goodCases))))
+	vs, _ := h.mem.Versions(h.ctx(), id)
+	if outputsOf(vs) != "report cases cases report cases" {
+		t.Fatalf("versions = %s, want the included table to stand again as version 5", outputsOf(vs))
+	}
+	if vs[4].WithdrawnBy != 0 || vs[4].Line != threeCounts {
+		t.Errorf("version 5 = %+v", vs[4])
+	}
+	if row := publishedRow(t, h.mem.Events(id), 5); row.Counts != "1 Fail · 2 Pass" {
+		t.Errorf("the task's cases stand as %q, want the table the report shows", row.Counts)
+	}
+	h.ok(h.svc.Publish(h.ctx(), id, blobs.publishReport(id, d, "d4", includingReport("# Regression check\n\nReworded.\n\n![[cases]]\n", goodCases))))
+	if vs, _ := h.mem.Versions(h.ctx(), id); outputsOf(vs) != "report cases cases report cases report" {
+		t.Errorf("versions = %s, want no new table while the standing one shows it", outputsOf(vs))
+	}
+}

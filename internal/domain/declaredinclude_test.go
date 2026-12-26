@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -86,5 +87,56 @@ func TestExpandCleansTheDocumentAsAReport(t *testing.T) {
 	}
 	if strings.Contains(got, "<script") || strings.Contains(got, "<img") || !strings.Contains(got, "| xss |") {
 		t.Errorf("Expand let markup into the page:\n%s", got)
+	}
+}
+
+// A drawn table reads back as it was published: a cell of several lines stays one row, drawn with a break between its
+// lines, and a files cell gives back its paths, not the markdown that draws them.
+func TestADrawnTableReadsBackItsCellsAsPublished(t *testing.T) {
+	d := sectionThree(t)
+	rows := `[{"case":"login","evidence":["shots/a.png","shots/film.webm"],"result":"Pass"},
+		{"case":"pay","result":"Blocked","reason":"Needs: a test card\nWhat was tried: the sandbox"}]`
+	has, read := folder(map[string]string{"cases.json": rows, "shots/film.webm": "film"})
+	_, included, err := d.Expand("![[cases]]", has, read)
+	if err != nil || len(included) != 1 {
+		t.Fatalf("Expand = %+v, %v", included, err)
+	}
+	drawn := included[0].Drawn
+	if strings.Count(drawn, "\n") != 3 || !strings.Contains(drawn, "| ![](shots/a.png) [film.webm](shots/film.webm) |") ||
+		!strings.Contains(drawn, "Needs: a test card<br>What was tried: the sandbox") {
+		t.Errorf("the drawn table:\n%s", drawn)
+	}
+	table, ok := d.CheckTable([]domain.ResultVersion{{N: 2, Output: "cases", Summary: drawn}})
+	want := [][]string{{"login", "shots/a.png; shots/film.webm", "Pass", ""}, {"pay", "", "Blocked", "Needs: a test card\nWhat was tried: the sandbox"}}
+	if !ok || len(table.Rows) != 2 {
+		t.Fatalf("CheckTable = %+v, %v", table, ok)
+	}
+	for i, r := range table.Rows {
+		if !slices.Equal(r.Cells, want[i]) {
+			t.Errorf("row %d reads back %q, want %q", i+1, r.Cells, want[i])
+		}
+	}
+	if note := table.Rows[1].Note; note != want[1][3] {
+		t.Errorf("the Blocked row's note = %q", note)
+	}
+}
+
+// A page may include two declared tables; each is drawn in its place and listed once, in the order the page names them.
+func TestExpandDrawsEachOfTwoIncludedTables(t *testing.T) {
+	outs := append(casesDecl(), domain.OutputDecl{Name: "notes", Type: domain.OutputTable, Columns: []domain.ColumnDecl{
+		{Name: "topic", Type: domain.ColumnText}, {Name: "said", Type: domain.ColumnText},
+	}})
+	d := declared(t, outs, "cases.result")
+	has, read := folder(map[string]string{"cases.json": threeCases, "notes.csv": "topic,said\nfonts,The heading font changed\n"})
+	got, included, err := d.Expand("# Report\n\n![[notes]]\n\n![[cases]]\n", has, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(included) != 2 || included[0].Output != "notes" || included[1].Output != "cases" || included[0].Line != "1 row" || included[1].Line != "3 cases · 2 Pass · 1 Fail" {
+		t.Fatalf("included = %+v", included)
+	}
+	notes := "| topic | said |\n| --- | --- |\n| fonts | The heading font changed |"
+	if !strings.Contains(got, notes) || !strings.Contains(got, threeCasesDrawn) || strings.Index(got, notes) > strings.Index(got, threeCasesDrawn) {
+		t.Errorf("Expand gave\n%s", got)
 	}
 }

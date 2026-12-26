@@ -84,3 +84,38 @@ func wantDrawnPages(t *testing.T, p *replica, id string) {
 	}
 	p.do(get("Mia", "/results/"+id+"/2")).has(t, http.StatusOK, "<th>case</th>", "Drawn from", "cases.json", "/files/"+id+"/2/shots/a.png")
 }
+
+// A check page made for people, index.html, with the report index.md beside it opens as the agent wrote it, while the
+// text kept, which the comment and the report beside the page show, has the table drawn in place.
+func TestAnHTMLCheckPageWithAnIncludingReportBesideItKeepsTheTableDrawn(t *testing.T) {
+	t.Parallel()
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	id, m := runningTask(t, p)
+	ctx := context.Background()
+	_, db := p.tasks()
+	tk, err := db.Load(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: tk.SpecVersion, Text: shotsSpec, By: "Mia", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	tk.SpecVersion++
+	if _, err := db.Save(ctx, domain.TaskWrite{Task: tk}); err != nil {
+		t.Fatal(err)
+	}
+	m.host.Put("/share/report/index.html", "<h1>Check page</h1>")
+	m.host.Put("/share/report/index.md", "![[cases]]\n\nBuild aaaabbbb · [Technical log](log.md)\n")
+	m.host.Put("/share/report/log.md", "# Log\n")
+	m.host.Put("/share/report/cases.json", `[{"case":"login","shots":["shots/a.png"],"result":"Pass"},{"case":"export","result":"Fail","note":"the file is empty"}]`)
+	m.host.Put("/share/report/shots/a.png", "PNG one")
+	p.do(folderReq(string(id), p.taskToken(string(id)), map[string]any{"path": "/share/report", "line": "fail: the export is empty", "key": "k"})).has(t, http.StatusOK)
+	versions, err := db.Versions(ctx, id)
+	if err != nil || len(versions) != 2 || versions[0].Output != "report" || versions[1].Output != "cases" {
+		t.Fatalf("versions %+v, %v; want the report then its table", versions, err)
+	}
+	if versions[0].Manifest.Entry != "index.html" || !strings.Contains(versions[0].Summary, "| login | ![](shots/a.png) | Pass |  |") || strings.Contains(versions[0].Summary, "![[cases]]") {
+		t.Errorf("the report opens %s and keeps:\n%s", versions[0].Manifest.Entry, versions[0].Summary)
+	}
+	p.do(get("Mia", "/results/"+string(id)+"/1")).has(t, http.StatusOK, "<h1>Check page</h1>")
+}
