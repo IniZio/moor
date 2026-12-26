@@ -63,17 +63,26 @@ func (d *Docker) ShareFiles(ctx context.Context, t domain.TaskID, path string) (
 		return "", nil, fmt.Errorf("list %s on the desk: %w", path, err)
 	}
 	records := strings.Split(strings.TrimSuffix(out.String(), "\x00"), "\x00")
+	files, err := sharedFiles(records[1:])
+	if err != nil {
+		return "", nil, fmt.Errorf("list %s on the desk: %w", path, err)
+	}
+	return records[0], files, nil
+}
+
+// sharedFiles reads the records a listing script printed: each a size, a sha256 and a path.
+func sharedFiles(records []string) ([]SharedFile, error) {
 	files := []SharedFile{}
-	for _, rec := range records[1:] {
+	for _, rec := range records {
 		size, rest, _ := strings.Cut(rec, " ")
 		sum, rel, _ := strings.Cut(rest, " ")
 		n, err := strconv.ParseInt(size, 10, 64)
 		if err != nil || len(sum) != 64 || rel == "" {
-			return "", nil, fmt.Errorf("list %s on the desk: unreadable %q", path, rec)
+			return nil, fmt.Errorf("unreadable %q", rec)
 		}
 		files = append(files, SharedFile{Path: rel, Size: n, SHA256: sum})
 	}
-	return records[0], files, nil
+	return files, nil
 }
 
 // OpenShare streams the file at path below /share on the task's desk. Close says how the read ended.
@@ -81,7 +90,12 @@ func (d *Docker) OpenShare(ctx context.Context, t domain.TaskID, path string) (i
 	if err := checkTask(t); err != nil {
 		return nil, err
 	}
-	cmd := d.onDesk(ctx, t, shareRead, path)
+	return d.openOnDesk(ctx, t, path, shareRead, path)
+}
+
+// openOnDesk streams what script prints on the task's desk, the file at path.
+func (d *Docker) openOnDesk(ctx context.Context, t domain.TaskID, path, script string, args ...string) (io.ReadCloser, error) {
+	cmd := d.onDesk(ctx, t, script, args...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, fmt.Errorf("read %s on the desk: %w", path, err)

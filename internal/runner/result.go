@@ -63,8 +63,22 @@ func (r *Runner) resultUpload(st Stream) error {
 	if err := r.deskHeld(s.Fence); err != nil {
 		return err
 	}
+	open := func(ctx context.Context, file string) (io.ReadCloser, error) {
+		return r.cfg.Host.OpenShare(ctx, s.Task, s.Dir+"/"+file)
+	}
+	if err := r.putAll(s.Task, s.Dir, s.Puts, open); err != nil {
+		return err
+	}
+	return reply(st, struct{}{})
+}
+
+// opener reads the file at a path below the folder an upload names.
+type opener func(ctx context.Context, path string) (io.ReadCloser, error)
+
+// putAll puts each file below dir to its address, uploadsAtOnce at a time, as open reads it. The first failure ends the rest.
+func (r *Runner) putAll(task, dir string, puts []wire.ResultPut, open opener) error {
 	var size int64
-	for _, p := range s.Puts {
+	for _, p := range puts {
 		if !fs.ValidPath(p.Path) {
 			return &wire.Error{Code: wire.CodeBadRequest, Msg: fmt.Sprintf("%q is no path below the folder", p.Path)}
 		}
@@ -73,27 +87,24 @@ func (r *Runner) resultUpload(st Stream) error {
 	wait := uploadWait(size)
 	all, ctx := errgroup.WithContext(r.ctx)
 	all.SetLimit(uploadsAtOnce)
-	for _, p := range s.Puts {
-		all.Go(func() error { return r.put(ctx, wait, s.Task, s.Dir+"/"+p.Path, p) })
+	for _, p := range puts {
+		all.Go(func() error { return r.put(ctx, wait, task, dir+"/"+p.Path, p, open) })
 	}
-	if err := all.Wait(); err != nil {
-		return err //nolint:wrapcheck // put's own error, which may be a *wire.Error
-	}
-	return reply(st, struct{}{})
+	return all.Wait() //nolint:wrapcheck // put's own error, which may be a *wire.Error
 }
 
-func (r *Runner) put(ctx context.Context, wait time.Duration, task, file string, p wire.ResultPut) error {
+func (r *Runner) put(ctx context.Context, wait time.Duration, task, file string, p wire.ResultPut, open opener) error {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	err := r.upload(ctx, task, file, p)
+	err := r.upload(ctx, task, file, p, open)
 	if errors.Is(err, context.DeadlineExceeded) {
 		return &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("uploading %s took longer than %v, so the publish stopped", file, wait)}
 	}
 	return err
 }
 
-func (r *Runner) upload(ctx context.Context, task, file string, p wire.ResultPut) error {
-	body, err := r.cfg.Host.OpenShare(ctx, task, file)
+func (r *Runner) upload(ctx context.Context, task, file string, p wire.ResultPut, open opener) error {
+	body, err := open(ctx, p.Path)
 	if errors.Is(err, domain.ErrRefused) {
 		return &wire.Error{Code: wire.CodeRefused, Msg: refusedText(err)}
 	}

@@ -196,6 +196,9 @@ type Host interface {
 	ShareFiles(ctx context.Context, task, path string) (wire.ResultScanned, error)
 	// OpenShare reads the regular file at path below /share on the task's desk.
 	OpenShare(ctx context.Context, task, path string) (io.ReadCloser, error)
+	// DeskFiles lists the files below dir (~ the desk user's home) matching the glob; OpenDesk reads one, refusing escapes.
+	DeskFiles(ctx context.Context, task, dir, pattern string) ([]wire.SharedFile, error)
+	OpenDesk(ctx context.Context, task, dir, path string) (io.ReadCloser, error)
 	// SignalExec sends sig to the process group exec n recorded at its start, unless the exec ended or its group is gone.
 	SignalExec(ctx context.Context, task string, box domain.BoxName, n int, sig syscall.Signal) error
 	// Shell starts a login shell in the task's running Box under a terminal of size s. Closing it ends the shell.
