@@ -8,7 +8,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func TestTheNewTaskBoxOffersTheForgeActionsForOneRunAndSelectsRead(t *testing.T) {
+func TestTheNewTaskBoxOffersTheForgeActionsForOneRun(t *testing.T) {
 	var b strings.Builder
 	menu := repoMenu{Seen: []domain.Repo{{Host: "github.com", Path: "example-org/shop-web"}}}
 	if err := taskBox(menu, false).Render(context.Background(), &b); err != nil {
@@ -18,7 +18,7 @@ func TestTheNewTaskBoxOffersTheForgeActionsForOneRunAndSelectsRead(t *testing.T)
 	for _, want := range []string{
 		`name="forge"`,
 		`<option value="" data-note="no GitHub access">No GitHub access</option>`,
-		`<option value="read" data-note="reads the repository" selected>Read the repository</option>`,
+		`<option value="read" data-note="reads the repository">Read the repository</option>`,
 		`<option value="push,pull_request" data-note="opens pull requests">Push and open a pull request</option>`,
 	} {
 		if !strings.Contains(got, want) {

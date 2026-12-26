@@ -353,6 +353,9 @@ templ repositoryBody(v repoRowView) {
 			}
 		</div>
 		<div><dt>Your access</dt><dd title={ v.Locked + v.NotInstalled }>{ accessWord(v) }</dd></div>
+		if v.Prompts != nil && v.Prompts.Source == domain.AccessSettings {
+			<div><dt>Prompts start with</dt><dd>{ accessActions(*v.Prompts) }</dd></div>
+		}
 		<div><dt>Tasks</dt><dd><a class="mo-st-link" href={ templ.URL("/tasks?q=" + v.Name) }>{ tasksWord(v) }</a></dd></div>
 		<div><dt>A Box is</dt><dd class="mo-sv-muted">the repository checked out and set up, built once on each machine</dd></div>
 	</dl>

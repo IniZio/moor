@@ -4,13 +4,18 @@ package web
 // composer's line says it.
 type accessChoice struct {
 	Value, Label, Clause string
-	// Default marks the choice a new task starts with: read, so a task on a private repository gets its tree.
+	// Default marks the choice a new task starts with: the repository's own, which the server reads from its prompt
+	// settings, or read where they give none, so a task on a private repository gets its tree.
 	Default bool
 }
 
+// repoDefaultValue is the value the form posts when the repository's access is picked. It names no access.
+const repoDefaultValue = "default"
+
 var runAccess = []accessChoice{
+	{Value: repoDefaultValue, Label: "Repository default", Clause: "starts with this repository's usual GitHub access", Default: true},
 	{Value: "", Label: "No GitHub access", Clause: "no GitHub access"},
-	{Value: "read", Label: "Read the repository", Clause: "reads the repository", Default: true},
+	{Value: "read", Label: "Read the repository", Clause: "reads the repository"},
 	{Value: "push,pull_request", Label: "Push and open a pull request", Clause: "opens pull requests"},
 }
 

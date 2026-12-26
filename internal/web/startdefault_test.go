@@ -18,15 +18,15 @@ func (g *saveRig) postJSON(body string) *httptest.ResponseRecorder {
 	return w
 }
 
-func TestTheStartFormSelectsReadTheRepositoryByDefault(t *testing.T) {
+func TestTheStartFormSelectsTheRepositoryDefaultAndNotReadByDefault(t *testing.T) {
 	var b strings.Builder
 	menu := repoMenu{Seen: []domain.Repo{{Host: "github.com", Path: "example-org/shop-web"}}}
 	if err := taskBox(menu, false).Render(t.Context(), &b); err != nil {
 		t.Fatal(err)
 	}
 	got := b.String()
-	if !strings.Contains(got, `<option value="read" data-note="reads the repository" selected>Read the repository</option>`) {
-		t.Errorf("read is not the selected access in:\n%s", got)
+	if !strings.Contains(got, `<option value="read" data-note="reads the repository">Read the repository</option>`) {
+		t.Errorf("read is not offered, unselected, in:\n%s", got)
 	}
 	if strings.Contains(got, `<option value="" data-note="no GitHub access" selected>`) {
 		t.Errorf("no access is selected too")

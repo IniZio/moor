@@ -81,6 +81,9 @@ type Deps struct {
 	Settings SettingsService
 	// RepoSpecs is the repository specs. Left nil, the portal serves none.
 	RepoSpecs RepoSpecService
+	// PromptSettings is the GitHub access a repository's settings give the prompts started there. Left nil, the pages
+	// and tools say nothing of it.
+	PromptSettings PromptSettings
 	// TaskSpecs is the saved tasks kept in the portal's own store. Left nil, the portal serves none.
 	TaskSpecs TaskSpecService
 	// SpecForms writes the saved task form onto a saved task's document. Left nil, a saved task opens as YAML only.

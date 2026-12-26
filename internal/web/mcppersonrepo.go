@@ -60,7 +60,7 @@ func (p personScope) repositoryRead(ctx context.Context, s *server, in repositor
 	if err != nil {
 		return nil, nil, err
 	}
-	return toolText(repositoryText(s.repoRowFor(ctx, info, counts.of(info.Repo)))), nil, nil
+	return toolText(repositoryText(s.repoRowWithPrompts(ctx, info, counts.of(info.Repo)))), nil, nil
 }
 
 // repositoryText is a repository's row as its page draws it: the facts of the row, then a line for each machine.
@@ -75,6 +75,9 @@ func repositoryText(v repoRowView) string {
 	}
 	if v.HomeError != "" {
 		fmt.Fprintf(&b, "home: %s\n", oneLine(v.HomeError))
+	}
+	if v.Prompts != nil {
+		fmt.Fprintf(&b, "prompts start with: %s\n", promptsWords(*v.Prompts))
 	}
 	fmt.Fprintf(&b, "tasks: %d, live %d\n", v.Tasks, v.LiveTasks)
 	for _, m := range v.Machines {

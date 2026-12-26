@@ -1161,6 +1161,9 @@ templ lockBox(v runView) {
 					<a href={ specHref(v.Row.Spec) }>{ v.Row.Spec }{ v.AtCommit }</a>
 				}
 			}
+			@detailRow("GitHub access") {
+				{ v.Access.Value }<span class="os-text" data-tone="muted">{ v.Access.Tail() }</span>
+			}
 			@detailRow("Checked out") {
 				switch  {
 					case v.Facts.Failed != "":

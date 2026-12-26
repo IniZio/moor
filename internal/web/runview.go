@@ -94,6 +94,8 @@ type runView struct {
 	Blocked blockedView
 	HasSpec bool
 	SpecRef string
+	// Access is what the task may do on GitHub on its repository and who decided it, from its stored start.
+	Access accessView
 	// SpecURL is the spec file in the organisation's home at the commit the task used, and is empty when there is no page for it.
 	SpecURL string
 	// SettingsHref opens Settings with History at the version the task ran under, or plain Settings when it told none.
@@ -247,6 +249,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 		Parts:   partsOf(t, tl, now),
 		Facts:   factsOf(t, tl, now),
 		HasSpec: t.Spec != nil,
+		Access:  startAccessOf(domain.StartAccessOf(t, rows)),
 
 		SettingsHref: settingsHref(tl),
 	}
