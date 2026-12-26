@@ -65,11 +65,15 @@ func (r *readSets) For(ctx context.Context, own domain.Repo, home domain.Commit)
 	return s, err
 }
 
-// withUncovered is For and the repositories the repo spec reads that the App's installation does not cover.
-func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, home domain.Commit) (domain.ReadSet, []domain.Repo, error) {
-	subs, err := r.submodules(ctx, own)
+// uncovered are the repositories a task would read that the App's installation does not cover: the submodules its
+// default branch declares, and the repositories its repo spec reads.
+type uncovered struct{ submodules, reads []domain.Repo }
+
+// withUncovered is For and the repositories it left out because the App's installation does not cover them.
+func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, home domain.Commit) (domain.ReadSet, uncovered, error) {
+	subs, notSubs, err := r.submodules(ctx, own)
 	if err != nil {
-		return domain.ReadSet{}, nil, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
+		return domain.ReadSet{}, uncovered{}, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
 	}
 	var pins []domain.Repo
 	if r.pins != nil {
@@ -77,17 +81,17 @@ func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, home doma
 	}
 	s := domain.NewReadSet(own, subs, pins)
 	if r.specReads == nil {
-		return s, nil, nil
+		return s, uncovered{submodules: notSubs}, nil
 	}
 	reads, err := r.specReads(ctx, own)
 	if err != nil {
-		return domain.ReadSet{}, nil, fmt.Errorf("the repositories the repo spec of %s reads: %w", own.Key(), err)
+		return domain.ReadSet{}, uncovered{}, fmt.Errorf("the repositories the repo spec of %s reads: %w", own.Key(), err)
 	}
-	covered, uncovered, err := r.covered(ctx, own, reads)
+	covered, notReads, err := r.covered(ctx, own, reads)
 	if err != nil {
-		return domain.ReadSet{}, nil, &domain.RefusedError{Reason: fmt.Sprintf("the repositories the repo spec of %s reads could not be checked on GitHub: %v", own.Path, err)}
+		return domain.ReadSet{}, uncovered{}, &domain.RefusedError{Reason: fmt.Sprintf("the repositories the repo spec of %s reads could not be checked on GitHub: %v", own.Path, err)}
 	}
-	return s.WithSpecReads(covered), uncovered, nil
+	return s.WithSpecReads(covered), uncovered{submodules: notSubs, reads: notReads}, nil
 }
 
 // covered splits reads into those on own's forge that the App's installation covers and the rest.
@@ -109,25 +113,30 @@ func (r *readSets) covered(ctx context.Context, own domain.Repo, reads []domain.
 	return in, out, nil
 }
 
-// submodules are the repositories own's default branch declares that the App's installation covers. With no App in
-// the settings nothing can read the forge, so there are none.
-func (r *readSets) submodules(ctx context.Context, own domain.Repo) ([]domain.Repo, error) {
+// submodules are the repositories own's default branch declares, split into those the App's installation covers and
+// those it does not. With no App in the settings nothing can read the forge, so there are none of either.
+func (r *readSets) submodules(ctx context.Context, own domain.Repo) (in, out []domain.Repo, err error) {
 	declared, err := r.declaredBy(ctx, own)
 	switch {
 	case errors.Is(err, errNoApp):
-		return nil, nil
+		return nil, nil, nil
 	case err != nil:
-		return nil, err
+		return nil, nil, err
 	case len(declared) == 0:
-		return nil, nil
+		return nil, nil, nil
 	}
 	installed, err := r.installed(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return slices.DeleteFunc(declared, func(d domain.Repo) bool {
-		return !slices.ContainsFunc(installed, func(i domain.Repo) bool { return i.Host == d.Host && strings.EqualFold(string(i.Path), string(d.Path)) })
-	}), nil
+	for _, d := range declared {
+		if slices.ContainsFunc(installed, func(i domain.Repo) bool { return i.Host == d.Host && strings.EqualFold(string(i.Path), string(d.Path)) }) {
+			in = append(in, d)
+		} else {
+			out = append(out, d)
+		}
+	}
+	return in, out, nil
 }
 
 func (r *readSets) declaredBy(ctx context.Context, own domain.Repo) ([]domain.Repo, error) {
@@ -181,18 +190,20 @@ func readsFirst(reads *readSets, next func(context.Context, domain.Task) (string
 	}
 }
 
-// admitReads refuses a task's start, with why, when its read set cannot be worked out, or when its repo spec reads a
-// repository the App's installation does not cover, so a task whose Box starts later fails before its desk starts and
-// its reader checks anything out.
+// admitReads refuses a task's start, with why, when its read set cannot be worked out, when a submodule its default
+// branch declares is on a repository the App's installation does not cover, or when its repo spec reads one. The
+// checkout clones every submodule, so such a task would fail there, with advice no permissions line can act on.
 func admitReads(reads *readSets) func(context.Context, domain.Task) error {
 	return func(ctx context.Context, t domain.Task) error {
-		_, uncovered, err := reads.withUncovered(ctx, t.Repo, t.HomeCommit)
+		_, notCovered, err := reads.withUncovered(ctx, t.Repo, t.HomeCommit)
 		var refused *domain.RefusedError
 		switch {
 		case errors.As(err, &refused):
 			return &machine.RefusedStart{Reason: refused.Reason}
-		case err == nil && len(uncovered) > 0:
-			return &machine.RefusedStart{Reason: domain.NotReadable(string(uncovered[0].Path)) + ": the repo spec reads it, but the forge app is not installed on it"}
+		case err == nil && len(notCovered.submodules) > 0:
+			return &machine.RefusedStart{Reason: domain.SubmodulesNotInstalled(t.Repo, notCovered.submodules)}
+		case err == nil && len(notCovered.reads) > 0:
+			return &machine.RefusedStart{Reason: domain.NotReadable(string(notCovered.reads[0].Path)) + ": the repo spec reads it, but the forge app is not installed on it"}
 		}
 		return nil
 	}
