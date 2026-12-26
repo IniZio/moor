@@ -6,6 +6,7 @@
 make setup   # once, installs the pinned lint and audit tools
 make check   # while you work: lint, audit and unit tests, no Docker or Postgres, run side by side
 make ci      # before you push: the same gate as CI, its phases run side by side
+make terms   # in seconds: words TERMS.md retires in text people read, with the term to write; check and ci run it first
 ```
 
 `make ci` runs what it can find on your machine.

@@ -76,7 +76,12 @@ linters:
             - github.com/IniZio/moor/internal/wire
             - github.com/IniZio/moor/internal/task
             - github.com/IniZio/moor/internal/conversation
+            - github.com/IniZio/moor/internal/terms
             - github.com/IniZio/moor/internal/web
+        terms:
+          files: ["**/internal/terms/**"]
+          list-mode: strict
+          allow: [$gostd, github.com/a-h/templ/parser/v2, github.com/IniZio/moor/internal/terms]
         conversation:
           files: ["**/internal/conversation/**"]
           list-mode: lax

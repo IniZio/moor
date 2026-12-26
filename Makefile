@@ -29,7 +29,7 @@ WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,w
 CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
 CI_CHECKS := $(if $(STORE_TESTS),$(patsubst test,test-no-portal,$(CHECKS)),$(CHECKS))
 
-.PHONY: setup tailwind idiomorph os-ui generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check ci ci-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check ci ci-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -165,12 +165,15 @@ test-docker-held: $(CSS)
 	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) && { wait $$warm || :; } && \
 	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' SHARD='$(SHARD)' RUN='$(RUN)' sh scripts/test-docker.sh
 
-check: generate-check
+terms:
+	@go run ./internal/terms/termscheck
+
+check: terms generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS)
 
 ci:
 	@$(HOST_SLOT) ci-held
-ci-held: generate-check
+ci-held: terms generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_CHECKS) $(STORE_TESTS) $(DOCKER_TESTS)
 
 herdr-golden:
