@@ -107,6 +107,10 @@ const (
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.
 const ReasonAnsweredInSession = "answered in the session; no new version"
 
+// ReasonAnsweredNewOutput is why a reopened task went back to done when its agent's turn published a new version of an
+// output that is not the main one, and none of the main one.
+const ReasonAnsweredNewOutput = "answered in the session; new version of another output"
+
 // ReasonStopped is why a task a person stopped with Stop went to cancelled. A task cancelled for another reason, such
 // as a machine revoked under a queued Prepare task, has its own.
 const ReasonStopped = "cancelled"
