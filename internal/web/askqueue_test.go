@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -48,8 +49,8 @@ func steerAs(t *testing.T, srv *httptest.Server, person string) *websocket.Conn 
 		if err != nil {
 			t.Fatal(err)
 		}
-		var n seatNotice
-		if json.Unmarshal(b, &n) == nil && n.Seat == seatSteer {
+		var n conversation.Notice
+		if json.Unmarshal(b, &n) == nil && n.Seat == conversation.SeatSteer {
 			return c
 		}
 	}
@@ -168,7 +169,7 @@ func TestAnAnswerQueuedWhileTheRunnerRestartsIsTypedOnceAPersonSendsItAgain(t *t
 	k.mu.Unlock()
 	_ = lee.Close(websocket.StatusNormalClosure, "")
 	eventually(t, "the answer kept as failed", func() bool { return q.at(0).Delivery == domain.AnswerUndelivered })
-	if a := q.at(0); a.Undelivered != runnerReconnecting {
+	if a := q.at(0); a.Undelivered != conversation.RunnerReconnecting {
 		t.Fatalf("ask %+v", a)
 	}
 	k.mu.Lock()

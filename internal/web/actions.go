@@ -20,6 +20,6 @@ func actionsOf(t domain.Task) actionsView {
 	return actionsView{
 		Cancel: t.State.Live(),
 		End:    t.Event == nil && t.State == domain.Running,
-		Rerun:  !t.State.Live() && t.DraftOf == "" && (t.Event == nil || t.Spec != nil),
+		Rerun:  t.Rerunnable(),
 	}
 }

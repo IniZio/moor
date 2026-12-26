@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -48,13 +49,13 @@ func TestAShutMessageBoxIsDisabledWithADisabledSendAndSaysWhoHasTheKeyboard(t *t
 }
 
 func TestAChangeOfHandsRedrawsThePageOfAFeedThatWatches(t *testing.T) {
-	s := &server{}
+	s := &server{deps: Deps{Keyboard: &conversation.Keyboard{}}}
 	f := &runFeed{s: s, id: "7", page: true}
-	if _, name := s.seats.holder("7"); name != f.seat {
+	if _, name := s.deps.Keyboard.Holder("7"); name != f.seat {
 		t.Fatal("a fresh feed starts at the seat as it is")
 	}
-	s.seats.join("7", "sam", "Sam", true)
-	if _, name := s.seats.holder("7"); name == f.seat {
+	s.deps.Keyboard.Join("7", "sam", "Sam", true)
+	if _, name := s.deps.Keyboard.Holder("7"); name == f.seat {
 		t.Error("taking the seat is a change the feed sees")
 	}
 }

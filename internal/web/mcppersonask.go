@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -207,9 +208,9 @@ func (p personScope) steer(ctx context.Context, s *server, in taskSteerArgs) (*m
 	case len(in.Text) > maxTyped:
 		return toolRefusal(fmt.Sprintf("A line holds at most %d bytes.\n", maxTyped)), nil, nil
 	}
-	held, err := s.typeAnswer(ctx, t.ID, p.person, in.Text, true)
-	var seat seatHeld
-	var refused typeRefusal
+	held, err := s.talk.Say(ctx, t.ID, p.person, in.Text)
+	var seat conversation.SeatHeld
+	var refused conversation.Refusal
 	switch {
 	case errors.As(err, &seat), errors.As(err, &refused):
 		return toolRefusal("Not sent: " + err.Error() + "\n"), nil, nil

@@ -17,14 +17,13 @@ import (
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
 // relinkHeader marks a hop target's answer that the runner's link is not there, which the replica that hopped may wait
 // out.
 const relinkHeader = "X-Moor-Relink"
-
-const runnerReconnecting = "The runner is reconnecting to the portal."
 
 // peerPerson carries the signed-in person on a hop between replicas, beside the shared secret.
 const peerPerson = "X-Moor-Person"
@@ -166,46 +165,14 @@ func (s *server) local(here func(http.ResponseWriter, *http.Request, domain.Task
 	}
 }
 
-// noSession tells whether err means the task has no session to reach, and words the task's state and failure for
-// the answer, with the task when it loaded. A session that cannot be read on a task that is not running, such as one
-// that failed before its session started, is no session; on a running task it is a fault.
-func (s *server) noSession(ctx context.Context, id domain.TaskID, err error) (string, domain.Task, bool) {
-	t, loadErr := s.deps.Tasks.Load(ctx, id)
-	switch {
-	case loadErr != nil && errors.Is(err, domain.ErrNoSession):
-		return "", domain.Task{}, true
-	case loadErr != nil || (t.State.HasSession() && !errors.Is(err, domain.ErrNoSession)):
-		return "", domain.Task{}, false
-	}
-	state := "It is " + t.State.String()
-	if t.Failure != "" {
-		state += ": " + t.Failure
-	}
-	return state + ".", t, true
-}
-
-// noSessionYet is true when a task is live but its agent is not in a session: queued, starting, or past its turns.
-func noSessionYet(t domain.Task) bool { return t.State.Live() && !t.State.HasSession() }
-
 // termProblem words why a terminal call failed, with its status. Status 0 is a fault and 404 an unknown task, which
-// the caller answers itself. A refusal on a task with no session yet, such as a steer sent while it starts, is told
-// as no live session, not as a task that can no longer be typed to.
+// the caller answers itself.
 func (s *server) termProblem(ctx context.Context, id domain.TaskID, err error) (int, string) {
 	if errors.Is(err, domain.ErrNotFound) {
 		return http.StatusNotFound, ""
 	}
-	state, t, ok := s.noSession(ctx, id, err)
-	refused := errors.Is(err, domain.ErrRefused)
-	switch {
-	case ok && t.State.HasSession() && !refused:
-		return http.StatusConflict, runnerReconnecting
-	case ok && (!refused || noSessionYet(t)):
-		if t.ID != "" && actionsOf(t).Rerun {
-			state += " Re-run to continue."
-		}
-		return http.StatusConflict, strings.TrimSpace("The task has no live session. " + state)
-	case refused:
-		return http.StatusConflict, "This task can no longer be typed to. Re-run to continue."
+	if why := conversation.Why(ctx, s.deps.Tasks, id, err); why != "" {
+		return http.StatusConflict, why
 	}
 	return 0, ""
 }
@@ -226,7 +193,7 @@ func (s *server) termError(w http.ResponseWriter, r *http.Request, id domain.Tas
 	case http.StatusNotFound:
 		http.NotFound(w, r)
 	default:
-		if msg == runnerReconnecting {
+		if msg == conversation.RunnerReconnecting {
 			w.Header().Set(relinkHeader, "1")
 		}
 		refuse(w, r, status, msg)
@@ -278,11 +245,8 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 	if !ok {
 		return
 	}
-	out, held, err := s.typeLine(r.Context(), id, personOf(r.Context()), text)
-	var seat seatHeld
-	if errors.As(err, &seat) {
-		w.Header().Set(keyboardHeader, string(seat))
-		refuse(w, r, http.StatusConflict, seat.Error())
+	out, held, err := s.talk.SayHere(r.Context(), id, personOf(r.Context()), text)
+	if refusedSeat(w, r, err) {
 		return
 	}
 	if err != nil {

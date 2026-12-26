@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -170,25 +169,10 @@ func (s *server) answerAsk(w http.ResponseWriter, r *http.Request) {
 // terminal when the ask takes it so. It is the run page's answer route, which the person tools answer through too.
 func (s *server) answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
 	got, err := s.deps.Asks.Answer(ctx, id, ask, answer, by, sight)
-	if err == nil && got.Delivery == domain.AnswerDue {
-		got, err = s.typeAnswered(ctx, got, by)
+	if err != nil || got.Delivery != domain.AnswerDue {
+		return got, err //nolint:wrapcheck // writeAsk and the person tools word it
 	}
-	return got, err
-}
-
-// typeAnswered types a's answer as by after the answers given before it that are still due, and reads a back.
-func (s *server) typeAnswered(ctx context.Context, a domain.Ask, by domain.Person) (domain.Ask, error) {
-	if err := s.typeDue(ctx, a.Task, by); err != nil {
-		return a, err
-	}
-	list, err := s.deps.Asks.List(ctx, a.Task)
-	if err != nil {
-		return a, fmt.Errorf("asks of %s: %w", a.Task, err)
-	}
-	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.ID == a.ID }); i >= 0 {
-		return list[i], nil
-	}
-	return a, domain.ErrNotFound
+	return s.talk.DeliverInTurn(ctx, got, by) //nolint:wrapcheck // the service names the ask and the task
 }
 
 // staleProposal answers an Apply on a document that moved on past the proposal's base: 409 with the error and, as

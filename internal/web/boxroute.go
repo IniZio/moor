@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -353,7 +354,7 @@ func (s *server) boxError(w http.ResponseWriter, r *http.Request, id domain.Task
 	case errors.Is(err, domain.ErrSlotGivenUp):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": slotGivenUp})
 	case errors.Is(err, domain.ErrNoSession) || errors.Is(err, domain.ErrNotFound):
-		if _, msg := s.termProblem(r.Context(), id, err); msg == runnerReconnecting {
+		if _, msg := s.termProblem(r.Context(), id, err); msg == conversation.RunnerReconnecting {
 			w.Header().Set(relinkHeader, "1")
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg + askAgain})
 			return

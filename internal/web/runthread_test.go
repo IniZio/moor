@@ -427,7 +427,7 @@ func TestAnotherPersonsLineNamesThemSmallAboveTheBoxAndTheViewersOwnDoesNot(t *t
 
 func TestTheStatusLineIsLedByTheBirdWithNoCheckAndSaysWhenTheBoxIsKept(t *testing.T) {
 	v := runView{Row: rowView{ID: "9", Group: domain.GroupDone}, Facts: factsView{Dur: "51s"}, BoxLine: "Its Box is kept until 19 Dec 07:54."}
-	html := renderOf(t, conversation(v))
+	html := renderOf(t, conversationLog(v))
 	for _, want := range []string{`data-pose="cheer"`, "--mo-size:32px", "Worked for 51s. Its Box is kept until 19 Dec 07:54."} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the status lacks %q:\n%s", want, html)
