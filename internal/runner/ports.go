@@ -130,12 +130,14 @@ type Setup struct {
 }
 
 // SetupInputs is how a Box's work tree stands before setup: started or skipped there, the key and record (nil for none)
-// of the prepared state the Box was made from, and the setup inputs of the checkout.
+// of the prepared state the Box was made from, and the setup inputs of the checkout and the digest of the Box's settings,
+// as domain.SetupRecord has them.
 type SetupInputs struct {
 	Started, Skipped bool
 	Warm             string
 	Built            *domain.SetupRecord
 	Files            []domain.DepFile
+	Settings         string
 }
 
 // SetupDone is how a setup line that worked ended: the line that names the saved files put back before it, and the tail

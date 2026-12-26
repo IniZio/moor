@@ -90,7 +90,7 @@ func startOn(t *testing.T, d *Docker, portal string, ws domain.WarmState, task d
 	}
 	out := started{read: read}
 	begin = time.Now()
-	out.verdict = domain.SetupSkip(true, st.Built, countedSetup, st.Files)
+	out.verdict = domain.SetupSkip(true, st.Built, domain.SetupRecord{Line: countedSetup, Files: st.Files, Settings: st.Settings})
 	run := SetupRun{Task: task, Box: domain.MainBox, Dir: "shop", Line: countedSetup}
 	if out.verdict.Skip {
 		run.Skip = out.verdict.Why

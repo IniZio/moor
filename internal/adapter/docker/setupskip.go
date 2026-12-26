@@ -2,8 +2,11 @@ package docker
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -15,15 +18,20 @@ const labelWarmSetup = "moor.warm.setup"
 // maxRecord fits one docker commit argument; a larger record is left out, so that state always runs setup.
 const maxRecord = 64 << 10
 
-// recordScript prints the commit's tree, a NUL, then the setup line the Box last started, and nothing when none started.
+// recordScript prints the commit's tree listing, a NUL, then the setup line the Box last started, and nothing when none started.
 const recordScript = `set -eu
 cd "/workspace/${1:-}"
 [ -f /tmp/moor-setup.pid.line ] || exit 0
-git ls-tree -r -z --full-tree HEAD
+` + treeListing + `
 printf '\0'
 cat /tmp/moor-setup.pid.line`
 
-func setupRecord(ctx context.Context, box, dir string) (string, error) {
+// setupRecord is the record of the Box's setup in the work tree at /workspace/<dir>, with the digest of its settings.
+func (d *Docker) setupRecord(ctx context.Context, box, dir string) (string, error) {
+	got, err := d.inspect(ctx, "container", []string{box})
+	if err != nil || len(got) == 0 {
+		return "", fmt.Errorf("read the Box's settings: %w", err)
+	}
 	out, err := boxOutput(ctx, box, recordScript, dir)
 	if err != nil {
 		return "", fmt.Errorf("read how setup ran: %w", err)
@@ -32,29 +40,38 @@ func setupRecord(ctx context.Context, box, dir string) (string, error) {
 	if i < 0 {
 		return "", nil
 	}
-	return encodeRecord(out[i+1:], out[:i])
+	return encodeRecord(domain.SetupRecord{Line: out[i+1:], Files: setupFiles(out[:i]), Settings: boxSettings(got[0].Config.Env, dir)})
 }
 
-// encodeRecord is the JSON of the setup line and the setup inputs of a NUL-separated git ls-tree, empty when it is over maxRecord.
-func encodeRecord(line, tree string) (string, error) {
-	b, err := json.Marshal(domain.SetupRecord{Line: line, Files: setupFiles(tree)})
+// encodeRecord is the JSON of the record, empty when it is over maxRecord.
+func encodeRecord(rec domain.SetupRecord) (string, error) {
+	b, err := json.Marshal(rec)
 	if err != nil || len(b) > maxRecord {
 		return "", err //nolint:wrapcheck // a record of strings always encodes
 	}
 	return string(b), nil
 }
 
-// setupFiles are the setup inputs and submodules of a NUL-separated git ls-tree, with their object ids.
-func setupFiles(tree string) []domain.DepFile {
-	var out []domain.DepFile
-	for _, e := range strings.Split(tree, "\x00") {
-		meta, p, ok := strings.Cut(e, "\t")
-		f := strings.Fields(meta)
-		if ok && len(f) == 3 && (f[1] == "commit" || domain.SetupInput(p)) {
-			out = append(out, domain.DepFile{Path: p, Blob: f[2]})
-		}
+// boxSettings is the digest of what a setup line runs with besides its text and the tree that a prepared state's key does
+// not hash: the work tree's folder and the variables the Box settings set, named in BOX_ENV, with their values.
+func boxSettings(env []string, dir string) string {
+	vals := map[string]string{}
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		vals[k] = v
 	}
-	return out
+	names := strings.Fields(vals["BOX_ENV"])
+	slices.Sort(names)
+	set := [][2]string{}
+	for _, n := range slices.Compact(names) {
+		set = append(set, [2]string{n, vals[n]})
+	}
+	b, _ := json.Marshal(struct { //nolint:errchkjson // strings always encode
+		Dir string
+		Env [][2]string
+	}{dir, set})
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // SetupState is what a work tree tells of its setup before it runs, as runner.SetupInputs says.
@@ -63,13 +80,16 @@ type SetupState struct {
 	Warm             string
 	Built            *domain.SetupRecord
 	Files            []domain.DepFile
+	Settings         string
 }
 
 const setupStateScript = `set -eu
 cd "/workspace/${1:-}"
 if [ -e .git/moor-setup-skipped ]; then echo skipped
 elif [ -e .git/moor-setup ] || [ -e .git/moor-setup.lock ]; then echo started
-else echo fresh; git ls-tree -r -z --full-tree HEAD; fi`
+else echo fresh
+` + treeListing + `
+fi`
 
 // SetupState reads the prepared state the task's Box n was made from and how its work tree at /workspace/<dir> stands.
 func (d *Docker) SetupState(ctx context.Context, t domain.TaskID, n domain.BoxName, dir string) (SetupState, error) {
@@ -94,8 +114,9 @@ func (d *Docker) SetupState(ctx context.Context, t domain.TaskID, n domain.BoxNa
 	if err != nil {
 		return s, fmt.Errorf("docker: read the work tree: %w", err)
 	}
-	word, tree, _ := strings.Cut(out, "\n")
-	s.Skipped, s.Started, s.Files = word == "skipped", word == "started", setupFiles(tree)
+	word, listing, _ := strings.Cut(out, "\n")
+	s.Skipped, s.Started, s.Files = word == "skipped", word == "started", setupFiles(listing)
+	s.Settings = boxSettings(got[0].Config.Env, dir)
 	return s, nil
 }
 

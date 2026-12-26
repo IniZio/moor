@@ -35,8 +35,9 @@ func TestASetupIsSkippedOnlyWhenTheKeyTheLineAndEveryDependencyFileMatch(t *test
 			return f
 		}), false, "Makefile differs from the prepared state, and 2 more"},
 		{"no files on either side", true, &domain.SetupRecord{Line: "make setup"}, "make setup", nil, true, domain.SetupSkipped},
+		{"other Box settings", true, &domain.SetupRecord{Line: "make setup", Files: files, Settings: "s1"}, "make setup", files, false, "the Box settings differ from the ones the prepared state was set up with"},
 	} {
-		got := domain.SetupSkip(c.keyMatched, c.built, c.line, c.now)
+		got := domain.SetupSkip(c.keyMatched, c.built, domain.SetupRecord{Line: c.line, Files: c.now})
 		if got.Skip != c.skip || got.Why != c.why {
 			t.Errorf("%s: got %+v, want skip %v, %q", c.name, got, c.skip, c.why)
 		}
@@ -60,6 +61,9 @@ func TestTheSetupInputsAreTheDependencyFilesAndTheFilesASetupLinePlainlyReads(t 
 		if domain.SetupInput(p) {
 			t.Errorf("%s is read as a setup input", p)
 		}
+	}
+	if !domain.SetupInputFolder("app/patches") || domain.SetupInputFolder("app/src") {
+		t.Error("app/patches is not an input folder, or app/src is")
 	}
 }
 

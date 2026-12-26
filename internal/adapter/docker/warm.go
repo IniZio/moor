@@ -155,7 +155,7 @@ func (d *Docker) saveBox(ctx context.Context, b setBox, key string) (domain.Warm
 	if err != nil {
 		return ws, err
 	}
-	record, err := setupRecord(ctx, b.name, b.from.Dir)
+	record, err := d.setupRecord(ctx, b.name, b.from.Dir)
 	if err != nil {
 		return ws, err
 	}

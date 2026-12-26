@@ -35,7 +35,7 @@ func (h host) SetupInputs(ctx context.Context, task string, box domain.BoxName, 
 	if err != nil {
 		return runner.SetupInputs{}, fmt.Errorf("in the Box: %w", err)
 	}
-	return runner.SetupInputs{Started: s.Started, Skipped: s.Skipped, Warm: s.Warm, Built: s.Built, Files: s.Files}, nil
+	return runner.SetupInputs{Started: s.Started, Skipped: s.Skipped, Warm: s.Warm, Built: s.Built, Files: s.Files, Settings: s.Settings}, nil
 }
 
 func (h host) SaveWarm(ctx context.Context, s wire.WarmSave) (wire.WarmState, error) {

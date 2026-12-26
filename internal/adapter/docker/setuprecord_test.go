@@ -20,9 +20,14 @@ func tree(n int) string {
 	return b.String()
 }
 
+// record is the record of a state set up with make setup on tree(n), whose Box has two variables.
+func record(n int) domain.SetupRecord {
+	return domain.SetupRecord{Line: "make setup", Files: setupFiles("\x00" + tree(n)), Settings: boxSettings([]string{"BOX_ENV=CI NODE_ENV", "CI=1", "NODE_ENV=test"}, "shop")}
+}
+
 func TestTheRecordKeepsPatchFilesAndEnvTemplatesAndNotSources(t *testing.T) {
 	var files []string
-	for _, f := range setupFiles(tree(2) + "100644 blob " + strings.Repeat("a", 40) + "\t.env.example\x00100644 blob " + strings.Repeat("b", 40) + "\t.env\x00") {
+	for _, f := range setupFiles("\x00" + tree(2) + "100644 blob " + strings.Repeat("a", 40) + "\t.env.example\x00100644 blob " + strings.Repeat("b", 40) + "\t.env\x00") {
 		files = append(files, f.Path)
 	}
 	want := "package-lock.json app/patches/react-native-module-000+1.2.3.patch app/patches/react-native-module-001+1.2.3.patch .env.example"
@@ -32,7 +37,7 @@ func TestTheRecordKeepsPatchFilesAndEnvTemplatesAndNotSources(t *testing.T) {
 }
 
 func TestARecordOverTheCapIsLeftOutSoTheStateAlwaysRunsSetupAndHundredsOfPatchesFit(t *testing.T) {
-	fits, err := encodeRecord("make setup", tree(300))
+	fits, err := encodeRecord(record(300))
 	if err != nil || fits == "" || len(fits) > maxRecord {
 		t.Fatalf("300 patch files: record of %d bytes, %v, want one under %d", len(fits), err, maxRecord)
 	}
@@ -40,12 +45,12 @@ func TestARecordOverTheCapIsLeftOutSoTheStateAlwaysRunsSetupAndHundredsOfPatches
 	if err := json.Unmarshal([]byte(fits), &rec); err != nil || len(rec.Files) != 301 {
 		t.Fatalf("300 patch files: %d files, %v, want 301", len(rec.Files), err)
 	}
-	over, err := encodeRecord("make setup", tree(3000))
+	over, err := encodeRecord(record(3000))
 	if err != nil || over != "" {
 		t.Fatalf("3000 patch files: record of %d bytes, %v, want none", len(over), err)
 	}
 	// With no record the state's Built is nil, and the runner always runs setup on it.
-	if v := domain.SetupSkip(true, nil, "make setup", nil); v.Skip {
+	if v := domain.SetupSkip(true, nil, domain.SetupRecord{Line: "make setup"}); v.Skip {
 		t.Error("a state with no record skipped setup")
 	}
 }

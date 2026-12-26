@@ -8,9 +8,12 @@ import (
 )
 
 // SetupRecord is the setup line a prepared state ran and the setup inputs of its commit, carried by the state itself.
+// Settings is a digest of what else the line ran with that the state's key does not hash: the variables the Box settings
+// set and the work tree's folder. It is a digest, never the values, as anyone who can read the image reads the record.
 type SetupRecord struct {
-	Line  string
-	Files []DepFile
+	Line     string
+	Files    []DepFile
+	Settings string
 }
 
 // SetupVerdict says whether a Box from a prepared state leaves the setup line out, and why in plain words.
@@ -22,18 +25,21 @@ type SetupVerdict struct {
 // SetupSkipped is why a setup line was left out.
 const SetupSkipped = "the prepared state was built from the same dependency files and setup line"
 
-// SetupSkip leaves the line out only when the key matched, the line is the state's and no setup input was added, removed
-// or changed. Any doubt runs it: a check on stale dependencies reported as fresh is worse than two minutes of setup.
-func SetupSkip(keyMatched bool, built *SetupRecord, line string, now []DepFile) SetupVerdict {
+// SetupSkip leaves the line out only when the key matched, the line and the Box settings are the state's and no setup
+// input was added, removed or changed. Any doubt runs it: a check on stale dependencies reported as fresh is worse than
+// two minutes of setup.
+func SetupSkip(keyMatched bool, built *SetupRecord, now SetupRecord) SetupVerdict {
 	switch {
 	case !keyMatched:
 		return SetupVerdict{Why: "the prepared state is not the newest for this repository"}
 	case built == nil:
 		return SetupVerdict{Why: "the prepared state has no record of how it was set up"}
-	case built.Line != line:
+	case built.Line != now.Line:
 		return SetupVerdict{Why: "the setup line differs from the one the prepared state ran"}
+	case built.Settings != now.Settings:
+		return SetupVerdict{Why: "the Box settings differ from the ones the prepared state was set up with"}
 	}
-	differ := differing(built.Files, now)
+	differ := differing(built.Files, now.Files)
 	if len(differ) == 0 {
 		return SetupVerdict{Skip: true, Why: SetupSkipped}
 	}
@@ -86,8 +92,13 @@ func SetupInput(p string) bool {
 		return true
 	case strings.HasPrefix(base, ".env.") && strings.HasSuffix(base, ".example"):
 		return true
-	case slices.ContainsFunc(strings.Split(path.Dir(p), "/"), func(d string) bool { return slices.Contains(setupInputFolders, d) }):
+	case SetupInputFolder(path.Dir(p)):
 		return true
 	}
 	return strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt")
+}
+
+// SetupInputFolder says whether every file below the folder p, at any depth, is a setup input: p is or sits in a patches/.
+func SetupInputFolder(p string) bool {
+	return slices.ContainsFunc(strings.Split(p, "/"), func(d string) bool { return slices.Contains(setupInputFolders, d) })
 }

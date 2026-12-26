@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,16 @@ import (
 // skipLine takes a second and adds a line to an ignored file each time it runs, which the prepared state keeps. The file
 // shows from outside whether the line ran in a Box.
 const skipLine = "sleep 1; echo ran >> .count"
+
+// envLine writes the value of the Box variable SETUPENV, or unset, to the same file each time it runs.
+const envLine = "sleep 1; echo \"$(printenv SETUPENV || echo unset)\" >> .count"
+
+const settingsDiffer = "the Box settings differ from the ones the prepared state was set up with"
+
+var (
+	envA = []wire.EnvVar{{Name: "SETUPENV", Value: "a"}}
+	envB = []wire.EnvVar{{Name: "SETUPENV", Value: "b"}}
+)
 
 // skipBranch is a branch of a repository seeded for a test: the files it sets over the first branch's.
 type skipBranch struct {
@@ -65,7 +76,7 @@ func serveSkipRepos(t *testing.T, root string) string {
 	return ln.Addr().String()
 }
 
-// writeSkipFiles writes the files below dir, making their folders.
+// writeSkipFiles writes the files below dir, making their folders. A text "link:<target>" makes a symbolic link.
 func writeSkipFiles(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	for f, text := range files {
@@ -73,7 +84,14 @@ func writeSkipFiles(t *testing.T, dir string, files map[string]string) {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		_ = os.Remove(p)
+		var err error
+		if target, ok := strings.CutPrefix(text, "link:"); ok {
+			err = os.Symlink(target, p)
+		} else {
+			err = os.WriteFile(p, []byte(text), 0o644)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -215,6 +233,37 @@ func randSkip(t *testing.T) string {
 	return hex.EncodeToString(b)
 }
 
+// saved is the state a task whose Box has the variables env saves once its setup line ran, as a Prepare task saves one,
+// and removes it with the test.
+func (r *skipRun) saved(commit, line string, env []wire.EnvVar) wire.WarmState {
+	r.t.Helper()
+	id := r.next("s")
+	msg := startMsg(id, 1, 1)
+	msg.Proxies, msg.Repo, msg.Commit, msg.Setup, msg.LazyBox, msg.BoxEnv = r.access(), skipRepoName, commit, line, true, env
+	if err := call(r.g.ctx, r.s, wire.KindTaskStart, msg, nil); err != nil {
+		r.t.Fatal(err)
+	}
+	await(r.t, r.g.ctx, r.lines, "the session live", sessionIs(id, "live"))
+	spec := specOf(msg)
+	spec.Save = true
+	if err := call(r.g.ctx, r.s, wire.KindBoxStart, wire.BoxStart{Fence: msg.Fence, Spec: spec}, nil); err != nil {
+		r.t.Fatalf("Box start: %v", err)
+	}
+	await(r.t, r.g.ctx, r.lines, "the setup row", phaseIs(id, domain.PhaseSetup))
+	var got wire.WarmSaveReply
+	if err := call(r.g.ctx, r.s, wire.KindWarmSave, wire.WarmSave{Fence: msg.Fence, Key: "skipproof-" + randSkip(r.t)}, &got); err != nil {
+		r.t.Fatalf("save the state: %v", err)
+	}
+	r.t.Cleanup(func() {
+		_ = exec.Command("docker", "rmi", got.State.Image).Run()
+		_ = exec.Command("docker", "volume", "rm", got.State.Volume).Run()
+	})
+	if err := call(r.g.ctx, r.s, wire.KindTaskStop, wire.TaskStop{Fence: msg.Fence}, nil); err != nil {
+		r.t.Fatal(err)
+	}
+	return got.State
+}
+
 // unrecorded is ws's image with the setup record's label empty, as a state built before the record existed has it.
 func (r *skipRun) unrecorded(ws wire.WarmState) wire.WarmState {
 	r.t.Helper()
@@ -290,27 +339,38 @@ func TestAStartOnAPreparedStateSkipsSetupOnlyWhenNoInputChangedAndSaysWhy(t *tes
 	}
 	src := serveSkipRepos(t, root)
 	c := seedSkipRepo(t, root, "example-org/shop-web", []skipBranch{
-		{"main", map[string]string{".gitignore": ".count\n", "package-lock.json": "{\"v\": 1}\n", "app/patches/react+1.patch": "one\n", "src/main.js": "one\n"}},
+		{"main", map[string]string{
+			".gitignore": ".count\n", "package-lock.json": "{\"v\": 1}\n", "app/patches/react+1.patch": "one\n", "src/main.js": "one\n",
+			"shared/lock.json": "{\"v\": 1}\n", "web/package-lock.json": "link:../shared/lock.json",
+		}},
 		{"relock", map[string]string{"package-lock.json": "{\"v\": 2}\n"}},
+		{"relink", map[string]string{"shared/lock.json": "{\"v\": 2}\n"}},
 		{"repatch", map[string]string{"app/patches/react+1.patch": "two\n"}},
 		{"source", map[string]string{"src/main.js": "two\n"}},
 	})
 	r := startSkipRun(t, src, 15*time.Minute)
 	state := r.prepare(c["main"], skipLine)
+	built, withA := r.prepare(c["main"], envLine), r.saved(c["main"], envLine, envA)
 	for _, k := range []struct {
 		name, commit, line string
 		ws                 wire.WarmState
 		skipped            bool
 		why, count         string
+		env                []wire.EnvVar
 	}{
-		{"the same commit", c["main"], skipLine, state, true, domain.SetupSkipped, "ran"},
-		{"a changed lockfile", c["relock"], skipLine, state, false, "package-lock.json differs from the prepared state", "ran\nran"},
-		{"a changed patch file alone", c["repatch"], skipLine, state, false, "app/patches/react+1.patch differs from the prepared state", "ran\nran"},
-		{"a changed source file alone", c["source"], skipLine, state, true, domain.SetupSkipped, "ran"},
-		{"a changed setup line", c["main"], skipLine + " # b", state, false, "the setup line differs from the one the prepared state ran", "ran\nran"},
-		{"a state with no record", c["main"], skipLine, r.unrecorded(state), false, "the prepared state has no record of how it was set up", "ran\nran"},
+		{"the same commit", c["main"], skipLine, state, true, domain.SetupSkipped, "ran", nil},
+		{"a changed lockfile", c["relock"], skipLine, state, false, "package-lock.json differs from the prepared state", "ran\nran", nil},
+		{"a changed patch file alone", c["repatch"], skipLine, state, false, "app/patches/react+1.patch differs from the prepared state", "ran\nran", nil},
+		{"a changed source file alone", c["source"], skipLine, state, true, domain.SetupSkipped, "ran", nil},
+		{"a changed setup line", c["main"], skipLine + " # b", state, false, "the setup line differs from the one the prepared state ran", "ran\nran", nil},
+		{"a state with no record", c["main"], skipLine, r.unrecorded(state), false, "the prepared state has no record of how it was set up", "ran\nran", nil},
+		{"a changed file a linked lockfile points at", c["relink"], skipLine, state, false, "web/package-lock.json differs from the prepared state", "ran\nran", nil},
+		{"a Box variable on a state built with none", c["main"], envLine, built, false, settingsDiffer, "unset\nb", envB},
+		{"the same Box variables as the saved state's", c["main"], envLine, withA, true, domain.SetupSkipped, "a", envA},
+		{"a changed value with the same names", c["main"], envLine, withA, false, settingsDiffer, "a\nb", envB},
+		{"an added name", c["main"], envLine, withA, false, settingsDiffer, "a\na", append(slices.Clone(envA), wire.EnvVar{Name: "OTHER", Value: "1"})},
 	} {
-		got := r.startOnState(k.ws, k.commit, k.line)
+		got := r.startOnState(k.ws, k.commit, k.line, func(m *wire.TaskStart) { m.BoxEnv = k.env })
 		want, other := "\nsetup skipped: "+k.why, "\nsetup ran: "
 		if !k.skipped {
 			want, other = "\nsetup ran: "+k.why, "\nsetup skipped: "

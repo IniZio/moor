@@ -172,7 +172,7 @@ func (r *Runner) setupVerdict(ctx context.Context, f wire.Fence, name domain.Box
 		return domain.SetupVerdict{}
 	}
 	matched := b.Warm.Current && domain.BaseKey(in.Warm) == domain.BaseKey(b.Warm.Key)
-	return domain.SetupSkip(matched, in.Built, b.Setup, in.Files)
+	return domain.SetupSkip(matched, in.Built, domain.SetupRecord{Line: b.Setup, Files: in.Files, Settings: in.Settings})
 }
 
 // skipSetup puts the prepared state's saved files back and marks the work tree set up without running the line.
