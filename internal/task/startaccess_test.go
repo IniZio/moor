@@ -141,3 +141,29 @@ func TestAStartWhoseRepositorySettingsCannotBeReadAtAllFailsPlainly(t *testing.T
 		t.Errorf("err = %v with %d tasks, want the store's error and no task", err, len(h.mem.Tasks()))
 	}
 }
+
+// A Try arm, an event start and a Prepare task name their own access; none of them takes what the settings give prompts.
+func TestATryArmAnEventStartAndAPrepareTaskNeverReadTheRepositoryPromptSettings(t *testing.T) {
+	p := &promptSettings{grants: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgePush}}}, version: 3}
+	h := startedWith(t, p)
+	label := []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeLabel}}}
+	event := task.EventInput{ID: "e1", Repo: app, Spec: spec, Event: domain.Event{Source: source, Group: "g", Rev: "r1"}, Prompt: "p", Forge: label}
+	arm := event
+	arm.ID, arm.ArmRun, arm.DraftOf = "arm1", "arm1", spec.Name
+	got := map[string]domain.Task{
+		"event start": h.ok(h.svc.StartByEvent(h.ctx(), event)).Task,
+		"Try arm":     h.ok(h.svc.StartByEvent(h.ctx(), arm)).Task,
+	}
+	for name, tk := range got {
+		if actions := grantedActions(tk); !slices.Equal(actions, []domain.ForgeAction{domain.ForgeLabel}) {
+			t.Errorf("%s: the task may %v, want [label]", name, actions)
+		}
+	}
+	prep := h.ok(h.svc.StartPrepare(h.ctx(), domain.PrepareStart{ID: "p1", Repo: app, Commit: "c1", By: "ann", Prompt: "prepare", Mark: domain.Prepare{Machine: "m1", Key: "k1"}})).Task
+	if actions := grantedActions(prep); !slices.Equal(actions, []domain.ForgeAction{domain.ForgeRead}) {
+		t.Errorf("Prepare: the task may %v, want [read]", actions)
+	}
+	if len(p.asked) != 0 {
+		t.Errorf("the settings were read %d times, want never", len(p.asked))
+	}
+}
