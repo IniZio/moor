@@ -18,9 +18,10 @@ import (
 // ProtoBoxShell the first that serves box.shell, and ProtoBoxShellName the first that reads its Box name. ProtoHeldLines
 // is the first that reads TaskStart.Held and TermSend.ID, answers TermSendReply.Waits and notes held lines typed in.
 // ProtoHandover is the first that reads TaskStart.Handover. A peer decodes strictly, so a start of a task reopened after
-// its containers were removed goes only to a runner of ProtoHandover or newer, and waits for one otherwise.
+// its containers were removed goes only to a runner of ProtoHandover or newer, and waits for one otherwise. ProtoWarmEnv
+// is the first that reads WarmBuild.BoxEnv.
 const (
-	Proto             = ProtoHandover
+	Proto             = ProtoWarmEnv
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -36,6 +37,7 @@ const (
 	ProtoBoxShellName = ProtoBoxShell + 1
 	ProtoHeldLines    = ProtoBoxShellName + 1
 	ProtoHandover     = ProtoHeldLines + 1
+	ProtoWarmEnv      = ProtoHandover + 1
 )
 
 type Kind string

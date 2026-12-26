@@ -65,7 +65,8 @@ var messages = []struct {
 	{"warm.build", &wire.WarmBuild{
 		Key: "k1", Task: "w1", Repo: repo, Commit: "abc", Setup: "make setup", Patches: []wire.Patch{{Name: "01-fix.patch", Diff: "diff"}},
 		Proxies: wire.ProxyAccess{Portal: "https://portal.example.com", BoxToken: "box.a"}, Images: &wire.Images{Box: "registry.example.org/box:2"}, BudgetSeconds: 900,
-	}, "budget commit images key patches proxies repo setup task"},
+		BoxEnv: []wire.EnvVar{{Name: "GH_REPO", Value: "acme/app"}},
+	}, "box_env budget commit images key patches proxies repo setup task"},
 	{"warm.build reply", &wire.WarmBuildReply{State: warm}, "state"},
 	{"warm state", &warm, "built_at commit image key volume"},
 	{"warm.remove", &wire.WarmRemove{Keys: []string{"k1"}}, "keys"},

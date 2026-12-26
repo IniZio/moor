@@ -27,7 +27,8 @@ type WarmBuild struct {
 	// GitCache and GitCacheWait are the limits and the lock wait of the fill of Checkout.Mirror, made before the checkout.
 	GitCache     domain.GitCacheLimits
 	GitCacheWait time.Duration
-	// BoxEnv and EtcHosts are what CheckWarm gives its Box, as a task's Box has them.
+	// BoxEnv are the settings' Box variables. The build Box gets them as a task's Box does, so the state's setup record
+	// holds the variables a task's Box has. EtcHosts are what CheckWarm gives its Box, as a task's Box has them.
 	BoxEnv   []domain.EnvVar
 	EtcHosts []domain.EtcHost
 }
@@ -155,6 +156,10 @@ func (d *Docker) saveBox(ctx context.Context, b setBox, key string) (domain.Warm
 	if err != nil {
 		return ws, err
 	}
+	record, err := d.setupRecord(ctx, b.name, b.from.Dir)
+	if err != nil {
+		return ws, err
+	}
 	if _, err := boxScript(ctx, b.name, forgetScript); err != nil {
 		return ws, fmt.Errorf("remove the Box's keys: %w", err)
 	}
@@ -177,8 +182,9 @@ func (d *Docker) saveBox(ctx context.Context, b setBox, key string) (domain.Warm
 	}
 	for k, v := range map[string]string{
 		labelProduct: d.cfg.Prefix, labelWarm: ws.Key, labelWarmCommit: ws.Commit, labelWarmBuilt: ws.BuiltAt.Format(time.RFC3339), labelWarmActive: active,
+		labelWarmSetup: record,
 	} {
-		args = append(args, "--change", "LABEL "+k+"="+strconv.Quote(v))
+		args = append(args, "--change", labelChange(k, v))
 	}
 	if _, err := d.run(ctx, append(args, b.name, image)...); err != nil {
 		return ws, err
@@ -187,11 +193,17 @@ func (d *Docker) saveBox(ctx context.Context, b setBox, key string) (domain.Warm
 	return ws, nil
 }
 
+// labelChange is the commit change that sets the label k to v as it is. The change is a Dockerfile LABEL, which expands
+// $name and ${name:-default} even in double quotes, so each $ is escaped: a setup line's $HOME stays in the record.
+func labelChange(k, v string) string {
+	return "LABEL " + k + "=" + strings.ReplaceAll(strconv.Quote(v), "$", `\$`)
+}
+
 // prepare starts the build Box and runs the checkout, the patches and the setup line in it. It gives the Box's name,
 // the commit checked out, the tail of the setup output and how the checkout used the mirror owner names, if any.
 func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string, owner *Docker) (box, commit, output string, use domain.GitCacheUse, err error) {
 	key := Key{Task: b.Task, Run: 1, Gen: 1}
-	if err := d.Up(ctx, Spec{Key: key, Portal: b.Portal, BoxToken: b.BoxToken, Images: b.Images, golden: volume}); err != nil {
+	if err := d.Up(ctx, Spec{Key: key, Portal: b.Portal, BoxToken: b.BoxToken, Images: b.Images, BoxEnv: b.BoxEnv, golden: volume}); err != nil {
 		return "", "", "", use, fmt.Errorf("start the build Box: %w", err)
 	}
 	if use, err = d.checkoutBuild(ctx, key, b, owner); err != nil {

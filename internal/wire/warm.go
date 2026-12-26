@@ -14,6 +14,9 @@ type WarmBuild struct {
 	Images        *Images     `json:"images,omitempty"`
 	BudgetSeconds int64       `json:"budget"`
 	Dir           string      `json:"dir,omitempty"`
+	// BoxEnv are the variables the settings give a task's Box on the repository, so the state's record holds what a
+	// task's Box has. Only a runner of ProtoWarmEnv or newer reads it.
+	BoxEnv []EnvVar `json:"box_env,omitempty"`
 }
 
 type Patch struct {

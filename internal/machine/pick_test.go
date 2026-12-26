@@ -65,6 +65,16 @@ func TestAStartFromAReadyWarmStateNamesItToTheRunnerAndSaysSoUnderSetUp(t *testi
 	}
 }
 
+func TestAStartSaysWhetherItsWarmStateIsCurrent(t *testing.T) {
+	ready := domain.WarmRow{Key: "3f9a2c77", Phase: domain.WarmReady, Image: "moor-warm:3f", Branch: "main"}
+	for _, current := range []bool{true, false} {
+		s, _ := startWith(t, &pickWarm{pick: domain.WarmPick{Use: &ready, Current: current}}, wire.ProtoWarm)
+		if s.Warm == nil || s.Warm.Current != current {
+			t.Errorf("a pick current %v named %+v", current, s.Warm)
+		}
+	}
+}
+
 func TestAColdStartIsTheStartOfTodayAndSaysWhy(t *testing.T) {
 	w := &pickWarm{pick: domain.WarmPick{Cold: domain.ColdOld}}
 	s, notes := startWith(t, w, wire.ProtoImages)

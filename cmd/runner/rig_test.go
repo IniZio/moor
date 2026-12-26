@@ -57,6 +57,7 @@ type fakeHost struct {
 	setupTails []string
 	setupGate  chan struct{}
 	setupBegun chan struct{}
+	inputs     runner.SetupInputs
 	// upNotes are the steps Up tells as it goes, and checkoutGate, when set, holds each checkout until it is closed or
 	// its context ends. checkoutBegun, when set, is told each checkout as it begins.
 	upNotes       [][2]string
@@ -257,6 +258,9 @@ func (h *fakeHost) Setup(ctx context.Context, s runner.Setup, tail func(string))
 	h.setups = append(h.setups, s)
 	again := h.setupDone[s.Task]
 	h.mu.Unlock()
+	if s.Skip != "" {
+		return runner.SetupDone{PutBack: h.putBack}, nil
+	}
 	if !again {
 		if err := h.runSetup(ctx, tail); err != nil {
 			return runner.SetupDone{}, err
@@ -275,6 +279,12 @@ func (h *fakeHost) Setup(ctx context.Context, s runner.Setup, tail func(string))
 		h.setupDone[s.Task] = true
 	}
 	return runner.SetupDone{PutBack: h.putBack, Output: h.setupOut}, nil
+}
+
+func (h *fakeHost) SetupInputs(context.Context, string, domain.BoxName, string) (runner.SetupInputs, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.inputs, nil
 }
 
 func (h *fakeHost) runSetup(ctx context.Context, tail func(string)) error {
