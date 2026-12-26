@@ -93,17 +93,8 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	}
 	s := h.startOf(ctx, t)
 	settings := h.settingsVersion(ctx, t)
-	if h.lazy() {
-		if !h.admitted(ctx, t, h.admit(ctx, t)) {
-			return
-		}
-		s.LazyBox = true
-		s.Prefetch, s.Repos = prefetchOf(t)
-	} else {
-		// A runner before lazy Boxes refuses the field and makes the Box with the task, so the start carries its spec.
-		if !h.withBoxSpec(ctx, t, &s) {
-			return
-		}
+	if !h.handed(ctx, t, &s) || !h.shaped(ctx, t, &s) {
+		return
 	}
 	var on wire.TaskStartReply
 	err = call(ctx, h.link, wire.KindTaskStart, s, &on)
@@ -119,6 +110,20 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	default:
 		h.log.Info("start cut short", "task", t.ID, "err", err)
 	}
+}
+
+// shaped makes s the start the runner reads: with no Box and the repositories to prefetch, or, for a runner before lazy
+// Boxes, with the Box's spec. It tells whether the start goes on.
+func (h *holding) shaped(ctx context.Context, t domain.Task, s *wire.TaskStart) bool {
+	if !h.lazy() {
+		return h.withBoxSpec(ctx, t, s)
+	}
+	if !h.admitted(ctx, t, h.admit(ctx, t)) {
+		return false
+	}
+	s.LazyBox = true
+	s.Prefetch, s.Repos = prefetchOf(t)
+	return true
 }
 
 // recordOf is the task's start record, refused when it needs a newer runner than this one.

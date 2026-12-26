@@ -185,12 +185,9 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 	if err != nil {
 		return out, err
 	}
-	if s.TypePrompt && s.Prompt != "" {
-		if err := r.keepPrompt(ctx, j, s); err != nil {
-			return out, err
-		}
+	if err := r.keepStart(ctx, j, s); err != nil {
+		return out, err
 	}
-	r.keepHeld(j, s)
 	out.BoxImage, out.Harness = r.startedOn(ctx, s)
 	harness, _, _ := strings.Cut(out.Harness, " ")
 	r.knowHarness(j, harness)

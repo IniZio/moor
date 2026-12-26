@@ -4,6 +4,7 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -21,6 +22,14 @@ func TestTheSessionGetsTheDeskVariablesThePromptAndTheTasksLauncher(t *testing.T
 	s.Harness = ""
 	if _, ok := sessionEnv(s)["MOOR_HARNESS"]; ok {
 		t.Errorf("a start naming no harness still names one, so the image's default is not taken")
+	}
+}
+
+// A reopened task's harness that takes its prompt at launch gets the reopen line in its place.
+func TestAReopenedTasksHarnessThatTakesItsPromptAtLaunchGetsTheReopenLine(t *testing.T) {
+	s := wire.TaskStart{Prompt: "fix the build", Handover: "# The conversation so far\n"}
+	if got := sessionEnv(s)["TASK_PROMPT"]; got != runner.ReopenLine {
+		t.Errorf("TASK_PROMPT is %q, want the reopen line", got)
 	}
 }
 

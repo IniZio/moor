@@ -1,0 +1,89 @@
+package e2e
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// reopenLine is the line the runner types to a reopened task's agent in place of its prompt, and handoverFile where the
+// new desk holds the conversation so far.
+const (
+	handoverFile = "/share/handover.md"
+	reopenLine   = "[desk] This task was reopened after it ended. The conversation so far is in " + handoverFile + ". Read it first; files that were never pushed are gone. The message that reopened the task follows."
+)
+
+// A task whose containers were released and that a message reopens starts in a new desk that holds the conversation so
+// far in /share/handover.md, and its agent hears the reopen line, then the message, and not its first prompt again.
+func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessage(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{env: []string{"PORTAL_KEEP_WINDOW=12s"}})
+	desk := l.name("desk")
+	deskWrite(t, desk, "/desk/page1.html", "<h1>Test added</h1>")
+	deskWrite(t, desk, "/desk/script", "wait also add a test\npublish /desk/page1.html Added the test.\n")
+	deskWrite(t, desk, "/desk/go", "")
+	say := func(text string) {
+		b, _ := json.Marshal(map[string]string{"text": text})
+		post(t, l.pt, "/api/tasks/"+string(l.id)+"/input", b)
+	}
+	say("also add a test")
+	eventually(t, 2*time.Minute, "the first run done on its publish", taskIs(t, l.db, l.id, domain.Done))
+	first := deskRead(t, desk, "/desk/heard.log")
+	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
+
+	say("now update the docs")
+	eventually(t, 3*time.Minute, "the reopened task running", taskIs(t, l.db, l.id, domain.Running))
+	var heard string
+	eventually(t, 2*time.Minute, "the second run's agent hears the message", func() bool {
+		out, _ := runCmd("docker", "exec", desk, "cat", "/desk/heard.log")
+		heard = out
+		return strings.Contains(out, "now update the docs")
+	})
+	handover := deskRead(t, desk, handoverFile)
+	prompt := deskRead(t, desk, promptFile)
+	t.Logf("the first run's agent heard:\n%s", first)
+	t.Logf("%s in the second run's desk:\n%s", handoverFile, handover)
+	t.Logf("%s in the second run's desk: %q", promptFile, prompt)
+	t.Logf("the second run's agent heard:\n%s", heard)
+	t.Logf("the event rows of both runs:\n%s", rowsText(t, l))
+
+	if got := strings.Split(strings.TrimSpace(heard), "\n"); len(got) != 2 || got[0] != reopenLine || got[1] != "now update the docs" {
+		t.Errorf("the second run's agent heard %q, want the reopen line, then the message", got)
+	}
+	wantInOrder(t, handover, []string{"> Fix the checkout", "Mia wrote", "> also add a test", "published", "line: Added the test.", "run 1 ended: done", "Nothing was left out."})
+	if strings.Contains(handover, "now update the docs") {
+		t.Errorf("the summary tells the message that reopened the task, which the agent hears after it")
+	}
+	l.cancel(t)
+}
+
+func rowsText(t *testing.T, l *lazyTask) string {
+	rows, err := l.db.EventsAfter(context.Background(), l.id, 0, 1000)
+	must(t, err)
+	var b strings.Builder
+	for _, r := range rows {
+		data := string(r.Data)
+		if len(data) > 180 {
+			data = data[:180] + "…"
+		}
+		fmt.Fprintf(&b, "%3d %s %-9s %s\n", r.Seq, r.At.UTC().Format("15:04:05"), r.Kind, data)
+	}
+	return b.String()
+}
+
+// wantInOrder fails the test unless each of words is in got after the one before it.
+func wantInOrder(t *testing.T, got string, words []string) {
+	t.Helper()
+	at := 0
+	for _, w := range words {
+		i := strings.Index(got[at:], w)
+		if i < 0 {
+			t.Fatalf("%q is not after %q in order:\n%s", w, got[:at], got)
+		}
+		at += i
+	}
+}

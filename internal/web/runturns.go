@@ -2,7 +2,6 @@ package web
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -249,7 +248,7 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 		item.Note = heldNote(b.task, d.Held)
 	}
 	if b.reopened {
-		item.Note, b.reopened = strings.TrimSpace("Reopened by "+b.names.label(d.By)+". "+item.Note), false
+		item.Note, b.reopened = "Reopened by "+b.names.label(d.By)+". "+agentOr(b.task.Harness, "The agent")+" reads the conversation so far, then this line.", false
 	}
 	b.typed[text] = append(b.typed[text], b.add(at, item))
 }
@@ -281,7 +280,7 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 		b.add(at, threadItem{Kind: itemSource, Line: reviewLine, Glyph: "history", Paras: paragraphs(b.reviewText)})
 		return
 	}
-	if b.typedByMoor(text) || b.isPrompt(text) {
+	if domain.TypedByMoor(text) || b.isPrompt(text) {
 		return
 	}
 	if _, ok := pop(b.typed, text); ok {
@@ -324,17 +323,6 @@ func pop(m map[string][]slot, text string) (slot, bool) {
 	}
 	m[text] = q[1:]
 	return q[0], true
-}
-
-// movedPrefixes start the lines moor types to the agent itself, which show as their own cards or not at all: an ask's
-// answer, a proposal's decision, and the desk's lines for a restart and for a prompt too long to paste.
-var movedPrefixes = []string{"Dropped: a person dropped your proposal", "Not applied: ", "Applied: ", "[desk] ", "Your task is in /share/prompt.md"}
-
-var answerLine = regexp.MustCompile(`^moor answer to ask \d+:`)
-
-// typedByMoor says moor itself typed the line: one of the sentences above or an ask's answer.
-func (b *threadBuilder) typedByMoor(text string) bool {
-	return answerLine.MatchString(text) || slices.ContainsFunc(movedPrefixes, func(p string) bool { return strings.HasPrefix(text, p) })
 }
 
 func (b *threadBuilder) tool(r domain.EventRow) {

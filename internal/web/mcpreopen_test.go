@@ -37,7 +37,7 @@ func TestTaskSteerToADoneTaskWhoseContainersAreGoneStartsItAgain(t *testing.T) {
 	g.setState("11", domain.Done)
 	srv := g.toolPortal(t, func(_ *Config, d *Deps) { d.Act = reopeningSteer{liveSteer: liveSteer{g: g}} })
 	text, isErr := asPerson(t, srv, "mia.session", "task_steer", map[string]any{"task": "11", "text": "also add a test"})
-	if want := "Sent. Task #11 starts again; the agent reads the task's prompt, then your line.\n"; isErr || text != want {
+	if want := "Sent. Task #11 starts again; the agent reads the conversation so far, then your line.\n"; isErr || text != want {
 		t.Errorf("error %v, %q, want %q", isErr, text, want)
 	}
 	if got, _ := (fakeTasks{g: g}).Load(context.Background(), "11"); got.State != domain.Queued || len(g.kb.typed()) != 0 {

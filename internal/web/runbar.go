@@ -42,7 +42,7 @@ func boxKeptLine(t domain.Task, newer bool, now time.Time) string {
 	case !t.Ended() || until.IsZero():
 		return ""
 	case t.ContainersGone(now, newer):
-		return "Its Box was removed " + until.UTC().Format("2 Jan 15:04") + ". A message starts it again from its prompt; files it never pushed are gone."
+		return "Its Box was removed " + until.UTC().Format("2 Jan 15:04") + ". A message starts it again, and " + agentOr(t.Harness, "the agent") + " reads the conversation so far first. Files it never pushed are gone."
 	}
 	return "Its Box is kept until " + until.UTC().Format("2 Jan 15:04") + "."
 }
