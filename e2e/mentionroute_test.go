@@ -124,7 +124,6 @@ func TestAMentionOnAPullRequestReachesTheAgentOfTheTaskThatOpenedIt(t *testing.T
 	}
 	eventually(t, 3*time.Minute, "the reopened task running", taskIs(t, r.db, r.id, domain.Running))
 	heard := r.heardUntil(t, second)
-	// The reopen line and the held mention are one prompt, a blank line between, so one paste reaches the agent.
 	want := reopenLine + "\n\n" + "kai on GitHub wrote at " + where + ":\n\n" + second
 	if strings.TrimSpace(heard) != want {
 		t.Errorf("the second run's agent heard %q, want the reopen line, a blank line, then the mention: %q", heard, want)
