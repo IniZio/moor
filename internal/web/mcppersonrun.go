@@ -27,6 +27,9 @@ func (p personScope) addRunTools(s *server, m *mcp.Server) {
 				return p.savedList(p.in(ctx), s)
 			})
 	}
+	if s.deps.Specs != nil {
+		p.addSavedReadTool(s, m)
+	}
 	if s.deps.Run != nil {
 		mcp.AddTool(m, &mcp.Tool{Name: "saved_task_start", Description: "Start a saved task by hand, with the checks and refusals of its Run button. " +
 			"A refusal for inputs names the ones it declares. The answer gives the task's number and page."},
