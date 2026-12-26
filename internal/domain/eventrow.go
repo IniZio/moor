@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"encoding/json"
 	"time"
 )
@@ -165,10 +166,11 @@ type Origin struct {
 	URL     string `json:"url"`
 }
 
-// Writer is who wrote the line: the person, or the account and surface.
+// Writer is who wrote the line: the person, or the account and surface. A comment whose source gave no account is
+// still someone's, so the name is never empty.
 func (d MessageData) Writer() string {
 	if d.Origin != nil {
-		return d.Origin.Account + " on " + d.Origin.Surface
+		return cmp.Or(d.Origin.Account, "Someone") + " on " + d.Origin.Surface
 	}
 	return string(d.By)
 }

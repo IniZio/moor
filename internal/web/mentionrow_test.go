@@ -79,10 +79,11 @@ func TestAMentionRowCarriesTheIdItsLinkFromGitHubLandsOn(t *testing.T) {
 	}
 }
 
-// The repository page says what a mention of the App on a pull request does, and where the App's Issues permission
-// changes that. It names the App, so it is left out while the App's name is not known, and where the App is removed.
+// The repository page says what a mention of the App on a pull request does. It names the App, so it is left out while
+// the App's name is not known, and where the App is removed. It says nothing of the reaction, which depends on the
+// installation's permissions that the page does not know.
 func TestTheRepositoryPageSaysWhereAMentionGoes(t *testing.T) {
-	const want = "Mentioning @moor-app on a pull request a task opened sends that line to the task; where the GitHub App lacks the Issues permission, a mention gets a reply but no reaction."
+	const want = "Mentioning @moor-app on a pull request a task opened sends that line to the task."
 	if html := renderOf(t, repositoryBody(repoRowView{Name: "example-org/shop-web", Can: "push", AppSlug: "moor-app"})); !strings.Contains(html, want) {
 		t.Errorf("the repository page lacks %q in:\n%s", want, html)
 	}

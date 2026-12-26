@@ -1814,9 +1814,9 @@ func repositoryBody(v repoRowView) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var85 string
-			templ_7745c5c3_Var85, templ_7745c5c3_Err = templ.JoinStringErrs("Mentioning @" + v.AppSlug + " on a pull request a task opened sends that line to the task; where the GitHub App lacks the Issues permission, a mention gets a reply but no reaction.")
+			templ_7745c5c3_Var85, templ_7745c5c3_Err = templ.JoinStringErrs("Mentioning @" + v.AppSlug + " on a pull request a task opened sends that line to the task.")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/repositories.templ`, Line: 363, Col: 208}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/repositories.templ`, Line: 363, Col: 118}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var85))
 			if templ_7745c5c3_Err != nil {

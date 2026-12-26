@@ -230,6 +230,9 @@ func (b *threadBuilder) message(r domain.EventRow) {
 		delete(b.unposted, d.ID)
 	}
 	it := threadItem{Kind: itemAgent, Paras: paragraphs(d.Text), HTML: agentHTML(d.Text)}
+	if d.Source == domain.SourceReply && d.Origin != nil {
+		it.By, it.ByURL = d.Writer(), d.Origin.URL
+	}
 	if s, ok := b.lines[d.ID]; ok && d.ID != "" {
 		s.tn.entries[s.i].item = it
 		return
