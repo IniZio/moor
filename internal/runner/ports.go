@@ -232,9 +232,10 @@ type Host interface {
 
 // ExecLook is how an exec stands, with Code its exit code once it ended, and Bytes the size of its log.
 type ExecLook struct {
-	State domain.ExecState
-	Code  int
-	Bytes int64
+	State  domain.ExecState
+	Code   int
+	Bytes  int64
+	Memory int64
 }
 
 // StartedOn is what a task started on that only the host knows.

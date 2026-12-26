@@ -167,6 +167,9 @@ func execText(name domain.BoxName, got wire.BoxExecResult, after int64, took tim
 	text := outputText(got, after)
 	secs := int(took.Seconds())
 	switch {
+	case got.Ended && got.Memory > 0:
+		return text + fmt.Sprintf("exit %d after %ds: stopped for memory, as commands in this Box may use %s. The Box and its Docker still run.\n",
+			got.ExitCode, secs, domain.Size(got.Memory))
 	case got.Ended:
 		return text + fmt.Sprintf("exit %d after %ds\n", got.ExitCode, secs)
 	case got.Gone:

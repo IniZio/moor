@@ -26,6 +26,7 @@ until (set -C; : >"$dir/$n.cmd") 2>/dev/null; do
 done
 printf '%s\n' "$cmd" >"$dir/$n.cmd"
 : >"$dir/$n.log"
+sed -n 's/^oom_kill //p' /sys/fs/cgroup/work/memory.events >"$dir/$n.oom" 2>/dev/null
 ` + boxShellEnv + `
 cd "/workspace/$tree"
 group=$(nohup sh -c 'setsid "$4" -c "$1" >>"$2" 2>&1 </dev/null &
@@ -33,7 +34,9 @@ pg=$!
 echo "$pg $(sed -n "s/.*) //p" "/proc/$pg/stat" | cut -d" " -f20) $$ $(sed -n "s/.*) //p" "/proc/$$/stat" | cut -d" " -f20)"
 exec >/dev/null
 wait "$pg"
-echo $? >"$3.part"
+code=$?
+sed -n "s/^oom_kill //p" /sys/fs/cgroup/work/memory.events >"${3%.rc}.oom-end" 2>/dev/null
+echo $code >"$3.part"
 mv "$3.part" "$3"' sh "$cmd" "$dir/$n.log" "$dir/$n.rc" "$session" 2>/dev/null </dev/null &)
 [ -n "$group" ] || { echo "cannot start exec $n" >&2; exit 1; }
 printf '%s\n' "$group" >"$dir/$n.group"
@@ -55,7 +58,8 @@ kill -s "$2" -- "-$pg" 2>/dev/null || [ ! -e "/proc/$pg" ]`
 // wrapper found not running either wrote it, which the read then sees, or died without it. A command that just ended
 // whose wrapper has not yet written its code is running. A group file not yet written, or one an older wrapper wrote
 // with no wrapper in it, falls back to running and to the leader alone; one whose group is not a positive integer is
-// refused, as a kill refuses it.
+// refused, as a kill refuses it. An exec that ended 137 while the kernel stopped a process of the group work for memory,
+// as the counts its start and its wrapper read say, adds the limit of work.
 const execLook = `set -u
 [ -e "$1.cmd" ] || { echo none; exit 0; }
 alive() {
@@ -68,7 +72,11 @@ if [ ! -e "$1.rc" ] && read -r pg born wrapper wborn _ <"$1.group" 2>/dev/null; 
 	alive "$wrapper" "$wborn" || alive "$pg" "$born" || lost=gone
 fi
 rc=$(cat "$1.rc" 2>/dev/null) || rc=$lost
-echo "$rc $(wc -c <"$1.log")"`
+mem=
+if [ "$rc" = 137 ] && [ -s "$1.oom" ] && [ "$(cat "$1.oom-end" 2>/dev/null || echo 0)" -gt "$(cat "$1.oom")" ]; then
+	mem=" $(cat /sys/fs/cgroup/work/memory.max)"
+fi
+echo "$rc $(wc -c <"$1.log")$mem"`
 
 const execRead = `tail -c +"$(($2 + 1))" "$1.log" | head -c "$3"`
 
@@ -89,11 +97,13 @@ func (d *Docker) StartExec(ctx context.Context, t domain.TaskID, n domain.BoxNam
 	return num, nil
 }
 
-// ExecLook is how exec n of a Box stands, with Code its exit code once it ended, and Bytes its log's size.
+// ExecLook is how exec n of a Box stands, with Code its exit code once it ended, and Bytes its log's size. Memory is the
+// memory the Box's commands may use when the kernel stopped the exec for using it all, 0 otherwise.
 type ExecLook struct {
-	State domain.ExecState
-	Code  int
-	Bytes int64
+	State  domain.ExecState
+	Code   int
+	Bytes  int64
+	Memory int64
 }
 
 func (d *Docker) LookExec(ctx context.Context, t domain.TaskID, n domain.BoxName, num int) (ExecLook, error) {
@@ -104,28 +114,39 @@ func (d *Docker) LookExec(ctx context.Context, t domain.TaskID, n domain.BoxName
 	if err != nil {
 		return ExecLook{}, fmt.Errorf("look at exec %d: %w", num, err)
 	}
-	f := strings.Fields(out)
-	if len(f) == 1 && f[0] == "none" {
-		return ExecLook{}, nil
-	}
-	var look ExecLook
-	var codeErr, sizeErr error
-	if len(f) == 2 {
-		look.Bytes, sizeErr = strconv.ParseInt(f[1], 10, 64)
-		switch f[0] {
-		case "running":
-			look.State = domain.ExecRunning
-		case "gone":
-			look.State = domain.ExecGone
-		default:
-			look.State = domain.ExecEnded
-			look.Code, codeErr = strconv.Atoi(f[0])
-		}
-	}
-	if len(f) != 2 || codeErr != nil || sizeErr != nil {
+	look, ok := lookOf(out)
+	if !ok {
 		return ExecLook{}, fmt.Errorf("look at exec %d: unreadable %q", num, out)
 	}
 	return look, nil
+}
+
+// lookOf reads what execLook printed: none, or the state or exit code, the log's size and, for an exec stopped for
+// memory, its commands' limit.
+func lookOf(out string) (ExecLook, bool) {
+	f := strings.Fields(out)
+	if len(f) == 1 && f[0] == "none" {
+		return ExecLook{}, true
+	}
+	if len(f) != 2 && len(f) != 3 {
+		return ExecLook{}, false
+	}
+	var look ExecLook
+	var errs [3]error
+	look.Bytes, errs[0] = strconv.ParseInt(f[1], 10, 64)
+	switch f[0] {
+	case "running":
+		look.State = domain.ExecRunning
+	case "gone":
+		look.State = domain.ExecGone
+	default:
+		look.State = domain.ExecEnded
+		look.Code, errs[1] = strconv.Atoi(f[0])
+	}
+	if len(f) == 3 {
+		look.Memory, errs[2] = strconv.ParseInt(f[2], 10, 64)
+	}
+	return look, errs == [3]error{}
 }
 
 // ReadExec gives at most size bytes of exec num's log from off.

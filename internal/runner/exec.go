@@ -142,7 +142,7 @@ func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (Exec
 }
 
 func (r *Runner) execResult(task string, e domain.Exec, look ExecLook) (wire.BoxExecResult, error) {
-	got := wire.BoxExecResult{BoxExecStarted: startedOf(e), Ended: look.State == domain.ExecEnded, Gone: look.State == domain.ExecGone, ExitCode: look.Code, Bytes: look.Bytes}
+	got := wire.BoxExecResult{BoxExecStarted: startedOf(e), Ended: look.State == domain.ExecEnded, Gone: look.State == domain.ExecGone, ExitCode: look.Code, Bytes: look.Bytes, Memory: look.Memory}
 	headLen, tailOff := execWindows(look.Bytes)
 	var err error
 	if got.Head, err = r.readExec(task, e, 0, headLen); err != nil || tailOff >= look.Bytes {
