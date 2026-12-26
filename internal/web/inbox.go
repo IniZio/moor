@@ -62,6 +62,8 @@ type inboxCard struct {
 	Apply   string
 	Access  []string
 	Refusal string // why Apply is refused, empty when it is not; Apply is then off
+	// Also says what Allow for prompts here adds besides Apply, empty when the proposal is not offered it.
+	Also string
 	// Open is the button that goes to the task: Open result for a task that finished, else Open task.
 	Open string
 	Href string
@@ -373,7 +375,7 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 		c.Body = v.Note
 		return
 	}
-	c.Act, c.Diff, c.Body, c.Access, c.Refusal = actDecide, v.Cut, v.reachApart(), v.accessApart(), v.Refusal
+	c.Act, c.Diff, c.Body, c.Access, c.Refusal, c.Also = actDecide, v.Cut, v.reachApart(), v.accessApart(), v.Refusal, v.Also
 	c.Version = fmt.Sprintf("Version %d → %d", v.Base, v.Base+1)
 	c.Apply = fmt.Sprintf("Apply to v%d", v.Base+1)
 }
@@ -397,10 +399,10 @@ func (s *server) rowOfDone(it domain.InboxItem, me domain.Person, names personNa
 		out.Head, out.Sub = "Done with this task", row.Title
 	case a.Spec != nil:
 		out.Head = "You dropped: " + domain.FirstLine(a.Text)
-		switch a.Answer {
-		case domain.ApplyAnswer:
+		switch {
+		case a.Applied():
 			out.Head = "You applied: " + domain.FirstLine(a.Text)
-		case domain.StaleAnswer:
+		case a.Answer == domain.StaleAnswer:
 			out.Head = staleHead + domain.FirstLine(a.Text)
 		}
 	default:

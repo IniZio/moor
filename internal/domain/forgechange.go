@@ -35,7 +35,7 @@ func (t Task) AccessChange(grants []ForgeGrant) ([]TaskRepo, []GrantChange, erro
 	}
 	var out []GrantChange
 	for _, r := range next {
-		was, wasPaths, wasRules := t.plainGrant(r.Repo), t.defaultPaths(r.Repo), ruleTexts(t.pushRules(r.Repo))
+		was, wasPaths, wasRules := t.PlainGrant(r.Repo), t.defaultPaths(r.Repo), ruleTexts(t.pushRules(r.Repo))
 		now, rules := r.PlainActions(), ruleTexts(r.Pushes)
 		c := GrantChange{
 			Repo: r.Repo, Added: without(now, was), Removed: without(was, now),
@@ -134,7 +134,8 @@ func actionList(actions []ForgeAction) string {
 	return strings.Join(words, "")
 }
 
-func (t Task) plainGrant(repo Repo) []ForgeAction {
+// PlainGrant is the actions t holds on repo, push only when it is granted outright and not only by push rules.
+func (t Task) PlainGrant(repo Repo) []ForgeAction {
 	if i := slices.IndexFunc(t.Repos, func(r TaskRepo) bool { return sameRepo(r.Repo, repo) }); i >= 0 {
 		return t.Repos[i].PlainActions()
 	}

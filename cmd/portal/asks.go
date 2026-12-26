@@ -350,8 +350,20 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	if err != nil {
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
-	if answer != domain.ApplyAnswer {
+	if answer == domain.DropAnswer {
 		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, nil), by)
+	}
+	return a.applyDecided(ctx, t, ask, answer, by, sight)
+}
+
+// applyDecided applies the spec proposal ask of t as the version after its base, with Apply or with Allow for prompts
+// here, which also adds the access it gives t on its own repository to what prompts there start with.
+func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
+	allow := answer == domain.AllowPromptsAnswer
+	if allow {
+		if err := a.promptsRefusal(t, ask); err != nil {
+			return ask, err
+		}
 	}
 	access, next := a.accessOf(ctx, t, *ask.Spec)
 	reads, err := a.treesGained(ctx, t, next)
@@ -374,6 +386,9 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		return ask, err
 	}
 	line := ask.Decided(answer, ask.Spec.Base+1, access)
+	if allow {
+		line = a.allowPrompts(ctx, t, ask, by)
+	}
 	if next := domain.CloneLine(reads); next != "" {
 		line += " " + next
 	}
@@ -403,7 +418,9 @@ func (a asks) specRefusal(ask domain.Ask, answer string) error {
 		return fmt.Errorf("ask %d of %s: %w: answered already", ask.ID, ask.Task, domain.ErrRefused)
 	case ask.Expired(time.Now()):
 		return fmt.Errorf("ask %d of %s: %w: unanswered, nobody answered in time", ask.ID, ask.Task, domain.ErrRefused)
-	case answer != domain.ApplyAnswer && answer != domain.DropAnswer:
+	case answer == domain.AllowPromptsAnswer && ask.Taskless():
+		return fmt.Errorf("ask %d of %s: %w: %s", ask.ID, ask.Task, domain.ErrRefused, domain.AllowPromptsOnly)
+	case answer != domain.ApplyAnswer && answer != domain.DropAnswer && answer != domain.AllowPromptsAnswer:
 		return fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.ApplyAnswer, domain.DropAnswer)
 	}
 	return a.kindRefusal(ask)
