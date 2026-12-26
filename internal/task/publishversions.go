@@ -27,22 +27,35 @@ func entryURL(pattern string, n int) string {
 }
 
 // includedVersions are the versions of the tables the report of v includes, numbered after v, each opening on its table
-// drawn from its own entry among the same files. A table drawn from files a version of the task already holds makes
-// none, so the same table under a reworded report stays one version.
+// drawn from its own entry among the same files. A table its output's newest standing version already shows makes none,
+// so the same table under a reworded report stays one version, and one that version no longer shows stands again.
 func includedVersions(versions []domain.ResultVersion, v domain.ResultVersion, in PublishInput) []domain.ResultVersion {
 	var made []domain.ResultVersion
 	for _, inc := range in.included {
 		digest := includedDigest(inc, *in.Manifest)
-		if slices.ContainsFunc(versions, func(x domain.ResultVersion) bool { return x.Digest == digest }) {
+		if shows(versions, inc.Output, digest) {
 			continue
 		}
 		n := v.N + 1 + len(made)
+		if slices.ContainsFunc(versions, func(x domain.ResultVersion) bool { return x.Digest == digest }) {
+			digest += " again in " + strconv.Itoa(n)
+		}
 		m := domain.ResultManifest{Entry: inc.Entry, Files: in.Manifest.Files}
 		made = append(made, domain.ResultVersion{
 			Task: v.Task, N: n, Output: inc.Output, EntryURL: entryURL(in.EntryURL, n), Line: inc.Line, Summary: inc.Drawn, Digest: digest, PublishedAt: v.PublishedAt, Manifest: &m,
 		})
 	}
 	return made
+}
+
+// shows says the newest standing version of output is the table digest names, made the first time or again.
+func shows(versions []domain.ResultVersion, output, digest string) bool {
+	for _, s := range domain.StandingOutputs(versions) {
+		if s.Output == output {
+			return s.Digest == digest || strings.HasPrefix(s.Digest, digest+" again in ")
+		}
+	}
+	return false
 }
 
 // includedDigest names an included table by its output and the files it is drawn from: its entry and each file its cells

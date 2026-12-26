@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -125,13 +126,52 @@ func (d Declared) drawnTable(summary string) CaseTable {
 		return CaseTable{}
 	}
 	t := CaseTable{Header: header}
+	files := d.drawnFiles(header)
 	for _, l := range lines[2:] {
 		cells := splitDrawn(l)
+		for _, at := range files {
+			if at < len(cells) {
+				cells[at] = undrawFiles(cells[at])
+			}
+		}
 		if cr, ok := d.drawnCase(cells, checkAt, caseAt); ok {
 			t.Rows = append(t.Rows, TableRow{CaseRow: cr, Cells: cells})
 		}
 	}
 	return t
+}
+
+// drawnFiles are where the files columns of the check output sit in a drawn header.
+func (d Declared) drawnFiles(header []string) []int {
+	var at []int
+	for i, h := range header {
+		c := slices.IndexFunc(d.outputs[d.check.output].columns, func(c Column) bool { return strings.EqualFold(c.name, h) })
+		if c >= 0 && d.outputs[d.check.output].columns[c].typ == ColumnFiles {
+			at = append(at, i)
+		}
+	}
+	return at
+}
+
+// drawnFile is one file drawValue drew as a picture or a link, its path the first group.
+var drawnFile = regexp.MustCompile(`!?\[[^\]]*\]\(([^()\s]*)\)`)
+
+// undrawFiles is a files cell as it was published, its paths joined with "; ", from the pictures and links drawValue drew
+// it as. A path drawn as text stays as it reads.
+func undrawFiles(cell string) string {
+	var paths []string
+	last := 0
+	for _, m := range drawnFile.FindAllStringSubmatchIndex(cell, -1) {
+		if text := strings.TrimSpace(cell[last:m[0]]); text != "" {
+			paths = append(paths, text)
+		}
+		paths = append(paths, cell[m[2]:m[3]])
+		last = m[1]
+	}
+	if text := strings.TrimSpace(cell[last:]); text != "" {
+		paths = append(paths, text)
+	}
+	return strings.Join(paths, "; ")
 }
 
 // drawnColumns are where the check column and the case column sit in a drawn header, -1 for a column it lacks.
