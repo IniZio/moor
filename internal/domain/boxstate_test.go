@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -51,6 +52,24 @@ func TestBoxStateOfFoldsABoxHistoryToItsLastState(t *testing.T) {
 		if got != c.want || has != c.has {
 			t.Errorf("%s: BoxStateOf = %q, %v; want %q, %v", c.name, got, has, c.want, c.has)
 		}
+	}
+}
+
+func TestAReopenedRunHasNoBoxUntilItStartsOne(t *testing.T) {
+	reopen := domain.EventRow{Task: "t1", Seq: 4, Kind: domain.KindNote, Data: json.RawMessage(`{"text":"reopened: mia"}`)}
+	firstRun := []domain.EventRow{
+		boxRow(t, 1, `{"state":"ready"}`), boxRow(t, 2, `{"state":"ready","name":"web"}`), boxRow(t, 3, `{"state":"stopped"}`),
+	}
+	if got := domain.BoxStatesOf(append(firstRun, reopen)); len(got) != 0 {
+		t.Errorf("after a reopen BoxStatesOf = %v, want no Box", got)
+	}
+	again := append(append(firstRun, reopen), boxRow(t, 5, `{"state":"starting","name":"web"}`))
+	if got := domain.BoxStatesOf(again); len(got) != 1 || got[0].Name != "web" || got[0].State != domain.BoxStarting {
+		t.Errorf("after a reopen and a start BoxStatesOf = %v, want web starting alone", got)
+	}
+	twice := append(slices.Clone(again), boxRow(t, 6, `{"state":"stopped","name":"web"}`), reopen, boxRow(t, 8, `{"state":"starting"}`))
+	if got := domain.BoxStatesOf(twice); len(got) != 1 || got[0].Name != domain.MainBox || got[0].State != domain.BoxStarting {
+		t.Errorf("after a second reopen BoxStatesOf = %v, want main starting alone", got)
 	}
 }
 

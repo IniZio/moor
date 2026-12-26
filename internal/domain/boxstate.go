@@ -30,12 +30,17 @@ type NamedBox struct {
 }
 
 // BoxStatesOf folds the rows of a task, oldest first, to the state of each Box, in the order the Boxes first appear.
+// A reopen note starts the fold afresh: a reopened run starts in new containers, so it has no Box until it starts one.
 // A row with no name is about MainBox. A KindBox row with no state is one from before states: only a Box that was
 // recreated wrote one, so the Box ran, and it reads as ready. A row that does not parse, or names a state or a
 // Box name this build does not take, is skipped.
 func BoxStatesOf(rows []EventRow) []NamedBox {
 	var out []NamedBox
 	for _, r := range rows {
+		if reopens(r) {
+			out = nil
+			continue
+		}
 		b, ok := boxOfRow(r)
 		if !ok {
 			continue
@@ -47,6 +52,15 @@ func BoxStatesOf(rows []EventRow) []NamedBox {
 		}
 	}
 	return out
+}
+
+func reopens(r EventRow) bool {
+	var n NoteData
+	if r.Kind != KindNote || json.Unmarshal(r.Data, &n) != nil {
+		return false
+	}
+	phase, _ := NotePhase(n.Text)
+	return phase == PhaseReopened
 }
 
 func boxOfRow(r EventRow) (NamedBox, bool) {
