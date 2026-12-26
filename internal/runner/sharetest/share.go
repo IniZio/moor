@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"slices"
 	"strings"
@@ -84,6 +85,34 @@ func (s *Share) OpenShare(ctx context.Context, _, p string) (io.ReadCloser, erro
 	body, ok := s.files[path.Clean(p)]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s is no file below /share", domain.ErrRefused, p)
+	}
+	return io.NopCloser(strings.NewReader(body)), nil
+}
+
+// DeskFiles lists the files below dir whose paths from it match pattern, as a desk's host does.
+func (s *Share) DeskFiles(ctx context.Context, _, dir, pattern string) ([]wire.SharedFile, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.called(ctx, dir)
+	files := []wire.SharedFile{}
+	for name, body := range s.files {
+		rel, ok := strings.CutPrefix(name, dir+"/")
+		if match, _ := path.Match(pattern, rel); ok && match {
+			files = append(files, shared(rel, body))
+		}
+	}
+	slices.SortFunc(files, func(a, b wire.SharedFile) int { return strings.Compare(a.Path, b.Path) })
+	return files, nil
+}
+
+// OpenDesk reads the file at p below dir.
+func (s *Share) OpenDesk(ctx context.Context, _, dir, p string) (io.ReadCloser, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.called(ctx, dir+"/"+p)
+	body, ok := s.files[dir+"/"+p]
+	if !ok || !fs.ValidPath(p) {
+		return nil, fmt.Errorf("%w: %s is no file below %s", domain.ErrRefused, p, dir)
 	}
 	return io.NopCloser(strings.NewReader(body)), nil
 }

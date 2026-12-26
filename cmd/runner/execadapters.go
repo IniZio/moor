@@ -66,6 +66,26 @@ func (h host) OpenShare(ctx context.Context, task, path string) (io.ReadCloser, 
 	return r, nil
 }
 
+func (h host) DeskFiles(ctx context.Context, task, dir, pattern string) ([]wire.SharedFile, error) {
+	files, err := h.d.DeskFiles(ctx, domain.TaskID(task), dir, pattern)
+	if err != nil {
+		return nil, fmt.Errorf("on the desk: %w", err)
+	}
+	got := make([]wire.SharedFile, 0, len(files))
+	for _, f := range files {
+		got = append(got, wire.SharedFile(f))
+	}
+	return got, nil
+}
+
+func (h host) OpenDesk(ctx context.Context, task, dir, path string) (io.ReadCloser, error) {
+	r, err := h.d.OpenDesk(ctx, domain.TaskID(task), dir, path)
+	if err != nil {
+		return nil, fmt.Errorf("on the desk: %w", err)
+	}
+	return r, nil
+}
+
 func (h host) ReadExec(ctx context.Context, task string, box domain.BoxName, n int, off, size int64) (string, error) {
 	got, err := h.d.ReadExec(ctx, domain.TaskID(task), boxOf(box), n, off, size)
 	if err != nil {

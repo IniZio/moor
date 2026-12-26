@@ -105,6 +105,8 @@ const (
 	// PhaseReopened says a person's line put an ended task whose containers were gone back in the queue. Its detail is
 	// the person.
 	PhaseReopened = "reopened"
+	// PhaseSessionNotSaved says, once per task, why the agent's session was not saved before its containers went.
+	PhaseSessionNotSaved = "session not saved"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.
