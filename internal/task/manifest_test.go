@@ -46,6 +46,10 @@ func (b *heldBlobs) PresignPut(context.Context, string, int64, domain.BlobSum, t
 	return domain.BlobUpload{}, errors.New("not uploaded here")
 }
 
+func (b *heldBlobs) PresignGet(context.Context, string, time.Duration) (domain.BlobUpload, error) {
+	return domain.BlobUpload{}, domain.ErrNoBlobStore
+}
+
 // put holds files under task id's keys and gives the manifest of them, entry first.
 func (b *heldBlobs) put(id domain.TaskID, files map[string]string) *domain.ResultManifest {
 	m := &domain.ResultManifest{Entry: "index.html"}

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -236,5 +238,41 @@ func TestHeadReportsWhatAConfirmationNeeds(t *testing.T) {
 	}
 	if want := sha256.Sum256(data); info.Sum == nil || *info.Sum != want {
 		t.Errorf("head sum = %v, want %x", info.Sum, want)
+	}
+}
+
+// A presigned GET reads the blob under its key, as a runner fetches a saved session, through an address that signs that
+// key and the time it lasts. The fake bucket checks no signature, so a changed key is S3's refusal, not this test's.
+func TestAPresignedGetReadsItsOwnBlobAndNoOther(t *testing.T) {
+	s := open(t, nil)
+	put(t, s, "sessions/t1/aa", []byte("turn 1\n"))
+	put(t, s, "sessions/t2/bb", []byte("another task's turn\n"))
+	get, err := s.PresignGet(context.Background(), "sessions/t1/aa", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetch := func(url string) (int, string) {
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+		for k, v := range get.Header {
+			req.Header.Set(k, v)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(body)
+	}
+	if code, body := fetch(get.URL); code != http.StatusOK || body != "turn 1\n" {
+		t.Fatalf("the GET gave %d %q, want the blob", code, body)
+	}
+	u, err := url.Parse(get.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if !strings.HasSuffix(u.Path, "/sessions/t1/aa") || q.Get("X-Amz-Expires") != "60" || q.Get("X-Amz-Signature") == "" || !strings.Contains(q.Get("X-Amz-SignedHeaders"), "host") {
+		t.Fatalf("the address %s does not sign the key and a minute's life", get.URL)
 	}
 }
