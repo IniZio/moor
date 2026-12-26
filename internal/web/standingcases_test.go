@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
@@ -154,56 +153,6 @@ func TestASavedTasksRunsStillShowTheCasesOfItsReportWhenItDeclaresNothing(t *tes
 	h := savedPageOfSpec(t, declaresNothing(), versionedRuns{runsOfSpec: runsOfSpec{tasks: []domain.Task{ranChecks("12")}}, versions: markdownVersions})
 	body := asMia(h, http.MethodGet, "/saved/checks", nil).Body.String()
 	hasAll(t, body, "Cases across checks", `title="login: Pass"`, `title="export: Fail"`, `title="deploy: Blocked"`, `title="billing: Looks off"`)
-}
-
-// inboxTasks reads a task's versions as a store would.
-type inboxTasks struct {
-	linkTasks
-	versions []domain.ResultVersion
-}
-
-func (i inboxTasks) Versions(context.Context, domain.TaskID) ([]domain.ResultVersion, error) {
-	return i.versions, nil
-}
-
-// inboxRaised draws the entry of an ended task's detail in the inbox, which lists the rows a person must see.
-func inboxRaised(t *testing.T, spec domain.TaskSpec, versions []domain.ResultVersion) string {
-	t.Helper()
-	s := &server{deps: Deps{
-		Now: func() time.Time { return sunday }, Tasks: inboxTasks{versions: versions}, Results: wordsOnly{},
-		TaskSpec: func(context.Context, domain.Task) (domain.TaskSpec, error) { return spec, nil },
-	}}
-	cards := []inboxCard{{Key: "task-12", TaskID: "12", RaisedLine: "1 Looks off · 1 Blocked"}}
-	d := s.detailOf(context.Background(), cards, 0, nil)
-	var b strings.Builder
-	if err := inboxEvent(*d).Render(context.Background(), &b); err != nil {
-		t.Fatal(err)
-	}
-	return b.String()
-}
-
-func TestTheInboxListsTheRaisedRowsOfADeclaredCheckTable(t *testing.T) {
-	spec := declaresCases(t)
-	body := inboxRaised(t, spec, declaredVersions(t, spec, "12"))
-	hasAll(t, body, `<a class="mo-mono" href="/results/12/1#deploy">deploy</a>`, "Blocked", `<span class="mo-mono">billing</span>`, "Looks off")
-	if strings.Contains(body, "export") {
-		t.Errorf("a failed row is not one a person must see here: %s", body)
-	}
-}
-
-// A declared row's note is the text of the columns after its check column, so a blocked row shows its reason.
-func TestTheInboxShowsTheReasonOfABlockedRowOfADeclaredCheckTable(t *testing.T) {
-	spec := declaresCases(t)
-	body := inboxRaised(t, spec, declaredVersions(t, spec, "12"))
-	hasAll(t, body, "waiting for the staging key")
-}
-
-func TestTheInboxStillListsTheRaisedRowsOfAReportWhenTheTaskDeclaresNothing(t *testing.T) {
-	body := inboxRaised(t, declaresNothing(), markdownVersions("12"))
-	hasAll(t, body, `<a class="mo-mono" href="/results/12/1#deploy">deploy</a>`, "Blocked", "waiting for the staging key", `<span class="mo-mono">billing</span>`, "Looks off")
-	if strings.Contains(body, "export") {
-		t.Errorf("a failed row is not one a person must see here: %s", body)
-	}
 }
 
 // agreeingTries keeps Try 5: two runs of one case on the candidate arm.

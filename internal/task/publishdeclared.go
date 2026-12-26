@@ -73,7 +73,7 @@ func (s *Service) tableData(ctx context.Context, id domain.TaskID, output domain
 // as the publish says.
 func cleanDeclared(in PublishInput, checked domain.Checked) (PublishInput, error) {
 	if checked.Drawn != "" {
-		in.Summary, in.Report, in.cases = checked.Drawn, true, checked.Cases
+		in.Summary, in.Report = checked.Drawn, true
 		return in, nil
 	}
 	cleaner := domain.CleanSummary

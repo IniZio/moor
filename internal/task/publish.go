@@ -42,8 +42,6 @@ type PublishInput struct {
 	// Declared is what the task's saved task says its outputs are. When it declares any, a publish must fit one of them,
 	// and the check column's words, not Words, count its rows.
 	Declared domain.Declared
-	// cases are the rows of a declared table that check.from names, which checkPublish read and Publish counts.
-	cases []domain.CaseRow
 }
 
 // DeliveredInput says the bridge posted the delivery for Version.
@@ -183,11 +181,10 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	if in.Report {
 		summary = domain.CutReport(summary, domain.MaxKeptReportChars, url)
 	}
-	cases, words := domain.CaseRows(summary, in.Words), in.Words
-	if !in.Declared.None() {
-		cases, words = in.cases, in.Declared.CheckWords()
-	}
 	v := domain.ResultVersion{Task: t.ID, N: n, Output: output, EntryURL: url, Line: in.Line, Summary: summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
+	spec := domain.TaskSpec{Results: in.Words, Outputs: in.Declared}
+	table, _ := spec.StandingCases(versionsAfter(versions, v, withdraw))
+	cases, words := table.CaseRows(), spec.Words()
 	published := row{domain.KindPublished, domain.PublishedData{
 		Version: v.N, Output: output, Rev: domain.OutputRev(append(slices.Clone(versions), v), n), File: in.Manifest.EntryFile(), Line: in.Line, Summary: summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw,
 		Raised: domain.RaisedCounts(cases, words), Counts: domain.WordCounts(cases, words), Worst: domain.WorstOutcome(cases),
@@ -202,6 +199,17 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 		return decision{}, err
 	}
 	return decision{task: next, rows: append([]row{published}, rows...), result: &v, page: in.Page, withdraw: withdraw, effects: e.owed(next, v, v.N)}, nil
+}
+
+// versionsAfter are versions once v is in and the versions it withdraws are taken back.
+func versionsAfter(versions []domain.ResultVersion, v domain.ResultVersion, withdraw []domain.Withdrawal) []domain.ResultVersion {
+	after := append(slices.Clone(versions), v)
+	for _, w := range withdraw {
+		if i := slices.IndexFunc(after, func(x domain.ResultVersion) bool { return x.N == w.Version }); i >= 0 {
+			after[i].WithdrawnBy = v.N
+		}
+	}
+	return after
 }
 
 // takes says why t takes no publish that leaves its state as it is. The main output may be on its way to the source

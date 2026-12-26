@@ -176,3 +176,31 @@ func TestATaskThatDeclaresNothingKeepsTodaysCaseTables(t *testing.T) {
 		t.Errorf("a result word the task does not use was taken: %v", err)
 	}
 }
+
+// A published row records how the task's cases stand once its version is in: a report published after the check
+// table keeps the table's counts.
+func TestAReportRepublishedAfterTheCheckTableKeepsTheTablesCounts(t *testing.T) {
+	h, blobs, id := declHarness(t)
+	d := declSpec(t)
+	h.ok(h.svc.Publish(h.ctx(), id, declPage("d1", "", d)))
+	h.ok(h.svc.Publish(h.ctx(), id, blobs.declFiles(id, d, "d2", "cases", "cases.json", goodFiles)))
+	again := declPage("d3", "report", d)
+	again.Page = []byte("<p>report again</p>")
+	h.ok(h.svc.Publish(h.ctx(), id, again))
+	if row := publishedRow(t, h.mem.Events(id), 3); row.Output != "report" || row.Counts != "1 Fail · 2 Pass" || row.Worst != domain.OutcomeFail {
+		t.Errorf("row = %+v", row)
+	}
+}
+
+func TestASideOutputOfATaskThatDeclaresNothingKeepsTheCountsOfItsReport(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Plain, domain.Running)
+	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{
+		Line: "l", EntryURL: "u", Digest: "d1", Page: []byte("p"), Report: true,
+		Summary: "| Case | Result |\n| --- | --- |\n| login | Pass |\n| export | Fail |",
+	}))
+	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{Output: "notes", Line: "notes", EntryURL: "u", Digest: "d2", Page: []byte("n")}))
+	if row := publishedRow(t, h.mem.Events(id), 2); row.Output != "notes" || row.Counts != "1 Fail · 1 Pass" || row.Worst != domain.OutcomeFail {
+		t.Errorf("row = %+v", row)
+	}
+}
