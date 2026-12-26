@@ -127,7 +127,7 @@ func TestASpecTryOfASavedVersionRunsAgainstTheLiveVersion(t *testing.T) {
 		has(t, http.StatusUnprocessableEntity, "The Try cannot start: Dependency check has no v9.")
 }
 
-func TestASpecTryRefusesADraftTheCheckerRefusesAndAMixedChangeBeforeStarting(t *testing.T) {
+func TestASpecTryRefusesADraftTheCheckerRefusesBeforeStarting(t *testing.T) {
 	t.Parallel()
 	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
@@ -138,8 +138,6 @@ func TestASpecTryRefusesADraftTheCheckerRefusesAndAMixedChangeBeforeStarting(t *
 		t.Fatalf("the checker took %q: %v", broken, err)
 	}
 	mia.call(draftTry(broken)).has(t, http.StatusUnprocessableEntity, invalid.Problems[0].Message)
-	mixed := `{"spec":"Dependency check","cases":["example-org/shop-web"],"home_ref":"main","spec_version":1}`
-	mia.call(specTry("/api/tries", mixed)).has(t, http.StatusUnprocessableEntity, "The Try cannot start: a Try changes the home ref or the saved task, not both.")
 	if ids := r.ids(); len(ids) != 0 {
 		t.Errorf("tasks %v after refused Tries", ids)
 	}

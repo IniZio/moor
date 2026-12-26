@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -105,24 +104,44 @@ func problemLines(problems []domain.SettingsProblem) string {
 	return strings.Join(parts, "; ")
 }
 
-// changeJSON is what the Try's arms differ in, as its JSON names it.
+// changeJSON is what the Try's arms differ in, as its JSON names it: kind is home, spec or both, and the fields of each
+// change the Try has come with it.
 func changeJSON(c domain.TryChange) map[string]any {
-	if v, ok := c.(domain.SpecVersions); ok {
-		return map[string]any{"kind": "spec", "spec_text": v.Text, "spec_version": v.Version, "base_version": v.Base}
+	home, hasHome := c.HomeChange()
+	saved, hasSaved := c.SavedChange()
+	out := map[string]any{"kind": "home"}
+	if hasHome {
+		out["home_ref"], out["base_ref"] = home.Ref, home.BaseRef
 	}
-	h, _ := c.(domain.HomeRefs)
-	return map[string]any{"kind": "home", "home_ref": h.Ref, "base_ref": h.BaseRef}
+	if hasSaved {
+		out["kind"] = "spec"
+		out["spec_text"], out["spec_version"], out["base_version"] = saved.Text, saved.Version, saved.Base
+	}
+	if hasHome && hasSaved {
+		out["kind"] = "both"
+	}
+	return out
+}
+
+// savedTryJSON is the answer to saving a Try's draft: the saved version, and the note when the Try also changed the home.
+func savedTryJSON(saved domain.SettingsSaved, note string) map[string]any {
+	out := savedSpecJSON(saved)
+	if note != "" {
+		out["note"] = note
+	}
+	return out
 }
 
 // armsHead fills the compare page's line of what the arms differ in, and for a spec Try the change it tries and, for
 // a draft, the version it may be or was saved as.
 func (s *server) armsHead(ctx context.Context, t domain.HomeTry, v *compareView) {
-	v.Kind, v.Cand, v.Base = armLabels(t.Change)
-	c, ok := t.Change.(domain.SpecVersions)
+	v.Head, v.HomeNote = tryHead(t.Change), s.homeNoteOf(t.Change)
+	c, ok := t.Change.SavedChange()
 	file := s.tryFile(ctx, t)
 	if !ok || file == "" {
 		return
 	}
+	v.Cand, v.Base = savedLabels(c)
 	v.Diff = s.specDiff(ctx, file, c)
 	if c.Text == "" {
 		return
@@ -163,7 +182,7 @@ func (s *server) saveTryDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	c, _ := t.Change.(domain.SpecVersions)
+	c, _ := t.Change.SavedChange()
 	file := s.tryFile(r.Context(), t)
 	if c.Text == "" || file == "" {
 		refusal(w, r, http.StatusUnprocessableEntity, fmt.Sprintf("Try #%d has no draft to save.", t.ID))
@@ -174,28 +193,14 @@ func (s *server) saveTryDraft(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !ok:
 	case !isHTMX(r):
-		writeJSON(w, http.StatusOK, savedSpecJSON(saved))
+		writeJSON(w, http.StatusOK, savedTryJSON(saved, s.homeNoteOf(t.Change)))
 	case saved.Unchanged:
 		w.Header().Set("HX-Reswap", "none")
 		render(w, r, http.StatusOK, toastResponse(toastInfo, "No changes to save."))
 	default:
 		w.Header().Set("HX-Reswap", "none")
-		render(w, r, http.StatusOK, trySavedResponse(savedSpecText(saved), strconv.FormatInt(int64(t.ID), 10), saved.Version.N))
+		render(w, r, http.StatusOK, trySavedResponse(savedSpecText(saved), strconv.FormatInt(int64(t.ID), 10), saved.Version.N, s.homeNoteOf(t.Change)))
 	}
-}
-
-// armLabels names what a Try's arms differ in: its kind, home or spec, and the candidate and the baseline.
-func armLabels(c domain.TryChange) (kind, cand, base string) {
-	v, ok := c.(domain.SpecVersions)
-	if !ok {
-		h, _ := c.(domain.HomeRefs)
-		return "home", h.Ref, cmp.Or(h.BaseRef, "the newest home")
-	}
-	cand = "draft"
-	if v.Text == "" {
-		cand = "v" + strconv.Itoa(v.Version)
-	}
-	return "spec", cand, "v" + strconv.Itoa(v.Base)
 }
 
 // specDiff is the candidate's text over the baseline's, nil when it cannot be read.

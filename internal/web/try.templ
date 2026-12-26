@@ -56,7 +56,7 @@ templ countFigure(c compareCount) {
 
 // trySave is the line under the Try's head for a draft candidate: the version it was saved as, else the button that
 // saves it. A save answers with it out of band so the page needs no reload.
-templ trySave(id string, savedAs, saveAs int, oob bool) {
+templ trySave(id string, savedAs, saveAs int, homeNote string, oob bool) {
 	<div id="try-save" class="pl-6 empty:hidden" { oobAttrs(oob)... }>
 		if savedAs > 0 {
 			<p class="text-sm text-muted">The candidate is saved as version { strconv.Itoa(savedAs) }.</p>
@@ -65,12 +65,15 @@ templ trySave(id string, savedAs, saveAs int, oob bool) {
 				<button class={ btnClass(btnPrimary, btnSm) } type="button" hx-post={ "/api/tries/" + id + "/save" } hx-swap="none">Save as version { strconv.Itoa(saveAs) }</button>
 			</div>
 		}
+		if homeNote != "" {
+			<p class="text-sm text-muted">{ homeNote }</p>
+		}
 	</div>
 }
 
-templ trySavedResponse(msg, id string, savedAs int) {
+templ trySavedResponse(msg, id string, savedAs int, homeNote string) {
 	@toast(toastOK, msg, true)
-	@trySave(id, savedAs, 0, true)
+	@trySave(id, savedAs, 0, homeNote, true)
 }
 
 templ comparePage(p page, v compareView) {
@@ -94,8 +97,8 @@ templ comparePage(p page, v compareView) {
 						<h1>Try #{ v.ID } <span class="font-normal text-faint">{ v.Spec }</span></h1>
 					}
 				</div>
-				<p class="pl-6 font-mono text-sm text-muted">{ v.Kind } { v.Cand } against { v.Base }</p>
-				@trySave(v.ID, v.SavedAs, v.SaveAs, false)
+				<p class="pl-6 font-mono text-sm text-muted">{ v.Head }</p>
+				@trySave(v.ID, v.SavedAs, v.SaveAs, v.HomeNote, false)
 			</div>
 			<section class={ clipPanel, "@container" } id="compare">
 				<div class={ boxHeadClass }><b>{ v.Delta }</b></div>

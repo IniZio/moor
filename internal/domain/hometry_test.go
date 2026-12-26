@@ -72,7 +72,8 @@ func TestATryNeedsASpecAChangeAndABoundedBatch(t *testing.T) {
 	}
 }
 
-func TestATryChangesTheSpecOrTheHomeRefNeverBoth(t *testing.T) {
+func TestATryChangesTheHomeRefTheSavedTaskOrBothAtOnce(t *testing.T) {
+	both := SpecVersions{Text: "name: x\n", Base: 2, AtHome: HomeRefs{Ref: "cases-json", BaseRef: "main"}}
 	for _, c := range []struct {
 		in   TryFields
 		want TryChange
@@ -80,17 +81,75 @@ func TestATryChangesTheSpecOrTheHomeRefNeverBoth(t *testing.T) {
 		{TryFields{HomeRef: "drop-skill", BaseRef: "main"}, HomeRefs{Ref: "drop-skill", BaseRef: "main"}},
 		{TryFields{SpecText: "name: x\n"}, SpecVersions{Text: "name: x\n"}},
 		{TryFields{SpecVersion: 4, BaseVersion: 2}, SpecVersions{Version: 4, Base: 2}},
+		{TryFields{HomeRef: "cases-json", BaseRef: "main", SpecText: "name: x\n", BaseVersion: 2}, both},
+		{TryFields{HomeRef: "x", SpecVersion: 2}, SpecVersions{Version: 2, AtHome: HomeRefs{Ref: "x"}}},
 	} {
-		if got, err := c.in.Change(); err != nil || got != c.want {
-			t.Errorf("%+v read as %#v, %v, want %#v", c.in, got, err, c.want)
+		if got := c.in.Change(); got != c.want {
+			t.Errorf("%+v read as %#v, want %#v", c.in, got, c.want)
 		}
 	}
-	for _, mixed := range []TryFields{{HomeRef: "x", SpecVersion: 2}, {BaseRef: "main", SpecText: "name: x\n"}, {HomeRef: "x", BaseVersion: 1}} {
-		_, err := mixed.Change()
-		var bad *BadTryError
-		if !errors.As(err, &bad) || bad.Why != "a Try changes the home ref or the saved task, not both" {
-			t.Errorf("%+v gave %v, want the one sentence", mixed, err)
+}
+
+func TestAReaderAsksATryChangeWhatItChangesNotWhichTypeItIs(t *testing.T) {
+	for name, c := range map[string]struct {
+		change     TryChange
+		home, spec bool
+	}{
+		"home refs":   {HomeRefs{Ref: "x"}, true, false},
+		"a draft":     {SpecVersions{Text: "name: x\n"}, false, true},
+		"a version":   {SpecVersions{Version: 3, Base: 2}, false, true},
+		"both":        {SpecVersions{Version: 3, AtHome: HomeRefs{Ref: "x", BaseRef: "main"}}, true, true},
+		"a base only": {SpecVersions{Version: 3, AtHome: HomeRefs{BaseRef: "main"}}, true, true},
+	} {
+		_, home := c.change.HomeChange()
+		_, spec := c.change.SavedChange()
+		if home != c.home || spec != c.spec {
+			t.Errorf("%s: changes the home %v and the saved task %v, want %v and %v", name, home, spec, c.home, c.spec)
 		}
+	}
+}
+
+func TestATryOfASavedTaskAndAHomeRefStartsAndNamesWhatIsMissing(t *testing.T) {
+	start := func(c TryChange) TryStart {
+		return TryStart{Spec: "quick check", Cases: []string{"acme/shop"}, Change: c, N: 1}
+	}
+	for _, good := range []SpecVersions{
+		{Text: "name: x\n", AtHome: HomeRefs{Ref: "cases-json"}},
+		{Version: 3, Base: 2, AtHome: HomeRefs{Ref: "cases-json", BaseRef: "main"}},
+	} {
+		if err := start(good).Check(); err != nil {
+			t.Errorf("%+v: %v", good, err)
+		}
+	}
+	for name, c := range map[string]struct {
+		change   TryChange
+		arg, why string
+	}{
+		"a base ref and no ref":   {SpecVersions{Text: "name: x\n", AtHome: HomeRefs{BaseRef: "main"}}, "home_ref", "name the home ref to try"},
+		"a ref and no saved task": {HomeRefs{}, "home_ref", "name the home ref to try"},
+		"a ref, text and version": {SpecVersions{Text: "name: x\n", Version: 3, AtHome: HomeRefs{Ref: "x"}}, "spec_text", "give the candidate saved task as text or as a saved version, one of the two"},
+	} {
+		var bad *BadTryError
+		if err := start(c.change).Check(); !errors.As(err, &bad) || bad.Arg != c.arg || bad.Why != c.why {
+			t.Errorf("%s: %v, want %s: %s", name, err, c.arg, c.why)
+		}
+	}
+}
+
+// A start sent again with a key is the same Try only when its digest is the same, so a saved task Try that names no
+// home must keep the digest it had before a Try could name both.
+func TestTheDigestOfATryThatNamesNoHomeIsWhatItWasBeforeATryCouldNameBoth(t *testing.T) {
+	s := TryStart{Spec: "quick check", Cases: []string{"acme/shop"}, Change: SpecVersions{Text: "name: x\n", Base: 2}, N: 1, Inputs: map[string]string{"a": "b"}}
+	if got, want := s.Digest(), "487768d3b1770df2a6ac8776c06781b66f61c7ad5169d13d2a7b7c21abafb733"; got != want {
+		t.Errorf("digest %s, want %s", got, want)
+	}
+	h := TryStart{Spec: "quick check", Cases: []string{"acme/shop"}, Change: HomeRefs{Ref: "r", BaseRef: "main"}, N: 1}
+	if got, want := h.Digest(), "6750bcf60b9d7ea69a27c6b3ea5ad28af0240d1fa53aad814525164b65945f03"; got != want {
+		t.Errorf("home digest %s, want %s", got, want)
+	}
+	s.Change = SpecVersions{Text: "name: x\n", Base: 2, AtHome: HomeRefs{Ref: "r"}}
+	if s.Digest() == "487768d3b1770df2a6ac8776c06781b66f61c7ad5169d13d2a7b7c21abafb733" {
+		t.Error("naming a home ref left the digest as it was, so a key could start a different Try")
 	}
 }
 

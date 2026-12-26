@@ -49,8 +49,15 @@ type TryStart struct {
 	Inputs map[string]string
 }
 
-// TryChange is what a Try's two arms differ in: HomeRefs or SpecVersions, never both.
-type TryChange interface{ problem() (arg, why string) }
+// TryChange is what a Try's two arms differ in: the home, the saved task, or both at once. A reader asks which with
+// HomeChange and SavedChange, not by the type that answers.
+type TryChange interface {
+	problem() (arg, why string)
+	// HomeChange is the home refs the arms run at, false when both arms run at the newest home.
+	HomeChange() (HomeRefs, bool)
+	// SavedChange is the saved task the arms differ in, false when both run the live saved task.
+	SavedChange() (SpecVersions, bool)
+}
 
 // HomeRefs runs the candidate with the home at Ref and the baseline at BaseRef, empty for the newest home.
 type HomeRefs struct{ Ref, BaseRef string }
@@ -62,6 +69,10 @@ func (h HomeRefs) problem() (string, string) {
 	return "", ""
 }
 
+func (h HomeRefs) HomeChange() (HomeRefs, bool) { return h, true }
+
+func (h HomeRefs) SavedChange() (SpecVersions, bool) { return SpecVersions{}, false }
+
 // At is the home ref the arm runs at.
 func (h HomeRefs) At(arm TryArm) string {
 	if arm == ArmCand {
@@ -71,12 +82,18 @@ func (h HomeRefs) At(arm TryArm) string {
 }
 
 // SpecVersions runs the candidate on Text, an unsaved draft, or else on the saved Version, and the baseline on the
-// saved Base, 0 for the version live when the Try starts.
+// saved Base, 0 for the version live when the Try starts. AtHome, when it names a ref, also runs the candidate with
+// the home at that ref and the baseline at its base ref, so that one Try measures a saved task and the home it needs.
 type SpecVersions struct {
 	Text    string
 	Version int
 	Base    int
+	AtHome  HomeRefs `json:",omitzero"`
 }
+
+func (s SpecVersions) HomeChange() (HomeRefs, bool) { return s.AtHome, s.AtHome != HomeRefs{} }
+
+func (s SpecVersions) SavedChange() (SpecVersions, bool) { return s, true }
 
 func (s SpecVersions) problem() (string, string) {
 	switch {
@@ -88,6 +105,8 @@ func (s SpecVersions) problem() (string, string) {
 		return "spec_text", "give the candidate saved task as text or as a saved version, one of the two"
 	case s.Version != 0 && s.Version == s.Base:
 		return "spec_version", "the candidate and the baseline are the same version"
+	case s.AtHome != HomeRefs{}:
+		return s.AtHome.problem()
 	}
 	return "", ""
 }
@@ -110,16 +129,14 @@ type TryFields struct {
 	SpecVersion, BaseVersion   int
 }
 
-// Change is the home refs or the spec versions the fields name, refusing fields that name both.
-func (f TryFields) Change() (TryChange, error) {
-	spec := f.SpecText != "" || f.SpecVersion != 0 || f.BaseVersion != 0
-	switch {
-	case spec && (f.HomeRef != "" || f.BaseRef != ""):
-		return nil, &BadTryError{Why: "a Try changes the home ref or the saved task, not both", Arg: "home_ref"}
-	case spec:
-		return SpecVersions{Text: f.SpecText, Version: f.SpecVersion, Base: f.BaseVersion}, nil
+// Change is what the fields name: the home refs, the saved task, or the saved task with the home refs when they name
+// both. Fields that name neither give home refs of none, which Check refuses.
+func (f TryFields) Change() TryChange {
+	home := HomeRefs{Ref: f.HomeRef, BaseRef: f.BaseRef}
+	if f.SpecText == "" && f.SpecVersion == 0 && f.BaseVersion == 0 {
+		return home
 	}
-	return HomeRefs{Ref: f.HomeRef, BaseRef: f.BaseRef}, nil
+	return SpecVersions{Text: f.SpecText, Version: f.SpecVersion, Base: f.BaseVersion, AtHome: home}
 }
 
 func (s TryStart) Check() error {

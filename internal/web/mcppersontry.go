@@ -19,8 +19,8 @@ type tryStartArgs struct {
 	SpecVersion int               `json:"spec_version,omitempty" jsonschema:"the saved version to try as the candidate; give this or spec_text"`
 	SpecText    string            `json:"spec_text,omitempty" jsonschema:"an unsaved draft of the saved task to try as the candidate; give this or spec_version"`
 	BaseVersion int               `json:"base_version,omitempty" jsonschema:"the saved version to compare against; left out, the live one"`
-	HomeRef     string            `json:"home_ref,omitempty" jsonschema:"for a Try of the organisation home instead of the saved task: the ref the candidate runs at"`
-	BaseRef     string            `json:"base_ref,omitempty" jsonschema:"for a Try of the organisation home: the ref the baseline runs at; left out, the newest home"`
+	HomeRef     string            `json:"home_ref,omitempty" jsonschema:"the ref of the organisation home the candidate runs at: give it alone to try the home, or with spec_version or spec_text to try that saved task at that ref"`
+	BaseRef     string            `json:"base_ref,omitempty" jsonschema:"with home_ref: the ref the baseline runs at; left out, the newest home"`
 	Runs        int               `json:"runs,omitempty" jsonschema:"how many times each case runs per arm, 1 to 5; left out, 1"`
 	Inputs      map[string]string `json:"inputs,omitempty" jsonschema:"the saved task's inputs by name, as text; both arms get the same values, and an input a saved task requires and gives no default must be here"`
 	Key         string            `json:"key,omitempty" jsonschema:"your own name for this start: the same key with the same arguments gives the Try it made, however often you send it"`
@@ -33,7 +33,8 @@ func (p personScope) addTryTools(s *server, m *mcp.Server) {
 	}
 	p.addTryRead(s, m)
 	mcp.AddTool(m, &mcp.Tool{Name: "try_start", Description: "Start a Try of a saved task: the candidate against the baseline, on the same cases and the same " +
-		"default-branch commits, with the checks and refusals of the Try page. The answer gives the Try's number, each arm's task and where to read the comparison. " +
+		"default-branch commits, with the checks and refusals of the Try page. The candidate changes the saved task (spec_version or spec_text), " +
+		"the organisation home (home_ref), or both. The baseline is the live saved task (or base_version) with the home at base_ref or, when that is left out, the newest home. The answer gives the Try's number, each arm's task and where to read the comparison. " +
 		"Give a key to send the start again after a failure without a second Try."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in tryStartArgs) (*mcp.CallToolResult, any, error) {
 			return p.tryStart(p.in(ctx), s, in)
@@ -44,11 +45,8 @@ func (p personScope) tryStart(ctx context.Context, s *server, in tryStartArgs) (
 	if !validKey(in.Key) {
 		return toolRefusal(msgBadKey + "\n"), nil, nil
 	}
-	start, err := tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs, in.Inputs)
+	start := tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs, in.Inputs)
 	start.Key = strings.TrimSpace(in.Key)
-	if err != nil {
-		return tryToolRefusal(err)
-	}
 	id, err := s.deps.HomeTries.StartTry(ctx, start, p.person, p.sight)
 	if id == 0 {
 		return tryToolRefusal(err)
@@ -81,8 +79,7 @@ func tryToolRefusal(err error) (*mcp.CallToolResult, any, error) {
 func (s *server) tryStartedText(t domain.HomeTry) string {
 	n := strconv.FormatInt(int64(t.ID), 10)
 	var b strings.Builder
-	kind, cand, base := armLabels(t.Change)
-	fmt.Fprintf(&b, "try %s started on %s: %s %s against %s\n", n, oneLine(t.Spec), kind, oneLine(cand), oneLine(base))
+	fmt.Fprintf(&b, "try %s started on %s: %s\n", n, oneLine(t.Spec), oneLine(tryHead(t.Change)))
 	for _, tt := range t.Tasks {
 		fmt.Fprintf(&b, "%s\t%s\ttask %s\n", tt.Arm, oneLine(tt.Case), tt.Task)
 	}

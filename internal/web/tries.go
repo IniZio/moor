@@ -73,25 +73,16 @@ func (s *server) startTry(w http.ResponseWriter, r *http.Request) {
 		Inputs map[string]string `json:"inputs"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		http.Error(w, "the body is not the JSON of a Try: spec, cases, runs, and home_ref and base_ref or spec_text or spec_version and base_version", http.StatusBadRequest)
+		http.Error(w, "the body is not the JSON of a Try: spec, cases, runs, and home_ref and base_ref, or spec_text or spec_version and base_version, or both", http.StatusBadRequest)
 		return
 	}
-	start, err := tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs, in.Inputs)
-	if err != nil {
-		s.tryRefused(w, r, err)
-		return
-	}
-	s.startTryOf(w, r, start)
+	s.startTryOf(w, r, tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs, in.Inputs))
 }
 
 // tryStartOf reads the fields a Try's page form and its MCP tool take into the Try to start, with no key. Runs left
 // out is one.
-func tryStartOf(spec string, cases []string, fields domain.TryFields, runs int, inputs map[string]string) (domain.TryStart, error) {
-	change, err := fields.Change()
-	if err != nil {
-		return domain.TryStart{}, fmt.Errorf("read the Try: %w", err)
-	}
-	return domain.TryStart{Spec: spec, Cases: cases, Change: change, N: max(runs, 1), Inputs: inputs}, nil
+func tryStartOf(spec string, cases []string, fields domain.TryFields, runs int, inputs map[string]string) domain.TryStart {
+	return domain.TryStart{Spec: spec, Cases: cases, Change: fields.Change(), N: max(runs, 1), Inputs: inputs}
 }
 
 // startTryOf starts the Try and answers with where to read it, or why it did not start.
@@ -330,12 +321,14 @@ func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 	return out
 }
 
-// compareView is the compare page: the Try's head, what its arms differ in (Kind, home or spec, with each arm's ref or
-// version, and for a spec the change of the candidate over the baseline), its delta line and a row per task, the case
-// named on its first.
+// compareView is the compare page: the Try's head, what its arms differ in (Head, which words the home ref, the saved task
+// or both, and for a saved task the labels of the candidate and the baseline and its change over it), its delta line
+// and a row per task, the case named on its first.
 type compareView struct {
-	ID, Spec, Kind, Cand, Base, Delta, Note string
-	Diff                                    []domain.DiffLine
+	ID, Spec, Head, Cand, Base, Delta, Note string
+	// HomeNote says, beside the save of a draft that came with a home ref, that the home ref is not saved with it.
+	HomeNote string
+	Diff     []domain.DiffLine
 	// SaveAs is the version a person may save a draft candidate as, SavedAs the version it was saved as; 0 for none.
 	SaveAs, SavedAs int
 	// Starts names each part of the arms' start records that they did not share, none when they match.
@@ -387,7 +380,7 @@ func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
 	v.Rows, v.Ended = compareRowsOf(rows)
 	v.Agree = agreeViewsOf(domain.TryAgreements(rows))
 	v.Starts = startNotes(rows)
-	s.heldOutHead(r.Context(), t.ID, &v)
+	s.heldOutHead(r.Context(), t, &v)
 	if everyMeasured(rows) {
 		v.Note += reachedNothing
 	}
@@ -409,17 +402,18 @@ func startNotes(rows []domain.TryRow) []string {
 }
 
 // heldOutHead retitles the page of a Try that a home merge started, and leaves any other Try as it is.
-func (s *server) heldOutHead(ctx context.Context, id domain.TryID, v *compareView) {
+func (s *server) heldOutHead(ctx context.Context, t domain.HomeTry, v *compareView) {
 	if s.deps.HeldOuts == nil {
 		return
 	}
-	run, ok, err := s.deps.HeldOuts.HeldOutOfTry(ctx, id)
+	run, ok, err := s.deps.HeldOuts.HeldOutOfTry(ctx, t.ID)
 	if err != nil || !ok || run.Spec != nil {
 		return
 	}
 	v.After, v.Lost = run.To.Short(), run.Verdict == domain.HeldOutLost
 	// The mock names a home as main at its short commit; a Try's refs here are full commits.
-	v.Cand, v.Base = "main@"+domain.Commit(v.Cand).Short(), "main@"+domain.Commit(v.Base).Short()
+	home, _ := t.Change.HomeChange()
+	v.Head = "home main@" + domain.Commit(home.Ref).Short() + " against main@" + domain.Commit(home.BaseRef).Short()
 	v.Note = "Ran in the background after the merge, on cases this change was not born from. Each case ran once per arm; the two locks differ only in home."
 	if t, err := s.deps.Tasks.Load(ctx, run.Task); err == nil && run.Task != "" && sightOf(ctx).Sees(t.Repo) {
 		v.Task = compareTask{ID: string(t.ID), Title: taskTitle(t)}
