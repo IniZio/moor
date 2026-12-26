@@ -45,7 +45,11 @@ func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []
 	}
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
-	return true, d.waitPart(ctx, c.Name, probe(Box))
+	if err := d.waitPart(ctx, c.Name, probe(Box)); err != nil {
+		return true, err
+	}
+	d.guardBox(ctx, c.Name)
+	return true, nil
 }
 
 // ErrOldUID says a Box was made when Boxes ran as another uid: its files are that uid's, so it cannot start again.

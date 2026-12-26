@@ -24,28 +24,33 @@ func TestABoxThatEatsItsMemoryLosesItsOwnProcessAndNothingElse(t *testing.T) {
 	key := Key{Task: "eater", Run: 1, Gen: 1}
 	t.Cleanup(func() { _ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99}) })
 	portal, _ := fakePortal(t)
-	if err := d.Up(ctx, Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t"}); err != nil {
-		t.Fatal(err)
-	}
 	box := d.name(key.Task, string(Box))
 	keepWhatEndedTheBox(t, box)
-	limitedToHalf(t, box)
+	n := &notes{}
+	if err := d.Up(ctx, Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", Note: limitedTo1G(t, box, n)}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := n.memory(); len(rows) != 1 || !strings.Contains(rows[0], "commands may use 512 MiB of the Box's 1.0 GiB") {
+		t.Fatalf("the memory guard rows of a Box limited to 1 GiB: %q", rows)
+	}
 
 	before := ids(t, d)
-	sh(t, "docker", "update", "--memory", "1g", "--memory-swap", "1g", "--cpus", "1", box)
-	if out, err := inBox(d, key.Task, "docker pull -q "+nestedImage+" && docker run -d --name idle --entrypoint sleep "+nestedImage+" 600"); err != nil {
+	localImage(t, d, key.Task)
+	if out, err := inBox(d, key.Task, "docker run -d --name idle --entrypoint /usr/bin/sleep "+boxImage+" 600"); err != nil {
 		t.Fatalf("start a nested container: %v: %s", err, out)
 	}
 	everyProcessGoesBeforeTheRunner(t, box)
 
 	logMemoryEvents(t, box)
-	n, err := d.StartExec(ctx, key.Task, domain.MainBox, "", "docker run --rm --entrypoint tail "+nestedImage+" /dev/zero")
+	e, err := d.StartExec(ctx, key.Task, domain.MainBox, "", "docker run --rm --entrypoint /usr/bin/tail "+boxImage+" /dev/zero")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if look := execEnd(t, d, key.Task, n); look.Code != 137 {
-		t.Errorf("the exec that ate the Box's memory ended %+v, want code 137", look)
+	if look := execEnd(t, d, key.Task, e); look.Code != 137 || look.Memory != 1<<30-boxReserve {
+		t.Errorf("the exec that ate the Box's memory ended %+v, want code 137 and the memory its commands may use, %d", look, 1<<30-boxReserve)
 	}
+	t.Logf("kills by memory group: %s", strings.ReplaceAll(logged("exec", "-u", "0", box, "sh", "-c",
+		`for g in . sys work; do echo "$g=$(grep oom_kill /sys/fs/cgroup/$g/memory.events | head -1)"; done`), "\n", " "))
 	if after := ids(t, d); !equal(before, after) {
 		t.Errorf("the task's containers changed: %v then %v", before, after)
 	}

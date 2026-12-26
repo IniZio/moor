@@ -10,7 +10,7 @@ import (
 // boxPhases are the notes a Box start writes. Once the task has a Box row they belong to the Box under Agent.
 var boxPhases = map[string]bool{
 	domain.PhaseWarm: true, domain.PhaseBox: true, domain.PhaseSetup: true, domain.PhaseSetupRunning: true, domain.PhaseSetupFailed: true,
-	domain.PhasePulling: true, domain.PhasePulled: true, domain.PhaseStarted: true, domain.PhaseCheckout: true,
+	domain.PhasePulling: true, domain.PhasePulled: true, domain.PhaseStarted: true, domain.PhaseCheckout: true, domain.PhaseMemory: true,
 }
 
 // boxTimelines are the timelines of a task's Boxes by name. A note after the first Box row belongs to the Box whose
@@ -94,7 +94,7 @@ func boxViews(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, 
 // boxSteps are one Box's rows: one line for its state with the warm state it started from, the images its start
 // pulled, and its setup line.
 func boxSteps(state domain.BoxState, label string, b boxTimeline, partMark domain.StateGroup, now time.Time) []stepView {
-	line := stepView{Name: boxLine(label, state, b), Mark: boxMarks[state], Log: warmLines(b.notes)}
+	line := stepView{Name: boxLine(label, state, b), Mark: boxMarks[state], Log: append(warmLines(b.notes), memoryLines(b.notes)...)}
 	if b.startedFor != "" {
 		line.Log = append([]string{"Box started for: " + b.startedFor}, line.Log...)
 	}

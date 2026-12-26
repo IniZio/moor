@@ -1,4 +1,5 @@
 #!/bin/sh
+case " $* " in *" create "* | *" run "* | *" exec "*) [ ! -w /sys/fs/cgroup/work/cgroup.procs ] || echo $$ >/sys/fs/cgroup/work/cgroup.procs ;; esac
 umask 022
 real=/usr/local/libexec/runc-real
 cmd='' b='' prev='' glob='' id='' log='' p=''

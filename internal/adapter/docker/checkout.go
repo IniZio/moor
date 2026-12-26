@@ -274,9 +274,10 @@ func (d *Docker) Resumed(ctx context.Context, t domain.TaskID) (int, error) {
 
 // checkoutArgs run the checkout, which takes a lock on its work tree that every Box and reader of the task takes too. An
 // exec outlives the runner that started it, so a runner that restarted mid-checkout finds the earlier run still going:
-// this one waits for it, then finds its marker.
+// this one waits for it, then finds its marker. Its git runs in the Box's group work, as the repository decides how much
+// memory it takes.
 func checkoutArgs(box string, c Checkout) []string {
-	return []string{"exec", "-u", BoxUID, box, "sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir}
+	return []string{"exec", "-u", BoxUID, box, "sh", "-c", IntoWork + "\n" + checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir}
 }
 
 // readerOf is the reader container of the work tree in dir, so the readers of several repositories run at once.
