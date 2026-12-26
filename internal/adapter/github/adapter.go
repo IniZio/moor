@@ -51,6 +51,9 @@ type Adapter struct {
 	clients sync.Map
 	// readers holds a client per repository whose token only reads it.
 	readers sync.Map
+	// slugMu guards slug, the App's slug once it has been read.
+	slugMu sync.Mutex
+	slug   string
 }
 
 // New reads the App's private key and builds the adapter. It makes no request.

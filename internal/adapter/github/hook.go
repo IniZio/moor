@@ -83,7 +83,7 @@ func (a *Adapter) hook(sink Sink, pushes Pushes, installs Installs) http.Handler
 	})
 }
 
-// setAside answers a delivery that is not a pull request, and says whether it did.
+// setAside answers a delivery that is neither a pull request nor a comment on one, and says whether it did.
 func setAside(w http.ResponseWriter, event string, payload []byte, pushes Pushes, installs Installs) bool {
 	switch {
 	case event == "push" && pushes != nil:
@@ -91,7 +91,7 @@ func setAside(w http.ResponseWriter, event string, payload []byte, pushes Pushes
 	case (event == "installation" || event == "installation_repositories") && installs != nil:
 		installs.InstallsChanged()
 		accepted(w, domain.InboundResult{Outcome: "installation change noted"})
-	case event != "pull_request":
+	case event != "pull_request" && !isComment(event):
 		accepted(w, domain.InboundResult{Outcome: "ignored: " + event + " is not read"})
 	default:
 		return false
@@ -130,9 +130,12 @@ func accepted(w http.ResponseWriter, res domain.InboundResult) {
 	}
 }
 
-// readHook reads a pull_request payload into in. A draft pull request, or one from a fork whose author cannot
-// write to the repository, is set aside, and in.Ignored says why.
+// readHook reads a pull_request or a comment payload into in. A draft pull request, or one from a fork whose author
+// cannot write to the repository, is set aside, and in.Ignored says why.
 func (a *Adapter) readHook(ctx context.Context, payload []byte, in *domain.Inbound) error {
+	if isComment(in.Event) {
+		return a.readComment(ctx, payload, in)
+	}
 	parsed, err := github.ParseWebHook(in.Event, payload)
 	if err != nil {
 		return fmt.Errorf("parse the payload: %w", err)
@@ -166,13 +169,18 @@ func (a *Adapter) mayStart(ctx context.Context, e *github.PullRequestEvent) (boo
 	if pr.GetHead().GetRepo().GetFullName() == base.GetFullName() {
 		return true, nil
 	}
-	c, err := a.forRepo(ctx, base.GetOwner().GetLogin(), base.GetName())
+	return a.canWrite(ctx, base, pr.GetUser().GetLogin())
+}
+
+// canWrite tells whether login may write to the repository, by the permission GitHub gives it there.
+func (a *Adapter) canWrite(ctx context.Context, repo *github.Repository, login string) (bool, error) {
+	c, err := a.forRepo(ctx, repo.GetOwner().GetLogin(), repo.GetName())
 	if err != nil {
 		return false, err
 	}
-	level, _, err := c.Repositories.GetPermissionLevel(ctx, base.GetOwner().GetLogin(), base.GetName(), pr.GetUser().GetLogin())
+	level, _, err := c.Repositories.GetPermissionLevel(ctx, repo.GetOwner().GetLogin(), repo.GetName(), login)
 	if err != nil {
-		return false, fmt.Errorf("permission of %s on %s: %w", pr.GetUser().GetLogin(), base.GetFullName(), err)
+		return false, fmt.Errorf("permission of %s on %s: %w", login, repo.GetFullName(), err)
 	}
 	switch level.GetPermission() {
 	case "admin", "write", "maintain":

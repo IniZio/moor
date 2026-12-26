@@ -1,0 +1,150 @@
+package domain
+
+import (
+	"regexp"
+	"strings"
+)
+
+// CommentAction is what happened to a comment, in the source's own words: created, edited or deleted.
+type CommentAction string
+
+const (
+	CommentCreated CommentAction = "created"
+	CommentEdited  CommentAction = "edited"
+	CommentDeleted CommentAction = "deleted"
+)
+
+// PullComment is a comment on a pull request, as its source delivered it and its adapter read it. Pull and ID are the
+// source's own numbers. OnLine is true for a comment on a line of the diff and false for one in the conversation. Bot is true
+// when the author is a bot account, the App itself included. Mentions is true when the text names the App outside a
+// quote and outside code. CanWrite says whether the author may write to the repository, and is read only for a comment
+// that is Addressed.
+type PullComment struct {
+	Repo     Repo
+	Pull     int
+	ID       int64
+	OnLine   bool
+	Action   CommentAction
+	Author   string
+	Bot      bool
+	Text     string
+	URL      string
+	Mentions bool
+	CanWrite bool
+}
+
+// Addressed is true for a new comment, by a person, that names the App: the only kind that can reach a task, once its
+// author is known to write to the repository.
+func (c PullComment) Addressed() bool {
+	return c.Action == CommentCreated && !c.Bot && c.Mentions
+}
+
+// Unheard is why the comment reaches no task, in the words a delivery's outcome is stored with, or empty when it does.
+func (c PullComment) Unheard() string {
+	switch {
+	case c.Action != CommentCreated:
+		return "ignored: a comment that was " + string(c.Action)
+	case c.Bot:
+		return "ignored: a comment by a bot"
+	case !c.Mentions:
+		return "ignored: a comment that does not mention the bot"
+	case !c.CanWrite:
+		return "ignored: " + c.Author + " cannot write to " + string(c.Repo.Path)
+	}
+	return ""
+}
+
+var (
+	fenceLine = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+	quoteLine = regexp.MustCompile(`^ {0,3}>`)
+)
+
+// MentionsApp tells whether text names the App by its slug with an @, as a person writing to it would: outside a quoted
+// reply, a fenced block and inline code, and not as the start of another name, a team, or an email address. It ignores case.
+func MentionsApp(text, slug string) bool {
+	if slug == "" {
+		return false
+	}
+	name := regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_])@` + regexp.QuoteMeta(slug) + `(?:$|[^A-Za-z0-9_/-])`)
+	var s scanner
+	for _, line := range strings.Split(text, "\n") {
+		if s.prose(strings.TrimSuffix(line, "\r")) && name.MatchString(withoutCode(line)) {
+			return true
+		}
+	}
+	return false
+}
+
+// scanner walks a comment line by line, remembering the fenced block it is in: the marker that closes it, or empty.
+type scanner struct{ fence string }
+
+// prose says whether the line is prose: neither in a fenced block, nor a fence, nor a quoted line.
+func (s *scanner) prose(line string) bool {
+	if s.fence != "" {
+		if closesFence(line, s.fence) {
+			s.fence = ""
+		}
+		return false
+	}
+	if s.fence = opensFence(line); s.fence != "" {
+		return false
+	}
+	return !quoteLine.MatchString(line)
+}
+
+// opensFence gives the marker a line opens a fenced block with, or empty. A backtick fence takes no backtick in its info
+// string, so a line of three backticks, text and three backticks is inline code.
+func opensFence(line string) string {
+	m := fenceLine.FindStringSubmatch(line)
+	if m == nil || (m[1][0] == '`' && strings.Contains(m[2], "`")) {
+		return ""
+	}
+	return m[1]
+}
+
+// closesFence tells whether the line closes a block opened by fence: a run of the same character at least as long, and nothing else.
+func closesFence(line, fence string) bool {
+	run := strings.TrimLeft(strings.TrimRight(line, " \t"), " ")
+	return len(line)-len(strings.TrimLeft(line, " ")) <= 3 && len(run) >= len(fence) && strings.Trim(run, fence[:1]) == ""
+}
+
+// withoutCode blanks the inline code spans of a line: a run of backticks and the next run of the same length close it,
+// and a run with no match is plain text.
+func withoutCode(line string) string {
+	var b strings.Builder
+	for i := 0; i < len(line); {
+		if line[i] != '`' {
+			b.WriteByte(line[i])
+			i++
+			continue
+		}
+		n := backtickRun(line[i:])
+		end := closingRun(line[i+n:], n)
+		if end < 0 {
+			b.WriteString(line[i : i+n])
+			i += n
+			continue
+		}
+		b.WriteByte(' ')
+		i += n + end + n
+	}
+	return b.String()
+}
+
+func backtickRun(s string) int { return len(s) - len(strings.TrimLeft(s, "`")) }
+
+// closingRun finds where in s a run of exactly n backticks starts, or -1.
+func closingRun(s string, n int) int {
+	for i := 0; i < len(s); {
+		if s[i] != '`' {
+			i++
+			continue
+		}
+		run := backtickRun(s[i:])
+		if run == n {
+			return i
+		}
+		i += run
+	}
+	return -1
+}
