@@ -12,7 +12,6 @@ if [ "$1" = "--held" ]; then
 	[ -n "$mine" ]
 	exit
 fi
-# Development yields to the live service's tasks: slotted commands run at the lowest priority. MOOR_HOST_NICE=0 turns it off.
 run() {
 	if [ "${MOOR_HOST_NICE:-1}" != 0 ] && command -v nice >/dev/null 2>&1; then exec nice -n 19 "$@"; fi
 	exec "$@"
