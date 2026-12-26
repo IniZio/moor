@@ -217,10 +217,11 @@ func drawnNote(after []string) string {
 
 // drawMarks are the characters a drawn cell escapes with a backslash, so GFM reads them as text and splitDrawn reads
 // them back.
-const drawMarks = "\\|`*_[]<>&~"
+const drawMarks = "\\|`*_[]&~"
 
 // drawCell writes s so that one GFM table cell shows it and splitDrawn gives it back: marks escaped, a line break as
-// <br>, and a control character or a space at either end as a character reference.
+// <br>, and an angle bracket, a control character or a space at either end as a character reference, so no cleaning
+// of the report reads a tag in it.
 func drawCell(s string) string {
 	runes := []rune(s)
 	lead := 0
@@ -239,7 +240,7 @@ func drawCell(s string) string {
 		case strings.ContainsRune(drawMarks, r):
 			b.WriteRune('\\')
 			b.WriteRune(r)
-		case unicode.IsControl(r), i < lead || i >= trail:
+		case r == '<', r == '>', unicode.IsControl(r), i < lead || i >= trail:
 			fmt.Fprintf(&b, "&#%d;", r)
 		default:
 			b.WriteRune(r)

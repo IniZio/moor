@@ -1,7 +1,9 @@
 package domain_test
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -138,5 +140,31 @@ func TestExpandDrawsEachOfTwoIncludedTables(t *testing.T) {
 	notes := "| topic | said |\n| --- | --- |\n| fonts | The heading font changed |"
 	if !strings.Contains(got, notes) || !strings.Contains(got, threeCasesDrawn) || strings.Index(got, notes) > strings.Index(got, threeCasesDrawn) {
 		t.Errorf("Expand gave\n%s", got)
+	}
+}
+
+// A text cell is what a person typed: markup, a pipe or a backtick in it shows as written in the drawn report and reads
+// back unchanged.
+func TestExpandKeepsMarkupLikeTextInACellAsWritten(t *testing.T) {
+	d := sectionThree(t)
+	cells := []string{"Markup like <b> | stays text", "A <script>alert(1)</script> tag", "a | pipe", "a ` backtick"}
+	var rows []string
+	for i, c := range cells {
+		b, _ := json.Marshal(c)
+		rows = append(rows, fmt.Sprintf(`{"case":"c%d","result":"Blocked","reason":%s}`, i, b))
+	}
+	has, read := folder(map[string]string{"cases.json": "[" + strings.Join(rows, ",") + "]"})
+	doc, included, err := d.Expand("![[cases]]", has, read)
+	if err != nil || len(included) != 1 {
+		t.Fatalf("Expand = %+v, %v", included, err)
+	}
+	table, _ := d.CheckTable([]domain.ResultVersion{{N: 2, Output: "cases", Summary: doc[strings.Index(doc, "| case"):]}})
+	if len(table.Rows) != len(cells) {
+		t.Fatalf("the kept report reads back %d rows:\n%s", len(table.Rows), doc)
+	}
+	for i, c := range cells {
+		if got := table.Rows[i].Note; got != c {
+			t.Errorf("cell %d reads back from the kept report as %q, want %q:\n%s", i, got, c, doc)
+		}
 	}
 }
