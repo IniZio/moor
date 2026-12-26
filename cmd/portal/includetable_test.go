@@ -1,0 +1,86 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/adapter/store/pgtest"
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// shotsSpec is checksSpec with the shots of each case.
+const shotsSpec = `name: "Checks"
+on:
+  workflow_dispatch:
+prompt: Check the shop
+outputs:
+  report:
+    type: page
+  cases:
+    type: table
+    columns:
+      case: {type: text, unique: true}
+      shots: {type: files}
+      result:
+        type: choice
+        of: {Pass: pass, Fail: fail}
+      note: {type: text}
+check:
+  from: cases.result
+`
+
+// A report that includes the cases table is one publish that stores the report, drawn with the table in place, and the
+// table as its own next version; each opens as a page with its pictures signed.
+func TestAReportThatIncludesTheCasesTableOpensWithItDrawnAndMakesTheTablesVersion(t *testing.T) {
+	t.Parallel()
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	id, m := runningTask(t, p)
+	ctx := context.Background()
+	_, db := p.tasks()
+	tk, err := db.Load(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: tk.SpecVersion, Text: shotsSpec, By: "Mia", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	tk.SpecVersion++
+	if _, err := db.Save(ctx, domain.TaskWrite{Task: tk}); err != nil {
+		t.Fatal(err)
+	}
+	m.host.Put("/share/report/index.md", "# Checks\n\nThe shop was checked.\n\n![[cases]]\n")
+	m.host.Put("/share/report/cases.json", `[{"case":"login","shots":["shots/a.png"],"result":"Pass"},{"case":"export","result":"Fail","note":"the file is empty"}]`)
+	m.host.Put("/share/report/shots/a.png", "PNG one")
+	got := p.do(folderReq(string(id), p.taskToken(string(id)), map[string]any{"path": "/share/report", "entry": "index.md", "line": "fail: the export is empty", "key": "k"}))
+	got.has(t, http.StatusOK)
+	versions, err := db.Versions(ctx, id)
+	if err != nil || len(versions) != 2 || versions[0].Output != "report" || versions[1].Output != "cases" {
+		t.Fatalf("versions %+v, %v; want the report then its table", versions, err)
+	}
+	if versions[1].Line != "2 cases · 1 Pass · 1 Fail" || strings.Contains(versions[0].Summary, "![[cases]]") || !strings.Contains(versions[0].Summary, "| login | ![](shots/a.png) | Pass |  |") {
+		t.Errorf("the table's line %q, and the report keeps:\n%s", versions[1].Line, versions[0].Summary)
+	}
+	wantDrawnPages(t, p, string(id))
+}
+
+// wantDrawnPages checks the report of task id opens with its table drawn once in place and its picture signed, and the
+// table's version opens drawn from cases.json.
+func wantDrawnPages(t *testing.T, p *replica, id string) {
+	t.Helper()
+	page := p.do(get("Mia", "/results/"+id+"/1"))
+	page.has(t, http.StatusOK, "The shop was checked.", "<th>case</th>", "2 cases · 1 Pass · 1 Fail", "the file is empty")
+	if strings.Contains(page.body, "![[cases]]") || strings.Count(page.body, "2 cases ·") != 1 {
+		t.Errorf("the report's page does not draw the table once in place:\n%s", page.body)
+	}
+	pics := wantAllSigned(t, page.body, id)
+	if len(pics) != 1 || pics[0].Path != "/files/"+id+"/1/shots/a.png" {
+		t.Fatalf("the report's page names %v", pics)
+	}
+	if pic := p.do(get("", pics[0].String())); pic.code != http.StatusOK || pic.body != "PNG one" {
+		t.Errorf("the picture %d %q", pic.code, pic.body)
+	}
+	p.do(get("Mia", "/results/"+id+"/2")).has(t, http.StatusOK, "<th>case</th>", "Drawn from", "cases.json", "/files/"+id+"/2/shots/a.png")
+}

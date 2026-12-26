@@ -82,6 +82,14 @@ func (r results) ResultWords(ctx context.Context, id domain.TaskID) (domain.Resu
 	return r.answers.ResultWords(ctx, id) //nolint:wrapcheck // the answer service names the task
 }
 
+func (r results) Outputs(ctx context.Context, id domain.TaskID) (domain.Declared, error) {
+	d, err := r.answers.Outputs(ctx, id)
+	if err != nil {
+		return d, fmt.Errorf("the outputs of task %s: %w", id, err)
+	}
+	return d, nil
+}
+
 func (r results) PublishRules(ctx context.Context, id domain.TaskID) (string, error) {
 	return r.answers.PublishRules(ctx, id) //nolint:wrapcheck // the answer service names the task
 }

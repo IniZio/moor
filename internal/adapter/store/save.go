@@ -135,13 +135,19 @@ func writeEvents(ctx context.Context, tx pgx.Tx, rows []domain.EventRow) error {
 	return nil
 }
 
-// writeVersion stores the new result version, if any, and the withdrawals it makes.
+// writeVersion stores the new result version, if any, the versions of the tables it includes, and the withdrawals it
+// makes.
 func writeVersion(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) error {
 	if w.Result == nil {
 		return nil
 	}
 	if err := writeResult(ctx, tx, w.Task.ID, *w.Result, w.Page); err != nil {
 		return err
+	}
+	for _, v := range w.Included {
+		if err := writeResult(ctx, tx, w.Task.ID, v, nil); err != nil {
+			return err
+		}
 	}
 	return withdraw(ctx, tx, w)
 }

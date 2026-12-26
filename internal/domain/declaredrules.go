@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -25,6 +26,7 @@ func (d Declared) Rules() string {
 	if len(d.outputs) > 1 {
 		fmt.Fprintf(&b, "Publish %s first: it is this task's main output, and the others follow it. ", d.outputs[0].name)
 	}
+	b.WriteString(d.includeRule())
 	b.WriteString("moor checks every row and draws the table; a publish that does not fit is refused with the row and the rule, so fix it and publish again.")
 	if d.check != nil {
 		o := d.outputs[d.check.output]
@@ -32,6 +34,18 @@ func (d Declared) Rules() string {
 			wordsOf(o.columns[d.check.column].of, OutcomeFail))
 	}
 	return b.String()
+}
+
+// includeRule tells the agent a page may include a declared table, when the task declares both: one sentence, or "".
+func (d Declared) includeRule() string {
+	page := slices.ContainsFunc(d.outputs, func(o DeclaredOutput) bool { return o.typ == OutputPage })
+	i := slices.IndexFunc(d.outputs, func(o DeclaredOutput) bool { return o.typ == OutputTable })
+	if !page || i < 0 {
+		return ""
+	}
+	name := d.outputs[i].name
+	return fmt.Sprintf("An .md report may include a table by a line ![[%s]] on its own, with %s.json or %s.csv beside it: "+
+		"moor draws the table there, and the same publish makes the table's next version. ", name, name, name)
 }
 
 // rule is the output's line of Rules, without its line break.

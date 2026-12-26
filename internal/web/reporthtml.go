@@ -66,12 +66,11 @@ func (s *server) servePage(w http.ResponseWriter, r *http.Request, id domain.Tas
 		return true
 	}
 	if markdown {
-		words, err := s.deps.Results.ResultWords(r.Context(), id)
+		page, err = s.drawReport(r.Context(), id, m, page)
 		if err != nil {
 			serverError(w, r, err)
 			return true
 		}
-		page = reportHTML(page, words)
 	}
 	page = signRefs(page, n, f.Path, m, func(v int, p string) string { return s.signedFile(id, v, p) })
 	writePage(w, page, filesSandbox(s.public, taskFiles(id)))

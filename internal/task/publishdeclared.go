@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
@@ -36,7 +37,26 @@ func (s *Service) checkDeclared(ctx context.Context, id domain.TaskID, in Publis
 		return in, fmt.Errorf("%w: %w", ErrBadInput, err)
 	}
 	in.Output = output.Name()
+	if output.Type() == domain.OutputPage && in.Report {
+		return s.expandReport(ctx, id, in, has)
+	}
 	return cleanDeclared(in, checked)
+}
+
+// expandReport draws each declared table the report includes by a line ![[name]] in that line's place, so the text kept
+// is the page as a person reads it, and keeps each table for the version of its own output the publish also makes. A
+// table that does not fit its columns refuses the whole publish. A report that includes none is cleaned as before.
+func (s *Service) expandReport(ctx context.Context, id domain.TaskID, in PublishInput, has func(string) bool) (PublishInput, error) {
+	read := func(p string) ([]byte, error) { return s.fileData(ctx, id, *in.Manifest, p) }
+	doc, included, err := in.Declared.Expand(in.Summary, has, read)
+	switch {
+	case errors.Is(err, domain.ErrBadOutput), errors.Is(err, ErrBadInput):
+		return in, fmt.Errorf("%w: %w", ErrBadInput, err)
+	case err != nil:
+		return in, fmt.Errorf("task %s: %w", id, err)
+	}
+	in.Summary, in.included = doc, included
+	return in, nil
 }
 
 // publishedOutputs lists the output name of every version the task has, in order.
@@ -88,10 +108,15 @@ func cleanDeclared(in PublishInput, checked domain.Checked) (PublishInput, error
 	return in, nil
 }
 
-// entryData reads the entry of m from the blob store, for a file the publish says is a table. A file over the cap is
-// refused without being read.
+// entryData reads the entry of m from the blob store, for a file the publish says is a table.
 func (s *Service) entryData(ctx context.Context, id domain.TaskID, m domain.ResultManifest) ([]byte, error) {
-	f, _ := m.File(m.Entry)
+	return s.fileData(ctx, id, m, m.Entry)
+}
+
+// fileData reads the file of m at path from the blob store, for a table. A file over the cap is refused without being
+// read.
+func (s *Service) fileData(ctx context.Context, id domain.TaskID, m domain.ResultManifest, path string) ([]byte, error) {
+	f, _ := m.File(path)
 	if f.Size > domain.MaxTableBytes {
 		return nil, fmt.Errorf("%w: %w: %s is %d bytes, over the cap of %d: publish fewer rows or shorter cells", ErrBadInput, domain.ErrBadOutput, f.Path, f.Size, domain.MaxTableBytes)
 	}
