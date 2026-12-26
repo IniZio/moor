@@ -27,17 +27,19 @@ const sessionUploadLife = 15 * time.Minute
 // unsavedWords is what the task's rows say of a save that failed for a reason the runner's log keeps.
 const unsavedWords = "moor could not save the agent's session before its containers went; a message later gives the agent a written summary instead"
 
-// sessionSaved tells whether launch f's containers may go: its session was saved or given up, or none is to be saved.
-// The first ask starts the save beside the tick, which never waits on it; the tick after it ends lets the containers
-// go. A launch is saved once on a link, so a release sent again saves nothing again.
-func (h *holding) sessionSaved(ctx context.Context, t domain.Task, f wire.Fence) bool {
+// mayGo tells whether launch f's containers may go: no save of its session runs, and want, whether its session is
+// to be saved, is false or its save ended. A save already running holds the containers whatever want says, since a
+// task reopened meanwhile may be claimed by another machine. The first ask that wants a save starts it beside the
+// tick, which never waits on it; the tick after it ends lets the containers go. A launch is saved once on a link, so
+// a release sent again saves nothing again.
+func (h *holding) mayGo(ctx context.Context, t domain.Task, f wire.Fence, want bool) bool {
 	if h.c.cfg.Sessions == nil || h.proto < wire.ProtoSession {
 		return true
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	saving, seen := h.sessionSaves[f]
-	if seen {
+	if seen || !want {
 		return !saving
 	}
 	if h.sessionSaves == nil {
@@ -64,7 +66,8 @@ func (h *holding) forgetSaves(listed []wire.ListedTask) {
 	}
 }
 
-// saveSession saves the session of launch f; a failure is noted once on the task, its cause in the log.
+// saveSession saves the session of launch f; a failure is noted once on the task, its cause in the log. A save the
+// link's end cut writes no row, since the next link saves the launch again.
 func (h *holding) saveSession(ctx context.Context, t domain.Task, f wire.Fence) {
 	saveCtx, cancel := context.WithTimeout(ctx, sessionWait)
 	err := h.trySave(saveCtx, h.c.cfg.Sessions, t, f)
@@ -81,6 +84,11 @@ func (h *holding) saveSession(ctx context.Context, t domain.Task, f wire.Fence) 
 		reason = fmt.Sprintf("saving the agent's session took longer than %v, so its containers went without it", sessionWait)
 	}
 	h.log.Warn("the agent's session was not saved", "task", t.ID, "run", f.Run, "err", err)
+	select {
+	case <-h.link.Done():
+		return
+	default:
+	}
 	if _, err := h.c.cfg.Tasks.SessionNotSaved(ctx, t.ID, reason); err != nil {
 		h.log.Warn("note the session not saved", "task", t.ID, "err", err)
 	}

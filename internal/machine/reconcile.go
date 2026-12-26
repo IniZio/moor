@@ -144,7 +144,7 @@ func (h *holding) act(ctx context.Context, hd held) error {
 		}
 		return h.release(ctx, hd.t, f, record, "releasing an ended task past the machine's cap")
 	case stop:
-		if hd.t.State == domain.Queued && hd.t.Runner == h.id && !h.sessionSaved(ctx, hd.t, f) {
+		if !h.mayGo(ctx, hd.t, f, hd.t.State == domain.Queued && hd.t.Runner == h.id) {
 			return nil
 		}
 	}
@@ -207,7 +207,7 @@ func (h *holding) release(ctx context.Context, t domain.Task, f wire.Fence, reco
 		}
 		return fmt.Errorf("record the release of %s: %w", f.Task, err)
 	}
-	if !h.sessionSaved(ctx, t, f) {
+	if !h.mayGo(ctx, t, f, true) {
 		return nil
 	}
 	h.log.Info(why, "task", f.Task, "run", f.Run)

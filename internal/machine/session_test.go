@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -341,5 +342,70 @@ func TestAnOlderRunnerIsAskedForNoSession(t *testing.T) {
 	r.reconcile()
 	if n := r.link.count(wire.KindSessionScan); n != 0 || len(r.link.rels) != 1 || len(r.notSaved("t1")) != 0 {
 		t.Fatalf("%d scans, released %v, notes %q", n, r.link.rels, r.notSaved("t1"))
+	}
+}
+
+// tickAtOnce runs one tick and fails the test if it waits on a save.
+func (r sessionRig) tickAtOnce(t *testing.T) {
+	t.Helper()
+	ticked := make(chan error, 1)
+	go func() { ticked <- r.h.reconcile(context.Background()) }()
+	select {
+	case err := <-ticked:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		close(r.desk.gate)
+		t.Fatal("the tick waited on the session save")
+	}
+}
+
+func TestATaskClaimedElsewhereDuringTheReleaseSaveIsStoppedOnlyAfterTheSave(t *testing.T) {
+	r := newSessionRig(t, map[string]string{"a.jsonl": "turn 1\n"})
+	r.desk.gate = make(chan struct{})
+	r.tickAtOnce(t)
+	ctx := context.Background()
+	line := domain.MessageData{Role: domain.RolePerson, By: "mia", Text: "go on", Source: domain.SourceTyped, ID: "l1", Held: domain.HeldStart}
+	if _, err := r.svc.Reopen(ctx, "t1", line); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Report(ctx, "t1", task.Report{Kind: task.SlotTaken, Runner: "r2"}); err != nil {
+		t.Fatal(err)
+	}
+	r.tickAtOnce(t)
+	if n := r.link.count(wire.KindTaskStop); n != 0 {
+		close(r.desk.gate)
+		t.Fatalf("stopped the launch %d times while its session was being saved", n)
+	}
+	close(r.desk.gate)
+	r.settle()
+	r.reconcile()
+	if !r.opsBefore(wire.KindSessionUpload, wire.KindTaskStop) || len(r.kept.m) != 1 {
+		t.Fatalf("ops %v and records %+v, want the session saved, then the stop", r.link.ops, r.kept.m)
+	}
+}
+
+func TestACancelledTaskIsStoppedAtOnceAndNoSessionIsSaved(t *testing.T) {
+	r := newSessionRig(t, map[string]string{"a.jsonl": "turn 1\n"})
+	r.link.held = nil
+	r.taskOn("t2")
+	if _, err := r.svc.Cancel(context.Background(), "t2"); err != nil {
+		t.Fatal(err)
+	}
+	r.reconcile()
+	if n := r.link.count(wire.KindTaskStop); n != 1 || r.desk.scanned() != 0 {
+		t.Fatalf("%d stops and %d scans, want the stop on the first tick and no scan", n, r.desk.scanned())
+	}
+}
+
+func TestASaveCutByTheLinksEndWritesNoRow(t *testing.T) {
+	r := newSessionRig(t, map[string]string{"a.jsonl": "turn 1\n"})
+	r.link.done = make(chan struct{})
+	close(r.link.done)
+	r.desk.upErr = &wire.Error{Code: wire.CodeCancelled, Msg: "the link closed"}
+	r.h.saveSession(context.Background(), r.load("t1"), wire.Fence{Task: "t1", Run: 1})
+	if notes := r.notSaved("t1"); len(notes) != 0 {
+		t.Fatalf("notes %q for a save the link's end cut, which the next link makes again", notes)
 	}
 }

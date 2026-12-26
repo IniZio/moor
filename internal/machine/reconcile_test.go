@@ -75,6 +75,8 @@ type fakeLink struct {
 	reportErr *wire.Error
 	// desk, when set, answers session.scan and session.upload, outside mu, as a save runs beside the tick.
 	desk *sessionDesk
+	// done, when set, is closed when the link ends.
+	done chan struct{}
 }
 
 func (l *fakeLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
@@ -159,8 +161,8 @@ func (l *fakeLink) box(op wire.Kind, body, out any) (Stream, error) {
 	return nopStream{}, nil
 }
 
-func (*fakeLink) Done() <-chan struct{} { return nil }
-func (*fakeLink) Close() error          { return nil }
+func (l *fakeLink) Done() <-chan struct{} { return l.done }
+func (*fakeLink) Close() error            { return nil }
 
 func (l *fakeLink) count(op wire.Kind) int {
 	l.mu.Lock()
