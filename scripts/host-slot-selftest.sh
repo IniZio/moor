@@ -1,5 +1,5 @@
 #!/bin/sh
-# Drives host-slot.sh with stub commands: runs queue behind the holders and name them, at most MOOR_HOST_SLOTS run at once, a nested call under a slot passes through, a stale marker does not, and a SIGKILLed holder frees its slot.
+# Drives host-slot.sh with stub commands: runs queue behind the holders and name them, at most MOOR_HOST_SLOTS run at once, a nested call under a slot passes through, a stale marker does not, a SIGKILLed holder frees its slot, and the command runs at the lowest priority unless MOOR_HOST_NICE=0.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 dir=$(mktemp -d)
@@ -7,6 +7,7 @@ trap 'rm -rf "$dir"' EXIT
 MOOR_SLOT_DIR=$dir/slots
 MOOR_HOST_SLOTS=1
 export MOOR_SLOT_DIR MOOR_HOST_SLOTS
+unset MOOR_HOST_NICE
 mkfifo "$dir/ready"
 fail=0
 check() {
@@ -88,4 +89,16 @@ kill -9 "$holder"
 wait "$holder" 2>/dev/null || true
 check "a process outside any slot is not held" test "$(env -u MOOR_HOST_SLOT sh "$here/host-slot.sh" --held && echo held || echo free)" = free
 check "a process under a slot is held" sh "$here/host-slot.sh" sh "$here/host-slot.sh" --held
+mkdir "$dir/bin"
+cat >"$dir/bin/nice" <<'EOF'
+#!/bin/sh
+echo "$*" >>"$NICELOG"
+shift 2
+exec "$@"
+EOF
+chmod +x "$dir/bin/nice"
+nice_log() { : >"$dir/nice.log"; env PATH="$dir/bin:$PATH" NICELOG="$dir/nice.log" "$@" sh "$here/host-slot.sh" true; cat "$dir/nice.log"; }
+check "a slotted command is started through nice -n 19" test "$(nice_log)" = "-n 19 true"
+check "MOOR_HOST_NICE=0 starts it without nice" test -z "$(nice_log MOOR_HOST_NICE=0)"
+check "a slotted command runs at nice 19" test "$(sh "$here/host-slot.sh" nice)" = 19
 exit "$fail"

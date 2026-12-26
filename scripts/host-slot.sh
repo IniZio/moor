@@ -12,9 +12,14 @@ if [ "$1" = "--held" ]; then
 	[ -n "$mine" ]
 	exit
 fi
+# Development yields to the live service's tasks: slotted commands run at the lowest priority. MOOR_HOST_NICE=0 turns it off.
+run() {
+	if [ "${MOOR_HOST_NICE:-1}" != 0 ] && command -v nice >/dev/null 2>&1; then exec nice -n 19 "$@"; fi
+	exec "$@"
+}
 # Without flock (a Mac without util-linux) the slots do not exist and the command runs at once.
 if [ -n "$mine" ] || ! command -v flock >/dev/null 2>&1; then
-	exec "$@"
+	run "$@"
 fi
 n=${MOOR_HOST_SLOTS:-2}
 label=$(printf %s "$*" | tr '\n' ' ' | cut -c1-70)
@@ -41,4 +46,4 @@ echo "host-slot: got slot $i of $n, waited $(($(date +%s) - start)) s. Running: 
 printf 'worktree %s pid %s\n' "$(pwd)" "$$" | dd of="$slot" conv=nocreat status=none
 MOOR_HOST_SLOT=$slot
 export MOOR_HOST_SLOT
-exec "$@"
+run "$@"
