@@ -156,10 +156,7 @@ func TestTheAnsweredHeaderGoesOnExactlyTheStatusesThePageSwaps(t *testing.T) {
 
 func TestTheTermsCheckReadsTheFourFailureSentences(t *testing.T) {
 	t.Parallel()
-	read := map[string]bool{}
-	for _, f := range termsFiles() {
-		termsScan(t, f, func(_ int, s string) { read[s] = true })
-	}
+	read := termsRead(t)
 	for _, s := range []string{
 		"You are signed out, so nothing was saved.",
 		"moor did not answer, so this may not be saved. Reload to check.",
