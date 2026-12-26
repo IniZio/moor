@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -139,6 +140,36 @@ func TestAFolderWithAMarkdownEntryIsServedDrawnWithItsPicturesSigned(t *testing.
 	want, _ := domain.CleanReport(mdReport)
 	if err != nil || len(versions) != 1 || versions[0].Summary != want || !strings.Contains(want, "![before](shots/a.png)") {
 		t.Errorf("versions %v, %v; want the summary %q", versions, err, want)
+	}
+}
+
+// A page made for people opens as the result, while the comment and the counts read the report beside it.
+func TestAnHTMLPageWithAReportBesideItOpensAndKeepsTheReportsText(t *testing.T) {
+	t.Parallel()
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	id, m := runningTask(t, p)
+	table := func(word string) string {
+		return "| Case | After | Result |\n| --- | --- | --- |\n| cart-total | ![after](shots/a.png) | " + word + " |\n" + strings.Repeat("a line past the cap of a summary\n", 300)
+	}
+	m.host.Put("/share/report/index.html", "<h1>Seen by people</h1>")
+	m.host.Put("/share/report/shots/a.png", "PNG one")
+	publish := func(more map[string]any) reply {
+		call := map[string]any{"path": "/share/report", "line": "ok"}
+		maps.Copy(call, more)
+		return p.do(folderReq(string(id), p.taskToken(string(id)), call))
+	}
+	m.host.Put("/share/report/index.md", table("Passed"))
+	publish(map[string]any{"key": "k1"}).has(t, http.StatusBadRequest, "has the result \"Passed\"")
+	m.host.Put("/share/report/index.md", strings.Replace(table("✅ Pass"), "a.png", "gone.png", 1))
+	publish(map[string]any{"key": "k2"}).has(t, http.StatusConflict, "index.md shows shots/gone.png, not among the published files")
+	m.host.Put("/share/report/index.md", table("✅ Pass"))
+	publish(map[string]any{"key": "k3"}).has(t, http.StatusOK)
+	publish(map[string]any{"key": "k4", "summary": "Its own words."}).has(t, http.StatusOK)
+	p.do(get("Mia", "/results/"+string(id)+"/1")).has(t, http.StatusOK, "<h1>Seen by people</h1>")
+	_, db := p.tasks()
+	versions, err := db.Versions(context.Background(), id)
+	if err != nil || len(versions) != 2 || !strings.HasPrefix(versions[0].Summary, "1 case · 1 Pass\n\n| Case |") || versions[1].Summary != "Its own words." {
+		t.Errorf("versions %+v, %v", versions, err)
 	}
 }
 
