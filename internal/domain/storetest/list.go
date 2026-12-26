@@ -168,7 +168,8 @@ func listText(t *testing.T, s ListStore) {
 	}
 }
 
-// seedNewestPages gives tasks 1 to 5 the rows listNewestPage reads: pull requests, branch pushes, answers and result pages.
+// seedNewestPages gives tasks 1 to 6 the rows listNewestPage reads: pull requests, branch pushes, answers and result pages.
+// Task 6 publishes its report, then the check table its saved task declares, whose row holds the counts.
 func seedNewestPages(t *testing.T, s ListStore) {
 	seedAll(t, s,
 		seed{id: "1", age: 1, state: domain.Done},
@@ -195,6 +196,8 @@ func seedNewestPages(t *testing.T, s ListStore) {
 	add("3", domain.KindDelivered, `{"target":"o/r#1","external_id":"9","url":"https://github.com/o/r/pull/1#issuecomment-9"}`)
 	add("4", domain.KindDelivered, `{"target":"o/r#1","external_id":"9"}`)
 	add("5", domain.KindPublished, `{"version":1,"line":"a","entry_url":"/p/1/"}`)
+	add("6", domain.KindPublished, `{"version":1,"output":"report","line":"report","entry_url":"/p/1/"}`)
+	add("6", domain.KindPublished, `{"version":2,"output":"cases","rev":1,"line":"cases","entry_url":"/p/2/","raised":"1 Looks off · 1 Blocked","counts":"1 Blocked · 1 Looks off · 2 Pass","worst":"blocked"}`)
 }
 
 func listNewestPage(t *testing.T, s ListStore) {
@@ -205,21 +208,26 @@ func listNewestPage(t *testing.T, s ListStore) {
 	}
 	pages := map[domain.TaskID]int{}
 	raised := map[domain.TaskID]string{}
+	gists := map[domain.TaskID]domain.ResultGist{}
 	for _, it := range got.Items {
 		pages[it.Task.ID] = it.Page
+		gists[it.Task.ID] = it.Result
 		if it.Raised != "" {
 			raised[it.Task.ID] = it.Raised
 		}
 	}
-	if want := (map[domain.TaskID]string{"1": "2 Looks off"}); !maps.Equal(raised, want) {
+	if want := (map[domain.TaskID]string{"1": "2 Looks off", "6": "1 Looks off · 1 Blocked"}); !maps.Equal(raised, want) {
 		t.Errorf("counts lines = %v, want %v", raised, want)
 	}
-	if want := (map[domain.TaskID]int{"1": 2, "2": 0, "3": 0, "4": 0, "5": 1, "6": 0}); !maps.Equal(pages, want) {
+	if want := (map[domain.TaskID]int{"1": 2, "2": 0, "3": 0, "4": 0, "5": 1, "6": 1}); !maps.Equal(pages, want) {
 		t.Errorf("newest pages = %v, want %v", pages, want)
 	}
-	for _, it := range got.Items {
-		if want := (domain.ResultGist{Line: "b", Counts: "1 Fail · 2 Pass", Worst: domain.OutcomeFail}); it.Task.ID == "1" && it.Result != want {
-			t.Errorf("task 1 gist = %+v, want %+v", it.Result, want)
+	for id, want := range map[domain.TaskID]domain.ResultGist{
+		"1": {Line: "b", Counts: "1 Fail · 2 Pass", Worst: domain.OutcomeFail},
+		"6": {Line: "report", Counts: "1 Blocked · 1 Looks off · 2 Pass", Worst: domain.OutcomeBlocked},
+	} {
+		if gists[id] != want {
+			t.Errorf("task %s gist = %+v, want %+v", id, gists[id], want)
 		}
 	}
 }

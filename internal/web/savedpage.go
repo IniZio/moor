@@ -210,7 +210,7 @@ func (s *server) fillRuns(ctx context.Context, v *savedPageView, spec domain.Tas
 	var tasks []domain.Task
 	in := make([]runInput, len(list.Items))
 	for i, l := range list.Items {
-		in[i] = s.runOfListing(ctx, l, words)
+		in[i] = s.runOfListing(ctx, l, spec)
 		tasks = append(tasks, l.Task)
 	}
 	v.Groups, v.Width = groupRuns(in, words, s.now())
@@ -222,14 +222,14 @@ func (s *server) fillRuns(ctx context.Context, v *savedPageView, spec domain.Tas
 }
 
 // runOfListing reads one run: its task and, when it published a page, the case rows of its standing result.
-func (s *server) runOfListing(ctx context.Context, l domain.TaskListing, words domain.ResultWords) runInput {
+func (s *server) runOfListing(ctx context.Context, l domain.TaskListing, spec domain.TaskSpec) runInput {
 	in := runInput{Task: l.Task, Gist: l.Result}
 	if l.Page > 0 {
 		versions, err := s.deps.Tasks.Versions(ctx, l.Task.ID)
 		if err != nil {
 			slog.WarnContext(ctx, "results of a run on the saved task page", "task", l.Task.ID, "err", err)
-		} else if standing, ok := domain.StandingVersion(versions); ok {
-			in.Rows = domain.CaseRows(standing.Summary, words)
+		} else if table, ok := spec.StandingCases(versions); ok {
+			in.Rows = table.CaseRows()
 		}
 	}
 	in.Text, _ = s.readEvent(l.Task)

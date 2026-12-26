@@ -19,10 +19,10 @@ type raisedRow struct {
 	Case, Word, Note, Href string
 }
 
-// raisedOf reads the look and blocked rows of the task's newest standing report, from the report text its version keeps,
+// raisedOf reads the look and blocked rows of the task's newest standing result, from the table its spec says holds them,
 // for the one item the detail draws. A task that cannot be read has none, and does not fail the page.
 func (s *server) raisedOf(ctx context.Context, id domain.TaskID) []raisedRow {
-	if s.deps.Tasks == nil || s.deps.Results == nil {
+	if s.deps.Tasks == nil {
 		return nil
 	}
 	versions, err := s.deps.Tasks.Versions(ctx, id)
@@ -34,15 +34,21 @@ func (s *server) raisedOf(ctx context.Context, id domain.TaskID) []raisedRow {
 	if !ok {
 		return nil
 	}
-	words, err := s.deps.Results.ResultWords(ctx, id)
+	t, err := s.deps.Tasks.Load(ctx, id)
 	if err != nil {
-		log.Printf("result words of task %s in the inbox: %v", id, err)
+		log.Printf("task %s in the inbox: %v", id, err)
 		return nil
 	}
+	spec, err := s.specOfRun(ctx, t)
+	if err != nil {
+		log.Printf("saved task of task %s in the inbox: %v", id, err)
+		return nil
+	}
+	table, _ := spec.StandingCases(versions)
 
 	page := "/results/" + url.PathEscape(string(id)) + "/" + strconv.Itoa(standing.N)
 	var rows []raisedRow
-	for _, r := range domain.RaisedRows(domain.CaseRows(standing.Summary, words)) {
+	for _, r := range domain.RaisedRows(table.CaseRows()) {
 		row := raisedRow{Case: r.Case, Word: r.Result, Note: strings.Join(strings.Fields(r.Note), " ")}
 		if r.Outcome == domain.OutcomeBlocked {
 			row.Href = page + "#" + headingID(r.Case)

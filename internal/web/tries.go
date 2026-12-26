@@ -220,11 +220,12 @@ func (s *server) tryRow(ctx context.Context, tt domain.TryTask, reads armReads) 
 	}
 	standing, _ := domain.StandingVersion(versions)
 	row.Verdict = domain.Verdict(t.State, standing.Line)
-	words, err := s.deps.Results.ResultWords(ctx, t.ID)
+	spec, err := s.specOfRun(ctx, t)
 	if err != nil {
-		return row, false, wrapRead("result words", t.ID, err)
+		return row, false, err
 	}
-	row.Results = domain.CaseRows(standing.Summary, words)
+	table, _ := spec.StandingCases(versions)
+	row.Results = table.CaseRows()
 	if row.Asks, row.Refusals, err = s.armAsksAndRefusals(ctx, arm); err != nil {
 		return row, false, err
 	}
