@@ -99,8 +99,8 @@ func (w *mentionWorld) running(id domain.TaskID) {
 }
 
 func mention(delivery string, comment int64, text string) domain.Inbound {
-	c := domain.PullComment{
-		Repo: shop, Pull: 90, ID: comment, Action: domain.CommentCreated, Author: "kai", Surface: "GitHub", Text: text,
+	c := domain.Comment{
+		Repo: shop, Number: 90, ID: comment, Action: domain.CommentCreated, Author: "kai", Surface: "GitHub", Text: text,
 		URL: fmt.Sprintf("https://github.com/example-org/shop-web/pull/90#issuecomment-%d", comment), Mentions: true, CanWrite: true,
 	}
 	return domain.Inbound{Source: "github", DeliveryID: delivery, Event: "issue_comment", Action: "created", Comment: &c}

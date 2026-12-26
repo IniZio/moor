@@ -84,7 +84,7 @@ func (c commentCase) check(t *testing.T, in domain.Inbound, id int64) {
 	if c.dropsText {
 		text = ""
 	}
-	want := domain.PullComment{Repo: domain.Repo{Host: domain.DefaultRepoHost, Path: shop}, Pull: 90, ID: id, OnLine: c.onLine, Action: c.action, Author: "kai", Text: text, Mentions: c.mentions, Mentioned: c.mentioned, CanWrite: c.write, URL: got.URL, Surface: "GitHub"}
+	want := domain.Comment{Repo: domain.Repo{Host: domain.DefaultRepoHost, Path: shop}, Number: 90, ID: id, OnLine: c.onLine, Action: c.action, Author: "kai", Text: text, Mentions: c.mentions, Mentioned: c.mentioned, CanWrite: c.write, URL: got.URL, Surface: "GitHub", AuthorID: got.AuthorID}
 	if *got != want {
 		t.Errorf("%s: comment\n got %+v\nwant %+v", c.name, *got, want)
 	}
@@ -133,14 +133,6 @@ func TestAnyOtherCommentLeavesNoTrace(t *testing.T) {
 		if err != nil || sent.Status != http.StatusAccepted || len(r.sink.got) != 0 {
 			t.Errorf("%s: delivery %v, status %d, %d at the sink; want 202 and none", c.name, err, sent.Status, len(r.sink.got))
 		}
-	}
-}
-
-func TestACommentOnAnIssueIsNotACommentOnAPullRequest(t *testing.T) {
-	r, hook := commentRig(t)
-	sent, err := r.fake.SendComment(hook, githubtest.CommentEvent{Repo: shop, Number: 31, Issue: true, Commenter: "kai", Body: botTag + " look"})
-	if err != nil || sent.Status != http.StatusAccepted || len(r.sink.got) != 0 {
-		t.Errorf("delivery %v, status %d, %d at the sink; want 202 and none", err, sent.Status, len(r.sink.got))
 	}
 }
 

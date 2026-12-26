@@ -63,19 +63,19 @@ func TestMentionsAppReadsOnlyWhatAPersonWroteToIt(t *testing.T) {
 func TestACommentWakesATaskOnlyWhenAWriterAddressesTheBotAnew(t *testing.T) {
 	t.Parallel()
 	repo := Repo{Host: DefaultRepoHost, Path: "example-org/shop-web"}
-	heard := PullComment{Repo: repo, Pull: 90, ID: 7, Action: CommentCreated, Author: "kai", Text: "@moor-app go", Mentions: true, CanWrite: true}
+	heard := Comment{Repo: repo, Number: 90, ID: 7, Action: CommentCreated, Author: "kai", Text: "@moor-app go", Mentions: true, CanWrite: true}
 	cases := []struct {
 		name      string
-		change    func(*PullComment)
+		change    func(*Comment)
 		want      string
 		addressed bool
 	}{
-		{"a writer's new mention", func(*PullComment) {}, "", true},
-		{"an edit", func(c *PullComment) { c.Action = CommentEdited }, "ignored: a comment that was edited", false},
-		{"a delete", func(c *PullComment) { c.Action = CommentDeleted }, "ignored: a comment that was deleted", false},
-		{"a bot", func(c *PullComment) { c.Bot = true }, "ignored: a comment by a bot", false},
-		{"no mention", func(c *PullComment) { c.Mentions = false }, "ignored: a comment that does not mention the bot", false},
-		{"a reader", func(c *PullComment) { c.CanWrite = false }, "ignored: kai cannot write to example-org/shop-web", true},
+		{"a writer's new mention", func(*Comment) {}, "", true},
+		{"an edit", func(c *Comment) { c.Action = CommentEdited }, "ignored: a comment that was edited", false},
+		{"a delete", func(c *Comment) { c.Action = CommentDeleted }, "ignored: a comment that was deleted", false},
+		{"a bot", func(c *Comment) { c.Bot = true }, "ignored: a comment by a bot", false},
+		{"no mention", func(c *Comment) { c.Mentions = false }, "ignored: a comment that does not mention the bot", false},
+		{"a reader", func(c *Comment) { c.CanWrite = false }, "ignored: kai cannot write to example-org/shop-web", true},
 	}
 	for _, c := range cases {
 		comment := heard
@@ -92,22 +92,22 @@ func TestACommentWakesATaskOnlyWhenAWriterAddressesTheBotAnew(t *testing.T) {
 func TestACommentIsKeptOnlyWhenItIsAddressedToTheBotOrChangesOneThatWas(t *testing.T) {
 	t.Parallel()
 	repo := Repo{Host: DefaultRepoHost, Path: "example-org/shop-web"}
-	base := PullComment{Repo: repo, Pull: 90, ID: 7, Action: CommentCreated, Author: "kai", Text: "@moor-app go", Mentions: true, CanWrite: true}
+	base := Comment{Repo: repo, Number: 90, ID: 7, Action: CommentCreated, Author: "kai", Text: "@moor-app go", Mentions: true, CanWrite: true}
 	cases := []struct {
 		name   string
-		change func(*PullComment)
+		change func(*Comment)
 		want   bool
 	}{
-		{"a new mention by a writer", func(*PullComment) {}, true},
-		{"a new mention by a reader", func(c *PullComment) { c.CanWrite = false }, true},
-		{"a new comment with no mention", func(c *PullComment) { c.Mentions = false }, false},
-		{"a new mention by a bot", func(c *PullComment) { c.Bot = true }, false},
-		{"an edit of a comment that mentioned the bot", func(c *PullComment) { c.Action, c.Mentioned = CommentEdited, true }, true},
-		{"an edit that took the mention away", func(c *PullComment) { c.Action, c.Mentioned, c.Mentions = CommentEdited, true, false }, true},
-		{"an edit that adds the mention", func(c *PullComment) { c.Action = CommentEdited }, false},
-		{"a delete of a comment that mentioned the bot", func(c *PullComment) { c.Action, c.Mentioned = CommentDeleted, true }, true},
-		{"a delete of a comment that did not", func(c *PullComment) { c.Action, c.Mentions = CommentDeleted, false }, false},
-		{"a bot's edit of a mention", func(c *PullComment) { c.Action, c.Mentioned, c.Bot = CommentEdited, true, true }, false},
+		{"a new mention by a writer", func(*Comment) {}, true},
+		{"a new mention by a reader", func(c *Comment) { c.CanWrite = false }, true},
+		{"a new comment with no mention", func(c *Comment) { c.Mentions = false }, false},
+		{"a new mention by a bot", func(c *Comment) { c.Bot = true }, false},
+		{"an edit of a comment that mentioned the bot", func(c *Comment) { c.Action, c.Mentioned = CommentEdited, true }, true},
+		{"an edit that took the mention away", func(c *Comment) { c.Action, c.Mentioned, c.Mentions = CommentEdited, true, false }, true},
+		{"an edit that adds the mention", func(c *Comment) { c.Action = CommentEdited }, false},
+		{"a delete of a comment that mentioned the bot", func(c *Comment) { c.Action, c.Mentioned = CommentDeleted, true }, true},
+		{"a delete of a comment that did not", func(c *Comment) { c.Action, c.Mentions = CommentDeleted, false }, false},
+		{"a bot's edit of a mention", func(c *Comment) { c.Action, c.Mentioned, c.Bot = CommentEdited, true, true }, false},
 	}
 	for _, c := range cases {
 		comment := base

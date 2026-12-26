@@ -79,7 +79,7 @@ func (s *Service) claim(ctx context.Context, tx Tx, in domain.Inbound) (bool, er
 
 func (s *Service) route(ctx context.Context, tx Tx, in domain.Inbound) (domain.InboundResult, []task.Effect, *heardLine, error) {
 	c := in.Comment
-	id, found, err := tx.PullOpener(ctx, c.Repo, c.Pull)
+	id, found, err := tx.PullOpener(ctx, c.Repo, c.Number)
 	if err != nil {
 		return domain.InboundResult{}, nil, nil, fmt.Errorf("find the task that opened the pull request: %w", err)
 	}

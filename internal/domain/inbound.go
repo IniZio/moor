@@ -69,7 +69,7 @@ type Inbound struct {
 	Occurrence *Occurrence
 	Ignored    string
 	// Comment is the comment a comment delivery carried, read whatever came of it; Ignored says why it reaches no task.
-	Comment *PullComment
+	Comment *Comment
 }
 
 // InboundResult is what the portal did with a delivery. Duplicate is true when the delivery id was seen
