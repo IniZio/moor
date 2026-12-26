@@ -53,36 +53,22 @@ func selectorsDeclaring(decl string) []string {
 	return out
 }
 
-func TestAReportPinsTheLastColumnOnlyWhenItHoldsNoPictureAndKeepsItsColumnsWide(t *testing.T) {
-	// A table whose last column holds a picture or a film is not pinned: the column is wide and would cover the one before it.
-	const text = "table:not(:has(td:last-child :is(img,video)))"
+func TestAReportPinsNoColumnSoNoCellEverLiesOverAnother(t *testing.T) {
 	for _, c := range []struct{ selector, want string }{
 		{"main", "max-width:72rem"},
 		{"main>p", "max-width:56rem"},
 		{"th:last-child", "border-right:0"},
 		{"td:last-child", "border-right:0"},
-		{text + " :is(th,td):last-child", "position:sticky;right:0"},
-		{text + " :is(th,td):last-child", "box-shadow:-1px 0 0 var(--line)"},
 		{"th", "background:var(--soft)"},
-		{text + " td:last-child", "background:var(--bg)"},
-		{text + " tbody tr:nth-child(even) td:last-child", "background:color-mix(in srgb,var(--soft) 55%,var(--bg))"},
 	} {
 		if got := styleDeclarations(c.selector); !strings.Contains(got, c.want) {
 			t.Errorf("%s declares %q, which lacks %q", c.selector, got, c.want)
 		}
 	}
-	// Every table that has a picture in its last column keeps the plain rule: no other rule pins a cell.
-	for _, plain := range []string{"th:last-child", "td:last-child"} {
-		if got := styleDeclarations(plain); strings.Contains(got, "position") {
-			t.Errorf("%s positions its cell for every table: %q", plain, got)
+	for _, decl := range []string{"position:sticky", "position:fixed", "position:absolute"} {
+		if pins := selectorsDeclaring(decl); len(pins) != 0 {
+			t.Errorf("the rules that declare %s are %q, want none: a cell must never lie over another", decl, pins)
 		}
-	}
-	if pins := selectorsDeclaring("position:sticky"); len(pins) != 1 || pins[0] != text+" :is(th,td):last-child" {
-		t.Errorf("the rules that declare position:sticky are %q, want only the text-column rule", pins)
-	}
-	// A pinned cell that is see-through shows the text that scrolls under it.
-	if got := styleDeclarations(text + " tbody tr:nth-child(even) td:last-child"); strings.Contains(got, "transparent") {
-		t.Errorf("the pinned cell of an even row is see-through: %q", got)
 	}
 }
 
