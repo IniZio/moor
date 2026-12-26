@@ -63,6 +63,35 @@ func TestTheSetupInputsAreTheDependencyFilesAndTheFilesASetupLinePlainlyReads(t 
 	}
 }
 
+func TestPatchFoldersAndEnvTemplatesAreSetupInputsAtAnyDepthAndNothingElseIs(t *testing.T) {
+	for _, c := range []struct {
+		path  string
+		input bool
+	}{
+		{"app/patches/react-native+0.74.0.patch", true},
+		{"backend/cms/patches/x.patch", true},
+		{"patches/fix.patch", true},
+		{"patches/deep/er/fix.patch", true},
+		{"src/patches.go", false},
+		{"docs/patches.md", false},
+		{"mypatches/x.patch", false},
+		{"backend/.env.example", true},
+		{".env.example", true},
+		{".env.sample", true},
+		{"web/.env.template", true},
+		{".env.production.example", true},
+		{".env", false},
+		{".env.local", false},
+		{".env.production", false},
+		{"backend/.env", false},
+		{"example.env", false},
+	} {
+		if got := domain.SetupInput(c.path); got != c.input {
+			t.Errorf("%s: setup input %v, want %v", c.path, got, c.input)
+		}
+	}
+}
+
 func TestAStateIsCurrentOnlyWhileNoBuildOfOtherInputsCameAfterIt(t *testing.T) {
 	ready := row("3f9a2c", domain.WarmReady, 1, 2)
 	for _, c := range []struct {

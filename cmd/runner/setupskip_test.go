@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -45,6 +46,8 @@ func TestAStartOnACurrentStateWithTheSameInputsSkipsTheSetupLineAndSaysWhy(t *te
 
 func TestAStartRunsTheSetupLineAndSaysWhyWhenItCannotSkip(t *testing.T) {
 	changed := []domain.DepFile{{Path: "web/package-lock.json", Blob: "b9"}, lockAtState[1]}
+	patched := []domain.DepFile{{Path: "app/patches/react-native+0.74.0.patch", Blob: "p1"}}
+	repatched := []domain.DepFile{{Path: "app/patches/react-native+0.74.0.patch", Blob: "p2"}}
 	same := &domain.SetupRecord{Line: "make setup", Files: lockAtState}
 	for _, c := range []struct {
 		name    string
@@ -54,6 +57,7 @@ func TestAStartRunsTheSetupLineAndSaysWhyWhenItCannotSkip(t *testing.T) {
 		why     string
 	}{
 		{"a changed lockfile", true, same, changed, "web/package-lock.json differs from the prepared state"},
+		{"a changed patch alone", true, &domain.SetupRecord{Line: "make setup", Files: append(slices.Clone(lockAtState), patched...)}, append(slices.Clone(lockAtState), repatched...), "app/patches/react-native+0.74.0.patch differs from the prepared state"},
 		{"a changed setup line", true, &domain.SetupRecord{Line: "make setup-old", Files: lockAtState}, lockAtState, "the setup line differs from the one the prepared state ran"},
 		{"a state with no record", true, nil, lockAtState, "the prepared state has no record of how it was set up"},
 		{"a portal that does not say the state is current", false, same, lockAtState, "the prepared state is not the newest for this repository"},

@@ -70,13 +70,23 @@ var setupInputNames = []string{
 	"go.mod", "go.work", "package.json", "pnpm-workspace.yaml", ".npmrc", ".yarnrc", ".yarnrc.yml", "pyproject.toml",
 	"Pipfile", "setup.py", "setup.cfg", "Gemfile", "Podfile", "Cargo.toml", "composer.json", "pubspec.yaml", "build.gradle",
 	"build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle-wrapper.properties", "Brewfile",
+	".env.example", ".env.sample", ".env.template",
 }
 
-// SetupInput says whether a file is one a setup line plainly reads: a dependency file, makefile, pin or manifest.
+// setupInputFolders are folders whose files, at any depth, a setup line applies: patch-package, pnpm and yarn read patches/.
+// npm's lockfile does not record them, so a skip would leave old installs behind an edited patch.
+var setupInputFolders = []string{"patches"}
+
+// SetupInput says whether a file is one a setup line plainly reads: a dependency file, makefile, pin, manifest, patch or
+// env template (.env.<name>.example). A real .env is not tracked by convention and is never one.
 func SetupInput(p string) bool {
 	base := path.Base(p)
 	switch {
 	case DependencyFile(p), slices.Contains(setupInputNames, base), strings.HasSuffix(base, ".mk"):
+		return true
+	case strings.HasPrefix(base, ".env.") && strings.HasSuffix(base, ".example"):
+		return true
+	case slices.ContainsFunc(strings.Split(path.Dir(p), "/"), func(d string) bool { return slices.Contains(setupInputFolders, d) }):
 		return true
 	}
 	return strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt")

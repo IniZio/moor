@@ -32,7 +32,12 @@ func setupRecord(ctx context.Context, box, dir string) (string, error) {
 	if i < 0 {
 		return "", nil
 	}
-	b, err := json.Marshal(domain.SetupRecord{Line: out[i+1:], Files: setupFiles(out[:i])})
+	return encodeRecord(out[i+1:], out[:i])
+}
+
+// encodeRecord is the JSON of the setup line and the setup inputs of a NUL-separated git ls-tree, empty when it is over maxRecord.
+func encodeRecord(line, tree string) (string, error) {
+	b, err := json.Marshal(domain.SetupRecord{Line: line, Files: setupFiles(tree)})
 	if err != nil || len(b) > maxRecord {
 		return "", err //nolint:wrapcheck // a record of strings always encodes
 	}
