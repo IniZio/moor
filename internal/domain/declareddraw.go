@@ -65,14 +65,20 @@ func (d Declared) caseColumn() int {
 // CheckCases reads the check column's rows back from the Drawn summary of the newest standing version of the check
 // output. ok is false when there is no check, or the check output has no version yet.
 func (d Declared) CheckCases(versions []ResultVersion) (rows []CaseRow, ok bool) {
+	t, ok := d.CheckTable(versions)
+	return t.CaseRows(), ok
+}
+
+// CheckTable is CheckCases with the drawn table's header and the cells of each row, as a case table of a report is read.
+func (d Declared) CheckTable(versions []ResultVersion) (CaseTable, bool) {
 	if d.check == nil {
-		return nil, false
+		return CaseTable{}, false
 	}
 	v, ok := d.checkVersion(versions)
 	if !ok {
-		return nil, false
+		return CaseTable{}, false
 	}
-	return d.drawnCases(v.Summary), true
+	return d.drawnTable(v.Summary), true
 }
 
 // checkVersion is the newest standing version of the check output.
@@ -87,23 +93,25 @@ func (d Declared) checkVersion(versions []ResultVersion) (ResultVersion, bool) {
 	return newestStanding(own)
 }
 
-// drawnCases are the check rows of a drawn table, found by the header's column names.
-func (d Declared) drawnCases(summary string) []CaseRow {
+// drawnTable is the check rows of a drawn table, found by the header's column names, with the header and the cells.
+func (d Declared) drawnTable(summary string) CaseTable {
 	lines := strings.Split(summary, "\n")
 	if len(lines) < 2 {
-		return nil
+		return CaseTable{}
 	}
-	checkAt, caseAt := d.drawnColumns(splitDrawn(lines[0]))
+	header := splitDrawn(lines[0])
+	checkAt, caseAt := d.drawnColumns(header)
 	if checkAt < 0 {
-		return nil
+		return CaseTable{}
 	}
-	var rows []CaseRow
+	t := CaseTable{Header: header}
 	for _, l := range lines[2:] {
-		if cr, ok := d.drawnCase(splitDrawn(l), checkAt, caseAt); ok {
-			rows = append(rows, cr)
+		cells := splitDrawn(l)
+		if cr, ok := d.drawnCase(cells, checkAt, caseAt); ok {
+			t.Rows = append(t.Rows, TableRow{CaseRow: cr, Cells: cells})
 		}
 	}
-	return rows
+	return t
 }
 
 // drawnColumns are where the check column and the case column sit in a drawn header, -1 for a column it lacks.
@@ -119,7 +127,8 @@ func (d Declared) drawnColumns(header []string) (checkAt, caseAt int) {
 	return checkAt, caseAt
 }
 
-// drawnCase is the check row of one drawn line's cells; ok is false when its check cell holds no word.
+// drawnCase is the check row of one drawn line's cells; ok is false when its check cell holds no word. Its note is the
+// text of the cells after the check column.
 func (d Declared) drawnCase(cells []string, checkAt, caseAt int) (CaseRow, bool) {
 	if checkAt >= len(cells) {
 		return CaseRow{}, false
@@ -128,11 +137,22 @@ func (d Declared) drawnCase(cells []string, checkAt, caseAt int) (CaseRow, bool)
 	if !found {
 		return CaseRow{}, false
 	}
-	cr := CaseRow{Result: w.Word, Outcome: w.Outcome}
+	cr := CaseRow{Result: w.Word, Outcome: w.Outcome, Note: drawnNote(cells[checkAt+1:])}
 	if caseAt >= 0 && caseAt < len(cells) {
 		cr.Case = cells[caseAt]
 	}
 	return cr, true
+}
+
+// drawnNote is a row's note: its non-empty cells after the check column, in column order, joined with "; ".
+func drawnNote(after []string) string {
+	var parts []string
+	for _, c := range after {
+		if c != "" {
+			parts = append(parts, c)
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // drawMarks are the characters a drawn cell escapes with a backslash, so GFM reads them as text and splitDrawn reads

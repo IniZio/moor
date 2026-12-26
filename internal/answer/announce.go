@@ -63,7 +63,7 @@ func (a *Announcer) Ended(ctx context.Context, t domain.Task) error {
 	if err != nil || channel == "" {
 		return err
 	}
-	out, ok, err := a.announcement(ctx, t, spec.Results)
+	out, ok, err := a.announcement(ctx, t, spec)
 	if err != nil || !ok {
 		return err
 	}
@@ -84,10 +84,11 @@ func (a *Announcer) post(ctx context.Context, id domain.TaskID, channel string, 
 	return fmt.Errorf("announce task %s: %w", id, err)
 }
 
-// announcement is what t tells: the untold rows of its standing result, or its failure when it has none.
-func (a *Announcer) announcement(ctx context.Context, t domain.Task, words domain.ResultWords) (domain.Announcement, bool, error) {
+// announcement is what t tells: the untold rows of the case table its spec reads from its standing result, or its
+// failure when it has none.
+func (a *Announcer) announcement(ctx context.Context, t domain.Task, spec domain.TaskSpec) (domain.Announcement, bool, error) {
 	out := domain.Announcement{Repo: t.Repo, Spec: t.Spec.Name, URL: strings.TrimSuffix(a.d.PublicURL, "/") + "/tasks/" + string(t.ID)}
-	standing, ok, err := a.standing(ctx, t.ID)
+	now, ok, err := a.standing(ctx, t.ID, spec)
 	if err != nil {
 		return out, false, err
 	}
@@ -95,7 +96,6 @@ func (a *Announcer) announcement(ctx context.Context, t domain.Task, words domai
 		out.Failure = failureText(t.Failure)
 		return out, t.State == domain.Failed || t.State == domain.Unanswered, nil
 	}
-	now := domain.ReadCaseTable(standing.Summary, words)
 	before, err := a.before(ctx, t)
 	if err != nil {
 		return out, false, err
@@ -104,13 +104,14 @@ func (a *Announcer) announcement(ctx context.Context, t domain.Task, words domai
 	return out, len(out.Rows) > 0, nil
 }
 
-func (a *Announcer) standing(ctx context.Context, id domain.TaskID) (domain.ResultVersion, bool, error) {
+// standing is the case table spec reads from the standing result of task id, false when it has none.
+func (a *Announcer) standing(ctx context.Context, id domain.TaskID, spec domain.TaskSpec) (domain.CaseTable, bool, error) {
 	versions, err := a.d.Reads.Versions(ctx, id)
 	if err != nil {
-		return domain.ResultVersion{}, false, fmt.Errorf("results of task %s: %w", id, err)
+		return domain.CaseTable{}, false, fmt.Errorf("results of task %s: %w", id, err)
 	}
-	v, ok := domain.StandingVersion(versions)
-	return v, ok, nil
+	table, ok := spec.StandingCases(versions)
+	return table, ok, nil
 }
 
 // before reads the rows of the newest ended run of t's saved task on t's repository that started before t and stands
@@ -125,18 +126,17 @@ func (a *Announcer) before(ctx context.Context, t domain.Task) ([]domain.TableRo
 		if !ranBefore(p, t) {
 			continue
 		}
-		v, ok, err := a.standing(ctx, p.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
 		spec, err := a.d.Spec(ctx, p)
 		if err != nil {
 			return nil, fmt.Errorf("the spec of task %s: %w", p.ID, err)
 		}
-		return domain.ReadCaseTable(v.Summary, spec.Results).Rows, nil
+		table, ok, err := a.standing(ctx, p.ID, spec)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return table.Rows, nil
+		}
 	}
 	return nil, nil
 }

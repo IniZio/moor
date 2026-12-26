@@ -106,6 +106,9 @@ type Deps struct {
 	Events  domain.EventReaders
 	Proxies ProxyAPI
 	Results Results
+	// TaskSpec reads the spec version a task ran under, whose outputs say where its case rows are. Left nil, every task has
+	// the zero spec: the default words and nothing declared.
+	TaskSpec func(ctx context.Context, t domain.Task) (domain.TaskSpec, error)
 	// FileResults says the portal keeps published files in a blob store. Left false, the desk is not offered the publish tool.
 	FileResults bool
 	Skills      Skills
