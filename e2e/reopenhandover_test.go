@@ -15,11 +15,12 @@ import (
 // new desk holds the conversation so far.
 const (
 	handoverFile = "/share/handover.md"
-	reopenLine   = "[desk] This task was reopened after it ended. The conversation so far is in " + handoverFile + ". Read it first; files that were never pushed are gone. The message that reopened the task follows."
+	reopenLine   = "[desk] This task was reopened after it ended. The conversation so far is in " + handoverFile + ". Read it first; files that were never pushed are gone."
 )
 
 // A task whose containers were released and that a message reopens starts in a new desk that holds the conversation so
-// far in /share/handover.md, and its agent hears the reopen line, then the message, and not its first prompt again.
+// far in /share/handover.md, and its agent hears the reopen line and the message as one prompt, and not its first prompt
+// again.
 func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessage(t *testing.T) {
 	l := newLazyTask(t, lazyOpts{env: []string{"PORTAL_KEEP_WINDOW=12s"}})
 	desk := l.name("desk")
@@ -51,8 +52,11 @@ func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessage(t *testing.T
 	t.Logf("the second run's agent heard:\n%s", heard)
 	t.Logf("the event rows of both runs:\n%s", rowsText(t, l))
 
-	if got := strings.Split(strings.TrimSpace(heard), "\n"); len(got) != 2 || got[0] != reopenLine || got[1] != "now update the docs" {
-		t.Errorf("the second run's agent heard %q, want the reopen line, then the message", got)
+	if want := reopenLine + "\n\nnow update the docs"; strings.TrimSpace(heard) != want {
+		t.Errorf("the second run's agent heard %q, want the reopen line, a blank line and the message", heard)
+	}
+	if got, want := deskRead(t, desk, "/desk/prompt.heard"), reopenLine+"\n\nnow update the docs"; got != want {
+		t.Errorf("the second run's first paste was %q, want the reopen line and the message in one paste %q", got, want)
 	}
 	wantInOrder(t, handover, []string{"> Fix the checkout", "Mia wrote", "> also add a test", "published", "line: Added the test.", "run 1 ended: done", "Nothing was left out."})
 	if strings.Contains(handover, "now update the docs") {

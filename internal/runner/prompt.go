@@ -22,9 +22,9 @@ const (
 	RestartLine = "[desk] The session restarted. The task's prompt is in " + PromptFile + ". If you were waiting on ask, run the same ask command again; otherwise carry on with the task."
 	RestartNote = "the restart line, to a later launch"
 	// HandoverFile holds the written summary of the conversation so far in the desk of a task that starts again after
-	// its containers were removed, and ReopenLine is typed in place of its prompt, before the line that reopened it.
+	// its containers were removed, and ReopenLine is typed in place of its prompt, with the line that reopened it after.
 	HandoverFile = "/share/handover.md"
-	ReopenLine   = "[desk] This task was reopened after it ended. The conversation so far is in " + HandoverFile + ". Read it first; files that were never pushed are gone. The message that reopened the task follows."
+	ReopenLine   = "[desk] This task was reopened after it ended. The conversation so far is in " + HandoverFile + ". Read it first; files that were never pushed are gone."
 	// LaunchLabel is the session's label the desk's wrapper sets to each launch of the harness it starts.
 	LaunchLabel = "moor.launch"
 	// HarnessLabel is the session's label its start sets to the launcher's name, which outlives the runner.
@@ -115,6 +115,18 @@ func (r *Runner) keepHandover(ctx context.Context, s wire.TaskStart) error {
 	return nil
 }
 
+// opening is line with the held lines after it, each after a blank line, as one prompt the agent answers in the turn it
+// starts. A held line the paste cannot carry with them stays after it, with the lines behind it.
+func opening(line string, held []heldLine) []heldLine {
+	o := heldLine{Text: line}
+	for len(held) > 0 && pasteable(o.Text+"\n\n"+held[0].Text) {
+		o.Text += "\n\n" + held[0].Text
+		o.With = append(o.With, held[0].ids()...)
+		held = held[1:]
+	}
+	return append([]heldLine{o}, held...)
+}
+
 // awaitTools types launch's line at its deadline from the launch's start, unless its tools were listed first.
 func (r *Runner) awaitTools(j *job, launch string) {
 	wait := r.cfg.PromptWait
@@ -160,7 +172,7 @@ func (r *Runner) meet(j *job) {
 	}
 }
 
-// letGo puts launch's line ahead of the held lines and types them, unless the line went already or the session runs
+// letGo puts launch's line ahead of the held lines, folded into it, and types them, unless the line went already or the session runs
 // another launch: the prompt to the task's first launch, RestartLine to each later one.
 func (r *Runner) letGo(ctx context.Context, j *job, launch string, late bool) {
 	j.typing.Lock()
@@ -176,7 +188,7 @@ func (r *Runner) letGo(ctx context.Context, j *job, launch string, late bool) {
 		note = domain.NoteText(domain.PhasePrompt, ToolsLate)
 	}
 	p.done = launch
-	j.held = append([]heldLine{{Text: line}}, j.held...)
+	j.held = opening(line, j.held)
 	r.saveHeld(j, j.task)
 	j.typing.Unlock()
 	r.typeHeld(ctx, j, j.task)

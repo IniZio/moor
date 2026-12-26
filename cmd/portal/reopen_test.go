@@ -36,13 +36,13 @@ func TestAMessageToADoneTaskWhoseContainersAreGoneStartsItAgainWithTheMessageAft
 	eventually(t, "the line typed", func() bool {
 		mu.Lock()
 		defer mu.Unlock()
-		return slices.Contains(typed, "also add a test")
+		return len(typed) > 0
 	})
 	mu.Lock()
 	got := slices.Clone(typed)
 	mu.Unlock()
-	if want := []string{runner.ReopenLine, "also add a test"}; !slices.Equal(got, want) {
-		t.Errorf("typed into the second session %q, want the reopen line then the line %q", got, want)
+	if want := []string{runner.ReopenLine + "\n\nalso add a test"}; !slices.Equal(got, want) {
+		t.Errorf("typed into the second session %q, want the reopen line then the line in one prompt %q", got, want)
 	}
 	if n := m.host.launches(string(id)); n != 2 {
 		t.Errorf("%d launches, want a second one", n)
