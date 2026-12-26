@@ -348,7 +348,7 @@ func TestAKeyMakesAStartSentAgainOneTaskNotTwo(t *testing.T) {
 		t.Errorf("a key reused for other work: error %v, %q", isErr, text)
 	}
 	args["prompt"], args["harness"], args["forge"] = "Add a coupon field", "grok", []any{"push"}
-	if text, isErr := asPerson(t, srv, "mia.session", "task_start", args); !isErr || text != "That key already started a task with another harness and forge. Use a new key to start another.\n" {
+	if text, isErr := asPerson(t, srv, "mia.session", "task_start", args); !isErr || text != "That key already started a task with another harness and GitHub access. Use a new key to start another.\n" {
 		t.Errorf("a key reused with a grant it did not have: error %v, %q", isErr, text)
 	}
 	delete(args, "harness")

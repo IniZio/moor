@@ -168,6 +168,16 @@ func (s *Service) Spec(ctx context.Context, repo domain.Repo) (domain.RepoSpec, 
 	return spec, v, nil
 }
 
+// PromptForge is the GitHub access the newest version of the repository's spec gives the prompts started there, and its
+// version; no grants, and version 0, before the first save.
+func (s *Service) PromptForge(ctx context.Context, repo domain.Repo) ([]domain.ForgeGrant, int, error) {
+	spec, v, err := s.Spec(ctx, repo)
+	if err != nil {
+		return nil, 0, err
+	}
+	return spec.Prompts.Forge, v.N, nil
+}
+
 // Save stores the document as a new version, refusing a base that is not the newest version.
 func (s *Service) Save(ctx context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error) {
 	cur, err := s.newest(ctx, in.Repo)

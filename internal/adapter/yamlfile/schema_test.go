@@ -265,6 +265,8 @@ func TestSchemaKeysMatchParserKeys(t *testing.T) {
 		{repo, RepoSpecSchema(), parseRepo, []probe{
 			{"repo spec", nil, nil, nil},
 			{"repo secret", []any{"secrets", "quay"}, []string{"secrets", "*"}, []string{"secret"}},
+			{"prompts", []any{"prompts"}, []string{"prompts"}, nil},
+			{"prompts permissions", []any{"prompts", "permissions"}, []string{"prompts", "permissions"}, nil},
 		}},
 		{spec, TaskSpecSchema(), parseSpec, []probe{
 			{"task spec", nil, nil, nil},

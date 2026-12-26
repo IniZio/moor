@@ -56,6 +56,10 @@ func TestParseRepoSpecExampleCarriesEveryKey(t *testing.T) {
 	if want := []domain.Repo{{Host: "github.com", Path: "oursky/freshup-shared"}}; !reflect.DeepEqual(s.Read, want) {
 		t.Errorf("read %+v, want %+v", s.Read, want)
 	}
+	wantPrompts := []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush, domain.ForgePullRequest}}}
+	if !reflect.DeepEqual(s.Prompts.Forge, wantPrompts) {
+		t.Errorf("prompts forge %+v, want %+v", s.Prompts.Forge, wantPrompts)
+	}
 	if len(s.Secrets) != 2 {
 		t.Fatalf("secrets %+v", s.Secrets)
 	}

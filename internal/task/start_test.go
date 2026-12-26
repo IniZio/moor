@@ -48,7 +48,7 @@ func TestAStartAgainWithOtherHarnessOrForgeNamesWhatDiffers(t *testing.T) {
 	other.Harness, other.Forge = "grok", []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{"read"}}}
 	_, err := h.svc.StartByPerson(h.ctx(), other)
 	var taken *task.IDTakenError
-	if !errors.Is(err, task.ErrIDTaken) || !errors.As(err, &taken) || !slices.Equal(taken.Differs, []string{"harness", "forge"}) {
+	if !errors.Is(err, task.ErrIDTaken) || !errors.As(err, &taken) || !slices.Equal(taken.Differs, []string{"harness", "GitHub access"}) {
 		t.Errorf("same id, other harness and forge: err = %v", err)
 	}
 }

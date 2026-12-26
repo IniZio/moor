@@ -106,12 +106,12 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		db.Close()
 		return nil, err
 	}
-	taskCfg := withOperations(taskConfig(), cfg)
-	taskCfg.Harnesses, taskCfg.Blobs, taskCfg.OwnKey, taskCfg.Watches = svc.Harnesses, cfg.blobStore, svc.CheckOwnKey, db.Watches
+	repoSpecs := newRepoSpecs(cfg, db, svc, box)
+	taskCfg := serviceConfig(cfg, db, svc, repoSpecs)
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, read, closeHome := specSource(ctx, cfg, hub, db)
 	warmCtx, stopWarm := context.WithCancel(ctx)
-	warms, repos, reads, repoSpecs := newWarmAndRepos(cfg, db, hub, specs, svc, box)
+	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs, repoSpecs)
 	fan := pushFan{warms}
 	if hub.pushes != nil {
 		fan = append(fan, hub.pushes)
@@ -163,21 +163,27 @@ func startNotifier(ctx context.Context, deps web.Deps, every time.Duration) (*we
 	return n, func() { cancel(); <-done }
 }
 
-// newWarmAndRepos makes the App's repository list, the warm service that builds each repository it gains, the
-// repository specs, and the read sets, whose submodules and spec reads count only on that list and whose pins come
-// from the home's lock file.
-func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSource, svc *settings.Service, box settings.Sealer) (*warm.Service, *settings.RepoList, *readSets, *repospec.Service) {
+// serviceConfig is the task service's config: the product's limits and operations, and what it reads of the settings,
+// the stored keys and the repository specs.
+func serviceConfig(cfg config, db *store.Store, svc *settings.Service, repoSpecs *repospec.Service) task.Config {
+	c := withOperations(taskConfig(), cfg)
+	c.Harnesses, c.Blobs, c.OwnKey, c.Watches, c.PromptForge = svc.Harnesses, cfg.blobStore, svc.CheckOwnKey, db.Watches, repoSpecs.PromptForge
+	return c
+}
+
+// newWarmAndRepos makes the App's repository list, the warm service that builds each repository it gains, and the read
+// sets, whose submodules and spec reads count only on that list and whose pins come from the home's lock file.
+func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSource, repoSpecs *repospec.Service) (*warm.Service, *settings.RepoList, *readSets) {
 	var warms *warm.Service
 	repos := settings.NewRepoList(hub, systemClock{}, func(added []domain.Repo) { warms.Joined(added) })
 	hub.installs = repos
 	warms = newWarm(cfg, db, hub, specs, repos)
-	repoSpecs := newRepoSpecs(cfg, db, svc, box)
 	reads := newReadSets(hub, repos.Allowed, nil)
 	reads.specReads = repoSpecs.Reads
 	if h, ok := specs.(*homeRepo); ok {
 		reads.pins = h.pinnedRepos
 	}
-	return warms, repos, reads, repoSpecs
+	return warms, repos, reads
 }
 
 // openStore opens the store and the secret box, and moves people to person keys when own sign-in is on.

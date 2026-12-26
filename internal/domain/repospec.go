@@ -26,6 +26,15 @@ type RepoSpec struct {
 	Read []Repo
 	// Channel is where a saved task that notifies tells this repository's results, empty for nowhere.
 	Channel string
+	// Prompts is what a prompt started on this repository starts with.
+	Prompts RepoPrompts
+}
+
+// RepoPrompts is what a prompt started on a repository starts with.
+type RepoPrompts struct {
+	// Forge is the GitHub access it starts with: the "." entry alone, which no entry at all, or an entry with no
+	// actions, tells apart. None means the spec sets none, and a prompt starts with read.
+	Forge []ForgeGrant
 }
 
 // RepoSpecKey is a key a repository spec takes and the form of its value.
@@ -40,6 +49,7 @@ func RepoSpecKeys() []RepoSpecKey {
 		{"setup", "the setup command, one line; there is no default"},
 		{"secrets", "map of a name to {hosts, send, allow}, a key and the hosts it is sent to; its value is set on the repository's Keys tab, never here"},
 		{"read", "list of extra repositories to read, as host/owner/name"},
+		{"prompts", "what a prompt started on this repository starts with: permissions: {forge: {\".\": [read, push]}}, the GitHub access it gets; leave it out for read only, or write \".\": [] for none"},
 		{string(NotifySlack), "the Slack channel, by id or #name, that saved tasks which notify slack tell this repository's results in"},
 	}
 }

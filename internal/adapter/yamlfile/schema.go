@@ -117,7 +117,22 @@ type repoSpecDoc struct {
 	Setup    string                `json:"setup,omitempty" jsonschema_description:"The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree, before the agent starts." jsonschema:"pattern=^[^\\r\\n]*$"`
 	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"Keys for this repository alone, by name, each with the hosts it is sent to. Their values are set on the repository's Keys tab, never in this text."`
 	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub App must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
+	Prompts  *promptsDoc           `json:"prompts,omitempty" jsonschema_description:"What a prompt started on this repository starts with. Leave out for read only."`
 	Slack    string                `json:"slack,omitempty" jsonschema_description:"The Slack channel, by id or #name, that saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to post nothing."`
+}
+
+type promptsDoc struct {
+	Permissions *promptPermissions `json:"permissions,omitempty" jsonschema_description:"What a prompt may do on GitHub. Leave out for read only."`
+}
+
+type promptPermissions struct {
+	Forge promptForgeDoc `json:"forge,omitempty" jsonschema_description:"GitHub access a prompt on this repository starts with. List only \".\"; leave it out for read. \".\": [] gives none."`
+}
+
+type promptForgeDoc struct{}
+
+func (promptForgeDoc) JSONSchema() *jsonschema.Schema {
+	return obj(props{{".", forgeActions()}})
 }
 
 type repoHostDoc struct{}
@@ -228,6 +243,15 @@ type permissions struct {
 type forgeDoc struct{}
 
 func (forgeDoc) JSONSchema() *jsonschema.Schema {
+	return &jsonschema.Schema{
+		Type:                 "object",
+		Description:          "GitHub access per repository: \".\" is the one the run started on. pull_request needs push.",
+		AdditionalProperties: forgeActions(),
+	}
+}
+
+// forgeActions is the schema of the actions one repository's entry lists.
+func forgeActions() *jsonschema.Schema {
 	actions := []any{"read", "push", "pull_request", "comment", "review", "label"}
 	rule := withDesc(obj(props{
 		{"push", withDesc(obj(props{
@@ -235,13 +259,7 @@ func (forgeDoc) JSONSchema() *jsonschema.Schema {
 			{"paths", withDesc(&jsonschema.Schema{Type: "array", MinItems: ptr(uint64(1)), Items: &jsonschema.Schema{Type: "string", MinLength: ptr(uint64(1))}}, "Paths a push may change, from the repository's root. Leave out for any.")},
 		}, "branches"), "Push to those branches, and no others unless plain push is listed too.")},
 	}, "push"), "A push rule.")
-	return &jsonschema.Schema{
-		Type:        "object",
-		Description: "GitHub access per repository: \".\" is the one the run started on. pull_request needs push.",
-		AdditionalProperties: &jsonschema.Schema{
-			Type: "array", UniqueItems: true, Items: &jsonschema.Schema{OneOf: []*jsonschema.Schema{{Type: "string", Enum: actions}, rule}},
-		},
-	}
+	return &jsonschema.Schema{Type: "array", UniqueItems: true, Items: &jsonschema.Schema{OneOf: []*jsonschema.Schema{{Type: "string", Enum: actions}, rule}}}
 }
 
 type concurrency struct {

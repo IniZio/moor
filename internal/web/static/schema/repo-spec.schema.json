@@ -133,6 +133,85 @@
       "type": "array",
       "description": "Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub App must be installed on each."
     },
+    "prompts": {
+      "properties": {
+        "permissions": {
+          "properties": {
+            "forge": {
+              "properties": {
+                ".": {
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "read",
+                          "push",
+                          "pull_request",
+                          "comment",
+                          "review",
+                          "label"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "push": {
+                            "properties": {
+                              "branches": {
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": "array",
+                                "minItems": 1,
+                                "uniqueItems": true,
+                                "description": "Branches a run may push to, fast-forward only."
+                              },
+                              "paths": {
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "type": "array",
+                                "minItems": 1,
+                                "description": "Paths a push may change, from the repository's root. Leave out for any."
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "branches"
+                            ],
+                            "description": "Push to those branches, and no others unless plain push is listed too."
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "push"
+                        ],
+                        "description": "A push rule."
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                }
+              },
+              "additionalProperties": false,
+              "type": "object",
+              "description": "GitHub access a prompt on this repository starts with. List only \".\"; leave it out for read. \".\": [] gives none."
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "description": "What a prompt may do on GitHub. Leave out for read only."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "What a prompt started on this repository starts with. Leave out for read only."
+    },
     "slack": {
       "type": "string",
       "description": "The Slack channel, by id or #name, that saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to post nothing."
