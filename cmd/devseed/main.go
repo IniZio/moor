@@ -25,18 +25,21 @@ func main() {
 	repo := flag.String("repo", "example-org/shop-web", "repository of a played task, which Settings must allow for its page to be useful")
 	publish := flag.String("publish", "", "publish a result on the task with this number, as a runner and an agent would")
 	line := flag.String("line", "Five of five flows passed.", "the one line of the result published with -publish")
+	folder := flag.String("folder", "", "with -publish, publish this folder's files as the publish tool does, to the blob store PORTAL_BLOBS_* names")
 	total := flag.Int("tasks", envCount("DEVSEED_TASKS"), "seed this many tasks in all, the scenes and older ones after them, to scroll the Tasks list (DEVSEED_TASKS); 0 seeds the scenes alone")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	var err error
 	switch {
+	case *publish != "" && *folder != "":
+		err = publishFolder(ctx, *dsn, *publish, *line, *folder)
 	case *publish != "":
 		err = publishTask(ctx, *dsn, *publish, *line, *resultURL)
 	case *playName != "":
 		err = playOne(ctx, *dsn, *playName, *repo, *pace, *resultURL)
 	default:
-		err = run(ctx, *dsn, time.Now().UTC(), *total)
+		err = seed(ctx, *dsn, time.Now().UTC(), *total)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "devseed:", err)
@@ -75,7 +78,20 @@ func envCount(name string) int {
 	return max(n, 0)
 }
 
-func run(ctx context.Context, dsn string, now time.Time, total int) error {
+// seed fills the database with the blob store PORTAL_BLOBS_* names. With none, the runs that publish files are left
+// out, and it says so.
+func seed(ctx context.Context, dsn string, now time.Time, total int) error {
+	blobs, err := blobStore()
+	if err != nil {
+		return err
+	}
+	if !keepsFiles(blobs) {
+		fmt.Fprintln(os.Stderr, "devseed: no blob store (PORTAL_BLOBS_*), so the Regression check runs, which publish files, are left out")
+	}
+	return run(ctx, dsn, blobs, now, total)
+}
+
+func run(ctx context.Context, dsn string, blobs domain.BlobStore, now time.Time, total int) error {
 	db, err := store.Open(ctx, dsn)
 	if err != nil {
 		return fmt.Errorf("open the database: %w", err)
@@ -90,8 +106,12 @@ func run(ctx context.Context, dsn string, now time.Time, total int) error {
 	if err := seedTry(ctx, db, now); err != nil {
 		return err
 	}
-	list := slices.Concat(scenes, inboxScenes, regressionScenes, []scene{conversation, twoQuestions, talking}, heldScenes)
-	if err := seedScenes(ctx, db, now, append(list, olderScenes(total-len(list))...)); err != nil {
+	checks := regressionScenes
+	if !keepsFiles(blobs) {
+		checks = nil
+	}
+	list := slices.Concat(scenes, inboxScenes, checks, markdownScenes, []scene{conversation, twoQuestions, talking}, heldScenes)
+	if err := seedScenes(ctx, db, blobs, now, append(list, olderScenes(total-len(list))...)); err != nil {
 		return err
 	}
 	if err := seedQueue(ctx, db, now); err != nil {
