@@ -197,6 +197,31 @@ func TestAMentionHeldWhileTheAgentAnswersAnotherGetsItsOwnReply(t *testing.T) {
 	}
 }
 
+// A mention held while the agent works is not typed to it: a second reply in the same turn names the first and posts
+// nothing under the held one, which gets its own reply once typed.
+func TestASecondReplyInATurnNamesTheFirstAndLeavesTheHeldMention(t *testing.T) {
+	w := newReplyWorld(t)
+	w.mention("7")
+	if _, err := w.replica().Reply(context.Background(), "t1", "Working on it."); err != nil {
+		t.Fatal(err)
+	}
+	w.held("8")
+	said, err := w.replica().Reply(context.Background(), "t1", "Added.")
+	if err != nil || said != "Already replied on GitHub: https://github.com/example-org/shop-web/pull/90#issuecomment-97\n" {
+		t.Fatalf("the second reply: said %q, err %v, want the address of the reply under 7", said, err)
+	}
+	if len(w.posts) != 1 || w.posts[0].Key != "reply-github-comment-7" {
+		t.Fatalf("posts %+v, want only the one under 7", w.posts)
+	}
+	w.lineOut("8")
+	if said, err := w.replica().Reply(context.Background(), "t1", "For 8."); err != nil || !strings.HasPrefix(said, "Posted on GitHub: ") {
+		t.Fatalf("the reply to 8: said %q, err %v", said, err)
+	}
+	if len(w.posts) != 2 || w.posts[1].Key != "reply-github-comment-8" || w.posts[1].Text != "For 8." {
+		t.Errorf("posts %+v, want For 8. under 8", w.posts)
+	}
+}
+
 func TestAFailedReplyLeavesOneRowAPersonReadsAndTellsTheAgent(t *testing.T) {
 	w := newReplyWorld(t)
 	w.mention("7")

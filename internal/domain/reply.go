@@ -33,7 +33,8 @@ func Replied(r Reply, url string) MessageData {
 type Mentioned struct {
 	Open  []Mention
 	Typed *Mention
-	// Answer is the reply to the newest mention, when every mention is answered.
+	// Answer is the reply to the newest mention when every mention is answered, else the newest reply posted since the
+	// last turn ended, nil when there is neither.
 	Answer *MessageData
 }
 
@@ -46,18 +47,35 @@ type Mention struct {
 // MentionedIn reads the mentions of rows.
 func MentionedIn(rows []EventRow) Mentioned {
 	var all []Mention
+	var turnReply *MessageData
 	replies := map[string]MessageData{}
 	for _, r := range rows {
 		var d MessageData
 		switch {
+		case turnEnded(r):
+			turnReply = nil
 		case r.Kind != KindMessage || json.Unmarshal(r.Data, &d) != nil:
 		case d.Role == RoleAgent && d.Source == SourceReply:
-			replies[d.ID] = d
+			replies[d.ID], turnReply = d, &d
 		case d.Role == RolePerson && d.Origin != nil:
 			all = append(all, Mention{MessageData: d, Seq: r.Seq})
 		}
 	}
-	return mentionsOf(all, replies, LinesOut(rows))
+	m := mentionsOf(all, replies, LinesOut(rows))
+	if m.Answer == nil {
+		m.Answer = turnReply
+	}
+	return m
+}
+
+// turnEnded tells whether r is a note that the agent's turn ended.
+func turnEnded(r EventRow) bool {
+	var n NoteData
+	if r.Kind != KindNote || json.Unmarshal(r.Data, &n) != nil {
+		return false
+	}
+	phase, _ := NotePhase(n.Text)
+	return phase == PhaseTurn
 }
 
 // mentionsOf reads all, oldest first, against the replies by key and the lines typed.
@@ -77,9 +95,11 @@ func mentionsOf(all []Mention, replies map[string]MessageData, typed map[string]
 }
 
 // Target is the mention a reply of the agent goes under: the newest it was typed, or, when the portal has noted none out
-// yet, the newest open one, which the agent was typed before the note was kept. Nil when none is open.
+// yet and the agent has not replied this turn, the newest open one, which the agent was typed before the note was kept.
+// Once the agent replied this turn, the note of each mention it was typed is kept, so an open one with no note is held.
+// Nil when none is open or every open one is held.
 func (m Mentioned) Target() *Mention {
-	if m.Typed != nil || len(m.Open) == 0 {
+	if m.Typed != nil || len(m.Open) == 0 || m.Answer != nil {
 		return m.Typed
 	}
 	return &m.Open[len(m.Open)-1]
