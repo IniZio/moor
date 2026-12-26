@@ -121,13 +121,13 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warms.Start(warmCtx)
 	closeHomeOnly := closeHome
 	closeHome = func() { closeHomeOnly(); stopWarm(); warms.Wait() }
-	keyboard := &conversation.Keyboard{}
-	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{keyboard: keyboard, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
+	keyboard, replies := &conversation.Keyboard{}, conversation.NewReplies(conversation.ReplyDeps{Tasks: db, Rows: db, Messages: tasks, Failures: tasks, Replier: replier{hub}, PublicURL: cfg.publicURL})
+	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{reports: turnTasks{tasks, replies, hub}, keyboard: keyboard, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
 		OwnKey: tasks.OwnKey, Clock: systemClock{}, Config: taskCfg,
-		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: conversation.New(conversation.Deps{Tasks: db, Lines: terms{rn.control}}),
+		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: heardHands{conversation.New(conversation.Deps{Tasks: db, Lines: terms{rn.control}}), hub},
 	})
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable))
 	hub.people = signIn
@@ -136,7 +136,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Settings: svc, RepoSpecs: repoSpecs, PromptSettings: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
 		Machines: rn.machines, PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)},
-		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)).saving(svc), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,
+		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)).saving(svc), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Replies: replies, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,
 		Home: homeFiles(cfg), SignIn: webSignIn(cfg, signIn, box), Sights: webSights(signIn), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Schedules: yamlfile.Crons{}, Pauses: db, Notify: db, Announce: newAnnouncer(cfg, db, svc, tasks), Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},

@@ -127,7 +127,7 @@ func (w *mentionWorld) messages(id domain.TaskID) []domain.MessageData {
 	return out
 }
 
-const heardText = "kai on GitHub wrote at https://github.com/example-org/shop-web/pull/90#issuecomment-7:\n\nadd a test for the export"
+const heardText = "kai on GitHub wrote at https://github.com/example-org/shop-web/pull/90#issuecomment-7; answer with the reply tool:\n\nadd a test for the export"
 
 func TestAMentionReachesTheTaskThatOpenedThePullRequest(t *testing.T) {
 	w := newMentionWorld(t, mentionCfg)

@@ -118,6 +118,8 @@ type Deps struct {
 	// TaskTokens checks a desk's bearer on the MCP server. Left nil, the portal serves no MCP.
 	TaskTokens TaskTokens
 	Asks       Asks
+	// Replies posts the agent's reply where a person mentioned the GitHub App. Left nil, the desk is not offered the reply tool.
+	Replies Replies
 	// Notify and Push serve levels, the Inbox and Web Push. Left nil, the portal offers none.
 	Notify Notify
 	Push   Pusher

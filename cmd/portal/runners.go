@@ -58,6 +58,8 @@ type runnerSources struct {
 	heads    func(context.Context, domain.Repo) (domain.WarmHead, error)
 	// public tells whether the forge serves a repository with no token.
 	public func(context.Context, domain.Repo) (bool, error)
+	// reports is the task service the machines report to.
+	reports machine.Tasks
 }
 
 func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Service, svc *settings.Service, from runnerSources) *runners {
@@ -66,7 +68,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
 	rel := releasesOf(cfg, rn.log)
 	rn.control = machine.NewControl(machine.ControlConfig{
-		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
+		Store: db, Tasks: from.reports, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
 		BoxEnv: ruleEnv(svc, from.specs, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, nil, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home, lockedSpec(db))), EtcHosts: specEtcHosts(lockedSpec(db)), Admit: admitStart(from.reads, from.home), Settings: db.LatestSettings, RepoSpec: db.LatestRepoSpec, TaskSpec: ownSpec(db), Images: cfg.images, Lock: taskLocks(db, from.home, from.heads), Readable: readableRepos(svc, from.reads), Public: from.public, FillLock: db.FillLock, Cloned: db.RecordClone, Refused: svc.RecordBlocked, Usage: db.KeepUsage, Transcript: recordTranscript(tasks), Locked: db.LockedImages, Tick: cfg.linkTick, Holder: rn.holder, KeepEnded: cfg.keepEnded, CPUFloor: &cfg.cpuFloor, Log: rn.log,
 		Releases: rel, Warm: from.warm, GitCache: from.git,
 		StartsEnded: func(ctx context.Context, id domain.TaskID) (string, bool, error) {
