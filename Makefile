@@ -1,4 +1,4 @@
-YIELD_PROCESSORS_TO_TASKS := $(shell renice -n 19 -p $$PPID >/dev/null 2>&1)
+YIELD_PROCESSORS_TO_TASKS := $(if $(filter 0,$(MOOR_HOST_NICE)),,$(shell renice -n 19 -p $$PPID >/dev/null 2>&1))
 GOLANGCI_LINT_VERSION := 2.13.2
 GOVULNCHECK_VERSION := 1.8.0
 
