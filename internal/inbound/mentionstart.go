@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -15,50 +16,82 @@ import (
 // or set their key, starts once they have, with no second ask: yes. Return false and Resume starts nothing.
 func startsWhenConnected() bool { return true }
 
-// startThread starts the task of a thread no task holds, for the person the comment's author is linked to, on their own
-// key, in the transaction that stored the delivery: a redelivery, or the same delivery on another replica, finds the
-// delivery stored and starts nothing. Two mentions on one new thread at once each try, and the thread's one-task index
-// refuses the second, whose line then goes to the first's task.
-func (s *Service) startThread(ctx context.Context, tx Tx, in domain.Inbound) (domain.InboundResult, []task.Effect, *heardLine, error) {
+// The beginnings of the outcomes of a mention on a thread no task held, which the card it asks for is read from.
+const (
+	outcomeStarted    = "started task "
+	outcomeWaiting    = "waiting: "
+	outcomeNotStarted = "not started: "
+)
+
+// cardOf is the card a mention's stored outcome asked for, CardNone for a mention that reached a task or was ignored.
+func cardOf(outcome string) domain.StartCard {
+	switch {
+	case strings.HasPrefix(outcome, outcomeStarted):
+		return domain.CardStarted
+	case strings.HasPrefix(outcome, outcomeWaiting):
+		return domain.CardConnect
+	case strings.HasPrefix(outcome, outcomeNotStarted):
+		return domain.CardNotStarted
+	}
+	return domain.CardNone
+}
+
+// startMention starts the task of thread k, which no task holds, for the person the comment's author is linked to, on
+// their own key, in the transaction that stored the delivery: a redelivery, or the same delivery on another replica,
+// finds the delivery stored and starts nothing. The first mention of a thread opens its row before it starts, as a said
+// line does, so a second mention at the same instant waits for that row and reaches its task. An author not linked yet
+// opens no row: the thread stays free for the next writer, and the mention waits on its comment for Connect. A start
+// moor refuses leaves the row with no task, and the next linked writer's mention starts it on their own key.
+func (s *Service) startMention(ctx context.Context, tx Tx, in domain.Inbound, k domain.ThreadKey, found bool) (mentioned, error) {
 	c := in.Comment
 	by, linked, err := tx.PersonOf(ctx, domain.Account{Surface: domain.SurfaceGitHub, ID: strconv.FormatInt(c.AuthorID, 10)})
 	if err != nil {
-		return domain.InboundResult{}, nil, nil, fmt.Errorf("read who wrote the comment: %w", err)
+		return mentioned{}, fmt.Errorf("read who wrote the comment: %w", err)
 	}
 	if !linked {
-		why := "waiting: " + c.Author + "'s " + c.Surface + " account is not connected to moor " + waitMark(*c)
-		return domain.InboundResult{Outcome: why, Card: domain.CardConnect}, nil, nil, nil
+		why := outcomeWaiting + c.Author + "'s " + c.Surface + " account is not connected to moor " + c.WaitMark()
+		return mentioned{res: domain.InboundResult{Outcome: why, Card: domain.CardConnect}}, nil
 	}
+	if !found {
+		line := c.Heard(in.Source)
+		opened, err := tx.OpenThread(ctx, k, domain.Thread{StartedBy: by, Line: &line}, s.d.Clock.Now())
+		if err != nil {
+			return mentioned{}, fmt.Errorf("open the thread: %w", err)
+		}
+		if !opened {
+			return s.route(ctx, tx, in)
+		}
+	}
+	return s.startOnThread(ctx, tx, in, k, by)
+}
+
+// startOnThread starts the task of thread k for by and gives the thread that task. Of two starts at once on a thread
+// whose start was refused before, the second finds the thread taken and its transaction routes again.
+func (s *Service) startOnThread(ctx context.Context, tx Tx, in domain.Inbound, k domain.ThreadKey, by domain.Person) (mentioned, error) {
 	out, err := s.mentionStart(ctx, tx, in, by)
-	if errors.Is(err, domain.ErrThreadTaken) {
-		return s.hearOnThread(ctx, tx, in)
-	}
 	if why := startRefusal(err); why != "" {
-		return domain.InboundResult{Outcome: "not started: " + why + " " + waitMark(*c), Card: domain.CardNotStarted}, nil, nil, nil
+		if err := tx.ClearThreadText(ctx, k); err != nil {
+			return mentioned{}, fmt.Errorf("clear the thread's text: %w", err)
+		}
+		why = outcomeNotStarted + why + " " + in.Comment.WaitMark()
+		return mentioned{res: domain.InboundResult{Outcome: why, Card: domain.CardNotStarted}}, nil
 	}
 	if err != nil {
-		return domain.InboundResult{}, nil, nil, err
+		return mentioned{}, err
 	}
 	id := out.Task.ID
+	took, err := tx.StartThread(ctx, k, id)
+	if err != nil {
+		return mentioned{}, fmt.Errorf("start the thread: %w", err)
+	}
+	if !took {
+		return mentioned{}, errRaced
+	}
 	if err := tx.LinkInbound(ctx, in.Source, in.DeliveryID, id); err != nil {
-		return domain.InboundResult{}, nil, nil, fmt.Errorf("link the delivery to task %s: %w", id, err)
+		return mentioned{}, fmt.Errorf("link the delivery to task %s: %w", id, err)
 	}
-	return domain.InboundResult{Tasks: []domain.TaskID{id}, Outcome: "started task " + string(id), Card: domain.CardStarted}, out.Effects, nil, nil
-}
-
-// hearOnThread passes the mention to the task another mention started on its thread a moment before.
-func (s *Service) hearOnThread(ctx context.Context, tx Tx, in domain.Inbound) (domain.InboundResult, []task.Effect, *heardLine, error) {
-	id, found, err := tx.ThreadTask(ctx, in.Comment.Repo, in.Comment.Number)
-	if err != nil || !found {
-		return domain.InboundResult{}, nil, nil, fmt.Errorf("find the task that holds %s (found %v): %w", in.Comment.Thread(), found, err)
-	}
-	return s.hearOn(ctx, tx, in, id)
-}
-
-// waitMark names the comment a mention that did not start waits on, which ends its stored outcome: Resume finds the
-// delivery by it, and the comment's text is read again from its source, never stored.
-func waitMark(c domain.Comment) string {
-	return fmt.Sprintf("(comment %d by %s user %d)", c.ID, c.Surface, c.AuthorID)
+	res := domain.InboundResult{Tasks: []domain.TaskID{id}, Outcome: outcomeStarted + string(id), Card: domain.CardStarted}
+	return mentioned{res: res, effects: out.Effects}, nil
 }
 
 // startRefusal is the sentence that says why a start was refused as it was made, empty for any other err.
@@ -107,7 +140,7 @@ func (s *Service) mentionStart(ctx context.Context, tx Tx, in domain.Inbound, by
 	said := c.Heard(in.Source)
 	said.Text = c.Ask
 	return task.New(tx, s.d.Clock, s.d.Config).StartByPerson(ctx, task.StartInput{ //nolint:wrapcheck // the task service's own words
-		ID: id, Repo: c.Repo, By: by, RepoDefault: true, Ref: ref, Said: &said, Thread: c.Thread(),
+		ID: id, Repo: c.Repo, By: by, RepoDefault: true, Ref: ref, Prompt: said.Line(), Said: &said,
 	})
 }
 
@@ -128,9 +161,9 @@ func (s *Service) checkout(ctx context.Context, c domain.Comment) (string, domai
 	if c.OnIssue {
 		return "", "", nil
 	}
-	head, err := s.d.Threads.PullHead(ctx, c.Repo, c.Number)
+	head, err := s.d.Pulls.PullHead(ctx, c.Repo, c.Number)
 	if err != nil {
-		return "", "", fmt.Errorf("read pull request %s: %w", c.Thread(), err)
+		return "", "", fmt.Errorf("read pull request %s#%d: %w", c.Repo, c.Number, err)
 	}
 	ref, commit := head.Checkout()
 	return ref, commit, nil
@@ -153,7 +186,6 @@ func (s *Service) mentionSaved(ctx context.Context, tx Tx, in domain.Inbound, by
 		return task.Outcome{}, fmt.Errorf("task number: %w", err)
 	}
 	s.number(&ev, id, runKind{})
-	ev.Thread = c.Thread()
 	svc := task.New(tx, s.d.Clock, s.d.Config)
 	out, err := svc.StartByEvent(ctx, ev)
 	if err != nil {
@@ -190,42 +222,35 @@ func (s *Service) threadEvent(ctx context.Context, file domain.SpecFile, c domai
 
 // Resume starts the task a mention waited to start, once its writer connected their account or set their key: the
 // stored delivery is taken back from its waiting outcome, so of two resumes, or a resume and a redelivery, one starts
-// it. c is the comment as its source gives it now.
+// it. c is the comment as its source gives it now. The result names the delivery it took back.
 func (s *Service) Resume(ctx context.Context, source domain.EventSource, c domain.Comment) (domain.InboundResult, error) {
 	if !startsWhenConnected() {
 		return domain.InboundResult{Outcome: "a waiting mention starts only when it is written again"}, nil
 	}
-	var res domain.InboundResult
-	var effects []task.Effect
-	var heard *heardLine
-	err := s.d.Store.InTx(ctx, func(tx Tx) error {
-		var err error
-		res, effects, heard, err = s.resume(ctx, tx, source, c)
-		return err
-	})
+	res, err := s.racedTx(ctx, func(tx Tx) (mentioned, error) { return s.resume(ctx, tx, source, c) })
 	if err != nil {
 		return domain.InboundResult{}, fmt.Errorf("resume comment %d: %w", c.ID, err)
 	}
-	s.afterMention(ctx, effects, heard)
 	return res, nil
 }
 
-func (s *Service) resume(ctx context.Context, tx Tx, source domain.EventSource, c domain.Comment) (domain.InboundResult, []task.Effect, *heardLine, error) {
-	delivery, outcome, found, err := tx.WaitingDelivery(ctx, source, waitMark(c))
+func (s *Service) resume(ctx context.Context, tx Tx, source domain.EventSource, c domain.Comment) (mentioned, error) {
+	delivery, outcome, found, err := tx.WaitingDelivery(ctx, source, c.WaitMark())
 	if err != nil {
-		return domain.InboundResult{}, nil, nil, fmt.Errorf("find the delivery waiting on comment %d: %w", c.ID, err)
+		return mentioned{}, fmt.Errorf("find the delivery waiting on comment %d: %w", c.ID, err)
 	}
 	if !found {
-		return domain.InboundResult{Outcome: "no mention waits on comment " + strconv.FormatInt(c.ID, 10)}, nil, nil, nil
+		return mentioned{res: domain.InboundResult{Outcome: "no mention waits on comment " + strconv.FormatInt(c.ID, 10)}}, nil
 	}
 	in := domain.Inbound{Source: source, DeliveryID: delivery, Comment: &c}
 	again, err := tx.ReclaimInbound(ctx, source, delivery, outcome)
 	if err != nil {
-		return domain.InboundResult{}, nil, nil, fmt.Errorf("reclaim the delivery: %w", err)
+		return mentioned{}, fmt.Errorf("reclaim the delivery: %w", err)
 	}
-	if !again {
-		res, err := s.seen(ctx, tx, in)
-		return res, nil, nil, err
+	out, err := s.seenMention(ctx, tx, in)
+	if again {
+		out, err = s.routeAndFinish(ctx, tx, in)
 	}
-	return s.routeAndFinish(ctx, tx, in)
+	out.res.Delivery = delivery
+	return out, err
 }

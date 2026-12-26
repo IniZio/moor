@@ -14,25 +14,19 @@ import (
 // maxOpenedPulls caps how many addresses OpenedPulls gives, which a proxy keeps in its policy.
 const maxOpenedPulls = 100
 
-// ThreadTask is the task of the thread of pull request or issue number on repo: the one a mention there started, which
-// the thread's index makes one at most, else the newest task whose output row is that pull request, of those
-// OpenedPulls counts. False when neither is.
-func (s *Store) ThreadTask(ctx context.Context, repo domain.Repo, number int) (domain.TaskID, bool, error) {
+// PullOpener is the newest task whose output row is pull request pull on repo, of those OpenedPulls counts.
+func (s *Store) PullOpener(ctx context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error) {
 	var id string
-	err := s.db.QueryRow(ctx, `SELECT id FROM (
-			SELECT t.id, 0 AS rank, t.created_at AS at FROM tasks t WHERE t.thread = $4
-			UNION ALL
-			SELECT t.id, 1, e.at FROM task_events e JOIN tasks t ON t.id = e.task_id
-			WHERE t.repo_host = $1 AND t.repo_path = $2 AND t.draft_of = '' AND t.arm_run = ''
-				AND e.kind = 'output' AND e.data->>'kind' = 'pull_request' AND lower(e.data->>'url') = $3
-		) found ORDER BY rank, at DESC, id DESC LIMIT 1`,
-		string(repo.Host), string(repo.Path), strings.ToLower(fmt.Sprintf("https://%s/pull/%d", repo, number)),
-		string(domain.ThreadOf(repo, number))).Scan(&id)
+	err := s.db.QueryRow(ctx, `SELECT t.id FROM task_events e JOIN tasks t ON t.id = e.task_id
+		WHERE t.repo_host = $1 AND t.repo_path = $2 AND t.draft_of = '' AND t.arm_run = ''
+			AND e.kind = 'output' AND e.data->>'kind' = 'pull_request' AND lower(e.data->>'url') = $3
+		ORDER BY e.at DESC, t.id DESC LIMIT 1`,
+		string(repo.Host), string(repo.Path), strings.ToLower(fmt.Sprintf("https://%s/pull/%d", repo, pull))).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("the task of %s#%d: %w", repo, number, err)
+		return "", false, fmt.Errorf("the task that opened %s#%d: %w", repo, pull, err)
 	}
 	return domain.TaskID(id), true, nil
 }

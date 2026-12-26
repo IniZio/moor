@@ -82,7 +82,7 @@ func (s *Service) routeKept(ctx context.Context, ev domain.InboundEvent, r SaidR
 		return err
 	}
 	var out routed
-	err = s.d.Said.InSaidTx(ctx, func(tx SaidTx) error {
+	err = s.d.Said.InSaidTx(ctx, func(tx Tx) error {
 		again, err := tx.ReclaimInbound(ctx, ev.Source, ev.DeliveryID, domain.UnreadDelivery)
 		if err != nil || !again {
 			return err //nolint:wrapcheck // the store names the delivery
@@ -146,7 +146,7 @@ type routed struct {
 	started *heardLine
 }
 
-func (s *Service) routeIn(ctx context.Context, tx SaidTx, in domain.Inbound, pre read) (routed, error) {
+func (s *Service) routeIn(ctx context.Context, tx Tx, in domain.Inbound, pre read) (routed, error) {
 	switch {
 	case in.Said != nil:
 		return s.routeSaid(ctx, tx, in, pre.known)

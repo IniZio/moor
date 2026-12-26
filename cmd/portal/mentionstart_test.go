@@ -27,8 +27,13 @@ func (r *hookRig) link(login string, person domain.Person) {
 	}
 }
 
-// threadTasks lists the tasks on the thread of number.
-func (r *hookRig) threadTasks(number int) []domain.Task {
+// threadRef is the threads key of shop-web's pull request or issue number.
+func threadRef(number int) string {
+	return (domain.Comment{Repo: shopWeb, Number: number}).ThreadKey(github.Source).Ref
+}
+
+// sql runs one statement on the rig's database and gives the first column of its rows.
+func (r *hookRig) sql(query string, args ...any) []string {
 	r.t.Helper()
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, r.dsn)
@@ -36,14 +41,37 @@ func (r *hookRig) threadTasks(number int) []domain.Task {
 		r.t.Fatal(err)
 	}
 	defer func() { _ = conn.Close(ctx) }()
-	rows, err := conn.Query(ctx, "SELECT id FROM tasks WHERE thread = $1 ORDER BY id", string(domain.ThreadOf(shopWeb, number)))
+	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
+		var v any
+		err := row.Scan(&v)
+		return fmt.Sprint(v), err
+	})
 	if err != nil {
 		r.t.Fatal(err)
 	}
+	return out
+}
+
+// taskCount counts every task the database holds.
+func (r *hookRig) taskCount() int {
+	r.t.Helper()
+	n, err := strconv.Atoi(r.sql("SELECT count(*) FROM tasks")[0])
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return n
+}
+
+// threadTasks lists the task the threads row of number holds, none when it holds none.
+func (r *hookRig) threadTasks(number int) []domain.Task {
+	r.t.Helper()
+	ctx := context.Background()
+	ids := r.sql("SELECT task_id FROM threads WHERE surface = $1 AND ref = $2 AND task_id IS NOT NULL", string(github.Source), threadRef(number))
+	var err error
 	_, db := r.tasks()
 	out := make([]domain.Task, len(ids))
 	for i, id := range ids {
@@ -67,8 +95,8 @@ func TestAWritersMentionOnAPullRequestNoTaskOwnsStartsOneTaskOnTheirOwnKey(t *te
 	r.link("kai", "Mia")
 	got := r.send(hook, githubtest.CommentEvent{Repo: shopName, Number: 90, Commenter: "kai", Body: "@moor-app why does checkout fail on this branch?", DeliveryID: "start-1"})
 	tasks := r.threadTasks(90)
-	if len(tasks) != 1 {
-		t.Fatalf("%d tasks on #90, want 1", len(tasks))
+	if len(tasks) != 1 || r.taskCount() != 1 {
+		t.Fatalf("%d tasks on #90 of %d, want 1", len(tasks), r.taskCount())
 	}
 	task := tasks[0]
 	if got.Outcome != "started task "+string(task.ID) || task.StartedBy != "Mia" || task.Ref != "refs/pull/90/head" {
@@ -120,42 +148,69 @@ func TestOneDeliveryTwiceOnTwoPortalsStartsOneTask(t *testing.T) {
 	if firsts := firstTakers(t, replies); firsts != 1 {
 		t.Errorf("%d portals took the delivery as new, want 1", firsts)
 	}
-	if tasks := r.threadTasks(90); len(tasks) != 1 {
-		t.Fatalf("%d tasks from one delivery sent four times to two portals, want 1", len(tasks))
+	if tasks := r.threadTasks(90); len(tasks) != 1 || r.taskCount() != 1 {
+		t.Fatalf("%d tasks on #90 of %d from one delivery sent four times to two portals, want 1", len(tasks), r.taskCount())
 	}
 }
 
-func TestTwoWritersMentioningOnANewThreadAtOnceStartOneTask(t *testing.T) {
+// racers are eight writers, each linked to a person of their own, all able to write to shop-web.
+func (r *hookRig) racers() []string {
+	r.t.Helper()
+	logins := make([]string, 8)
+	for i := range logins {
+		logins[i] = fmt.Sprintf("writer%d", i)
+		r.fake.SetPermission(shopName, logins[i], "write")
+		r.link(logins[i], domain.Person(fmt.Sprintf("Person%d", i)))
+	}
+	return logins
+}
+
+// Eight writers mention one thread at once through two portals: on a new thread, and on one whose row a refused start
+// left with no task. One task starts, and holds the line of every mention that was answered. A mention may fail on the
+// task's own version race, where Hear gives up after five tries, which is no second start.
+func TestEightWritersMentioningOneThreadAtOnceStartOneTask(t *testing.T) {
 	t.Parallel()
 	r, hook := commentRig(t)
-	second := secondPortal(t, r)
-	r.fake.SetPermission(shopName, "ria", "write")
-	r.link("kai", "Mia")
-	r.link("ria", "Ken")
-	for round, number := range []int{41, 42, 43} {
-		evs := []githubtest.CommentEvent{
-			{Repo: shopName, Number: number, Issue: true, Commenter: "kai", Body: "@moor-app why is the cart empty?", DeliveryID: fmt.Sprintf("kai-%d", round)},
-			{Repo: shopName, Number: number, Issue: true, Commenter: "ria", Body: "@moor-app also check the totals", DeliveryID: fmt.Sprintf("ria-%d", round)},
-		}
+	hooks := []githubtest.Hook{hook, secondPortal(t, r)}
+	logins := r.racers()
+	refused := domain.Thread{StartedBy: "Person0", Line: &domain.MessageData{Role: domain.RolePerson}}
+	_, db := r.tasks()
+	if _, err := db.OpenThread(context.Background(), domain.ThreadKey{Surface: string(github.Source), Ref: threadRef(44)}, refused, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for round, number := range []int{41, 42, 43, 44} {
+		got := make([]answered, len(logins))
 		var wg sync.WaitGroup
-		got := make([]answered, len(evs))
-		for i, ev := range evs {
-			wg.Go(func() { got[i] = sendAll(t, r.fake, ev, []githubtest.Hook{hook, second}[i])[0] })
+		for i, login := range logins {
+			ev := githubtest.CommentEvent{Repo: shopName, Number: number, Issue: true, Commenter: login, Body: "@moor-app why is the cart empty?", DeliveryID: fmt.Sprintf("%s-%d", login, number)}
+			wg.Go(func() { got[i] = sendAll(t, r.fake, ev, hooks[i%2])[0] })
 		}
 		wg.Wait()
-		tasks := r.threadTasks(number)
-		if len(tasks) != 1 {
-			t.Fatalf("round %d: %d tasks on one thread after two writers at once, want 1 (%+v)", round, len(tasks), got)
-		}
-		_, db := r.tasks()
-		rows, err := db.EventsAfter(context.Background(), tasks[0].ID, 0, 1000)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if lines := linesFromOutside(t, rows); len(lines) != 2 {
-			t.Errorf("round %d: the task holds %d lines from GitHub, want both writers' (%+v)", round, len(lines), got)
-		}
-		t.Logf("round %d: outcomes %q and %q", round, got[0].Outcome, got[1].Outcome)
+		r.checkRace(number, round+1, got)
+	}
+}
+
+// checkRace checks thread number after its racers were answered got: the database holds want tasks, the thread one of
+// them, which one mention started and which holds the line of every mention that was answered.
+func (r *hookRig) checkRace(number, want int, got []answered) {
+	r.t.Helper()
+	tasks := r.threadTasks(number)
+	if len(tasks) != 1 || r.taskCount() != want {
+		r.t.Fatalf("#%d: the thread holds %d tasks and the database %d, want one more task (%+v)", number, len(tasks), r.taskCount(), got)
+	}
+	_, db := r.tasks()
+	rows, err := db.EventsAfter(context.Background(), tasks[0].ID, 0, 1000)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	outcomes := map[string]int{}
+	for _, a := range got {
+		outcomes[a.Outcome]++
+	}
+	started, passed := outcomes["started task "+string(tasks[0].ID)], outcomes["passed to task "+string(tasks[0].ID)]
+	lines := linesFromOutside(r.t, rows)
+	if started != 1 || started+passed+outcomes[""] != len(got) || len(lines) != started+passed {
+		r.t.Errorf("#%d: outcomes %v, and the task holds %d lines from GitHub; want one start, the rest passed or failed, and each answered one's line", number, outcomes, len(lines))
 	}
 }
 
@@ -165,8 +220,8 @@ func TestAnUnconnectedWritersMentionWaitsThenStartsOnceTheyConnect(t *testing.T)
 	got := r.send(hook, githubtest.CommentEvent{Repo: shopName, Number: 40, Issue: true, Commenter: "kai", Body: "@moor-app why does checkout fail?", DeliveryID: "wait-1"})
 	comment := r.fake.Comments()[0].ID
 	want := fmt.Sprintf("waiting: kai's GitHub account is not connected to moor (comment %d by GitHub user %d)", comment, githubtest.UserID("kai"))
-	if got.Outcome != want || len(r.threadTasks(40)) != 0 {
-		t.Fatalf("outcome %q with %d tasks, want %q and none", got.Outcome, len(r.threadTasks(40)), want)
+	if threads := r.sql("SELECT ref FROM threads"); got.Outcome != want || r.taskCount() != 0 || len(threads) != 0 {
+		t.Fatalf("outcome %q with %d tasks, threads %v; want %q, no task and no thread: the thread stays free for the next writer", got.Outcome, r.taskCount(), threads, want)
 	}
 	r.checkRow("the waiting mention", "wait-1", want)
 	r.link("kai", "Mia")
@@ -197,6 +252,36 @@ func TestAnUnconnectedWritersMentionWaitsThenStartsOnceTheyConnect(t *testing.T)
 		t.Fatalf("the task holds the comment %d times after three resumes at once, want once", len(lines))
 	}
 	r.checkRow("the resumed mention", "wait-1", "started task "+string(tasks[0].ID))
+}
+
+// A pull request a task opened before threads were kept has no threads row. Each mention on it reaches that task, and
+// none starts another or makes a row.
+func TestEachMentionOnAPullRequestATaskOpenedBeforeThreadsReachesThatTask(t *testing.T) {
+	t.Parallel()
+	r, hook := commentRig(t)
+	r.link("kai", "Mia")
+	id := r.startTask("add the export")
+	tasks, db := r.tasks()
+	ctx := context.Background()
+	if _, err := tasks.RecordOutput(ctx, id, domain.OutputData{Kind: domain.OutputPullRequest, URL: "https://github.com/" + shopName + "/pull/90", Title: "Add the export"}); err != nil {
+		t.Fatal(err)
+	}
+	for i, body := range []string{"@moor-app add a test for the export", "@moor-app and one for the import"} {
+		got := r.send(hook, githubtest.CommentEvent{Repo: shopName, Number: 90, Commenter: "kai", Body: body, DeliveryID: fmt.Sprintf("opened-%d", i)})
+		if got.Outcome != "passed to task "+string(id) {
+			t.Fatalf("mention %d: outcome %q, want it passed to %s, which opened #90", i+1, got.Outcome, id)
+		}
+	}
+	if n, threads := r.taskCount(), r.sql("SELECT ref FROM threads"); n != 1 || len(threads) != 0 {
+		t.Fatalf("%d tasks, threads %v; want the opener alone and no row", n, threads)
+	}
+	rows, err := db.EventsAfter(ctx, id, 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := linesFromOutside(t, rows); len(lines) != 2 {
+		t.Fatalf("the opener holds %d lines from GitHub, want both mentions", len(lines))
+	}
 }
 
 func TestAReadersMentionOnANewThreadStoresWhatItDidAndStartsNothing(t *testing.T) {

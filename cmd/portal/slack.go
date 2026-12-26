@@ -247,7 +247,7 @@ func knownBySignIn(mode string) func(context.Context, domain.Person) (bool, erro
 // saidStore is the store as the inbound service keeps a chat surface's deliveries.
 type saidStore struct{ *store.Store }
 
-func (s saidStore) InSaidTx(ctx context.Context, fn func(inbound.SaidTx) error) error {
+func (s saidStore) InSaidTx(ctx context.Context, fn func(inbound.Tx) error) error {
 	if err := s.InTx(ctx, func(tx *store.Store) error { return fn(tx) }); err != nil {
 		return fmt.Errorf("transaction: %w", err)
 	}

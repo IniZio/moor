@@ -323,10 +323,10 @@ func (l links) Occurrence(ctx context.Context, link string) (domain.Occurrence, 
 	return occ, nil
 }
 
-// threads reads the head of a pull request a mention starts a task on, through the App.
-type threads struct{ g *githubApp }
+// pullHeads reads the head of a pull request a mention starts a task on, through the App.
+type pullHeads struct{ g *githubApp }
 
-func (t threads) PullHead(ctx context.Context, repo domain.Repo, number int) (domain.PullHead, error) {
+func (t pullHeads) PullHead(ctx context.Context, repo domain.Repo, number int) (domain.PullHead, error) {
 	a, err := t.g.adapter(ctx)
 	if err != nil {
 		return domain.PullHead{}, err

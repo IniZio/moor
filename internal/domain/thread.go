@@ -1,26 +1,23 @@
 package domain
 
 import (
-	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 )
 
-// Thread is the conversation of one pull request or issue, written host/owner/name#number in lower case. A
-// repository's pull requests and issues share their numbers, so one key names either. A task a mention started holds
-// its thread, and no second task can.
-type Thread string
-
-// ThreadOf is the thread of the pull request or issue numbered number on repo.
-func ThreadOf(repo Repo, number int) Thread {
-	return Thread(strings.ToLower(repo.String()) + "#" + strconv.Itoa(number))
+// ThreadKey is the key of the thread the comment was written in, on the surface source: the pull request or issue,
+// written host/owner/name#number in lower case. A repository's pull requests and issues share their numbers, so one key
+// names either.
+func (c Comment) ThreadKey(source EventSource) ThreadKey {
+	return ThreadKey{Surface: string(source), Ref: strings.ToLower(c.Repo.String()) + "#" + strconv.Itoa(c.Number)}
 }
 
-// Thread is the thread the comment was written in.
-func (c Comment) Thread() Thread { return ThreadOf(c.Repo, c.Number) }
-
-// ErrThreadTaken refuses a start on a thread that another task holds.
-var ErrThreadTaken = errors.New("another task holds the thread")
+// WaitMark names the comment a mention that did not start waits on. It ends the delivery's stored outcome, and the
+// delivery is found by it once the comment's writer connected their account or set their key.
+func (c Comment) WaitMark() string {
+	return fmt.Sprintf("(comment %d by %s user %d)", c.ID, c.Surface, c.AuthorID)
+}
 
 // PullHead is what a pull request's head is, for a task a mention starts on it: the ref and commit to check out, whether
 // the head lives on a fork, and whether the pull request's author may write to the repository.

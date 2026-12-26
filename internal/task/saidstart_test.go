@@ -13,15 +13,15 @@ var kaiSaid = domain.MessageData{
 	Origin: &domain.Origin{Surface: "GitHub", Account: "kai", Ref: "555", URL: "https://github.com/acme/app/issues/40#issuecomment-555"},
 }
 
-// A start from a said line types it once: the prompt is the line, and the line's row holds nothing for the runner to
-// type after the prompt, so the agent gets one submission. The reply tool still finds the line open.
+// A start from a said line types it once: the prompt is the line as the agent reads it, which the GitHub start gives,
+// and the line's row is noted as gone in, so the runner types nothing after the prompt and the agent gets one
+// submission. The reply tool finds the line open, as the one it was typed.
 func TestAStartFromASaidLineTypesItOnceAsThePrompt(t *testing.T) {
 	h := newHarness(t)
-	thread := domain.ThreadOf(h.repo, 40)
 	said := kaiSaid
-	out := h.ok(h.svc.StartByPerson(h.ctx(), task.StartInput{ID: "t1", Repo: h.repo, By: "mia", Said: &said, Thread: thread}))
-	if out.Task.Prompt != said.Line() || out.Task.Thread != thread || out.Task.StartedBy != "mia" {
-		t.Fatalf("task prompt %q, thread %q, starter %q; want the said line as the prompt on %s by mia", out.Task.Prompt, out.Task.Thread, out.Task.StartedBy, thread)
+	out := h.ok(h.svc.StartByPerson(h.ctx(), task.StartInput{ID: "t1", Repo: h.repo, By: "mia", Prompt: said.Line(), Said: &said}))
+	if out.Task.Prompt != said.Line() || out.Task.StartedBy != "mia" {
+		t.Fatalf("task prompt %q, starter %q; want the said line as the prompt by mia", out.Task.Prompt, out.Task.StartedBy)
 	}
 	rows := h.mem.Events("t1")
 	lines := messageRows(rows)
@@ -31,8 +31,8 @@ func TestAStartFromASaidLineTypesItOnceAsThePrompt(t *testing.T) {
 	if held := domain.LinesOwed(rows); len(held) != 0 {
 		t.Fatalf("the runner is owed %+v after the prompt, want nothing: the line would go in twice", held)
 	}
-	if target := domain.MentionedIn(rows).Target(); target == nil || target.ID != said.ID {
-		t.Fatalf("the reply tool answers %+v, want the said line", target)
+	if m := domain.MentionedIn(rows); m.Typed == nil || m.Typed.ID != said.ID || m.Target() == nil || m.Target().ID != said.ID {
+		t.Fatalf("mentions %+v, want the said line open and noted as typed, so the reply tool answers it", m)
 	}
 }
 
@@ -45,13 +45,4 @@ func messageRows(rows []domain.EventRow) []domain.MessageData {
 		}
 	}
 	return lines
-}
-
-func TestARunStartedOnAThreadHoldsIt(t *testing.T) {
-	h := newHarness(t)
-	thread := domain.ThreadOf(h.repo, 41)
-	ev := task.EventInput{ID: "e1", Repo: h.repo, Spec: spec, Event: domain.Event{Source: source, Group: "g", Rev: "r1"}, Prompt: "p", By: "mia", Thread: thread}
-	if got := h.ok(h.svc.StartByEvent(h.ctx(), ev)).Task.Thread; got != thread {
-		t.Fatalf("the Run's thread = %q, want %q", got, thread)
-	}
 }

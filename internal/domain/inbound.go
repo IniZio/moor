@@ -97,6 +97,8 @@ type InboundResult struct {
 	Outcome   string
 	// Card is what the author of a mention on a thread no task held is shown there, CardNone for any other delivery.
 	Card StartCard
+	// Delivery is the stored delivery a resumed mention took back, empty for any other result.
+	Delivery string
 }
 
 // StartCard is what a mention that found no task on its thread shows its author there: that the task started, that

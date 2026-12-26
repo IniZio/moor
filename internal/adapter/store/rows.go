@@ -17,7 +17,7 @@ var taskColumns = []string{
 	"spec_name", "spec_file", "event_source", "event_group", "event_rev", "event_context",
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
 	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness", "experiments",
-	"repos", "idle_until", "prepare", "stuck_until", "awaits", "spec_version", "boxes", "arm_run", "model", "thread",
+	"repos", "idle_until", "prepare", "stuck_until", "awaits", "spec_version", "boxes", "arm_run", "model",
 }
 
 var (
@@ -68,17 +68,8 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 		specName, specFile, source, group, rev, context,
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
 		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness, experiments,
-		repos, timeOrNil(t.IdleUntil), prepare, timeOrNil(t.StuckUntil), string(t.Awaits), t.SpecVersion, t.Boxes, string(t.ArmRun), t.Model, threadArg(t.Thread),
+		repos, timeOrNil(t.IdleUntil), prepare, timeOrNil(t.StuckUntil), string(t.Awaits), t.SpecVersion, t.Boxes, string(t.ArmRun), t.Model,
 	}, nil
-}
-
-// threadArg is NULL for a task on no thread, which the index of one task per thread leaves out.
-func threadArg(th domain.Thread) *string {
-	if th == "" {
-		return nil
-	}
-	s := string(th)
-	return &s
 }
 
 func prepareArg(p *domain.Prepare) ([]byte, error) {
@@ -130,13 +121,12 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		state                        string
 		deadline, keepUntil, endedAt *time.Time
 		idleUntil, stuckUntil        *time.Time
-		thread                       *string
 	)
 	dest := []any{
 		&t.ID, &t.Repo.Host, &t.Repo.Path, &t.Prompt, &t.ReviewPrompt, &t.StartedBy, &specName, &specFile, &source, &group, &rev, &context,
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
 		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness, &experiments,
-		&repos, &idleUntil, &t.Prepare, &stuckUntil, &t.Awaits, &t.SpecVersion, &t.Boxes, &t.ArmRun, &t.Model, &thread,
+		&repos, &idleUntil, &t.Prepare, &stuckUntil, &t.Awaits, &t.SpecVersion, &t.Boxes, &t.ArmRun, &t.Model,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
@@ -147,9 +137,6 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 	}
 	if specName != nil {
 		t.Spec = &domain.Spec{Name: domain.SpecName(*specName), File: *specFile}
-	}
-	if thread != nil {
-		t.Thread = domain.Thread(*thread)
 	}
 	if source != nil {
 		t.Event = &domain.Event{Source: domain.EventSource(*source), Group: domain.EventGroup(*group), Rev: domain.Revision(*rev), Context: context}

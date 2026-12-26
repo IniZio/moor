@@ -110,8 +110,6 @@ type Task struct {
 	Boxes int
 	// SpecVersion is the version of SpecFileOf the task started under, 0 when it has none stored.
 	SpecVersion int
-	// Thread is the pull request or issue a mention started the task from, empty on any other task. No two tasks hold one.
-	Thread Thread
 	// ArmRun is the id of the task its Try started, which is the task's own id for that task. It is empty for a task no
 	// Try measures. It is set when the task is made and never changes.
 	ArmRun TaskID

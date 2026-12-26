@@ -30,7 +30,7 @@ func TestAMentionOnAPullRequestNoTaskOwnsStartsOnTheCommentersKey(t *testing.T) 
 	got := w.only(t)
 	said := in.Comment.Heard("github")
 	said.Text = "why does checkout fail on this branch?"
-	if got.StartedBy != "mia" || got.Thread != domain.ThreadOf(shop, 90) || got.Prompt != said.Line() || got.Ref != "refs/pull/90/head" {
+	if got.StartedBy != "mia" || w.threadTask(90) != got.ID || got.Prompt != said.Line() || got.Ref != "refs/pull/90/head" {
 		t.Fatalf("task %+v, want mia's on #90's head with the comment's line as its prompt", got)
 	}
 	if holder, ok := got.KeyHolder(); !ok || holder != "mia" {
@@ -75,13 +75,13 @@ func TestAnUnconnectedMentionWaitsAndStartsNothing(t *testing.T) {
 	if res.Outcome != want || res.Card != domain.CardConnect || w.events["d1"].Outcome != want || len(w.Tasks()) != 0 {
 		t.Fatalf("result %+v, stored %q, %d tasks; want %q and nothing started", res, w.events["d1"].Outcome, len(w.Tasks()), want)
 	}
-	if again := w.resume(*in.Comment); again.Outcome != want || len(w.Tasks()) != 0 {
-		t.Fatalf("a resume before kai connected: %+v, %d tasks; want it still waiting", again, len(w.Tasks()))
+	if again := w.resume(*in.Comment); again.Outcome != want || len(w.Tasks()) != 0 || len(w.threads) != 0 {
+		t.Fatalf("a resume before kai connected: %+v, %d tasks, threads %+v; want it still waiting, holding no thread", again, len(w.Tasks()), w.threads)
 	}
 	w.linked()
 	started := w.resume(*in.Comment)
 	got := w.only(t)
-	if started.Outcome != "started task "+string(got.ID) || got.StartedBy != "mia" || got.Thread != domain.ThreadOf(shop, 40) || got.Ref != "" {
+	if started.Outcome != "started task "+string(got.ID) || started.Delivery != "d1" || got.StartedBy != "mia" || w.threadTask(40) != got.ID || got.Ref != "" {
 		t.Fatalf("the resume after connecting: %+v, task %+v; want mia's task on #40's default branch", started, got)
 	}
 	if w.events["d1"].Outcome != started.Outcome {
@@ -157,7 +157,7 @@ func TestACommentThatBeginsWithASavedTasksNameStartsThatSavedTask(t *testing.T) 
 	w.specs = []domain.SpecFile{{File: "tasks/regression.yaml", Spec: regressionSpec(domain.On{WorkflowDispatch: &domain.DispatchOn{}}), Version: 1}}
 	res := w.receive(onIssue(mention("d1", 7, "regression check, only the login cases"), 40))
 	got := w.only(t)
-	if got.Spec == nil || got.Spec.Name != "Regression check" || got.StartedBy != "mia" || got.Thread != domain.ThreadOf(shop, 40) || res.Card != domain.CardStarted {
+	if got.Spec == nil || got.Spec.Name != "Regression check" || got.StartedBy != "mia" || w.threadTask(40) != got.ID || res.Card != domain.CardStarted {
 		t.Fatalf("task %+v (%+v), want mia's Regression check on #40", got, res)
 	}
 	held := domain.LinesOwed(w.Events(got.ID))
@@ -170,5 +170,107 @@ func TestACommentThatBeginsWithASavedTasksNameStartsThatSavedTask(t *testing.T) 
 	w2.receive(onIssue(mention("d1", 7, "Regression checks keep failing, why?"), 40))
 	if got := w2.only(t); got.Spec != nil {
 		t.Fatalf("a comment whose first word only begins a name started %+v, want a prompt", got.Spec)
+	}
+}
+
+// kenWrote is a mention on #90 by ria, GitHub user 5151, whom moor links to ken.
+func kenWrote(w *mentionWorld, delivery string, comment int64, text string) domain.Inbound {
+	w.people[domain.SurfaceGitHub+"/5151"] = "ken"
+	in := mention(delivery, comment, text)
+	in.Comment.AuthorID, in.Comment.Author = 5151, "ria"
+	return in
+}
+
+// A redelivery answers with the card its first delivery asked for, so a card a crash lost is posted then; a mention that
+// reached a task asks for none.
+func TestARedeliveredMentionAsksForTheCardItsFirstDeliveryDid(t *testing.T) {
+	cfg := mentionCfg
+	cfg.OwnKey = func(_ context.Context, who domain.Person, _ string) error {
+		if who == "ken" {
+			return &domain.MissingKeyError{Agent: "grok", Key: "grok"}
+		}
+		return nil
+	}
+	w := newMentionWorld(t, cfg)
+	cases := []struct {
+		in   domain.Inbound
+		link bool
+		want domain.StartCard
+	}{
+		{onIssue(mention("d1", 7, "why?"), 40), false, domain.CardConnect},
+		{kenWrote(w, "d2", 8, "why?"), false, domain.CardNotStarted},
+		{mention("d3", 9, "why?"), true, domain.CardStarted},
+		{mention("d4", 10, "and on main?"), true, domain.CardNone},
+	}
+	for _, c := range cases {
+		if c.link {
+			w.linked()
+		}
+		first := w.receive(c.in)
+		again := w.receive(c.in)
+		if first.Card != c.want || !again.Duplicate || again.Card != c.want || again.Outcome != first.Outcome {
+			t.Errorf("%s: first %+v, redelivered %+v; want card %d both times", c.in.DeliveryID, first, again, c.want)
+		}
+	}
+}
+
+// A thread whose start moor refused keeps its row with no task, and the next linked writer's mention starts the task on
+// their own key, not the first writer's.
+func TestAThreadWhoseStartWasRefusedStartsOnTheNextWritersKey(t *testing.T) {
+	cfg := mentionCfg
+	cfg.OwnKey = func(_ context.Context, who domain.Person, _ string) error {
+		if who == "mia" {
+			return &domain.MissingKeyError{Agent: "grok", Key: "grok"}
+		}
+		return nil
+	}
+	w := newMentionWorld(t, cfg)
+	w.linked()
+	if res := w.receive(mention("d1", 7, "why does checkout fail?")); res.Card != domain.CardNotStarted {
+		t.Fatalf("mia's mention with no key: %+v, want not started", res)
+	}
+	k := mention("d1", 7, "").Comment.ThreadKey("github")
+	if th, ok := w.threads[k]; !ok || th.Task != "" || th.Line.Text != "" {
+		t.Fatalf("thread %+v (%v) after the refused start, want its row with no task and no text", th, ok)
+	}
+	res := w.receive(kenWrote(w, "d2", 8, "why does checkout fail?"))
+	got := w.only(t)
+	if res.Card != domain.CardStarted || got.StartedBy != "ken" || w.threadTask(90) != got.ID {
+		t.Fatalf("ria's mention: %+v, task %+v; want ken's task on the thread", res, got)
+	}
+}
+
+// A mention waiting for its writer to connect holds no thread: the next writer's mention starts the task, and the
+// waiting one, once its writer connected, reaches that task.
+func TestAWaitingMentionLeavesTheThreadToTheNextWriter(t *testing.T) {
+	w := newMentionWorld(t, mentionCfg)
+	waiting := mention("d1", 7, "why does checkout fail?")
+	w.receive(waiting)
+	started := w.receive(kenWrote(w, "d2", 8, "look at the cart"))
+	got := w.only(t)
+	if started.Card != domain.CardStarted || got.StartedBy != "ken" {
+		t.Fatalf("ria's mention after kai's waiting one: %+v, task %+v; want ken's task", started, got)
+	}
+	w.linked()
+	res := w.resume(*waiting.Comment)
+	if res.Outcome != "passed to task "+string(got.ID) || len(w.Tasks()) != 1 || res.Delivery != "d1" {
+		t.Fatalf("kai's resume once connected: %+v, %d tasks; want d1 passed to ken's task", res, len(w.Tasks()))
+	}
+}
+
+// A start whose thread another transaction gave its own task at the same instant is rolled back, and the mention routed
+// again reaches that task.
+func TestAStartThatLosesItsThreadRoutesAgainToTheTaskThatWon(t *testing.T) {
+	w := newMentionWorld(t, mentionCfg)
+	w.linked()
+	w.running("t1")
+	in := mention("d1", 7, "why does checkout fail?")
+	w.wins[in.Comment.ThreadKey("github")] = "t1"
+	res := w.receive(in)
+	if res.Outcome != "passed to task t1" || res.Card != domain.CardNone || w.threadTask(90) != "t1" {
+		t.Fatalf("result %+v, thread task %q; want the mention passed to t1, which won the thread", res, w.threadTask(90))
+	}
+	if lines := w.messages("t1"); len(lines) != 1 || lines[0].ID != "github-comment-7" {
+		t.Fatalf("t1's message rows %+v, want the comment once", lines)
 	}
 }

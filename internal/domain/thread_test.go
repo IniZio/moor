@@ -26,10 +26,10 @@ func TestAForkPullRequestWhoseAuthorCannotWriteChecksOutTheDefaultBranch(t *test
 
 func TestPullRequestsAndIssuesShareOneThreadKeyPerNumber(t *testing.T) {
 	repo := Repo{Host: "github.com", Path: "Example-Org/Shop-Web"}
-	if got, want := ThreadOf(repo, 12), Thread("github.com/example-org/shop-web#12"); got != want {
-		t.Errorf("ThreadOf = %q, want %q", got, want)
+	if got, want := (Comment{Repo: repo, Number: 12}).ThreadKey("github"), (ThreadKey{Surface: "github", Ref: "github.com/example-org/shop-web#12"}); got != want {
+		t.Errorf("ThreadKey = %+v, want %+v", got, want)
 	}
-	if (Comment{Repo: repo, Number: 12, OnIssue: true}).Thread() != (Comment{Repo: repo, Number: 12}).Thread() {
+	if (Comment{Repo: repo, Number: 12, OnIssue: true}).ThreadKey("github") != (Comment{Repo: repo, Number: 12}).ThreadKey("github") {
 		t.Error("a comment on issue 12 and one on pull request 12 name different threads")
 	}
 }

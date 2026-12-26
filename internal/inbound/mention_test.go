@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -25,8 +26,13 @@ type mentionWorld struct {
 	handed []domain.MessageData
 	people map[string]domain.Person
 	heads  map[int]domain.PullHead
-	specs  []domain.SpecFile
-	next   int
+	// threads are the rows of the threads table, by key. wins gives a thread to the task another transaction started at
+	// the instant this one's start gives it its own, once.
+	threads map[domain.ThreadKey]domain.Thread
+	wins    map[domain.ThreadKey]domain.TaskID
+	won     map[domain.ThreadKey]domain.Thread
+	specs   []domain.SpecFile
+	next    int
 }
 
 var mentionCfg = task.Config{TimeLimit: time.Hour, KeepWindow: 24 * time.Hour}
@@ -35,14 +41,24 @@ func newMentionWorld(t *testing.T, cfg task.Config) *mentionWorld {
 	t.Helper()
 	w := &mentionWorld{
 		Memory: tasktest.NewMemory(), t: t, clock: tasktest.NewClock(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)), events: map[string]domain.InboundEvent{}, pulls: map[int]domain.TaskID{},
-		people: map[string]domain.Person{}, heads: map[int]domain.PullHead{},
+		people: map[string]domain.Person{}, heads: map[int]domain.PullHead{}, threads: map[domain.ThreadKey]domain.Thread{}, wins: map[domain.ThreadKey]domain.TaskID{}, won: map[domain.ThreadKey]domain.Thread{},
 	}
 	w.tasks = task.New(w.Memory, w.clock, cfg)
-	w.svc = inbound.New(inbound.Deps{Store: w, Numbers: w, Specs: w, Allowed: w, Branches: w, Threads: w, Clock: w.clock, Config: cfg, Hands: w})
+	w.svc = inbound.New(inbound.Deps{Store: w, Numbers: w, Specs: w, Allowed: w, Branches: w, Pulls: w, Clock: w.clock, Config: cfg, Hands: w})
 	return w
 }
 
-func (w *mentionWorld) InTx(_ context.Context, fn func(inbound.Tx) error) error { return fn(w) }
+// InTx rolls back the deliveries and the threads when fn fails, as the database does. A task fn saved stays.
+func (w *mentionWorld) InTx(_ context.Context, fn func(inbound.Tx) error) error {
+	events, threads := maps.Clone(w.events), maps.Clone(w.threads)
+	err := fn(w)
+	if err != nil {
+		w.events, w.threads = events, threads
+		maps.Copy(w.threads, w.won)
+	}
+	clear(w.won)
+	return err
+}
 
 func (w *mentionWorld) NextTaskID(context.Context) (domain.TaskID, error) {
 	w.next++
@@ -117,14 +133,53 @@ func (w *mentionWorld) Inbound(_ context.Context, _ domain.EventSource, delivery
 	return w.events[delivery], nil, nil
 }
 
-func (w *mentionWorld) ThreadTask(_ context.Context, repo domain.Repo, number int) (domain.TaskID, bool, error) {
-	for _, t := range w.Tasks() {
-		if t.Thread != "" && t.Thread == domain.ThreadOf(repo, number) {
-			return t.ID, true, nil
-		}
-	}
-	id, ok := w.pulls[number]
+func (w *mentionWorld) PullOpener(_ context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error) {
+	id, ok := w.pulls[pull]
 	return id, ok && repo == shop, nil
+}
+
+func (w *mentionWorld) Thread(_ context.Context, k domain.ThreadKey) (domain.Thread, bool, error) {
+	th, ok := w.threads[k]
+	return th, ok, nil
+}
+
+func (w *mentionWorld) OpenThread(_ context.Context, k domain.ThreadKey, th domain.Thread, _ time.Time) (bool, error) {
+	if _, ok := w.threads[k]; ok {
+		return false, nil
+	}
+	line := *th.Line
+	th.Line = &line
+	w.threads[k] = th
+	return true, nil
+}
+
+func (w *mentionWorld) StartThread(_ context.Context, k domain.ThreadKey, id domain.TaskID) (bool, error) {
+	th, ok := w.threads[k]
+	if won, raced := w.wins[k]; raced {
+		delete(w.wins, k)
+		th.Task, w.threads[k] = won, th
+		w.won[k] = th
+	}
+	if !ok || th.Task != "" {
+		return false, nil
+	}
+	th.Task = id
+	th.Line.Text = ""
+	w.threads[k] = th
+	return true, nil
+}
+
+func (w *mentionWorld) ClearThreadText(_ context.Context, k domain.ThreadKey) error {
+	if th, ok := w.threads[k]; ok {
+		th.Line.Text = ""
+	}
+	return nil
+}
+
+// threadTask is the task the threads row of number on shop holds, empty when there is none or it holds none.
+func (w *mentionWorld) threadTask(number int) domain.TaskID {
+	c := domain.Comment{Repo: shop, Number: number}
+	return w.threads[c.ThreadKey("github")].Task
 }
 
 func (w *mentionWorld) HandHeld(_ context.Context, _ domain.TaskID, d domain.MessageData) {
