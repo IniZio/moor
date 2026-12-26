@@ -205,11 +205,16 @@ waited AS (
 	JOIN task_events e ON e.task_id = w.id AND e.kind = $4 AND e.data->>'text' ~ $3)
 SELECT task, min(created_at) AS at FROM waited GROUP BY task`
 
+// queuedSince is when each task joined the queue: the time of its newest state row, which for a queued task is its move to
+// queued, as a reopen makes, or else when it was made.
+const queuedSince = "LEFT JOIN LATERAL (SELECT e.at FROM task_events e WHERE e.task_id = t.id AND e.kind = '" + string(domain.KindState) +
+	"' ORDER BY e.seq DESC LIMIT 1) m ON true "
+
 // waitingQuery reads cols of the queued tasks in queue order, up to the limit in $1, which is none for NULL. WaitingTasks
 // and WaitingQueue both read it, so they share one order.
 func waitingQuery(cols string) string {
-	return "WITH a AS (" + waitedAt + ") SELECT " + cols + " FROM tasks t LEFT JOIN a ON a.task = t.id " +
-		"WHERE t.state = 'queued' ORDER BY LEAST(t.created_at, a.at), t.created_at, t.id LIMIT $1"
+	return "WITH a AS (" + waitedAt + ") SELECT " + cols + " FROM tasks t LEFT JOIN a ON a.task = t.id " + queuedSince +
+		"WHERE t.state = 'queued' ORDER BY LEAST(COALESCE(m.at, t.created_at), a.at), COALESCE(m.at, t.created_at), t.id LIMIT $1"
 }
 
 // WaitingQueue lists every queued task with the slots it holds, in the order of WaitingTasks.
@@ -225,8 +230,8 @@ func (s *Store) WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error) {
 	return queue, nil
 }
 
-// WaitingTasks lists up to limit queued tasks in queue order: each at its age, or at the age of the oldest task that
-// waits for it when that is older, since that task's report waits on it. It is one query per call.
+// WaitingTasks lists up to limit queued tasks in queue order: each at the time it joined the queue, or at the age of the
+// oldest task that waits for it when that is older, since that task's report waits on it. It is one query per call.
 func (s *Store) WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error) {
 	rows, err := s.db.Query(ctx, waitingQuery("t.id"), limit, string(domain.TaskSource), startedNote, string(domain.KindNote))
 	if err != nil {

@@ -49,6 +49,21 @@ func TestAQueuedTaskAWaitingTaskWaitsForTakesTheOneFreeSlotBeforeAnOlderQueuedTa
 	}
 }
 
+func TestAReopenedTaskQueuesAsOfItsReopenBehindTasksAlreadyWaiting(t *testing.T) {
+	s := freshStore(t)
+	mustCreate(t, s, queuedAt("waits", 3))
+	old := queuedAt("old", 1)
+	old.LastSeq = 2
+	moved, _ := json.Marshal(domain.StateData{From: domain.Done.String(), To: domain.Queued.String(), Reason: "reopened by mia"})
+	reopened := domain.EventRow{Task: "old", Seq: 2, At: time.Unix(5, 0), Kind: domain.KindState, Data: moved}
+	if _, err := s.Save(context.Background(), domain.TaskWrite{Task: old, Create: true, Events: []domain.EventRow{row("old", 1), reopened}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := waiting(t, s, 10); !slices.Equal(got, []domain.TaskID{"waits", "old"}) {
+		t.Errorf("queued tasks are offered %v, want waits then old, which went back in the queue after waits", got)
+	}
+}
+
 func TestQueuedTasksAreOfferedByTheAgeOfTheOldestTaskThatWaitsForThem(t *testing.T) {
 	s := freshStore(t)
 	running := queuedAt("pr", 3)

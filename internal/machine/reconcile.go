@@ -235,10 +235,11 @@ const (
 
 // verdictOf is what the portal wants of the containers a machine holds for t. mine says t is on this machine, and
 // newer says a newer task of the same work is past waiting, which cuts a finished task's keep window short.
-// A task with no keep window to end is kept for as long as it is done or failed.
+// A task with no keep window to end is kept for as long as it is done or failed. A queued task has no containers of its
+// own yet: any the machine holds are those of the run before a reopen, which go before it starts again from its prompt.
 func verdictOf(t domain.Task, mine, newer bool, now time.Time) verdict {
 	switch {
-	case !mine:
+	case !mine, t.State == domain.Queued:
 		return stop
 	case t.State.Live():
 		return keep
