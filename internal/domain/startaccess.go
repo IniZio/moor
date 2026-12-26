@@ -31,6 +31,9 @@ type StartAccess struct {
 	Actions []ForgeAction
 	Source  AccessSource
 	Version int
+	// Changed says an applied ask set Actions after the task started, so Source is how it started and not why it holds
+	// Actions now.
+	Changed bool
 }
 
 // accessOrder is the order access is told in.
@@ -75,17 +78,30 @@ func StartNote(a StartAccess) string {
 	return fmt.Sprintf(noteFromPrefix, a.Repo.Path) + strconv.Itoa(a.Version)
 }
 
+const specAppliedTail = ": its permissions reach this run"
+
+// SpecAppliedNote is the note a task leaves when an applied ask moves it to version of its spec file, whose permissions
+// then reach the run. StartAccessOf reads it back.
+func SpecAppliedNote(file string, version int, by Person) string {
+	return fmt.Sprintf("%s v%d applied by %s%s", file, version, by, specAppliedTail)
+}
+
 // StartAccessOf is the GitHub access task t began with on its repository and who decided it, from what is stored: the
 // grants it started with, the note a start from the repository's settings leaves, and how it was started.
 func StartAccessOf(t Task, rows []EventRow) StartAccess {
-	a := StartAccess{Repo: t.Repo, Actions: inOrder(t.Grant(t.Repo))}
 	notes := noteTexts(rows)
+	a := StartAccess{Repo: t.Repo, Actions: inOrder(t.Grant(t.Repo)), Changed: slices.ContainsFunc(notes, specApplied)}
 	if source, version, ok := settingsNote(notes, t.Repo); ok {
 		a.Source, a.Version = source, version
 		return a
 	}
 	a.Source = unrecorded(t, notes)
 	return a
+}
+
+// specApplied tells a note SpecAppliedNote wrote.
+func specApplied(text string) bool {
+	return strings.HasSuffix(text, specAppliedTail) && strings.Contains(text, " applied by ")
 }
 
 // settingsNote reads the note of a start that took repo's settings: where its access came from, and the version.

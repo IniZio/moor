@@ -22,7 +22,7 @@ func (s *Service) ApplySpec(ctx context.Context, id domain.TaskID, spec domain.T
 		}
 		t.Repos, t.SpecVersion = repos, spec.Base+1
 		spec.At = e.now
-		text := fmt.Sprintf("%s v%d applied by %s: its permissions reach this run", spec.File, t.SpecVersion, spec.By)
+		text := domain.SpecAppliedNote(spec.File, t.SpecVersion, spec.By)
 		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: text}}}, spec: &spec}, nil
 	})
 }

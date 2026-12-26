@@ -20,15 +20,43 @@ func accessActions(a domain.StartAccess) string {
 	return strings.Join(words, ", ")
 }
 
-// accessWhy is who decided the access, empty when nothing recorded it.
+// accessWhy is who decided the access, empty when nothing recorded it. After an applied ask it says that ask set the
+// access, and how the task started.
 func accessWhy(a domain.StartAccess) string {
+	if !a.Changed {
+		return accessSource(a)
+	}
+	if began := accessBegan(a); began != "" {
+		return "set by an applied ask, after starting " + began
+	}
+	return "set by an applied ask"
+}
+
+func accessSource(a domain.StartAccess) string {
 	switch a.Source {
 	case domain.AccessSettings:
 		return "from the repository's prompt settings, version " + strconv.Itoa(a.Version)
 	case domain.AccessDefault:
-		return "none set in the repository's prompt settings, so the default"
+		return "the default, as this repository's settings give prompts none"
 	case domain.AccessPicked:
 		return "picked when it started"
+	case domain.AccessSavedTask:
+		return "from the saved task"
+	case domain.AccessUnknown:
+		return ""
+	}
+	return ""
+}
+
+// accessBegan is how the task started, as the end of "after starting".
+func accessBegan(a domain.StartAccess) string {
+	switch a.Source {
+	case domain.AccessSettings:
+		return "from the repository's prompt settings, version " + strconv.Itoa(a.Version)
+	case domain.AccessDefault:
+		return "with the default"
+	case domain.AccessPicked:
+		return "with the access picked"
 	case domain.AccessSavedTask:
 		return "from the saved task"
 	case domain.AccessUnknown:

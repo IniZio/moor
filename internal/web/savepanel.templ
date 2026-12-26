@@ -4,6 +4,9 @@ package web
 // composer's line says it.
 type accessChoice struct {
 	Value, Label, Clause string
+	// Saves is what Save without running writes when this choice is picked, for a choice that does not say it: a saved
+	// task states its own access, so the Repository default is saved as read.
+	Saves string
 	// Default marks the choice a new task starts with: the repository's own, which the server reads from its prompt
 	// settings, or read where they give none, so a task on a private repository gets its tree.
 	Default bool
@@ -13,10 +16,18 @@ type accessChoice struct {
 const repoDefaultValue = "default"
 
 var runAccess = []accessChoice{
-	{Value: repoDefaultValue, Label: "Repository default", Clause: "starts with this repository's usual GitHub access", Default: true},
+	{Value: repoDefaultValue, Label: "Repository default", Clause: "starts with this repository's usual GitHub access", Saves: "read access", Default: true},
 	{Value: "", Label: "No GitHub access", Clause: "no GitHub access"},
 	{Value: "read", Label: "Read the repository", Clause: "reads the repository"},
 	{Value: "push,pull_request", Label: "Push and open a pull request", Clause: "opens pull requests"},
+}
+
+// savesAttr says on the option what a save writes, when the choice does not say it.
+func (a accessChoice) savesAttr() templ.Attributes {
+	if a.Saves == "" {
+		return nil
+	}
+	return templ.Attributes{"data-saves": a.Saves}
 }
 
 // agentChoices are the agents of the Agent select: the default one first, which posts no name so the settings and
@@ -89,7 +100,7 @@ templ savePanel(menu repoMenu) {
 					<span class="os-select mo-sf-pick-select">
 						<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-forge" name="forge">
 							for _, a := range runAccess {
-								<option value={ a.Value } data-note={ a.Clause } selected?={ a.Default }>{ a.Label }</option>
+								<option value={ a.Value } data-note={ a.Clause } selected?={ a.Default } { a.savesAttr()... }>{ a.Label }</option>
 							}
 						</select>
 						<span class="os-select-glyph">

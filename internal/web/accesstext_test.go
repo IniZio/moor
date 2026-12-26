@@ -93,7 +93,7 @@ func (a accessRig) get(t *testing.T, path string, htmx bool) string {
 var accessWords = map[domain.TaskID]string{
 	"41": "read, push · from the repository's prompt settings, version 7",
 	"42": "push, pull_request · picked when it started",
-	"43": "read · none set in the repository's prompt settings, so the default",
+	"43": "read · the default, as this repository's settings give prompts none",
 }
 
 func TestTaskReadSaysTheGitHubAccessATaskStartedWithAndWhy(t *testing.T) {
@@ -155,7 +155,7 @@ func TestTheStartFormPreselectsTheRepositoryDefaultAndPostsNothingToTakeIt(t *te
 	}
 	got := b.String()
 	want := []string{
-		"<option value=\"default\" data-note=\"starts with this repository's usual GitHub access\" selected>Repository default</option>",
+		"<option value=\"default\" data-note=\"starts with this repository's usual GitHub access\" selected data-saves=\"read access\">Repository default</option>",
 		"<option value=\"\" data-note=\"no GitHub access\">No GitHub access</option>",
 		"<option value=\"read\" data-note=\"reads the repository\">Read the repository</option>",
 		"<option value=\"push,pull_request\" data-note=\"opens pull requests\">Push and open a pull request</option>",
@@ -177,12 +177,41 @@ func TestTheStartFormPreselectsTheRepositoryDefaultAndPostsNothingToTakeIt(t *te
 	}
 }
 
-func TestSavingATaskWithTheRepositoryDefaultPickedWritesRead(t *testing.T) {
+// A saved task states its own access, so the panel says what Save without running writes when the repository default is
+// picked: read, as the saved text holds.
+func TestSavingATaskWithTheRepositoryDefaultPickedWritesReadAndThePanelSaysSo(t *testing.T) {
 	g := newSaveRig(t)
 	if w := g.post("/api/task-specs", panelForm(url.Values{"forge": {"default"}})); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if f := g.forms[0]; len(f.Access) != 1 || f.Access[0] != domain.ForgeRead {
 		t.Errorf("saved access %v, want read", f.Access)
+	}
+	var b strings.Builder
+	if err := savePanel(repoMenu{Save: true}).Render(t.Context(), &b); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(b.String(), "data-saves="); got != 1 || !strings.Contains(b.String(), "selected data-saves=\"read access\">Repository default<") {
+		t.Errorf("%d options say what a save writes, want the Repository default alone to say read access in:\n%s", got, b.String())
+	}
+}
+
+func TestTheAccessRowSaysAnAppliedAskSetItAndHowItStarted(t *testing.T) {
+	repo := domain.Repo{Host: "github.com", Path: "acme/app"}
+	pushed := []domain.ForgeAction{domain.ForgeRead, domain.ForgePush}
+	for source, want := range map[domain.AccessSource]string{
+		domain.AccessSettings:  "read, push · set by an applied ask, after starting from the repository's prompt settings, version 7",
+		domain.AccessDefault:   "read, push · set by an applied ask, after starting with the default",
+		domain.AccessPicked:    "read, push · set by an applied ask, after starting with the access picked",
+		domain.AccessSavedTask: "read, push · set by an applied ask, after starting from the saved task",
+		domain.AccessUnknown:   "read, push · set by an applied ask",
+	} {
+		a := domain.StartAccess{Repo: repo, Actions: pushed, Source: source, Version: 7, Changed: true}
+		if got := startAccessOf(a).Line(); got != want {
+			t.Errorf("%q: %q, want %q", source, got, want)
+		}
+		if strings.Contains(startAccessOf(a).Line(), "none set") {
+			t.Errorf("%q: still says none set after an ask set it", source)
+		}
 	}
 }
