@@ -108,7 +108,7 @@ func TestALateHeldLineIsNotedOutOnlyWhenTheRunnerTypedItAtOnce(t *testing.T) {
 func TestTheHolderTypesAHeldMentionAReplicaLeft(t *testing.T) {
 	k := heldRig(t, wire.Proto, true)
 	ctx := context.Background()
-	c := domain.PullComment{ID: 7, Author: "kai", Surface: "GitHub", Text: "add a test", URL: "https://github.com/example-org/shop-web/pull/90#issuecomment-7"}
+	c := domain.Comment{ID: 7, Author: "kai", Surface: "GitHub", Text: "add a test", URL: "https://github.com/example-org/shop-web/pull/90#issuecomment-7"}
 	d := c.Heard("github")
 	d.Held = domain.HeldScreen
 	if _, err := k.svc.RecordMessage(ctx, "t1", d); err != nil {

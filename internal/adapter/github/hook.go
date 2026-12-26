@@ -179,18 +179,18 @@ func (a *Adapter) mayStart(ctx context.Context, e *github.PullRequestEvent) (boo
 	if pr.GetHead().GetRepo().GetFullName() == base.GetFullName() {
 		return true, nil
 	}
-	return a.canWrite(ctx, base, pr.GetUser().GetLogin())
+	return a.canWrite(ctx, base.GetOwner().GetLogin(), base.GetName(), pr.GetUser().GetLogin())
 }
 
 // canWrite tells whether login may write to the repository, by the permission GitHub gives it there.
-func (a *Adapter) canWrite(ctx context.Context, repo *github.Repository, login string) (bool, error) {
-	c, err := a.forRepo(ctx, repo.GetOwner().GetLogin(), repo.GetName())
+func (a *Adapter) canWrite(ctx context.Context, owner, name, login string) (bool, error) {
+	c, err := a.forRepo(ctx, owner, name)
 	if err != nil {
 		return false, err
 	}
-	level, _, err := c.Repositories.GetPermissionLevel(ctx, repo.GetOwner().GetLogin(), repo.GetName(), login)
+	level, _, err := c.Repositories.GetPermissionLevel(ctx, owner, name, login)
 	if err != nil {
-		return false, fmt.Errorf("permission of %s on %s: %w", login, repo.GetFullName(), err)
+		return false, fmt.Errorf("permission of %s on %s/%s: %w", login, owner, name, err)
 	}
 	switch level.GetPermission() {
 	case "admin", "write", "maintain":

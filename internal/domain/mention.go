@@ -15,16 +15,19 @@ const (
 	CommentDeleted CommentAction = "deleted"
 )
 
-// PullComment is a comment on a pull request, as its source delivered it and its adapter read it. Pull and ID are the
-// source's own numbers. OnLine is true for a comment on a line of the diff and false for one in the conversation. Bot is true
-// when the author is a bot account, the App itself included. Mentions is true when the text names the App outside a
-// quote and outside code. CanWrite says whether the author may write to the repository, and is read only for a comment
-// that is Addressed.
-type PullComment struct {
+// Comment is a comment on a pull request or on an issue, as its source delivered it and its adapter read it. Number
+// and ID are the source's own numbers: the pull request's or issue's, and the comment's. OnIssue is true for a comment on a
+// plain issue, and OnLine for one on a line of a pull request's diff; a comment in a pull request's conversation is
+// neither. AuthorID is the source's number for the author, which stays when a login changes. Bot is true when the author
+// is a bot account, the App itself included. Mentions is true when the text names the App outside a quote and outside
+// code. CanWrite says whether the author may write to the repository, and is read only for a comment that is Addressed.
+type Comment struct {
 	Repo     Repo
-	Pull     int
-	ID       int64
+	Number   int
+	OnIssue  bool
 	OnLine   bool
+	ID       int64
+	AuthorID int64
 	Action   CommentAction
 	Author   string
 	Bot      bool
@@ -40,7 +43,7 @@ type PullComment struct {
 }
 
 // Heard is the comment as a person's line, named by the source and comment id so a redelivery is the same line.
-func (c PullComment) Heard(source EventSource) MessageData {
+func (c Comment) Heard(source EventSource) MessageData {
 	ref := strconv.FormatInt(c.ID, 10)
 	return MessageData{
 		Role: RolePerson, Text: c.Text, Source: SourceTyped, ID: string(source) + "-comment-" + ref,
@@ -53,18 +56,18 @@ const UnroutedMention = "noted: a mention of the bot, not passed to a task yet"
 
 // Addressed is true for a new comment, by a person, that names the App: the only kind that can reach a task, once its
 // author is known to write to the repository.
-func (c PullComment) Addressed() bool {
+func (c Comment) Addressed() bool {
 	return c.Action == CommentCreated && !c.Bot && c.Mentions
 }
 
 // Kept is true for a comment that moor stores a delivery for: one that is Addressed, and an edit or a delete, by a person, of
 // a comment that named the App. Every other comment leaves no row and no text.
-func (c PullComment) Kept() bool {
+func (c Comment) Kept() bool {
 	return c.Addressed() || (c.Action != CommentCreated && !c.Bot && c.Mentioned)
 }
 
 // Unheard is why the comment reaches no task, in the words a delivery's outcome is stored with, or empty when it does.
-func (c PullComment) Unheard() string {
+func (c Comment) Unheard() string {
 	switch {
 	case c.Action != CommentCreated:
 		return "ignored: a comment that was " + string(c.Action)

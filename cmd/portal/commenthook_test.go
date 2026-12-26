@@ -86,6 +86,7 @@ func TestOnlyACommentAddressedToTheBotLeavesARow(t *testing.T) {
 	}{
 		{"a writer's mention", githubtest.CommentEvent{Commenter: "kai", Body: bot + "add a test"}, "ignored: no task opened this pull request"},
 		{"a mention inside a quote", githubtest.CommentEvent{Commenter: "kai", Body: "> " + bot + "add a test\n\nthanks"}, ""},
+		{"a writer's mention on an issue", githubtest.CommentEvent{Commenter: "kai", Issue: true, Body: bot + "why does checkout fail?"}, "ignored: a comment on an issue starts no task yet"},
 		{"a mention by a reader", githubtest.CommentEvent{Commenter: "lee", Body: bot + "add a test"}, "ignored: lee cannot write to example-org/shop-web"},
 		{"the bot's own comment", githubtest.CommentEvent{Commenter: githubtest.AppLogin, Body: "Done, " + bot + "again"}, ""},
 		{"an edit of a comment that mentioned the bot", githubtest.CommentEvent{Action: "edited", Commenter: "kai", CommentID: created, Was: bot + "go", Body: bot + "go now"}, "ignored: a comment that was edited"},
@@ -100,8 +101,8 @@ func TestOnlyACommentAddressedToTheBotLeavesARow(t *testing.T) {
 		}
 		r.checkRow(c.name, sent.DeliveryID, c.want)
 	}
-	if n := storedDeliveries(t, r.dsn); n != 3 {
-		t.Errorf("%d rows after seven comments, want 3", n)
+	if n := storedDeliveries(t, r.dsn); n != 4 {
+		t.Errorf("%d rows after eight comments, want 4", n)
 	}
 }
 

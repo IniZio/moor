@@ -23,23 +23,24 @@ func isComment(event string) bool { return event == eventIssueComment || event =
 // comment. Any other leaves no row and no text, since moor has no use for what people say to each other.
 func keeps(in domain.Inbound) bool { return in.Comment != nil && in.Comment.Kept() }
 
-// said is what a comment delivery says, whichever of the two events carried it.
+// said is what a comment says, whichever of the two events carried it or a fetch of it gave. repo is the delivery's,
+// and nil for a fetch, which names its repository itself.
 type said struct {
-	action string
-	repo   *github.Repository
-	pull   int
-	isPull bool
-	onLine bool
-	id     int64
-	author *github.User
-	text   string
-	url    string
+	action  string
+	repo    *github.Repository
+	number  int
+	onIssue bool
+	onLine  bool
+	id      int64
+	author  *github.User
+	text    string
+	url     string
 	// was is the text an edit replaced, empty for any other action.
 	was string
 }
 
-// readComment reads a comment delivery into in.Comment. A comment on a plain issue is set aside. The permission of the
-// author is read only for a comment that could reach a task, since any comment on any pull request is delivered. A
+// readComment reads a comment delivery into in.Comment, on a pull request or on an issue. The permission of the author is
+// read only for a comment that could reach a task, since any comment on any pull request or issue is delivered. A
 // failed read of the App or of a permission is an error, so that GitHub sends the delivery again. The text of a
 // deleted comment is dropped, since nothing acts on words that are gone.
 func (a *Adapter) readComment(ctx context.Context, payload []byte, in *domain.Inbound) error {
@@ -48,21 +49,28 @@ func (a *Adapter) readComment(ctx context.Context, payload []byte, in *domain.In
 		return err
 	}
 	in.Action = s.action
-	if !s.isPull {
-		in.Ignored = "ignored: a comment on an issue, not a pull request"
-		return nil
-	}
 	repo, err := domain.ParseRepo(s.repo.GetFullName())
 	if err != nil {
 		in.Ignored = "ignored: a comment on " + s.repo.GetFullName()
 		return nil //nolint:nilerr // a repository whose name moor cannot read is not an error to send the delivery again for
 	}
-	slug, err := a.slugOf(ctx)
+	c, err := a.commentBy(ctx, repo, s)
 	if err != nil {
 		return err
 	}
-	c := domain.PullComment{
-		Repo: repo, Pull: s.pull, ID: s.id, OnLine: s.onLine, Action: domain.CommentAction(s.action), Author: s.author.GetLogin(),
+	in.Comment, in.Ignored = &c, c.Unheard()
+	return nil
+}
+
+// commentBy reads what a comment said into the domain's comment, and the permission of its author when it is Addressed.
+func (a *Adapter) commentBy(ctx context.Context, repo domain.Repo, s said) (domain.Comment, error) {
+	slug, err := a.slugOf(ctx)
+	if err != nil {
+		return domain.Comment{}, err
+	}
+	c := domain.Comment{
+		Repo: repo, Number: s.number, OnIssue: s.onIssue, OnLine: s.onLine, ID: s.id, AuthorID: s.author.GetID(),
+		Action: domain.CommentAction(s.action), Author: s.author.GetLogin(),
 		Bot: s.author.GetType() == "Bot" || strings.EqualFold(s.author.GetLogin(), slug+"[bot]"), Text: s.text, URL: s.url,
 		Mentions: domain.MentionsApp(s.text, slug), Surface: "GitHub",
 	}
@@ -71,17 +79,17 @@ func (a *Adapter) readComment(ctx context.Context, payload []byte, in *domain.In
 		c.Text = ""
 	}
 	if c.Addressed() {
-		if c.CanWrite, err = a.canWrite(ctx, s.repo, c.Author); err != nil {
-			return err
+		owner, name, _ := strings.Cut(string(repo.Path), "/")
+		if c.CanWrite, err = a.canWrite(ctx, owner, name, c.Author); err != nil {
+			return domain.Comment{}, err
 		}
 	}
-	in.Comment, in.Ignored = &c, c.Unheard()
-	return nil
+	return c, nil
 }
 
 // mentionedBefore tells whether a comment named the App before this delivery: in the text an edit replaced, or in the text
 // a deleted comment had. A new comment had no text before.
-func mentionedBefore(c domain.PullComment, was, slug string) bool {
+func mentionedBefore(c domain.Comment, was, slug string) bool {
 	switch c.Action {
 	case domain.CommentEdited:
 		return domain.MentionsApp(was, slug)
@@ -103,13 +111,13 @@ func saidIn(event string, payload []byte) (said, error) {
 	case *github.IssueCommentEvent:
 		c := e.GetComment()
 		return said{
-			action: e.GetAction(), repo: e.GetRepo(), pull: e.GetIssue().GetNumber(), isPull: e.GetIssue().IsPullRequest(),
+			action: e.GetAction(), repo: e.GetRepo(), number: e.GetIssue().GetNumber(), onIssue: !e.GetIssue().IsPullRequest(),
 			id: c.GetID(), author: c.GetUser(), text: c.GetBody(), url: c.GetHTMLURL(), was: e.GetChanges().GetBody().GetFrom(),
 		}, checkSaid(e.GetRepo(), c.GetID(), event)
 	case *github.PullRequestReviewCommentEvent:
 		c := e.GetComment()
 		return said{
-			action: e.GetAction(), repo: e.GetRepo(), pull: e.GetPullRequest().GetNumber(), isPull: true, onLine: true,
+			action: e.GetAction(), repo: e.GetRepo(), number: e.GetPullRequest().GetNumber(), onLine: true,
 			id: c.GetID(), author: c.GetUser(), text: c.GetBody(), url: c.GetHTMLURL(), was: e.GetChanges().GetBody().GetFrom(),
 		}, checkSaid(e.GetRepo(), c.GetID(), event)
 	}
