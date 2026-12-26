@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,6 +101,31 @@ func TestTaskWaitWakesWhenTheAgentsTurnEndsOrTheTaskWaitsForAPerson(t *testing.T
 		if text := waitAnswer(t, answer); !strings.HasPrefix(text, head) {
 			t.Errorf("%s: %q, want it to start %q", state, text, head)
 		}
+	}
+}
+
+// restingTasks gives task 11 running with its agent's turn ended once rested is set, as a free prompt stands until its idle time is up.
+type restingTasks struct {
+	TaskReader
+	rested *atomic.Bool
+}
+
+func (r restingTasks) Load(ctx context.Context, id domain.TaskID) (domain.Task, error) {
+	t, err := r.TaskReader.Load(ctx, id)
+	if r.rested.Load() {
+		t.IdleUntil = time.Now().Add(domain.IdleDone)
+	}
+	return t, err //nolint:wrapcheck // the rig's own error
+}
+
+func TestTaskWaitWakesWhenAFreePromptsTurnEndsThoughTheTaskStillRuns(t *testing.T) {
+	var rested atomic.Bool
+	_, srv, reads := waitRig(t, "", func(_ *Config, d *Deps) { d.Tasks = restingTasks{d.Tasks, &rested} })
+	answer := startWait(t, srv, map[string]any{"task": "11"})
+	stillWaiting(t, reads, answer, 5)
+	rested.Store(true)
+	if text := waitAnswer(t, answer); !strings.HasPrefix(text, "task 11 running\n") {
+		t.Errorf("%q, want the task read at once", text)
 	}
 }
 
