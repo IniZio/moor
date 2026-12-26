@@ -58,6 +58,8 @@ type Deps struct {
 	Said SaidStore
 	// Known tells whether a surface's person, an email, is a person of moor; nil knows everyone.
 	Known func(ctx context.Context, p domain.Person) (bool, error)
+	// Threads reads the head of the pull request a mention starts a task on.
+	Threads Threads
 }
 
 type Service struct{ d Deps }

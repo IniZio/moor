@@ -9,13 +9,6 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-const (
-	noOpener = "ignored: no task opened this pull request"
-	// noIssueTask is what a mention on a plain issue is stored with. It looks for no task, since a task is found by the
-	// pull request it opened, and an issue is none.
-	noIssueTask = "ignored: a comment on an issue starts no task yet"
-)
-
 func routes(in domain.Inbound) bool {
 	return in.Comment != nil && in.Comment.Addressed() && in.Comment.Unheard() == ""
 }
@@ -39,12 +32,17 @@ func (s *Service) receiveMention(ctx context.Context, in domain.Inbound) (domain
 	if err != nil {
 		return domain.InboundResult{}, fmt.Errorf("receive delivery %s: %w", in.DeliveryID, err)
 	}
+	s.afterMention(ctx, effects, heard)
+	return res, nil
+}
+
+// afterMention carries out what a committed mention left: the effects of its task, and the line to hand its session.
+func (s *Service) afterMention(ctx context.Context, effects []task.Effect, heard *heardLine) {
 	after := context.WithoutCancel(ctx)
 	s.d.Stop(after, effects)
 	if heard != nil && s.d.Hands != nil {
 		s.d.Hands.HandHeld(after, heard.task, heard.line)
 	}
-	return res, nil
 }
 
 func (s *Service) mention(ctx context.Context, tx Tx, in domain.Inbound) (domain.InboundResult, []task.Effect, *heardLine, error) {
@@ -56,6 +54,11 @@ func (s *Service) mention(ctx context.Context, tx Tx, in domain.Inbound) (domain
 		res, err := s.seen(ctx, tx, in)
 		return res, nil, nil, err
 	}
+	return s.routeAndFinish(ctx, tx, in)
+}
+
+// routeAndFinish routes a mention this transaction took and stores what came of it.
+func (s *Service) routeAndFinish(ctx context.Context, tx Tx, in domain.Inbound) (domain.InboundResult, []task.Effect, *heardLine, error) {
 	res, effects, heard, err := s.route(ctx, tx, in)
 	if err != nil {
 		return res, nil, nil, err
@@ -82,18 +85,22 @@ func (s *Service) claim(ctx context.Context, tx Tx, in domain.Inbound) (bool, er
 	return again, nil
 }
 
+// route passes a mention to the task of its thread, or starts that task when the thread has none.
 func (s *Service) route(ctx context.Context, tx Tx, in domain.Inbound) (domain.InboundResult, []task.Effect, *heardLine, error) {
 	c := in.Comment
-	if c.OnIssue {
-		return domain.InboundResult{Outcome: noIssueTask}, nil, nil, nil
-	}
-	id, found, err := tx.PullOpener(ctx, c.Repo, c.Number)
+	id, found, err := tx.ThreadTask(ctx, c.Repo, c.Number)
 	if err != nil {
-		return domain.InboundResult{}, nil, nil, fmt.Errorf("find the task that opened the pull request: %w", err)
+		return domain.InboundResult{}, nil, nil, fmt.Errorf("find the task of the thread: %w", err)
 	}
 	if !found {
-		return domain.InboundResult{Outcome: noOpener}, nil, nil, nil
+		return s.startThread(ctx, tx, in)
 	}
+	return s.hearOn(ctx, tx, in, id)
+}
+
+// hearOn passes the mention to task id.
+func (s *Service) hearOn(ctx context.Context, tx Tx, in domain.Inbound, id domain.TaskID) (domain.InboundResult, []task.Effect, *heardLine, error) {
+	c := in.Comment
 	t, err := tx.Load(ctx, id)
 	if err != nil {
 		return domain.InboundResult{}, nil, nil, fmt.Errorf("load task %s: %w", id, err)

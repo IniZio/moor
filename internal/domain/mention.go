@@ -38,6 +38,8 @@ type Comment struct {
 	// comment's text. It is false for a new comment.
 	Mentioned bool
 	CanWrite  bool
+	// Ask is the text with the mentions of the App taken out: what the comment asks of it.
+	Ask string
 	// Surface is the source as a person names it, such as GitHub.
 	Surface string
 }
@@ -92,7 +94,7 @@ func MentionsApp(text, slug string) bool {
 	if slug == "" {
 		return false
 	}
-	name := regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_])@` + regexp.QuoteMeta(slug) + `(?:$|[^A-Za-z0-9_/-])`)
+	name := appName(slug)
 	var s scanner
 	for _, line := range strings.Split(text, "\n") {
 		if s.prose(strings.TrimSuffix(line, "\r")) && name.MatchString(withoutCode(line)) {
@@ -100,6 +102,20 @@ func MentionsApp(text, slug string) bool {
 		}
 	}
 	return false
+}
+
+// appName matches a mention of the App by its slug, with the character before it and the one after as groups.
+func appName(slug string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_])@` + regexp.QuoteMeta(slug) + `($|[^A-Za-z0-9_/-])`)
+}
+
+// WithoutMention is text with each mention of the App by slug taken out, and the spaces and the comma or colon that
+// parted the first from the rest: "@moor-app, why does it fail?" asks "why does it fail?".
+func WithoutMention(text, slug string) string {
+	if slug == "" {
+		return strings.TrimSpace(text)
+	}
+	return strings.TrimLeft(strings.TrimSpace(appName(slug).ReplaceAllString(text, "$1$2")), " \t\r\n,:;")
 }
 
 // scanner walks a comment line by line, remembering the fenced block it is in: the marker that closes it, or empty.

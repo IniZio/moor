@@ -23,22 +23,65 @@ type mentionWorld struct {
 	events map[string]domain.InboundEvent
 	pulls  map[int]domain.TaskID
 	handed []domain.MessageData
+	people map[string]domain.Person
+	heads  map[int]domain.PullHead
+	specs  []domain.SpecFile
+	next   int
 }
 
 var mentionCfg = task.Config{TimeLimit: time.Hour, KeepWindow: 24 * time.Hour}
 
 func newMentionWorld(t *testing.T, cfg task.Config) *mentionWorld {
 	t.Helper()
-	w := &mentionWorld{Memory: tasktest.NewMemory(), t: t, clock: tasktest.NewClock(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)), events: map[string]domain.InboundEvent{}, pulls: map[int]domain.TaskID{}}
+	w := &mentionWorld{
+		Memory: tasktest.NewMemory(), t: t, clock: tasktest.NewClock(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)), events: map[string]domain.InboundEvent{}, pulls: map[int]domain.TaskID{},
+		people: map[string]domain.Person{}, heads: map[int]domain.PullHead{},
+	}
 	w.tasks = task.New(w.Memory, w.clock, cfg)
-	w.svc = inbound.New(inbound.Deps{Store: w, Clock: w.clock, Config: cfg, Hands: w})
+	w.svc = inbound.New(inbound.Deps{Store: w, Numbers: w, Specs: w, Allowed: w, Branches: w, Threads: w, Clock: w.clock, Config: cfg, Hands: w})
 	return w
 }
 
 func (w *mentionWorld) InTx(_ context.Context, fn func(inbound.Tx) error) error { return fn(w) }
 
 func (w *mentionWorld) NextTaskID(context.Context) (domain.TaskID, error) {
-	return "", fmt.Errorf("no task starts here")
+	w.next++
+	return domain.TaskID(fmt.Sprintf("n%d", w.next)), nil
+}
+
+func (w *mentionWorld) PersonOf(_ context.Context, a domain.Account) (domain.Person, bool, error) {
+	p, ok := w.people[a.Surface+"/"+a.ID]
+	return p, ok, nil
+}
+
+func (w *mentionWorld) WaitingDelivery(_ context.Context, _ domain.EventSource, mark string) (string, string, bool, error) {
+	for id, ev := range w.events {
+		if strings.HasSuffix(ev.Outcome, mark) {
+			return id, ev.Outcome, true, nil
+		}
+	}
+	return "", "", false, nil
+}
+
+func (w *mentionWorld) TaskSpecs(context.Context) ([]domain.SpecFile, error) { return w.specs, nil }
+
+func (w *mentionWorld) Allowed(context.Context) ([]domain.Repo, error) {
+	return []domain.Repo{shop}, nil
+}
+
+func (w *mentionWorld) DefaultBranch(context.Context, domain.Repo) (string, error) {
+	return "main", nil
+}
+
+func (w *mentionWorld) DefaultCommit(context.Context, domain.Repo) (domain.Commit, error) {
+	return "c0ffee", nil
+}
+
+func (w *mentionWorld) PullHead(_ context.Context, _ domain.Repo, number int) (domain.PullHead, error) {
+	if h, ok := w.heads[number]; ok {
+		return h, nil
+	}
+	return domain.PullHead{Ref: fmt.Sprintf("refs/pull/%d/head", number), Commit: "5f0e2b"}, nil
 }
 
 func (w *mentionWorld) RecordInbound(_ context.Context, ev domain.InboundEvent) (bool, error) {
@@ -74,8 +117,13 @@ func (w *mentionWorld) Inbound(_ context.Context, _ domain.EventSource, delivery
 	return w.events[delivery], nil, nil
 }
 
-func (w *mentionWorld) PullOpener(_ context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error) {
-	id, ok := w.pulls[pull]
+func (w *mentionWorld) ThreadTask(_ context.Context, repo domain.Repo, number int) (domain.TaskID, bool, error) {
+	for _, t := range w.Tasks() {
+		if t.Thread != "" && t.Thread == domain.ThreadOf(repo, number) {
+			return t.ID, true, nil
+		}
+	}
+	id, ok := w.pulls[number]
 	return id, ok && repo == shop, nil
 }
 
@@ -100,7 +148,7 @@ func (w *mentionWorld) running(id domain.TaskID) {
 
 func mention(delivery string, comment int64, text string) domain.Inbound {
 	c := domain.Comment{
-		Repo: shop, Number: 90, ID: comment, Action: domain.CommentCreated, Author: "kai", Surface: "GitHub", Text: text,
+		Repo: shop, Number: 90, ID: comment, AuthorID: 4242, Action: domain.CommentCreated, Author: "kai", Surface: "GitHub", Text: text, Ask: text,
 		URL: fmt.Sprintf("https://github.com/example-org/shop-web/pull/90#issuecomment-%d", comment), Mentions: true, CanWrite: true,
 	}
 	return domain.Inbound{Source: "github", DeliveryID: delivery, Event: "issue_comment", Action: "created", Comment: &c}
@@ -186,45 +234,12 @@ func TestAMentionAnOlderReplicaNotedReachesItsTaskOnItsRedelivery(t *testing.T) 
 	}
 }
 
-func TestAMentionOnAPullRequestNoTaskOpenedStartsNothing(t *testing.T) {
-	w := newMentionWorld(t, mentionCfg)
-	w.running("t1")
-	res := w.receive(mention("d1", 7, "add a test for the export"))
-	if res.Outcome != "ignored: no task opened this pull request" || len(res.Tasks) != 0 {
-		t.Errorf("result %+v, want it ignored in plain words", res)
-	}
-	if ev := w.events["d1"]; ev.Outcome != res.Outcome {
-		t.Errorf("stored outcome %q, want %q", ev.Outcome, res.Outcome)
-	}
-	if len(w.messages("t1")) != 0 || len(w.handed) != 0 || len(w.Tasks()) != 1 {
-		t.Errorf("rows %+v, hands %+v, %d tasks: want nothing", w.messages("t1"), w.handed, len(w.Tasks()))
-	}
-}
-
 func onIssue(in domain.Inbound, number int) domain.Inbound {
 	c := *in.Comment
 	c.Number, c.OnIssue = number, true
 	c.URL = fmt.Sprintf("https://github.com/example-org/shop-web/issues/%d#issuecomment-%d", number, c.ID)
 	in.Comment = &c
 	return in
-}
-
-func TestAMentionOnAnIssueTouchesNoTaskEvenWhenAPullRequestHasItsNumber(t *testing.T) {
-	for name, pulls := range map[string]map[int]domain.TaskID{"no task opened a pull request": {}, "a task opened pull request 7": {7: "t1"}} {
-		w := newMentionWorld(t, mentionCfg)
-		w.running("t1")
-		for n, id := range pulls {
-			w.pulls[n] = id
-		}
-		res := w.receive(onIssue(mention("d1", 7, "why does checkout fail?"), 7))
-		const want = "ignored: a comment on an issue starts no task yet"
-		if res.Outcome != want || len(res.Tasks) != 0 || w.events["d1"].Outcome != want {
-			t.Errorf("%s: result %+v, stored %q; want %q and no task", name, res, w.events["d1"].Outcome, want)
-		}
-		if len(w.messages("t1")) != 0 || len(w.handed) != 0 || len(w.Tasks()) != 1 {
-			t.Errorf("%s: rows %+v, hands %+v, %d tasks: want nothing", name, w.messages("t1"), w.handed, len(w.Tasks()))
-		}
-	}
 }
 
 func (w *mentionWorld) released(id domain.TaskID) {

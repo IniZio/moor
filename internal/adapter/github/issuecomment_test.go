@@ -25,7 +25,7 @@ func TestAPlainIssueMentionIsRead(t *testing.T) {
 	}
 	want := domain.Comment{
 		Repo: domain.Repo{Host: domain.DefaultRepoHost, Path: shop}, Number: issue, OnIssue: true, ID: sent.CommentID, AuthorID: got.AuthorID,
-		Action: domain.CommentCreated, Author: "kai", Text: botTag + " why does checkout fail?", Mentions: true, CanWrite: true, URL: got.URL, Surface: "GitHub",
+		Action: domain.CommentCreated, Author: "kai", Text: botTag + " why does checkout fail?", Ask: "why does checkout fail?", Mentions: true, CanWrite: true, URL: got.URL, Surface: "GitHub",
 	}
 	if *got != want {
 		t.Errorf("comment\n got %+v\nwant %+v", *got, want)

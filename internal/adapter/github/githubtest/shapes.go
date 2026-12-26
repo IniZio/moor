@@ -27,6 +27,9 @@ func userID(login string) int64 {
 	return int64(10000 + h.Sum32()%90000)
 }
 
+// UserID is the number the fake gives the account login, as GitHub's user.id.
+func UserID(login string) int64 { return userID(login) }
+
 // simpleUser is a person or bot as the API shows them in a user field.
 func simpleUser(login string) map[string]any {
 	base := apiURL + "/users/" + login

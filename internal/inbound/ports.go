@@ -21,8 +21,18 @@ type Tx interface {
 	Inbound(ctx context.Context, source domain.EventSource, delivery string) (domain.InboundEvent, []domain.TaskID, error)
 	// ReclaimInbound takes a stored delivery whose outcome is still outcome as received again; of two at once, one does.
 	ReclaimInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) (bool, error)
-	// PullOpener is the newest task that opened the pull request numbered pull on repo, and false when none did.
-	PullOpener(ctx context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error)
+	// ThreadTask is the task of the thread of pull request or issue number on repo: the one a mention there started,
+	// else the newest that opened that pull request; false when none did.
+	ThreadTask(ctx context.Context, repo domain.Repo, number int) (domain.TaskID, bool, error)
+	// PersonOf is the person the account is linked to, false when nobody linked it.
+	PersonOf(ctx context.Context, a domain.Account) (domain.Person, bool, error)
+	// WaitingDelivery is the stored delivery whose outcome ends in mark, with that outcome; false when none does.
+	WaitingDelivery(ctx context.Context, source domain.EventSource, mark string) (string, string, bool, error)
+}
+
+// Threads reads the pull request a mention starts a task on.
+type Threads interface {
+	PullHead(ctx context.Context, repo domain.Repo, number int) (domain.PullHead, error)
 }
 
 // SaidStore keeps the deliveries of a chat surface, stored as they came before anything reads them, and runs the

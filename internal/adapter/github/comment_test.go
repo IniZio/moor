@@ -84,7 +84,11 @@ func (c commentCase) check(t *testing.T, in domain.Inbound, id int64) {
 	if c.dropsText {
 		text = ""
 	}
-	want := domain.Comment{Repo: domain.Repo{Host: domain.DefaultRepoHost, Path: shop}, Number: 90, ID: id, OnLine: c.onLine, Action: c.action, Author: "kai", Text: text, Mentions: c.mentions, Mentioned: c.mentioned, CanWrite: c.write, URL: got.URL, Surface: "GitHub", AuthorID: got.AuthorID}
+	ask := text
+	if len(text) > len(botTag) && strings.EqualFold(text[:len(botTag)], botTag) {
+		ask = text[len(botTag)+1:]
+	}
+	want := domain.Comment{Repo: domain.Repo{Host: domain.DefaultRepoHost, Path: shop}, Number: 90, ID: id, OnLine: c.onLine, Action: c.action, Author: "kai", Text: text, Ask: ask, Mentions: c.mentions, Mentioned: c.mentioned, CanWrite: c.write, URL: got.URL, Surface: "GitHub", AuthorID: got.AuthorID}
 	if *got != want {
 		t.Errorf("%s: comment\n got %+v\nwant %+v", c.name, *got, want)
 	}

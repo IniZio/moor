@@ -78,40 +78,54 @@ func (s *Service) once(ctx context.Context, file domain.SpecFile, kind runKind, 
 
 // startOn starts the task of file on the event occ, which a person's input gave.
 func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKind, occ domain.Occurrence, by domain.Person, sight domain.Sight) (task.Outcome, error) {
-	if err := s.allowed(ctx, file.Spec, occ.Incoming.Repo); err != nil {
-		return task.Outcome{}, err
-	}
-	if why := sight.StartRefusal(occ.Incoming.Repo); why != "" {
-		return task.Outcome{}, &domain.CannotActError{Why: why}
-	}
-	occ.Actor = string(by)
-	prompts, err := file.Spec.FillInputs(occ.Incoming.Payload, kind.inputs)
+	in, err := s.eventStart(ctx, file, kind, occ, by, sight)
 	if err != nil {
-		return task.Outcome{}, fmt.Errorf("fill the prompt: %w", err)
-	}
-	if occ.Event.Context, err = domain.WithInputs(occ.Event.Context, kind.inputs); err != nil {
-		return task.Outcome{}, err //nolint:wrapcheck // the domain's own words
+		return task.Outcome{}, err
 	}
 	id, err := s.d.Numbers.NextTaskID(ctx)
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("task number: %w", err)
 	}
-	occ.Event.Rev = runRev(occ.Event.Rev, id)
-	in := eventInput(id, &occ, file, prompts, by)
-	in.Heads = kind.heads
-	if kind.measured {
-		in.ArmRun = id
-		s.pinHome(&in)
-	}
-	if in.DraftOf = kind.draftOf; kind.draftOf != "" || kind.measured {
-		in.CancelInProgress = false
-	}
+	s.number(&in, id, kind)
 	out, err := s.d.Tasks.StartByEvent(ctx, in)
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("start %s: %w", file.Spec.Name, err)
 	}
 	s.d.Stop(context.WithoutCancel(ctx), append(slices.Clip(out.Effects), task.Effect{Kind: task.Started, Task: out.Task.ID}))
 	return out, nil
+}
+
+// eventStart is the input of the task of file on the event occ, which a person's input gave, still to be numbered.
+func (s *Service) eventStart(ctx context.Context, file domain.SpecFile, kind runKind, occ domain.Occurrence, by domain.Person, sight domain.Sight) (task.EventInput, error) {
+	if err := s.allowed(ctx, file.Spec, occ.Incoming.Repo); err != nil {
+		return task.EventInput{}, err
+	}
+	if why := sight.StartRefusal(occ.Incoming.Repo); why != "" {
+		return task.EventInput{}, &domain.CannotActError{Why: why}
+	}
+	occ.Actor = string(by)
+	prompts, err := file.Spec.FillInputs(occ.Incoming.Payload, kind.inputs)
+	if err != nil {
+		return task.EventInput{}, fmt.Errorf("fill the prompt: %w", err)
+	}
+	if occ.Event.Context, err = domain.WithInputs(occ.Event.Context, kind.inputs); err != nil {
+		return task.EventInput{}, err //nolint:wrapcheck // the domain's own words
+	}
+	in := eventInput("", &occ, file, prompts, by)
+	in.Heads = kind.heads
+	if in.DraftOf = kind.draftOf; kind.draftOf != "" || kind.measured {
+		in.CancelInProgress = false
+	}
+	return in, nil
+}
+
+// number gives in the task id, which also names the Run in its event's revision, and a measured task its Try.
+func (s *Service) number(in *task.EventInput, id domain.TaskID, kind runKind) {
+	in.ID, in.Event.Rev = id, runRev(in.Event.Rev, id)
+	if kind.measured {
+		in.ArmRun = id
+		s.pinHome(in)
+	}
 }
 
 // pinHome makes the home commit of a task a Try measures the pin of the home repository, in place of the head of its default

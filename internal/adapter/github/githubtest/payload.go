@@ -68,7 +68,7 @@ func (f *Fake) pullDoc(repo string, n int) map[string]any {
 		"_links":             map[string]any{"self": link(pull), "html": link(html), "issue": link(issue), "comments": link(issue + "/comments"), "review_comments": link(pull + "/comments")},
 		"active_lock_reason": nil, "assignee": nil, "assignees": []any{}, "author_association": "NONE", "body": pr.Body, "closed_at": nil,
 		"comments_url": issue + "/comments", "commits_url": pull + "/commits", "created_at": now, "diff_url": html + ".diff",
-		"head": f.sideDoc(repo, cmp.Or(pr.Branch, "head"), f.headSHA(repo, n)), "base": f.sideDoc(repo, "main", f.headSHA(repo, n)),
+		"head": f.sideDoc(cmp.Or(pr.Fork, repo), cmp.Or(pr.Branch, "head"), f.headSHA(repo, n)), "base": f.sideDoc(repo, "main", f.headSHA(repo, n)),
 		"html_url": html, "id": 5000 + n, "issue_url": issue, "labels": []any{}, "locked": false, "merge_commit_sha": nil, "merged_at": nil,
 		"milestone": nil, "node_id": fmt.Sprintf("PR_%d", n), "number": n, "patch_url": html + ".patch", "requested_reviewers": []any{}, "requested_teams": []any{},
 		"review_comment_url": apiURL + "/repos/" + repo + "/pulls/comments{/number}", "review_comments_url": pull + "/comments", "state": "open",

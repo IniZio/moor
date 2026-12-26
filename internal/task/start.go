@@ -29,6 +29,8 @@ type StartInput struct {
 	// Said is the line written outside moor that started the task, such as a mention in Slack, nil for a start in moor.
 	// The task records it as a line that went in with the prompt, so a reply finds the mention and nothing types it again.
 	Said *domain.MessageData
+	// Thread is the pull request or issue the task was started from, which it then holds; empty for none.
+	Thread domain.Thread
 }
 
 // RepoSettingsError is a start that took the repository's access, whose settings do not read.
@@ -54,6 +56,9 @@ func (e *RepoSettingsError) Unwrap() error { return e.Err }
 
 // StartByPerson makes a waiting task. The same ID with the same inputs returns that task.
 func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, error) {
+	if in.Said != nil {
+		in.Prompt = in.Said.Line()
+	}
 	in, note, err := s.startingAccess(ctx, in)
 	if err != nil {
 		return Outcome{}, err
@@ -148,7 +153,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
-		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: repos,
+		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: repos, Thread: in.Thread,
 	}, nil
 }
 

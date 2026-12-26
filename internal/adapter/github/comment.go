@@ -72,11 +72,11 @@ func (a *Adapter) commentBy(ctx context.Context, repo domain.Repo, s said) (doma
 		Repo: repo, Number: s.number, OnIssue: s.onIssue, OnLine: s.onLine, ID: s.id, AuthorID: s.author.GetID(),
 		Action: domain.CommentAction(s.action), Author: s.author.GetLogin(),
 		Bot: s.author.GetType() == "Bot" || strings.EqualFold(s.author.GetLogin(), slug+"[bot]"), Text: s.text, URL: s.url,
-		Mentions: domain.MentionsApp(s.text, slug), Surface: "GitHub",
+		Mentions: domain.MentionsApp(s.text, slug), Ask: domain.WithoutMention(s.text, slug), Surface: "GitHub",
 	}
 	c.Mentioned = mentionedBefore(c, s.was, slug)
 	if c.Action == domain.CommentDeleted {
-		c.Text = ""
+		c.Text, c.Ask = "", ""
 	}
 	if c.Addressed() {
 		owner, name, _ := strings.Cut(string(repo.Path), "/")
