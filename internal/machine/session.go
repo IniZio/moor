@@ -17,6 +17,8 @@ import (
 type Sessions struct {
 	Blobs domain.BlobStore
 	Keep  func(ctx context.Context, s domain.SavedSession) (bool, error)
+	// Saved reads the task's saved session, false when it has none.
+	Saved func(ctx context.Context, id domain.TaskID) (domain.SavedSession, bool, error)
 }
 
 // sessionWait is how long a save may hold a launch's containers back.

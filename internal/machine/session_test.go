@@ -124,6 +124,10 @@ func (b *memBlobs) PresignPut(_ context.Context, key string, _ int64, _ domain.B
 	return domain.BlobUpload{URL: "mem:" + key}, nil
 }
 
+func (b *memBlobs) PresignGet(_ context.Context, key string, _ time.Duration) (domain.BlobUpload, error) {
+	return domain.BlobUpload{URL: "mem:" + key}, nil
+}
+
 type keptSessions struct {
 	mu sync.Mutex
 	m  map[domain.TaskID]domain.SavedSession

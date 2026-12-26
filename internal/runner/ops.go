@@ -170,6 +170,7 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 		return out, err
 	}
 	r.send(j, s.Fence, domain.NoteText(domain.PhaseDesk, r.cfg.Machine))
+	r.restore(ctx, j, &s)
 	var err error
 	var later []beside
 	switch {

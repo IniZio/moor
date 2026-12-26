@@ -1,6 +1,12 @@
 #!/bin/bash.real
 mkdir -p /share/standin ~/.standin/sessions
-[ -s /share/standin/session ] || cat /proc/sys/kernel/random/uuid > /share/standin/session
+if [ -s /share/standin/session ]; then
+  id=$(cat /share/standin/session)
+  printf 'resumed %s\n' "$id" >> /desk/resumed.log
+  cp -- ~/.standin/sessions/"$id".log /desk/resumed.session 2>/dev/null || :
+else
+  cat /proc/sys/kernel/random/uuid > /share/standin/session
+fi
 session=~/.standin/sessions/$(cat /share/standin/session).log
 placed=$HOME/.standin/skills
 rm -rf "$placed"

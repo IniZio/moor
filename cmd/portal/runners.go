@@ -52,7 +52,7 @@ func sessionsOf(cfg config, db *store.Store) *machine.Sessions {
 	if !keepsFiles(cfg.blobStore) {
 		return nil
 	}
-	return &machine.Sessions{Blobs: cfg.blobStore, Keep: db.SaveSession}
+	return &machine.Sessions{Blobs: cfg.blobStore, Keep: db.SaveSession, Saved: db.SavedSession}
 }
 
 // runnerSources are where a start reads its repository's setup line and warm state.

@@ -96,6 +96,8 @@ type threadBuilder struct {
 	// posted, until one is: the thread says it under the line.
 	mentions map[string]slot
 	unposted map[string]string
+	// reopen is the newest line that reopened the task, whose note a later note of its saved session changes.
+	reopen *reopenLine
 }
 
 func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames, viewer domain.Person) thread {
@@ -209,6 +211,8 @@ func (b *threadBuilder) note(r domain.EventRow) {
 	case domain.PhaseReplyFailed:
 		line, why := domain.ReadReplyFailed(detail)
 		b.unposted[domain.ReplyKey(line)] = why
+	case domain.PhaseSessionResume, domain.PhaseSessionNotResumed:
+		b.sessionNote(phase, detail)
 	}
 }
 
@@ -262,11 +266,15 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 	if d.Held != "" && !b.out[d.ID] {
 		item.Note = heldNote(b.task, d.Held)
 	}
-	if b.reopened {
-		item.Note, b.reopened = "Reopened by "+cmp.Or(b.writer(d), b.names.label(d.By))+". "+agentOr(b.task.Harness, "The agent")+" reads the conversation so far, then this line.", false
+	reopened := b.reopened
+	if reopened {
+		item.Note, b.reopened = reopenedNote(cmp.Or(b.writer(d), b.names.label(d.By)), agentOr(b.task.Harness, "The agent"), time.Time{}), false
 	}
 	s := b.add(at, item)
 	b.typed[text] = append(b.typed[text], s)
+	if reopened {
+		b.reopen = &reopenLine{at: s, by: b.names.label(d.By)}
+	}
 	b.mention(d, s)
 }
 

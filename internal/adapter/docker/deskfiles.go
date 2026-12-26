@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,6 +34,20 @@ cd -- "$d" 2>/dev/null && root=$(pwd -P) && p=$(realpath -e -- "$2" 2>/dev/null)
   case $p in "$root"/?*) exec cat -- "$p" ;; esac
 echo "$2 is no file below $1" >&2; exit 3`
 
+// deskWrite writes stdin to the file $2 below $1, the folders between made, refusing a path with . or .. in it, one that
+// passes a link, and a file that is not a regular one. It writes beside the file and moves it in place.
+const deskWrite = deskHome + `
+p=$2
+case /$p/ in */./* | */../* | //*) echo "$p is no file below $1" >&2; exit 3 ;; esac
+mkdir -p -- "$d" && cd -- "$d" && root=$(pwd -P) || exit 3
+dir=$(dirname -- "$p")
+want=$root; [ "$dir" = . ] || want=$root/$dir
+[ "$(realpath -m -- "$dir")" = "$want" ] || { echo "$p passes a link below $1" >&2; exit 3; }
+mkdir -p -- "$dir" &&
+  [ "$(realpath -e -- "$dir")" = "$want" ] || { echo "$p passes a link below $1" >&2; exit 3; }
+{ [ -L "$p" ] || { [ -e "$p" ] && [ ! -f "$p" ]; }; } && { echo "$p is no regular file below $1" >&2; exit 3; }
+tmp=$(mktemp -- "$dir/.moor-put.XXXXXX") && cat > "$tmp" && mv -f -- "$tmp" "$p" || { rm -f -- "$tmp"; exit 1; }`
+
 // DeskFiles lists the regular files below dir on the task's desk whose paths from dir match the glob pattern.
 func (d *Docker) DeskFiles(ctx context.Context, t domain.TaskID, dir, pattern string) ([]SharedFile, error) {
 	if err := checkTask(t); err != nil {
@@ -48,6 +63,21 @@ func (d *Docker) DeskFiles(ctx context.Context, t domain.TaskID, dir, pattern st
 		return []SharedFile{}, nil
 	}
 	return sharedFiles(strings.Split(strings.TrimSuffix(out.String(), "\x00"), "\x00"))
+}
+
+// PutDesk writes body to the file at path below dir on the task's desk.
+func (d *Docker) PutDesk(ctx context.Context, t domain.TaskID, dir, path string, body []byte) error {
+	if err := checkTask(t); err != nil {
+		return err
+	}
+	var errOut bytes.Buffer
+	cmd := d.onDesk(ctx, t, deskWrite, dir, path)
+	cmd.Args = slices.Insert(cmd.Args, 2, "-i")
+	cmd.Stdin, cmd.Stderr = bytes.NewReader(body), &errOut
+	if err := shareError(ctx, cmd.Run(), errOut.String()); err != nil {
+		return fmt.Errorf("write %s below %s on the desk: %w", path, dir, err)
+	}
+	return nil
 }
 
 // OpenDesk streams the regular file at path below dir on the task's desk. Close says how the read ended.

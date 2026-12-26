@@ -87,6 +87,13 @@ func (h host) OpenDesk(ctx context.Context, task, dir, path string) (io.ReadClos
 	return r, nil
 }
 
+func (h host) PutDesk(ctx context.Context, task, dir, path string, body []byte) error {
+	if err := h.d.PutDesk(ctx, domain.TaskID(task), dir, path, body); err != nil {
+		return fmt.Errorf("on the desk: %w", err)
+	}
+	return nil
+}
+
 func (h host) ReadExec(ctx context.Context, task string, box domain.BoxName, n int, off, size int64) (string, error) {
 	got, err := h.d.ReadExec(ctx, domain.TaskID(task), boxOf(box), n, off, size)
 	if err != nil {

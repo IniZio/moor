@@ -117,6 +117,23 @@ func (s *Share) OpenDesk(ctx context.Context, _, dir, p string) (io.ReadCloser, 
 	return io.NopCloser(strings.NewReader(body)), nil
 }
 
+// PutDesk writes body at p below dir.
+func (s *Share) PutDesk(ctx context.Context, _, dir, p string, body []byte) error {
+	if !fs.ValidPath(p) || p == "." {
+		return fmt.Errorf("%w: %s is no file below %s", domain.ErrRefused, p, dir)
+	}
+	s.Put(dir+"/"+p, string(body))
+	return nil
+}
+
+// File is the body of the file at p, false when there is none.
+func (s *Share) File(p string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	body, ok := s.files[p]
+	return body, ok
+}
+
 func shared(rel, body string) wire.SharedFile {
 	sum := sha256.Sum256([]byte(body))
 	return wire.SharedFile{Path: rel, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])}
