@@ -14,17 +14,19 @@ import (
 // deskHome turns a folder that starts with ~ into one below the desk user's home.
 const deskHome = `d=$1; case $d in "~" | "~/"*) d=$HOME${d#"~"} ;; esac`
 
-// deskList prints size, sha256 and path of each file below $1 matching $2 and resolving inside it, refusing over $3.
+// deskList prints size, sha256 and path of each regular file below $1 matching $2 with no link anywhere in its path.
+// Before it hashes a file it refuses more than $3 such files, or more than $4 bytes of them.
 const deskList = deskHome + `
 cd -- "$d" 2>/dev/null || exit 0
-root=$(pwd -P); recs=()
+root=$(pwd -P); recs=(); sizes=(); total=0
 shopt -s nullglob
 for f in $2; do
-  p=$(realpath -e -- "$f" 2>/dev/null) && [ -f "$p" ] || continue
-  case $p in "$root"/?*) recs+=("$f") ;; esac
+  [ "$(realpath -e -- "$f" 2>/dev/null)" = "$root/$f" ] && [ -f "$f" ] && recs+=("$f")
 done
 [ ${#recs[@]} -le "$3" ] || { echo "$1 holds more than $3 files that match $2" >&2; exit 3; }
-for f in "${recs[@]}"; do printf '%s %s %s\0' "$(stat -c %s -- "$f")" "$(sha256sum < "$f" | cut -c1-64)" "$f"; done`
+for f in "${recs[@]}"; do s=$(stat -c %s -- "$f"); sizes+=("$s"); total=$((total + s)); done
+[ "$total" -le "$4" ] || { echo "the files below $1 that match $2 are $total bytes, over the $4 moor saves" >&2; exit 3; }
+for i in "${!recs[@]}"; do printf '%s %s %s\0' "${sizes[i]}" "$(sha256sum < "${recs[i]}" | cut -c1-64)" "${recs[i]}"; done`
 
 const deskRead = deskHome + `
 cd -- "$d" 2>/dev/null && root=$(pwd -P) && p=$(realpath -e -- "$2" 2>/dev/null) && [ -f "$p" ] &&
@@ -37,7 +39,7 @@ func (d *Docker) DeskFiles(ctx context.Context, t domain.TaskID, dir, pattern st
 		return nil, err
 	}
 	var out, errOut bytes.Buffer
-	cmd := d.onDesk(ctx, t, deskList, dir, pattern, strconv.Itoa(domain.MaxSessionFiles))
+	cmd := d.onDesk(ctx, t, deskList, dir, pattern, strconv.Itoa(domain.MaxSessionFiles), strconv.Itoa(domain.MaxSessionBytes))
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := shareError(ctx, cmd.Run(), errOut.String()); err != nil {
 		return nil, fmt.Errorf("list %s on the desk: %w", dir, err)
