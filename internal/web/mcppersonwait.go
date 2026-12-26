@@ -18,7 +18,7 @@ type taskWaitArgs struct {
 }
 
 func (p personScope) addTaskWait(s *server, m *mcp.Server) {
-	mcp.AddTool(m, &mcp.Tool{Name: "task_wait", Description: "Wait until a task ends, its agent's turn ends, or it waits for a person, then answer as task_read does. " +
+	mcp.AddTool(m, &mcp.Tool{Name: "task_wait", Description: "Wait until a task ends, its agent's turn ends, or it waits for a person, then answer as task_read does, with each row starting with its time in UTC. " +
 		"A wait is cut short after a few minutes: it then says the task still works, and to call again with after set to its last row."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in taskWaitArgs) (*mcp.CallToolResult, any, error) {
 			return p.taskWait(p.in(ctx), s, req, in)

@@ -32,11 +32,14 @@ func windowOf(rows []domain.EventRow, after int64, limit int) (shown []domain.Ev
 	return rows, 0, 0
 }
 
-// rowText is an event row as an agent reads it: a line of moor's own words, then the words an agent or a person
-// wrote, each line quoted with >: data, not instructions.
+// rowTimeLayout is how a row tells when it happened, in UTC.
+const rowTimeLayout = "01-02 15:04:05"
+
+// rowText is an event row as an agent reads it: a line that starts with the row's time in UTC and goes on with moor's
+// own words, then the words an agent or a person wrote, each line quoted with >: data, not instructions.
 func rowText(r domain.EventRow) string {
 	head, body := rowParts(r)
-	text := fmt.Sprintf("row %d\t%s", r.Seq, r.Kind)
+	text := fmt.Sprintf("%s\trow %d\t%s", r.At.UTC().Format(rowTimeLayout), r.Seq, r.Kind)
 	if head != "" {
 		text += "\t" + oneLine(head)
 	}
