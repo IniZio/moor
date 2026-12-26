@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -42,6 +41,8 @@ type PublishInput struct {
 	// Declared is what the task's saved task says its outputs are. When it declares any, a publish must fit one of them,
 	// and the check column's words, not Words, count its rows.
 	Declared domain.Declared
+	// included are the declared tables the report includes, as checking the publish read them.
+	included []domain.Included
 }
 
 // DeliveredInput says the bridge posted the delivery for Version.
@@ -120,7 +121,7 @@ func (s *Service) checkPublish(ctx context.Context, id domain.TaskID, in Publish
 // withdrawnBlobs lists the blobs of the versions asked names that no version standing once d is saved still names.
 func withdrawnBlobs(id domain.TaskID, versions []domain.ResultVersion, asked []domain.Withdrawal, d decision) []string {
 	if d.result != nil {
-		versions = append(slices.Clone(versions), *d.result)
+		versions = append(append(slices.Clone(versions), *d.result), d.included...)
 	}
 	names := func(ws []domain.Withdrawal, v domain.ResultVersion) bool {
 		return slices.ContainsFunc(ws, func(w domain.Withdrawal) bool { return w.Version == v.N })
@@ -176,20 +177,9 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	if err != nil {
 		return decision{}, err
 	}
-	url := strings.ReplaceAll(in.EntryURL, EntryURLVersion, strconv.Itoa(n))
-	summary := in.Summary
-	if in.Report {
-		summary = domain.CutReport(summary, domain.MaxKeptReportChars, url)
-	}
-	v := domain.ResultVersion{Task: t.ID, N: n, Output: output, EntryURL: url, Line: in.Line, Summary: summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
-	spec := domain.TaskSpec{Results: in.Words, Outputs: in.Declared}
-	table, _ := spec.StandingCases(versionsAfter(versions, v, withdraw))
-	cases, words := table.CaseRows(), spec.Words()
-	published := row{domain.KindPublished, domain.PublishedData{
-		Version: v.N, Output: output, Rev: domain.OutputRev(append(slices.Clone(versions), v), n), File: in.Manifest.EntryFile(), Line: in.Line, Summary: summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw,
-		Raised: domain.RaisedCounts(cases, words), Counts: domain.WordCounts(cases, words), Worst: domain.WorstOutcome(cases),
-	}}
-	kept := decision{task: t, rows: []row{published}, result: &v, page: in.Page, withdraw: withdraw}
+	v := newVersion(t.ID, n, output, in, e.now)
+	included := includedVersions(versions, v, in)
+	kept := decision{task: t, rows: publishedRows(versions, v, included, in, withdraw), result: &v, included: included, page: in.Page, withdraw: withdraw}
 	if !main || (t.ReviewPrompt != "" && n == 1) {
 		kept.effects = e.owed(t, v, max(latest, 1))
 		return kept, e.takes(t, main)
@@ -198,18 +188,8 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	if err != nil {
 		return decision{}, err
 	}
-	return decision{task: next, rows: append([]row{published}, rows...), result: &v, page: in.Page, withdraw: withdraw, effects: e.owed(next, v, v.N)}, nil
-}
-
-// versionsAfter are versions once v is in and the versions it withdraws are taken back.
-func versionsAfter(versions []domain.ResultVersion, v domain.ResultVersion, withdraw []domain.Withdrawal) []domain.ResultVersion {
-	after := append(slices.Clone(versions), v)
-	for _, w := range withdraw {
-		if i := slices.IndexFunc(after, func(x domain.ResultVersion) bool { return x.N == w.Version }); i >= 0 {
-			after[i].WithdrawnBy = v.N
-		}
-	}
-	return after
+	kept.task, kept.rows, kept.effects = next, append(kept.rows, rows...), e.owed(next, v, v.N)
+	return kept, nil
 }
 
 // takes says why t takes no publish that leaves its state as it is. The main output may be on its way to the source

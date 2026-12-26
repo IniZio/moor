@@ -4,14 +4,17 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 // Included is a declared table a page includes by a line ![[name]]: the output, the file of the publish it was read
 // from, and the table checked as a publish of the output alone is checked, with Drawn the table moor drew and Cases its
-// check rows when the check follows it.
+// check rows when the check follows it. Files are the paths its files cells name, and Line is the one line its own
+// version keeps: its counts line when the check follows it, else how many rows it has.
 type Included struct {
-	Output, Entry string
+	Output, Entry, Line string
+	Files               []string
 	Checked
 }
 
@@ -73,11 +76,18 @@ func (d Declared) include(i int, has func(path string) bool, read func(path stri
 		if err != nil {
 			return Included{}, fmt.Errorf("read %s: %w", entry, err)
 		}
-		checked, err := d.checkOutput(i, entry, data, has)
+		var files []string
+		named := func(p string) bool {
+			files = append(files, p)
+			return has(p)
+		}
+		checked, err := d.checkOutput(i, entry, data, named)
 		if err != nil {
 			return Included{}, err
 		}
-		return Included{Output: name, Entry: entry, Checked: checked}, nil
+		inc := Included{Output: name, Entry: entry, Files: files, Checked: checked}
+		inc.Line = d.includedLine(i, inc)
+		return inc, nil
 	}
 	return Included{}, badOutput("the line ![[%s]] includes the table %s, but the folder holds neither %s.json nor %s.csv: "+
 		"put one of them beside the report and publish again", name, name, name, name)
@@ -88,7 +98,19 @@ func (d Declared) drawInclude(i int, inc Included) string {
 	if d.check == nil || d.check.output != i {
 		return inc.Drawn
 	}
-	return caseDoc{words: d.CheckWords()}.countsLine(inc.Cases) + "\n\n" + inc.Drawn
+	return inc.Line + "\n\n" + inc.Drawn
+}
+
+// includedLine is the counts line of the table at i when the check follows it, else how many rows it draws.
+func (d Declared) includedLine(i int, inc Included) string {
+	if d.check != nil && d.check.output == i {
+		return caseDoc{words: d.CheckWords()}.countsLine(inc.Cases)
+	}
+	rows := max(strings.Count(inc.Drawn, "\n")-1, 0)
+	if rows == 1 {
+		return "1 row"
+	}
+	return strconv.Itoa(rows) + " rows"
 }
 
 // spaced is block with a blank line on each side where the line beside lines[at] holds text, so it stands as its own

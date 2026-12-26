@@ -102,6 +102,15 @@ func (s *Service) ResultWords(ctx context.Context, id domain.TaskID) (domain.Res
 	return spec.Words(), nil
 }
 
+// Outputs are the outputs the saved task of task id declares, none when it declares none.
+func (s *Service) Outputs(ctx context.Context, id domain.TaskID) (domain.Declared, error) {
+	spec, err := s.specOfTask(ctx, id)
+	if err != nil {
+		return domain.Declared{}, err
+	}
+	return spec.Outputs, nil
+}
+
 // PublishRules are the rules the publish tool shows the agent of task id: those of the outputs its spec declares, else
 // those of a case table in the words it uses.
 func (s *Service) PublishRules(ctx context.Context, id domain.TaskID) (string, error) {
