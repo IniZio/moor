@@ -82,11 +82,16 @@ func (r results) ResultWords(ctx context.Context, id domain.TaskID) (domain.Resu
 	return r.answers.ResultWords(ctx, id) //nolint:wrapcheck // the answer service names the task
 }
 
-// digest names a publish by its page, line, summary and the key of the run of the tool that made it, so a call the tool
-// repeats is the same version and a deliberate second publish of the same page is a new one.
+func (r results) PublishRules(ctx context.Context, id domain.TaskID) (string, error) {
+	return r.answers.PublishRules(ctx, id) //nolint:wrapcheck // the answer service names the task
+}
+
+// digest names a publish by its output, page, line, summary and the key of the run of the tool that made it, so a call
+// the tool repeats is the same version, a deliberate second publish of the same page is a new one, and two outputs
+// that hold the same page are two versions.
 func digest(in web.ResultInput) string {
 	sum := sha256.New()
-	for _, part := range []string{in.Key, in.Line, in.Summary, in.Page} {
+	for _, part := range []string{in.Name, in.Key, in.Line, in.Summary, in.Page} {
 		sum.Write([]byte(strconv.Itoa(len(part)) + ":" + part))
 	}
 	return hex.EncodeToString(sum.Sum(nil))

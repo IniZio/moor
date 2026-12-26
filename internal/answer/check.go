@@ -112,14 +112,16 @@ func (s *Service) checkTarget(t domain.Task) (Checker, domain.CheckTarget, bool)
 	return ck, target, ok
 }
 
-// shown is the check the task shows now: once it has a version, the outcomes of its newest version's cases rolled up,
-// or that version's verdict when it has no case, else what its state says.
+// shown is the check the task shows now: once it has a version, the outcomes of its cases rolled up, or its main
+// version's verdict when it has no case, else what its state says. A task that declares outputs reads its cases from the
+// check column of the output check.from names, and takes the verdict until that output has a version.
 func (s *Service) shown(ctx context.Context, t domain.Task, target domain.CheckTarget) (domain.Check, error) {
 	c := domain.Check{Name: domain.CheckName(t.Spec.Name), ExternalID: string(t.ID), RunURL: s.runURL(t.ID)}
 	versions, err := s.d.Reads.Versions(ctx, t.ID)
 	if err != nil {
 		return c, fmt.Errorf("load versions: %w", err)
 	}
+	all := versions
 	versions = domain.MainVersions(versions)
 	if !checkEnds(t.State) && len(versions) == 0 {
 		return c, nil
@@ -138,11 +140,11 @@ func (s *Service) shown(ctx context.Context, t domain.Task, target domain.CheckT
 		v := versions[len(versions)-1]
 		c.ResultURL = v.EntryURL
 		c.Conclusion, c.Title = domain.VerdictCheck(v.Line)
-		words, err := s.wordsOf(ctx, t)
+		rows, ok, err := s.caseRows(ctx, t, v, all)
 		if err != nil {
-			return c, fmt.Errorf("read the result words: %w", err)
+			return c, err
 		}
-		if by, ok := domain.CasesCheck(domain.CaseRows(v.Summary, words)); ok {
+		if by, found := domain.CasesCheck(rows); ok && found {
 			c.Conclusion = by
 		}
 	case t.State == domain.Cancelled:
@@ -153,6 +155,21 @@ func (s *Service) shown(ctx context.Context, t domain.Task, target domain.CheckT
 		c.Title = failureText(s.reason(ctx, t))
 	}
 	return c, nil
+}
+
+// caseRows are the rows the check of task t is rolled up from. ok is false when there are none to read: a task that
+// declares outputs has none until the output check.from names has a version. A task that declares nothing reads the case
+// table of its main version v.
+func (s *Service) caseRows(ctx context.Context, t domain.Task, v domain.ResultVersion, all []domain.ResultVersion) (rows []domain.CaseRow, ok bool, err error) {
+	spec, err := s.specOf(ctx, t)
+	if err != nil {
+		return nil, false, fmt.Errorf("read the spec of the task: %w", err)
+	}
+	if spec.Outputs.None() {
+		return domain.CaseRows(v.Summary, spec.Words()), true, nil
+	}
+	rows, ok = spec.Outputs.CheckCases(all)
+	return rows, ok, nil
 }
 
 func (s *Service) replacedBy(ctx context.Context, t domain.Task, target domain.CheckTarget) string {

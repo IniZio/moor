@@ -1,0 +1,228 @@
+package domain
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// draw is the GFM table of the cells, one line for each row, with the columns in declared order.
+func (o DeclaredOutput) draw(cells [][]string) string {
+	var b strings.Builder
+	line := func(vals []string) {
+		b.WriteString("|")
+		for _, v := range vals {
+			b.WriteString(" " + drawCell(v) + " |")
+		}
+	}
+	names := make([]string, len(o.columns))
+	dashes := make([]string, len(o.columns))
+	for i, c := range o.columns {
+		names[i], dashes[i] = c.name, "---"
+	}
+	line(names)
+	b.WriteString("\n|")
+	b.WriteString(strings.Repeat(" --- |", len(dashes)))
+	for _, r := range cells {
+		b.WriteString("\n")
+		line(r)
+	}
+	return b.String()
+}
+
+// cases are the check rows of cells: the first column that is not the check column is the case, and a row with no
+// word is no case.
+func (d Declared) cases(cells [][]string) []CaseRow {
+	o := d.outputs[d.check.output]
+	caseCol := d.caseColumn()
+	var rows []CaseRow
+	for _, r := range cells {
+		w, ok := o.columns[d.check.column].of.find(r[d.check.column])
+		if !ok {
+			continue
+		}
+		cr := CaseRow{Result: w.Word, Outcome: w.Outcome}
+		if caseCol >= 0 {
+			cr.Case = r[caseCol]
+		}
+		rows = append(rows, cr)
+	}
+	return rows
+}
+
+func (d Declared) caseColumn() int {
+	for i := range d.outputs[d.check.output].columns {
+		if i != d.check.column {
+			return i
+		}
+	}
+	return -1
+}
+
+// CheckCases reads the check column's rows back from the Drawn summary of the newest standing version of the check
+// output. ok is false when there is no check, or the check output has no version yet.
+func (d Declared) CheckCases(versions []ResultVersion) (rows []CaseRow, ok bool) {
+	if d.check == nil {
+		return nil, false
+	}
+	v, ok := d.checkVersion(versions)
+	if !ok {
+		return nil, false
+	}
+	return d.drawnCases(v.Summary), true
+}
+
+// checkVersion is the newest standing version of the check output.
+func (d Declared) checkVersion(versions []ResultVersion) (ResultVersion, bool) {
+	name := d.outputs[d.check.output].name
+	var own []ResultVersion
+	for _, v := range versions {
+		if strings.EqualFold(v.Output, name) {
+			own = append(own, v)
+		}
+	}
+	return newestStanding(own)
+}
+
+// drawnCases are the check rows of a drawn table, found by the header's column names.
+func (d Declared) drawnCases(summary string) []CaseRow {
+	lines := strings.Split(summary, "\n")
+	if len(lines) < 2 {
+		return nil
+	}
+	checkAt, caseAt := d.drawnColumns(splitDrawn(lines[0]))
+	if checkAt < 0 {
+		return nil
+	}
+	var rows []CaseRow
+	for _, l := range lines[2:] {
+		if cr, ok := d.drawnCase(splitDrawn(l), checkAt, caseAt); ok {
+			rows = append(rows, cr)
+		}
+	}
+	return rows
+}
+
+// drawnColumns are where the check column and the case column sit in a drawn header, -1 for a column it lacks.
+func (d Declared) drawnColumns(header []string) (checkAt, caseAt int) {
+	o := d.outputs[d.check.output]
+	at := func(name string) int {
+		return slices.IndexFunc(header, func(h string) bool { return strings.EqualFold(h, name) })
+	}
+	checkAt, caseAt = at(o.columns[d.check.column].name), -1
+	if c := d.caseColumn(); c >= 0 {
+		caseAt = at(o.columns[c].name)
+	}
+	return checkAt, caseAt
+}
+
+// drawnCase is the check row of one drawn line's cells; ok is false when its check cell holds no word.
+func (d Declared) drawnCase(cells []string, checkAt, caseAt int) (CaseRow, bool) {
+	if checkAt >= len(cells) {
+		return CaseRow{}, false
+	}
+	w, found := d.outputs[d.check.output].columns[d.check.column].of.find(cells[checkAt])
+	if !found {
+		return CaseRow{}, false
+	}
+	cr := CaseRow{Result: w.Word, Outcome: w.Outcome}
+	if caseAt >= 0 && caseAt < len(cells) {
+		cr.Case = cells[caseAt]
+	}
+	return cr, true
+}
+
+// drawMarks are the characters a drawn cell escapes with a backslash, so GFM reads them as text and splitDrawn reads
+// them back.
+const drawMarks = "\\|`*_[]<>&~"
+
+// drawCell writes s so that one GFM table cell shows it and splitDrawn gives it back: marks escaped, a line break as
+// <br>, and a control character or a space at either end as a character reference.
+func drawCell(s string) string {
+	runes := []rune(s)
+	lead := 0
+	for lead < len(runes) && unicode.IsSpace(runes[lead]) && runes[lead] != '\n' {
+		lead++
+	}
+	trail := len(runes)
+	for trail > lead && unicode.IsSpace(runes[trail-1]) && runes[trail-1] != '\n' {
+		trail--
+	}
+	var b strings.Builder
+	for i, r := range runes {
+		switch {
+		case r == '\n':
+			b.WriteString("<br>")
+		case strings.ContainsRune(drawMarks, r):
+			b.WriteRune('\\')
+			b.WriteRune(r)
+		case unicode.IsControl(r), i < lead || i >= trail:
+			fmt.Fprintf(&b, "&#%d;", r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// splitDrawn reads one line drawCell's cells make back to the text of each cell.
+func splitDrawn(line string) []string {
+	line = strings.TrimSpace(line)
+	if !strings.HasPrefix(line, "|") {
+		return nil
+	}
+	var cells []string
+	var raw strings.Builder
+	for i := 1; i < len(line); i++ {
+		switch {
+		case line[i] == '\\' && i+1 < len(line):
+			raw.WriteByte(line[i])
+			raw.WriteByte(line[i+1])
+			i++
+		case line[i] == '|':
+			cells = append(cells, undrawCell(strings.TrimSpace(raw.String())))
+			raw.Reset()
+		default:
+			raw.WriteByte(line[i])
+		}
+	}
+	return cells
+}
+
+// asciiPunct says c is ASCII punctuation, which CommonMark lets a backslash escape.
+func asciiPunct(c byte) bool {
+	return c < utf8.RuneSelf && (unicode.IsPunct(rune(c)) || unicode.IsSymbol(rune(c)))
+}
+
+func undrawCell(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '\\' && i+1 < len(s) && asciiPunct(s[i+1]):
+			b.WriteByte(s[i+1])
+			i++
+		case strings.HasPrefix(s[i:], "<br>"):
+			b.WriteByte('\n')
+			i += len("<br>") - 1
+		case strings.HasPrefix(s[i:], "&#"):
+			end := strings.IndexByte(s[i:], ';')
+			if end < 0 {
+				b.WriteByte(s[i])
+				continue
+			}
+			n, err := strconv.Atoi(s[i+2 : i+end])
+			if err != nil {
+				b.WriteByte(s[i])
+				continue
+			}
+			b.WriteRune(rune(n))
+			i += end
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return b.String()
+}

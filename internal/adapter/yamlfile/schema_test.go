@@ -13,6 +13,8 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 func compile(t *testing.T, doc any) *jsonschema.Schema {
@@ -272,6 +274,9 @@ func TestSchemaKeysMatchParserKeys(t *testing.T) {
 			{"schedule entry", []any{"on", "schedule", 0}, []string{"on", "schedule", "[]"}, nil},
 			{"workflow_dispatch", []any{"on", "workflow_dispatch"}, []string{"on", "workflow_dispatch"}, nil},
 			{"input", []any{"on", "workflow_dispatch", "inputs", "focus"}, []string{"on", "workflow_dispatch", "inputs", "*"}, nil},
+			{"output", []any{"outputs", "cases"}, []string{"outputs", "*"}, nil},
+			{"column", []any{"outputs", "cases", "columns", "case"}, []string{"outputs", "*", "columns", "*"}, nil},
+			{"check", []any{"check"}, []string{"check"}, nil},
 		}},
 	}
 	for _, c := range cases {
@@ -290,5 +295,115 @@ func holdSchemaToParser(t *testing.T, example string, doc any, parse func([]byte
 	}
 	if got := schemaKeys(t, doc, p); !slices.Equal(got, want) {
 		t.Errorf("schema has %v, parser has %v", got, want)
+	}
+}
+
+// TestSchemaAndParserAgreeOnOutputs holds the editor to the parser on the shapes it can tell: where one refuses, so
+// does the other, and the types the hints offer are the types the parser reads.
+func TestSchemaAndParserAgreeOnOutputs(t *testing.T) {
+	base := "name: a\non:\n  workflow_dispatch:\nprompt: p\n"
+	table := base + "outputs:\n  cases:\n    type: table\n    columns:\n      a:\n        type: text\n"
+	bothRefuse(t, []outputsCase{
+		{"outputs lists none", base + "outputs: {}\n"},
+		{"an output type there is not", base + "outputs:\n  report: {type: sheet}\n"},
+		{"an output with no type", base + "outputs:\n  report: {}\n"},
+		{"an unknown output key", base + "outputs:\n  report: {type: page, shape: wide}\n"},
+		{"a column type there is not", strings.Replace(table, "type: text", "type: image", 1)},
+		{"an unknown column key", table + "        width: 4\n"},
+		{"a flag that is text", table + "        unique: sure\n"},
+		{"an outcome there is not", strings.Replace(table, "type: text", "type: choice\n        of: {Pass: good}", 1)},
+		{"required_when names two", table + "        required_when: {r: Pass, s: Fail}\n"},
+		{"check with no from", base + "outputs:\n  report: {type: page}\ncheck: {}\n"},
+		{"check from is a list", base + "outputs:\n  report: {type: page}\ncheck:\n  from: [a]\n"},
+	})
+	bothTake(t, []outputsCase{
+		{"a file", base + "outputs:\n  data: {type: file}\n"},
+		{"a record", base + "outputs:\n  run:\n    type: record\n    columns:\n      a: {type: number, required: true}\n"},
+		{"one required_when word", strings.Replace(table, "type: text", "type: choice\n        of: {Pass: pass}\n      b: {type: text, required_when: {a: Pass}}", 1)},
+	})
+}
+
+type outputsCase struct{ name, text string }
+
+// bothRefuse runs each case as a subtest that the parser and the schema both refuse it.
+func bothRefuse(t *testing.T, cases []outputsCase) {
+	t.Helper()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := ParseTaskSpec([]byte(c.text)); err == nil {
+				t.Error("the parser took it")
+			}
+			if validates(t, compile(t, TaskSpecSchema()), c.text) == nil {
+				t.Error("the schema took it")
+			}
+		})
+	}
+}
+
+// bothTake runs each case as a subtest that the parser and the schema both take it.
+func bothTake(t *testing.T, cases []outputsCase) {
+	t.Helper()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := ParseTaskSpec([]byte(c.text)); err != nil {
+				t.Errorf("the parser refuses it: %v", err)
+			}
+			if err := validates(t, compile(t, TaskSpecSchema()), c.text); err != nil {
+				t.Errorf("the schema refuses it: %v", err)
+			}
+		})
+	}
+}
+
+// enumAt is the sorted enum values of the schema nodes at path below root.
+func enumAt(root map[string]any, path ...string) []string {
+	nodes := schemaBelow([]map[string]any{root}, path[0])
+	for _, step := range path[1:] {
+		nodes = schemaBelow(nodes, step)
+	}
+	var out []string
+	for _, n := range nodes {
+		list, _ := n["enum"].([]any)
+		for _, v := range list {
+			out = append(out, v.(string))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// TestTheEditorOffersTheTypesTheDomainReads: each type in the schema's enum is read by the parser, and each type the
+// domain has is in the enum.
+func TestTheEditorOffersTheTypesTheDomainReads(t *testing.T) {
+	raw, _ := json.Marshal(TaskSpecSchema())
+	var root map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		t.Fatal(err)
+	}
+	wantOutput := []string{string(domain.OutputPage), string(domain.OutputFile), string(domain.OutputTable), string(domain.OutputRecord)}
+	slices.Sort(wantOutput)
+	if got := enumAt(root, "outputs", "*", "type"); !slices.Equal(got, wantOutput) {
+		t.Errorf("the editor offers the output types %v, the domain has %v", got, wantOutput)
+	}
+	wantColumn := []string{string(domain.ColumnText), string(domain.ColumnNumber), string(domain.ColumnDate), string(domain.ColumnChoice), string(domain.ColumnFiles), string(domain.ColumnLink)}
+	slices.Sort(wantColumn)
+	if got := enumAt(root, "outputs", "*", "columns", "*", "type"); !slices.Equal(got, wantColumn) {
+		t.Errorf("the editor offers the column types %v, the domain has %v", got, wantColumn)
+	}
+	for _, ct := range wantColumn {
+		parserReadsColumnType(t, ct)
+	}
+}
+
+// parserReadsColumnType checks that a table whose one column has type ct is a spec the parser takes.
+func parserReadsColumnType(t *testing.T, ct string) {
+	t.Helper()
+	extra := ""
+	if ct == "choice" {
+		extra = "        of: {Pass: pass}\n"
+	}
+	text := "name: a\non:\n  workflow_dispatch:\nprompt: p\noutputs:\n  t:\n    type: table\n    columns:\n      c:\n        type: " + ct + "\n" + extra
+	if _, err := ParseTaskSpec([]byte(text)); err != nil {
+		t.Errorf("the editor offers the column type %s, which the parser refuses: %v", ct, err)
 	}
 }

@@ -141,7 +141,7 @@ func (s *server) savedPageOf(ctx context.Context, slug string, cur domain.Settin
 		}
 	}
 	v.SelfCheck = strings.TrimSpace(spec.ReviewPrompt)
-	for _, w := range spec.Results.OrDefault() {
+	for _, w := range spec.Words() {
 		v.Results = append(v.Results, savedResult{Word: w.Word, Outcome: string(w.Outcome), Glyph: outcomeGlyph(w.Outcome), Tone: outcomeTone(w.Outcome)})
 	}
 	names := s.savers(ctx, entries)
@@ -206,7 +206,7 @@ func (s *server) fillRuns(ctx context.Context, v *savedPageView, spec domain.Tas
 	if !show || v.Never {
 		return nil
 	}
-	words := spec.Results.OrDefault()
+	words := spec.Words()
 	var tasks []domain.Task
 	in := make([]runInput, len(list.Items))
 	for i, l := range list.Items {

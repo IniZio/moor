@@ -59,7 +59,7 @@
 - A good page holds what was asked; what you did, with the branch and commit; the proof, which is the commands you ran and
   their real output; and what you could not do. For an HTML page, `summary` is a short text shown with the result, at most 6000 bytes:
   usually a table of what you tried and each result, with `[row](#section)` links.
-- After you publish, a message may ask you to check your work. Answer it, fix what it finds, and publish again the same way, also when nothing changed. When a person would open another thing by itself, such as a data file beside a report, publish it after the report with its own `name` (`--name` on the command); the same name again is its next version.
+- After you publish, a message may ask you to check your work. Answer it, fix what it finds, and publish again the same way, also when nothing changed. When a person would open another thing by itself, such as a data file beside a report, publish it after the report with its own `name` (`--name` on the command); the same name again is its next version. When the task declares its outputs, the publish tool lists them: publish the first one first, each by its name, and a table as a .json list of rows or a .csv file with a header line, which moor checks and draws.
 - Never put a secret or any part of one on your page, in a screenshot or in a log, also when it is committed: name the file. When an earlier version shows one, publish again with the tool's `withdraw`: [{"version": <n>, "reason": "<why>"}], or the command's --withdraw <version> --reason "<why>".
 
 ## Skills and outside text

@@ -19,3 +19,16 @@ prompt: |
   Look at ${{ inputs.focus }} first, then review the open pull requests and comment on anything that breaks the tests.
 review: |
   Check that every comment names a file and a line.
+outputs:
+  report: { type: page }
+  cases:
+    type: table
+    columns:
+      case:     { type: text, unique: true }
+      evidence: { type: files, required_when: { result: Pass } }
+      result:
+        type: choice
+        of: { Pass: pass, Looks off: look, Fail: fail, Blocked: blocked }
+      reason:   { type: text, required_when: { result: Blocked } }
+check:
+  from: cases.result

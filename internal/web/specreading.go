@@ -46,6 +46,8 @@ var readers = []reader{
 	{"permissions.forge", "May push to a branch", readPushRules},
 	{"permissions.tasks", "May start", readTasks},
 	{"results", "Results", readResults},
+	{"outputs", "Outputs", readOutputs},
+	{"check", "Check", readCheck},
 	{"notify", "Also tells", readNotify},
 	{"prompt", "Prompt", func(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {
 		return readPrompt(spec.Prompt, true), nil
@@ -202,6 +204,28 @@ func readResults(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {
 		words = append(words, savedResult{Word: w.Word, Outcome: string(w.Outcome), Glyph: outcomeGlyph(w.Outcome), Tone: outcomeTone(w.Outcome)})
 	}
 	return nil, words
+}
+
+// readOutputs lists the outputs a saved task declares, one line each: its name and type, and the columns of a table.
+func readOutputs(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {
+	var lines []readLine
+	for _, o := range spec.Outputs.Outputs() {
+		text := o.Name() + " (" + string(o.Type())
+		if cols := o.ColumnNames(); len(cols) > 0 {
+			text += ": " + strings.Join(cols, ", ")
+		}
+		lines = append(lines, readLine{Text: text + ")"})
+	}
+	return lines, nil
+}
+
+// readCheck says which column of which output the task's check follows.
+func readCheck(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {
+	output, column, ok := spec.Outputs.CheckFrom()
+	if !ok {
+		return nil, nil
+	}
+	return []readLine{{Text: output + " · " + column}}, nil
 }
 
 func readNotify(_ *server, spec domain.TaskSpec) ([]readLine, []savedResult) {

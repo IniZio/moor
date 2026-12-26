@@ -312,7 +312,108 @@
       "type": "object",
       "maxProperties": 20,
       "minProperties": 1,
-      "description": "The words the report's Result column uses, and what each counts as: pass, fail, look, blocked or skip."
+      "description": "Old way, still read: the words the report's Result column uses, and what each counts as: pass, fail, look, blocked or skip. Write them under of in a choice column of outputs instead; a saved task takes one or the other."
+    },
+    "outputs": {
+      "additionalProperties": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "page",
+              "file",
+              "table",
+              "record"
+            ],
+            "description": "page is an .html page or an .md report. file is any one file. table is rows of columns, published as a .json list or a .csv file. record is a table of one row."
+          },
+          "columns": {
+            "additionalProperties": {
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "date",
+                    "choice",
+                    "files",
+                    "link"
+                  ],
+                  "description": "text, number, date written as 2026-12-26, choice from the words under of, files as paths inside the same publish, or link as a full http or https address."
+                },
+                "required": {
+                  "type": "boolean",
+                  "description": "Every row must have a value here."
+                },
+                "unique": {
+                  "type": "boolean",
+                  "description": "No two rows may hold the same value. Only a text, number, date or link column of a table."
+                },
+                "required_when": {
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "type": "object",
+                  "maxProperties": 1,
+                  "minProperties": 1,
+                  "description": "A row must have a value here when its choice column holds one word, written as {result: Pass}."
+                },
+                "of": {
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "pass",
+                      "fail",
+                      "look",
+                      "blocked",
+                      "skip"
+                    ]
+                  },
+                  "propertyNames": {
+                    "maxLength": 40,
+                    "minLength": 1
+                  },
+                  "type": "object",
+                  "maxProperties": 20,
+                  "minProperties": 1,
+                  "description": "The words of a choice column, and what each counts as: pass, fail, look, blocked or skip."
+                }
+              },
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "type"
+              ]
+            },
+            "type": "object",
+            "description": "The columns of a table or a record, in the order they are drawn. Only a table or a record has them."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type"
+        ]
+      },
+      "type": "object",
+      "minProperties": 1,
+      "description": "What a run publishes, each output under its name: a page, a file, a table or a record. The first is the main output and is published first. Leave out to let a run publish any page or file."
+    },
+    "check": {
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "The output and its choice column, written as cases.result. Each word counts as the outcome it stands for."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "from"
+      ],
+      "description": "Which column sets the check a run reports on GitHub. Leave out for the check to follow the main output's own line."
     }
   },
   "additionalProperties": false,

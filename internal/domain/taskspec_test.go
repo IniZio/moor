@@ -97,3 +97,41 @@ func TestTaskSpecValidate(t *testing.T) {
 		}
 	}
 }
+
+func TestResultsAndOutputsTogetherRefused(t *testing.T) {
+	outputs, errs := domain.DeclareOutputs(casesDecl(), "cases.result")
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	s := fullSpec()
+	s.Results = domain.ResultWords{{Word: "Ok", Outcome: domain.OutcomePass}}
+	s.Outputs = outputs
+	err := s.Validate()
+	if !errors.Is(err, domain.ErrBadTaskSpec) ||
+		!strings.Contains(err.Error(), "results and outputs are both here: results goes away, so write its words under of in a choice column and point check.from at it") {
+		t.Errorf("Validate = %v, want the refusal of results with outputs", err)
+	}
+
+	s.Results = nil
+	if err := s.Validate(); err != nil {
+		t.Errorf("outputs alone are refused: %v", err)
+	}
+	if got := s.Words().List(); got != "Pass, Looks off, Fail, Blocked" {
+		t.Errorf("Words with check.from = %q, want the check column's words", got)
+	}
+
+	s.Outputs = domain.Declared{}
+	s.Results = domain.ResultWords{{Word: "Ok", Outcome: domain.OutcomePass}}
+	if got := s.Words().List(); got != "Ok" {
+		t.Errorf("Words with results = %q", got)
+	}
+	s.Results = nil
+	if got := s.Words().List(); got != domain.DefaultResultWords.List() {
+		t.Errorf("Words with nothing = %q, want the default words", got)
+	}
+	noCheck, _ := domain.DeclareOutputs(casesDecl(), "")
+	s.Outputs = noCheck
+	if got := s.Words().List(); got != domain.DefaultResultWords.List() {
+		t.Errorf("Words with outputs and no check = %q, want the default words", got)
+	}
+}

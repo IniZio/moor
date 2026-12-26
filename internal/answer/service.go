@@ -72,9 +72,9 @@ type Deps struct {
 	Specs      Specs
 	PublicURL  string
 	Blobs      domain.BlobStore
-	// ResultWords reads the result words of the spec version a task runs under. Without it every task takes
-	// domain.DefaultResultWords.
-	ResultWords func(ctx context.Context, t domain.Task) (domain.ResultWords, error)
+	// TaskSpec reads the spec version a task runs under: its result words and the outputs it declares. Without it every
+	// task has the zero spec, so domain.DefaultResultWords and nothing declared.
+	TaskSpec func(ctx context.Context, t domain.Task) (domain.TaskSpec, error)
 }
 
 type Service struct {
@@ -92,31 +92,53 @@ func New(d Deps) *Service {
 	return s
 }
 
-// ResultWords are the words the case tables of task id use, none for the defaults.
+// ResultWords are the words the case tables of task id use: those of the check column when its spec declares one, else
+// its results, else the defaults.
 func (s *Service) ResultWords(ctx context.Context, id domain.TaskID) (domain.ResultWords, error) {
-	t, err := s.d.Reads.Load(ctx, id)
+	spec, err := s.specOfTask(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("load task %s: %w", id, err)
+		return nil, err
 	}
-	return s.wordsOf(ctx, t)
+	return spec.Words(), nil
 }
 
-func (s *Service) wordsOf(ctx context.Context, t domain.Task) (domain.ResultWords, error) {
-	if s.d.ResultWords == nil {
-		return nil, nil
+// PublishRules are the rules the publish tool shows the agent of task id: those of the outputs its spec declares, else
+// those of a case table in the words it uses.
+func (s *Service) PublishRules(ctx context.Context, id domain.TaskID) (string, error) {
+	spec, err := s.specOfTask(ctx, id)
+	if err != nil {
+		return "", err
 	}
-	return s.d.ResultWords(ctx, t)
+	if spec.Outputs.None() {
+		return domain.CaseTableRules(spec.Words()), nil
+	}
+	return spec.Outputs.Rules(), nil
+}
+
+func (s *Service) specOfTask(ctx context.Context, id domain.TaskID) (domain.TaskSpec, error) {
+	t, err := s.d.Reads.Load(ctx, id)
+	if err != nil {
+		return domain.TaskSpec{}, fmt.Errorf("load task %s: %w", id, err)
+	}
+	return s.specOf(ctx, t)
+}
+
+func (s *Service) specOf(ctx context.Context, t domain.Task) (domain.TaskSpec, error) {
+	if s.d.TaskSpec == nil {
+		return domain.TaskSpec{}, nil
+	}
+	return s.d.TaskSpec(ctx, t)
 }
 
 // Publish records a result version and, side by side, shows its verdict on the task's check and makes the delivery the
 // task then owes. A failed delivery is recorded on the task and returned, and the version stays published. The
 // delivery goes on when the caller hangs up, since it may outlast the caller's patience.
 func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.PublishInput) (task.Outcome, error) {
-	words, err := s.ResultWords(ctx, id)
+	spec, err := s.specOfTask(ctx, id)
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("publish: %w", err)
 	}
-	in.Words = words
+	in.Words, in.Declared = spec.Words(), spec.Outputs
 	out, err := s.d.Tasks.Publish(ctx, id, in)
 	if err != nil {
 		return out, fmt.Errorf("publish: %w", err)

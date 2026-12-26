@@ -40,6 +40,10 @@ func (deskFiles) ResultWords(context.Context, domain.TaskID) (domain.ResultWords
 	return nil, nil
 }
 
+func (deskFiles) PublishRules(context.Context, domain.TaskID) (string, error) {
+	return domain.CaseTableRules(nil), nil
+}
+
 func (d deskFiles) Publish(context.Context, domain.TaskID, string, ResultInput) (ResultReceipt, error) {
 	*d.published++
 	return ResultReceipt{Version: 1, State: "running"}, nil

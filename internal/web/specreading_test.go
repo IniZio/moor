@@ -89,6 +89,67 @@ func TestASavedTaskReadsBackOneRowPerFieldItSetsInOneOrder(t *testing.T) {
 	}
 }
 
+// A saved task that declares outputs reads back one line for each, with its type and the columns of a table, and the
+// column its check follows, in the aside's words: nothing there says forge, team, spec or harness.
+func TestSpecReadingShowsOutputsAndCheck(t *testing.T) {
+	spec := domain.TaskSpec{Name: "Regression check", Prompt: "Check it.\n", Outputs: casesDeclared(t)}
+	var got []string
+	for _, r := range (&server{}).specReading(spec) {
+		got = append(got, readingText(r))
+		for _, bad := range []string{"forge", "team", "spec", "harness"} {
+			if strings.Contains(strings.ToLower(r.Label), bad) {
+				t.Errorf("row %q says %q", r.Label, bad)
+			}
+		}
+	}
+	want := []string{
+		"Outputs [outputs] | report (page) | cases (table: case, evidence, result, reason)",
+		"Check [check] | cases · result",
+		"Prompt [prompt] | 1 paragraph",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("rows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if rows := (&server{}).specReading(domain.TaskSpec{Name: "Plain", Prompt: "Look.\n", Results: domain.ResultWords{{Word: "Ok", Outcome: domain.OutcomePass}}}); len(rows) != 2 || rows[0].Key != "results" {
+		t.Errorf("a task that declares nothing reads back %+v, want its results and prompt alone", rows)
+	}
+}
+
+// A saved task whose check follows a declared column lists that column's words on its own page, not the default words.
+func TestASavedTasksPageListsTheWordsOfTheColumnItsCheckFollows(t *testing.T) {
+	t.Parallel()
+	spec := reviewSpec(t)
+	spec.Outputs = casesDeclared(t)
+	h, _, _ := formReplica(t, spec)
+	w := call(h, http.MethodGet, "/saved/review?tab=prompt", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("the saved task's page: %d %s", w.Code, w.Body)
+	}
+	body := w.Body.String()
+	if i := strings.Index(body, ">Results<"); i < 0 {
+		t.Fatalf("the Prompt tab has no Results block:\n%s", body)
+	}
+	hasAll(t, body, "<span>Pass</span>", "<span>Looks off</span>", "<span>Fail</span>", "<span>Blocked</span>")
+	if strings.Contains(body, "<span>Skipped</span>") {
+		t.Errorf("the page lists Skipped, a default word the check column does not have")
+	}
+}
+
+// A task whose outputs are declared but whose check is not has an Outputs row and no Check row.
+func TestSpecReadingOfOutputsWithNoCheckHasNoCheckRow(t *testing.T) {
+	d, errs := domain.DeclareOutputs([]domain.OutputDecl{{Name: "report", Type: domain.OutputPage}}, "")
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	var keys []string
+	for _, r := range (&server{}).specReading(domain.TaskSpec{Name: "One page", Outputs: d}) {
+		keys = append(keys, r.Key+"="+readingText(r))
+	}
+	if want := "outputs=Outputs [outputs] | report (page)"; strings.Join(keys, ";") != want {
+		t.Errorf("rows %v, want %q", keys, want)
+	}
+}
+
 func TestASavedTaskThatSetsLittleReadsBackOnlyWhatItSets(t *testing.T) {
 	spec := domain.TaskSpec{Name: "Quiet", On: domain.On{WorkflowDispatch: &domain.DispatchOn{}}, Prompt: "Look around."}
 	var keys []string

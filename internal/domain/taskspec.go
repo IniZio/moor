@@ -128,8 +128,11 @@ type TaskSpec struct {
 	// Tasks is the spec's permissions.tasks: the saved tasks its runs may start, by name. None lets its runs start none.
 	Tasks []SpecName
 	// Results are the words its tasks' case tables write in their Result column, each with its outcome, in the spec's
-	// order. None gives its tasks DefaultResultWords.
+	// order. None gives its tasks DefaultResultWords. It is read for one release: Validate refuses it together with
+	// Outputs.
 	Results ResultWords
+	// Outputs are the outputs its tasks publish, each with its type. The zero value declares nothing.
+	Outputs Declared
 	// Notify names the sinks beyond the portal that its tasks' results are told in, each in the channel its repository
 	// names. None tells no sink.
 	Notify []NotifySink
@@ -162,13 +165,17 @@ func (s TaskSpec) validateShape() error {
 	if err := ValidateGrants(s.Forge); err != nil {
 		return fmt.Errorf("%s: %w", s.Name, err)
 	}
-	if err := s.Results.Validate(); err != nil {
-		return fmt.Errorf("%w: %s: %w", ErrBadTaskSpec, s.Name, err)
-	}
-	for _, check := range []func() error{s.validateRepositories, s.validateBoxes, s.On.validate} {
+	for _, check := range []func() error{s.Results.Validate, s.validateResultsOrOutputs, s.validateRepositories, s.validateBoxes, s.On.validate} {
 		if err := check(); err != nil {
 			return fmt.Errorf("%w: %s: %w", ErrBadTaskSpec, s.Name, err)
 		}
+	}
+	return nil
+}
+
+func (s TaskSpec) validateResultsOrOutputs() error {
+	if len(s.Results) > 0 && !s.Outputs.None() {
+		return errors.New("results and outputs are both here: results goes away, so write its words under of in a choice column and point check.from at it")
 	}
 	return nil
 }
@@ -245,6 +252,15 @@ func (d *DispatchOn) validate() error {
 		seen[in.Name] = true
 	}
 	return nil
+}
+
+// Words are the result words of the spec's tasks: the check column's when check.from is declared, else Results or the
+// default words.
+func (s TaskSpec) Words() ResultWords {
+	if words := s.Outputs.CheckWords(); words != nil {
+		return words
+	}
+	return s.Results.OrDefault()
 }
 
 // Prompts are a spec's prompt and review prompt with their expressions filled in.

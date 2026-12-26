@@ -153,7 +153,43 @@ type specDoc struct {
 	Harness      string       `json:"harness,omitempty" jsonschema_description:"The agent that runs it, such as claude or grok. Leave out for the one in Settings." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
 	Model        string       `json:"model,omitempty" jsonschema_description:"The model that agent runs on, by the name the agent knows it by. Only for a task that names its agent. Leave out for the agent's own choice."`
 	Notify       []notifyDoc  `json:"notify,omitempty" jsonschema_description:"Where new rows to fix or check are posted besides the run page: slack."`
-	Results      resultsDoc   `json:"results,omitempty" jsonschema_description:"The words the report's Result column uses, and what each counts as: pass, fail, look, blocked or skip."`
+	Results      resultsDoc   `json:"results,omitempty" jsonschema_description:"Old way, still read: the words the report's Result column uses, and what each counts as: pass, fail, look, blocked or skip. Write them under of in a choice column of outputs instead; a saved task takes one or the other."`
+	Outputs      outputsDoc   `json:"outputs,omitempty" jsonschema_description:"What a run publishes, each output under its name: a page, a file, a table or a record. The first is the main output and is published first. Leave out to let a run publish any page or file."`
+	Check        *checkDoc    `json:"check,omitempty" jsonschema_description:"Which column sets the check a run reports on GitHub. Leave out for the check to follow the main output's own line."`
+}
+
+type outputDoc struct {
+	Type    string               `json:"type" jsonschema_description:"page is an .html page or an .md report. file is any one file. table is rows of columns, published as a .json list or a .csv file. record is a table of one row." jsonschema:"enum=page,enum=file,enum=table,enum=record"`
+	Columns map[string]columnDoc `json:"columns,omitempty" jsonschema_description:"The columns of a table or a record, in the order they are drawn. Only a table or a record has them." jsonschema:"minProperties=1"`
+}
+
+type columnDoc struct {
+	Type         string     `json:"type" jsonschema_description:"text, number, date written as 2026-12-26, choice from the words under of, files as paths inside the same publish, or link as a full http or https address." jsonschema:"enum=text,enum=number,enum=date,enum=choice,enum=files,enum=link"`
+	Required     bool       `json:"required,omitempty" jsonschema_description:"Every row must have a value here."`
+	Unique       bool       `json:"unique,omitempty" jsonschema_description:"No two rows may hold the same value. Only a text, number, date or link column of a table."`
+	RequiredWhen whenDoc    `json:"required_when,omitempty" jsonschema_description:"A row must have a value here when its choice column holds one word, written as {result: Pass}."`
+	Of           resultsDoc `json:"of,omitempty" jsonschema_description:"The words of a choice column, and what each counts as: pass, fail, look, blocked or skip."`
+}
+
+// outputsDoc is the outputs map: each key an output's name, and at least one.
+type outputsDoc map[string]outputDoc
+
+func (outputsDoc) JSONSchema() *jsonschema.Schema {
+	s := reflect(map[string]outputDoc{})
+	s.Version = ""
+	s.MinProperties = ptr(uint64(1))
+	return s
+}
+
+// whenDoc is a required_when: one column and the word it must hold.
+type whenDoc map[string]string
+
+func (whenDoc) JSONSchema() *jsonschema.Schema {
+	return &jsonschema.Schema{Type: "object", MinProperties: ptr(uint64(1)), MaxProperties: ptr(uint64(1)), AdditionalProperties: &jsonschema.Schema{Type: "string", MinLength: ptr(uint64(1))}}
+}
+
+type checkDoc struct {
+	From string `json:"from" jsonschema_description:"The output and its choice column, written as cases.result. Each word counts as the outcome it stands for."`
 }
 
 type notifyDoc struct{}
