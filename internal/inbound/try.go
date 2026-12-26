@@ -68,7 +68,7 @@ func (s *Service) startArms(ctx context.Context, in domain.TryStart, by domain.P
 	t := domain.HomeTry{TryStart: in, Sent: sent, By: by}
 	var failed error
 	run := &tryRun{events: map[string]domain.Occurrence{}}
-	if err := s.pinHeads(ctx, in, arms, run, sight); err != nil {
+	if err := s.preflight(ctx, in, arms, run, sight); err != nil {
 		return 0, fmt.Errorf("try: %w", err)
 	}
 	for _, p := range in.Plan() {

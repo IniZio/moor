@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -104,6 +103,8 @@ type heard struct {
 	specs   []domain.SpecFile
 	outcome string
 	tasks   task.Config
+	// refused is why no task can start on the delivery's repository, nil when one can.
+	refused *domain.StartRefusedError
 	err     error
 }
 
@@ -114,6 +115,9 @@ func (s *Service) hear(ctx context.Context, in domain.Inbound, match matcher) he
 		return h
 	}
 	s.startAtNewest(ctx, h.specs)
+	if h.refused, h.err = askAdmit(ctx, in, &h.tasks); h.err != nil || h.refused != nil {
+		return h
+	}
 	if h.tasks.Harnesses == nil {
 		return h
 	}
@@ -207,6 +211,9 @@ func (s *Service) matching(ctx context.Context, in domain.Inbound) ([]domain.Spe
 
 func (s *Service) start(ctx context.Context, tx Tx, in domain.Inbound, h heard) (domain.InboundResult, []task.Effect, error) {
 	matched := h.specs
+	if h.refused != nil {
+		return refusedAll(matched, h.refused), nil, nil
+	}
 	tasks := task.New(tx, s.d.Clock, h.tasks)
 	var res domain.InboundResult
 	var effects []task.Effect
@@ -232,10 +239,7 @@ func (s *Service) start(ctx context.Context, tx Tx, in domain.Inbound, h heard) 
 		effects = append(effects, out.Effects...)
 		effects = append(effects, task.Effect{Kind: task.Started, Task: out.Task.ID})
 	}
-	res.Outcome = fmt.Sprintf("started %d of %d tasks", len(res.Tasks), len(matched))
-	if len(passed) > 0 {
-		res.Outcome += ", passed over: " + strings.Join(passed, "; ")
-	}
+	res.Outcome = outcomeOf(len(res.Tasks), len(matched), passed)
 	return res, effects, nil
 }
 

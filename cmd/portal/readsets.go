@@ -190,20 +190,49 @@ func readsFirst(reads *readSets, next func(context.Context, domain.Task) (string
 	}
 }
 
-// admitReads refuses a task's start, with why, when its read set cannot be worked out, when a submodule its default
-// branch declares is on a repository the App's installation does not cover, or when its repo spec reads one. The
-// checkout clones every submodule, so such a task would fail there, with advice no permissions line can act on.
+// readsRefusal is why a task on own cannot start, empty when it can: its read set cannot be worked out, a submodule its
+// default branch declares is on a repository the App's installation does not cover, or its repo spec reads one. The
+// checkout clones every submodule, so such a task would fail there, with advice no permissions line can act on. It
+// depends on the repository alone, so the start and the making of a task decide it here and nowhere else. unread says
+// the reason is that GitHub could not be read, which asking again may mend.
+func readsRefusal(ctx context.Context, reads *readSets, own domain.Repo, home domain.Commit) (reason string, unread bool) {
+	_, notCovered, err := reads.withUncovered(ctx, own, home)
+	var refused *domain.RefusedError
+	switch {
+	case errors.As(err, &refused):
+		return refused.Reason, true
+	case err == nil && len(notCovered.submodules) > 0:
+		return domain.SubmodulesNotInstalled(own, notCovered.submodules), false
+	case err == nil && len(notCovered.reads) > 0:
+		return domain.NotReadable(string(notCovered.reads[0].Path)) + ": the repo spec reads it, but the forge app is not installed on it", false
+	}
+	return "", false
+}
+
+// admitReads refuses a task's start, with why, as readsRefusal says.
 func admitReads(reads *readSets) func(context.Context, domain.Task) error {
 	return func(ctx context.Context, t domain.Task) error {
-		_, notCovered, err := reads.withUncovered(ctx, t.Repo, t.HomeCommit)
-		var refused *domain.RefusedError
-		switch {
-		case errors.As(err, &refused):
-			return &machine.RefusedStart{Reason: refused.Reason}
-		case err == nil && len(notCovered.submodules) > 0:
-			return &machine.RefusedStart{Reason: domain.SubmodulesNotInstalled(t.Repo, notCovered.submodules)}
-		case err == nil && len(notCovered.reads) > 0:
-			return &machine.RefusedStart{Reason: domain.NotReadable(string(notCovered.reads[0].Path)) + ": the repo spec reads it, but the forge app is not installed on it"}
+		if reason, _ := readsRefusal(ctx, reads, t.Repo, t.HomeCommit); reason != "" {
+			return &machine.RefusedStart{Reason: reason}
+		}
+		return nil
+	}
+}
+
+// makingBound is how long making a task waits on GitHub for readsRefusal. The default branch head and its .gitmodules
+// take one call each, and the installations and the repo spec none, since both are kept; a task made in this long
+// would have waited that long in the queue for the same answer.
+const makingBound = 3 * time.Second
+
+// admitMaking refuses a task, when it is made, for what admitReads would refuse its start for, with the same sentence
+// and before the task is queued. A GitHub that fails or answers past bound refuses nothing: the task is made, and its
+// start decides, as before. A person's task and an event's both ask it, so none waits in the queue to fail.
+func admitMaking(reads *readSets, bound time.Duration) func(context.Context, domain.Repo) error {
+	return func(ctx context.Context, repo domain.Repo) error {
+		ctx, cancel := context.WithTimeout(ctx, bound)
+		defer cancel()
+		if reason, unread := readsRefusal(ctx, reads, repo, ""); reason != "" && !unread {
+			return &domain.StartRefusedError{Reason: reason}
 		}
 		return nil
 	}

@@ -355,9 +355,12 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (domai
 	out, err := s.deps.Start.StartByPerson(ctx, start)
 	var taken *task.IDTakenError
 	var unread *task.RepoSettingsError
+	var cannotRun *domain.StartRefusedError
 	switch {
 	case errors.As(err, &unread):
 		return domain.Task{}, refusedStart(unread.Error())
+	case errors.As(err, &cannotRun):
+		return domain.Task{}, refusedStart(cannotRun.Error())
 	case errors.Is(err, domain.ErrBadHarness):
 		return domain.Task{}, refusedStart(msgBadHarness)
 	case errors.As(err, &taken):

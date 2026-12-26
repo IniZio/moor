@@ -65,6 +65,9 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 	if err := s.ownKey(ctx, t); err != nil {
 		return Outcome{}, err
 	}
+	if err := s.admit(ctx, t.Repo); err != nil {
+		return Outcome{}, err
+	}
 	t.SpecVersion = 1
 	form := domain.OwnSpecForm{Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt, Harness: in.Harness, Forge: in.Forge}
 	spec := &domain.TaskSpecWrite{File: domain.OwnSpecFile(in.ID), Text: domain.OwnSpecText(form), By: in.By}
@@ -173,6 +176,15 @@ func (s *Service) ownKey(ctx context.Context, t domain.Task) error {
 	return s.cfg.OwnKey(ctx, who, t.Harness)
 }
 
+// admit refuses a task on repo, before anything is made, when Admit knows its start would fail for a reason waiting
+// does not mend.
+func (s *Service) admit(ctx context.Context, repo domain.Repo) error {
+	if s.cfg.Admit == nil {
+		return nil
+	}
+	return s.cfg.Admit(ctx, repo)
+}
+
 // OwnKey refuses by a start by hand on harness, or for none on the default a Try's task takes, as a start would.
 func (s *Service) OwnKey(ctx context.Context, by domain.Person, harness string) error {
 	h, _, err := s.harnessOf(ctx, harness, "")
@@ -214,6 +226,9 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms, Repos: slices.Clone(old.Repos),
 	}
 	if err := s.ownKey(ctx, t); err != nil {
+		return Outcome{}, err
+	}
+	if err := s.admit(ctx, t.Repo); err != nil {
 		return Outcome{}, err
 	}
 	text, err := s.retrySpec(ctx, old, harness)

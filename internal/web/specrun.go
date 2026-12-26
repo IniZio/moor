@@ -36,10 +36,13 @@ func runRefusal(err error) (string, int) {
 	var denied *domain.NotAllowedError
 	var cannot *domain.CannotActError
 	var inputs *domain.InputsError
+	var cannotRun *domain.StartRefusedError
 	if m, ok := missingKey(err); ok {
 		return missingKeyText(m), http.StatusConflict
 	}
 	switch {
+	case errors.As(err, &cannotRun):
+		return cannotRun.Error(), http.StatusUnprocessableEntity
 	case errors.As(err, &inputs):
 		return inputs.Error() + ".", http.StatusUnprocessableEntity
 	case errors.As(err, &cannot):
