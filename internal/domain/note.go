@@ -96,6 +96,9 @@ const (
 	// PhaseTaskRefused says the task asked to start a task and was refused. Its detail is RefusedStartDetail: the name it
 	// asked for, then the reason.
 	PhaseTaskRefused = "task start refused"
+	// PhaseReplyFailed says a reply to a person who wrote outside moor was not posted, and the task went on. Its detail is
+	// ReplyFailedDetail: the mention's line id, then the sentence a person reads.
+	PhaseReplyFailed = "reply not posted"
 	// PhaseLineOut says the runner typed in a line a person typed that it held. Its detail is the line's MessageData.ID.
 	PhaseLineOut = "line out"
 	// PhaseParked says a task that waited for a person gave up its machine slot, and PhaseSlotBack that it has one again.

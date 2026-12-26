@@ -97,13 +97,14 @@ func rowsOf[T any](t *testing.T, db *store.Store, id domain.TaskID, kind domain.
 	return got
 }
 
-// notPosted are the error rows that say a reply was not posted.
+// notPosted are why each reply was not posted, as the notes that say so hold it.
 func notPosted(t *testing.T, db *store.Store, id domain.TaskID) []string {
 	t.Helper()
 	var got []string
-	for _, e := range rowsOf[domain.ErrorData](t, db, id, domain.KindError) {
-		if strings.Contains(e.Text, "was not posted") {
-			got = append(got, e.Text)
+	for _, n := range rowsOf[domain.NoteData](t, db, id, domain.KindNote) {
+		if phase, detail := domain.NotePhase(n.Text); phase == domain.PhaseReplyFailed {
+			_, why := domain.ReadReplyFailed(detail)
+			got = append(got, why)
 		}
 	}
 	return got

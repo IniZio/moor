@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,24 +58,16 @@ func (r *mentionRig) askOnALine(t *testing.T, delivery, text string) int64 {
 	return sent.CommentID
 }
 
-// heardThenGate is the script's wait for a mention, then for the gate its test opens once the portal has noted the line as typed. An
-// agent reads a line before it calls a tool, but the stand-in calls at once, ahead of that note.
+// heardThenGate is the script's wait for a mention, then for the gate its test opens when the reply may go: after a
+// change to the fake GitHub that the reply should meet.
 func heardThenGate(delivery, key string) string {
 	return "wait @moor-app " + key + "\nwait go-" + delivery + " now\n"
 }
 
-// release opens the gate of the mention that holds text when the portal has noted its line as typed.
-func (r *mentionRig) release(t *testing.T, delivery, text string) {
+// release opens the gate of the mention its delivery brought. The reply need not wait for the portal's note that the
+// line was typed: the reply goes under a mention from its row.
+func (r *mentionRig) release(t *testing.T, delivery string) {
 	t.Helper()
-	line := r.lineOf(t, text)
-	eventually(t, time.Minute, "the line of "+text+" noted as typed", func() bool {
-		for _, n := range rowsOf[domain.NoteData](t, r.db, r.id, domain.KindNote) {
-			if n.Text == "line out: "+line {
-				return true
-			}
-		}
-		return false
-	})
 	r.pt.call(t, "POST", "/api/tasks/"+string(r.id)+"/input", map[string]string{"text": "go-" + delivery + " now"}, nil)
 }
 
@@ -110,7 +103,7 @@ func (r *mentionRig) inTheConversation(t *testing.T) {
 	r.fake.Grant(issuesWrite)
 	const text = "@moor-app q1 which test covers the export?"
 	where := r.ask(t, "reply-1", text)
-	r.release(t, "reply-1", "q1")
+	r.release(t, "reply-1")
 	got := r.answered(t, 2)
 	wantText(t, "the reply tool", got[0], `^Posted on GitHub: http\S+#issuecomment-\d+\n$`)
 	wantText(t, "the reply tool called again", got[1], "^Already replied on GitHub: ")
@@ -136,7 +129,7 @@ func (r *mentionRig) withoutIssuesWrite(t *testing.T) {
 	r.fake.Grant(nil)
 	before := reactionRequests(r.fake)
 	where := r.ask(t, "reply-2", "@moor-app q2 and the second one?")
-	r.release(t, "reply-2", "q2")
+	r.release(t, "reply-2")
 	got := r.answered(t, 3)
 	wantText(t, "the reply tool", got[2], "^Posted on GitHub: ")
 	time.Sleep(3 * time.Second)
@@ -154,7 +147,7 @@ func (r *mentionRig) onALine(t *testing.T) {
 	t.Helper()
 	before := reactionRequests(r.fake)
 	id := r.askOnALine(t, "reply-3", "@moor-app q3 why this line?")
-	r.release(t, "reply-3", "q3")
+	r.release(t, "reply-3")
 	got := r.answered(t, 4)
 	wantText(t, "the reply tool", got[3], "^Posted on GitHub: .*#discussion_r")
 	replies := appLineReplies(r.fake)
@@ -179,21 +172,21 @@ func TestAReplyThatFailsLeavesARowAndTheTaskRunsAndARetryPostsOnce(t *testing.T)
 		heardThenGate("fail-3", "f3")+call("reply", map[string]any{"text": "Three."})+call("reply", map[string]any{"text": "Three."}))
 	r.fake.FailPosts(1)
 	r.ask(t, "fail-1", "@moor-app f1 first")
-	r.release(t, "fail-1", "f1")
+	r.release(t, "fail-1")
 	first := r.answered(t, 1)[0]
 	if !first.error || !strings.Contains(first.text, "Not posted: ") {
 		t.Errorf("the reply tool answered %q (error %v) to a post that GitHub answered 500, want a refusal that says not posted", first.text, first.error)
 	}
 	line := r.askOnALine(t, "fail-2", "@moor-app f2 second")
 	r.fake.RemoveComment(line)
-	r.release(t, "fail-2", "f2")
+	r.release(t, "fail-2")
 	second := r.answered(t, 2)[1]
-	if !second.error || !strings.Contains(second.text, "404") {
-		t.Errorf("the reply tool answered %q (error %v) to a reply under a comment GitHub no longer has, want a refusal that names GitHub's 404", second.text, second.error)
+	if !second.error || !strings.Contains(second.text, "Not posted: GitHub has no such comment or pull request now") || strings.Contains(second.text, "404") {
+		t.Errorf("the reply tool answered %q (error %v) to a reply under a comment GitHub no longer has, want a refusal that says it is gone, in words", second.text, second.error)
 	}
 	r.fake.Break(githubtest.Outage{N: 1, Status: http.StatusInternalServerError, Made: true})
 	where := r.ask(t, "fail-3", "@moor-app f3 third")
-	r.release(t, "fail-3", "f3")
+	r.release(t, "fail-3")
 	got := r.answered(t, 4)
 	if !got[2].error || got[3].error || !strings.HasPrefix(got[3].text, "Posted on GitHub: ") {
 		t.Errorf("the third reply answered %+v then %+v, want a refusal, then the post found and told", got[2], got[3])
@@ -207,8 +200,9 @@ func (r *mentionRig) wantFailureRows(t *testing.T, where string) {
 	t.Helper()
 	failed := notPosted(t, r.db, r.id)
 	const lead = "The reply to kai on GitHub was not posted: "
-	if len(failed) != 3 || !strings.HasPrefix(failed[0], lead) || !strings.HasPrefix(failed[1], lead) || !strings.Contains(failed[1], "404") || !strings.HasPrefix(failed[2], lead) {
-		t.Errorf("the rows that say a reply was not posted are %q, want three, the second naming GitHub's 404", failed)
+	want := []string{lead + "GitHub answered 500", lead + "GitHub has no such comment or pull request now: it may have been deleted", lead + "GitHub answered 500"}
+	if !slices.Equal(failed, want) {
+		t.Errorf("the notes that say a reply was not posted are %q, want %q", failed, want)
 	}
 	comments := appComments(r.fake)
 	if len(comments) != 1 || !replyOf(r.lineOf(t, "f3"), where, `Three\.`).MatchString(comments[0].Body) {

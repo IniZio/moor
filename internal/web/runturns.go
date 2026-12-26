@@ -92,6 +92,10 @@ type threadBuilder struct {
 	closedAsks map[string]bool
 	// reopened says the last note was a reopen, whose person's line follows it and says who started the task again.
 	reopened bool
+	// mentions are the lines written outside moor by the key of their reply, and unposted why the reply of a key was not
+	// posted, until one is: the thread says it under the line.
+	mentions map[string]slot
+	unposted map[string]string
 }
 
 func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames, viewer domain.Person) thread {
@@ -127,7 +131,7 @@ func threadOf(prompt *promptLine, rows []domain.EventRow, names personNames, vie
 }
 
 func threadWith(t domain.Task, prompt *promptLine, rows []domain.EventRow, names personNames, viewer domain.Person) thread {
-	b := &threadBuilder{viewer: viewer, names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}, out: domain.LinesOut(rows), task: t, closedAsks: map[string]bool{}}
+	b := &threadBuilder{viewer: viewer, names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}, out: domain.LinesOut(rows), task: t, closedAsks: map[string]bool{}, mentions: map[string]slot{}, unposted: map[string]string{}}
 	if prompt != nil {
 		b.prompt, b.review, b.reviewText = wordsOf(prompt.Text), wordsOf(prompt.Review), strings.TrimSpace(prompt.Review)
 		first := threadItem{Kind: itemPerson, By: prompt.By, Paras: paragraphs(prompt.Text)}
@@ -195,13 +199,16 @@ func (b *threadBuilder) note(r domain.EventRow) {
 	if json.Unmarshal(r.Data, &d) != nil {
 		return
 	}
-	switch phase, _ := domain.NotePhase(d.Text); phase {
+	switch phase, detail := domain.NotePhase(d.Text); phase {
 	case domain.PhaseTurn:
 		if n := len(b.turns); n > 0 && !b.turns[n-1].ended() {
 			b.turns[n-1].end = r.At
 		}
 	case domain.PhaseReopened:
 		b.reopened = true
+	case domain.PhaseReplyFailed:
+		line, why := domain.ReadReplyFailed(detail)
+		b.unposted[domain.ReplyKey(line)] = why
 	}
 }
 
@@ -219,6 +226,9 @@ func (b *threadBuilder) message(r domain.EventRow) {
 		return
 	}
 	b.agent = true
+	if d.Source == domain.SourceReply {
+		delete(b.unposted, d.ID)
+	}
 	it := threadItem{Kind: itemAgent, Paras: paragraphs(d.Text), HTML: agentHTML(d.Text)}
 	if s, ok := b.lines[d.ID]; ok && d.ID != "" {
 		s.tn.entries[s.i].item = it
@@ -242,6 +252,7 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 	}
 	if s, ok := pop(b.terminal, text); ok {
 		s.tn.entries[s.i].item.By = b.writer(d)
+		b.mention(d, s)
 		return
 	}
 	item.By = b.writer(d)
@@ -251,7 +262,9 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 	if b.reopened {
 		item.Note, b.reopened = "Reopened by "+cmp.Or(b.writer(d), b.names.label(d.By))+". "+agentOr(b.task.Harness, "The agent")+" reads the conversation so far, then this line.", false
 	}
-	b.typed[text] = append(b.typed[text], b.add(at, item))
+	s := b.add(at, item)
+	b.typed[text] = append(b.typed[text], s)
+	b.mention(d, s)
 }
 
 // heldNote is the sentence under a person's line that has not gone in: what it waits for, or that it never will.
@@ -390,6 +403,7 @@ func (b *threadBuilder) openAsks() []threadItem {
 }
 
 func (b *threadBuilder) thread() thread {
+	b.unpostedNotes()
 	th := thread{Plan: b.plan, Agent: b.agent}
 	th.Open = b.openAsks()
 	for _, tn := range b.turns {
@@ -429,10 +443,11 @@ func (tn *turn) items() []threadItem {
 	default:
 		open = rest
 	}
+	fold, kept := noted(fold)
 	if len(fold) > 0 {
 		out = append(out, tn.fold(fold, rest, last))
 	}
-	return append(out, plain(open)...)
+	return append(append(out, plain(kept)...), plain(open)...)
 }
 
 func plain(es []entry) []threadItem {

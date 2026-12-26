@@ -27,50 +27,72 @@ func Replied(r Reply, url string) MessageData {
 	return MessageData{Role: RoleAgent, Text: r.Text, Source: SourceReply, ID: r.Key, Origin: &Origin{Surface: r.To.Surface, Account: "moor", URL: url}}
 }
 
-// Mentioned is a task's conversation with the people who mentioned the App, read from its rows: Open are the mentions
-// typed to the agent since its newest reply, oldest first, and Newest the newest mention typed, open or not, at row At.
+// Mentioned is a task's conversation with the people who mentioned the App, read from its rows. Open are the mentions
+// no reply answers yet, oldest first: a reply answers the mention it went under and every mention before it. Typed is the
+// newest open mention whose line the agent was typed, nil when no open one is noted out yet.
 type Mentioned struct {
-	Open   []MessageData
-	Newest *MessageData
-	At     int64
-	// Answer is the reply to Newest, when one was posted.
+	Open  []Mention
+	Typed *Mention
+	// Answer is the reply to the newest mention, when every mention is answered.
 	Answer *MessageData
 }
 
-// MentionedIn reads the mentions of rows. A mention held and not typed yet is not open: the agent has not read it.
+// Mention is a person's line written outside moor, and the seq of its row.
+type Mention struct {
+	MessageData
+	Seq int64
+}
+
+// MentionedIn reads the mentions of rows.
 func MentionedIn(rows []EventRow) Mentioned {
-	out := LinesOut(rows)
-	var m Mentioned
+	var all []Mention
 	replies := map[string]MessageData{}
 	for _, r := range rows {
 		var d MessageData
-		if r.Kind == KindMessage && json.Unmarshal(r.Data, &d) == nil {
-			m.take(r.Seq, d, out, replies)
+		switch {
+		case r.Kind != KindMessage || json.Unmarshal(r.Data, &d) != nil:
+		case d.Role == RoleAgent && d.Source == SourceReply:
+			replies[d.ID] = d
+		case d.Role == RolePerson && d.Origin != nil:
+			all = append(all, Mention{MessageData: d, Seq: r.Seq})
 		}
 	}
-	m.Answer = answerTo(m.Newest, replies)
+	return mentionsOf(all, replies, LinesOut(rows))
+}
+
+// mentionsOf reads all, oldest first, against the replies by key and the lines typed.
+func mentionsOf(all []Mention, replies map[string]MessageData, typed map[string]bool) Mentioned {
+	var m Mentioned
+	for i := range all {
+		if a, ok := replies[ReplyKey(all[i].ID)]; ok {
+			m.Open, m.Typed, m.Answer = nil, nil, &a
+			continue
+		}
+		m.Open, m.Answer = append(m.Open, all[i]), nil
+		if typed[all[i].ID] {
+			m.Typed = &all[i]
+		}
+	}
 	return m
 }
 
-// take reads one message row at seq: a reply closes the mentions before it, and a mention typed to the agent opens.
-func (m *Mentioned) take(seq int64, d MessageData, typed map[string]bool, replies map[string]MessageData) {
-	if d.Role == RoleAgent && d.Source == SourceReply {
-		replies[d.ID] = d
-		m.Open = nil
-	} else if d.Role == RolePerson && d.Origin != nil && typed[d.ID] {
-		m.Open = append(m.Open, d)
-		m.Newest, m.At = &d, seq
+// Target is the mention a reply of the agent goes under: the newest it was typed, or, when the portal has noted none out
+// yet, the newest open one, which the agent was typed before the note was kept. Nil when none is open.
+func (m Mentioned) Target() *Mention {
+	if m.Typed != nil || len(m.Open) == 0 {
+		return m.Typed
 	}
+	return &m.Open[len(m.Open)-1]
 }
 
-func answerTo(mention *MessageData, replies map[string]MessageData) *MessageData {
-	if mention == nil {
-		return nil
-	}
-	if a, ok := replies[ReplyKey(mention.ID)]; ok {
-		return &a
-	}
-	return nil
+// ReplyFailedDetail is the detail of a PhaseReplyFailed note: the line id of the mention the reply was for, ": ", then
+// why it was not posted, as a person reads it.
+func ReplyFailedDetail(line, why string) string { return line + ": " + why }
+
+// ReadReplyFailed splits the detail of a PhaseReplyFailed note into the mention's line id and why.
+func ReadReplyFailed(detail string) (line, why string) {
+	line, why, _ = strings.Cut(detail, ": ")
+	return line, why
 }
 
 // PublishedSince are the versions rows published after the row with seq after, oldest first.

@@ -23,9 +23,9 @@ type Rows interface {
 	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
 }
 
-// ReplyFailures keeps, on the task, why a reply was not posted.
+// ReplyFailures keeps, on the task, why the reply to the mention of line id line was not posted.
 type ReplyFailures interface {
-	ReplyFailed(ctx context.Context, id domain.TaskID, why string) (task.Outcome, error)
+	ReplyFailed(ctx context.Context, id domain.TaskID, line, why string) (task.Outcome, error)
 }
 
 // ReplyDeps are what Replies calls. PublicURL is the portal's address, which a reply cut short links.
@@ -58,23 +58,24 @@ func (r *Replies) Reply(ctx context.Context, id domain.TaskID, text string) (str
 		return "", err
 	}
 	m := domain.MentionedIn(rows)
+	to := m.Target()
 	switch {
-	case len(m.Open) == 0 && m.Answer != nil:
+	case to == nil && m.Answer != nil:
 		return "Already replied on " + m.Answer.Origin.Surface + ": " + m.Answer.Origin.URL + "\n", nil
-	case len(m.Open) == 0:
+	case to == nil:
 		return "", Refusal(NoMention)
 	}
-	if links := domain.OutputLinks(domain.PublishedSince(rows, m.At)); links != "" {
+	if links := domain.OutputLinks(domain.PublishedSince(rows, to.Seq)); links != "" {
 		text += "\n\n" + links
 	}
-	at, why := r.post(ctx, id, *m.Newest, text)
+	at, why := r.post(ctx, id, to.MessageData, text)
 	if why != "" {
 		return "", Refusal("Not posted: " + why + ". The task page shows it too; try again, or end your turn.")
 	}
-	return "Posted on " + m.Newest.Origin.Surface + ": " + at + "\n", nil
+	return "Posted on " + to.Origin.Surface + ": " + at + "\n", nil
 }
 
-// TurnEnded posts, under the newest mention the agent left unanswered, one line that links the outputs the turn
+// TurnEnded posts, under the newest mention the agent was typed and left unanswered, one line that links the outputs the turn
 // published. A turn that published nothing posts nothing. A failed post leaves a row on the task and nothing else.
 func (r *Replies) TurnEnded(ctx context.Context, id domain.TaskID) {
 	rows, err := r.rows(ctx, id)
@@ -82,12 +83,12 @@ func (r *Replies) TurnEnded(ctx context.Context, id domain.TaskID) {
 		slog.WarnContext(ctx, "read the rows of a turn", "task", id, "err", err)
 		return
 	}
-	m := domain.MentionedIn(rows)
-	if len(m.Open) == 0 {
+	to := domain.MentionedIn(rows).Typed
+	if to == nil {
 		return
 	}
 	if links := domain.OutputLinks(domain.PublishedSince(rows, previousTurn(rows))); links != "" {
-		r.post(ctx, id, *m.Newest, links)
+		r.post(ctx, id, to.MessageData, links)
 	}
 }
 
@@ -121,9 +122,10 @@ func (r *Replies) post(ctx context.Context, id domain.TaskID, mention domain.Mes
 	reply := domain.Reply{To: *mention.Origin, Key: domain.ReplyKey(mention.ID), Text: text, More: r.taskURL(id)}
 	at, err := r.d.Replier.Reply(ctx, reply)
 	if err != nil {
-		why := err.Error()
+		slog.WarnContext(ctx, "post a reply", "task", id, "comment", mention.Origin.URL, "err", err)
+		why := domain.SourceReason(err)
 		row := "The reply to " + mention.Origin.Account + " on " + mention.Origin.Surface + " was not posted: " + why
-		if _, rerr := r.d.Failures.ReplyFailed(context.WithoutCancel(ctx), id, row); rerr != nil {
+		if _, rerr := r.d.Failures.ReplyFailed(context.WithoutCancel(ctx), id, mention.ID, row); rerr != nil {
 			slog.WarnContext(ctx, "keep a failed reply", "task", id, "err", rerr)
 		}
 		return "", why

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -53,8 +54,8 @@ func (w *replyWorld) RecordMessage(_ context.Context, _ domain.TaskID, d domain.
 	return task.Outcome{}, nil
 }
 
-func (w *replyWorld) ReplyFailed(_ context.Context, _ domain.TaskID, why string) (task.Outcome, error) {
-	w.add(domain.KindError, domain.ErrorData{Text: why})
+func (w *replyWorld) ReplyFailed(_ context.Context, _ domain.TaskID, line, why string) (task.Outcome, error) {
+	w.add(domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseReplyFailed, domain.ReplyFailedDetail(line, why))})
 	return task.Outcome{}, nil
 }
 
@@ -84,6 +85,18 @@ func (w *replyWorld) mention(n string) {
 	w.add(domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseLineOut, id)})
 }
 
+// held has kai's comment n stored for the agent and not noted out yet.
+func (w *replyWorld) held(n string) {
+	w.add(domain.KindMessage, domain.MessageData{
+		Role: domain.RolePerson, Text: "and the docs", Source: domain.SourceTyped, ID: "github-comment-" + n, Held: domain.HeldScreen,
+		Origin: &domain.Origin{Surface: "GitHub", Account: "kai", Ref: n, URL: "https://github.com/example-org/shop-web/pull/90#issuecomment-" + n},
+	})
+}
+
+func (w *replyWorld) lineOut(n string) {
+	w.add(domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseLineOut, "github-comment-"+n)})
+}
+
 func (w *replyWorld) published(output string, rev int, url string) {
 	w.add(domain.KindPublished, domain.PublishedData{Version: rev, Output: output, Rev: rev, Line: "done", EntryURL: url})
 }
@@ -92,12 +105,16 @@ func (w *replyWorld) turn(n string) {
 	w.add(domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseTurn, n)})
 }
 
+// errors are the notes that say a reply was not posted, each as "<line id>: <why>".
 func (w *replyWorld) errors() []string {
 	var out []string
 	for _, r := range w.rows {
-		var d domain.ErrorData
-		if r.Kind == domain.KindError && json.Unmarshal(r.Data, &d) == nil {
-			out = append(out, d.Text)
+		var d domain.NoteData
+		if r.Kind != domain.KindNote || json.Unmarshal(r.Data, &d) != nil {
+			continue
+		}
+		if phase, detail := domain.NotePhase(d.Text); phase == domain.PhaseReplyFailed {
+			out = append(out, detail)
 		}
 	}
 	return out
@@ -145,15 +162,38 @@ func TestReplyRefusesATaskWithNoMentionAndSaysWhatToDo(t *testing.T) {
 	if !errors.As(err, &refused) || string(refused) != conversation.NoMention {
 		t.Fatalf("err %v, want the refusal %q", err, conversation.NoMention)
 	}
-	w.add(domain.KindMessage, domain.MessageData{
-		Role: domain.RolePerson, Text: "held, not typed", ID: "github-comment-3", Held: domain.HeldScreen,
-		Origin: &domain.Origin{Surface: "GitHub", Account: "kai", Ref: "3"},
-	})
-	if _, err := w.replica().Reply(context.Background(), "t1", "Added."); !errors.As(err, &refused) {
-		t.Errorf("a mention the agent has not read yet: err %v, want a refusal", err)
-	}
 	if len(w.posts) != 0 {
 		t.Errorf("posted %+v", w.posts)
+	}
+}
+
+// The agent can be typed a mention before the portal notes its line out: the reply goes under it all the same.
+func TestAReplyBeforeTheLineIsNotedOutGoesUnderTheMention(t *testing.T) {
+	w := newReplyWorld(t)
+	w.held("7")
+	if said, err := w.replica().Reply(context.Background(), "t1", "Added."); err != nil || !strings.HasPrefix(said, "Posted on GitHub: ") {
+		t.Fatalf("said %q, err %v, want it posted", said, err)
+	}
+	if len(w.posts) != 1 || w.posts[0].Key != "reply-github-comment-7" {
+		t.Errorf("posts %+v, want one under comment 7", w.posts)
+	}
+}
+
+// A mention held while the agent answers another is not answered by that reply: it keeps its own.
+func TestAMentionHeldWhileTheAgentAnswersAnotherGetsItsOwnReply(t *testing.T) {
+	w := newReplyWorld(t)
+	w.mention("7")
+	w.held("8")
+	if _, err := w.replica().Reply(context.Background(), "t1", "For 7."); err != nil {
+		t.Fatal(err)
+	}
+	w.lineOut("8")
+	said, err := w.replica().Reply(context.Background(), "t1", "For 8.")
+	if err != nil || !strings.HasPrefix(said, "Posted on GitHub: ") {
+		t.Fatalf("the reply to 8: said %q, err %v", said, err)
+	}
+	if len(w.posts) != 2 || w.posts[0].Key != "reply-github-comment-7" || w.posts[1].Key != "reply-github-comment-8" || w.posts[1].Text != "For 8." {
+		t.Errorf("posts %+v, want For 7. under 7, then For 8. under 8", w.posts)
 	}
 }
 
@@ -166,12 +206,30 @@ func TestAFailedReplyLeavesOneRowAPersonReadsAndTellsTheAgent(t *testing.T) {
 	if !errors.As(err, &refused) || !strings.HasPrefix(string(refused), "Not posted: GitHub answered 502.") {
 		t.Fatalf("err %v, want a refusal that says why", err)
 	}
-	if got := w.errors(); len(got) != 1 || got[0] != "The reply to kai on GitHub was not posted: GitHub answered 502" {
+	if got := w.errors(); len(got) != 1 || got[0] != "github-comment-7: The reply to kai on GitHub was not posted: GitHub answered 502" {
 		t.Errorf("rows %q, want one that says what was not posted and why", got)
 	}
 	w.fail = nil
 	if said, err := w.replica().Reply(context.Background(), "t1", "Added."); err != nil || !strings.HasPrefix(said, "Posted on GitHub") {
 		t.Errorf("the retry: said %q, err %v", said, err)
+	}
+}
+
+// A post GitHub refused leaves the reason in a person's words on the task and in the agent's refusal: no address, verb or
+// status code, which only the log keeps.
+func TestAFailedPostSaysWhyInAPersonsWordsAndNoAddress(t *testing.T) {
+	w := newReplyWorld(t)
+	w.mention("7")
+	const why = "GitHub has no such comment or pull request now: it may have been deleted"
+	raw := errors.New("reply to comment 7: POST https://api.github.com/repos/example-org/shop-web/pulls/90/comments/7/replies: 404 Not Found []")
+	w.fail = fmt.Errorf("reply: %w", &domain.SourceError{Reason: why, Err: raw})
+	_, err := w.replica().Reply(context.Background(), "t1", "Added.")
+	var refused conversation.Refusal
+	if !errors.As(err, &refused) || string(refused) != "Not posted: "+why+". The task page shows it too; try again, or end your turn." {
+		t.Errorf("the agent was told %v, want the reason in a person's words", err)
+	}
+	if got := w.errors(); len(got) != 1 || got[0] != "github-comment-7: The reply to kai on GitHub was not posted: "+why {
+		t.Errorf("rows %q, want one that says what was not posted and why, in a person's words", got)
 	}
 }
 
@@ -221,7 +279,7 @@ func TestAFailedTurnLineLeavesOneRow(t *testing.T) {
 	w.turn("1")
 	w.fail = errors.New("GitHub answered 403, Resource not accessible by integration")
 	w.replica().TurnEnded(context.Background(), "t1")
-	if got := w.errors(); len(got) != 1 || got[0] != "The reply to kai on GitHub was not posted: GitHub answered 403, Resource not accessible by integration" {
+	if got := w.errors(); len(got) != 1 || got[0] != "github-comment-7: The reply to kai on GitHub was not posted: GitHub answered 403, Resource not accessible by integration" {
 		t.Errorf("rows %q", got)
 	}
 }
