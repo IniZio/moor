@@ -26,9 +26,7 @@ func newAnnouncer(cfg config, db *store.Store, svc *settings.Service, notes answ
 			s, err := specs(ctx, repo)
 			return s.Channel, err
 		},
-		Post: &slack.Client{API: slack.API, HTTP: &http.Client{Timeout: slackTimeout}, Token: func(ctx context.Context) (string, error) {
-			return svc.OrgSecret(ctx, domain.SecretKey(string(domain.NotifySlack), domain.FieldValue))
-		}},
+		Post:      &slack.Client{API: slack.API, HTTP: &http.Client{Timeout: slackTimeout}, Token: orgSecret(svc, string(domain.NotifySlack))},
 		Notes:     notes,
 		PublicURL: cfg.publicURL,
 	})
