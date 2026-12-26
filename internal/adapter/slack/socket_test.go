@@ -74,7 +74,7 @@ func (w *waits) asked() []time.Duration {
 var bounds = slack.Backoff{Min: 10 * time.Millisecond, Max: 80 * time.Millisecond}
 
 // socketOn is a socket of the fake workspace with the app-level token.
-func socketOn(f *slacktest.Fake, w *waits, handle func(context.Context, slack.Envelope)) *slack.Socket {
+func socketOn(f *slacktest.Fake, w *waits, handle func(context.Context, slack.Envelope) error) *slack.Socket {
 	return &slack.Socket{
 		API: f.API(), Token: func(context.Context) (string, error) { return slacktest.AppToken, nil },
 		Handle: handle, Backoff: bounds, Wait: w.wait,
@@ -101,7 +101,7 @@ func run(t *testing.T, s *slack.Socket) (context.CancelFunc, <-chan error) {
 	return cancel, done
 }
 
-func ignore(context.Context, slack.Envelope) {}
+func ignore(context.Context, slack.Envelope) error { return nil }
 
 func TestTheLinkOpensWithTheAppLevelTokenAndSaysHello(t *testing.T) {
 	t.Parallel()
@@ -116,44 +116,16 @@ func TestTheLinkOpensWithTheAppLevelTokenAndSaysHello(t *testing.T) {
 	}
 }
 
-func TestAnEnvelopeIsAckedByItsIDWhileTheWorkIsStillRunning(t *testing.T) {
-	t.Parallel()
-	f := newFake(t)
-	started, release := make(chan slack.Envelope, 1), make(chan struct{})
-	t.Cleanup(func() { close(release) })
-	run(t, socketOn(f, &waits{}, func(ctx context.Context, env slack.Envelope) {
-		started <- env
-		select {
-		case <-release:
-		case <-ctx.Done():
-		}
-	}))
-	if !f.WaitConnections(1, 5*time.Second) {
-		t.Fatal("no link")
-	}
-	sent, err := f.SendMention(slacktest.Mention{Channel: shop, User: kai, Text: "fix it"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	env := <-started
-	if env.ID != sent.EnvelopeID || env.Type != "events_api" || len(env.Payload) == 0 {
-		t.Errorf("work got %+v, want the events_api envelope %s with its payload", env, sent.EnvelopeID)
-	}
-	eventually(t, "the ack while the work still runs", func() bool { return len(f.Acks()) == 1 })
-	if got := f.Acks()[0]; got.EnvelopeID != sent.EnvelopeID {
-		t.Errorf("acked %+v, want %s", got, sent.EnvelopeID)
-	}
-}
-
 func TestEveryEnvelopeIsAckedAndWorkedInTheOrderItCame(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
 	var mu sync.Mutex
 	var got []string
-	run(t, socketOn(f, &waits{}, func(_ context.Context, env slack.Envelope) {
+	run(t, socketOn(f, &waits{}, func(_ context.Context, env slack.Envelope) error {
 		mu.Lock()
 		defer mu.Unlock()
 		got = append(got, env.ID)
+		return nil
 	}))
 	if !f.WaitConnections(1, 5*time.Second) {
 		t.Fatal("no link")
@@ -176,7 +148,7 @@ func TestAnInteractiveEnvelopeIsAckedToo(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
 	seen := make(chan slack.Envelope, 1)
-	run(t, socketOn(f, &waits{}, func(_ context.Context, env slack.Envelope) { seen <- env }))
+	run(t, socketOn(f, &waits{}, func(_ context.Context, env slack.Envelope) error { seen <- env; return nil }))
 	if !f.WaitConnections(1, 5*time.Second) {
 		t.Fatal("no link")
 	}
@@ -409,11 +381,12 @@ func TestACanceledContextClosesTheLinkAndTheRunnerReturns(t *testing.T) {
 	f := newFake(t)
 	busy := make(chan struct{}, 1)
 	var returned atomic.Bool
-	cancel, done := run(t, socketOn(f, &waits{}, func(ctx context.Context, _ slack.Envelope) {
+	cancel, done := run(t, socketOn(f, &waits{}, func(ctx context.Context, _ slack.Envelope) error {
 		busy <- struct{}{}
 		<-ctx.Done()
 		time.Sleep(50 * time.Millisecond)
 		returned.Store(true)
+		return nil
 	}))
 	if !f.WaitConnections(1, 5*time.Second) {
 		t.Fatal("no link")

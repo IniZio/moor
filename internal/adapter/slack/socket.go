@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -27,9 +26,10 @@ const (
 )
 
 const (
-	// queueLen is how many envelopes wait for the worker. A longer wait than that holds the next ack back, and Slack
-	// sends an envelope again when its ack is late.
-	queueLen = 64
+	// AckWithin is how long Handle has to store an envelope before the socket gives up on it unacknowledged. Slack's
+	// Events API and interactivity pages give an app three seconds to acknowledge; the Socket Mode page names no other
+	// number. Past it Slack sends the envelope again, possibly to another replica.
+	AckWithin = 3 * time.Second
 	// readLimit is the largest message read off the link, well over what a block_actions payload weighs.
 	readLimit = 4 << 20
 	// longestRetryAfter bounds how long Slack's own Retry-After may hold the socket off.
@@ -75,40 +75,25 @@ type Socket struct {
 	API   string
 	HTTP  *http.Client
 	Token func(ctx context.Context) (string, error)
-	// Handle works one envelope, after it was acknowledged, one at a time in the order they came. It returns when its
-	// context ends.
-	Handle  func(ctx context.Context, env Envelope)
+	// Handle stores one envelope, one at a time in the order they came, and the socket acknowledges it only when Handle
+	// returns nil. So a delivery is acknowledged once it is kept, and an error or a crash before that leaves it to
+	// Slack to send again. Handle does no more than keep it: its context ends after AckWithin.
+	Handle  func(ctx context.Context, env Envelope) error
 	Backoff Backoff
+	// Greeted is told each time Slack greets a new link, nil for none.
+	Greeted func(ctx context.Context)
 	// Wait pauses between tries and returns the context's error if it ends first. Nil waits for the delay. A test sets
 	// it to read the delays.
 	Wait func(ctx context.Context, d time.Duration) error
 }
 
-// Run keeps the link open until ctx ends, which closes it and makes Run return nil once the work in hand returns. A
+// Run keeps the link open until ctx ends, which closes it and makes Run return nil once the envelope in hand is handled. A
 // link that drops, or that Slack asks to be replaced, is replaced through a new address after a backoff. Run returns an
 // error a person can read, through domain.SourceReason, when Slack refuses the token or there is none, since trying
 // again would not change the answer.
 func (s *Socket) Run(ctx context.Context) error {
-	work := make(chan Envelope, queueLen)
-	var done sync.WaitGroup
-	done.Add(1)
-	go func() {
-		defer done.Done()
-		for env := range work {
-			if ctx.Err() == nil {
-				s.Handle(ctx, env)
-			}
-		}
-	}()
-	err := s.keep(ctx, work)
-	close(work)
-	done.Wait()
-	return err
-}
-
-func (s *Socket) keep(ctx context.Context, work chan<- Envelope) error {
 	for attempt := 0; ; attempt++ {
-		up, err := s.session(ctx, work)
+		up, err := s.session(ctx)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -148,7 +133,7 @@ func (s *Socket) pause(ctx context.Context, d time.Duration) error {
 }
 
 // session opens one link and reads it to its end. Up says Slack greeted it, which is what makes it a link that worked.
-func (s *Socket) session(ctx context.Context, work chan<- Envelope) (up bool, err error) {
+func (s *Socket) session(ctx context.Context) (up bool, err error) {
 	link, err := s.open(ctx)
 	if err != nil {
 		return false, err
@@ -159,7 +144,7 @@ func (s *Socket) session(ctx context.Context, work chan<- Envelope) (up bool, er
 	}
 	defer func() { _ = ws.CloseNow() }()
 	ws.SetReadLimit(readLimit)
-	return s.read(ctx, ws, work)
+	return s.read(ctx, ws)
 }
 
 // frame is the part of a Socket Mode message that tells what to do with it.
@@ -171,7 +156,7 @@ type frame struct {
 
 // read takes messages off the link until it ends: a disconnect message ends it with no error, so the caller opens a
 // new one.
-func (s *Socket) read(ctx context.Context, ws *websocket.Conn, work chan<- Envelope) (up bool, err error) {
+func (s *Socket) read(ctx context.Context, ws *websocket.Conn) (up bool, err error) {
 	for {
 		m, err := nextFrame(ctx, ws)
 		if err != nil {
@@ -180,13 +165,20 @@ func (s *Socket) read(ctx context.Context, ws *websocket.Conn, work chan<- Envel
 		switch {
 		case m.Type == typeHello:
 			up = true
+			s.greet(ctx)
 		case m.Type == typeDisconnect:
 			return up, nil
 		case m.EnvelopeID != "":
-			if err := accept(ctx, ws, m, work); err != nil {
+			if err := s.accept(ctx, ws, m); err != nil {
 				return up, err
 			}
 		}
+	}
+}
+
+func (s *Socket) greet(ctx context.Context) {
+	if s.Greeted != nil {
+		s.Greeted(ctx)
 	}
 }
 
@@ -204,16 +196,18 @@ func nextFrame(ctx context.Context, ws *websocket.Conn) (frame, error) {
 	}
 }
 
-// accept acknowledges an envelope by its id and then queues it for the worker, so Slack does not send it again while
-// the worker is busy.
-func accept(ctx context.Context, ws *websocket.Conn, m frame, work chan<- Envelope) error {
+// accept hands an envelope to Handle and acknowledges it by its id once Handle kept it. An envelope Handle did not keep
+// is left unacknowledged, and the link stays open for the next.
+func (s *Socket) accept(ctx context.Context, ws *websocket.Conn, m frame) error {
+	kept, cancel := context.WithTimeout(ctx, AckWithin)
+	err := s.Handle(kept, Envelope{ID: m.EnvelopeID, Type: m.Type, Payload: m.Payload})
+	cancel()
+	if err != nil {
+		return nil
+	}
 	ack, _ := json.Marshal(map[string]string{"envelope_id": m.EnvelopeID})
 	if err := ws.Write(ctx, websocket.MessageText, ack); err != nil {
 		return fmt.Errorf("acknowledge envelope %s: %w", m.EnvelopeID, err)
-	}
-	select {
-	case work <- Envelope{ID: m.EnvelopeID, Type: m.Type, Payload: m.Payload}:
-	case <-ctx.Done():
 	}
 	return nil
 }

@@ -267,13 +267,14 @@ func TestADeliveryThatIsNotAMentionYieldsNothing(t *testing.T) {
 func reads(t *testing.T, f *slacktest.Fake, r *slack.Reader) <-chan domain.Inbound {
 	t.Helper()
 	out := make(chan domain.Inbound, 16)
-	run(t, socketOn(f, &waits{}, func(ctx context.Context, env slack.Envelope) {
+	run(t, socketOn(f, &waits{}, func(ctx context.Context, env slack.Envelope) error {
 		in, err := r.Read(ctx, env)
 		if err != nil {
 			t.Errorf("Read %s: %v", env.ID, err)
-			return
+			return nil
 		}
 		out <- in
+		return nil
 	}))
 	if !f.WaitConnections(1, 5*time.Second) {
 		t.Fatal("no link")
