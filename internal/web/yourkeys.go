@@ -21,6 +21,7 @@ const msgNoServiceKeys = "A service token cannot store keys. Sign in as yourself
 type yourKeysView struct {
 	Keys    []domain.OwnKey
 	Setting string
+	GitHub  gitHubView
 	now     time.Time
 }
 
@@ -97,6 +98,7 @@ func (s *server) yourKeysRoutes(r chi.Router) {
 	own.Get("/api/me/keys", s.listOwnKeys)
 	own.Put("/api/me/keys/{connection}", s.putOwnKey)
 	own.Delete("/api/me/keys/{connection}", s.deleteOwnKey)
+	s.connectRoutes(own)
 }
 
 func ownKeysOnly(next http.Handler) http.Handler {
@@ -124,6 +126,10 @@ func (s *server) yourKeysPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Setting = r.URL.Query().Get("set")
+	if v.GitHub, err = s.gitHubOf(r); err != nil {
+		serverError(w, r, err)
+		return
+	}
 	render(w, r, http.StatusOK, yourKeysPage(s.settingsPageData(r), v))
 }
 

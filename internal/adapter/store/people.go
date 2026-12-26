@@ -53,7 +53,7 @@ func (s *Store) TakePending(ctx context.Context, state []byte, since time.Time) 
 	return p, nil
 }
 
-// SignIn saves the person with their new pair and adds the session, in one transaction.
+// SignIn saves the person with their new pair, adds the session and links their GitHub account, in one transaction.
 func (s *Store) SignIn(ctx context.Context, a domain.ForgeAccount, t domain.SealedTokens, ss domain.SignInSession) error {
 	return s.InTx(ctx, func(tx *Store) error {
 		if _, err := tx.db.Exec(ctx, `INSERT INTO people (forge_host, forge_user_id, login, name, tokens, key_id, access_ends, updated_at)
@@ -67,7 +67,8 @@ func (s *Store) SignIn(ctx context.Context, a domain.ForgeAccount, t domain.Seal
 			ss.ID, a.Host, a.ID, ss.Started, ss.Used); err != nil {
 			return fmt.Errorf("add a session of %s: %w", a.Login, err)
 		}
-		return nil
+		_, err := tx.link(ctx, domain.GitHubAccount(a), a.Key(), ss.Started)
+		return err
 	})
 }
 
