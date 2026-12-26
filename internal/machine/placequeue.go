@@ -3,9 +3,11 @@ package machine
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 // queueRead is what one pass read of the queued tasks, in queue order: each as placement weighs it, each task read, the
@@ -55,11 +57,17 @@ func (h *holding) read(ctx context.Context, q *queueRead, ids []domain.TaskID, r
 	return out
 }
 
-// gather reads the task id and the run ahead of it into q. A task that cannot be read is offered and holds one slot.
+// gather reads the task id and the run ahead of it into q. A task that cannot be read is offered and holds one slot. A
+// task whose containers the runner listed last is held back: they are its run before a reopen, which the tick removes, and
+// a start on them would type the restart line in place of the task's prompt.
 func (h *holding) gather(ctx context.Context, q *queueRead, id domain.TaskID, room domain.Room) {
 	t, err := h.c.cfg.Store.Load(ctx, id)
 	if err != nil {
 		q.order, q.place[id] = append(q.order, id), domain.PlaceTask{ID: id, Slots: 1}
+		return
+	}
+	if slices.ContainsFunc(h.listed, func(lt wire.ListedTask) bool { return lt.Task == string(id) }) {
+		q.held[id] = true
 		return
 	}
 	ahead, ok := h.runAhead(ctx, t)

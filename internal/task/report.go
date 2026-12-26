@@ -219,9 +219,13 @@ func (s *Service) turnVersions(ctx context.Context, id domain.TaskID) (main []do
 	return domain.MainVersions(all), fresh, nil
 }
 
-// turnText is the note of the turn r ends: its number, then the agent's reason for one that failed.
+// turnText is the note of the turn r ends: its number, then the agent's reason for one that failed. A run after the first,
+// as a reopened task's start makes, counts its turns from one again in a new session, so its notes name the run.
 func turnText(r Report) string {
 	detail := strconv.FormatInt(r.Turn, 10)
+	if r.Run > 1 {
+		detail += " of run " + strconv.FormatInt(r.Run, 10)
+	}
 	if r.Text != "" {
 		detail += ", " + r.Text
 	}
@@ -259,7 +263,7 @@ func (s *Service) noted(ctx context.Context, _ env, t domain.Task, r Report) (de
 	if !t.State.Live() && t.State != domain.Done {
 		return decision{}, fmt.Errorf("task %s: %w: a note needs a task that lives, not one that is %s", t.ID, domain.ErrRefused, t.State)
 	}
-	have, err := s.store.HasNote(ctx, t.ID, r.Text)
+	have, err := s.store.HasRunNote(ctx, t.ID, r.Text)
 	if err != nil {
 		return decision{}, fmt.Errorf("look for the note of %s: %w", t.ID, err)
 	}

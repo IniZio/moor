@@ -406,3 +406,53 @@ func TestALineToATypedTaskWhoseHarnessExitedIsRefused(t *testing.T) {
 		t.Fatalf("a line to a harness that exited: %+v %v, want the session's refusal", held, err)
 	}
 }
+
+// released removes the task's containers and its desk, as a release does, so its next start meets a new desk.
+func released(t *testing.T, g *rig, s *link.Session, lines <-chan wire.TaskWatchLine) {
+	t.Helper()
+	if err := call(g.ctx, s, wire.KindTaskRelease, wire.TaskRelease{Task: "t1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the box removed", partIs("t1", "box", runner.Removed))
+	g.desks.mu.Lock()
+	delete(g.desks.cores, "t1")
+	g.desks.mu.Unlock()
+}
+
+// A task whose containers were removed and that starts again meets its new session as a first start does: the prompt,
+// then the lines held for it, and the prompt's own note, never the restart line of a later launch.
+func TestATaskStartedAgainAfterItsContainersWereRemovedGetsThePromptAgain(t *testing.T) {
+	g := newRig(t)
+	g.promptWait = time.Hour
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := listTools(g, s, "L1"); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
+	released(t, g, s, lines)
+
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 2, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the second run live", func(l wire.TaskWatchLine) bool { return sessionIs("t1", "live")(l) && l.Run == 2 })
+	var held wire.TermSendReply
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "and add a test"}, &held); err != nil || !held.Held {
+		t.Fatalf("a person's line before the second run listed the tools is held: %+v %v", held, err)
+	}
+	core := g.desks.core("t1")
+	if sent := core.Sent(sessionName); len(sent) != 0 {
+		t.Fatalf("the second run was typed %q before its harness listed the tools", sent)
+	}
+	if err := listTools(g, s, "L2"); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the second run's prompt noted", func(l wire.TaskWatchLine) bool { return noteIs("t1", domain.PhasePrompt)(l) && l.Run == 2 })
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build", "and add a test"}) {
+		t.Fatalf("the second run got %q, want the prompt and then the held line", sent)
+	}
+}

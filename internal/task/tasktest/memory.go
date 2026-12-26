@@ -161,6 +161,25 @@ func (m *Memory) HasNote(_ context.Context, id domain.TaskID, text string) (bool
 	}), nil
 }
 
+// HasRunNote tells whether the task's newest run, the rows after its newest reopen note, has a note row with exactly this text.
+func (m *Memory) HasRunNote(_ context.Context, id domain.TaskID, text string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	found := false
+	for _, r := range m.events[id] {
+		var n domain.NoteData
+		if r.Kind != domain.KindNote || json.Unmarshal(r.Data, &n) != nil {
+			continue
+		}
+		if phase, _ := domain.NotePhase(n.Text); phase == domain.PhaseReopened {
+			found = false
+			continue
+		}
+		found = found || n.Text == text
+	}
+	return found, nil
+}
+
 // NewestNote is the task's newest note of the phase, and false when it has none.
 func (m *Memory) NewestNote(_ context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error) {
 	m.mu.Lock()

@@ -54,6 +54,12 @@ func (t Task) Kept(now time.Time, newer bool) bool {
 	return t.Ended() && (until.IsZero() || now.Before(until))
 }
 
+// ContainersGone tells whether an ended task's containers were removed at the end of its keep window, so a line to it
+// starts it again rather than going into its session.
+func (t Task) ContainersGone(now time.Time, newer bool) bool {
+	return t.Ended() && !t.KeptUntil(newer).IsZero() && !t.Kept(now, newer)
+}
+
 // OverKept names the ended tasks of ts beyond the keep that ended most recently, earliest ended first and a tie by id.
 // Live tasks neither count nor are named.
 func OverKept(ts []Task, keep int) []TaskID {

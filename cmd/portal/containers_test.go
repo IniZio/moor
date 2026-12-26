@@ -32,11 +32,11 @@ func TestARunPageSaysHowLongTheContainersAreKeptAndAnEarlierRunsAreRemoved(t *te
 	live.Event.Group = "pr-93"
 	a.seed(older, newest, otherPR, noSession, live)
 
-	removed := func(t time.Time) string { return "Containers removed " + at(t) + ". Re-run to continue." }
+	removed := func(t time.Time) string { return "Containers removed " + at(t) + ". A message starts it again." }
 	kept := func(t time.Time) string { return "Containers kept until " + at(t) + " for follow-up." }
-	const gone = "Re-run starts it again with the same input."
+	const reopen = "A message starts it again from its prompt; files it never pushed are gone."
 	for id, want := range map[string]struct{ line, page string }{
-		"1": {removed(older.EndedAt.Add(domain.EarlierRunKeep)), gone},
+		"1": {removed(older.EndedAt.Add(domain.EarlierRunKeep)), reopen},
 		"2": {kept(newest.KeepUntil), kept(newest.KeepUntil) + "</span>"},
 		"3": {kept(otherPR.KeepUntil), kept(otherPR.KeepUntil) + "</span>"},
 		"4": {removed(noSession.EndedAt), removed(noSession.EndedAt)},
@@ -60,7 +60,7 @@ func TestAPromptRunOfThePersonIsAnEarlierRunOnceTheyStartAnother(t *testing.T) {
 	next := seeded("2", 5, domain.Starting, "Mia")
 	next.CreatedAt = mine.CreatedAt.Add(time.Minute)
 	a.seed(mine, next)
-	a.do(get("Mia", "/api/tasks/1")).has(t, http.StatusOK, "Containers removed "+at(mine.EndedAt.Add(domain.EarlierRunKeep))+". Re-run to continue.")
+	a.do(get("Mia", "/api/tasks/1")).has(t, http.StatusOK, "Containers removed "+at(mine.EndedAt.Add(domain.EarlierRunKeep))+". A message starts it again.")
 }
 
 func TestTheAgentAndBoxTabsOfARunWhoseBoxWasRemovedAreGoneAndTheirAddressesOpenActivity(t *testing.T) {

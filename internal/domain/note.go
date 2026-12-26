@@ -102,6 +102,9 @@ const (
 	// Each detail is the time, so every one has its own note.
 	PhaseParked   = "slot given up"
 	PhaseSlotBack = "slot back"
+	// PhaseReopened says a person's line put an ended task whose containers were gone back in the queue. Its detail is
+	// the person.
+	PhaseReopened = "reopened"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.

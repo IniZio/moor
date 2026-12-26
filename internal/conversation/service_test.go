@@ -32,6 +32,10 @@ func (*desk) WantSlot(context.Context, domain.TaskID) (task.Outcome, error) {
 	return task.Outcome{}, nil
 }
 
+func (*desk) Reopen(context.Context, domain.TaskID, domain.MessageData) (task.Outcome, error) {
+	return task.Outcome{}, domain.ErrRefused
+}
+
 func (d *desk) TermHolder(context.Context, domain.TaskID) (string, bool, error) {
 	return d.far, d.far == "", nil
 }

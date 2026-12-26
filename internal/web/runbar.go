@@ -34,14 +34,15 @@ func runTrail(v runView) []navLink {
 	return trail
 }
 
-// boxKeptLine is the status line's sentence about the Box of an ended task: until when it is kept, or that it was removed.
+// boxKeptLine is the status line's sentence about the Box of an ended task: until when it is kept, or that it was removed
+// and what a message to it does then.
 func boxKeptLine(t domain.Task, newer bool, now time.Time) string {
 	until := t.KeptUntil(newer)
 	switch {
 	case !t.Ended() || until.IsZero():
 		return ""
-	case containersGone(t, newer, now):
-		return "Its Box was removed " + until.UTC().Format("2 Jan 15:04") + "."
+	case t.ContainersGone(now, newer):
+		return "Its Box was removed " + until.UTC().Format("2 Jan 15:04") + ". A message starts it again from its prompt; files it never pushed are gone."
 	}
 	return "Its Box is kept until " + until.UTC().Format("2 Jan 15:04") + "."
 }

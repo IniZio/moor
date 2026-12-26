@@ -24,6 +24,8 @@ type TaskActions interface {
 	Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	// WantSlot has a task that gave up its machine slot wait to get it back. It changes nothing on any other task.
 	WantSlot(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+	// Reopen puts an ended task whose containers are gone back in the queue with d held for its start.
+	Reopen(ctx context.Context, id domain.TaskID, d domain.MessageData) (task.Outcome, error)
 }
 
 // MessageRecorder adds a line of a task's conversation to its stream.

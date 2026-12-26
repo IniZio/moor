@@ -167,8 +167,8 @@ func containersLine(t domain.Task, newer bool, now time.Time, box domain.BoxStat
 	switch {
 	case !t.Ended() || until.IsZero():
 		return ""
-	case containersGone(t, newer, now):
-		return "Containers removed " + when(until) + ". Re-run to continue."
+	case t.ContainersGone(now, newer):
+		return "Containers removed " + when(until) + ". A message starts it again."
 	}
 	kept := "Containers kept until " + when(until) + " for follow-up."
 	switch {
@@ -178,11 +178,6 @@ func containersLine(t domain.Task, newer bool, now time.Time, box domain.BoxStat
 		return "Box stopped. It starts again when you send a message. " + kept
 	}
 	return kept
-}
-
-// containersGone says an ended task's containers were removed at the end of its window.
-func containersGone(t domain.Task, newer bool, now time.Time) bool {
-	return t.Ended() && !t.KeptUntil(newer).IsZero() && !t.Kept(now, newer)
 }
 
 func atCommit(c domain.Commit) string {
@@ -284,7 +279,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
-	f := factsView{State: stateLabel(t), Dur: lasted(t.CreatedAt, endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
+	f := factsView{State: stateLabel(t), Dur: lasted(t.CreatedAt.Add(tl.idle), endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
 	f.NoTree = t.Layout() == domain.LayoutPerRepo && !t.Lock.TreeOf(t.Repo)
 	if c, ok := tl.checkouts[t.Layout().Dir(t.Repo)]; ok {
 		f.Ref, f.Commit, f.Failed = c.ref, c.commit, c.failed

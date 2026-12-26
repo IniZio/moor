@@ -38,6 +38,8 @@ const (
 	WaitStarted
 	// StartsEnded says every task a waiting task started has ended and the task has a slot again.
 	StartsEnded
+	// Reopened says a person sent a line to an ended task whose containers are gone, so it waits for a machine again.
+	Reopened
 )
 
 var signalNames = map[Signal]string{
@@ -64,6 +66,7 @@ var signalNames = map[Signal]string{
 	DeliveryFailed: "delivery failed",
 	WaitStarted:    "wait started",
 	StartsEnded:    "starts ended",
+	Reopened:       "reopened",
 }
 
 func (s Signal) String() string {
@@ -125,6 +128,9 @@ var rules = []rule{
 	{Done, Published, Done, unanswering},
 	{Running, PersonEnded, Done, byPerson},
 	{Done, Steered, Running, always},
+	{Done, Reopened, Queued, always},
+	{Failed, Reopened, Queued, always},
+	{Unanswered, Reopened, Queued, always},
 	{Running, TurnEnded, Done, always},
 	{Running, Asked, Waiting, always},
 	{Done, Asked, Waiting, always},

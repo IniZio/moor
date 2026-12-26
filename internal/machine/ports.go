@@ -30,8 +30,8 @@ type Store interface {
 	ResumeMachine(ctx context.Context, id domain.RunnerID) error
 	RevokeMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	RemoveMachine(ctx context.Context, id domain.RunnerID) error
-	// WaitingTasks lists up to limit queued tasks in queue order: oldest first, each at the age of the oldest task that
-	// waits for the tasks it started and waits for it, when that is older.
+	// WaitingTasks lists up to limit queued tasks in queue order: first in the queue first, each at the time it joined
+	// the queue, or at the age of the oldest task that waits for the tasks it started and waits for it, when that is older.
 	WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error)
 	// WaitingQueue lists every queued task with the slots it holds, in the order of WaitingTasks.
 	WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error)

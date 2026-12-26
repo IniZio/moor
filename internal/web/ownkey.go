@@ -19,6 +19,16 @@ func missingKeyText(m *domain.MissingKeyError) string {
 	return m.Error() + " Set it at " + setKeyHref(m.Key) + "."
 }
 
+// keyGoneText words a line refused because the starter of the ended task it would start again has no agent key now,
+// naming them, and tells whether err was one.
+func (s *server) keyGoneText(ctx context.Context, err error) (string, bool) {
+	var gone *domain.KeyGoneError
+	if !errors.As(err, &gone) {
+		return "", false
+	}
+	return "Not sent: " + s.namesOf(ctx, gone.Holder).label(gone.Holder) + " has no agent key now. Re-run to use yours.", true
+}
+
 // refuseMissingKey answers a start refused for a key the person lacks, and tells whether err was one. The API gets the
 // agent, the key and where to set it. Home's box gets the line under it, its prompt kept; any other page a toast.
 func refuseMissingKey(w http.ResponseWriter, r *http.Request, err error) bool {

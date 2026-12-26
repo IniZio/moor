@@ -115,6 +115,10 @@ type timeline struct {
 	reviewSeq int64
 	current   string
 	since     time.Time
+	// ended is when the task's run ended, zero while it runs, and idle the time it sat ended before a reopen queued it
+	// again, which its worked time leaves out.
+	ended time.Time
+	idle  time.Duration
 }
 
 func newTimeline() *timeline {
@@ -177,6 +181,7 @@ func (tl *timeline) state(r domain.EventRow) {
 	}
 	switch to {
 	case domain.Queued:
+		tl.reopened(r.At)
 		tl.queued = r.At
 		tl.open(partSetup, r.At)
 	case domain.Starting:
@@ -194,8 +199,21 @@ func (tl *timeline) state(r domain.EventRow) {
 		tl.open(partAnswer, r.At)
 	case domain.Done, domain.Failed, domain.Unanswered, domain.Cancelled, domain.Superseded:
 		tl.endState, tl.endedIn, tl.endReason = to, tl.current, d.Reason
+		tl.ended = r.At
 		tl.close(r.At)
 	}
+}
+
+// reopened starts a new run of a task queued again after it ended: Activity shows the parts and steps of the newest run
+// alone, so the spans, notes and checkouts of the run before are dropped, and the time between the runs is counted as idle.
+func (tl *timeline) reopened(at time.Time) {
+	if tl.ended.IsZero() {
+		return
+	}
+	tl.idle += max(at.Sub(tl.ended), 0)
+	tl.ended, tl.up, tl.picked = time.Time{}, time.Time{}, time.Time{}
+	tl.endState, tl.endedIn, tl.endReason = 0, "", ""
+	tl.spans, tl.notes, tl.checkouts, tl.pulls, tl.copies = map[string][]span{}, map[string]note{}, map[string]checkout{}, nil, nil
 }
 
 func (tl *timeline) note(r domain.EventRow) {
