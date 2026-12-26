@@ -15,8 +15,9 @@ if [ -z "${MOOR_TEST_POSTGRES_DSN:-}" ]; then
 	name="moor-test-pg-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 	owner=""
 	[ ! -r /proc/$$/stat ] || owner="$(uname -n)/$(cat /proc/sys/kernel/random/boot_id)/$(readlink /proc/$$/ns/pid)/$$/$(sed 's/.*) //' /proc/$$/stat | cut -d' ' -f20)"
+	cores="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
 	docker run -d --name "$name" --label "moor.test.owner=$owner" -e POSTGRES_PASSWORD=moor -e POSTGRES_DB=moor \
-		-p 127.0.0.1::5432 --tmpfs /var/lib/postgresql/data postgres:17 -c fsync=off >/dev/null
+		-p 127.0.0.1::5432 --tmpfs /var/lib/postgresql/data postgres:17 -c fsync=off -c max_connections=$((100 + 25 * cores)) >/dev/null
 	port=$(docker port "$name" 5432/tcp | head -n 1 | sed 's/.*://')
 	ready=""
 	for _ in $(seq 1 60); do
