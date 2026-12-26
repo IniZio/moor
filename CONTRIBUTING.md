@@ -13,7 +13,7 @@ make ci      # before you push: the same gate as CI, its phases run side by side
 - With a Docker daemon it also runs `make test-store`, which starts a Postgres container, and `make test-docker`, which builds the images and starts real containers. Set `MOOR_SKIP_DOCKER_TESTS=1` to skip the second. CI does.
 - Set `MOOR_TEST_POSTGRES_DSN` to use your own Postgres for the store tests instead of Docker.
 - With `helm` installed it also lints and tests the chart.
-- On a shared host, only `make ci` and `make test-docker` queue for one host-wide slot, so two runs never overlap. `make check`, `make lint` and `make test` do not queue. `make ci` runs 4 phases and 4 Docker tests at once. Set `CI_JOBS` and `MOOR_TEST_PARALLEL` to change either.
+- On a shared host, `make ci`, `make check`, `make lint`, `make test`, `make test-docker` and `scripts/with-postgres.sh` queue for one of 2 host-wide slots, taken with `flock` on files in `/tmp/moor-test-slots`. A waiting run prints what it waits for, and a started one prints how long it waited, so count that wait in any timeout around it. Set `MOOR_HOST_SLOTS` to change the 2. `make ci` runs 4 phases and 4 Docker tests at once in its one slot. Set `CI_JOBS` and `MOOR_TEST_PARALLEL` to change either.
 - `make test-docker RUN='TestA|TestB'` builds the images and runs only the named Docker tests, for the tests a change touches. Run the full `make ci` once before you push.
 - `make test-docker SHARD=1/3` runs the first of three equal parts of the Docker tests. CI runs the three parts on three runners.
 - A failed `make test-docker` keeps its full log in a temporary file and prints the path. A passing run deletes it.

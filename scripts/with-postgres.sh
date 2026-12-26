@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+sh "$(dirname "$0")/host-slot.sh" --held || exec sh "$(dirname "$0")/host-slot.sh" sh "$0" "$@"
 name=""
 
 cleanup() {
