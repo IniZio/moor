@@ -29,8 +29,7 @@ func commentRig(t *testing.T) (*rig, githubtest.Hook) {
 	return r, githubtest.Hook{URL: srv.URL + "/hooks/github", Secret: secret}
 }
 
-// heard is the outcome of a mention that could reach a task, which moor does not pass on yet.
-const heard = "noted: a mention of the bot, not passed to a task yet"
+const heard = ""
 
 func TestAMentionIsReadIntoWhoSaidWhatAndWhetherItReachesTheBot(t *testing.T) {
 	line := githubtest.CommentEvent{Path: "src/search.go", Line: 12}
@@ -85,7 +84,7 @@ func (c commentCase) check(t *testing.T, in domain.Inbound, id int64) {
 	if c.dropsText {
 		text = ""
 	}
-	want := domain.PullComment{Repo: domain.Repo{Host: domain.DefaultRepoHost, Path: shop}, Pull: 90, ID: id, OnLine: c.onLine, Action: c.action, Author: "kai", Text: text, Mentions: c.mentions, Mentioned: c.mentioned, CanWrite: c.write, URL: got.URL}
+	want := domain.PullComment{Repo: domain.Repo{Host: domain.DefaultRepoHost, Path: shop}, Pull: 90, ID: id, OnLine: c.onLine, Action: c.action, Author: "kai", Text: text, Mentions: c.mentions, Mentioned: c.mentioned, CanWrite: c.write, URL: got.URL, Surface: "GitHub"}
 	if *got != want {
 		t.Errorf("%s: comment\n got %+v\nwant %+v", c.name, *got, want)
 	}

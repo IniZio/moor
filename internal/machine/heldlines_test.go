@@ -104,3 +104,29 @@ func TestALateHeldLineIsNotedOutOnlyWhenTheRunnerTypedItAtOnce(t *testing.T) {
 		t.Errorf("held by the runner: waits %q, still held %v, want it held until the runner types it", waits, still)
 	}
 }
+
+func TestTheHolderTypesAHeldMentionAReplicaLeft(t *testing.T) {
+	k := heldRig(t, wire.Proto, true)
+	ctx := context.Background()
+	c := domain.PullComment{ID: 7, Author: "kai", Surface: "GitHub", Text: "add a test", URL: "https://github.com/example-org/shop-web/pull/90#issuecomment-7"}
+	d := c.Heard("github")
+	d.Held = domain.HeldScreen
+	if _, err := k.svc.RecordMessage(ctx, "t1", d); err != nil {
+		t.Fatal(err)
+	}
+	sent := len(k.link.sends)
+	k.h.retypeWakeLines(ctx)
+	k.h.retypeWakeLines(ctx)
+	var typed []wire.TermSend
+	for _, s := range k.link.sends[sent:] {
+		if s.ID == "github-comment-7" {
+			typed = append(typed, s)
+		}
+	}
+	if len(typed) != 1 || typed[0].Text != d.Line() {
+		t.Fatalf("two ticks sent the mention %+v, want it once as %q", typed, d.Line())
+	}
+	if held := domain.HeldLines(k.mem.Events("t1")); len(held) != 0 {
+		t.Errorf("the runner typed it, yet it is still held: %+v", held)
+	}
+}

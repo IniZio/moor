@@ -25,6 +25,17 @@ func LinesOut(rows []EventRow) map[string]bool {
 	return out
 }
 
+// LinesOwed are the held lines after the newest row that queued the task: those of its newest run.
+func LinesOwed(rows []EventRow) []HeldLine {
+	for i := len(rows) - 1; i >= 0; i-- {
+		var d StateData
+		if rows[i].Kind == KindState && json.Unmarshal(rows[i].Data, &d) == nil && d.To == Queued.String() {
+			return HeldLines(rows[i+1:])
+		}
+	}
+	return HeldLines(rows)
+}
+
 // HeldLines are the lines a person typed that are held and not gone in yet, in the order they were typed.
 func HeldLines(rows []EventRow) []HeldLine {
 	out := LinesOut(rows)
@@ -35,7 +46,7 @@ func HeldLines(rows []EventRow) []HeldLine {
 			continue
 		}
 		if d.Role == RolePerson && d.Held != "" && d.ID != "" && !out[d.ID] {
-			held = append(held, HeldLine{ID: d.ID, Text: d.Text, Waits: d.Held})
+			held = append(held, HeldLine{ID: d.ID, Text: d.Line(), Waits: d.Held})
 		}
 	}
 	return held
