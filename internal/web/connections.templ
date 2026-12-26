@@ -131,6 +131,8 @@ templ keyRowView(v connectionsView, k keyRow) {
 						<span class="mo-mono">{ k.Value }</span>
 					case k.set():
 						<span class="mo-st-dots" role="img" aria-label="Stored, hidden">••••••••••••</span>
+					case k.Optional:
+						<span class="mo-sv-muted">Not set</span>
 					default:
 						<span class="mo-st-warn">
 							@stateGlyph("needs", "")
@@ -158,6 +160,11 @@ templ keyRowView(v connectionsView, k keyRow) {
 			}
 		</td>
 	</tr>
+	if k.Note != "" {
+		<tr data-note-for={ k.Key }>
+			<td colspan="5" data-part="line"><span class="mo-st-warn">{ k.Note }</span></td>
+		</tr>
+	}
 }
 
 // storedBy says who stored a key's value and when, or, while the row takes a value, that it is not shown again.

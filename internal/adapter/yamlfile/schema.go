@@ -118,7 +118,7 @@ type repoSpecDoc struct {
 	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"Keys for this repository alone, by name, each with the hosts it is sent to. Their values are set on the repository's Keys tab, never in this text."`
 	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub App must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
 	Prompts  *promptsDoc           `json:"prompts,omitempty" jsonschema_description:"What a prompt started on this repository starts with. Leave out for read only."`
-	Slack    string                `json:"slack,omitempty" jsonschema_description:"The Slack channel, by id or #name, that saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to post nothing."`
+	Slack    string                `json:"slack,omitempty" jsonschema_description:"The Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to start nothing from Slack and post nothing."`
 }
 
 type promptsDoc struct {

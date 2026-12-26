@@ -1,0 +1,31 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"testing"
+	"time"
+)
+
+// The reason the portal's own link to Slack keeps reaches the Connections page: with no app-level token the front keeps
+// why, and the page says so, with nothing stored and no call to Slack.
+func TestTheReasonThePortalKeepsForSlackIsOnTheConnectionsPage(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	const reason = "Slack is not connected: there is no app-level token"
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got, _, err := a.store().SurfaceLink(context.Background(), "slack")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got == reason {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the portal kept %q for Slack, want %q", got, reason)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	a.do(get("Mia", "/settings/connections")).has(t, http.StatusOK, reason, `data-key="slack-app/value"`)
+}

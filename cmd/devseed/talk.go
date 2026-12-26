@@ -46,6 +46,34 @@ var twoQuestions = scene{
 	),
 }
 
+// slacked is a task a person started in Slack, so its page names the writer there as it names one on GitHub, and the reply
+// that went back to the thread.
+var slacked = scene{
+	by: "Mia", repo: "example-org/shop-web", prompt: "Fix the login copy", ago: 12 * time.Minute, setUp: true,
+	then: steps(
+		saidOnSlack("Kai", "Also check the footer says the same."),
+		say(domain.RoleAgent, "Changed the copy on the login page and the footer."),
+		repliedOnSlack("Changed the copy and opened pull request #91."),
+	),
+}
+
+const slackThread = "https://example-org.slack.com/archives/C0SHOP/p1766739600000100"
+
+func saidOnSlack(name, text string) func(context.Context, *staged) error {
+	return func(ctx context.Context, s *staged) error {
+		s.wait(20 * time.Second)
+		return s.appendRow(ctx, domain.KindMessage, domain.Said{By: "kai@example.com", Name: name, Text: text, Ref: "C0SHOP/1766739600.000100/1766739700.000200", URL: slackThread}.Line("seed-1"))
+	}
+}
+
+func repliedOnSlack(text string) func(context.Context, *staged) error {
+	return func(ctx context.Context, s *staged) error {
+		s.wait(20 * time.Second)
+		to := domain.Origin{Surface: domain.SurfaceSlack, Account: "Kai", URL: slackThread}
+		return s.appendRow(ctx, domain.KindMessage, domain.Replied(domain.Reply{To: to, Key: "reply-slack-seed-1", Text: text}, slackThread+"?thread_ts=1766739600.000100"))
+	}
+}
+
 func say(role, text string) func(context.Context, *staged) error {
 	return func(ctx context.Context, s *staged) error {
 		s.wait(20 * time.Second)
