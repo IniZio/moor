@@ -39,6 +39,8 @@ type Config struct {
 	Build string
 	// DirectSignIn sends a signed-out browser straight to the SignIn's provider, with no sign-in page.
 	DirectSignIn bool
+	// Poll is how often a task_wait reads the task, as a stream does. Zero is 1s.
+	Poll time.Duration
 	// Stopping closes when this replica begins to stop. A Box wait open then answers that it goes on. Nil never closes.
 	Stopping <-chan struct{}
 }

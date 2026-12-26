@@ -335,8 +335,16 @@ type jsonSpec struct {
 	Problem      string   `json:"problem"`
 }
 
+// listedSpecs is the saved tasks the list of saved tasks shows, in the page's order.
+func (s *server) listedSpecs(ctx context.Context) ([]specEntry, error) {
+	return s.specEntries(ctx, s.deps.Repos.List(ctx).Repos)
+}
+
+// runnable tells a saved task its page offers Run on: one that loaded, whatever else starts it.
+func (e specEntry) runnable() bool { return e.Name != "" && e.EditHref != "" }
+
 func (s *server) taskSpecs(w http.ResponseWriter, r *http.Request) {
-	entries, err := s.specEntries(r.Context(), s.deps.Repos.List(r.Context()).Repos)
+	entries, err := s.listedSpecs(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return

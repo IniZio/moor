@@ -71,16 +71,24 @@ func (s *server) reply(w http.ResponseWriter, r *http.Request, status int, msg s
 	render(w, r, status, toastResponse(toastOK, msg))
 }
 
+// The words of the Stop and End buttons, which the person tools say as the page does.
+const (
+	msgStopped     = "Stopped."
+	msgStopRefused = "The task has already finished."
+	msgEnded       = "Ended. The task is done."
+	msgEndRefused  = "Only a running task that a person started can be ended."
+)
+
 func (s *server) stopTask(w http.ResponseWriter, r *http.Request) {
 	s.act(w, r, s.deps.Act.Cancel,
-		func(task.Outcome) string { return "Stopped." },
-		func(task.Outcome) string { return "The task has already finished." })
+		func(task.Outcome) string { return msgStopped },
+		func(task.Outcome) string { return msgStopRefused })
 }
 
 func (s *server) endTask(w http.ResponseWriter, r *http.Request) {
 	s.act(w, r, s.deps.Act.End,
-		func(task.Outcome) string { return "Ended. The task is done." },
-		func(task.Outcome) string { return "Only a running task that a person started can be ended." })
+		func(task.Outcome) string { return msgEnded },
+		func(task.Outcome) string { return msgEndRefused })
 }
 
 type Reposter interface {

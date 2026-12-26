@@ -31,6 +31,7 @@ func (p personScope) addTryTools(s *server, m *mcp.Server) {
 	if s.deps.HomeTries == nil {
 		return
 	}
+	p.addTryRead(s, m)
 	mcp.AddTool(m, &mcp.Tool{Name: "try_start", Description: "Start a Try of a saved task: the candidate against the baseline, on the same cases and the same " +
 		"default-branch commits, with the checks and refusals of the Try page. The answer gives the Try's number, each arm's task and where to read the comparison. " +
 		"Give a key to send the start again after a failure without a second Try."},
