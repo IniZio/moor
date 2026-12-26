@@ -304,34 +304,45 @@ func TestABoxWhoseMemoryCannotBeSplitStartsAsBeforeAndItsRowSaysWhy(t *testing.T
 		breakIt string
 		want    string
 	}{
-		{"small", "docker update --memory 768m --memory-swap 768m BOX",
-			"memory guard: off on this machine, as the Box's limit of 768 MiB is under 1.0 GiB"},
-		{"noexec", "docker exec -u " + BoxUID + " BOX ln -sf /nowhere/ok /run/user/" + BoxUID + "/memory-guard-ok",
-			"memory guard: off on this machine, as docker exec failed once the Box's memory was split, so the split was taken down"},
+		{
+			"small", "docker update --memory 768m --memory-swap 768m BOX",
+			"memory guard: off on this machine, as the Box's limit of 768 MiB is under 1.0 GiB",
+		},
+		{
+			"noexec", "docker exec -u " + BoxUID + " BOX ln -sf /nowhere/ok /run/user/" + BoxUID + "/memory-guard-ok",
+			"memory guard: off on this machine, as docker exec failed once the Box's memory was split, so the split was taken down",
+		},
 	} {
 		t.Run(string(c.task), func(t *testing.T) {
 			t.Parallel()
-			key := Key{Task: c.task, Run: 1, Gen: 1}
-			t.Cleanup(func() { _ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99}) })
-			box := d.name(key.Task, string(Box))
-			n := &notes{}
-			note := func(phase, detail string) {
-				if phase == domain.PhaseStarted {
-					readyInside(t, box)
-					sh(t, "sh", "-c", strings.ReplaceAll(c.breakIt, "BOX", box))
-				}
-				n.note(phase, detail)
-			}
-			if err := d.Up(context.Background(), Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", Note: note}); err != nil {
-				t.Fatal(err)
-			}
-			if rows := n.memory(); len(rows) != 1 || !strings.HasPrefix(rows[0], c.want) {
-				t.Errorf("the memory guard rows: %q, want one that starts %q", rows, c.want)
-			}
-			if out, err := inBox(d, key.Task, "id -u >/dev/null; tail -n 1 /proc/self/cgroup"); err != nil || out != "0::/" {
-				t.Errorf("a command in the Box without the guard: %q, %v", out, err)
-			}
+			startsUnsplit(t, d, portal, c.task, c.breakIt, c.want)
 		})
+	}
+}
+
+// startsUnsplit brings up the Box of task, runs breakIt once the Box has started, and checks the Box comes up with
+// its row starting want and its commands in the Box's own group.
+func startsUnsplit(t *testing.T, d *Docker, portal string, task domain.TaskID, breakIt, want string) {
+	t.Helper()
+	key := Key{Task: task, Run: 1, Gen: 1}
+	t.Cleanup(func() { _ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99}) })
+	box := d.name(key.Task, string(Box))
+	n := &notes{}
+	note := func(phase, detail string) {
+		if phase == domain.PhaseStarted {
+			readyInside(t, box)
+			sh(t, "sh", "-c", strings.ReplaceAll(breakIt, "BOX", box))
+		}
+		n.note(phase, detail)
+	}
+	if err := d.Up(context.Background(), Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", Note: note}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := n.memory(); len(rows) != 1 || !strings.HasPrefix(rows[0], want) {
+		t.Errorf("the memory guard rows: %q, want one that starts %q", rows, want)
+	}
+	if out, err := inBox(d, key.Task, "id -u >/dev/null; tail -n 1 /proc/self/cgroup"); err != nil || out != "0::/" {
+		t.Errorf("a command in the Box without the guard: %q, %v", out, err)
 	}
 }
 
