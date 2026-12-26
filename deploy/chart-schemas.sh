@@ -8,7 +8,7 @@ sub=v$kubernetes-standalone-strict
 case ${1:-} in
 lint)
 	rc=0
-	out=$(kubeconform -strict -summary -kubernetes-version "$kubernetes" \
+	out=$("${KUBECONFORM:-kubeconform}" -strict -summary -kubernetes-version "$kubernetes" \
 		-schema-location "$dir/{{ .NormalizedKubernetesVersion }}-standalone{{ .StrictSuffix }}/{{ .ResourceKind }}{{ .KindSuffix }}.json") || rc=$?
 	printf '%s\n' "$out"
 	if printf '%s\n' "$out" | grep -q 'could not find schema'; then
