@@ -13,7 +13,7 @@ type SessionFile struct {
 	Sum  BlobSum `json:"sha256"`
 }
 
-// SavedSession is a task's one record of its agent's session, overwritten by each save; the bytes are under SessionBlobKey.
+// SavedSession is a task's one record of its agent's session, replaced by each later run's save; the bytes are under SessionBlobKey.
 type SavedSession struct {
 	Task    TaskID
 	Harness string
@@ -28,9 +28,10 @@ const (
 	MaxSessionFiles = 64
 )
 
-// SessionBlobKey is where the file at path of a task's saved session lives; a later save of it overwrites it.
-func SessionBlobKey(task TaskID, path string) string {
-	return "sessions/" + string(task) + "/" + path
+// SessionBlobKey is where a file with sum of a task's saved session lives. Keyed by content, a save never replaces the
+// bytes an earlier save's record names; a key no record names is left for the sweep.
+func SessionBlobKey(task TaskID, sum BlobSum) string {
+	return "sessions/" + string(task) + "/" + sum.String()
 }
 
 // CheckSession says, in words for the task's rows, why files are not a session moor saves.

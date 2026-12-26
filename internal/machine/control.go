@@ -161,7 +161,9 @@ type holding struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	starting map[domain.TaskID]bool
-	sessions map[domain.TaskID]wire.TaskWatchLine
+	// saves holds each launch whose session save began on this link, true while it runs.
+	sessionSaves map[wire.Fence]bool
+	sessions     map[domain.TaskID]wire.TaskWatchLine
 	// updateDue is when a refused update is offered again; zero while an offer is out or none was refused.
 	updateDue time.Time
 	warming   atomic.Bool

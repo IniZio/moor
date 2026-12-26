@@ -43,7 +43,7 @@ func TestAnEndedTasksSessionIsSavedBeforeItsContainersAreReleased(t *testing.T) 
 	if err != nil || !found || saved.Harness != "standin" || len(saved.Files) != 1 || saved.Files[0].Path != path || saved.Files[0].Size != int64(len(wrote)) {
 		t.Fatalf("the task's saved session is %+v (found %v, %v), want %s of %d bytes", saved, found, err, path, len(wrote))
 	}
-	obj, err := backend.GetObject("moor", domain.SessionBlobKey(l.id, path), nil)
+	obj, err := backend.GetObject("moor", domain.SessionBlobKey(l.id, saved.Files[0].Sum), nil)
 	must(t, err)
 	held, err := io.ReadAll(obj.Contents)
 	_ = obj.Contents.Close()

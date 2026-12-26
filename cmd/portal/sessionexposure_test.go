@@ -15,10 +15,12 @@ import (
 const sessionSecret = "SECRET tool output the agent saw"
 
 // saveSession puts a saved session file of task id into the blob store the way a runner does, through a presigned PUT.
-func (r filesRig) saveSession(id, path, body string) {
+// It gives the last element of the file's key.
+func (r filesRig) saveSession(id, body string) string {
 	r.t.Helper()
 	sum := domain.BlobSum(sha256.Sum256([]byte(body)))
-	up, err := r.blobs.PresignPut(context.Background(), domain.SessionBlobKey(domain.TaskID(id), path), int64(len(body)), sum, time.Minute)
+	key := domain.SessionBlobKey(domain.TaskID(id), sum)
+	up, err := r.blobs.PresignPut(context.Background(), key, int64(len(body)), sum, time.Minute)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -28,9 +30,10 @@ func (r filesRig) saveSession(id, path, body string) {
 	}
 	res, err := http.DefaultClient.Do(put)
 	if err != nil || res.StatusCode != http.StatusOK {
-		r.t.Fatalf("save the session file %s: %v %v", path, res, err)
+		r.t.Fatalf("save the session file %s: %v %v", key, res, err)
 	}
 	_ = res.Body.Close()
+	return sum.String()
 }
 
 type exposure struct {
@@ -38,6 +41,8 @@ type exposure struct {
 	r         filesRig
 	tokens    tokens
 	id, other string
+	// leaf is the last element of the saved session file's key.
+	leaf string
 }
 
 func (e exposure) sign(task, name string) string {
@@ -56,8 +61,8 @@ func (e exposure) wantNotFound(label string, q req) {
 func (e exposure) tryPaths() {
 	e.t.Helper()
 	for _, esc := range []string{
-		"sessions/" + e.other + "/abc.log", "../sessions/" + e.id + "/abc.log", "%2e%2e/sessions/" + e.id + "/abc.log",
-		"..%2Fsessions%2F" + e.id + "%2Fabc.log", "results/../sessions/" + e.id + "/abc.log", "sessions/", "sessions", "../" + e.other + "/abc.log",
+		"sessions/" + e.other + "/" + e.leaf, "../sessions/" + e.id + "/" + e.leaf, "%2e%2e/sessions/" + e.id + "/" + e.leaf,
+		"..%2Fsessions%2F" + e.id + "%2F" + e.leaf, "results/../sessions/" + e.id + "/" + e.leaf, "sessions/", "sessions", "../" + e.other + "/" + e.leaf,
 		"abc.log/", "./abc.log", "shots/../abc.log",
 	} {
 		name, err := url.PathUnescape(esc)
@@ -73,9 +78,9 @@ func (e exposure) tryTasks() {
 	e.t.Helper()
 	for _, esc := range []string{"..%2Fsessions%2F" + e.id, "sessions%2F" + e.id, "sessions", e.id + "%2F..%2Fsessions%2F" + e.id, "%2e%2e%2Fsessions%2F" + e.other} {
 		task, _ := url.PathUnescape(esc)
-		e.wantNotFound("task "+esc, get("Mia", "/results/"+esc+"/1/files/abc.log"))
-		e.wantNotFound("signed task "+esc, get("", "/files/"+esc+"/1/abc.log?"+e.sign(esc, "abc.log")))
-		if got := e.r.do(get("", "/files/"+esc+"/1/abc.log?"+e.sign(task, "abc.log"))); got.code == http.StatusOK || strings.Contains(got.body, sessionSecret) {
+		e.wantNotFound("task "+esc, get("Mia", "/results/"+esc+"/1/files/"+e.leaf))
+		e.wantNotFound("signed task "+esc, get("", "/files/"+esc+"/1/"+e.leaf+"?"+e.sign(esc, e.leaf)))
+		if got := e.r.do(get("", "/files/"+esc+"/1/"+e.leaf+"?"+e.sign(task, e.leaf))); got.code == http.StatusOK || strings.Contains(got.body, sessionSecret) {
 			e.t.Errorf("signed decoded task %s: status %d, body %q", esc, got.code, got.body)
 		}
 	}
@@ -90,9 +95,9 @@ func TestNoPortalRouteReadsATasksSavedSessionByACraftedPathOrTaskNumber(t *testi
 		{"abc.log", "text/plain", "published abc"},
 		{"sessions/" + id + "/abc.log", "text/plain", "published under a sessions path"},
 	})
-	r.saveSession(id, "abc.log", sessionSecret)
-	r.saveSession(other, "abc.log", sessionSecret)
-	e := exposure{t: t, r: r, tokens: newTokens(r.key), id: id, other: other}
+	leaf := r.saveSession(id, sessionSecret)
+	r.saveSession(other, sessionSecret)
+	e := exposure{t: t, r: r, tokens: newTokens(r.key), id: id, other: other, leaf: leaf}
 	e.tryPaths()
 	e.tryTasks()
 	for path, want := range map[string]string{"abc.log": "published abc", "sessions/" + id + "/abc.log": "published under a sessions path"} {

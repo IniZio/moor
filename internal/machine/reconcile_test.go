@@ -73,14 +73,18 @@ type fakeLink struct {
 	mem       uint64
 	cpu       *float64
 	reportErr *wire.Error
-	// desk, when set, answers session.scan and session.upload.
+	// desk, when set, answers session.scan and session.upload, outside mu, as a save runs beside the tick.
 	desk *sessionDesk
 }
 
 func (l *fakeLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	l.ops = append(l.ops, op)
+	if op == wire.KindSessionScan || op == wire.KindSessionUpload {
+		l.mu.Unlock()
+		return l.desk.serve(ctx, op, body, out)
+	}
+	defer l.mu.Unlock()
 	if op == wire.KindTaskList {
 		reply := out.(*wire.TaskListReply)
 		for _, id := range l.held {
@@ -97,15 +101,12 @@ func (l *fakeLink) Open(ctx context.Context, op wire.Kind, body, out any) (Strea
 	if op == wire.KindBoxStop || op == wire.KindBoxStart {
 		return l.box(op, body, out)
 	}
-	return l.answer(ctx, op, body, out)
+	return l.answer(op, out)
 }
 
-func (l *fakeLink) answer(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
+func (l *fakeLink) answer(op wire.Kind, out any) (Stream, error) {
 	if op == wire.KindRunnerReport {
 		return l.report(out)
-	}
-	if op == wire.KindSessionScan || op == wire.KindSessionUpload {
-		return l.desk.serve(ctx, op, body, out)
 	}
 	l.termReply(out)
 	return nopStream{}, nil

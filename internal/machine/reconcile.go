@@ -30,6 +30,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 	}
 	h.noteUsers(listed.Tasks)
 	h.listed = listed.Tasks
+	h.forgetSaves(listed.Tasks)
 	errs := []error{h.keepOrStop(ctx, listed.Tasks)}
 	for _, t := range on {
 		if t.State == domain.Starting {
@@ -143,8 +144,8 @@ func (h *holding) act(ctx context.Context, hd held) error {
 		}
 		return h.release(ctx, hd.t, f, record, "releasing an ended task past the machine's cap")
 	case stop:
-		if hd.t.State == domain.Queued && hd.t.Runner == h.id {
-			h.saveSession(ctx, hd.t, f)
+		if hd.t.State == domain.Queued && hd.t.Runner == h.id && !h.sessionSaved(ctx, hd.t, f) {
+			return nil
 		}
 	}
 	h.log.Info("stopping a task the portal no longer wants", "task", f.Task, "run", f.Run)
@@ -197,8 +198,8 @@ func (c *Control) expireOn(ctx context.Context, id domain.RunnerID, now time.Tim
 	return errors.Join(errs...)
 }
 
-// release records why the task is released, saves its agent's session and tells the runner to remove its containers. A
-// record the task service refuses means a person reopened the task meanwhile, so nothing is removed.
+// release records why the task is released and, once its agent's session is saved, tells the runner to remove its
+// containers. A record the task service refuses means a person reopened the task meanwhile, so nothing is removed.
 func (h *holding) release(ctx context.Context, t domain.Task, f wire.Fence, record func(context.Context, domain.TaskID) (task.Outcome, error), why string) error {
 	if _, err := record(ctx, t.ID); err != nil {
 		if errors.Is(err, domain.ErrRefused) {
@@ -206,7 +207,9 @@ func (h *holding) release(ctx context.Context, t domain.Task, f wire.Fence, reco
 		}
 		return fmt.Errorf("record the release of %s: %w", f.Task, err)
 	}
-	h.saveSession(ctx, t, f)
+	if !h.sessionSaved(ctx, t, f) {
+		return nil
+	}
 	h.log.Info(why, "task", f.Task, "run", f.Run)
 	return tickCall(ctx, h.link, wire.KindTaskRelease, wire.TaskRelease{Task: f.Task}, nil)
 }

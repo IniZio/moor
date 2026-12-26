@@ -60,7 +60,7 @@ func uploadSession(t *testing.T, g *rig, s *link.Session, f wire.Fence, file wir
 	}
 	var sum domain.BlobSum
 	_ = sum.UnmarshalText([]byte(file.SHA256))
-	key := domain.SessionBlobKey("t1", file.Path)
+	key := domain.SessionBlobKey("t1", sum)
 	up, err := store.PresignPut(context.Background(), key, file.Size, sum, time.Minute)
 	if err != nil {
 		t.Fatal(err)

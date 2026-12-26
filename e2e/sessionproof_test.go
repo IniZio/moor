@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -95,7 +96,7 @@ func TestAReopenedTasksSecondSaveReplacesTheFirstSessionInTheBlobStore(t *testin
 	if err != nil || !found || first.Run != 1 || len(first.Files) != 1 {
 		t.Fatalf("the first save is %+v (found %v, %v), want one file of run 1", first, found, err)
 	}
-	firstKey := domain.SessionBlobKey(r.id, first.Files[0].Path)
+	firstKey := domain.SessionBlobKey(r.id, first.Files[0].Sum)
 	firstBytes, err := r.blob(t, firstKey)
 	must(t, err)
 
@@ -116,14 +117,17 @@ func TestAReopenedTasksSecondSaveReplacesTheFirstSessionInTheBlobStore(t *testin
 	if len(second.Files) != 1 {
 		t.Fatalf("the second save is %+v, want one file", second)
 	}
-	secondKey := domain.SessionBlobKey(r.id, second.Files[0].Path)
+	secondKey := domain.SessionBlobKey(r.id, second.Files[0].Sum)
 	secondBytes, err := r.blob(t, secondKey)
 	must(t, err)
 	if !strings.Contains(secondBytes, "heard "+reopenLine) || strings.Contains(secondBytes, "also add a test") {
 		t.Errorf("the second blob holds %q, want the second run's agent's session, not %q", secondBytes, firstBytes)
 	}
-	if keys := r.sessionKeys(t); len(keys) != 1 || keys[0] != secondKey {
-		t.Errorf("the blob store holds %v under sessions/, want only %s", keys, secondKey)
+	if keys := r.sessionKeys(t); !slices.Equal(keys, slices.Sorted(slices.Values([]string{firstKey, secondKey}))) {
+		t.Errorf("the blob store holds %v under sessions/, want the first save's key left for the sweep and the second's", keys)
+	}
+	if held, err := r.blob(t, firstKey); err != nil || held != firstBytes {
+		t.Errorf("the first save's key holds %q, %v, want its own bytes untouched", held, err)
 	}
 	if !second.SavedAt.After(first.SavedAt) {
 		t.Errorf("the record's time did not move: %v then %v", first.SavedAt, second.SavedAt)
