@@ -36,8 +36,14 @@ type PublishInput struct {
 	Manifest *domain.ResultManifest
 	// Withdraw lists earlier versions this one takes back, each with the one line that says why.
 	Withdraw []domain.Withdrawal
-	// Words are the task's result words, which its case tables must use; none stands for the defaults.
+	// Words are the task's result words, which its case tables must use; none stands for the defaults. They are used
+	// only when nothing is declared.
 	Words domain.ResultWords
+	// Declared is what the task's saved task says its outputs are. When it declares any, a publish must fit one of them,
+	// and the check column's words, not Words, count its rows.
+	Declared domain.Declared
+	// cases are the rows of a declared table that check.from names, which checkPublish read and Publish counts.
+	cases []domain.CaseRow
 }
 
 // DeliveredInput says the bridge posted the delivery for Version.
@@ -91,6 +97,9 @@ func (s *Service) checkPublish(ctx context.Context, id domain.TaskID, in Publish
 	}
 	if err := domain.CheckOutputName(in.Output); err != nil {
 		return in, fmt.Errorf("%w: %w", ErrBadInput, err)
+	}
+	if !in.Declared.None() {
+		return s.checkDeclared(ctx, id, in)
 	}
 	cleaner, subject := domain.CleanSummary, "summary"
 	if in.Report {
@@ -174,11 +183,14 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	if in.Report {
 		summary = domain.CutReport(summary, domain.MaxKeptReportChars, url)
 	}
-	cases := domain.CaseRows(summary, in.Words)
+	cases, words := domain.CaseRows(summary, in.Words), in.Words
+	if !in.Declared.None() {
+		cases, words = in.cases, in.Declared.CheckWords()
+	}
 	v := domain.ResultVersion{Task: t.ID, N: n, Output: output, EntryURL: url, Line: in.Line, Summary: summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
 	published := row{domain.KindPublished, domain.PublishedData{
 		Version: v.N, Output: output, Rev: domain.OutputRev(append(slices.Clone(versions), v), n), File: in.Manifest.EntryFile(), Line: in.Line, Summary: summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw,
-		Raised: domain.RaisedCounts(cases, in.Words), Counts: domain.WordCounts(cases, in.Words), Worst: domain.WorstOutcome(cases),
+		Raised: domain.RaisedCounts(cases, words), Counts: domain.WordCounts(cases, words), Worst: domain.WorstOutcome(cases),
 	}}
 	kept := decision{task: t, rows: []row{published}, result: &v, page: in.Page, withdraw: withdraw}
 	if !main || (t.ReviewPrompt != "" && n == 1) {

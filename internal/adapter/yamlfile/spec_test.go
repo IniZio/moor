@@ -231,6 +231,43 @@ var specErrorCases = []errorCase{
 	{"results is empty", skeleton + "results: {}\n", 5, "results lists no word: leave the key out for the default words, Pass, Fail, Looks off, Blocked, Skipped"},
 	{"results is a list", skeleton + "results: [Pass]\n", 5, "results must be a mapping"},
 	{"an outcome is not text", skeleton + "results:\n  Pass: [pass]\n", 6, `the outcome of "Pass" must be text`},
+	{"outputs is empty", skeleton + "outputs: {}\n", 5, "outputs lists no output: leave the key out to publish any page or file"},
+	{"outputs is a list", skeleton + "outputs: [report]\n", 5, "outputs must be a mapping"},
+	{"output is text", skeleton + "outputs:\n  report: page\n", 6, "output report must be a mapping"},
+	{"output without a type", skeleton + "outputs:\n  report: {}\n", 6, `the output "report" has no type: write one of page, file, table, record`},
+	{"output type is a list", skeleton + "outputs:\n  report:\n    type: [page]\n", 7, "the type of output report must be text"},
+	{"unknown output type", skeleton + "outputs:\n  report:\n    type: sheet\n", 7, `the output "report" has the type "sheet", which is not one of page, file, table, record`},
+	{"unknown key in an output", skeleton + "outputs:\n  report:\n    type: page\n    shape: wide\n", 8, `unknown key "shape" in output report`},
+	{"columns on a page", skeleton + "outputs:\n  report:\n    type: page\n    columns:\n      a: {type: text}\n", 8, "has no columns: only a table or a record has columns"},
+	{"table without columns", skeleton + "outputs:\n  cases:\n    type: table\n", 6, `the table "cases" has no columns`},
+	{"columns is a list", skeleton + "outputs:\n  cases:\n    type: table\n    columns: [a]\n", 8, "columns of cases must be a mapping"},
+	{"column without a type", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a: {}\n", 9, `the column "a" of "cases" has no type`},
+	{"unknown column type", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a: {type: image}\n", 9, `has the type "image", which is not one of text, number, date, choice, files, link`},
+	{"unknown key in a column", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a:\n        type: text\n        width: 4\n", 11, `unknown key "width" in column a`},
+	{"choice without words", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a: {type: choice}\n", 9, "is a choice with no words"},
+	{"choice word of no outcome", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a:\n        type: choice\n        of: {Pass: good}\n", 11, `stands for "good", which is not one of pass, fail, look, blocked, skip`},
+	{"an outcome is a list", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a:\n        type: choice\n        of:\n          Pass: [pass]\n", 12, `the outcome of "Pass" must be text`},
+	{"of on a text column", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a:\n        type: text\n        of: {Pass: pass}\n", 11, "has of, which only a choice column has"},
+	{"unique is text", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a:\n        type: text\n        unique: sure\n", 11, "unique must be true or false"},
+	{"unique in a record", skeleton + "outputs:\n  run:\n    type: record\n    columns:\n      a:\n        type: text\n        unique: true\n", 11, "which only a column of a table may be"},
+	{"unique choice column", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a:\n        type: choice\n        of: {Pass: pass}\n        unique: true\n", 12, "but a choice column cannot be"},
+	{"required_when names no column", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a:\n        type: text\n        required_when: {r: Pass}\n", 11, `names "r", which is not a choice column of "cases"`},
+	{"required_when names two words", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      r:\n        type: choice\n        of: {Pass: pass, Fail: fail}\n      a:\n        type: text\n        required_when: {r: Pass, s: Fail}\n", 14, "names one column and one word, as {result: Pass}"},
+	{"required_when names a word not there", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      r:\n        type: choice\n        of: {Pass: pass}\n      a:\n        type: text\n        required_when: {r: Gone}\n", 14, `names the word "Gone", which is not one of Pass`},
+	{"required_when word is a list", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      r:\n        type: choice\n        of: {Pass: pass}\n      a:\n        type: text\n        required_when: {r: [Pass]}\n", 14, "the word of required_when must be text"},
+	{"required with required_when", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      r:\n        type: choice\n        of: {Pass: pass}\n      a:\n        type: text\n        required: true\n        required_when: {r: Pass}\n", 15, "has both required and required_when: keep one"},
+	{"output listed in two cases", skeleton + "outputs:\n  Cases: {type: file}\n  cases: {type: file}\n", 7, "is listed twice"},
+	{"output name starts with a dash", skeleton + "outputs:\n  -a: {type: file}\n", 6, "is not one"},
+	{"check is empty", skeleton + "check: {}\n", 5, `missing required key "from"`},
+	{"check is text", skeleton + "check: cases.result\n", 5, "check must be a mapping"},
+	{"check from is a list", skeleton + "check:\n  from: [a]\n", 6, "check.from must be text"},
+	{"check from is blank", skeleton + "check:\n  from: ''\n", 6, `check.from is "": write the output and its column, as cases.result`},
+	{"unknown key in check", skeleton + "check:\n  to: x\n", 6, `unknown key "to" in check`},
+	{"check without outputs", skeleton + "check:\n  from: cases.result\n", 6, "check needs outputs"},
+	{"check from without a column", skeleton + "outputs:\n  report: {type: page}\ncheck:\n  from: report\n", 8, `check.from is "report": write the output and its column, as cases.result`},
+	{"check from an output not declared", skeleton + "outputs:\n  report: {type: page}\ncheck:\n  from: cases.result\n", 8, `check.from names the output "cases", which this saved task does not declare: it declares report`},
+	{"check from a page", skeleton + "outputs:\n  report: {type: page}\ncheck:\n  from: report.result\n", 8, "which is a page output"},
+	{"check from a text column", skeleton + "outputs:\n  cases:\n    type: table\n    columns:\n      a: {type: text}\ncheck:\n  from: cases.a\n", 11, "which is a text column: the check reads a choice column"},
 	{"alias", "name: &x a\non:\n  workflow_dispatch:\nprompt: *x\n", 4, "aliases"},
 	{"two documents", skeleton + "---\nname: b\n", 5, "second YAML document"},
 	{"syntax error", "name: a\non: [\n", 2, "expected node content"},
@@ -307,6 +344,104 @@ func sorted(in []int) []int {
 		}
 	}
 	return out
+}
+
+const outputsYAML = "name: a\non:\n  workflow_dispatch:\nprompt: p\n" + `outputs:
+  report: { type: page }
+  cases:
+    type: table
+    columns:
+      case:     { type: text, unique: true }
+      evidence: { type: files, required_when: { result: Pass } }
+      result:
+        type: choice
+        of: { Pass: pass, Looks off: look, Fail: fail, Blocked: blocked }
+      reason:   { type: text, required_when: { result: Blocked } }
+check:
+  from: cases.result
+`
+
+func TestParseTaskSpecReadsOutputs(t *testing.T) {
+	got, err := yamlfile.ParseTaskSpec([]byte(outputsYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := got.Outputs
+	if d.None() || d.Main().Name() != "report" || d.Main().Type() != domain.OutputPage || d.Names() != "report, cases" {
+		t.Fatalf("declared %q, main %q (%s)", d.Names(), d.Main().Name(), d.Main().Type())
+	}
+	if o, ok := d.Output("cases"); !ok || o.Type() != domain.OutputTable {
+		t.Errorf("cases = %v, %v", o, ok)
+	}
+	if words := d.CheckWords().List(); words != "Pass, Looks off, Fail, Blocked" || got.Words().List() != words {
+		t.Errorf("check words %q, the task's words %q", words, got.Words().List())
+	}
+	if got.Results != nil {
+		t.Errorf("results %v, want none", got.Results)
+	}
+	publishDecidedByColumns(t, d)
+	if header, _, _ := strings.Cut(mustCheck(t, d).Drawn, "\n"); header != "| case | evidence | result | reason |" {
+		t.Errorf("the columns are not drawn in the file's order: %q", header)
+	}
+}
+
+func mustCheck(t *testing.T, d domain.Declared) domain.Checked {
+	t.Helper()
+	c, err := d.Check("cases", "cases.csv", []byte("case,evidence,result,reason\nlogin,,Fail,\n"), nil, []string{"report"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestAnOwnSpecReadsOutputsToo(t *testing.T) {
+	got, err := yamlfile.ParseOwnSpec([]byte(outputsYAML))
+	if err != nil || got.Outputs.Names() != "report, cases" {
+		t.Fatalf("%v, %v", got.Outputs.Names(), err)
+	}
+}
+
+func TestATaskSpecWithResultsDeclaresNoOutputs(t *testing.T) {
+	got, err := yamlfile.ParseTaskSpec([]byte(skeleton + "results:\n  Pass: pass\n  Fail: fail\n"))
+	if err != nil || !got.Outputs.None() || got.Words().List() != "Pass, Fail" || len(got.Results) != 2 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if got, err := yamlfile.ParseTaskSpec([]byte(skeleton)); err != nil || !got.Outputs.None() || got.Words().List() != domain.DefaultResultWords.List() {
+		t.Errorf("a task with neither key: %v, %v", got.Outputs, err)
+	}
+}
+
+func TestResultsAndOutputsInOneTaskSpecAreRefused(t *testing.T) {
+	_, err := yamlfile.ParseTaskSpec([]byte(outputsYAML + "results:\n  Pass: pass\n"))
+	if !errors.Is(err, yamlfile.ErrInvalid) || !errors.Is(err, domain.ErrBadTaskSpec) || !strings.Contains(err.Error(), "results and outputs are both here") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestParseTaskSpecReportsEveryOutputsProblem(t *testing.T) {
+	_, err := yamlfile.ParseTaskSpec(yml(
+		"name: a", "on:", "  workflow_dispatch:", "prompt: p",
+		"outputs:",
+		"  one: {type: sheet}",
+		"  two:",
+		"    type: record",
+		"    columns:",
+		"      a:",
+		"        type: text",
+		"        unique: true",
+		"      b: {type: image}",
+	))
+	var pe yamlfile.ParseErrors
+	if !errors.As(err, &pe) {
+		t.Fatal(err)
+	}
+	var lines []int
+	for _, p := range pe {
+		lines = append(lines, p.Line)
+	}
+	if want := []int{6, 12, 13}; !reflect.DeepEqual(sorted(lines), want) {
+		t.Fatalf("lines %v from %v, want %v", lines, err, want)
+	}
 }
 
 func TestATaskSpecListsItsResultWordsInItsOwnOrder(t *testing.T) {

@@ -81,15 +81,6 @@ func draftHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.H
 	return base.Hosts, nil
 }
 
-// resultWords are the result words of the spec version the task holds, so a word applied to a running task's spec is
-// one its next publish may use. A task with no stored spec, or a spec that lists none, takes the defaults.
-func resultWords(db *store.Store) func(context.Context, domain.Task) (domain.ResultWords, error) {
-	return func(ctx context.Context, t domain.Task) (domain.ResultWords, error) {
-		spec, err := taskSpecOf(db)(ctx, t)
-		return spec.Results, err
-	}
-}
-
 type latestRepoSpecs interface {
 	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
 }

@@ -89,6 +89,47 @@ func TestASavedTaskReadsBackOneRowPerFieldItSetsInOneOrder(t *testing.T) {
 	}
 }
 
+// A saved task that declares outputs reads back one line for each, with its type and the columns of a table, and the
+// column its check follows, in the aside's words: nothing there says forge, team, spec or harness.
+func TestSpecReadingShowsOutputsAndCheck(t *testing.T) {
+	spec := domain.TaskSpec{Name: "Regression check", Prompt: "Check it.\n", Outputs: casesDeclared(t)}
+	var got []string
+	for _, r := range (&server{}).specReading(spec) {
+		got = append(got, readingText(r))
+		for _, bad := range []string{"forge", "team", "spec", "harness"} {
+			if strings.Contains(strings.ToLower(r.Label), bad) {
+				t.Errorf("row %q says %q", r.Label, bad)
+			}
+		}
+	}
+	want := []string{
+		"Outputs [outputs] | report (page) | cases (table: case, evidence, result, reason)",
+		"Check [check] | cases · result",
+		"Prompt [prompt] | 1 paragraph",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("rows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if rows := (&server{}).specReading(domain.TaskSpec{Name: "Plain", Prompt: "Look.\n", Results: domain.ResultWords{{Word: "Ok", Outcome: domain.OutcomePass}}}); len(rows) != 2 || rows[0].Key != "results" {
+		t.Errorf("a task that declares nothing reads back %+v, want its results and prompt alone", rows)
+	}
+}
+
+// A task whose outputs are declared but whose check is not has an Outputs row and no Check row.
+func TestSpecReadingOfOutputsWithNoCheckHasNoCheckRow(t *testing.T) {
+	d, errs := domain.DeclareOutputs([]domain.OutputDecl{{Name: "report", Type: domain.OutputPage}}, "")
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	var keys []string
+	for _, r := range (&server{}).specReading(domain.TaskSpec{Name: "One page", Outputs: d}) {
+		keys = append(keys, r.Key+"="+readingText(r))
+	}
+	if want := "outputs=Outputs [outputs] | report (page)"; strings.Join(keys, ";") != want {
+		t.Errorf("rows %v, want %q", keys, want)
+	}
+}
+
 func TestASavedTaskThatSetsLittleReadsBackOnlyWhatItSets(t *testing.T) {
 	spec := domain.TaskSpec{Name: "Quiet", On: domain.On{WorkflowDispatch: &domain.DispatchOn{}}, Prompt: "Look around."}
 	var keys []string

@@ -78,6 +78,9 @@ type Results interface {
 	PublishFiles(ctx context.Context, id domain.TaskID, in FilesResult) (ResultReceipt, error)
 	// ResultWords are the words the task's case tables use, none for the defaults.
 	ResultWords(ctx context.Context, id domain.TaskID) (domain.ResultWords, error)
+	// PublishRules is what the publish tool tells the task's agent about what to publish: the outputs the task
+	// declares and the rules of each, or the case tables of a report when it declares none.
+	PublishRules(ctx context.Context, id domain.TaskID) (string, error)
 }
 
 // FilesResult is one call of the publish tool: the files' manifest, the one line, the optional summary and the

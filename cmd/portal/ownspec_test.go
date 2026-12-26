@@ -69,9 +69,12 @@ func TestAPublishTakesTheResultWordsOfTheSpecVersionTheTaskHolds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	read := resultWords(db)
+	read := func(ctx context.Context, t domain.Task) (domain.ResultWords, error) {
+		spec, err := taskSpecOf(db)(ctx, t)
+		return spec.Words(), err
+	}
 	run := domain.Task{ID: "run", Spec: &domain.Spec{Name: "Regression check", File: "tasks/regression.yaml"}, SpecVersion: 1}
-	if words, err := read(ctx, run); err != nil || words != nil {
+	if words, err := read(ctx, run); err != nil || !reflect.DeepEqual(words, domain.DefaultResultWords) {
 		t.Errorf("v1 lists no words: %+v, %v, want none for the defaults", words, err)
 	}
 	run.SpecVersion = 2
@@ -79,7 +82,7 @@ func TestAPublishTakesTheResultWordsOfTheSpecVersionTheTaskHolds(t *testing.T) {
 	if words, err := read(ctx, run); err != nil || !reflect.DeepEqual(words, want) {
 		t.Errorf("v2: %+v, %v, want %+v", words, err, want)
 	}
-	if words, err := read(ctx, domain.Task{ID: "plain"}); err != nil || words != nil {
+	if words, err := read(ctx, domain.Task{ID: "plain"}); err != nil || !reflect.DeepEqual(words, domain.DefaultResultWords) {
 		t.Errorf("a task with no stored spec: %+v, %v", words, err)
 	}
 }
