@@ -51,6 +51,7 @@ type personRig struct {
 	org    SettingsService
 	// proposer takes the place of asks for a proposal with no task, none by default.
 	proposer Asks
+	tune     func(*Config, *Deps)
 }
 
 func (g *personRig) askers() Asks {
@@ -64,7 +65,7 @@ func newPersonRig() *personRig {
 	mem := tasktest.NewMemory()
 	return &personRig{
 		mem: mem, svc: task.New(mem, tasktest.NewClock(epoch), task.Config{}), numbers: 40, versions: map[domain.TaskID][]domain.ResultVersion{},
-		asks: &questions{}, kb: &keyboard{},
+		asks: &questions{}, kb: &keyboard{}, tune: func(*Config, *Deps) {},
 	}
 }
 
@@ -169,11 +170,13 @@ func (g *personRig) replica(t *testing.T, services ServiceTokens) *httptest.Serv
 
 func (g *personRig) handler(t *testing.T, services ServiceTokens) http.Handler {
 	t.Helper()
-	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
+	cfg, deps := Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
 		SignIn: fakeSignIn{g: g}, Services: services, Tasks: fakeTasks{g: g}, Start: flaky{g: g}, Repos: fakeRepos{},
 		TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Terms: g.kb, Forge: &fakeForge{},
 		Asks: g.askers(), Act: liveSteer{g: g}, TaskSpecs: g.specs, Messages: g.svc, Specs: g.source, Notify: g.notify, Settings: g.org,
-	})
+	}
+	g.tune(&cfg, &deps)
+	h, err := New(cfg, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,15 +203,6 @@ func (g *personRig) portal(t *testing.T) *httptest.Server { return g.replica(t, 
 func (g *personRig) portalAtItsDeadline(t *testing.T) *httptest.Server {
 	t.Helper()
 	return deadlineServer(t, g.handler(t, fakeServices{}))
-}
-
-func deadlineServer(t *testing.T, h http.Handler) *httptest.Server {
-	t.Helper()
-	srv := httptest.NewUnstartedServer(h)
-	srv.Config = HTTPServer(h, t.Context(), RequestDeadline)
-	srv.Start()
-	t.Cleanup(srv.Close)
-	return srv
 }
 
 func agent(t *testing.T, srv *httptest.Server, token string) *mcp.ClientSession {
@@ -438,7 +432,7 @@ func TestATaskTokenReachesNoPersonToolAndAPersonTokenReachesNoTaskTool(t *testin
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"ask_answer", "ask_list", "result_read", "task_list", "task_start", "task_steer"}) {
+	if !slices.Equal(names, []string{"ask_answer", "ask_list", "result_read", "task_end", "task_list", "task_read", "task_screen", "task_start", "task_steer", "task_stop", "task_wait"}) {
 		t.Errorf("a person's tools %v", names)
 	}
 }

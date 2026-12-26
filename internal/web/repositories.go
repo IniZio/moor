@@ -235,13 +235,10 @@ func (s *server) repositoriesPage(w http.ResponseWriter, r *http.Request) {
 // repositoryInfo reads the repository the path names, or answers for it. The stamp is the whole list's, so the stream
 // is the one every page of the screen opens.
 func (s *server) repositoryInfo(w http.ResponseWriter, r *http.Request) (domain.RepositoryInfo, bool) {
-	sight := sightOf(r.Context())
-	if !sight.Sees(repoOf(r)) {
-		s.notFound(w, r)
-		return domain.RepositoryInfo{}, false
-	}
-	info, err := s.deps.Repositories.Repository(r.Context(), repoOf(r))
+	info, err := s.readRepository(r.Context(), repoOf(r))
 	switch {
+	case errors.Is(err, errNotSeen):
+		s.notFound(w, r)
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
 	case err != nil:
@@ -250,6 +247,21 @@ func (s *server) repositoryInfo(w http.ResponseWriter, r *http.Request) (domain.
 		return info, true
 	}
 	return domain.RepositoryInfo{}, false
+}
+
+// errNotSeen is a repository outside the sight of the person who asks.
+var errNotSeen = errors.New("the repository is not in sight")
+
+// readRepository reads repo for the sight in ctx, which is errNotSeen for a repository it does not see.
+func (s *server) readRepository(ctx context.Context, repo domain.Repo) (domain.RepositoryInfo, error) {
+	if !sightOf(ctx).Sees(repo) {
+		return domain.RepositoryInfo{}, errNotSeen
+	}
+	info, err := s.deps.Repositories.Repository(ctx, repo)
+	if err != nil {
+		return info, fmt.Errorf("read %s: %w", repo.Path, err)
+	}
+	return info, nil
 }
 
 func (s *server) repositoryPage(w http.ResponseWriter, r *http.Request) {
@@ -356,20 +368,30 @@ func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.repositoryInfo(w, r); !ok {
 		return
 	}
-	if why := sightOf(r.Context()).StartRefusal(repo); why != "" {
-		refusal(w, r, http.StatusForbidden, why)
-		return
-	}
-	q, err := s.deps.Repositories.BuildNow(r.Context(), repo, personOf(r.Context()))
-	if err == nil {
+	q, why, status, err := s.queueBuild(r.Context(), repo)
+	switch {
+	case why != "":
+		refusal(w, r, status, why)
+	case err != nil:
+		serverError(w, r, err)
+	default:
 		builtReply(w, r, q)
-		return
 	}
+}
+
+// queueBuild has the person in ctx prepare repo on its machines, or says why not, with the status the API gives.
+func (s *server) queueBuild(ctx context.Context, repo domain.Repo) (q domain.BuildQueued, why string, status int, err error) {
+	if why := sightOf(ctx).StartRefusal(repo); why != "" {
+		return q, why, http.StatusForbidden, nil
+	}
+	q, err = s.deps.Repositories.BuildNow(ctx, repo, personOf(ctx))
 	if why := buildRefusal(repo, err); why != "" {
-		refusal(w, r, http.StatusConflict, why)
-		return
+		return q, why, http.StatusConflict, nil
 	}
-	serverError(w, r, err)
+	if err != nil {
+		return q, "", 0, fmt.Errorf("prepare %s: %w", repo.Path, err)
+	}
+	return q, "", 0, nil
 }
 
 // buildRefusal words why BuildNow could not queue a build, empty for an error that is not a refusal.

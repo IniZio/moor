@@ -151,20 +151,26 @@ func (s *server) loadTry(w http.ResponseWriter, r *http.Request) (domain.HomeTry
 		s.notFound(w, r)
 		return domain.HomeTry{}, nil, false
 	}
-	t, err := s.deps.HomeTries.LoadTry(r.Context(), domain.TryID(n))
+	t, rows, err := s.readTry(r.Context(), domain.TryID(n))
 	if errors.Is(err, domain.ErrNotFound) {
 		s.notFound(w, r)
 		return t, nil, false
-	}
-	var rows []domain.TryRow
-	if err == nil {
-		rows, err = s.tryRows(r.Context(), t)
 	}
 	if err != nil {
 		serverError(w, r, err)
 		return t, nil, false
 	}
 	return t, rows, true
+}
+
+// readTry reads Try id and the rows of the tasks the sight in ctx sees. A Try that is none is domain.ErrNotFound.
+func (s *server) readTry(ctx context.Context, id domain.TryID) (domain.HomeTry, []domain.TryRow, error) {
+	t, err := s.deps.HomeTries.LoadTry(ctx, id)
+	if err != nil {
+		return t, nil, err //nolint:wrapcheck // the caller tells domain.ErrNotFound apart
+	}
+	rows, err := s.tryRows(ctx, t)
+	return t, rows, err
 }
 
 // tryRows reads each task of the Try the person sees into its row, grouped by case in the order the cases ran. A row
