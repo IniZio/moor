@@ -1,6 +1,7 @@
 package yamlfile
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -23,5 +24,29 @@ func TestTheRepoSpecSchemaNamesOnlyDotUnderPromptsForge(t *testing.T) {
 		if validates(t, schema, text) == nil {
 			t.Errorf("%s: the schema took it", name)
 		}
+	}
+}
+
+// The hint a person reads on the forge key says what it sets; the editor shows the description the schema gives that key.
+func TestTheRepoSpecSchemaHintsWhatPromptsForgeSets(t *testing.T) {
+	raw, err := json.Marshal(RepoSpecSchema())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	node := doc
+	for _, key := range []string{"prompts", "permissions", "forge"} {
+		props, _ := node["properties"].(map[string]any)
+		next, ok := props[key].(map[string]any)
+		if !ok {
+			t.Fatalf("the schema has no %q under prompts.permissions", key)
+		}
+		node = next
+	}
+	if hint, _ := node["description"].(string); !strings.Contains(hint, "starts with") {
+		t.Errorf("the hint on prompts.permissions.forge is %q, want it to say what a prompt starts with", hint)
 	}
 }

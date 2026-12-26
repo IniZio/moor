@@ -126,15 +126,13 @@ type promptsDoc struct {
 }
 
 type promptPermissions struct {
-	Forge promptForgeDoc `json:"forge,omitempty"`
+	Forge promptForgeDoc `json:"forge,omitempty" jsonschema_description:"GitHub access a prompt on this repository starts with. List only \".\"; leave it out for read. \".\": [] gives none."`
 }
 
 type promptForgeDoc struct{}
 
 func (promptForgeDoc) JSONSchema() *jsonschema.Schema {
-	s := obj(props{{".", forgeActions()}})
-	s.Description = "GitHub access a prompt on this repository starts with. List only \".\"; leave it out for read. \".\": [] gives none."
-	return s
+	return obj(props{{".", forgeActions()}})
 }
 
 type repoHostDoc struct{}

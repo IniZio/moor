@@ -199,7 +199,8 @@
                 }
               },
               "additionalProperties": false,
-              "type": "object"
+              "type": "object",
+              "description": "GitHub access a prompt on this repository starts with. List only \".\"; leave it out for read. \".\": [] gives none."
             }
           },
           "additionalProperties": false,
