@@ -22,9 +22,10 @@ import (
 const oidcSessionLife = 7 * 24 * time.Hour
 
 // OIDCConfig names an OpenID provider and the portal as its client. ClientSecret is empty for a public client, which
-// PKCE alone protects. RedirectURL is the portal's callback.
+// PKCE alone protects. RedirectURL is the portal's callback. Resource is the address access tokens are issued for, the
+// portal's MCP server. Left empty, no access token is taken.
 type OIDCConfig struct {
-	Issuer, ClientID, ClientSecret, RedirectURL string
+	Issuer, ClientID, ClientSecret, RedirectURL, Resource string
 }
 
 // OIDC signs people in through an OpenID provider with the authorization code and PKCE. It stores nothing: the
@@ -37,12 +38,15 @@ type OIDC struct {
 
 	mu sync.Mutex
 	p  *provider
+
+	bearers bearers
 }
 
 // provider is what the discovery document gave.
 type provider struct {
 	oauth    oauth2.Config
 	verifier *oidc.IDTokenVerifier
+	access   *oidc.IDTokenVerifier
 	info     *oidc.Provider
 }
 
@@ -68,10 +72,14 @@ func (o *OIDC) provider(ctx context.Context) (*provider, error) {
 			Endpoint: p.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "email"},
 		},
 		verifier: p.VerifierContext(ctx, &oidc.Config{ClientID: o.cfg.ClientID, Now: o.now}),
+		access:   p.VerifierContext(ctx, &oidc.Config{ClientID: o.cfg.Resource, Now: o.now}),
 		info:     p,
 	}
 	return o.p, nil
 }
+
+// Issuer names the provider.
+func (o *OIDC) Issuer() string { return o.cfg.Issuer }
 
 // pending is a sign-in sent to the provider, sealed in the browser's state cookie.
 type pending struct {

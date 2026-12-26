@@ -32,6 +32,15 @@ type Devices interface {
 	DeviceFinish(ctx context.Context, code string) (string, domain.ForgeAccount, error)
 }
 
+// Bearers is a SignIn whose provider also issues access tokens for /mcp, so a person's own agent signs in through the
+// provider and holds no moor token.
+type Bearers interface {
+	// ResolveBearer gives who an access token was issued for, and domain.ErrSignedOut for one that is not valid.
+	ResolveBearer(ctx context.Context, token string) (Signed, error)
+	// Authority is the provider's issuer and the scopes an agent asks it for.
+	Authority() (issuer string, scopes []string)
+}
+
 // Signed is who a session belongs to: the person, their forge account when they signed in through the forge, and
 // what they see.
 type Signed struct {

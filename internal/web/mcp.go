@@ -101,11 +101,11 @@ func toolRefusal(lines string) *mcp.CallToolResult {
 // any portal replica answers any call.
 func (s *server) mcpRoutes(r chi.Router) {
 	if s.deps.TaskTokens != nil && s.deps.Blocked != nil {
-		r.Handle("/internal/tasks/{id}/mcp", s.mcpHandler(s.taskBearer))
+		r.Handle("/internal/tasks/{id}/mcp", s.mcpHandler(s.taskBearer, nil))
 		r.With(s.replica).Post("/internal/tools/{id}", s.local(s.toolsHere))
 	}
 	if s.deps.SignIn != nil || s.deps.Services != nil {
-		r.Handle("/mcp", s.mcpHandler(s.personBearer))
+		r.Handle(mcpPath, s.mcpHandler(s.personBearer, s.mcpOAuth(r)))
 	}
 }
 
@@ -165,8 +165,8 @@ func (d *discarded) WriteHeader(status int) {
 
 // mcpHandler serves the tools of the scope verify finds for a request's bearer. verify answers auth.ErrInvalidToken
 // for a bearer that is not valid, which is 401, and any other error is a 500 that logs the cause and shows none. Answers stream, so a long call's progress
-// reaches the desk before its result.
-func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope, error)) http.Handler {
+// reaches the desk before its result. opts, which may be nil, tell a refused caller where to sign in.
+func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope, error), opts *auth.RequireBearerTokenOptions) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		m := mcp.NewServer(&mcp.Implementation{Name: "moor"}, nil)
 		auth.TokenInfoFromContext(r.Context()).Extra["scope"].(mcpScope).addTools(r.Context(), s, m)
@@ -183,7 +183,7 @@ func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope
 			return nil, err
 		}
 		return &auth.TokenInfo{Expiration: time.Now().Add(time.Minute), Extra: map[string]any{"scope": scope}}, nil
-	}, nil)(h)
+	}, opts)(h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var listed bool
 		bearer.ServeHTTP(windowedWriter{w, http.NewResponseController(w)}, r.WithContext(context.WithValue(r.Context(), listedKey{}, &listed)))

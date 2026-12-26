@@ -126,6 +126,7 @@ func webSignIn(cfg config, gh *signin.Service, box *secretbox.Box) web.SignIn {
 	case cfg.signIn.mode == signInOIDC:
 		oc := cfg.signIn.oidc
 		oc.RedirectURL = strings.TrimSuffix(cfg.publicURL, "/") + web.OIDCCallbackPath
+		oc.Resource = web.MCPResource(cfg.publicURL)
 		return oidcSignIn{signin.NewOIDC(oc, box, cfg.signIn.now())}
 	}
 	return nil
@@ -170,6 +171,13 @@ func (o oidcSignIn) Resolve(ctx context.Context, session string) (web.Signed, er
 	email, err := o.OIDC.Resolve(ctx, session)
 	return web.Signed{Person: domain.Person(email)}, err //nolint:wrapcheck // the service names what failed
 }
+
+func (o oidcSignIn) ResolveBearer(ctx context.Context, token string) (web.Signed, error) {
+	email, err := o.OIDC.ResolveBearer(ctx, token)
+	return web.Signed{Person: domain.Person(email)}, err //nolint:wrapcheck // the service names what failed
+}
+
+func (o oidcSignIn) Authority() (string, []string) { return o.Issuer(), signin.BearerScopes() }
 
 // cutoverPeople moves the people a sign-in proxy named to person keys, as own sign-in needs: agent to the agent
 // service and any other name to the owner. It runs at each start and changes nothing once every value has moved.
