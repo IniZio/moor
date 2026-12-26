@@ -16,6 +16,7 @@ import (
 type Linker interface {
 	Link(ctx context.Context, a domain.Account, p domain.Person, at time.Time) error
 	AccountsOf(ctx context.Context, p domain.Person) ([]domain.Account, error)
+	PersonOf(ctx context.Context, a domain.Account) (domain.Person, bool, error)
 	// Unlink drops the account's link when it is the person's, and gives domain.ErrNotFound when it is not.
 	Unlink(ctx context.Context, p domain.Person, a domain.Account) error
 }
@@ -118,6 +119,15 @@ func (c *Connect) Linked(ctx context.Context, who domain.Person) ([]domain.Accou
 		}
 	}
 	return out, nil
+}
+
+// PersonOf is the person an account is linked to, and false when nobody linked it.
+func (c *Connect) PersonOf(ctx context.Context, a domain.Account) (domain.Person, bool, error) {
+	p, ok, err := c.links.PersonOf(ctx, a)
+	if err != nil {
+		return "", false, fmt.Errorf("read who %s account %s is: %w", a.Surface, a.ID, err)
+	}
+	return p, ok, nil
 }
 
 // Disconnect drops the link of the GitHub account with id from who, and gives domain.ErrNotFound when it is not theirs.

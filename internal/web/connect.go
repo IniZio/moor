@@ -19,6 +19,8 @@ type Connect interface {
 	// Finish takes GitHub's answer for who, and gives the account it linked and the path the connect began for.
 	Finish(ctx context.Context, who domain.Person, cookie, state, code string) (domain.Account, string, error)
 	Linked(ctx context.Context, who domain.Person) ([]domain.Account, error)
+	// PersonOf is the person an account is linked to, and false when nobody linked it.
+	PersonOf(ctx context.Context, a domain.Account) (domain.Person, bool, error)
 	// Disconnect drops a GitHub account's link, and gives domain.ErrNotFound when it is not who's.
 	Disconnect(ctx context.Context, who domain.Person, id string) error
 }
@@ -62,23 +64,27 @@ func (s *server) gitHubOf(r *http.Request) (gitHubView, error) {
 	return gitHubView{Accounts: linked, Offer: connectPath + "?" + url.Values{"return": {connectBack}}.Encode(), Taken: r.URL.Query().Get(takenQuery) == takenValue}, nil
 }
 
-// signedInGitHubOf is the row of a person signed in with GitHub: the account they signed in with when it is linked to
-// them, and Taken when another person connected it first.
+// signedInGitHubOf is the row of a person signed in with GitHub. They are the account they signed in with, so the row
+// names it whether or not a link row exists yet: a session from before the accounts table has none until the person
+// signs in again. It says Taken only when another person holds the account.
 func (s *server) signedInGitHubOf(r *http.Request) (gitHubView, error) {
 	v := gitHubView{SignedIn: true}
 	a, ok := accountOf(r.Context())
 	if !ok {
 		return v, nil
 	}
+	mine := domain.GitHubAccount(a)
+	v.Accounts = []domain.Account{mine}
 	if s.deps.Connect == nil {
-		v.Accounts = []domain.Account{domain.GitHubAccount(a)}
 		return v, nil
 	}
-	linked, err := s.deps.Connect.Linked(r.Context(), personOf(r.Context()))
+	holder, held, err := s.deps.Connect.PersonOf(r.Context(), mine)
 	if err != nil {
 		return gitHubView{}, err //nolint:wrapcheck // the service names what it read
 	}
-	v.Accounts, v.Taken = linked, len(linked) == 0
+	if held && holder != personOf(r.Context()) {
+		v.Accounts, v.Taken = nil, true
+	}
 	return v, nil
 }
 

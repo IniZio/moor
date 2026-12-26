@@ -161,9 +161,27 @@ func TestSigningInWithGitHubLinksTheAccountToItsOwnPerson(t *testing.T) {
 	}
 }
 
-// A person who signed in with GitHub before the accounts table existed is linked by the migration, unless their GitHub
-// id is held by people on two hosts, which the migration does not guess between.
-func TestAPersonWhoSignedInWithGitHubBeforeTheAccountsTableIsLinked(t *testing.T) {
+// A person who signed in with GitHub before the accounts table existed has no link and is refused nothing. Their next
+// sign-in links the account to them.
+func TestAPersonWhoSignedInWithGitHubBeforeTheAccountsTableIsLinkedAtTheirNextSignIn(t *testing.T) {
+	ctx := context.Background()
+	s := migratedAfterPeople(t, "INSERT INTO people (forge_host, forge_user_id, login, name, updated_at) VALUES ('github.com', '1234', 'kai', 'Kai', now())")
+	if who, ok, err := s.PersonOf(ctx, kai); err != nil || ok {
+		t.Fatalf("GitHub 1234, signed in before the migration, is %q, %v, %v; want nobody until they sign in", who, ok, err)
+	}
+	a := domain.ForgeAccount{Host: "github.com", ID: "1234", Login: "kai"}
+	if err := s.SignIn(ctx, a, domain.SealedTokens{Sealed: []byte("x"), KeyID: "k"}, domain.SignInSession{ID: []byte("s1"), Account: a, Started: time.Unix(5, 0), Used: time.Unix(5, 0)}); err != nil {
+		t.Fatalf("their next sign-in: %v", err)
+	}
+	if who, ok, err := s.PersonOf(ctx, kai); err != nil || !ok || who != a.Key() {
+		t.Fatalf("GitHub 1234 after their sign-in is %q, %v, %v; want %q", who, ok, err, a.Key())
+	}
+}
+
+// migratedAfterPeople is a store migrated to the version before the accounts table, given the rows rows inserts, then
+// migrated to the latest.
+func migratedAfterPeople(t *testing.T, rows string) *Store {
+	t.Helper()
 	ctx := context.Background()
 	dsn := schemaDSN(t)
 	db, err := sql.Open("pgx", dsn)
@@ -182,17 +200,11 @@ func TestAPersonWhoSignedInWithGitHubBeforeTheAccountsTableIsLinked(t *testing.T
 	if _, err := p.UpTo(ctx, 87); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, "INSERT INTO people (forge_host, forge_user_id, login, name, updated_at) VALUES ('github.com', '1234', 'kai', 'Kai', now()), ('github.com', '5', 'lee', 'Lee', now()), ('ghe.example', '5', 'lee', 'Lee', now())"); err != nil {
+	if _, err := db.ExecContext(ctx, rows); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s := openStore(t, dsn)
-	if who, ok, err := s.PersonOf(ctx, kai); err != nil || !ok || who != "github.com/1234" {
-		t.Fatalf("GitHub 1234, signed in before the migration, is %q, %v, %v; want its forge person", who, ok, err)
-	}
-	if who, ok, err := s.PersonOf(ctx, domain.Account{Surface: domain.SurfaceGitHub, ID: "5"}); err != nil || ok {
-		t.Fatalf("GitHub 5, held on two hosts, is %q, %v, %v; want nobody", who, ok, err)
-	}
+	return openStore(t, dsn)
 }

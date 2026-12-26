@@ -84,6 +84,15 @@ func (l links) AccountsOf(_ context.Context, p domain.Person) ([]domain.Account,
 	return out, nil
 }
 
+func (l links) PersonOf(_ context.Context, a domain.Account) (domain.Person, bool, error) {
+	for k, who := range l {
+		if k.Surface == a.Surface && k.ID == a.ID {
+			return who, true, nil
+		}
+	}
+	return "", false, nil
+}
+
 func (l links) Unlink(_ context.Context, p domain.Person, a domain.Account) error {
 	for k, who := range l {
 		if k.Surface == a.Surface && k.ID == a.ID && who == p {

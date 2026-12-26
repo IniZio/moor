@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -323,6 +325,41 @@ func TestAPersonSignedInWithGitHubCannotBeginOrFinishAConnect(t *testing.T) {
 	b := r.as(ana)
 	b.call(get("", "/connect/github?return=/settings/keys")).has(t, http.StatusBadRequest, msgSignedInWithGitHub)
 	b.call(get("", "/connect/github/callback?code=c&state=s")).has(t, http.StatusBadRequest, msgSignedInWithGitHub)
+}
+
+// A session older than the accounts table has no link row until the person signs in again. Your keys names the
+// account they signed in with all the same, and says nothing is taken.
+func TestASessionFromBeforeTheAccountsTableShowsTheAccountConnectedThroughSignIn(t *testing.T) {
+	t.Parallel()
+	r := reachAppWith(t, func(c *config) { c.publicURL = publicAddress })
+	b := r.as(ana)
+	r.exec("DELETE FROM person_accounts")
+	page := b.call(get("", "/settings/keys"))
+	page.has(t, http.StatusOK, `data-account="3001"`, "@ana", "Connected through sign-in")
+	page.lacks(t, msgTakenAccount, "Not connected", "/connect/github")
+}
+
+func TestAPersonSignedInWithGitHubIsToldTheirAccountIsTakenOnlyWhenAnotherPersonHoldsIt(t *testing.T) {
+	t.Parallel()
+	r := reachAppWith(t, func(c *config) { c.publicURL = publicAddress })
+	b := r.as(ana)
+	r.exec("UPDATE person_accounts SET person = 'mia@example.com' WHERE account_id = '3001'")
+	page := b.call(get("", "/settings/keys"))
+	page.has(t, http.StatusOK, msgTakenAccount, "Not connected")
+	page.lacks(t, `data-account="3001"`, "Connected through sign-in")
+}
+
+// exec runs statements on the portal's database.
+func (a *app) exec(statements string) {
+	a.t.Helper()
+	conn, err := pgx.Connect(context.Background(), a.dsn)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	if _, err := conn.Exec(context.Background(), statements); err != nil {
+		a.t.Fatal(err)
+	}
 }
 
 const (
