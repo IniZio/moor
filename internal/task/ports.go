@@ -60,6 +60,9 @@ type Config struct {
 	// OwnKey refuses who a start by hand on the harness, with a *domain.MissingKeyError, when the harness needs an agent
 	// key who stored no value of. Nil refuses none.
 	OwnKey func(ctx context.Context, who domain.Person, harness string) error
+	// PromptForge reads the GitHub access the settings of repo give the prompts started there, and the version of the
+	// settings it read. No grants means the settings set none. Nil reads none.
+	PromptForge func(ctx context.Context, repo domain.Repo) ([]domain.ForgeGrant, int, error)
 }
 
 // EffectKind is something the caller must do after the write, which this package cannot.

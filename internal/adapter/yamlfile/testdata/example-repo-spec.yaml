@@ -18,4 +18,8 @@ secrets:
     allow: ["GET /v2/oursky/**"]
 read:
   - github.com/oursky/freshup-shared
+prompts:
+  permissions:
+    forge:
+      ".": [read, push, pull_request]
 slack: "#shop-web"

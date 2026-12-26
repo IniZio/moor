@@ -41,7 +41,8 @@ func startedActions(t *testing.T, g *saveRig) []domain.ForgeAction {
 	return g.starts[0].Forge[0].Actions
 }
 
-func TestAStartWithNoForgeFieldReadsTheRunRepository(t *testing.T) {
+// With no access picked the web asks the task service for the repository's default, and says nothing of its own.
+func TestAStartWithNoForgeFieldAsksForTheRepositoryDefault(t *testing.T) {
 	for name, send := range map[string]func(g *saveRig) *httptest.ResponseRecorder{
 		"form": func(g *saveRig) *httptest.ResponseRecorder { return g.post("/api/tasks", panelForm(nil)) },
 		"json": func(g *saveRig) *httptest.ResponseRecorder {
@@ -52,8 +53,8 @@ func TestAStartWithNoForgeFieldReadsTheRunRepository(t *testing.T) {
 		if w := send(g); w.Code/100 != 2 {
 			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
 		}
-		if got := startedActions(t, g); len(got) != 1 || got[0] != domain.ForgeRead {
-			t.Errorf("%s: actions %v, want [read]", name, got)
+		if len(g.starts) != 1 || !g.starts[0].RepoDefault || len(g.starts[0].Forge) != 0 {
+			t.Errorf("%s: starts %+v, want one asking for the repository default and naming no access", name, g.starts)
 		}
 	}
 }

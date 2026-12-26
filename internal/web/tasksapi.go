@@ -213,7 +213,7 @@ type startBody struct {
 	Repository string `json:"repository"`
 	Prompt     string `json:"prompt"`
 	Harness    string `json:"harness"`
-	// Forge is what the task may do on its repository for this one run: read when left out, none when empty.
+	// Forge is what the task may do on its repository for this one run: the repository's default when left out, none when empty.
 	Forge []string `json:"forge"`
 }
 
@@ -336,9 +336,6 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (domai
 	if prompt == "" {
 		return domain.Task{}, refusedStart(msgEmptyPrompt)
 	}
-	if in.Forge == nil {
-		in.Forge = []string{string(domain.ForgeRead)}
-	}
 	forge, err := forgeOf(in.Forge)
 	if err != nil {
 		return domain.Task{}, refusedStart(err.Error())
@@ -351,9 +348,16 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (domai
 	if err != nil {
 		return domain.Task{}, err
 	}
-	out, err := s.deps.Start.StartByPerson(ctx, task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(ctx), Harness: strings.TrimSpace(in.Harness), Forge: []domain.ForgeGrant{{Here: true, Actions: forge}}})
+	start := task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(ctx), Harness: strings.TrimSpace(in.Harness), RepoDefault: in.Forge == nil}
+	if !start.RepoDefault {
+		start.Forge = []domain.ForgeGrant{{Here: true, Actions: forge}}
+	}
+	out, err := s.deps.Start.StartByPerson(ctx, start)
 	var taken *task.IDTakenError
+	var unread *task.RepoSettingsError
 	switch {
+	case errors.As(err, &unread):
+		return domain.Task{}, refusedStart(unread.Error())
 	case errors.Is(err, domain.ErrBadHarness):
 		return domain.Task{}, refusedStart(msgBadHarness)
 	case errors.As(err, &taken):

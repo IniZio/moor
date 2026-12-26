@@ -96,7 +96,7 @@ type taskStartArgs struct {
 	Repository string   `json:"repository" jsonschema:"the repository to work on, such as example-org/shop-web"`
 	Prompt     string   `json:"prompt" jsonschema:"what the agent should do"`
 	Harness    string   `json:"harness,omitempty" jsonschema:"the agent to run, such as claude; left out, the settings' default"`
-	Forge      []string `json:"forge,omitempty" jsonschema:"what the task may do on its repository: read, push, pull_request, comment, review, label; left out, read; an empty list, none"`
+	Forge      []string `json:"forge,omitempty" jsonschema:"what the task may do on its repository: read, push, pull_request, comment, review, label; left out, what the repository's settings give prompts, else read; an empty list, none"`
 	Key        string   `json:"key,omitempty" jsonschema:"your own name for this start: the same key with the same repository and prompt starts one task, however often you send it"`
 }
 
@@ -112,6 +112,7 @@ func (p personScope) addTools(_ context.Context, s *server, m *mcp.Server) {
 			return p.list(p.in(ctx), s, in)
 		})
 	mcp.AddTool(m, &mcp.Tool{Name: "task_start", Description: "Start a task on a repository, with the checks and refusals of the portal's new-task form. " +
+		"When you name no GitHub access, the task starts with what the repository's settings give prompts, or read only when they give none. " +
 		"Give a key to send the start again after a failure without a second task."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in taskStartArgs) (*mcp.CallToolResult, any, error) {
 			return p.start(p.in(ctx), s, in)

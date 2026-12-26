@@ -23,10 +23,38 @@ type StartInput struct {
 	Harness string
 	// Forge is what the person let the task do, "." for its repository, none when empty.
 	Forge []domain.ForgeGrant
+	// RepoDefault is a start where the person picked no access: the task takes what the repository's settings give
+	// prompts, or read when they give none. Forge is then not read.
+	RepoDefault bool
 }
+
+// RepoSettingsError is a start that took the repository's access, whose settings do not read.
+type RepoSettingsError struct {
+	Repo domain.Repo
+	Err  error
+}
+
+func (e *RepoSettingsError) Error() string {
+	detail := e.Err.Error()
+	var invalid *domain.InvalidSettingsError
+	if errors.As(e.Err, &invalid) {
+		parts := make([]string, len(invalid.Problems))
+		for i, p := range invalid.Problems {
+			parts[i] = fmt.Sprintf("line %d: %s", p.Line, p.Message)
+		}
+		detail = strings.Join(parts, "; ")
+	}
+	return fmt.Sprintf("%s's settings do not read (%s). Fix them on Repositories, then start again.", e.Repo.Path, detail)
+}
+
+func (e *RepoSettingsError) Unwrap() error { return e.Err }
 
 // StartByPerson makes a waiting task. The same ID with the same inputs returns that task.
 func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, error) {
+	in, note, err := s.startingAccess(ctx, in)
+	if err != nil {
+		return Outcome{}, err
+	}
 	t, err := personTask(in)
 	if err != nil {
 		return Outcome{}, err
@@ -40,7 +68,46 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 	t.SpecVersion = 1
 	form := domain.OwnSpecForm{Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt, Harness: in.Harness, Forge: in.Forge}
 	spec := &domain.TaskSpecWrite{File: domain.OwnSpecFile(in.ID), Text: domain.OwnSpecText(form), By: in.By}
-	return s.create(ctx, t, []row{createdRow("started by " + string(in.By))}, spec)
+	rows := []row{createdRow("started by " + string(in.By))}
+	if note != "" {
+		rows = append(rows, row{domain.KindNote, domain.NoteData{Text: note}})
+	}
+	return s.create(ctx, t, rows, spec)
+}
+
+// startingAccess gives in the access its repository's settings set for prompts, when it asks for that, and the note
+// that says where the access came from. The settings that set none give read. Settings that cannot be read fail the
+// start: there is no fallback.
+func (s *Service) startingAccess(ctx context.Context, in StartInput) (StartInput, string, error) {
+	if !in.RepoDefault {
+		return in, "", nil
+	}
+	grants, version, err := s.promptForge(ctx, in.Repo)
+	if err != nil {
+		return in, "", err
+	}
+	if len(grants) == 0 {
+		in.Forge = []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}
+		return in, fmt.Sprintf("starting access read, none set in %s settings", in.Repo.Path), nil
+	}
+	in.Forge = grants
+	return in, fmt.Sprintf("starting access from %s settings v%d", in.Repo.Path, version), nil
+}
+
+// promptForge reads the access the settings of repo give prompts, and their version.
+func (s *Service) promptForge(ctx context.Context, repo domain.Repo) ([]domain.ForgeGrant, int, error) {
+	if s.cfg.PromptForge == nil {
+		return nil, 0, nil
+	}
+	grants, version, err := s.cfg.PromptForge(ctx, repo)
+	var invalid *domain.InvalidSettingsError
+	switch {
+	case errors.As(err, &invalid):
+		return nil, 0, &RepoSettingsError{Repo: repo, Err: err}
+	case err != nil:
+		return nil, 0, fmt.Errorf("read the prompt settings of %s: %w", repo.Path, err)
+	}
+	return grants, version, nil
 }
 
 // StartPrepare makes the waiting task that prepares a repository on one machine. It is a person's plain-prompt task that

@@ -215,7 +215,7 @@ func inputDiffs(a, b domain.Task) []string {
 		{"event", sameEvent(a.Event, b.Event)},
 		{"harness", a.Harness == b.Harness},
 		{"boxes", a.Boxes == b.Boxes},
-		{"forge", sameGrants(a.Repos, b.Repos)},
+		{"GitHub access", sameGrants(a.Repos, b.Repos)},
 		{"prepare", samePrepare(a.Prepare, b.Prepare)},
 	} {
 		if !c.same {

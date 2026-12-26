@@ -10,6 +10,9 @@ internal/domain/ownspec.go forge: # YAML key the stored task writes
 internal/domain/ownspec.go harness: # YAML key the stored task writes
 internal/adapter/yamlfile/spec.go permissions.forge # names the YAML key
 internal/adapter/yamlfile/spec.go forge: { # names the permissions.forge YAML key in its example
+internal/adapter/yamlfile/repospecprompts.go prompts.permissions.forge # names the YAML key
+internal/adapter/yamlfile/repospecprompts.go forge: { # names the prompts.permissions.forge YAML key in its example
+internal/domain/repospec.go permissions: {forge: { # names the prompts.permissions.forge YAML key in its example
 internal/domain/blockedhosts.go a Try only reads the forge # refusal reason the agent reads through the refused tool
 internal/web/connections.go Webhook secret # GitHub names this field a webhook secret, and the page shows the name GitHub shows
 internal/web/proxyapi.go no such credential # answer of the proxy API that a machine reads
