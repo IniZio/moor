@@ -38,7 +38,7 @@ func (f *Fake) listComments(w http.ResponseWriter, repo string, n int) {
 	var mine []map[string]any
 	for _, c := range f.comments {
 		if c.Repo == repo && c.Number == n {
-			mine = append(mine, map[string]any{"id": c.ID, "body": c.Body})
+			mine = append(mine, issueCommentDoc(c))
 		}
 	}
 	reply(w, http.StatusOK, mine)

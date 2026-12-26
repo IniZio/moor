@@ -43,6 +43,11 @@ type Comment struct {
 	Repo   string
 	Number int
 	Body   string
+	// Author is the login that wrote it; the App's when the request was made with an installation token.
+	Author string
+	At     time.Time
+	// OnIssue is true for a comment on a plain issue, which the fake keeps beside those on pull requests.
+	OnIssue bool
 }
 
 // Call is one request the fake served.
@@ -62,6 +67,8 @@ type Fake struct {
 	mu          sync.Mutex
 	prs         map[string]PullRequest
 	comments    []Comment
+	reviews     []ReviewComment
+	reactions   []Reaction
 	calls       []Call
 	tokens      []TokenRequest
 	permissions map[string]string
@@ -116,7 +123,8 @@ func (f *Fake) AddPullRequest(pr PullRequest) {
 	f.prs[key(pr.Repo, pr.Number)] = pr
 }
 
-// SetPermission sets what a user may do on a repository: admin, write, read or none.
+// SetPermission sets a user's role on a repository: admin, maintain, write, triage, read or none. The permission the API
+// shows is the legacy one, with maintain as write and triage as read, and role_name keeps the role.
 func (f *Fake) SetPermission(repo, user, level string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -334,11 +342,7 @@ func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, res
 	case r.Method != http.MethodGet:
 		return false
 	case len(rest) == 3 && rest[0] == "collaborators" && rest[2] == "permission":
-		level, ok := f.permissions[repo+"/"+rest[1]]
-		if !ok {
-			level = "none"
-		}
-		reply(w, http.StatusOK, map[string]any{"permission": level})
+		reply(w, http.StatusOK, collaboratorDoc(rest[1], cmp.Or(f.permissions[repo+"/"+rest[1]], "none")))
 	case !ok:
 		return false
 	case len(rest) == 2 && rest[0] == "commits" && rest[1] == "HEAD":
@@ -360,7 +364,7 @@ func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, res
 
 func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) {
 	f.noteRefWrite(r, rest)
-	if f.writeRoute(w, r, repo, rest) || f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) || f.checkRoute(w, r, repo, rest) {
+	if f.writeRoute(w, r, repo, rest) || f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) || f.checkRoute(w, r, repo, rest) || f.commentRoute(w, r, repo, rest) {
 		return
 	}
 	switch {
@@ -371,12 +375,6 @@ func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, re
 		f.pull(w, repo, n)
 	case r.Method == http.MethodGet && len(rest) >= 1 && len(rest) <= 2 && rest[0] == "issues":
 		f.issueRead(w, repo, rest[1:])
-	case len(rest) == 3 && rest[0] == "issues" && rest[2] == "comments":
-		n, _ := strconv.Atoi(rest[1])
-		f.issueComments(w, r, repo, n)
-	case r.Method == http.MethodPatch && len(rest) == 3 && rest[0] == "issues" && rest[1] == "comments":
-		id, _ := strconv.ParseInt(rest[2], 10, 64)
-		f.editComment(w, r, id)
 	default:
 		http.NotFound(w, r)
 	}
@@ -409,61 +407,6 @@ func (f *Fake) pull(w http.ResponseWriter, repo string, n int) {
 		"head":     map[string]any{"sha": pr.SHA, "ref": pr.Branch, "repo": map[string]any{"full_name": pr.Repo}},
 		"base":     map[string]any{"ref": "main", "repo": map[string]any{"full_name": pr.Repo, "html_url": "https://github.com/" + pr.Repo}},
 	})
-}
-
-func (f *Fake) issueComments(w http.ResponseWriter, r *http.Request, repo string, n int) {
-	if r.Method == http.MethodGet {
-		f.listComments(w, repo, n)
-		return
-	}
-	if !f.outage.Made && f.broken(w) {
-		return
-	}
-	body, ok := f.commentBody(w, r)
-	if !ok {
-		return
-	}
-	f.nextID++
-	f.comments = append(f.comments, Comment{ID: f.nextID, Repo: repo, Number: n, Body: body})
-	if f.broken(w) {
-		return
-	}
-	reply(w, http.StatusCreated, map[string]any{"id": f.nextID, "body": body})
-}
-
-func (f *Fake) editComment(w http.ResponseWriter, r *http.Request, id int64) {
-	if f.broken(w) {
-		return
-	}
-	body, ok := f.commentBody(w, r)
-	if !ok {
-		return
-	}
-	for i := range f.comments {
-		if f.comments[i].ID == id {
-			f.comments[i].Body = body
-			reply(w, http.StatusOK, map[string]any{"id": id, "body": body})
-			return
-		}
-	}
-	reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
-}
-
-// commentBody reads the body of a write, or fails the write while the fake is told to.
-func (f *Fake) commentBody(w http.ResponseWriter, r *http.Request) (string, bool) {
-	if f.failPosts > 0 {
-		f.failPosts--
-		reply(w, http.StatusInternalServerError, map[string]string{"message": "the fake GitHub is told to fail"})
-		return "", false
-	}
-	var in struct {
-		Body string `json:"body"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		reply(w, http.StatusBadRequest, map[string]string{"message": err.Error()})
-		return "", false
-	}
-	return in.Body, true
 }
 
 func reply(w http.ResponseWriter, status int, v any) {
