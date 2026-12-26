@@ -59,6 +59,7 @@
   .mo-st-conn .mo-st-by .mo-st-person { display: flex; max-inline-size: 100%; }
   .mo-st-conn .mo-st-by .mo-st-person > span:nth-child(2) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .mo-st-conn td.mo-st-by { white-space: normal; }
+  .mo-st-conn .mo-st-go .mo-st-through { display: inline-block; white-space: normal; text-align: end; }
   .mo-st-conn .mo-st-addrow { background: var(--os-hover); }
   .mo-st-conn .mo-st-addrow > td { background: none; }
   .mo-st-value .mo-st-editing { display: flex; } .mo-st-value .mo-st-editing .os-input { inline-size: 100%; }

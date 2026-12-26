@@ -100,7 +100,7 @@ templ gitHubAccountRow(v gitHubView, a domain.Account) {
 		<td class="mo-st-by" data-part="meta" data-align="end" data-kind="muted"></td>
 		<td class="mo-st-go" data-part="trailing" data-align="end">
 			if v.SignedIn {
-				<span class="mo-sv-muted">Connected through sign-in</span>
+				<span class="mo-sv-muted mo-st-through">Connected through sign-in</span>
 			} else {
 				<button type="button" class="os-button" data-variant="quiet" data-size="sm" hx-delete={ "/api/me/github/" + a.ID } hx-confirm={ "Disconnect @" + a.Login + "? A comment from it no longer starts a task for you." } hx-target="#your-github" hx-swap="outerHTML">Disconnect</button>
 			}
