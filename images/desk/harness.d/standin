@@ -1,4 +1,7 @@
 #!/bin/bash.real
+mkdir -p /share/standin ~/.standin/sessions
+[ -s /share/standin/session ] || cat /proc/sys/kernel/random/uuid > /share/standin/session
+session=~/.standin/sessions/$(cat /share/standin/session).log
 placed=$HOME/.standin/skills
 rm -rf "$placed"
 mkdir -p "$placed"
@@ -27,6 +30,7 @@ heard() {
     [ -e /desk/prompt.heard ] || printf '%s' "$line" > /desk/prompt.heard
   fi
   printf '%s\n' "$line" >> /desk/heard.log
+  printf 'heard %s\n' "$line" >> "$session"
   echo "standin heard: $line"
 }
 buf=
