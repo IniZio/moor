@@ -224,7 +224,7 @@ func migratedTo(t *testing.T, version int64) (*sql.DB, *goose.Provider) {
 	return db, p
 }
 
-// A tries row changes the home ref or the spec, and a spec row tries a draft or a saved version, one of the two.
+// A tries row changes the home ref, the saved task or both, and a saved task change is a draft or a saved version, one of the two.
 func TestATryRowChangesOneThing(t *testing.T) {
 	ctx := context.Background()
 	s := freshStore(t)
@@ -233,6 +233,7 @@ func TestATryRowChangesOneThing(t *testing.T) {
 		{"spec_text, spec_version, base_version", "'name: x', 2, 1"},
 		{"base_version", "1"},
 		{"spec_version", "2"},
+		{"home_ref, spec_text, spec_version, base_version", "'drop-skill', 'name: x', 2, 1"},
 	} {
 		q := "INSERT INTO tries (spec, base_ref, runs, created_by, " + row.cols + ") VALUES ('quick check', '', 1, 'Mia', " + row.values + ")"
 		if _, err := s.db.Exec(ctx, q); err == nil {

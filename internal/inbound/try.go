@@ -31,7 +31,7 @@ func (s *Service) tryable(ctx context.Context, in domain.TryStart) error {
 	if err := in.Check(); err != nil {
 		return fmt.Errorf("try: %w", err)
 	}
-	refs, ok := in.Change.(domain.HomeRefs)
+	refs, ok := in.Change.HomeChange()
 	if !ok || s.d.TryHome == nil {
 		return nil
 	}
@@ -286,13 +286,19 @@ func grantRefusal(arm tryArm, input string, sight domain.Sight) error {
 	return nil
 }
 
-// armsOf gives the spec each arm runs. A home Try reads the spec at the arm's home ref as each task starts; a spec Try
-// reads both arms now, names its baseline on in, and refuses an arm that grants what sight could not start a task on.
+// armsOf gives the spec each arm runs. A Try of the home alone reads the spec at the arm's home ref as each task starts; a
+// Try of the saved task reads both arms now, names its baseline on in, runs each arm at its home ref when the Try
+// names one, and refuses an arm that grants what sight could not start a task on.
 func (s *Service) armsOf(ctx context.Context, in *domain.TryStart, sight domain.Sight) (func(context.Context, domain.TryArm) (tryArm, error), error) {
-	if refs, ok := in.Change.(domain.HomeRefs); ok {
+	saved, ok := in.Change.SavedChange()
+	if !ok {
+		refs, _ := in.Change.HomeChange()
 		return s.homeArms(ctx, in.Spec, refs)
 	}
-	cand, base, change, err := s.specArms(ctx, in.Spec, in.Change.(domain.SpecVersions))
+	cand, base, change, err := s.specArms(ctx, in.Spec, saved)
+	if err == nil {
+		err = s.atHomeRefs(ctx, in.Spec, change.AtHome, &cand, &base)
+	}
 	if err != nil {
 		return nil, err
 	}

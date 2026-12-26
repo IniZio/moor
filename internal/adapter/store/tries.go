@@ -153,7 +153,8 @@ func (s *Store) TryChangeOf(ctx context.Context, task domain.TaskID) (domain.Try
 	return c.change(), nil
 }
 
-// tryColumns are a Try's change as its row keeps it: a home Try fills the refs, a spec Try the versions and its draft.
+// tryColumns are a Try's change as its row keeps it: a Try of the home fills the refs, a Try of the saved task the
+// versions and its draft, and a Try of both fills both.
 type tryColumns struct {
 	homeRef, specText        *string
 	baseRef                  string
@@ -161,26 +162,27 @@ type tryColumns struct {
 }
 
 func changeColumns(c domain.TryChange) tryColumns {
-	switch c := c.(type) {
-	case domain.HomeRefs:
-		return tryColumns{homeRef: &c.Ref, baseRef: c.BaseRef}
-	case domain.SpecVersions:
-		out := tryColumns{baseVersion: &c.Base}
-		if c.Text != "" {
-			out.specText = &c.Text
-		} else {
-			out.specVersion = &c.Version
-		}
-		return out
+	var out tryColumns
+	if h, ok := c.HomeChange(); ok {
+		out.homeRef, out.baseRef = &h.Ref, h.BaseRef
 	}
-	return tryColumns{}
+	if s, ok := c.SavedChange(); ok {
+		out.baseVersion = &s.Base
+		if s.Text != "" {
+			out.specText = &s.Text
+		} else {
+			out.specVersion = &s.Version
+		}
+	}
+	return out
 }
 
 func (c tryColumns) change() domain.TryChange {
+	home := domain.HomeRefs{Ref: deref(c.homeRef), BaseRef: c.baseRef}
 	if c.baseVersion == nil {
-		return domain.HomeRefs{Ref: deref(c.homeRef), BaseRef: c.baseRef}
+		return home
 	}
-	out := domain.SpecVersions{Text: deref(c.specText), Base: *c.baseVersion}
+	out := domain.SpecVersions{Text: deref(c.specText), Base: *c.baseVersion, AtHome: home}
 	if c.specVersion != nil {
 		out.Version = *c.specVersion
 	}

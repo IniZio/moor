@@ -34,9 +34,8 @@ func (p personScope) tryRead(ctx context.Context, s *server, in tryReadArgs) (*m
 		return nil, nil, fmt.Errorf("read try %d: %w", in.Try, err)
 	}
 	n := strconv.FormatInt(int64(t.ID), 10)
-	kind, cand, base := armLabels(t.Change)
 	var b strings.Builder
-	fmt.Fprintf(&b, "try %s on %s: %s %s against %s\nruns per case and arm: %d\n", n, oneLine(t.Spec), kind, oneLine(cand), oneLine(base), t.N)
+	fmt.Fprintf(&b, "try %s on %s: %s\nruns per case and arm: %d\n", n, oneLine(t.Spec), oneLine(tryHead(t.Change)), t.N)
 	fmt.Fprintf(&b, "delta: %s\n", domain.TryDelta(rows))
 	for _, a := range domain.TryAgreements(rows) {
 		fmt.Fprintf(&b, "agreement of %s on %s: %s\n", oneLine(a.Input), a.Arm, a.Totals())
