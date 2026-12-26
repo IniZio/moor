@@ -9,6 +9,8 @@ DOCKER_TESTS := $(if $(MOOR_SKIP_DOCKER_TESTS),,$(shell docker info >/dev/null 2
 IMAGES := box desk relay proxy
 KUBECONFORM_VERSION := 0.8.0
 YQ_VERSION := 4.54.3
+KUBECONFORM := .tools/bin/kubeconform-$(KUBECONFORM_VERSION)
+YQ := .tools/bin/yq-$(YQ_VERSION)
 CHART_TESTS := $(if $(shell command -v helm 2>/dev/null),chart-lint)
 IMAGE_PREFIX ?= moor-fresh-
 IMAGE_TAG ?= dev
@@ -27,7 +29,7 @@ WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,w
 CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
 CI_CHECKS := $(if $(STORE_TESTS),$(patsubst test,test-no-portal,$(CHECKS)),$(CHECKS))
 
-.PHONY: setup tailwind idiomorph os-ui generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check ci ci-held herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: setup tailwind idiomorph os-ui generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check ci ci-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -199,14 +201,26 @@ chart-package:
 	@mkdir -p dist/chart
 	helm package $(CHART_DIR) --version $(VERSION) --app-version $(VERSION) --destination dist/chart
 
-chart-tools:
-	@kubeconform -v 2>/dev/null | grep -q '$(KUBECONFORM_VERSION)' || GOTOOLCHAIN=auto go install github.com/yannh/kubeconform/cmd/kubeconform@v$(KUBECONFORM_VERSION)
-	@yq --version 2>/dev/null | grep -q 'v$(YQ_VERSION)' || GOTOOLCHAIN=auto go install github.com/mikefarah/yq/v4@v$(YQ_VERSION)
+# go install names its binary after the command, so each goes to its own directory, then moves to the versioned name.
+$(KUBECONFORM):
+	@rm -rf $@.dir && mkdir -p $(@D)
+	GOTOOLCHAIN=auto GOBIN=$(CURDIR)/$@.dir go install github.com/yannh/kubeconform/cmd/kubeconform@v$(KUBECONFORM_VERSION)
+	@mv $@.dir/kubeconform $@ && rmdir $@.dir
+
+$(YQ):
+	@rm -rf $@.dir && mkdir -p $(@D)
+	GOTOOLCHAIN=auto GOBIN=$(CURDIR)/$@.dir go install github.com/mikefarah/yq/v4@v$(YQ_VERSION)
+	@mv $@.dir/yq $@ && rmdir $@.dir
+
+chart-tools: $(KUBECONFORM) $(YQ)
 
 chart-lint: chart-tools
 	helm lint deploy/chart -f deploy/chart/ci/values.yaml
-	helm template portal deploy/chart -f deploy/chart/ci/values.yaml | kubeconform -strict -summary -kubernetes-version 1.31.0
-	sh deploy/chart-test.sh
+	helm template portal deploy/chart -f deploy/chart/ci/values.yaml | KUBECONFORM=$(CURDIR)/$(KUBECONFORM) sh deploy/chart-schemas.sh lint
+	YQ=$(CURDIR)/$(YQ) sh deploy/chart-test.sh
+
+chart-schemas-fetch:
+	sh deploy/chart-schemas.sh fetch $(NAMES)
 
 cluster-test: image
 	@echo "cluster-test is not in make ci: it pulls a node image of about 1 GB, starts three containers and takes minutes, so it proves a deploy rather than gating each commit"

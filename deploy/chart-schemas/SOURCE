@@ -1,0 +1,5 @@
+# Where the schema files in this folder come from. chart-schemas.sh reads this file.
+# To change either value, edit it here, then run: make chart-schemas-fetch
+repository=yannh/kubernetes-json-schema
+commit=d1c4696e4196b30341bd6831f1eaead0585ce936
+kubernetes=1.31.0

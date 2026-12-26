@@ -6,7 +6,7 @@ chart="$here/chart"
 fails=0
 
 render() { helm template portal "$chart" -f "$chart/ci/values.yaml" "$@"; }
-pick() { yq eval-all -N "$1" -; }
+pick() { "${YQ:-yq}" eval-all -N "$1" -; }
 vals() { # vals <helm args>... : render with the values file on stdin
 	f=$(mktemp)
 	cat >"$f"
