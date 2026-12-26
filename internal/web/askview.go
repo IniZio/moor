@@ -61,6 +61,8 @@ type askView struct {
 	// Refusal is why Apply would be refused, as the page says it, empty when it would not be. Access then holds the
 	// line the MCP reply gives, and the page shows Refusal in place of Access and Reach, with Apply off.
 	Refusal string
+	// Also says what Allow for prompts here adds besides Apply, empty when the proposal is not offered it.
+	Also string
 }
 
 // accessApart is the access lines the card lists, none when Apply is refused, as the refusal then stands in their place.
@@ -162,6 +164,9 @@ func specTitle(c domain.SpecChange) string {
 // answeredNote is the answer and who gave it, and why it did not reach the agent when it did not.
 func answeredNote(a domain.Ask, names personNames, agent string) string {
 	note := a.Answer + " · " + answeredBy(a.By, names)
+	if a.Answer == domain.AllowPromptsAnswer && a.Decision != "" {
+		note += " · " + a.Decision
+	}
 	switch {
 	case a.Delivery == domain.AnswerUndelivered:
 		note += " · not sent to " + agentOr(agent, "the agent") + ": " + a.Undelivered
@@ -263,8 +268,7 @@ func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecC
 	case domain.SavedTaskKind, domain.TaskSpecKind:
 		if s.deps.TaskSpecs != nil {
 			diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, c.File, c.Base, c.Text)
-			v.Reach = s.reach(ctx, t, c)
-			v.Access, v.Refusal = s.access(ctx, t, c)
+			s.fillTaskSpec(ctx, t, c, v)
 		}
 	case domain.RepoSpecKind:
 		if s.deps.RepoSpecs != nil {
@@ -277,26 +281,38 @@ func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecC
 	}
 }
 
+// fillTaskSpec sets what applying the task spec proposal c reaches and how it moves t's access, and offers Allow for
+// prompts here beside Apply when it may be pressed.
+func (s *server) fillTaskSpec(ctx context.Context, t domain.Task, c domain.SpecChange, v *askView) {
+	v.Reach = s.reach(ctx, t, c)
+	var changes []domain.GrantChange
+	v.Access, v.Refusal, changes = s.access(ctx, t, c)
+	if added, ok := domain.PromptsAdded(t, c, changes); ok && v.Refusal == "" {
+		v.Also = domain.PromptsAlso(t.Repo, added)
+		v.Options = []string{domain.ApplyAnswer, domain.AllowPromptsAnswer, domain.DropAnswer}
+	}
+}
+
 // access is how applying c moves t's access, from the grants and hosts that Apply writes: none for an ended task,
 // whose Apply moves no access. The second result is the refusal when Apply would refuse the proposal, as applyTaskSpec
-// does for text that no longer reads or access the task cannot take, else empty.
-func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange) (lines []string, refusal string) {
+// does for text that no longer reads or access the task cannot take, else empty. The third is how its grants move.
+func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange) (lines []string, refusal string, changes []domain.GrantChange) {
 	if !t.State.Live() {
-		return nil, ""
+		return nil, "", nil
 	}
 	spec, err := s.deps.TaskSpecs.Own(c.Text)
 	if err != nil {
-		return []string{"The proposed text no longer reads, so Apply refuses it."}, cannotApply(err)
+		return []string{"The proposed text no longer reads, so Apply refuses it."}, cannotApply(err), nil
 	}
-	_, changes, err := t.AccessChange(spec.Forge)
+	_, changes, err = t.AccessChange(spec.Forge)
 	if err != nil {
-		return []string{"Apply refuses it: " + err.Error()}, cannotApply(err)
+		return []string{"Apply refuses it: " + err.Error()}, cannotApply(err), nil
 	}
 	hosts, err := s.deps.TaskSpecs.HostLines(ctx, c.File, c.Base, c.Text)
 	if err != nil {
-		return []string{"The hosts it changes cannot be read: " + err.Error()}, ""
+		return []string{"The hosts it changes cannot be read: " + err.Error()}, "", changes
 	}
-	return domain.AccessLines(changes, hosts), ""
+	return domain.AccessLines(changes, hosts), "", changes
 }
 
 // cannotApply is the page's line for a proposal Apply refuses, led the same way whatever refuses it, with the reason in

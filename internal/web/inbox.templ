@@ -3,6 +3,8 @@ package web
 import (
 	"net/url"
 	"strconv"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // pageColClass is a page that reads as one column of cards or rows.
@@ -261,6 +263,9 @@ templ inboxEvent(d inboxDetail) {
 			for _, l := range d.Access {
 				<p class="mo-dl-text mo-dl-quiet">{ l }</p>
 			}
+			if d.Also != "" {
+				<p class="mo-dl-text">{ d.Also }</p>
+			}
 			if len(d.Diff) > 0 {
 				@inboxDiff(d.inboxCard)
 			}
@@ -350,6 +355,9 @@ templ inboxAnswerBar(d inboxDetail) {
 				<button class="os-button" data-variant="primary" data-size="md" type="submit" data-busy-on-submit>Send</button>
 			case actDecide:
 				<button class="os-button" data-variant="quiet" data-size="md" type="button" data-busy-on-submit name="pick" value="Drop" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>Drop</button>
+				if d.Also != "" {
+					<button class="os-button" data-variant="default" data-size="md" type="button" data-busy-on-submit name="pick" value={ domain.AllowPromptsAnswer } hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ domain.AllowPromptsAnswer }</button>
+				}
 				if d.Refusal != "" {
 					<button class="os-button" data-variant="primary" data-size="md" type="button" data-busy-on-submit disabled aria-describedby="apply-refused">{ d.Apply }</button>
 				} else {

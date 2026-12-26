@@ -49,7 +49,7 @@ func settleText(a domain.Ask) string {
 	switch {
 	case a.Spec == nil:
 		return "Answered: " + a.Answer
-	case a.Answer == domain.ApplyAnswer:
+	case a.Applied():
 		return "Applied: " + domain.FirstLine(a.Text)
 	case a.Answer == domain.StaleAnswer:
 		return staleHead + domain.FirstLine(a.Text)
@@ -63,7 +63,9 @@ func doneText(a domain.Ask) string {
 		return fmt.Sprintf("Answered %q, but it did not reach the agent: %s.", a.Answer, a.Undelivered)
 	case a.Spec == nil:
 		return fmt.Sprintf("Answered %q.", a.Answer)
-	case a.Answer == domain.ApplyAnswer:
+	case a.Answer == domain.AllowPromptsAnswer && a.Decision != "":
+		return a.Decision
+	case a.Applied():
 		return "Applied."
 	case a.Answer == domain.StaleAnswer:
 		return staleLine(a)
