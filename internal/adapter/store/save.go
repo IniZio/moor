@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -108,9 +109,22 @@ func writeTask(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) error {
 		sql = insertTask
 	}
 	if _, err := tx.Exec(ctx, sql, args...); err != nil {
-		return exists(err, fmt.Sprintf("task %s", w.Task.ID))
+		return taskTaken(err, w.Task)
 	}
 	return nil
+}
+
+// threadIndex is the index that holds one task per thread.
+const threadIndex = "tasks_one_per_thread"
+
+// taskTaken reads a failed write of t: domain.ErrThreadTaken when another task holds its thread, domain.ErrExists for
+// any other unique row it repeats.
+func taskTaken(err error, t domain.Task) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == uniqueViolation && pg.ConstraintName == threadIndex {
+		return fmt.Errorf("task %s on %s: %w", t.ID, t.Thread, domain.ErrThreadTaken)
+	}
+	return exists(err, fmt.Sprintf("task %s", t.ID))
 }
 
 func writeEvents(ctx context.Context, tx pgx.Tx, rows []domain.EventRow) error {
