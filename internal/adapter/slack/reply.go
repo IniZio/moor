@@ -60,7 +60,8 @@ var unsure = []string{"internal_error", "fatal_error", "service_unavailable", "r
 // Claims keeps one claim on each reply's key, made before the post, so of every try and replica one posts and none posts
 // twice.
 type Claims interface {
-	// ClaimReply claims key at now, or gives the claim another try made: one stale at now is taken over.
+	// ClaimReply claims key at now, or gives the claim another try made: one stale at now is taken over. A zero now is the
+	// claims' own clock.
 	ClaimReply(ctx context.Context, key string, now time.Time) (domain.Claim, error)
 	// PostedReply keeps where the reply of key was posted.
 	PostedReply(ctx context.Context, key, at string) error
@@ -70,8 +71,8 @@ type Claims interface {
 	ReleaseReply(ctx context.Context, key string) error
 }
 
-// Replier posts the agent's replies in the Slack thread a person wrote in, and puts the eyes on their message. Now is
-// the service's clock, which tells a stale claim.
+// Replier posts the agent's replies in the Slack thread a person wrote in, and puts the eyes on their message. Now, when
+// set, is the clock that tells a stale claim; nil leaves it to the claims' own, the database's, which replicas share.
 type Replier struct {
 	Client
 	Claims Claims
@@ -98,7 +99,11 @@ func (p *Replier) Reply(ctx context.Context, r domain.Reply) (domain.Posted, err
 	if err != nil {
 		return domain.Posted{}, err
 	}
-	c, err := p.Claims.ClaimReply(ctx, r.Key, p.Now())
+	var now time.Time
+	if p.Now != nil {
+		now = p.Now()
+	}
+	c, err := p.Claims.ClaimReply(ctx, r.Key, now)
 	if err != nil {
 		return domain.Posted{}, fmt.Errorf("claim the reply %s: %w", r.Key, err)
 	}

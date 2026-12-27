@@ -97,10 +97,12 @@ type Claim struct {
 
 // ClaimRow is a claim as its row keeps it: At is empty until the post is confirmed, then where the message is, or
 // ClaimLostMark for a post the surface may have taken. ClaimedAt is when its holder claimed it. An empty At means a post
-// in flight only while the claim is younger than its holder's post can take; older, its holder died.
+// in flight only while the claim is younger than its holder's post can take; older, its holder died. ReadAt is the
+// database's clock when the row was read, which tells the claim's age whatever the clock of the portal that reads it.
 type ClaimRow struct {
 	At        string
 	ClaimedAt time.Time
+	ReadAt    time.Time
 }
 
 // Claim is the reply's claim another try left in r, as a try finds it at now.
