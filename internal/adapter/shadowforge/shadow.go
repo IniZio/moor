@@ -41,6 +41,8 @@ type Shadow struct {
 	// pushTime bounds one push, and maxBody the push body the copy keeps to give git again.
 	pushTime time.Duration
 	maxBody  int64
+	// maxBases is the most old files one push may need fetched from the forge.
+	maxBases int
 }
 
 // Store is the stored copy of one repository of an arm run, which every proxy of the arm loads and saves to.
@@ -73,6 +75,8 @@ type Seed struct {
 	MaxBundle int64
 	// PushTime is the most one push may take, all its rounds together, PushTime when zero.
 	PushTime time.Duration
+	// MaxBases is the most old files one push may need fetched from GitHub, MaxBases when zero.
+	MaxBases int
 }
 
 // Open clones the repository and sets the clone to the arm's stored copy. With no stored copy yet, it saves its own
@@ -91,6 +95,9 @@ func Open(ctx context.Context, s Seed) (*Shadow, error) {
 	if s.PushTime == 0 {
 		s.PushTime = PushTime
 	}
+	if s.MaxBases == 0 {
+		s.MaxBases = MaxBases
+	}
 	g, err := seedGit(ctx, s.Dir, strings.TrimSuffix(s.Git, "/")+"/"+s.Repo+".git", s.Token, s.MaxBundle)
 	if err != nil {
 		return nil, err
@@ -101,7 +108,7 @@ func Open(ctx context.Context, s Seed) (*Shadow, error) {
 	// a push that passes the size limit sends at most about that much, and twice the limit leaves room for packing
 	forge := NewForge(s.Repo, g, s.Page, upstream(api, s.Token))
 	forge.pullRequests = s.PullRequests
-	sh := &Shadow{git: g, forge: forge, store: s.Store, pushTime: s.PushTime, maxBody: 2 * s.MaxBundle}
+	sh := &Shadow{git: g, forge: forge, store: s.Store, pushTime: s.PushTime, maxBody: 2 * s.MaxBundle, maxBases: s.MaxBases}
 	if err := sh.open(ctx); err != nil {
 		return nil, err
 	}
