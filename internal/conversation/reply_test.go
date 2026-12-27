@@ -110,6 +110,17 @@ func (w *replyWorld) turn(n string) {
 	w.add(domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseTurn, n)})
 }
 
+// lastTurn is the seq of the newest turn note, which the turn's end is handed.
+func (w *replyWorld) lastTurn() int64 {
+	for i := len(w.rows) - 1; i >= 0; i-- {
+		var n domain.NoteData
+		if w.rows[i].Kind == domain.KindNote && json.Unmarshal(w.rows[i].Data, &n) == nil && strings.HasPrefix(n.Text, domain.PhaseTurn) {
+			return w.rows[i].Seq
+		}
+	}
+	return 0
+}
+
 // errors are the notes that say a reply was not posted, each as "<line id>: <why>".
 func (w *replyWorld) errors() []string {
 	var out []string
@@ -271,8 +282,8 @@ func TestATurnWithNoReplyPostsTheOutputLinksOnce(t *testing.T) {
 	w.published("Report", 2, "https://results.example/7/report-2")
 	w.published("orders.csv", 2, "https://results.example/7/orders-2")
 	w.turn("2")
-	w.replica().TurnEnded(context.Background(), "t1")
-	w.replica().TurnEnded(context.Background(), "t1")
+	w.replica().TurnEnded(context.Background(), "t1", w.lastTurn())
+	w.replica().TurnEnded(context.Background(), "t1", w.lastTurn())
 	if len(w.posts) != 1 {
 		t.Fatalf("%d posts, want 1", len(w.posts))
 	}
@@ -286,7 +297,7 @@ func TestATurnThatRepliedOrPublishedNothingPostsNothing(t *testing.T) {
 	w := newReplyWorld(t)
 	w.mention("7")
 	w.turn("1")
-	w.replica().TurnEnded(context.Background(), "t1")
+	w.replica().TurnEnded(context.Background(), "t1", w.lastTurn())
 	if len(w.posts) != 0 {
 		t.Errorf("a turn with nothing to say posted %+v", w.posts)
 	}
@@ -296,7 +307,7 @@ func TestATurnThatRepliedOrPublishedNothingPostsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.turn("2")
-	w.replica().TurnEnded(context.Background(), "t1")
+	w.replica().TurnEnded(context.Background(), "t1", w.lastTurn())
 	if len(w.posts) != 1 || w.posts[0].Full() != "Done.\n\n[Report v1](https://results.example/7/report-1)" {
 		t.Errorf("posts %+v, want only the agent's reply", w.posts)
 	}
@@ -308,7 +319,7 @@ func TestAFailedTurnLineLeavesOneRow(t *testing.T) {
 	w.published("", 1, "https://results.example/7/1")
 	w.turn("1")
 	w.fail = errors.New("GitHub answered 403, Resource not accessible by integration")
-	w.replica().TurnEnded(context.Background(), "t1")
+	w.replica().TurnEnded(context.Background(), "t1", w.lastTurn())
 	if got := w.errors(); len(got) != 1 || got[0] != "github-comment-7: The reply to kai on GitHub was not posted: GitHub answered 403, Resource not accessible by integration" {
 		t.Errorf("rows %q", got)
 	}

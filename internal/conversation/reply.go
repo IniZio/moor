@@ -2,9 +2,11 @@ package conversation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"strings"
 
@@ -28,12 +30,10 @@ type ReplyFailures interface {
 	ReplyFailed(ctx context.Context, id domain.TaskID, line, why string) (task.Outcome, error)
 }
 
-// Threads reads the chat thread a task was started on, and the rows that may have begun its turns, newest first, as
-// domain.BeganTurn reads them. A nil Threads leaves every task with no thread.
+// Threads reads the chat thread a task was started on. A nil Threads leaves every task with no thread.
 type Threads interface {
 	ThreadOfTask(ctx context.Context, id domain.TaskID) (domain.ThreadKey, string, bool, error)
 	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
-	TurnRows(ctx context.Context, id domain.TaskID, before int64, n int) ([]domain.EventRow, error)
 }
 
 // ReplyDeps are what Replies calls. PublicURL is the portal's address, which a reply cut short links.
@@ -59,11 +59,11 @@ const NoMention = "Not posted: no GitHub comment or Slack message to answer. rep
 const replyTail = 2000
 
 // Reply posts text as the agent's answer under the newest mention typed to it since its last reply, with links to the
-// outputs published since that mention, and says how it went in a sentence for the agent. In a task that has a chat thread,
-// a turn no mention began is answered at the thread's root (see domain.Mentioned.Target). It is a Refusal when nothing was
-// posted: no mention to answer, a turn answered before, or a post that failed, which also leaves a row on the task.
+// outputs published since that mention, and says how it went in a sentence for the agent. In a task started on a chat
+// thread, text with no mention to answer goes to the thread's root (see replyAtRoot). It is a Refusal when nothing was
+// posted: no mention to answer, or a post that failed, which also leaves a row on the task.
 func (r *Replies) Reply(ctx context.Context, id domain.TaskID, text string) (string, error) {
-	_, rows, err := r.rows(ctx, id)
+	rows, err := r.rows(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -74,30 +74,24 @@ func (r *Replies) Reply(ctx context.Context, id domain.TaskID, text string) (str
 		return told(at, err, "Posted on "+to.Origin.Surface)
 	}
 	root, found, err := r.root(ctx, id)
-	if err != nil {
+	switch {
+	case err != nil:
 		return "", err
-	}
-	if found {
-		if said, done, err := r.replyInThread(ctx, id, rows, root, text); done {
-			return said, err
-		}
-	}
-	if m.Answer != nil {
+	case found:
+		return r.replyAtRoot(ctx, id, rows, root, text)
+	case m.Answer != nil:
 		return "Already replied on " + m.Answer.Origin.Surface + ": " + m.Answer.Origin.URL + "\n", nil
 	}
 	return "", Refusal(NoMention)
 }
 
-// told says how a post went, as the reply tool tells the agent: where it landed, or why it did not. A reply an earlier
-// try posted is not posted now.
+// told says how a post went, as the reply tool tells the agent: where it landed, or why it did not.
 func told(at domain.Posted, err error, where string) (string, error) {
 	switch {
 	case errors.Is(err, domain.ErrReplyHeld):
 		return "", Refusal("Not posted: " + domain.SourceReason(err) + ".")
 	case err != nil:
 		return "", Refusal("Not posted: " + domain.SourceReason(err) + ". The task page shows it too; try again, or end your turn.")
-	case at.Before:
-		return "", Refusal(TurnAnswered)
 	}
 	said := where + ": " + at.At + "\n"
 	if at.Moved != "" {
@@ -106,36 +100,39 @@ func told(at domain.Posted, err error, where string) (string, error) {
 	return said, nil
 }
 
-// TurnEnded posts what the turn that just ended still owes, once. Under the newest mention the agent was typed and left
-// unanswered, it posts one line that links the outputs the turn published, after the agent's last words of the turn on a
-// chat surface. In a task with a chat thread, a turn no mention began gets its last words and those links at the thread's
-// root, under the claim of the line that began it, which a reply in the turn took already. A review turn posts nothing. A
-// turn that published nothing and said nothing posts nothing. A failed post leaves a row on the task and nothing else.
-func (r *Replies) TurnEnded(ctx context.Context, id domain.TaskID) {
-	t, rows, err := r.rows(ctx, id)
+// TurnEnded posts what the turn that the turn note at seq end closed still owes. Under the newest mention the agent was
+// typed and left unanswered, it posts one line that links the outputs the turn published. In a task started on a chat
+// thread, a turn with no reply call, as the agent's log tells it, also posts the agent's last words: under that mention
+// when it was written in the chat, else at the thread's root. A review turn posts no last words. A turn that published
+// nothing and said nothing posts nothing. A failed post leaves a row on the task and nothing else.
+func (r *Replies) TurnEnded(ctx context.Context, id domain.TaskID, end int64) {
+	rows, err := r.rows(ctx, id)
 	if err != nil {
 		slog.WarnContext(ctx, "read the rows of a turn", "task", id, "err", err)
 		return
 	}
-	end, prev := turnNotes(rows)
-	last := lastWords(rows, prev, end)
+	prev := turnBefore(rows, end)
+	links := domain.OutputLinks(domain.PublishedSince(rows, prev))
+	root, inThread, err := r.root(ctx, id)
+	logIf(ctx, err, "find the thread of a turn", id)
+	te := domain.EndOfTurn(rows, prev, end)
+	owed := inThread && !te.Replied && !te.Review
+	last := ""
+	if owed {
+		last = te.Last
+	}
 	if to := domain.MentionedIn(rows).Typed; to != nil {
 		tg := mentionTarget(to.MessageData)
-		r.postOwed(ctx, id, tg, r.compose(id, tg, "", last, domain.OutputLinks(domain.PublishedSince(rows, prev))))
-		return
+		r.postOwed(ctx, id, tg, r.compose(id, tg, "", last, links))
+		if domain.ChatSurface(to.Origin.Surface) {
+			return
+		}
+		links = ""
 	}
-	root, found, err := r.root(ctx, id)
-	if err != nil || !found {
-		logIf(ctx, err, "find the thread of a turn", id)
-		return
+	if owed {
+		tg := target{to: root, line: endLine(id, end), who: "the thread on " + root.Surface}
+		r.postOwed(ctx, id, tg, r.compose(id, tg, "", last, links))
 	}
-	b, err := r.began(ctx, id, end, prev)
-	if err != nil || b.Reviews(t) {
-		logIf(ctx, err, "find the line that began a turn", id)
-		return
-	}
-	tg := threadTarget(root, b)
-	r.postOwed(ctx, id, tg, r.compose(id, tg, "", last, domain.OutputLinks(domain.PublishedSince(rows, b.Seq))))
 }
 
 // postOwed posts what a turn's end owes, when it holds anything.
@@ -151,39 +148,52 @@ func logIf(ctx context.Context, err error, what string, id domain.TaskID) {
 	}
 }
 
-// TurnRecorded tells whether out, of the runner's report r, recorded a turn's end just now: a repeat of one recorded
-// writes nothing. The holder of the task's machine link hands such a turn to TurnEnded.
-func TurnRecorded(r task.Report, out task.Outcome) bool {
-	return r.Kind == task.TurnEnded && len(out.Events) > 0
+// TurnRecorded is the seq of the turn note that out, of the runner's report r, recorded just now, and false when it
+// recorded none: a repeat of one recorded writes nothing. The holder of the task's machine link hands such a turn to
+// TurnEnded.
+func TurnRecorded(r task.Report, out task.Outcome) (int64, bool) {
+	if r.Kind != task.TurnEnded {
+		return 0, false
+	}
+	end := turnBefore(out.Events, math.MaxInt64)
+	return end, end > 0
+}
+
+// turnBefore is the seq of the newest turn note of rows below seq before, 0 when there is none.
+func turnBefore(rows []domain.EventRow, before int64) int64 {
+	for i := len(rows) - 1; i >= 0; i-- {
+		var n domain.NoteData
+		if rows[i].Seq >= before || rows[i].Kind != domain.KindNote || json.Unmarshal(rows[i].Data, &n) != nil {
+			continue
+		}
+		if phase, _ := domain.NotePhase(n.Text); phase == domain.PhaseTurn {
+			return rows[i].Seq
+		}
+	}
+	return 0
 }
 
 // target is where a post goes and what a failure of it calls it. line is the id a failed post's note names, whose
-// ReplyKey is the post's claim. typed is the line a person typed in moor that the post answers, which a chat thread quotes.
+// ReplyKey is the post's claim.
 type target struct {
-	to    domain.Origin
-	line  string
-	who   string
-	typed *domain.MessageData
+	to   domain.Origin
+	line string
+	who  string
 }
 
 func mentionTarget(m domain.MessageData) target {
 	return target{to: *m.Origin, line: m.ID, who: m.Origin.Account + " on " + m.Origin.Surface}
 }
 
-// threadTarget is the root of a thread for the answer of the turn b began.
-func threadTarget(root domain.Origin, b domain.TurnBegin) target {
-	return target{to: root, line: b.Line, who: "the thread on " + root.Surface, typed: b.Typed}
-}
-
-// compose is the post at tg of text the agent passed to the reply tool, or of its last words, then links. The quote and
-// the last words reach the post only as domain.UnaskedAt lets them: at a chat thread, escaped, and nowhere else.
-func (r *Replies) compose(id domain.TaskID, tg target, text, last, links string) domain.Reply {
-	return domain.Reply{To: tg.to, Key: domain.ReplyKey(tg.line), Text: text, Links: links, More: r.taskURL(id), Unasked: domain.UnaskedAt(tg.to, tg.typed, last)}
+// compose is the post at tg of text the agent passed to the reply tool, or of words it did not pass, then links. The
+// words it did not pass reach the post only as domain.UnaskedAt lets them: at a chat thread, and nowhere else.
+func (r *Replies) compose(id domain.TaskID, tg target, text, unasked, links string) domain.Reply {
+	return domain.Reply{To: tg.to, Key: domain.ReplyKey(tg.line), Text: text, Links: links, More: r.taskURL(id), Unasked: domain.UnaskedAt(tg.to, unasked)}
 }
 
 // post posts reply at tg and keeps it as the agent's row, or gives why it failed. A failure leaves a row a person reads,
 // unless an earlier try holds the reply, which left its own. A post over an earlier try that may be in the thread already
-// leaves that row too. A reply an earlier try posted is posted and kept no more.
+// leaves that row too. A reply an earlier try posted is not kept again.
 func (r *Replies) post(ctx context.Context, id domain.TaskID, tg target, reply domain.Reply) (domain.Posted, error) {
 	at, err := r.d.Replier.Reply(ctx, reply)
 	if errors.Is(err, domain.ErrReplyHeld) {
@@ -222,15 +232,15 @@ func (r *Replies) taskURL(id domain.TaskID) string {
 	return strings.TrimRight(r.d.PublicURL, "/") + "/tasks/" + url.PathEscape(string(id))
 }
 
-// rows are the task and its newest rows, enough to hold its mentions since its last reply and the turn that just ended.
-func (r *Replies) rows(ctx context.Context, id domain.TaskID) (domain.Task, []domain.EventRow, error) {
+// rows are the task's newest rows, enough to hold its mentions since its last reply and the turn that just ended.
+func (r *Replies) rows(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error) {
 	t, err := r.d.Tasks.Load(ctx, id)
 	if err != nil {
-		return t, nil, fmt.Errorf("load task %s: %w", id, err)
+		return nil, fmt.Errorf("load task %s: %w", id, err)
 	}
 	rows, err := r.d.Rows.EventsAfter(ctx, id, max(0, t.LastSeq-replyTail), replyTail)
 	if err != nil {
-		return t, nil, fmt.Errorf("read the rows of %s: %w", id, err)
+		return nil, fmt.Errorf("read the rows of %s: %w", id, err)
 	}
-	return t, rows, nil
+	return rows, nil
 }

@@ -21,17 +21,23 @@ type Reply struct {
 	Text  string
 	Links string
 	More  string
-	// Unasked is what the agent did not pass to the reply tool that the post carries: a quote that opens it, no part of
-	// the agent's row, and the last words that stand for Text when the agent gave none.
+	// Unasked is words the agent did not pass to the reply tool, which stand for Text when it is empty: the agent's last
+	// words of a turn, or a line a person typed in moor.
 	Unasked Unasked
 }
 
-// Words are the agent's words: what it passed to the reply tool, else its last words of the turn.
+// Words are what the post says: the agent's text for the reply tool, else the words it did not pass.
 func (r Reply) Words() string {
 	if r.Text != "" {
 		return r.Text
 	}
-	return r.Unasked.Last()
+	return r.Unasked.Words()
+}
+
+// Asked is the reply as the agent asked for it: its text for the reply tool, then the links. A place that takes nothing
+// unasked, such as GitHub, posts this.
+func (r Reply) Asked() string {
+	return Reply{Text: r.Text, Links: r.Links}.Full()
 }
 
 // Full is the reply as it reads whole: the words, then the links.
@@ -135,8 +141,7 @@ func (r ClaimRow) Within(now time.Time, bound time.Duration) Claim {
 	return Claim{State: ClaimPosting}
 }
 
-// ReplyKey names the answer of the turn that the line with id line began, as TurnBegin.Line names it: a mention's id for
-// a mention, so the reply to it and the turn it began have one claim.
+// ReplyKey names the reply to the mention whose line id is line.
 func ReplyKey(line string) string { return "reply-" + line }
 
 // Replied is the agent's message row of a reply posted at p, by its key.
@@ -215,15 +220,6 @@ func mentionsOf(all []Mention, replies map[string]MessageData, typed map[string]
 // yet and the agent has not replied this turn, the newest open one, which the agent was typed before the note was kept.
 // Once the agent replied this turn, the note of each mention it was typed is kept, so an open one with no note is held.
 // Nil when none is open or every open one is held.
-//
-// The rule for a task that has a chat thread (a threads row names the task and its first line was written in Slack): each
-// turn gets at most one answer in the thread, under the claim ReplyKey(TurnBegin.Line) of the line that began the turn, so
-// a retry, another replica and the turn's end post it once. A turn a mention began is answered under that mention, as
-// above. A turn anything else began (an ask's answer, a line typed in the portal, a line moor typed) is answered at the
-// thread's root, the typed line quoted above it. A turn that ends with no reply call has its last agent message posted
-// under the same claim. A second reply in a turn finds the claim taken and posts nothing. What the agent did not pass to
-// the reply tool goes only to a chat thread (see UnaskedAt). A task with no thread, and a thread on GitHub, whose pull
-// request may be public, keep the rule above and nothing else: Target is nil there for a turn no mention began.
 func (m Mentioned) Target() *Mention {
 	if m.Typed != nil || len(m.Open) == 0 || m.Answer != nil {
 		return m.Typed
