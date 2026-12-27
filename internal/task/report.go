@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -163,15 +164,19 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Rep
 // window started again. A running task with no version, or whose first version waits for its review, is on its
 // first run, which ends on its publish. A first-run turn that ends with an error before any publish fails the task
 // with the agent's reason, since nothing wakes a stopped agent; one that ends without an error waits to be woken, which a free prompt does for domain.IdleDone before it is done. One
-// that ends with an error while the first version waits for its review accepts that version, as harnessExited does.
+// that ends with an error while the first version waits for its review accepts that version, as harnessExited does, and so
+// does the review turn's end with no new version.
 func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	if t.State != domain.Running && t.State != domain.Delivering && t.State != domain.Done {
 		return decision{task: t}, nil
 	}
 	text := turnText(r)
 	have, err := s.store.HasNote(ctx, t.ID, text)
-	if err != nil || have {
-		return decision{task: t}, wrapIf("look for the turn note of "+string(t.ID), err)
+	if err != nil {
+		return decision{}, fmt.Errorf("look for the turn note of %s: %w", t.ID, err)
+	}
+	if have {
+		return s.turnHeardAgain(ctx, e, t, text)
 	}
 	turn := row{domain.KindNote, domain.NoteData{Text: text}}
 	t, reopened, err := s.reopenOnInput(ctx, e, t)
@@ -186,10 +191,14 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if err != nil {
 		return decision{}, err
 	}
+	reason, stands, err := s.firstStands(ctx, t, len(versions), r)
+	if err != nil {
+		return decision{}, err
+	}
 	var d decision
 	switch o, moves := turnMove(t, len(versions), fresh, r); {
-	case t.ReviewPrompt != "" && len(versions) == 1 && r.Text != "":
-		d, err = e.accept(t, versions[0], "agent stopped after the first version: "+r.Text, turn)
+	case stands:
+		d, err = e.accept(t, versions[0], reason, turn)
 		d.rows = append(reopened, d.rows...)
 		return d, err
 	case moves:
@@ -202,6 +211,64 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	}
 	d.rows = append(noted.rows, d.rows...)
 	return d, err
+}
+
+// firstStands tells whether a turn's end leaves the first version of a running task that holds n main versions to stand
+// while it waits for its review, and why. A turn that ends with an error does, as nothing wakes a stopped agent. So does
+// any turn that ends after the review prompt went in: the prompt goes in only between turns, so that turn is the review
+// turn, and it ended with no new version.
+func (s *Service) firstStands(ctx context.Context, t domain.Task, n int, r Report) (string, bool, error) {
+	switch {
+	case t.ReviewPrompt == "" || n != 1:
+		return "", false, nil
+	case r.Text != "":
+		return "agent stopped after the first version: " + r.Text, true, nil
+	}
+	sent, err := s.store.HasNote(ctx, t.ID, domain.PhaseReview)
+	return domain.ReasonReviewedInSession, sent, wrapIf("look for the review note of "+string(t.ID), err)
+}
+
+// turnHeardAgain is a turn's end heard once more, as the runner tells a session's last line again to each replica that
+// opens its watch. It changes nothing, unless it ends the review turn of a task still running on its first version: a
+// portal before this one noted that end without moving the task, and the replica that hears it now does.
+func (s *Service) turnHeardAgain(ctx context.Context, e env, t domain.Task, text string) (decision, error) {
+	if t.State != domain.Running || t.ReviewPrompt == "" {
+		return decision{task: t}, nil
+	}
+	versions, err := s.store.Versions(ctx, t.ID)
+	if err != nil {
+		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
+	}
+	versions = domain.MainVersions(versions)
+	over, err := s.reviewTurnOver(ctx, t.ID, text)
+	if err != nil || !over || len(versions) != 1 {
+		return decision{task: t}, err
+	}
+	return e.accept(t, versions[0], domain.ReasonReviewedInSession)
+}
+
+// reviewTurnOver tells whether the turn end noted as text, heard again, ends the review turn: its note follows the
+// review prompt, or the agent started a turn on the prompt. A turn that left shells running ends with the number of the
+// turn before it, so its note is the earlier turn's.
+func (s *Service) reviewTurnOver(ctx context.Context, id domain.TaskID, text string) (bool, error) {
+	sent, found, err := s.store.NewestNote(ctx, id, domain.PhaseReview)
+	if err != nil || !found {
+		return false, wrapIf("look for the review note of "+string(id), err)
+	}
+	turn, _, err := s.store.NewestNote(ctx, id, domain.PhaseTurn)
+	if err != nil {
+		return false, fmt.Errorf("look for the turn note of %s: %w", id, err)
+	}
+	started, found, err := s.store.NewestNote(ctx, id, domain.PhaseReviewStarted)
+	if err != nil {
+		return false, fmt.Errorf("look for the review turn of %s: %w", id, err)
+	}
+	return (found && started.Seq > sent.Seq) || (turn.Seq > sent.Seq && isNote(turn, text)), nil
+}
+
+func isNote(r domain.EventRow, text string) bool {
+	var n domain.NoteData
+	return json.Unmarshal(r.Data, &n) == nil && n.Text == text
 }
 
 // turnVersions loads the main versions of a task, and tells whether the task published a version of any output after its
@@ -249,12 +316,12 @@ func turnMove(t domain.Task, n int, fresh bool, r Report) (op, bool) {
 
 // accept moves a task that holds version v as if the publish that made it had been accepted. The row that says the agent
 // stopped follows the move, so the delivery reads as one no publish will make.
-func (e env) accept(t domain.Task, v domain.ResultVersion, reason string, stopped row) (decision, error) {
+func (e env) accept(t domain.Task, v domain.ResultVersion, reason string, stopped ...row) (decision, error) {
 	next, rows, err := e.move(t, domain.Published, reason)
 	if err != nil {
 		return decision{}, err
 	}
-	return decision{task: next, rows: append(rows, stopped), effects: e.owed(next, v, v.N)}, nil
+	return decision{task: next, rows: append(rows, stopped...), effects: e.owed(next, v, v.N)}, nil
 }
 
 // noted records one runner note, once. The runner sends its notes again when its watch reopens, so a note the

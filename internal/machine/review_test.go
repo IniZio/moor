@@ -92,8 +92,8 @@ func TestAReviewPromptTheAgentTookIsNotTypedAgain(t *testing.T) {
 			k.clock.Advance(10 * time.Minute)
 			k.review()
 			k.wantTyped(1, "after its turn")
-			if got := k.load("t1").State; got != domain.Running {
-				t.Fatalf("the task is %s, want running", got)
+			if got := k.load("t1"); got.State != domain.Done || got.Failure != "" {
+				t.Fatalf("the task is %s, failure %q, want done on its first version", got.State, got.Failure)
 			}
 		})
 	}
