@@ -38,6 +38,22 @@ type ReadSet struct {
 // LeftOutHeader marks the proxy's refusal of a fetch of a repository the read set left out.
 const LeftOutHeader = "X-Left-Out"
 
+// The checkout note names the submodules it left out after the commit: LeftOutLead, the names, then LeftOutTail.
+const (
+	LeftOutLead = ", left out "
+	LeftOutTail = " (public, not covered by the GitHub App)"
+)
+
+// SplitLeftOut splits a checkout note's text "<what> at <commit>" and its left-out suffix, if any, into the text
+// before the suffix and the names the suffix lists.
+func SplitLeftOut(what string) (before, names string) {
+	before, rest, ok := strings.Cut(what, LeftOutLead)
+	if !ok {
+		return what, ""
+	}
+	return before, strings.TrimSuffix(rest, LeftOutTail)
+}
+
 // LeavesOut is true when the read set the policy came from left repo out.
 func (p Policy) LeavesOut(repo Repo) bool {
 	return slices.ContainsFunc(p.LeftOut, func(r Repo) bool { return sameRepo(r, repo) })

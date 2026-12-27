@@ -1183,6 +1183,9 @@ templ lockBox(v runView) {
 					default:
 						<span>{ v.Facts.Ref } at <span class="mo-mono">{ v.Facts.Commit }</span></span>
 				}
+				if v.Facts.LeftOut != "" {
+					<div class="os-text" data-tone="muted">{ v.Facts.LeftOut }</div>
+				}
 			}
 			if v.Ended != "" {
 				@detailRow("Ended") {

@@ -143,7 +143,7 @@ if [ -f .git/objects/info/alternates ]; then
 	exec 9<&-
 	rm .git/objects/info/alternates
 fi
-if [ -n "$left" ]; then echo ", left out $left (public, not covered by the GitHub App)" >.git/moor-left-out; fi
+if [ -n "$left" ]; then echo "` + domain.LeftOutLead + `$left` + domain.LeftOutTail + `" >.git/moor-left-out; fi
 echo "$what at $(git rev-parse --short=12 HEAD)" >.git/moor-checkout
 echo "moor-head $(git rev-parse HEAD)"
 echo "$(cat .git/moor-checkout)$(cat .git/moor-left-out 2>/dev/null)"`

@@ -18,6 +18,8 @@ type factsView struct {
 	Dur       string
 	Ref       string
 	Commit    string
+	// LeftOut is the line that names the public submodules the run repository's checkout left out, empty when it left none.
+	LeftOut string
 	// Failed is git's reason the run repository's checkout failed.
 	Failed string
 	// NoTree is a per-repository task whose start record gives the run repository no tree, so none is checked out.
@@ -286,6 +288,9 @@ func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
 	f.NoTree = t.Layout() == domain.LayoutPerRepo && !t.Lock.TreeOf(t.Repo)
 	if c, ok := tl.checkouts[t.Layout().Dir(t.Repo)]; ok {
 		f.Ref, f.Commit, f.Failed = c.ref, c.commit, c.failed
+		if c.leftOut != "" {
+			f.LeftOut = c.leftOutLine()
+		}
 	} else if t.Commit != "" {
 		f.Commit = string(t.Commit)
 	}

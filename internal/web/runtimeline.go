@@ -43,10 +43,12 @@ type note struct {
 	detail string
 }
 
-// checkout is one work tree's checkout as its latest note told it: the ref and commit, or git's reason it failed.
+// checkout is one work tree's checkout as its latest note told it: the ref and commit and the public submodules it
+// left out, or git's reason it failed.
 type checkout struct {
 	at          time.Time
 	ref, commit string
+	leftOut     string
 	failed      string
 }
 
@@ -54,11 +56,12 @@ func checkoutOf(phase, what string, at time.Time) checkout {
 	if phase == domain.PhaseCheckoutFailed {
 		return checkout{at: at, failed: what}
 	}
+	what, leftOut := domain.SplitLeftOut(what)
 	ref, commit, _ := strings.Cut(what, " at ")
-	return checkout{at: at, ref: ref, commit: commit}
+	return checkout{at: at, ref: ref, commit: commit, leftOut: leftOut}
 }
 
-// lines are the ref and the commit as two lines, or the reason the checkout failed.
+// lines are the ref and the commit as two lines and the submodules left out as a third, or the reason the checkout failed.
 func (c checkout) lines() []string {
 	switch {
 	case c.at.IsZero():
@@ -68,7 +71,16 @@ func (c checkout) lines() []string {
 	case c.commit == "":
 		return []string{c.ref}
 	}
-	return []string{c.ref, "at " + c.commit}
+	out := []string{c.ref, "at " + c.commit}
+	if c.leftOut != "" {
+		out = append(out, c.leftOutLine())
+	}
+	return out
+}
+
+// leftOutLine says which public submodules the checkout left out, and why.
+func (c checkout) leftOutLine() string {
+	return "left out " + c.leftOut + domain.LeftOutTail
 }
 
 // pull is one image pulled for the task. A runner that tells the start of a pull gives began, and the end gives ended
