@@ -43,8 +43,11 @@ func (e env) move(t domain.Task, sig domain.Signal, reason string) (domain.Task,
 	}
 	from := t.State
 	t.State = to
-	if to != domain.Waiting {
+	switch {
+	case to != domain.Waiting:
 		t.Awaits = domain.AwaitsPerson
+	case sig == domain.TurnEnded:
+		t.Awaits = domain.AwaitsIdle
 	}
 	e.stamp(&t, from, reason)
 	rows := []row{{domain.KindState, domain.StateData{From: from.String(), To: to.String(), Reason: reason}}}
@@ -76,13 +79,22 @@ func (e env) stamp(t *domain.Task, from domain.State, reason string) {
 			t.EndedAt, t.KeepUntil = time.Time{}, time.Time{}
 		}
 	case domain.Waiting:
-		t.Deadline, t.EndedAt, t.KeepUntil = time.Time{}, time.Time{}, time.Time{}
-		if t.StartedBy.Kind() == domain.PersonEvent || t.Awaits == domain.AwaitsStarted {
-			t.Deadline = e.after(e.cfg.AskExpiry)
-		}
+		e.stampWait(t)
 	case domain.Queued:
 		t.Deadline, t.EndedAt, t.KeepUntil, t.Failure = time.Time{}, time.Time{}, time.Time{}, ""
 	case domain.Starting, domain.Delivering:
+	}
+}
+
+// stampWait sets the times of a task that starts to wait. An idle task gives up its slot after ParkAfter and is done after
+// IdleEnd. A wait for the tasks it started, or an ask of a task an event started, ends after AskExpiry.
+func (e env) stampWait(t *domain.Task) {
+	t.Deadline, t.EndedAt, t.KeepUntil = time.Time{}, time.Time{}, time.Time{}
+	switch {
+	case t.Awaits == domain.AwaitsIdle:
+		t.IdleUntil, t.Deadline = e.now.Add(domain.ParkAfter), e.now.Add(domain.IdleEnd)
+	case t.StartedBy.Kind() == domain.PersonEvent || t.Awaits == domain.AwaitsStarted:
+		t.Deadline = e.after(e.cfg.AskExpiry)
 	}
 }
 

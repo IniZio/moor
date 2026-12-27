@@ -19,6 +19,8 @@ type reviewRig struct {
 	typed   int
 	deliver []int
 	err     error
+	// turns is the newest turn end heard, which the agent's working line carries as the runner's does.
+	turns int64
 }
 
 type reviewStep func(*reviewRig)
@@ -52,6 +54,7 @@ func (r *reviewRig) tick() {
 }
 
 func runs(r *reviewRig) {
+	r.turns = 0
 	r.report(task.Report{Kind: task.SlotTaken})
 	r.report(task.Report{Kind: task.PartsUp})
 }
@@ -64,19 +67,28 @@ func pubs(digest string) reviewStep {
 
 // ends is turn number turn's end, after which the machine claims the review turn, as it does between turns.
 func ends(turn int64) reviewStep {
-	return func(r *reviewRig) { r.report(task.Report{Kind: task.TurnEnded, Turn: turn}); r.tick() }
+	return func(r *reviewRig) { r.heard(turn); r.tick() }
 }
 
 // heard is turn number turn's end with no machine tick after it.
 func heard(turn int64) reviewStep {
-	return func(r *reviewRig) { r.report(task.Report{Kind: task.TurnEnded, Turn: turn}) }
+	return func(r *reviewRig) { r.heard(turn) }
+}
+
+func (r *reviewRig) heard(turn int64) {
+	r.turns = max(r.turns, turn)
+	r.report(task.Report{Kind: task.TurnEnded, Turn: turn})
 }
 
 func endsWith(turn int64, text string) reviewStep {
-	return func(r *reviewRig) { r.report(task.Report{Kind: task.TurnEnded, Turn: turn, Text: text}); r.tick() }
+	return func(r *reviewRig) {
+		r.turns = max(r.turns, turn)
+		r.report(task.Report{Kind: task.TurnEnded, Turn: turn, Text: text})
+		r.tick()
+	}
 }
 
-func works(r *reviewRig) { r.report(task.Report{Kind: task.Working}) }
+func works(r *reviewRig) { r.report(task.Report{Kind: task.Working, Turn: r.turns}) }
 
 func exits(r *reviewRig) { r.report(task.Report{Kind: task.HarnessExited}) }
 
@@ -124,6 +136,7 @@ func asks(r *reviewRig) {
 func together(turn int64) reviewStep {
 	return func(r *reviewRig) {
 		run := r.h.get(r.id).Run
+		r.turns = max(r.turns, turn)
 		heard := make(chan task.Outcome, 24)
 		var wg sync.WaitGroup
 		for range 24 {

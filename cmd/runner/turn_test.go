@@ -190,6 +190,20 @@ func TestATurnTheSessionCountsAfterOneThatLeftShellsRunningIsANewTurn(t *testing
 	}
 }
 
+// TestAWorkingLineAfterATurnThatLeftShellsRunningComesAfterThatEnd covers the first turn of a claude run that left shells
+// running: herdr-core has counted no turn yet, so the working line on the notification must still carry the end the runner
+// told, or the portal reads it as older than that end.
+func TestAWorkingLineAfterATurnThatLeftShellsRunningComesAfterThatEnd(t *testing.T) {
+	g := newRig(t)
+	lines, stop := backgroundRun(t, g)
+	defer stop()
+	core := g.desks.core("t1")
+	core.Report(sessionName, herdr.Status{App: "claude-code", State: "working", Msg: "Reading the output"})
+	if l := await(t, g.ctx, lines, "the agent working on the notification", sessionIs("t1", wire.SessionWorking)); l.Turn != 1 {
+		t.Fatalf("working line carries turn %d, want 1: the end of turn 1 came before it", l.Turn)
+	}
+}
+
 func TestARunnerRestartInTheMiddleKeepsTheTurnsToldInTheBackground(t *testing.T) {
 	g := newRig(t)
 	lines, stop := backgroundRun(t, g)

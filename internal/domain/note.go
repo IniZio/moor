@@ -143,6 +143,25 @@ const ReasonMachineRevoked = "machine revoked"
 // published, and it did not work again for IdleDone.
 const ReasonIdleDone = "answered in the session, nothing published for 30 min"
 
+// ReasonIdle is why a threaded task waits: its agent's turn ended, and a message wakes it.
+const ReasonIdle = "turn ended, idle until a message"
+
+// ReasonWoken is why an idle threaded task runs again.
+const ReasonWoken = "a message woke it"
+
+// ReasonWorking is why an idle threaded task runs again with no message: its agent works, as the runner reports or a
+// publish shows.
+const ReasonWorking = "its agent works again"
+
+// ReasonWokenSlotBack is why an idle threaded task a message woke after it gave up its slot runs again.
+const ReasonWokenSlotBack = "woken by a message, and its machine has a slot for it again"
+
+// ReasonNoTurn is why a thread's task a message ran is idle again: its runner reported no turn within TurnBeginsWithin.
+const ReasonNoTurn = "no turn began after the last message"
+
+// ReasonIdleEnded is why a threaded task went to done: nobody wrote to it for IdleEnd.
+const ReasonIdleEnded = "idle for 24 hours with no message"
+
 // NoteText joins a phase and its detail into the text of a note.
 func NoteText(phase, detail string) string {
 	if detail == "" {
