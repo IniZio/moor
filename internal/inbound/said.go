@@ -1,6 +1,7 @@
 package inbound
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -102,8 +103,8 @@ func (s *Service) committed(ctx context.Context, out routed) {
 	if out.heard != nil && s.d.Hands != nil {
 		s.d.Hands.HandHeld(ctx, out.heard.task, out.heard.line)
 	}
-	if out.started != nil && s.d.Seen != nil {
-		s.d.Seen.Saw(ctx, out.started.task, out.started.line)
+	if line := cmp.Or(out.started, out.answered); line != nil && s.d.Seen != nil {
+		s.d.Seen.Saw(ctx, line.task, line.line)
 	}
 	if s.d.Cards == nil {
 		return
@@ -222,8 +223,11 @@ type routed struct {
 	effects []task.Effect
 	heard   *heardLine
 	started *heardLine
-	cards   []domain.Card
-	refused refused
+	// answered is the line that answered the question its task waited on: it gets the surface's eyes and is typed to no
+	// one, since the answer was.
+	answered *heardLine
+	cards    []domain.Card
+	refused  refused
 }
 
 func (s *Service) routeIn(ctx context.Context, tx Tx, in domain.Inbound, pre read) (routed, error) {

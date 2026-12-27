@@ -63,7 +63,7 @@ func (s *Service) take(ctx context.Context, tx Tx, route domain.Route, said doma
 	case domain.RouteRefuse:
 		return routed{outcome: refusedSaid(said, route.Why), cards: refusedNote(o.key, said, route.Why)}, nil
 	case domain.RouteHear:
-		return s.hearSaid(ctx, tx, route.Task, line, noteCard(o.key, said.Who, ""))
+		return s.hearThread(ctx, tx, route.Task, line, noteCard(o.key, said.Who, ""))
 	case domain.RouteAsk:
 		return routed{outcome: asked(route.Choices), cards: []domain.Card{askCard(o.key, said.Name, route.Choices)}}, nil
 	case domain.RouteStart, domain.RouteThread:
