@@ -45,11 +45,7 @@ func writePermissions(b *strings.Builder, grants []ForgeGrant) {
 	}
 	b.WriteString("permissions:\n  forge:\n")
 	for _, g := range grants {
-		items := mapped(g.Actions, func(a ForgeAction) string { return string(a) })
-		for _, r := range g.Pushes {
-			items = append(items, "{push: {branches: ["+strings.Join(mapped(r.Branches, strconv.Quote), ", ")+"]"+pathsPart(r.Paths)+"}}")
-		}
-		writeEntry(b, g.key(), items)
+		writeEntry(b, g.key(), grantItems(g))
 	}
 	if slices.ContainsFunc(grants, func(g ForgeGrant) bool { return len(g.DefaultPaths) > 0 }) {
 		b.WriteString("  push_default:\n")
@@ -59,6 +55,24 @@ func writePermissions(b *strings.Builder, grants []ForgeGrant) {
 			writeEntry(b, g.key(), mapped(g.DefaultPaths, strconv.Quote))
 		}
 	}
+}
+
+// grantItems are the items of g's entry under permissions.forge: its actions, then its push rules.
+func grantItems(g ForgeGrant) []string {
+	items := mapped(g.Actions, func(a ForgeAction) string { return string(a) })
+	for _, r := range g.Pushes {
+		items = append(items, "{push: {branches: ["+strings.Join(mapped(r.Branches, strconv.Quote), ", ")+"]"+pathsPart(r.Paths)+"}}")
+	}
+	return items
+}
+
+// ForgeValue is grants as the YAML value of permissions.forge, one flow mapping, for a keyed edit of a spec.
+func ForgeValue(grants []ForgeGrant) string {
+	entries := make([]string, len(grants))
+	for i, g := range grants {
+		entries[i] = strconv.Quote(g.key()) + ": [" + strings.Join(grantItems(g), ", ") + "]"
+	}
+	return "{" + strings.Join(entries, ", ") + "}"
 }
 
 func pathsPart(paths []string) string {

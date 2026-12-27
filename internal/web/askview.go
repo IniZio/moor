@@ -271,8 +271,9 @@ func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecC
 			s.fillTaskSpec(ctx, t, c, v)
 		}
 	case domain.RepoSpecKind:
-		if _, ok := t.SettingsRepo().Repo(); ok && s.deps.RepoSpecs != nil {
-			diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.SettingsRepo(), c.Base, c.Text)
+		if _, ok := c.Settings(t).Repo(); ok && s.deps.RepoSpecs != nil {
+			diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, c.Settings(t), c.Base, c.Text)
+			v.Access = s.linkLines(ctx, c)
 		}
 	case domain.SettingsKind:
 		if s.deps.Settings != nil {

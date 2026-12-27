@@ -37,6 +37,7 @@ var settingsDoors = map[door]struct {
 	{"cmd/portal/rewritedocs.go", "saveNewForms"}:           {1, "each repository with a stored spec, rewritten at start"},
 	{"cmd/portal/slack.go", "slackRepos.channelRepos"}:      {1, "each allowed repository, read for the channels it names"},
 	{"cmd/portal/warm.go", "warmHome.Repository"}:           {1, "a warm build's repository"},
+	{"internal/domain/ask.go", "SpecChange.Settings"}:       {1, "a link proposal's stored repository, whose settings a person applies the link to"},
 	{"internal/repospec/service.go", "Service.PromptForge"}: {1, "the repository a start names, the channel's or the form's, before its task exists"},
 	{"internal/repospec/service.go", "Service.Save"}:        {1, "a settings write, whose caller names the repository by a URL or Task.SettingsRepo"},
 	{"internal/web/repositories.go", "server.repoHeadOf"}:   {1, "the repository the URL names"},
