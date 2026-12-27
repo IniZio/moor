@@ -7,6 +7,8 @@ var (
 	ErrStaleVersion = errors.New("stale task version")
 	// ErrExists is a create that hit the task id or the event key of another task.
 	ErrExists = errors.New("already exists")
+	// ErrUnreadableSecret is a stored secret the key in hand does not open, as after the key changed.
+	ErrUnreadableSecret = errors.New("the stored value does not open")
 )
 
 // TaskWrite is one atomic write of a task, its new events and at most one new result version.
