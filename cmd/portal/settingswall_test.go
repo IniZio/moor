@@ -6,7 +6,9 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/packages"
@@ -19,29 +21,118 @@ const (
 	portalPath = modulePath + "/cmd/portal"
 )
 
-// settingsDoors are the packages that may call domain.RepoSettings, the one door to repository settings for a reader that
-// names a repository and holds no task: the Repositories screen, a warm build, the Slack channel lists and the settings
-// service's own writes. A package not listed, a new one too, may not.
-var settingsDoors = []string{portalPath, modulePath + "/internal/repospec", modulePath + "/internal/web"}
+// door is where product code calls domain.RepoSettings: a file, by its path in the module, and the function it is in.
+type door struct{ file, fn string }
+
+// settingsDoors are the calls of domain.RepoSettings in product code, the one way from a domain.Repo to a
+// domain.SettingsRepo, with how many each function holds and why its repository comes from no task. A task asks
+// Task.SettingsRepo. A call not listed, or a function that holds more than listed, fails the wall.
+var settingsDoors = map[door]struct {
+	n   int
+	why string
+}{
+	{"cmd/portal/access.go", "proxyAPI.buildPolicy"}:        {1, "a warm build's row, which is no task"},
+	{"cmd/portal/access.go", "proxyAPI.Value"}:              {1, "a warm build's row, which is no task"},
+	{"cmd/portal/readsets.go", "admitMaking"}:               {1, "admitMaking: Admit of the repository a start names, before its task exists"},
+	{"cmd/portal/rewritedocs.go", "saveNewForms"}:           {1, "each repository with a stored spec, rewritten at start"},
+	{"cmd/portal/slack.go", "slackRepos.channelRepos"}:      {1, "each allowed repository, read for the channels it names"},
+	{"cmd/portal/warm.go", "warmHome.Repository"}:           {1, "a warm build's repository"},
+	{"internal/repospec/service.go", "Service.PromptForge"}: {1, "the repository a start names, the channel's or the form's, before its task exists"},
+	{"internal/repospec/service.go", "Service.Save"}:        {1, "a settings write, whose caller names the repository by a URL or Task.SettingsRepo"},
+	{"internal/web/repositories.go", "server.repoHeadOf"}:   {1, "the repository the URL names"},
+	{"internal/web/repospec.go", "server.repoSpecPage"}:     {1, "the repository the URL names"},
+	{"internal/web/repospec.go", "server.repoKeysPage"}:     {1, "the repository the URL names"},
+	{"internal/web/repospec.go", "server.wroteSecret"}:      {1, "the repository of a secret write, which the URL names"},
+	{"internal/web/repospec.go", "server.repoSecrets"}:      {1, "the repository the URL names"},
+	{"internal/web/repospec.go", "server.getRepoSpec"}:      {2, "the repository the URL names"},
+	{"internal/web/repospec.go", "server.repoSpecVersions"}: {1, "the repository the URL names"},
+}
 
 // rawByRepo are the reads of a repository's prompt settings, warm state or home skills that still take a repository raw.
 // A task's own repository goes to none of them, nor to domain.RepoSettings.
 var rawByRepo = []string{"ArchiveFor", "PatchesFor", "PlacedFor", "Pick", "PromptForge"}
 
-// No package reads repository settings by a task's own repository, and only the listed packages open the door that takes
-// a repository raw: every reader of a task's settings asks Task.SettingsRepo, so a thread reads none of the home's.
+// Product code calls domain.RepoSettings only where settingsDoors lists, as many times as listed, and reads no raw
+// repository setting by a task's own repository: every reader of a task's settings asks Task.SettingsRepo, so a thread
+// reads none of the home's.
 func TestSettingsWallHoldsInEveryPackage(t *testing.T) {
 	t.Parallel()
 	pkgs := loadModule(t)
+	found := map[door]int{}
 	for _, p := range pkgs {
-		for _, bad := range wallBreaches(p.Fset, p.PkgPath, p.Syntax, p.TypesInfo) {
+		for _, bad := range wallBreaches(p.Fset, p.Syntax, p.TypesInfo) {
 			t.Error(bad)
+		}
+		for d, n := range doorCalls(p.Fset, p.PkgPath, p.Syntax, p.TypesInfo) {
+			found[d] += n
+		}
+	}
+	wantListedDoors(t, found)
+}
+
+// wantListedDoors fails for each function whose calls of domain.RepoSettings in found differ from settingsDoors.
+func wantListedDoors(t *testing.T, found map[door]int) {
+	t.Helper()
+	for d, n := range found {
+		if want, ok := settingsDoors[d]; !ok || n != want.n {
+			t.Errorf("%s %s calls domain.RepoSettings %d times, the wall lists %d: a task asks Task.SettingsRepo", d.file, d.fn, n, want.n)
+		}
+	}
+	for d, want := range settingsDoors {
+		if found[d] == 0 {
+			t.Errorf("%s %s is listed for %d calls of domain.RepoSettings and holds none: drop it from the list", d.file, d.fn, want.n)
 		}
 	}
 }
 
-// The reviewer's eight ways round the wall: each is refused by the compiler, since every reader takes a SettingsRepo, or
-// is caught by the wall.
+// doorCalls counts the calls of domain.RepoSettings in files, of the package at path, by file and enclosing function.
+func doorCalls(fset *token.FileSet, path string, files []*ast.File, info *types.Info) map[door]int {
+	out := map[door]int{}
+	dir := strings.TrimPrefix(path, modulePath+"/")
+	for _, f := range files {
+		file := dir + "/" + filepath.Base(fset.Position(f.Pos()).Filename)
+		for _, decl := range f.Decls {
+			fn := declName(decl)
+			ast.Inspect(decl, func(n ast.Node) bool {
+				if c, ok := n.(*ast.CallExpr); ok && isDoor(info, c) {
+					out[door{file, fn}]++
+				}
+				return true
+			})
+		}
+	}
+	return out
+}
+
+func isDoor(info *types.Info, c *ast.CallExpr) bool {
+	fn, ok := typeutil.Callee(info, c).(*types.Func)
+	return ok && fn.Pkg() != nil && fn.Pkg().Path() == domainPath && fn.Name() == "RepoSettings"
+}
+
+// declName is a function's name, Type.Method for a method, and the package's for any other declaration.
+func declName(decl ast.Decl) string {
+	fd, ok := decl.(*ast.FuncDecl)
+	if !ok {
+		return "(package)"
+	}
+	if fd.Recv == nil || len(fd.Recv.List) == 0 {
+		return fd.Name.Name
+	}
+	typ := ast.Unparen(fd.Recv.List[0].Type)
+	if star, ok := typ.(*ast.StarExpr); ok {
+		typ = star.X
+	}
+	if idx, ok := typ.(*ast.IndexExpr); ok {
+		typ = idx.X
+	}
+	if id, ok := typ.(*ast.Ident); ok {
+		return id.Name + "." + fd.Name.Name
+	}
+	return fd.Name.Name
+}
+
+// The reviewers' ways round the wall: each is refused by the compiler, since every reader takes a SettingsRepo, or is a
+// call of domain.RepoSettings the wall does not list.
 func TestSettingsWallRefusesEachWayRoundIt(t *testing.T) {
 	t.Parallel()
 	pkgs := loadModule(t)
@@ -56,6 +147,7 @@ func TestSettingsWallRefusesEachWayRoundIt(t *testing.T) {
 			path, files = c.pkg, nil
 		}
 		breaches, err := checkBypass(pkgs[portal].Fset, path, files, c.src, imports)
+		t.Logf("%s: compile error %v, refused %q", c.name, err != nil, breaches)
 		switch {
 		case c.compiles && err != nil:
 			t.Errorf("%s: does not compile, want it to compile and be caught: %v", c.name, err)
@@ -81,10 +173,10 @@ func loadModule(t *testing.T) []*packages.Package {
 	return pkgs
 }
 
-// wallBreaches are the places in files, of the package at path, that read repository settings by a task's own
-// repository, or open domain.RepoSettings from a package not on settingsDoors.
-func wallBreaches(fset *token.FileSet, path string, files []*ast.File, info *types.Info) []string {
-	w := wall{info: info, path: path, aliases: taskRepoAliases(files, info)}
+// wallBreaches are the places in files, of the package at path, that read raw repository settings or save settings by a
+// task's own repository.
+func wallBreaches(fset *token.FileSet, files []*ast.File, info *types.Info) []string {
+	w := wall{info: info, aliases: taskRepoAliases(files, info)}
 	var out []string
 	for _, f := range files {
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -99,7 +191,6 @@ func wallBreaches(fset *token.FileSet, path string, files []*ast.File, info *typ
 
 type wall struct {
 	info    *types.Info
-	path    string
 	aliases map[types.Object]bool
 }
 
@@ -120,11 +211,7 @@ func (w wall) callBreach(c *ast.CallExpr) string {
 	if !ok {
 		return ""
 	}
-	door := fn.Pkg() != nil && fn.Pkg().Path() == domainPath && fn.Name() == "RepoSettings"
-	switch {
-	case door && !slices.Contains(settingsDoors, w.path):
-		return "calls domain.RepoSettings from a package not on the wall's allow list"
-	case (door || slices.Contains(rawByRepo, fn.Name())) && slices.ContainsFunc(c.Args, w.holdsTaskRepo):
+	if slices.Contains(rawByRepo, fn.Name()) && slices.ContainsFunc(c.Args, w.holdsTaskRepo) {
 		return "reads repository settings by a task's own repository; ask Task.SettingsRepo"
 	}
 	return ""
@@ -236,8 +323,8 @@ type importerFunc func(path string) (*types.Package, error)
 
 func (f importerFunc) Import(path string) (*types.Package, error) { return f(path) }
 
-// checkBypass type-checks src as a file of the package at path beside files, both of fset, and gives the wall's breaches in src, or
-// the compiler's first error.
+// checkBypass type-checks src as a file of the package at path beside files, both of fset, and gives the wall's breaches
+// in src and its calls of domain.RepoSettings that settingsDoors does not list, or the compiler's first error.
 func checkBypass(fset *token.FileSet, path string, files []*ast.File, src string, imports map[string]*types.Package) ([]string, error) {
 	f, err := parser.ParseFile(fset, "bypass.go", src, 0)
 	if err != nil {
@@ -248,7 +335,13 @@ func checkBypass(fset *token.FileSet, path string, files []*ast.File, src string
 	if _, err := conf.Check(path, fset, append(slices.Clone(files), f), info); err != nil {
 		return nil, fmt.Errorf("check: %w", err)
 	}
-	return wallBreaches(fset, path, []*ast.File{f}, info), nil
+	out := wallBreaches(fset, []*ast.File{f}, info)
+	for d, n := range doorCalls(fset, path, []*ast.File{f}, info) {
+		if want, ok := settingsDoors[d]; !ok || n > want.n {
+			out = append(out, fmt.Sprintf("%s %s calls domain.RepoSettings %d times, listed %d", d.file, d.fn, n, want.n))
+		}
+	}
+	return out, nil
 }
 
 const bypassImports = `import (
@@ -299,6 +392,48 @@ func bypassReads(ctx context.Context, reads *readSets, t domain.Task) { _, _ = r
 `},
 	{name: "a pointer to a task", compiles: true, src: "package main\n" + bypassImports + `
 func bypassPointer(t *domain.Task) domain.SettingsRepo { return domain.RepoSettings(t.Repo) }
+`},
+	{name: "a task's work's repository", compiles: true, src: "package main\n" + bypassImports + `
+func bypassWork(ctx context.Context, specs *repospec.Service, t domain.Task) {
+	_, _ = specs.Current(ctx, domain.RepoSettings(t.Work().Repo))
+}
+`},
+	{name: "a function that gives a task's repository", compiles: true, src: "package main\n" + bypassImports + `
+func bypassRepoOf(t domain.Task) domain.Repo { return t.Repo }
+func bypassFunc(ctx context.Context, specs *repospec.Service, t domain.Task) {
+	_, _ = specs.Current(ctx, domain.RepoSettings(bypassRepoOf(t)))
+}
+`},
+	{name: "a struct field", compiles: true, src: "package main\n" + bypassImports + `
+type bypassHolder struct{ repo domain.Repo }
+func bypassField(ctx context.Context, specs *repospec.Service, t domain.Task) {
+	h := bypassHolder{repo: t.Repo}
+	_, _ = specs.Current(ctx, domain.RepoSettings(h.repo))
+}
+`},
+	{name: "a map value", compiles: true, src: "package main\n" + bypassImports + `
+func bypassMap(ctx context.Context, specs *repospec.Service, t domain.Task) {
+	m := map[string]domain.Repo{"own": t.Repo}
+	_, _ = specs.Current(ctx, domain.RepoSettings(m["own"]))
+}
+`},
+	{name: "an interface method", compiles: true, src: "package main\n" + bypassImports + `
+type bypassRepoer interface{ Own() domain.Repo }
+type bypassTask domain.Task
+func (b bypassTask) Own() domain.Repo { return b.Repo }
+func bypassIface(ctx context.Context, specs *repospec.Service, t domain.Task) {
+	var r bypassRepoer = bypassTask(t)
+	_, _ = specs.Current(ctx, domain.RepoSettings(r.Own()))
+}
+`},
+	{name: "a closure", compiles: true, src: "package main\n" + bypassImports + `
+func bypassClosure(ctx context.Context, specs *repospec.Service, t domain.Task) {
+	own := func() domain.Repo { return t.Repo }
+	_, _ = specs.Current(ctx, domain.RepoSettings(own()))
+}
+`},
+	{name: "latestSpec of a task's repository", src: "package main\n" + bypassImports + `
+func bypassLatest(ctx context.Context, db *store.Store, t domain.Task) { _, _ = latestSpec(db)(ctx, t.Repo) }
 `},
 	{name: "a new package", pkg: modulePath + "/internal/brandnew", compiles: true, src: `package brandnew
 

@@ -93,14 +93,15 @@ func (s *Service) newest(ctx context.Context, sr domain.SettingsRepo) (domain.Se
 // SaveNewForm saves the newest version of the repository's spec once more without the secret key a version stored
 // before secrets left the document holds, as by noting why, and gives the version saved. A newest version with none,
 // or one another replica saved over first, gives version 0: the store's base check lets one of several starts save it.
-func (s *Service) SaveNewForm(ctx context.Context, repo domain.Repo, by domain.Person, note string) (domain.SettingsVersion, error) {
-	cur, err := s.newest(ctx, domain.RepoSettings(repo))
+func (s *Service) SaveNewForm(ctx context.Context, sr domain.SettingsRepo, by domain.Person, note string) (domain.SettingsVersion, error) {
+	cur, err := s.newest(ctx, sr)
 	if err != nil || cur.N == 0 {
 		return domain.SettingsVersion{}, err
 	}
 	if _, err := s.parser.Parse(cur.Text); err == nil {
 		return domain.SettingsVersion{}, nil
 	}
+	repo, _ := sr.Repo()
 	_, text, err := s.parser.Read(cur.Text)
 	if err != nil {
 		return domain.SettingsVersion{}, fmt.Errorf("read repo spec of %s v%d: %w", repo.Key(), cur.N, err)
@@ -182,7 +183,8 @@ func (s *Service) PromptForge(ctx context.Context, repo domain.Repo) ([]domain.F
 
 // Save stores the document as a new version, refusing a base that is not the newest version.
 func (s *Service) Save(ctx context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error) {
-	cur, err := s.newest(ctx, domain.RepoSettings(in.Repo))
+	sr := domain.RepoSettings(in.Repo)
+	cur, err := s.newest(ctx, sr)
 	if err != nil {
 		return domain.SettingsSaved{}, err
 	}
@@ -197,7 +199,7 @@ func (s *Service) Save(ctx context.Context, in domain.RepoSpecSave) (domain.Sett
 	}
 	v, err := s.store.SaveRepoSpec(ctx, domain.RepoSpecWrite{Repo: in.Repo, Base: in.Base, Text: in.Text, Note: in.Note, By: in.By, At: s.clock.Now()})
 	if err != nil {
-		return domain.SettingsSaved{}, s.staleOrErr(ctx, in.Repo, fmt.Errorf("save repo spec: %w", err))
+		return domain.SettingsSaved{}, s.staleOrErr(ctx, sr, fmt.Errorf("save repo spec: %w", err))
 	}
 	if s.saved != nil {
 		s.saved(in.Repo)
@@ -219,11 +221,11 @@ func (s *Service) Remove(ctx context.Context, repo domain.Repo) error {
 }
 
 // staleOrErr names the newest version when the store refused a stale base, so the person can reload.
-func (s *Service) staleOrErr(ctx context.Context, repo domain.Repo, err error) error {
+func (s *Service) staleOrErr(ctx context.Context, sr domain.SettingsRepo, err error) error {
 	if !errors.Is(err, domain.ErrStaleSettings) {
 		return err
 	}
-	newest, curErr := s.Current(ctx, domain.RepoSettings(repo))
+	newest, curErr := s.Current(ctx, sr)
 	if curErr != nil {
 		return err
 	}
@@ -373,11 +375,11 @@ func (s *Service) History(ctx context.Context, sr domain.SettingsRepo) ([]domain
 // AllowBlocked adds the requests to their repository's spec as one version and settles them in every task on it. A
 // request an org rule covers, an ask entry held, or on a forge host is refused: the spec could not widen it.
 func (s *Service) AllowBlocked(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error) {
-	rows, scope, err := s.allowable(ctx, ids)
+	rows, scope, sr, err := s.allowable(ctx, ids)
 	if err != nil {
 		return domain.RepoSpecAllow{}, err
 	}
-	cur, err := s.Current(ctx, domain.RepoSettings(scope.Repo))
+	cur, err := s.Current(ctx, sr)
 	if err != nil {
 		return domain.RepoSpecAllow{}, err
 	}
@@ -434,32 +436,33 @@ func orgRuleName(org domain.Settings) func(host string, port int) string {
 }
 
 // allowable is the rows of ids and the scope they settle, all on one repository.
-func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, domain.BlockedScope, error) {
+func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, domain.BlockedScope, domain.SettingsRepo, error) {
 	org, err := s.org.Newest(ctx)
 	if err != nil {
-		return nil, domain.BlockedScope{}, fmt.Errorf("allow for the repository: %w", err)
+		return nil, domain.BlockedScope{}, domain.SettingsRepo{}, fmt.Errorf("allow for the repository: %w", err)
 	}
 	covered := orgRuleName(org)
 	var rows []domain.BlockedRequest
+	var sr domain.SettingsRepo
 	var repo domain.Repo
 	for _, id := range ids {
 		b, t, err := s.rowOn(ctx, id)
 		if err != nil {
-			return nil, domain.BlockedScope{}, err
+			return nil, domain.BlockedScope{}, sr, err
 		}
 		own, has := t.SettingsRepo().Repo()
 		if len(rows) == 0 {
-			repo = own
+			sr, repo = t.SettingsRepo(), own
 		}
 		if !has || !b.AllowsForRepo() || covered(b.Host, b.Port) != "" || own != repo {
-			return nil, domain.BlockedScope{}, fmt.Errorf("blocked request %s for %s: %w", b.Request(), repo.Path, domain.ErrRefused)
+			return nil, domain.BlockedScope{}, sr, fmt.Errorf("blocked request %s for %s: %w", b.Request(), repo.Path, domain.ErrRefused)
 		}
 		rows = append(rows, b)
 	}
 	if len(rows) == 0 {
-		return nil, domain.BlockedScope{}, fmt.Errorf("allow for the repository: no request: %w", domain.ErrNotFound)
+		return nil, domain.BlockedScope{}, sr, fmt.Errorf("allow for the repository: no request: %w", domain.ErrNotFound)
 	}
 	scope := domain.BlockedScopeOf(rows)
 	scope.Repo = repo
-	return rows, scope, nil
+	return rows, scope, sr, nil
 }

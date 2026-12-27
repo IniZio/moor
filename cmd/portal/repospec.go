@@ -109,10 +109,10 @@ func newestOf(db latestRepoSpecs) func(context.Context, domain.SettingsRepo) (do
 	return db.LatestRepoSpec
 }
 
-// latestSpec reads the newest spec of a repository, the empty one when it has none.
-func latestSpec(db latestRepoSpecs) func(context.Context, domain.Repo) (domain.RepoSpec, error) {
-	return func(ctx context.Context, repo domain.Repo) (domain.RepoSpec, error) {
-		v, err := db.LatestRepoSpec(ctx, domain.RepoSettings(repo))
+// latestSpec reads the newest spec of a settings repository, the empty one when it has none.
+func latestSpec(db latestRepoSpecs) func(context.Context, domain.SettingsRepo) (domain.RepoSpec, error) {
+	return func(ctx context.Context, sr domain.SettingsRepo) (domain.RepoSpec, error) {
+		v, err := db.LatestRepoSpec(ctx, sr)
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.RepoSpec{}, nil
 		}

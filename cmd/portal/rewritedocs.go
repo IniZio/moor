@@ -41,7 +41,7 @@ func saveNewForms(ctx context.Context, svc *settings.Service, specs *repospec.Se
 		return
 	}
 	for _, repo := range repos {
-		if v, err := specs.SaveNewForm(ctx, repo, secretsOut, rewriteNote); err != nil {
+		if v, err := specs.SaveNewForm(ctx, domain.RepoSettings(repo), secretsOut, rewriteNote); err != nil {
 			slog.Warn("repo spec not saved in the new form", "repo", repo.Key(), "err", err)
 		} else if v.N > 0 {
 			slog.Info("repo spec saved in the new form", "repo", repo.Key(), "version", v.N)
