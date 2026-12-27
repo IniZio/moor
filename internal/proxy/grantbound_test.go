@@ -124,11 +124,20 @@ func initialGitHubAPI(t *testing.T) domain.Rule {
 // TestTheOwnRepositoryIsJudgedBySettingsAloneWhateverItsGrant proves the own repository's verdicts are what they are
 // with no grant at all, as before grants opened API paths, under initial.go's entries and narrowed ones.
 func TestTheOwnRepositoryIsJudgedBySettingsAloneWhateverItsGrant(t *testing.T) {
-	words := [][]domain.ForgeAction{readWord, {domain.ForgePush}, prWords, {domain.ForgeComment}, {domain.ForgeReview}, {domain.ForgeLabel},
-		{domain.ForgeRead, domain.ForgePush, domain.ForgePullRequest, domain.ForgeComment, domain.ForgeReview, domain.ForgeLabel}}
-	paths := []string{"/repos/example-org/shop-web/contents/x", "/repos/example-org/shop-web/pulls", "/repos/example-org/shop-web/pulls/3",
+	words := [][]domain.ForgeAction{
+		readWord,
+		{domain.ForgePush},
+		prWords,
+		{domain.ForgeComment},
+		{domain.ForgeReview},
+		{domain.ForgeLabel},
+		{domain.ForgeRead, domain.ForgePush, domain.ForgePullRequest, domain.ForgeComment, domain.ForgeReview, domain.ForgeLabel},
+	}
+	paths := []string{
+		"/repos/example-org/shop-web/contents/x", "/repos/example-org/shop-web/pulls", "/repos/example-org/shop-web/pulls/3",
 		"/repos/example-org/shop-web/issues/3", "/repos/example-org/shop-web/issues/3/comments", "/repos/example-org/shop-web/labels",
-		"/repos/example-org/shop-web/pulls/3/merge", "/repos/Example-Org/Shop-Web/pulls", "/graphql", "/user"}
+		"/repos/example-org/shop-web/pulls/3/merge", "/repos/Example-Org/Shop-Web/pulls", "/graphql", "/user",
+	}
 	settings := map[string]domain.Rule{
 		"initial":  initialGitHubAPI(t),
 		"narrowed": apiRule(t, "github-api", "api.github.com", "github", "GET /repos/{repo}/issues/**"),
