@@ -61,8 +61,9 @@ func (c *askCards) press(ctx context.Context, delivery string, d slack.Decide) (
 
 // decide checks a press in order, all here and none on the card: the presser is a person moor knows, as a said line's
 // writer is; the press is on the card kept for that ask in its task's thread; an open proposal may still be decided on
-// that card. Then it answers as the run page does, as the presser. A refused answer is whispered in the page's words, and
-// the card is shown again as the stored ask now is.
+// that card. Then it answers as the run page does, as the presser. A refused answer is whispered in the page's words. Only
+// an answer the store records edits the card, from the ask as read after it, so a press that decided nothing never puts
+// back the buttons of an ask it read while open.
 func (c *askCards) decide(ctx context.Context, d slack.Decide) (string, error) {
 	if why, err := c.presserRefusal(ctx, d); err != nil || why != "" {
 		if err == nil {
@@ -103,13 +104,9 @@ func (c *askCards) onItsCard(ctx context.Context, d slack.Decide, t domain.Task,
 	return !a.Open() || c.card(ctx, t, a).Buttons()
 }
 
-// refused tells the presser why their answer was refused, in the page's words, and shows the card again as the stored
-// ask now is.
+// refused tells the presser why their answer was refused, in the page's words.
 func (c *askCards) refused(ctx context.Context, d slack.Decide, got domain.Ask, err error) string {
 	c.whisper(ctx, d, pressRefusal(got, err))
-	if err := c.edit(ctx, d.At, d.Task, d.Ask); err != nil {
-		slog.WarnContext(ctx, "slack: show a proposal's card again", "task", d.Task, "ask", d.Ask, "err", err)
-	}
 	return "refused: " + err.Error()
 }
 
