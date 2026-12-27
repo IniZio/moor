@@ -21,7 +21,7 @@ import (
 
 const (
 	// slackAppSecret is the organisation secret that holds the Slack app's app-level token, which opens the socket.
-	slackAppSecret = "slack-app"
+	slackAppSecret = domain.SlackAppSecret
 	// slackReadEvery is how often a replica reads the Slack deliveries kept and not read yet, besides after each keep.
 	slackReadEvery = 5 * time.Second
 	// slackLinkEvery is how long a replica waits to try the app-level token again after Slack refused it.

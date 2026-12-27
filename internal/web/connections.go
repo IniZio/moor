@@ -32,6 +32,10 @@ type keyRow struct {
 	Open bool
 	// Called names the key in its controls' labels when the page words it apart from its Name, as Your keys does.
 	Called string
+	// Optional marks a key nothing needs until a person turns the service on, so it is no missing value while unset.
+	Optional bool
+	// Note is a sentence under the row, such as why Slack is not connected.
+	Note string
 }
 
 func (k keyRow) setLabel() string {
@@ -121,7 +125,7 @@ func (v connectionsView) canEdit() bool { return !v.ReadOnly }
 func (v connectionsView) missing() int {
 	n := 0
 	for _, k := range slices.Concat(v.App, v.Keys, v.Agent) {
-		if !k.set() {
+		if !k.set() && !k.Optional {
 			n++
 		}
 	}
@@ -130,10 +134,21 @@ func (v connectionsView) missing() int {
 
 // lead is the line after the section's name in the top bar, before the count of missing values.
 func (v connectionsView) lead() string {
-	if n := len(v.Keys) + len(v.Agent); n != 1 {
+	if n := v.keyCount(); n != 1 {
 		return "GitHub and " + strconv.Itoa(n) + " keys"
 	}
 	return "GitHub and 1 key"
+}
+
+// keyCount is the keys the page lists, not counting one of a service nobody turned on that has no value.
+func (v connectionsView) keyCount() int {
+	n := 0
+	for _, k := range slices.Concat(v.Keys, v.Agent) {
+		if k.set() || !k.Optional {
+			n++
+		}
+	}
+	return n
 }
 
 // storedOn is the day a value was stored, as the row shows it beside who stored it.
@@ -206,7 +221,33 @@ func keyRowOf(c domain.SecretChip) keyRow {
 	if field == domain.FieldValue {
 		row.Name = conn
 	}
+	if conn == domain.SlackAppSecret {
+		row.Use, row.Unused, row.Optional = slackAppUse, false, true
+	}
 	return row
+}
+
+// slackSurface is the name the portal keeps Slack's link state under, as the Slack adapter's source is named.
+const slackSurface = "slack"
+
+// slackAppUse says what the slack-app key is, as a person reads it.
+const slackAppUse = "Lets moor hear mentions in Slack"
+
+// withSlackLink puts why Slack is not connected under the slack-app row, only while its secret is set: a refused or
+// unreachable token is worth saying, but the portal keeps a reason on every install with no secret, and an organisation
+// that never asked for Slack reads no warning. It always lists the row, unset when the secret was never set, as the one
+// place a person learns Slack can be turned on.
+func withSlackLink(keys []keyRow, reason string) []keyRow {
+	key := domain.SecretKey(domain.SlackAppSecret, domain.FieldValue)
+	at := func() int { return slices.IndexFunc(keys, func(k keyRow) bool { return k.Key == key }) }
+	if at() < 0 {
+		keys = append(keys, keyRowOf(domain.SecretChip{Name: key}))
+		slices.SortFunc(keys, func(a, b keyRow) int { return strings.Compare(a.Name, b.Name) })
+	}
+	if row := &keys[at()]; row.set() {
+		row.Note = reason
+	}
+	return keys
 }
 
 // reachOf says how many repositories the GitHub App reaches and in whose organisation, and where its owner changes that.
@@ -248,6 +289,7 @@ func (s *server) keysViewOf(r *http.Request) (connectionsView, error) {
 	}
 	app, hasApp := doc.GitHubApp()
 	gh, keys := keyRowsOf(base.Chips, app, hasApp)
+	keys = withSlackLink(keys, s.slackReason(r.Context()))
 	keys, agent := agentRows(keys, doc)
 	return connectionsView{secretsView: base, App: gh, Keys: keys, Agent: agent, Page: "/settings/connections", now: s.now()}, nil
 }
@@ -264,6 +306,19 @@ func agentRows(keys []keyRow, doc domain.Settings) (other, agent []keyRow) {
 		}
 	}
 	return other, agent
+}
+
+// slackReason is why the portal could not open its link to Slack, empty while it is open or when none was kept. A read
+// that fails says nothing, as the page does without the sentence.
+func (s *server) slackReason(ctx context.Context) string {
+	if s.deps.Links == nil {
+		return ""
+	}
+	reason, _, err := s.deps.Links.SurfaceLink(ctx, slackSurface)
+	if err != nil {
+		return ""
+	}
+	return reason
 }
 
 func (s *server) connectionsViewOf(r *http.Request) (connectionsView, error) {

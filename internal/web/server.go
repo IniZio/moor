@@ -73,12 +73,20 @@ type RepositoryList interface {
 	List(ctx context.Context) domain.RepositoryList
 }
 
+// SurfaceLinks says why the link to a chat surface is not open, as the portal kept it: empty while it is, and false when
+// none was kept.
+type SurfaceLinks interface {
+	SurfaceLink(ctx context.Context, surface string) (reason string, kept bool, err error)
+}
+
 // Deps are the parts the server calls.
 type Deps struct {
 	// Keyboard is shared with the machine control, which holds its lines back while a person is in the middle of one.
 	// Left nil, the portal keeps its own.
 	Keyboard *conversation.Keyboard
 	Settings SettingsService
+	// Links is why the link to Slack is not open. Left nil, Connections says nothing of it.
+	Links SurfaceLinks
 	// RepoSpecs is the repository specs. Left nil, the portal serves none.
 	RepoSpecs RepoSpecService
 	// PromptSettings is the GitHub access a repository's settings give the prompts started there. Left nil, the pages

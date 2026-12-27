@@ -1,0 +1,30 @@
+package yamlfile
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// The schema an editor shows for the slack key says a prompt starts a task there, as well as that saved tasks notify there,
+// and that leaving it out does neither.
+func TestTheRepoSpecSchemaSaysTheSlackKeyStartsTasksAsWellAsNotifies(t *testing.T) {
+	raw, err := json.Marshal(RepoSpecSchema())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Properties map[string]struct {
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := doc.Properties["slack"].Description
+	for _, want := range []string{"starts a task on this repository", "notify: [slack]", "start nothing from Slack and post nothing"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the slack key's description is %q, want %q in it", got, want)
+		}
+	}
+}

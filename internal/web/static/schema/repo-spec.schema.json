@@ -214,7 +214,7 @@
     },
     "slack": {
       "type": "string",
-      "description": "The Slack channel, by id or #name, that saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to post nothing."
+      "description": "The Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to start nothing from Slack and post nothing."
     }
   },
   "additionalProperties": false,

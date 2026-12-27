@@ -50,7 +50,7 @@ func RepoSpecKeys() []RepoSpecKey {
 		{"secrets", "map of a name to {hosts, send, allow}, a key and the hosts it is sent to; its value is set on the repository's Keys tab, never here"},
 		{"read", "list of extra repositories to read, as host/owner/name"},
 		{"prompts", "what a prompt started on this repository starts with: permissions: {forge: {\".\": [read, push]}}, the GitHub access it gets; leave it out for read only, or write \".\": [] for none"},
-		{string(NotifySlack), "the Slack channel, by id or #name, that saved tasks which notify slack tell this repository's results in"},
+		{string(NotifySlack), "the Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks that notify slack tell their results"},
 	}
 }
 
