@@ -69,7 +69,7 @@ func TestAnAppliedProposalThatAddsAHostReachesTheRunningTasksNextPolicyRead(t *t
 	card.has(t, http.StatusOK, "Adds host "+advisoryHost+": GET|HEAD /**", "Its permissions reach this task once applied.")
 	card.lacks(t, "Its other changes are saved")
 	a.answerAsk("61", ask, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
-	if line := a.storedAsk("61", ask).AnswerLine(); !strings.Contains(line, "this run has its access now: Adds host "+advisoryHost+": GET|HEAD /**.") {
+	if line := a.storedAsk("61", ask).AnswerLine(); !strings.Contains(line, "this run can now reach "+advisoryHost+": GET|HEAD /**.") {
 		t.Errorf("the agent is told %q, want the host it now reaches", line)
 	}
 	after := a.boxPolicy(tk, "61")

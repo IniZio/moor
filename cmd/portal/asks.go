@@ -34,10 +34,12 @@ type asks struct {
 	trees func(context.Context, domain.Task) (func(repo string) bool, error)
 	// specSaved hears each version of a saved spec an Apply saves, as by the person applying it; nil hears none.
 	specSaved func(ctx context.Context, file string, v domain.SettingsVersion, by domain.Person, sight domain.Sight)
+	// policy is the policy a task's Box proxy reads and its blocked requests, as reaching sets it.
+	policy func(context.Context, domain.Task) (domain.Policy, []domain.BlockedRequest, error)
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -351,7 +353,7 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
 	if answer == domain.DropAnswer {
-		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, nil), by)
+		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, domain.AppliedReach{}), by)
 	}
 	return a.applyDecided(ctx, t, ask, answer, by, sight)
 }
@@ -365,7 +367,7 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 			return ask, err
 		}
 	}
-	access, next := a.accessOf(ctx, t, *ask.Spec)
+	reach, next := a.reachOf(ctx, t, *ask.Spec)
 	reads, err := a.treesGained(ctx, t, next)
 	if err != nil {
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
@@ -385,9 +387,11 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 	case err != nil:
 		return ask, err
 	}
-	line := ask.Decided(answer, ask.Spec.Base+1, access)
+	var line string
 	if allow {
 		line = a.allowPrompts(ctx, t, ask, by)
+	} else {
+		line = ask.Decided(answer, ask.Spec.Base+1, reach(ctx))
 	}
 	if next := domain.CloneLine(reads); next != "" {
 		line += " " + next
@@ -397,7 +401,7 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 
 // staleSpec keeps an Apply on a spec that moved on past the proposal's base as stale, and refuses it.
 func (a asks) staleSpec(ctx context.Context, t domain.Task, ask domain.Ask, stale *domain.StaleSettingsError, by domain.Person) (domain.Ask, error) {
-	got, err := a.answerSpec(ctx, t, ask, domain.StaleAnswer, ask.Decided(domain.StaleAnswer, stale.Newest, nil), by)
+	got, err := a.answerSpec(ctx, t, ask, domain.StaleAnswer, ask.Decided(domain.StaleAnswer, stale.Newest, domain.AppliedReach{}), by)
 	if err != nil {
 		return got, err
 	}
