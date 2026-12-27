@@ -47,7 +47,7 @@ func (a Awaits) kind() Awaits {
 // cannot end a wait for the tasks it started, nor their end a wait for a person: only the wake, which checks for a free
 // slot, or an end takes a task out of a wait for the tasks it started.
 var waitSignals = map[Signal]Awaits{
-	Asked: AwaitsPerson, Answered: AwaitsPerson, AskExpired: AwaitsPerson, StartsEnded: AwaitsStarted, Steered: AwaitsIdle, TurnEnded: AwaitsIdle,
+	Asked: AwaitsPerson, Answered: AwaitsPerson, AskExpired: AwaitsPerson, Published: AwaitsPerson, StartsEnded: AwaitsStarted, Steered: AwaitsIdle, TurnEnded: AwaitsIdle,
 }
 
 // Takes tells whether t takes signal on at all: a waiting task takes no signal of a wait other than its own.
