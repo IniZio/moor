@@ -75,8 +75,8 @@ func TestAnUnconnectedMentionWaitsAndStartsNothing(t *testing.T) {
 	if res.Outcome != want || res.Card != domain.CardConnect || w.events["d1"].Outcome != want || len(w.Tasks()) != 0 {
 		t.Fatalf("result %+v, stored %q, %d tasks; want %q and nothing started", res, w.events["d1"].Outcome, len(w.Tasks()), want)
 	}
-	if again := w.resume(*in.Comment); again.Outcome != want || len(w.Tasks()) != 0 || len(w.threads) != 0 {
-		t.Fatalf("a resume before kai connected: %+v, %d tasks, threads %+v; want it still waiting, holding no thread", again, len(w.Tasks()), w.threads)
+	if again := w.resume(*in.Comment); again.Reason != domain.StartNotConnected || w.events["d1"].Outcome != want || len(w.Tasks()) != 0 || len(w.threads) != 0 {
+		t.Fatalf("a resume before kai connected: %+v, %d tasks, threads %+v; want it refused as not connected, still waiting, holding no thread", again, len(w.Tasks()), w.threads)
 	}
 	w.linked()
 	started := w.resume(*in.Comment)
@@ -92,14 +92,26 @@ func TestAnUnconnectedMentionWaitsAndStartsNothing(t *testing.T) {
 	}
 }
 
+// resume has mia ask to start the mention waiting on c, which GitHub has as c now.
 func (w *mentionWorld) resume(c domain.Comment) domain.InboundResult {
 	w.t.Helper()
-	res, err := w.svc.Resume(context.Background(), "github", c)
+	w.comments[c.ID] = c
+	return w.resumeAs("mia", c.ID)
+}
+
+func (w *mentionWorld) resumeAs(by domain.Person, id int64) domain.InboundResult {
+	w.t.Helper()
+	res, err := w.svc.Resume(context.Background(), by, "github", shop, id)
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	w.t.Logf("resume of comment %d: %+v", c.ID, res)
+	w.t.Logf("resume of comment %d by %s: %+v", id, by, res)
 	return res
+}
+
+func (w *mentionWorld) Comment(_ context.Context, _ domain.Repo, id int64) (domain.Comment, bool, error) {
+	c, ok := w.comments[id]
+	return c, ok, nil
 }
 
 func TestAMentionByAPersonWithNoAgentKeyStartsNothingUntilANewMention(t *testing.T) {

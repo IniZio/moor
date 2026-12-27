@@ -33,6 +33,8 @@ type mentionWorld struct {
 	won     map[domain.ThreadKey]domain.Thread
 	specs   []domain.SpecFile
 	next    int
+	// comments are the comments as GitHub has them now, by id.
+	comments map[int64]domain.Comment
 }
 
 var mentionCfg = task.Config{TimeLimit: time.Hour, KeepWindow: 24 * time.Hour}
@@ -41,10 +43,10 @@ func newMentionWorld(t *testing.T, cfg task.Config) *mentionWorld {
 	t.Helper()
 	w := &mentionWorld{
 		Memory: tasktest.NewMemory(), t: t, clock: tasktest.NewClock(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)), events: map[string]domain.InboundEvent{}, pulls: map[int]domain.TaskID{},
-		people: map[string]domain.Person{}, heads: map[int]domain.PullHead{}, threads: map[domain.ThreadKey]domain.Thread{}, wins: map[domain.ThreadKey]domain.TaskID{}, won: map[domain.ThreadKey]domain.Thread{},
+		people: map[string]domain.Person{}, comments: map[int64]domain.Comment{}, heads: map[int]domain.PullHead{}, threads: map[domain.ThreadKey]domain.Thread{}, wins: map[domain.ThreadKey]domain.TaskID{}, won: map[domain.ThreadKey]domain.Thread{},
 	}
 	w.tasks = task.New(w.Memory, w.clock, cfg)
-	w.svc = inbound.New(inbound.Deps{Store: w, Numbers: w, Specs: w, Allowed: w, Branches: w, Pulls: w, Clock: w.clock, Config: cfg, Hands: w})
+	w.svc = inbound.New(inbound.Deps{Store: w, Numbers: w, Specs: w, Allowed: w, Branches: w, Pulls: w, People: w, Comments: w, Clock: w.clock, Config: cfg, Hands: w})
 	return w
 }
 

@@ -338,6 +338,21 @@ func (t pullHeads) PullHead(ctx context.Context, repo domain.Repo, number int) (
 	return h, nil
 }
 
+// comments reads a comment as GitHub has it now, through the App.
+type comments struct{ g *githubApp }
+
+func (c comments) Comment(ctx context.Context, repo domain.Repo, id int64) (domain.Comment, bool, error) {
+	a, err := c.g.adapter(ctx)
+	if err != nil {
+		return domain.Comment{}, false, err
+	}
+	got, found, err := a.Comment(ctx, repo, id)
+	if err != nil {
+		return got, found, fmt.Errorf("github: %w", err)
+	}
+	return got, found, nil
+}
+
 // txStore lends the store's transactions to the inbound service.
 type txStore struct{ db *store.Store }
 

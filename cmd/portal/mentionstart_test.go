@@ -225,15 +225,10 @@ func TestAnUnconnectedWritersMentionWaitsThenStartsOnceTheyConnect(t *testing.T)
 	}
 	r.checkRow("the waiting mention", "wait-1", want)
 	r.link("kai", "Mia")
-	c := domain.Comment{
-		Repo: shopWeb, Number: 40, OnIssue: true, ID: comment, AuthorID: githubtest.UserID("kai"), Action: domain.CommentCreated, Author: "kai",
-		Text: "@moor-app why does checkout fail?", Ask: "why does checkout fail?", Mentions: true, CanWrite: true, Surface: "GitHub",
-		URL: fmt.Sprintf("https://github.com/%s/issues/40#issuecomment-%d", shopName, comment),
-	}
 	var wg sync.WaitGroup
 	for range 3 {
 		wg.Go(func() {
-			if _, err := r.portal.events.Resume(context.Background(), github.Source, c); err != nil {
+			if _, err := r.portal.events.Resume(context.Background(), "Mia", github.Source, shopWeb, comment); err != nil {
 				t.Error(err)
 			}
 		})

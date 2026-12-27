@@ -35,6 +35,18 @@ type Tx interface {
 	ClearThreadText(ctx context.Context, k domain.ThreadKey) error
 }
 
+// People reads the person an account is linked to, with no transaction open.
+type People interface {
+	// PersonOf is the person the account is linked to, false when nobody linked it.
+	PersonOf(ctx context.Context, a domain.Account) (domain.Person, bool, error)
+}
+
+// Comments reads a comment as its source gives it now.
+type Comments interface {
+	// Comment reads comment id on repo, with its writer's permission when it names the App, and false when it is gone.
+	Comment(ctx context.Context, repo domain.Repo, id int64) (domain.Comment, bool, error)
+}
+
 // PullHeads reads the pull request a mention starts a task on.
 type PullHeads interface {
 	PullHead(ctx context.Context, repo domain.Repo, number int) (domain.PullHead, error)

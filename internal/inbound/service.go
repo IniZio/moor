@@ -60,6 +60,10 @@ type Deps struct {
 	Known func(ctx context.Context, p domain.Person) (bool, error)
 	// Pulls reads the head of the pull request a mention starts a task on.
 	Pulls PullHeads
+	// People reads who a comment's writer is, before the transaction that starts their task.
+	People People
+	// Comments reads a waiting mention's comment again when its writer asks to start it.
+	Comments Comments
 }
 
 type Service struct{ d Deps }

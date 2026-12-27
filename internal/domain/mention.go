@@ -70,15 +70,16 @@ func (c Comment) Kept() bool {
 
 // Unheard is why the comment reaches no task, in the words a delivery's outcome is stored with, or empty when it does.
 func (c Comment) Unheard() string {
-	switch {
-	case c.Action != CommentCreated:
+	switch c.heard() {
+	case StartNotNew:
 		return "ignored: a comment that was " + string(c.Action)
-	case c.Bot:
+	case StartByBot:
 		return "ignored: a comment by a bot"
-	case !c.Mentions:
+	case StartNoMention:
 		return "ignored: a comment that does not mention the bot"
-	case !c.CanWrite:
+	case StartCannotWrite:
 		return "ignored: " + c.Author + " cannot write to " + string(c.Repo.Path)
+	case StartMay, StartGone, StartNotConnected, StartNotAsker, StartNotWaiting:
 	}
 	return ""
 }

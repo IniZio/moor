@@ -99,6 +99,9 @@ type InboundResult struct {
 	Card StartCard
 	// Delivery is the stored delivery a resumed mention took back, empty for any other result.
 	Delivery string
+	// Reason is why a mention started no task, for the caller to word: one waiting for its writer to connect, or a
+	// resume refused. StartMay for any other result.
+	Reason StartReason
 }
 
 // StartCard is what a mention that found no task on its thread shows its author there: that the task started, that

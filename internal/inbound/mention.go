@@ -21,7 +21,7 @@ type heardLine struct {
 // receiveMention passes a mention to its task in the transaction that stores the delivery, so a redelivery or another
 // replica passes nothing, then hands the line to the session; the holder's tick types it when this replica cannot.
 func (s *Service) receiveMention(ctx context.Context, in domain.Inbound) (domain.InboundResult, error) {
-	res, err := s.racedTx(ctx, func(tx Tx) (mentioned, error) { return s.mention(ctx, tx, in) })
+	res, err := s.racedTx(ctx, in, nil, func(tx Tx, st *starting) (mentioned, error) { return s.mention(ctx, tx, in, st) })
 	if err != nil {
 		return domain.InboundResult{}, fmt.Errorf("receive delivery %s: %w", in.DeliveryID, err)
 	}
@@ -35,15 +35,24 @@ type mentioned struct {
 	heard   *heardLine
 }
 
-// racedTx runs fn in a transaction, again when another transaction's start took the thread first, which fn then reads,
-// and carries out what the committed one left.
-func (s *Service) racedTx(ctx context.Context, fn func(tx Tx) (mentioned, error)) (domain.InboundResult, error) {
+// errUnread is a route that must start its thread's task and was not given what the start reads: the transaction ends,
+// the start is read with none open, and the route runs again.
+var errUnread = errors.New("the start was not read")
+
+// racedTx runs fn in a transaction with st, what a start on the comment's thread reads, nil when nothing was read yet.
+// It runs fn again when another transaction's start took the thread first, which fn then reads, and when fn must start
+// the thread's task and st lacks the start: the transaction holds a connection and the start's reads take one of their
+// own, so they are made between the two, with none open. It carries out what the committed one left.
+func (s *Service) racedTx(ctx context.Context, in domain.Inbound, st *starting, fn func(tx Tx, st *starting) (mentioned, error)) (domain.InboundResult, error) {
 	var out mentioned
 	err := errRaced
-	for i := 0; i < raceTries && errors.Is(err, errRaced); i++ {
+	for i := 0; i <= raceTries && (errors.Is(err, errRaced) || errors.Is(err, errUnread)); i++ {
+		if errors.Is(err, errUnread) {
+			st = s.readStart(ctx, in, st)
+		}
 		err = s.d.Store.InTx(ctx, func(tx Tx) error {
 			var err error
-			out, err = fn(tx)
+			out, err = fn(tx, st)
 			return err
 		})
 	}
@@ -63,7 +72,7 @@ func (s *Service) afterMention(ctx context.Context, effects []task.Effect, heard
 	}
 }
 
-func (s *Service) mention(ctx context.Context, tx Tx, in domain.Inbound) (mentioned, error) {
+func (s *Service) mention(ctx context.Context, tx Tx, in domain.Inbound, st *starting) (mentioned, error) {
 	first, err := s.claim(ctx, tx, in)
 	if err != nil {
 		return mentioned{}, err
@@ -71,7 +80,7 @@ func (s *Service) mention(ctx context.Context, tx Tx, in domain.Inbound) (mentio
 	if !first {
 		return s.seenMention(ctx, tx, in)
 	}
-	return s.routeAndFinish(ctx, tx, in)
+	return s.routeAndFinish(ctx, tx, in, st)
 }
 
 // seenMention is the answer to a mention stored before: what came of it, with the card it asked for, so a card a crash
@@ -83,8 +92,8 @@ func (s *Service) seenMention(ctx context.Context, tx Tx, in domain.Inbound) (me
 }
 
 // routeAndFinish routes a mention this transaction took and stores what came of it.
-func (s *Service) routeAndFinish(ctx context.Context, tx Tx, in domain.Inbound) (mentioned, error) {
-	out, err := s.route(ctx, tx, in)
+func (s *Service) routeAndFinish(ctx context.Context, tx Tx, in domain.Inbound, st *starting) (mentioned, error) {
+	out, err := s.route(ctx, tx, in, st)
 	if err != nil {
 		return mentioned{}, err
 	}
@@ -111,8 +120,8 @@ func (s *Service) claim(ctx context.Context, tx Tx, in domain.Inbound) (bool, er
 }
 
 // route passes a mention to the task of its thread: the one its threads row holds, else, for a pull request a task
-// opened before threads were kept, that task. A thread with neither starts its task.
-func (s *Service) route(ctx context.Context, tx Tx, in domain.Inbound) (mentioned, error) {
+// opened before threads were kept, that task. A thread with neither starts its task, with what st read of the start.
+func (s *Service) route(ctx context.Context, tx Tx, in domain.Inbound, st *starting) (mentioned, error) {
 	c := in.Comment
 	k := c.ThreadKey(in.Source)
 	th, found, err := tx.Thread(ctx, k)
@@ -129,7 +138,7 @@ func (s *Service) route(ctx context.Context, tx Tx, in domain.Inbound) (mentione
 	if opened {
 		return s.hearOn(ctx, tx, in, id)
 	}
-	return s.startMention(ctx, tx, in, k, found)
+	return s.startMention(ctx, tx, in, k, found, st)
 }
 
 // hearOn passes the mention to task id.
