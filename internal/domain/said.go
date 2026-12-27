@@ -65,6 +65,8 @@ const (
 	SaidNotMember = "moor takes requests only from members of this workspace in its own channels."
 	// SaidStopped answers a line in the thread of a task that was cancelled or superseded.
 	SaidStopped = "This task was stopped and takes no messages. Open in moor to run it again."
+	// SaidEnded answers, in the thread, a line to a task that ended and cannot continue: stopped, failed or unanswered.
+	SaidEnded = "This task ended and cannot continue. Mention moor in a new thread to start again."
 )
 
 // OnlyStarter answers a pick, or a line in a thread still waiting for its start, by anyone but the starter.

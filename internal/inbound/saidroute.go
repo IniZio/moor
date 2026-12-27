@@ -63,7 +63,7 @@ func (s *Service) take(ctx context.Context, tx Tx, route domain.Route, said doma
 	case domain.RouteRefuse:
 		return routed{outcome: refusedSaid(said, route.Why), cards: refusedNote(o.key, said, route.Why)}, nil
 	case domain.RouteHear:
-		return s.hearSaid(ctx, tx, route.Task, line)
+		return s.hearSaid(ctx, tx, route.Task, line, noteCard(o.key, said.Who, domain.SaidEnded))
 	case domain.RouteAsk:
 		return routed{outcome: asked(route.Choices), cards: []domain.Card{askCard(o.key, said.Name, route.Choices)}}, nil
 	case domain.RouteStart:
@@ -208,15 +208,16 @@ func notStarted(err error) string {
 	return ""
 }
 
-// hearSaid passes a line to its thread's task, which reopens, holds or steers, as a GitHub mention is.
-func (s *Service) hearSaid(ctx context.Context, tx Tx, id domain.TaskID, line domain.MessageData) (routed, error) {
+// hearSaid passes a line to its thread's task, which reopens, holds or steers, as a GitHub mention is. A task that ended
+// and refuses the line shows its writer the note ended, which says it cannot continue.
+func (s *Service) hearSaid(ctx context.Context, tx Tx, id domain.TaskID, line domain.MessageData, ended domain.Card) (routed, error) {
 	t, err := tx.Load(ctx, id)
 	if err != nil {
 		return routed{}, fmt.Errorf("load task %s: %w", id, err)
 	}
 	out, err := task.New(tx, s.d.Clock, s.d.Config).Hear(ctx, id, line)
 	if why := notHeard(t, err); why != "" {
-		return routed{outcome: why}, nil
+		return routed{outcome: why, cards: cannotContinue(t, err, ended)}, nil
 	}
 	if err != nil {
 		return routed{}, fmt.Errorf("pass the line to task %s: %w", id, err)
@@ -226,6 +227,14 @@ func (s *Service) hearSaid(ctx context.Context, tx Tx, id domain.TaskID, line do
 		outcome += ", which starts again"
 	}
 	return routed{outcome: outcome, effects: out.Effects, heard: &heardLine{task: id, line: line}}, nil
+}
+
+// cannotContinue is the note for a line its task refused because it ended for good, none for any other refusal.
+func cannotContinue(t domain.Task, err error, note domain.Card) []domain.Card {
+	if !errors.Is(err, domain.ErrRefused) || t.State.Live() {
+		return nil
+	}
+	return []domain.Card{note}
 }
 
 // notHeard is the outcome of a line its task refused, in the design's words for a stopped task and a starter whose key
