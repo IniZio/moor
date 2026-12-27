@@ -149,12 +149,14 @@ func TestTheGraphQLJudgeKeepsQueriesToTheTasksRepositories(t *testing.T) {
 		{name: "variables that are not an object", body: `{"query":"{ viewer { login } }","variables":["x"]}`, reason: domain.DenyGraphQL, detail: "envelope"},
 		{name: "two operations with an operationName", body: namedBody(t, `query A { viewer { login } } query B { repository(owner: "other-org", name: "secret") { id } }`, "A"), reason: domain.DenyGraphQL, detail: "one operation"},
 		{name: "a query that does not parse", body: ghBody(t, `{ repository(owner: "example-org", `), reason: domain.DenyGraphQL, detail: "parse"},
+		{name: "a node, which the proxy looks up", body: ghBody(t, `{ node(id: "PR_1") { id } }`)},
+		{name: "a node by an id the judge cannot read", body: varsBody(t, `query($id: ID!) { node(id: $id) { id } }`, nil), reason: domain.DenyGraphQL, detail: notRead},
 		{name: "a persisted query with no text", body: `{"query":"","variables":{},"operationName":"PullRequestList"}`, reason: domain.DenyGraphQL, detail: "envelope"},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.check(t) })
 	}
 	for _, root := range []string{
-		`node(id: "R_1") { id }`, `nodes(ids: ["R_1"]) { id }`,
+		`nodes(ids: ["R_1"]) { id }`,
 		`resource(url: "https://github.com/other-org/secret") { url }`, `organization(login: "other-org") { id }`,
 		`user(login: "someone") { id }`, `repositoryOwner(login: "other-org") { id }`, `license(key: "mit") { id }`,
 	} {

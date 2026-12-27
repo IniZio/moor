@@ -224,7 +224,7 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	if v.pass == nil {
 		return r, p.refuse(r, pol, host, port, v)
 	}
-	if refused := p.guardPullEdit(passed{ctx, r, pol, host, port, v}, gql); refused != nil {
+	if refused := p.guardForge(passed{ctx, r, pol, host, port, v}, gql); refused != nil {
 		return r, refused
 	}
 	withheld := verdict{reason: domain.DenyForge, rule: v.pass.Name, forge: boundRepo(pol, v.bound)}

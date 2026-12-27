@@ -160,7 +160,7 @@ func TestGitHubsAPIIsReadAsBeforeUnderAnyRule(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newGraphQLRig(t, gh, linearRule(true))
-			g.refused(t, "api.github.com", `query { node(id: "R_1") { id } }`, notListed, "query node is not allowed")
+			g.refused(t, "api.github.com", `query { organization(login: "other-org") { id } }`, notListed, "query organization is not allowed")
 			g.refused(t, "api.github.com", `mutation { mergePullRequest(input: {}) { clientMutationId } }`, "merge_not_allowed", "mergePullRequest")
 			g.refused(t, "api.github.com", `mutation { createRef(input: {}) { clientMutationId } }`, "push_not_allowed", "createRef")
 			if gh.GraphQLListed {

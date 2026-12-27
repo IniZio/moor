@@ -220,25 +220,35 @@ func envelopeKeys(body []byte) bool {
 }
 
 // judgeQuery says why a query's root fields reach past the task's repositories, empty when they do not. A field
-// such as node or organization reaches any repository by id, URL or listing, so only these pass, and a search
-// only when its repo: qualifiers keep it to the task's repositories.
+// such as nodes or organization reaches any repository by id, URL or listing, so only these pass, a search only
+// when its repo: qualifiers keep it to the task's repositories, and a node only by an id that guardNodes looks up.
 func judgeQuery(fields []*ast.Field, op *ast.OperationDefinition, vars map[string]json.RawMessage, pol *domain.Policy) string {
 	for _, f := range fields {
-		switch f.Name {
-		case "viewer", "rateLimit", "__type", "__schema", "__typename":
-		case "repository":
-			if detail := judgeRepository(f, op, vars, pol); detail != "" {
-				return detail
-			}
-		case "search":
-			if q, ok := argString(f, "query", op, vars); !ok || !searchScoped(q, pol) {
-				return domain.SearchOffRepos
-			}
-		default:
-			return "query " + f.Name + " is not allowed: a task's queries read only repository, search by repo:, viewer, rateLimit and the schema"
+		if detail := judgeRoot(f, op, vars, pol); detail != "" {
+			return detail
 		}
 	}
 	return ""
+}
+
+func judgeRoot(f *ast.Field, op *ast.OperationDefinition, vars map[string]json.RawMessage, pol *domain.Policy) string {
+	switch f.Name {
+	case "viewer", "rateLimit", "__type", "__schema", "__typename":
+		return ""
+	case "node":
+		if _, ok := argString(f, "id", op, vars); !ok {
+			return "query node names its id by a value the judge cannot read"
+		}
+		return ""
+	case "repository":
+		return judgeRepository(f, op, vars, pol)
+	case "search":
+		if q, ok := argString(f, "query", op, vars); !ok || !searchScoped(q, pol) {
+			return domain.SearchOffRepos
+		}
+		return ""
+	}
+	return "query " + f.Name + " is not allowed: a task's queries read only repository, search by repo:, viewer, rateLimit and the schema"
 }
 
 func judgeRepository(f *ast.Field, op *ast.OperationDefinition, vars map[string]json.RawMessage, pol *domain.Policy) string {
