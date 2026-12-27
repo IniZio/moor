@@ -219,49 +219,57 @@ func (a asks) firstOwnSpec(ctx context.Context, t domain.Task, cur domain.Stored
 // applyTaskSpec saves a task spec proposal as the version after its base. While the task lives, the same write moves it
 // to that version of the spec it runs from, its own or a saved one: its forge grants become the new text's, and its
 // proxies read the new permissions.hosts at their next policy read. An ended task's Apply only saves a saved spec.
-func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) error {
+func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
 	c := ask.Spec
 	note := strings.TrimSpace(ask.Text)
 	if !t.State.Live() && !ask.Kind.AfterEnd() {
-		return fmt.Errorf("ask %d of %s: %w: task %s is %s, so its stored prompt takes no change from this proposal", ask.ID, ask.Task, domain.ErrRefused, t.ID, t.State)
+		return tellNothing, fmt.Errorf("ask %d of %s: %w: task %s is %s, so its stored prompt takes no change from this proposal", ask.ID, ask.Task, domain.ErrRefused, t.ID, t.State)
 	}
 	if !t.State.Live() && c.Kind() != domain.TaskSpecKind {
 		return a.applySavedSpec(ctx, t, ask, by, sight)
 	}
 	spec, err := a.taskSpecs.Own(c.Text)
 	if err != nil {
-		return fmt.Errorf("%w: the proposed text no longer reads: %w", domain.ErrRefused, err)
+		return tellNothing, fmt.Errorf("%w: the proposed text no longer reads: %w", domain.ErrRefused, err)
 	}
 	_, err = a.tasks.ApplySpec(ctx, ask.Task, domain.TaskSpecWrite{File: c.File, Base: c.Base, Text: c.Text, Note: note, By: by}, spec.Forge, sight)
-	if err == nil && !ask.Kind.Reverts() && a.specSaved != nil {
-		a.specSaved(ctx, c.File, domain.SettingsVersion{N: c.Base + 1, Text: c.Text, Note: note, SavedBy: by}, by, sight)
+	if err == nil {
+		return a.heldOut(c.File, domain.SettingsVersion{N: c.Base + 1, Text: c.Text, Note: note, SavedBy: by}, ask, by, sight), nil
 	}
 	if !errors.Is(err, domain.ErrStaleSettings) {
-		return err //nolint:wrapcheck // the service names the task
+		return tellNothing, err //nolint:wrapcheck // the service names the task
 	}
 	cur, curErr := a.taskSpecs.Current(ctx, c.File)
 	if curErr != nil {
-		return errors.Join(err, curErr)
+		return tellNothing, errors.Join(err, curErr)
 	}
-	return &domain.StaleSettingsError{Newest: cur.N}
+	return tellNothing, &domain.StaleSettingsError{Newest: cur.N}
+}
+
+// heldOut tells of version v of file, which an Apply of ask saved, once its answer is recorded, unless ask reverts.
+func (a asks) heldOut(file string, v domain.SettingsVersion, ask domain.Ask, by domain.Person, sight domain.Sight) afterSave {
+	if ask.Kind.Reverts() || a.specSaved == nil {
+		return tellNothing
+	}
+	return func(ctx context.Context) { a.specSaved(ctx, file, v, by, sight) }
 }
 
 // applySavedSpec saves the change ask proposes of the saved spec t, an ended task, started from as the version after its
-// base, and tells of it unless the ask reverts.
-func (a asks) applySavedSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) error {
+// base, and tells of it once answered unless the ask reverts.
+func (a asks) applySavedSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
 	if err := savedGrantRefusal(a.taskSpecs, t, ask.Spec.Text, sight); err != nil {
-		return err
+		return tellNothing, err
 	}
 	return a.saveProposedSpec(ctx, ask, by, sight)
 }
 
-func (a asks) saveProposedSpec(ctx context.Context, ask domain.Ask, by domain.Person, sight domain.Sight) error {
+func (a asks) saveProposedSpec(ctx context.Context, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
 	c := ask.Spec
 	saved, err := a.taskSpecs.Save(ctx, domain.TaskSpecSave{File: c.File, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: strings.TrimSpace(ask.Text), By: by}})
-	if err == nil && !saved.Unchanged && !ask.Kind.Reverts() && a.specSaved != nil {
-		a.specSaved(ctx, c.File, saved.Version, by, sight)
+	if err != nil || saved.Unchanged {
+		return tellNothing, err //nolint:wrapcheck // the service names the spec
 	}
-	return err //nolint:wrapcheck // the service names the spec
+	return a.heldOut(c.File, saved.Version, ask, by, sight), nil
 }
 
 // savedGrantRefusal refuses text, a change of the saved spec t started from, that grants more than t holds on a

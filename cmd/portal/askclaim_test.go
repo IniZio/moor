@@ -23,16 +23,18 @@ type claimRig struct {
 	a       asks
 	entered chan struct{}
 	n       int
+	dsn     string
 }
 
 func newClaimRig(t *testing.T, conns int32, slow time.Duration) *claimRig {
 	t.Helper()
-	db, err := store.OpenIn(context.Background(), pgtest.SchemaDSN(t), "", conns)
+	dsn := pgtest.SchemaDSN(t)
+	db, err := store.OpenIn(context.Background(), dsn, "", conns)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	r := &claimRig{t: t, db: db, entered: make(chan struct{}, 16)}
+	r := &claimRig{t: t, db: db, entered: make(chan struct{}, 16), dsn: dsn}
 	r.a = asks{db: db, taskSpecs: taskspec.New(db, taskSpecParser{}, systemClock{}), specSaved: func(ctx context.Context, _ string, _ domain.SettingsVersion, _ domain.Person, _ domain.Sight) {
 		r.entered <- struct{}{}
 		select {
@@ -136,7 +138,7 @@ func TestSixPressesOnOneAskDecideItOnceAndTellTheOtherFiveAtOnce(t *testing.T) {
 		switch {
 		case errs[i] == nil && got[i].Answer == domain.ApplyAnswer:
 			won++
-		case !errors.Is(errs[i], errDecidingNow) || took[i] >= 2*time.Second:
+		case !errors.Is(errs[i], errDecidingNow) && !strings.HasSuffix(fmt.Sprint(errs[i]), "refused: answered already") || took[i] >= 2*time.Second:
 			t.Errorf("press %d: %v after %v, want the sentence at once", i, errs[i], took[i])
 		}
 	}

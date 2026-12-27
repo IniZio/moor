@@ -10,21 +10,21 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// A decider killed after its claim and before its answer holds the ask while its lease runs, and no longer: the clock
-// of each killed decider is set back so one lease ran out and one did not.
+// A decider killed after its claim and before its answer holds the ask while its lease runs on the database's clock, and
+// no longer: one killed decider's lease is the whole lease, the other's runs out at once.
 func TestADeciderKilledAfterItsClaimHoldsTheAskOnlyUntilItsLeaseRunsOut(t *testing.T) {
 	t.Parallel()
 	r := newClaimRig(t, store.DefaultMaxConns, 0)
-	lease := decideWithin + decideMargin
-	killed := func(ask domain.Ask, at time.Time) {
+	killed := func(ask domain.Ask, lease time.Duration) {
 		t.Helper()
-		if until, _, err := r.db.ClaimDecision(context.Background(), "", ask.ID, at, lease); err != nil || until.IsZero() {
-			t.Fatalf("claim at %v: %v, %v", at, until, err)
+		if c, _, err := r.db.ClaimDecision(context.Background(), "", ask.ID, lease); err != nil || c.Until.IsZero() {
+			t.Fatalf("claim for %v: %v, %v", lease, c, err)
 		}
 	}
 	running, ranOut := r.proposal(), r.proposal()
-	killed(running, time.Now().Add(-lease+10*time.Second))
-	killed(ranOut, time.Now().Add(-lease-time.Second))
+	killed(running, decideLease)
+	killed(ranOut, time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
 	if _, err := r.decide(running, domain.DropAnswer); !errors.Is(err, errDecidingNow) {
 		t.Errorf("a Drop while the killed claim runs: %v, want %v", err, errDecidingNow)
 	}

@@ -123,9 +123,29 @@ func (s *Store) SupersedeAsks(ctx context.Context, task domain.TaskID) (int64, e
 // AnswerAsk records the first answer to an open ask; an answer to one answered or superseded is refused. A decision,
 // the sentence that tells the agent how a person decided its proposal, makes the answer due to be typed.
 func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, answer, decision string, by domain.Person) (domain.Ask, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now(), decision = $5, deciding_until = NULL,
+	return s.answerAsk(ctx, DecisionClaim{Task: task, Ask: id}, answer, decision, by)
+}
+
+// AnswerHeld is AnswerAsk for the decider that holds claim c: it writes only while c is the ask's claim and has not run
+// out on the database's clock, so a decider whose claim ran out records nothing over, or beside, a later decider's.
+func (s *Store) AnswerHeld(ctx context.Context, c DecisionClaim, answer, decision string, by domain.Person) (domain.Ask, error) {
+	return s.answerAsk(ctx, c, answer, decision, by)
+}
+
+// ErrClaimLost refuses the answer of a decider whose claim on the ask ran out or was taken by another before it wrote.
+var ErrClaimLost = fmt.Errorf("%w: the claim on deciding it ran out first, so nothing was recorded", domain.ErrRefused)
+
+func (s *Store) answerAsk(ctx context.Context, c DecisionClaim, answer, decision string, by domain.Person) (domain.Ask, error) {
+	task, id := c.Task, c.Ask
+	query := `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now(), decision = $5, deciding_until = NULL,
 		delivery = CASE WHEN $5 = '' THEN delivery ELSE $6 END
-		WHERE `+ofTask+` AND id = $2 AND answer IS NULL AND superseded_at IS NULL`, string(task), id, answer, string(by), decision, string(domain.AnswerDue))
+		WHERE ` + ofTask + ` AND id = $2 AND answer IS NULL AND superseded_at IS NULL`
+	args := []any{string(task), id, answer, string(by), decision, string(domain.AnswerDue)}
+	if !c.Until.IsZero() {
+		query += ` AND deciding_until = $7 AND deciding_until > now()`
+		args = append(args, c.Until)
+	}
+	tag, err := s.db.Exec(ctx, query, args...)
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", id, task, err)
 	}
@@ -137,39 +157,61 @@ func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, ans
 		return domain.Ask{}, domain.ErrNotFound
 	case tag.RowsAffected() == 0 && got[0].Superseded:
 		return got[0], fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", id, task, domain.ErrRefused)
-	case tag.RowsAffected() == 0:
+	case tag.RowsAffected() == 0 && got[0].Answered:
 		return got[0], fmt.Errorf("ask %d of %s: %w: answered already", id, task, domain.ErrRefused)
+	case tag.RowsAffected() == 0:
+		return got[0], fmt.Errorf("ask %d of %s: %w", id, task, ErrClaimLost)
 	}
 	return got[0], nil
 }
 
-// ClaimDecision claims ask id of task for one decider, at now, until now+lease, in one statement on the ask's own row.
-// It wins when the ask is open and no claim on it runs past now, and gives the claim's end, which ReleaseDecision takes
-// back. AnswerAsk ends the claim with the answer. held is true when the ask is open and another claim still runs. A zero
-// end and held false is an ask that is not open, or none.
-func (s *Store) ClaimDecision(ctx context.Context, task domain.TaskID, id int64, now time.Time, lease time.Duration) (time.Time, bool, error) {
-	until := now.Add(lease).UTC().Truncate(time.Microsecond)
-	tag, err := s.db.Exec(ctx, `UPDATE asks SET deciding_until = $3 WHERE `+ofTask+` AND id = $2 AND answer IS NULL AND superseded_at IS NULL
-		AND (deciding_until IS NULL OR deciding_until <= $4)`, string(task), id, until, now)
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("claim the decision on ask %d of %s: %w", id, task, err)
-	}
-	if tag.RowsAffected() == 1 {
-		return until, false, nil
+// DecisionClaim is one decider's claim on an open ask, which ends at Until on the database's clock.
+type DecisionClaim struct {
+	Task  domain.TaskID
+	Ask   int64
+	Until time.Time
+}
+
+// ClaimDecision claims ask id of task for one decider for lease, in one statement on the ask's own row and on the
+// database's clock, so replicas whose clocks are apart never hold it at once. It wins when the ask is open and no claim
+// on it runs past now, and gives the claim, which ReleaseDecision takes back. AnswerAsk ends the claim with the answer.
+// held is true when the ask is open and another claim still runs. A zero claim and held false is an ask that is not
+// open, or none.
+func (s *Store) ClaimDecision(ctx context.Context, task domain.TaskID, id int64, lease time.Duration) (DecisionClaim, bool, error) {
+	var until time.Time
+	err := s.db.QueryRow(ctx, `UPDATE asks SET deciding_until = now() + make_interval(secs => $3) WHERE `+ofTask+` AND id = $2
+		AND answer IS NULL AND superseded_at IS NULL AND (deciding_until IS NULL OR deciding_until <= now()) RETURNING deciding_until`,
+		string(task), id, lease.Seconds()).Scan(&until)
+	switch {
+	case err == nil:
+		return DecisionClaim{Task: task, Ask: id, Until: until}, false, nil
+	case !errors.Is(err, pgx.ErrNoRows):
+		return DecisionClaim{}, false, fmt.Errorf("claim the decision on ask %d of %s: %w", id, task, err)
 	}
 	var held bool
 	err = s.db.QueryRow(ctx, `SELECT answer IS NULL AND superseded_at IS NULL FROM asks WHERE `+ofTask+` AND id = $2`, string(task), id).Scan(&held)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return time.Time{}, false, fmt.Errorf("read the claim on ask %d of %s: %w", id, task, err)
+		return DecisionClaim{}, false, fmt.Errorf("read the claim on ask %d of %s: %w", id, task, err)
 	}
-	return time.Time{}, held, nil
+	return DecisionClaim{}, held, nil
 }
 
-// ReleaseDecision ends the claim on ask id of task that ends at until, so the next decider claims it at once. A claim
-// that ended already, or another decider's, is left as it is.
-func (s *Store) ReleaseDecision(ctx context.Context, task domain.TaskID, id int64, until time.Time) error {
-	if _, err := s.db.Exec(ctx, `UPDATE asks SET deciding_until = NULL WHERE `+ofTask+` AND id = $2 AND deciding_until = $3`, string(task), id, until); err != nil {
-		return fmt.Errorf("release the decision on ask %d of %s: %w", id, task, err)
+// HoldsDecision tells whether claim c is still the ask's and has at least need left on the database's clock.
+func (s *Store) HoldsDecision(ctx context.Context, c DecisionClaim, need time.Duration) (bool, error) {
+	var holds bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asks WHERE `+ofTask+` AND id = $2 AND deciding_until = $3
+		AND deciding_until > now() + make_interval(secs => $4))`, string(c.Task), c.Ask, c.Until, need.Seconds()).Scan(&holds)
+	if err != nil {
+		return false, fmt.Errorf("read the claim on ask %d of %s: %w", c.Ask, c.Task, err)
+	}
+	return holds, nil
+}
+
+// ReleaseDecision ends claim c, so the next decider claims the ask at once. A claim that ended already, or another
+// decider's, is left as it is.
+func (s *Store) ReleaseDecision(ctx context.Context, c DecisionClaim) error {
+	if _, err := s.db.Exec(ctx, `UPDATE asks SET deciding_until = NULL WHERE `+ofTask+` AND id = $2 AND deciding_until = $3`, string(c.Task), c.Ask, c.Until); err != nil {
+		return fmt.Errorf("release the decision on ask %d of %s: %w", c.Ask, c.Task, err)
 	}
 	return nil
 }

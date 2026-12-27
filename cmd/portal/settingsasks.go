@@ -18,10 +18,10 @@ func (a asks) saving(svc *settings.Service) asks {
 // decideSettings applies a proposal of the organisation settings as the version after its base, saved by the person
 // who applied it, or drops it. No agent waits on it.
 func (a asks) decideSettings(ctx context.Context, ask domain.Ask, answer string, by domain.Person) (domain.Ask, error) {
-	save := func() error {
+	save := func(ctx context.Context) (afterSave, error) {
 		note := fmt.Sprintf("Applied proposal #%d: %s", ask.ID, domain.FirstLine(ask.Text))
 		_, err := a.settings.Save(ctx, domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by})
-		return err //nolint:wrapcheck // the service names the settings
+		return tellNothing, err //nolint:wrapcheck // the service names the settings
 	}
 	return a.decideTaskless(ctx, ask, answer, by, save, settingsWords)
 }
