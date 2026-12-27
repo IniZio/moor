@@ -195,11 +195,13 @@ func (s *Store) answerAsk(ctx context.Context, c DecisionClaim, answer, decision
 	return got[0], nil
 }
 
-// DecisionClaim is one decider's claim on an open ask, which ends at Until on the database's clock.
+// DecisionClaim is one decider's claim on an open ask, which ends at Until on the database's clock. Ends is the
+// earliest the claim can end on this replica's clock: its lease from just before the claim's statement was sent.
 type DecisionClaim struct {
 	Task  domain.TaskID
 	Ask   int64
 	Until time.Time
+	Ends  time.Time
 }
 
 // ClaimDecision claims ask id of task for one decider for lease, in one statement on the ask's own row and on the
@@ -209,12 +211,13 @@ type DecisionClaim struct {
 // open, or none.
 func (s *Store) ClaimDecision(ctx context.Context, task domain.TaskID, id int64, lease time.Duration) (DecisionClaim, bool, error) {
 	var until time.Time
+	sent := time.Now()
 	err := s.db.QueryRow(ctx, `UPDATE asks SET deciding_until = now() + make_interval(secs => $3) WHERE `+ofTask+` AND id = $2
 		AND answer IS NULL AND superseded_at IS NULL AND (deciding_until IS NULL OR deciding_until <= now()) RETURNING deciding_until`,
 		string(task), id, lease.Seconds()).Scan(&until)
 	switch {
 	case err == nil:
-		return DecisionClaim{Task: task, Ask: id, Until: until}, false, nil
+		return DecisionClaim{Task: task, Ask: id, Until: until, Ends: sent.Add(lease)}, false, nil
 	case !errors.Is(err, pgx.ErrNoRows):
 		return DecisionClaim{}, false, fmt.Errorf("claim the decision on ask %d of %s: %w", id, task, err)
 	}

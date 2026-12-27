@@ -20,7 +20,9 @@ const (
 	decideWithin  = 30 * time.Second
 	saveWithin    = 8 * time.Second
 	promptsWithin = 4 * time.Second
-	answerWithin  = 5 * time.Second
+	// answerWithin is the least time the answer's write has; within a claim it has what is left of the claim when that
+	// is more.
+	answerWithin = 5 * time.Second
 	// commitWithin is the most the writes from the save to the answer take: 8 + 3 + 4 + 5 = 20 seconds.
 	commitWithin = saveWithin + reachBound + promptsWithin + answerWithin
 	// decideMargin is what is left of a claim once the writes of a decision that began them as late as its claim
@@ -40,6 +42,13 @@ var errDecidingNow = domain.ErrDecidingNow
 
 // errTooSlow refuses a decision that ran out of time before its first write: nothing changed.
 var errTooSlow = fmt.Errorf("%w: This took too long, so nothing changed. Try again", domain.ErrRefused)
+
+// saveUnknownLine is what a person hears of a save that ran out of time: it may or may not have landed, and an Apply
+// after it records a change that landed and saves one that did not.
+const saveUnknownLine = "Saving took too long, so moor cannot tell whether the change was saved. Apply again to finish it"
+
+// errSaveUnknown refuses a decision whose save ran out of time, so whether it saved is not known.
+var errSaveUnknown = fmt.Errorf("%w: %s", domain.ErrRefused, saveUnknownLine)
 
 // errUnrecorded is the one state a person must hear of: a change saved whose answer is not recorded.
 var errUnrecorded = fmt.Errorf("%w", domain.ErrRefused)
@@ -99,9 +108,10 @@ type answerWriteError struct{ error }
 
 func (e answerWriteError) Unwrap() error { return e.error }
 
-// answerAsk records answer on the ask, under the decider's claim when it holds one, on a write of its own limit.
+// answerAsk records answer on the ask, under the decider's claim when it holds one, on a write of its own limit: what
+// is left of the claim, and never less than answerWithin. The store refuses a write once the claim ran out.
 func (a asks) answerAsk(ctx context.Context, task domain.TaskID, id int64, answer, decision string, by domain.Person) (domain.Ask, error) {
-	w, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerWithin)
+	w, cancel := context.WithTimeout(context.WithoutCancel(ctx), max(answerWithin, time.Until(a.claim.Ends)))
 	defer cancel()
 	var got domain.Ask
 	var err error
@@ -142,6 +152,11 @@ func tellNothing(context.Context) {}
 func (a asks) saveApplied(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
 	ctx, cancel := context.WithTimeout(ctx, saveWithin)
 	defer cancel()
+	tell, err := a.saveKind(ctx, t, ask, by, sight)
+	return tell, a.saveOutcome(ctx, t, ask, err)
+}
+
+func (a asks) saveKind(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
 	switch ask.Spec.Kind() {
 	case domain.SavedTaskKind, domain.TaskSpecKind:
 		return a.applyTaskSpec(ctx, t, ask, by, sight)

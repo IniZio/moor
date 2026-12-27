@@ -435,22 +435,6 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 	return got, err
 }
 
-// staleSpec keeps an Apply on a spec that moved on past the proposal's base as stale, and refuses it.
-func (a asks) staleSpec(ctx context.Context, t domain.Task, ask domain.Ask, stale *domain.StaleSettingsError, by domain.Person) (domain.Ask, error) {
-	got, err := a.answerSpec(ctx, t, ask, domain.StaleAnswer, ask.Decided(domain.StaleAnswer, stale.Newest, domain.AppliedReach{}), by)
-	if err != nil {
-		return got, err
-	}
-	switch ask.Spec.Kind() {
-	case domain.SavedTaskKind, domain.TaskSpecKind:
-		return got, fmt.Errorf("ask %d of %s: %w: stale, %s moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, ask.DocNoun(), stale.Newest, stale)
-	case domain.SettingsKind:
-		return got, fmt.Errorf("ask %d of %s: %w: stale, the organisation settings moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, stale.Newest, stale)
-	case domain.RepoSpecKind:
-	}
-	return got, fmt.Errorf("ask %d of %s: %w: stale, the repository settings moved on to v%d; edit them on the Repositories screen: %w", ask.ID, ask.Task, domain.ErrRefused, stale.Newest, stale)
-}
-
 // specRefusal says why answer cannot settle the spec proposal ask, nil when it can.
 func (a asks) specRefusal(ask domain.Ask, answer string) error {
 	switch {
