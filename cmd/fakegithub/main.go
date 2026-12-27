@@ -3,7 +3,7 @@
 // installation tokens it was asked for, which GET /_fake/tokens lists. It makes a throwaway App key in a folder, is
 // installed on the pull request's repository and those -installed names, serves the .gitmodules that -submodule
 // declares on a repository's default branch, and never reaches the real API. With -user it also signs people in: an
-// authorize page, a device flow the first -user approves at its second poll, expiring tokens, GET /_fake/signin for the refreshes and revokes, and POST /_fake/deauthorize.
+// authorize page (which takes any of the repeatable -callback-url as its redirect_uri), a device flow the first -user approves at its second poll, expiring tokens, GET /_fake/signin for the refreshes and revokes, and POST /_fake/deauthorize.
 package main
 
 import (
@@ -86,7 +86,11 @@ func signInFlags() func(*githubtest.Fake) {
 		users = append(users, u)
 		return err
 	})
-	callback := flag.String("callback-url", "", "the app's callback URL, where the authorize page sends people back")
+	var callbacks []string
+	flag.Func("callback-url", "URL: a callback URL the app lists, where the authorize page sends people back; an authorize names one as its redirect_uri, else the first is used, repeatable", func(s string) error {
+		callbacks = append(callbacks, s)
+		return nil
+	})
 	accessLife := flag.Duration("access-life", 8*time.Hour, "how long an access token lasts")
 	refreshLife := flag.Duration("refresh-life", 15897600*time.Second, "how long a refresh token lasts")
 	return func(f *githubtest.Fake) {
@@ -95,8 +99,12 @@ func signInFlags() func(*githubtest.Fake) {
 		}
 		f.AskConsent()
 		f.SetTokenLives(*accessLife, *refreshLife)
-		if *callback != "" {
-			f.SetCallback(*callback)
+		for i, u := range callbacks {
+			if i == 0 {
+				f.SetCallback(u)
+			} else {
+				f.AddCallback(u)
+			}
 		}
 		for _, u := range users {
 			f.AddUser(u)

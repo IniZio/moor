@@ -18,6 +18,9 @@ const (
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
+// UserID is the id the fake gives a login, in a user field and in GET /user alike.
+func UserID(login string) int64 { return userID(login) }
+
 func userID(login string) int64 {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(strings.ToLower(login)))
