@@ -17,6 +17,17 @@ import (
 // as the Box redirects it, and not the proxy the agent's shell has.
 func nestedSend(t *testing.T, g *forgeRig, method, u string, body []byte) (int, string) {
 	t.Helper()
+	return nestedSendWith(t, g, method, u, body, nil)
+}
+
+// nestedSendHeader is nestedSend of a request with no body and header.
+func nestedSendHeader(t *testing.T, g *forgeRig, method, u string, header http.Header) (int, string) {
+	t.Helper()
+	return nestedSendWith(t, g, method, u, nil, header)
+}
+
+func nestedSendWith(t *testing.T, g *forgeRig, method, u string, body []byte, header http.Header) (int, string) {
+	t.Helper()
 	addr := redirectedTLS(t, g.rig, loopback, 443)
 	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -27,6 +38,9 @@ func nestedSend(t *testing.T, g *forgeRig, method, u string, body []byte) (int, 
 	req, err := http.NewRequest(method, u, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
+	}
+	for k, v := range header {
+		req.Header[k] = v
 	}
 	resp, err := c.Do(req)
 	if err != nil {
