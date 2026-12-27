@@ -143,6 +143,21 @@ func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, ans
 	return got[0], nil
 }
 
+// Deciding runs decide while no other caller on any replica decides ask id of task. The lock is a Postgres advisory
+// lock that a transaction holds and nothing writes under, so a second caller waits for the first to end and then reads
+// the ask as the first left it, and a replica that dies mid-decision frees it with its connection.
+func (s *Store) Deciding(ctx context.Context, task domain.TaskID, id int64, decide func() error) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { //nolint:wrapcheck // decide's error is the caller's, as it gave it
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", DecidingKey(task, id)); err != nil {
+			return fmt.Errorf("lock the decision on ask %d of %s: %w", id, task, err)
+		}
+		return decide()
+	})
+}
+
+// DecidingKey is the name of the lock Deciding holds on ask id of task.
+func DecidingKey(task domain.TaskID, id int64) string { return fmt.Sprintf("ask decide|%s/%d", task, id) }
+
 // DeliverAsk keeps how typing an answered ask's answer into its agent's terminal went. An ask whose answer is the
 // result of its call, that no agent takes, or that has no answer yet, is refused.
 func (s *Store) DeliverAsk(ctx context.Context, task domain.TaskID, id int64, d domain.AnswerDelivery, why string) (domain.Ask, error) {

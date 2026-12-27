@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"unicode"
@@ -81,27 +80,15 @@ func (c *askCards) decide(ctx context.Context, d slack.Decide) (string, error) {
 	return c.answer(ctx, d, t, a)
 }
 
-// errAnsweredAlready is the refusal of a press on a proposal another press is deciding, in the answer route's words.
-var errAnsweredAlready = fmt.Errorf("%w: answered already", domain.ErrRefused)
-
-// answer answers the proposal a of t as the presser, through the run page's answer route. One press at a time answers
-// a proposal, on any replica: an Apply saves its version before it keeps its answer, so a second press at once must not
-// reach the route. A press whose answer failed frees the proposal for the next.
+// answer answers the proposal a of t as the presser, through the run page's answer route, which decides each ask once
+// for every surface.
 func (c *askCards) answer(ctx context.Context, d slack.Decide, t domain.Task, a domain.Ask) (string, error) {
-	key := "ask " + cardKey(t.ID, a.ID)
-	won, err := c.store.ClaimPress(ctx, key)
-	switch {
-	case err != nil:
-		return "", err //nolint:wrapcheck // the store names the claim
-	case !won:
-		return c.refused(ctx, d, a, errAnsweredAlready), nil
-	}
 	got, err := c.decider.Answer(ctx, t.ID, a.ID, d.Answer, d.Person, domain.Sight{})
 	switch {
 	case errors.Is(err, domain.ErrRefused):
 		return c.refused(ctx, d, got, err), nil
 	case err != nil:
-		return "", errors.Join(err, c.store.ReleasePress(ctx, key))
+		return "", err //nolint:wrapcheck // the answer route names the ask
 	}
 	return "decided: " + d.Answer, nil
 }
