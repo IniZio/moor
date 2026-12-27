@@ -134,6 +134,10 @@ func (s *fakeSessions) Start(_ context.Context, t wire.TaskStart, _ string) erro
 		s.prompts = map[string]string{}
 	}
 	s.prompts[t.Task] = t.Prompt
+	if s.deskEnvs == nil {
+		s.deskEnvs = map[string][]wire.EnvVar{}
+	}
+	s.deskEnvs[t.Task] = t.DeskEnv
 	s.mu.Unlock()
 	go listTools(t)
 	return nil

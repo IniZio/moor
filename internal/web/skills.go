@@ -17,8 +17,10 @@ type Skills interface {
 	Skills(ctx context.Context, id domain.TaskID, token string) ([]byte, error)
 }
 
-// skillRoutes serves the route the desk fetches its task's skills from, with its task's token and no person.
+// skillRoutes serves the routes the desk calls as its session starts, with its task's token and no person: the one it
+// fetches its task's skills from, and the one its launcher tells a declared tool that did not start on.
 func (s *server) skillRoutes(r chi.Router) {
+	s.toolNoteRoutes(r)
 	if s.deps.Skills == nil {
 		return
 	}

@@ -274,6 +274,9 @@ func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecC
 		if s.deps.RepoSpecs != nil {
 			diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, c.Base, c.Text)
 		}
+		if domain.ToolsTouched(diff) {
+			v.Reach = domain.ToolReach
+		}
 	case domain.SettingsKind:
 		if s.deps.Settings != nil {
 			diff, _ = s.deps.Settings.DiffFrom(ctx, c.Base, c.Text)

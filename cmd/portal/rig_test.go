@@ -313,6 +313,8 @@ type fakeSessions struct {
 	prompts map[string]string
 	// idles tells a task's watch that the agent's turn of that number ended and it waits for input.
 	idles map[string]chan int64
+	// deskEnvs are the desk variables of each task's session start.
+	deskEnvs map[string][]wire.EnvVar
 }
 
 func (s *fakeSessions) turn(task string) chan struct{} {
