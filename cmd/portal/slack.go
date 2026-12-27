@@ -42,13 +42,15 @@ type slackFront struct {
 	absentEvery time.Duration
 	wait        func(ctx context.Context, d time.Duration) bool
 	nudge       chan struct{}
-	notes       sync.Mutex
-	noted       *string
 }
 
-// surfaceLinks keeps why a replica's link to a chat surface is not open, for Settings to show.
+// surfaceLinks keeps why a chat surface is not working, for Settings to show: why a link is not open, and each scope
+// the surface's app lacks. A replica's own memory of what it wrote is never the state, so every write is decided by the
+// store.
 type surfaceLinks interface {
 	SetSurfaceLink(ctx context.Context, surface, reason string, at time.Time) error
+	SetScopeFault(ctx context.Context, surface, scopes, reason string, at time.Time) error
+	ClearHeldScopeFaults(ctx context.Context, surface string, held []string) error
 }
 
 // slackSetup is what a front is made of: the Web API's address, the two tokens it reads at each use, the settings it
@@ -69,7 +71,7 @@ func newSlackFront(c slackSetup) *slackFront {
 		wait: wallClock{}.Wait, nudge: make(chan struct{}, 1),
 	}
 	f.sock = &slack.Socket{API: c.api, HTTP: hc, Token: c.appToken, Handle: f.keep}
-	f.reader = keptEnvelopes{&slack.Reader{API: c.api, HTTP: hc, Token: c.botToken, Repos: c.repos}, f.note}
+	f.reader = keptEnvelopes{&slack.Reader{API: c.api, HTTP: hc, Token: c.botToken, Repos: c.repos, Held: f.holds}, f.links}
 	return f
 }
 
@@ -113,19 +115,32 @@ func (f *slackFront) session(ctx context.Context, passes func(context.Context)) 
 	return err //nolint:wrapcheck // the socket's error carries the reason Settings shows
 }
 
+// note keeps why the link is not open, empty once it is. The store writes only when the reason differs from the one it holds.
 func (f *slackFront) note(ctx context.Context, reason string) {
-	f.notes.Lock()
-	defer f.notes.Unlock()
-	if f.noted != nil && *f.noted == reason {
-		return
+	if err := f.links.SetSurfaceLink(ctx, string(slack.Source), reason, time.Now()); err != nil && ctx.Err() == nil {
+		slog.Warn("slack: keep the link's state", "err", err)
 	}
-	if err := f.links.SetSurfaceLink(ctx, string(slack.Source), reason, time.Now()); err != nil {
-		if ctx.Err() == nil {
-			slog.Warn("slack: keep the link's state", "err", err)
-		}
-		return
+}
+
+// holds ends the scope faults of the scopes the Slack app was seen to hold.
+func (f *slackFront) holds(ctx context.Context, held []string) {
+	if err := f.links.ClearHeldScopeFaults(ctx, string(slack.Source), held); err != nil && ctx.Err() == nil {
+		slog.Warn("slack: clear the scope faults", "err", err)
 	}
-	f.noted = &reason
+}
+
+// keepScopeFault keeps what err says, with what words before it, as a scope fault of the Slack app, when err is Slack
+// refusing a call for want of a scope. It says whether it was.
+func keepScopeFault(ctx context.Context, links surfaceLinks, what string, err error) bool {
+	needed, ok := slack.ScopeNeeded(err)
+	if !ok {
+		return false
+	}
+	reason, _ := slack.ScopeFault(err)
+	if err := links.SetScopeFault(ctx, string(slack.Source), needed, what+reason, time.Now()); err != nil && ctx.Err() == nil {
+		slog.Warn("slack: keep the scope fault", "err", err)
+	}
+	return true
 }
 
 // keep stores an envelope as it came, which is all the socket waits for before it acknowledges it, and wakes a pass.
@@ -178,12 +193,12 @@ func orgSecret(svc *settings.Service, name string) func(context.Context) (string
 	}
 }
 
-// keptEnvelopes reads a kept Slack delivery back into its envelope for the adapter. note keeps what Settings shows under
-// the slack-app row: a mention Slack's lookups refused for want of a scope of the Slack app says which, and a mention
-// read clears it.
+// keptEnvelopes reads a kept Slack delivery back into its envelope for the adapter. A mention Slack's lookups refused for
+// want of a scope of the Slack app is kept as a fault for Settings to show under the slack-app row. It ends when a
+// lookup shows the Slack app holds a scope it names, which the reader reports as it looks.
 type keptEnvelopes struct {
-	r    *slack.Reader
-	note func(ctx context.Context, reason string)
+	r     *slack.Reader
+	links surfaceLinks
 }
 
 func (k keptEnvelopes) Read(ctx context.Context, ev domain.InboundEvent) (domain.Inbound, error) {
@@ -192,11 +207,7 @@ func (k keptEnvelopes) Read(ctx context.Context, ev domain.InboundEvent) (domain
 		return domain.Inbound{}, fmt.Errorf("read kept delivery %s: %w", ev.DeliveryID, err)
 	}
 	in, err := k.r.Read(ctx, env)
-	if reason, scoped := slack.ScopeFault(err); scoped {
-		k.note(ctx, "Slack mentions are not read: "+reason)
-	} else if err == nil {
-		k.note(ctx, "")
-	}
+	keepScopeFault(ctx, k.links, "Slack mentions are not read: ", err)
 	return in, err //nolint:wrapcheck // the adapter names what it read
 }
 

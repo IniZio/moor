@@ -4,7 +4,7 @@ moor talks to Slack as one Slack app, with two secrets in the organisation's set
 
 A Web API call that the Slack app's scopes do not allow fails with `missing_scope`. Slack names the missing scope in its answer. moor says which scope is missing. moor also says to reinstall the Slack app with it.
 
-Each fault shows where a person already looks. A mention moor cannot read shows under the `slack-app` row of Settings. A reply moor cannot post shows on the task. A missing app-level scope shows as the reason Slack is not connected.
+Each fault shows where a person already looks. A mention moor cannot read, or cannot put the eyes on, shows under the `slack-app` row of Settings. A reply moor cannot post shows on the task. A missing app-level scope shows as the reason Slack is not connected.
 
 ## Bot scopes
 

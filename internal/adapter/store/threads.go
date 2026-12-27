@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -105,25 +106,68 @@ func (s *Store) ClearThreadText(ctx context.Context, k domain.ThreadKey) error {
 	return nil
 }
 
-// SetSurfaceLink keeps why the link to a chat surface is not open, empty once it is.
+// SetSurfaceLink keeps why the link to a chat surface is not open, empty once it is. It writes only when the stored
+// reason differs, in the one statement that reads it, so replicas that say the same leave the row alone and the last to
+// say something else wins.
 func (s *Store) SetSurfaceLink(ctx context.Context, surface, reason string, at time.Time) error {
 	_, err := s.db.Exec(ctx, `INSERT INTO surface_links (surface, reason, updated_at) VALUES ($1, $2, $3)
-		ON CONFLICT (surface) DO UPDATE SET reason = EXCLUDED.reason, updated_at = EXCLUDED.updated_at`, surface, reason, at.UTC())
+		ON CONFLICT (surface) DO UPDATE SET reason = EXCLUDED.reason, updated_at = EXCLUDED.updated_at
+		WHERE surface_links.reason IS DISTINCT FROM EXCLUDED.reason`, surface, reason, at.UTC())
 	if err != nil {
 		return fmt.Errorf("keep the %s link's state: %w", surface, err)
 	}
 	return nil
 }
 
-// SurfaceLink reads why the link to a chat surface is not open, empty while it is, and false when none was kept.
-func (s *Store) SurfaceLink(ctx context.Context, surface string) (string, bool, error) {
-	var reason string
-	err := s.db.QueryRow(ctx, "SELECT reason FROM surface_links WHERE surface = $1", surface).Scan(&reason)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
+// SetScopeFault keeps that a chat surface's app lacks one of the scopes, a comma separated list as the surface named
+// it, with the reason a person reads. Each list is its own fault, written only when its reason differs.
+func (s *Store) SetScopeFault(ctx context.Context, surface, scopes, reason string, at time.Time) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO surface_faults (surface, scopes, reason, updated_at) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (surface, scopes) DO UPDATE SET reason = EXCLUDED.reason, updated_at = EXCLUDED.updated_at
+		WHERE surface_faults.reason IS DISTINCT FROM EXCLUDED.reason`, surface, scopes, reason, at.UTC())
+	if err != nil {
+		return fmt.Errorf("keep the %s scope fault %q: %w", surface, scopes, err)
 	}
+	return nil
+}
+
+// ClearHeldScopeFaults drops the faults of a chat surface that name a scope the app was seen to hold: a fault says the
+// app lacks every scope of its list, so one held ends it.
+func (s *Store) ClearHeldScopeFaults(ctx context.Context, surface string, held []string) error {
+	if len(held) == 0 {
+		return nil
+	}
+	_, err := s.db.Exec(ctx, "DELETE FROM surface_faults WHERE surface = $1 AND string_to_array(scopes, ',') && $2::text[]", surface, held)
+	if err != nil {
+		return fmt.Errorf("clear the %s scope faults: %w", surface, err)
+	}
+	return nil
+}
+
+// SurfaceLink reads why a chat surface is not working, as the link's reason when it is not open and then each scope
+// fault's, joined into one text, empty while all is well. Its bool is false when no link state was kept.
+func (s *Store) SurfaceLink(ctx context.Context, surface string) (string, bool, error) {
+	rows, err := s.db.Query(ctx, `SELECT true, reason FROM surface_links WHERE surface = $1
+		UNION ALL SELECT false, reason FROM surface_faults WHERE surface = $1 ORDER BY 1 DESC, 2`, surface)
 	if err != nil {
 		return "", false, fmt.Errorf("the %s link's state: %w", surface, err)
 	}
-	return reason, true, nil
+	defer rows.Close()
+	var kept bool
+	var reasons []string
+	for rows.Next() {
+		var link bool
+		var reason string
+		if err := rows.Scan(&link, &reason); err != nil {
+			return "", false, fmt.Errorf("the %s link's state: %w", surface, err)
+		}
+		kept = kept || link
+		if reason != "" {
+			reasons = append(reasons, reason)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", false, fmt.Errorf("the %s link's state: %w", surface, err)
+	}
+	return strings.Join(reasons, ". "), kept, nil
 }

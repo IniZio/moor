@@ -62,6 +62,8 @@ type Reader struct {
 	Token func(ctx context.Context) (string, error)
 	Repos Repos
 	Log   *slog.Logger
+	// Held, when set, is told the scopes the bot token holds, as each lookup's answer says them.
+	Held func(ctx context.Context, scopes []string)
 	// site is the workspace's address, read once.
 	site workspace
 }
@@ -424,7 +426,7 @@ func (r *Reader) api(ctx context.Context) (lookups, error) {
 	if err != nil {
 		return lookups{}, fmt.Errorf("read the slack bot token: %w", err)
 	}
-	return lookups{apiClient{r.API, r.HTTP}, token}, nil
+	return lookups{apiClient{base: r.API, hc: r.HTTP, held: r.Held}, token}, nil
 }
 
 // account is a person as users.info shows them. Person is their email, empty when Slack shows none.

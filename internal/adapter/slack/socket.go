@@ -240,7 +240,7 @@ func (s *Socket) open(ctx context.Context) (string, error) {
 	var out struct {
 		URL string `json:"url"`
 	}
-	if err := (apiClient{s.API, s.HTTP}).call(ctx, token, "apps.connections.open", nil, &out); err != nil {
+	if err := (apiClient{base: s.API, hc: s.HTTP}).call(ctx, token, "apps.connections.open", nil, &out); err != nil {
 		if e, ok := errors.AsType[*apiError](err); ok && e.refused() {
 			return "", failed("Slack refused the app-level token: "+e.hint(), err)
 		}
@@ -256,6 +256,8 @@ func (s *Socket) open(ctx context.Context) (string, error) {
 type apiClient struct {
 	base string
 	hc   *http.Client
+	// held, when set, is told the scopes the token holds, as each answer says them in X-OAuth-Scopes.
+	held func(ctx context.Context, scopes []string)
 }
 
 var defaultHTTP = &http.Client{Timeout: 30 * time.Second}
@@ -325,6 +327,9 @@ func (c apiClient) call(ctx context.Context, token, method string, form url.Valu
 		return fmt.Errorf("slack %s: %w", method, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if scopes := resp.Header.Get("X-OAuth-Scopes"); c.held != nil && scopes != "" {
+		c.held(ctx, strings.Split(scopes, ","))
+	}
 	var body struct {
 		OK     bool   `json:"ok"`
 		Error  string `json:"error"`
