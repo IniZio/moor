@@ -152,11 +152,15 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Rep
 	if t.State == domain.Delivering {
 		return s.noteAgent(ctx, t, true)
 	}
-	return e.run(t, op{
-		signal:  domain.SessionEnded,
-		settled: ended,
-		reason:  orText(r.Text, "session ended with nothing published"),
-	})
+	versions, err := s.store.Versions(ctx, t.ID)
+	if err != nil {
+		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
+	}
+	why := "session ended with nothing published"
+	if n := newestMain(versions); n > 0 {
+		why = fmt.Sprintf("session ended after version %d", n)
+	}
+	return e.run(t, op{signal: domain.SessionEnded, settled: ended, reason: orText(r.Text, why)})
 }
 
 // turnEnded notes each turn of a task with a session once, so a line heard again, such as the one from before a
@@ -193,7 +197,7 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	case t.ReviewPrompt != "" && len(versions) == 1:
 		return s.reviewTurnEnd(ctx, e, noted, versions[0], r)
 	case moves:
-		d, err = e.run(t, o)
+		d, err = s.turnMoves(ctx, e, t, o)
 	case len(versions) == 0 && t.Spec == nil && e.flow(t) == domain.Plain:
 		noted.task.IdleUntil = e.now.Add(domain.IdleDone)
 		return noted, nil
@@ -202,6 +206,15 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	}
 	d.rows = append(noted.rows, d.rows...)
 	return d, err
+}
+
+// turnMoves makes the move o of a turn's end, then wakes the task that move idled when a person wrote to it during the turn.
+func (s *Service) turnMoves(ctx context.Context, e env, t domain.Task, o op) (decision, error) {
+	d, err := e.run(t, o)
+	if err != nil {
+		return d, err
+	}
+	return s.wakeOnInput(ctx, e, d)
 }
 
 // repeated tells whether the turn end r was heard before. A review turn can end with the number of the turn before it,

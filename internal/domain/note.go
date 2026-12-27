@@ -149,6 +149,9 @@ const ReasonIdle = "turn ended, idle until a message"
 // ReasonWoken is why an idle threaded task runs again.
 const ReasonWoken = "a message woke it"
 
+// ReasonWokenSlotBack is why an idle threaded task a message woke after it gave up its slot runs again.
+const ReasonWokenSlotBack = "woken by a message, and its machine has a slot for it again"
+
 // ReasonIdleEnded is why a threaded task went to done: nobody wrote to it for IdleEnd.
 const ReasonIdleEnded = "idle for 24 hours with no message"
 

@@ -2,6 +2,8 @@ package machine
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -24,6 +26,53 @@ func (k *keepRig) threadOn(id domain.TaskID) {
 	}
 	k.link.held = append(k.link.held, string(id))
 	k.link.parts[string(id)] = append([]wire.ListedPart(nil), upParts...)
+}
+
+// sentTo tells whether a line holding text went to task id.
+func (k *keepRig) sentTo(id domain.TaskID, text string) bool {
+	return slices.ContainsFunc(k.link.sends, func(s wire.TermSend) bool { return s.Task == string(id) && strings.Contains(s.Text, text) })
+}
+
+// A message to an idle thread task that gave up its slot, while four other tasks hold all four slots, waits with the task
+// for its slot, as an answer to a parked task does: nothing is typed until the slot is back, and then the message is.
+func TestAMessageToAParkedThreadTaskIsTypedOnlyOnceItsSlotIsBack(t *testing.T) {
+	k := newKeepRig(t)
+	k.h.proto = wire.Proto
+	k.link.parts = map[string][]wire.ListedPart{}
+	k.link.flip = true
+	k.h.slots = 4
+	k.h.c.cfg.Store = slotStore{readStore{mem: k.mem}}
+	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
+	k.threadOn("i1")
+	k.clock.Advance(domain.ParkAfter)
+	k.expire()
+	k.reconcile()
+	busy := []domain.TaskID{"t2", "t3", "t4", "t5"}
+	for _, id := range busy {
+		k.queue(id)
+	}
+	k.placeOnce()
+	for _, id := range busy {
+		if !k.link.started(id) {
+			t.Fatalf("%s not started, want four tasks on the four slots i1 gave up", id)
+		}
+	}
+	said := domain.MessageData{Role: domain.RolePerson, By: "mei", Text: "and the header", Source: domain.SourceTyped, ID: "line-header", Held: domain.HeldScreen}
+	if _, err := k.svc.Hear(context.Background(), "i1", said); err != nil {
+		t.Fatal(err)
+	}
+	k.tickOnce()
+	if got := k.load("i1"); got.State != domain.Waiting || !got.WantsSlot() || k.sentTo("i1", "and the header") {
+		t.Fatalf("i1 = %s awaits %q, line typed %v; want it waiting for its slot with the line held", got.State, got.Awaits, k.sentTo("i1", "and the header"))
+	}
+	if _, err := k.svc.Cancel(context.Background(), "t2"); err != nil {
+		t.Fatal(err)
+	}
+	k.placeOnce()
+	k.h.retypeWakeLines(context.Background())
+	if got := k.load("i1"); got.State != domain.Running || !k.sentTo("i1", "and the header") {
+		t.Fatalf("i1 = %s, line typed %v; want it running with the line typed once its slot is back", got.State, k.sentTo("i1", "and the header"))
+	}
 }
 
 // Four idle thread tasks hold all four slots of a machine, with their Boxes up, for ten minutes; then their Boxes stop,

@@ -43,8 +43,8 @@ func (w *wakeRig) is(step string, state domain.State, awaits domain.Awaits, park
 
 // The live fault of 27 Dec, in a Slack thread: the agent publishes mid-turn and the task runs on with its Box; a turn's
 // end idles it, its status line unchanged; a line within ten minutes is typed into the same session; ten idle minutes
-// stop its Box and free its slot; a line then has it wait for its slot and runs it again; a day with no message ends it,
-// kept, and a line then reopens it.
+// stop its Box and free its slot; a line then has it wait for its slot, held until the slot is back, and runs it again; a
+// day with no message ends it, kept, and a line then reopens it.
 func TestAThreadsTaskIdlesAfterItsTurnAndEveryLineWakesItUntilADayPasses(t *testing.T) {
 	t.Parallel()
 	w := newWakeRigOn(t, cardRig(t))
@@ -68,7 +68,10 @@ func TestAThreadsTaskIdlesAfterItsTurnAndEveryLineWakesItUntilADayPasses(t *test
 		t.Fatal("the parked task still holds its slot")
 	}
 	w.say(0, "and the header")
-	w.is("a line to the parked task", domain.Waiting, domain.AwaitsSlot, true)
+	w.is("a line to the parked task", domain.Waiting, domain.AwaitsWoken, true)
+	if got := w.session.lines(); slices.Contains(got, "and the header") {
+		t.Errorf("typed %q while the task waits for its slot, want the line held", got)
+	}
 	w.report(task.Report{Kind: task.SlotBack, Run: 1, Runner: "r1"})
 	w.is("its slot given back", domain.Running, "", false)
 	w.turnEnds(3)
@@ -86,7 +89,7 @@ func TestAThreadsTaskIdlesAfterItsTurnAndEveryLineWakesItUntilADayPasses(t *test
 		"running to waiting: " + domain.ReasonIdle,
 		"waiting to running: " + domain.ReasonWoken,
 		"running to waiting: " + domain.ReasonIdle,
-		"waiting to running: answered, and its machine has a slot for it again",
+		"waiting to running: " + domain.ReasonWokenSlotBack,
 		"running to waiting: " + domain.ReasonIdle,
 		"waiting to done: " + domain.ReasonIdleEnded,
 		"done to running: someone else typed",
@@ -94,7 +97,7 @@ func TestAThreadsTaskIdlesAfterItsTurnAndEveryLineWakesItUntilADayPasses(t *test
 	if got := w.moves(seq); !slices.Equal(got, want) {
 		t.Errorf("moves\n%q\nwant\n%q", got, want)
 	}
-	if got, want := w.session.lines(), []string{"also the footer", "and the header", "one more thing"}; !slices.Equal(got, want) {
+	if got, want := w.session.lines(), []string{"also the footer", "one more thing"}; !slices.Equal(got, want) {
 		t.Errorf("typed %q, want %q", got, want)
 	}
 }

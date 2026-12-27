@@ -21,6 +21,9 @@ const (
 	// AwaitsIdleParked is an idle task that gave up its slot after ParkAfter, its Boxes stopped with their files kept. A
 	// message has it wait for its slot, as AwaitsSlot.
 	AwaitsIdleParked Awaits = "idle-parked"
+	// AwaitsWoken is an idle task that gave up its slot and a message woke: it runs once its machine gives it a slot again,
+	// and the message is typed then, as the answers of AwaitsSlot are.
+	AwaitsWoken Awaits = "woken"
 )
 
 // parkedAs is what each wait that holds its slot becomes once it gives the slot up.
@@ -57,8 +60,12 @@ func (t Task) Rerunnable() bool {
 
 // WantsSlot tells a task that gave up its slot and goes on once its machine has room for it.
 func (t Task) WantsSlot() bool {
-	return t.State == Waiting && (t.Awaits == AwaitsSlot || t.Awaits == AwaitsSlotAsked)
+	return t.State == Waiting && (t.Awaits == AwaitsSlot || t.Awaits == AwaitsSlotAsked || t.Awaits == AwaitsWoken)
 }
+
+// LinesWaitSlot tells an idle task that gave up its slot: a person's line to it waits for the slot to come back before it
+// is typed, as an answer to a task that gave up its slot does.
+func (t Task) LinesWaitSlot() bool { return t.Idle() && t.HoldsNoSlot() }
 
 // ParkDue tells whether t has waited for a person, or idled, long enough to give up its slot.
 func (t Task) ParkDue(now time.Time) bool {

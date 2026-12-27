@@ -91,7 +91,11 @@ func slotWait(t domain.Task) *waitView {
 	if !t.WantsSlot() || t.WaitsForPerson() {
 		return nil
 	}
-	v := waitOf(domain.WaitSlotBack, "Waiting for a free slot to carry on.", "Its question is answered.", "The agent gets the answer when this task's machine has a free slot. It goes ahead of queued tasks.")
+	head, more := "Its question is answered.", "The agent gets the answer when this task's machine has a free slot. It goes ahead of queued tasks."
+	if t.Idle() {
+		head, more = "A message woke it.", "The agent gets the message when this task's machine has a free slot. It goes ahead of queued tasks."
+	}
+	v := waitOf(domain.WaitSlotBack, "Waiting for a free slot to carry on.", head, more)
 	v.Short = "waiting for a free slot"
 	return v
 }

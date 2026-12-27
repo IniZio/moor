@@ -57,8 +57,8 @@ func (e env) wantSlot(t domain.Task) decision {
 	case domain.AwaitsParked:
 		t.Awaits = domain.AwaitsSlotAsked
 	case domain.AwaitsIdleParked:
-		t.Awaits, t.Deadline = domain.AwaitsSlot, time.Time{}
-	case domain.AwaitsPerson, domain.AwaitsStarted, domain.AwaitsSlotAsked, domain.AwaitsSlot, domain.AwaitsIdle:
+		t.Awaits, t.Deadline = domain.AwaitsWoken, time.Time{}
+	case domain.AwaitsPerson, domain.AwaitsStarted, domain.AwaitsSlotAsked, domain.AwaitsSlot, domain.AwaitsIdle, domain.AwaitsWoken:
 		return decision{task: t}
 	}
 	return decision{task: t, write: true}
@@ -98,7 +98,11 @@ func (e env) slotBack(t domain.Task, _ Report) (decision, error) {
 		t.Awaits = domain.AwaitsPerson
 		return decision{task: t, rows: []row{note}}, nil
 	}
-	d, err := e.run(t, op{signal: domain.Answered, reason: "answered, and its machine has a slot for it again"})
+	back := op{signal: domain.Answered, reason: "answered, and its machine has a slot for it again"}
+	if t.Awaits == domain.AwaitsWoken {
+		back = op{signal: domain.Steered, reason: domain.ReasonWokenSlotBack}
+	}
+	d, err := e.run(t, back)
 	d.rows = append(d.rows, note)
 	return d, err
 }

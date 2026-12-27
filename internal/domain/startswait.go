@@ -32,7 +32,7 @@ func (a Awaits) what() string {
 var waitWords = map[Awaits]string{AwaitsStarted: "the tasks it started", AwaitsIdle: "a message"}
 
 // kinds are the waits that are not a wait for a person, by each stage of them.
-var kinds = map[Awaits]Awaits{AwaitsStarted: AwaitsStarted, AwaitsIdle: AwaitsIdle, AwaitsIdleParked: AwaitsIdle}
+var kinds = map[Awaits]Awaits{AwaitsStarted: AwaitsStarted, AwaitsIdle: AwaitsIdle, AwaitsIdleParked: AwaitsIdle, AwaitsWoken: AwaitsIdle}
 
 // kind is the wait a belongs to: every stage of a wait for a person takes the signals of that wait, as every stage of an
 // idle wait takes those of an idle one.
