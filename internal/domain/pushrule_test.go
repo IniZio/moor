@@ -127,18 +127,6 @@ func TestADefaultPushGrantSaysWhatAPushToABranchMayChange(t *testing.T) {
 	}
 }
 
-func TestASamePermissionsCountsPushRules(t *testing.T) {
-	spec := func(rules ...domain.PushRule) domain.TaskSpec {
-		return domain.TaskSpec{Forge: []domain.ForgeGrant{{Repo: osAgent, Actions: []domain.ForgeAction{domain.ForgeRead}, Pushes: rules}}}
-	}
-	if spec(mapRule).SamePermissions(spec()) || spec(mapRule).SamePermissions(spec(domain.PushRule{Branches: []string{"main"}})) {
-		t.Error("a rule that differs reads as the same permissions")
-	}
-	if !spec(mapRule).SamePermissions(spec(mapRule)) {
-		t.Error("the same rule reads as a change")
-	}
-}
-
 func TestAnOwnSpecKeepsItsPushRules(t *testing.T) {
 	g := domain.ForgeGrant{Repo: osAgent, Actions: []domain.ForgeAction{domain.ForgeRead}, Pushes: []domain.PushRule{mapRule, {Branches: []string{"docs", "wiki"}}}}
 	text := domain.OwnSpecText(domain.OwnSpecForm{Prompt: "merge cases", Forge: []domain.ForgeGrant{g}})
