@@ -95,7 +95,25 @@ type InboundResult struct {
 	Duplicate bool
 	Tasks     []TaskID
 	Outcome   string
+	// Card is what the author of a mention on a thread no task held is shown there, CardNone for any other delivery.
+	Card StartCard
+	// Delivery is the stored delivery a resumed mention took back, empty for any other result.
+	Delivery string
+	// Reason is why a mention started no task, for the caller to word: one waiting for its writer to connect, or a
+	// resume refused. StartMay for any other result.
+	Reason StartReason
 }
+
+// StartCard is what a mention that found no task on its thread shows its author there: that the task started, that
+// they connect their account first, or that it did not start, whose reason stays in moor.
+type StartCard int
+
+const (
+	CardNone StartCard = iota
+	CardStarted
+	CardConnect
+	CardNotStarted
+)
 
 // EventText is what a source's adapter reads of an event for the screens. Verb is "opened" or "updated" for an
 // event that came in as a webhook, and empty for one a person made with Run.

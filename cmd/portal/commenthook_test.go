@@ -84,9 +84,9 @@ func TestOnlyACommentAddressedToTheBotLeavesARow(t *testing.T) {
 		event githubtest.CommentEvent
 		want  string // the outcome stored, empty for no row at all
 	}{
-		{"a writer's mention", githubtest.CommentEvent{Commenter: "kai", Body: bot + "add a test"}, "ignored: no task opened this pull request"},
+		{"a writer's mention", githubtest.CommentEvent{Commenter: "kai", Body: bot + "add a test"}, unconnected("kai")},
 		{"a mention inside a quote", githubtest.CommentEvent{Commenter: "kai", Body: "> " + bot + "add a test\n\nthanks"}, ""},
-		{"a writer's mention on an issue", githubtest.CommentEvent{Commenter: "kai", Issue: true, Body: bot + "why does checkout fail?"}, "ignored: a comment on an issue starts no task yet"},
+		{"a writer's mention on an issue", githubtest.CommentEvent{Commenter: "kai", Issue: true, Body: bot + "why does checkout fail?"}, unconnected("kai")},
 		{"a mention by a reader", githubtest.CommentEvent{Commenter: "lee", Body: bot + "add a test"}, "ignored: lee cannot write to example-org/shop-web"},
 		{"the bot's own comment", githubtest.CommentEvent{Commenter: githubtest.AppLogin, Body: "Done, " + bot + "again"}, ""},
 		{"an edit of a comment that mentioned the bot", githubtest.CommentEvent{Action: "edited", Commenter: "kai", CommentID: created, Was: bot + "go", Body: bot + "go now"}, "ignored: a comment that was edited"},
@@ -99,12 +99,18 @@ func TestOnlyACommentAddressedToTheBotLeavesARow(t *testing.T) {
 		if err != nil || sent.Status != http.StatusAccepted {
 			t.Fatalf("%s: delivery %v, status %d", c.name, err, sent.Status)
 		}
+		if c.want == unconnected("kai") {
+			c.want = fmt.Sprintf("waiting: kai's GitHub account is not connected to moor (comment %d by GitHub user %d)", sent.CommentID, githubtest.UserID("kai"))
+		}
 		r.checkRow(c.name, sent.DeliveryID, c.want)
 	}
 	if n := storedDeliveries(t, r.dsn); n != 4 {
 		t.Errorf("%d rows after eight comments, want 4", n)
 	}
 }
+
+// unconnected stands for the outcome of an unconnected writer's mention, which names its comment.
+func unconnected(login string) string { return "waiting: " + login }
 
 // answered is what a portal said to a comment delivery.
 type answered struct {

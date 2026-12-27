@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -31,6 +34,21 @@ func (s *Store) ReclaimInbound(ctx context.Context, source domain.EventSource, d
 		return false, fmt.Errorf("reclaim delivery %s: %w", delivery, err)
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// WaitingDelivery is the stored delivery whose outcome ends in mark, and that outcome: a mention that waits for its
+// writer to connect an account or set a key, which mark names by its comment. False when none does.
+func (s *Store) WaitingDelivery(ctx context.Context, source domain.EventSource, mark string) (string, string, bool, error) {
+	var delivery, outcome string
+	err := s.db.QueryRow(ctx, "SELECT delivery_id, outcome FROM inbound_events WHERE source = $1 AND right(outcome, length($2)) = $2 ORDER BY received_at LIMIT 1",
+		string(source), mark).Scan(&delivery, &outcome)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", "", false, nil
+	case err != nil:
+		return "", "", false, fmt.Errorf("the delivery waiting %s: %w", mark, err)
+	}
+	return delivery, outcome, true, nil
 }
 
 // LinkInbound says that a delivery started a task.

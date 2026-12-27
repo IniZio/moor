@@ -35,6 +35,8 @@ type PullRequest struct {
 	SHA    string
 	Branch string
 	Draft  bool
+	// Fork is the repository the head lives on when it is a fork, empty for the pull request's own repository.
+	Fork string
 }
 
 // Comment is a comment on a pull request, as the fake keeps it.
@@ -415,7 +417,7 @@ func (f *Fake) pull(w http.ResponseWriter, repo string, n int) {
 		"number": pr.Number, "title": pr.Title, "body": pr.Body, "state": "open", "draft": pr.Draft,
 		"html_url": fmt.Sprintf("https://github.com/%s/pull/%d", pr.Repo, pr.Number),
 		"user":     map[string]any{"login": pr.Author},
-		"head":     map[string]any{"sha": pr.SHA, "ref": pr.Branch, "repo": map[string]any{"full_name": pr.Repo}},
+		"head":     map[string]any{"sha": pr.SHA, "ref": pr.Branch, "repo": map[string]any{"full_name": cmp.Or(pr.Fork, pr.Repo)}},
 		"base":     map[string]any{"ref": "main", "repo": map[string]any{"full_name": pr.Repo, "html_url": "https://github.com/" + pr.Repo}},
 	})
 }

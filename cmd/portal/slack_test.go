@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -57,6 +58,8 @@ type slackRig struct {
 	// hands and seen are the portal's hands a replica gives its inbound service, nil for none.
 	hands inbound.Hands
 	seen  inbound.Seen
+	// conns caps each replica's pool, 0 for the store's default.
+	conns int32
 }
 
 func newSlackRig(t *testing.T) *slackRig {
@@ -113,7 +116,7 @@ type slackReplica struct {
 // order two replicas' transactions.
 func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slackReplica {
 	r.t.Helper()
-	db, err := store.Open(context.Background(), r.dsn)
+	db, err := store.OpenIn(context.Background(), r.dsn, "", cmp.Or(r.conns, store.DefaultMaxConns))
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -123,8 +126,12 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 		said = wrap(said)
 	}
 	allowed := func(context.Context) ([]domain.Repo, error) { return []domain.Repo{slackWeb, slackAPI, slackDocs}, nil }
+	cfg := r.config()
+	if r.conns > 0 {
+		cfg = readsThePool(cfg, db)
+	}
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: r.config(), Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen,
+		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: cfg, Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen, Threads: db,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	front := newSlackFront(slackSetup{

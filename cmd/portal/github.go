@@ -323,6 +323,36 @@ func (l links) Occurrence(ctx context.Context, link string) (domain.Occurrence, 
 	return occ, nil
 }
 
+// pullHeads reads the head of a pull request a mention starts a task on, through the App.
+type pullHeads struct{ g *githubApp }
+
+func (t pullHeads) PullHead(ctx context.Context, repo domain.Repo, number int) (domain.PullHead, error) {
+	a, err := t.g.adapter(ctx)
+	if err != nil {
+		return domain.PullHead{}, err
+	}
+	h, err := a.PullHead(ctx, repo, number)
+	if err != nil {
+		return h, fmt.Errorf("github: %w", err)
+	}
+	return h, nil
+}
+
+// comments reads a comment as GitHub has it now, through the App.
+type comments struct{ g *githubApp }
+
+func (c comments) Comment(ctx context.Context, repo domain.Repo, id int64) (domain.Comment, bool, error) {
+	a, err := c.g.adapter(ctx)
+	if err != nil {
+		return domain.Comment{}, false, err
+	}
+	got, found, err := a.Comment(ctx, repo, id)
+	if err != nil {
+		return got, found, fmt.Errorf("github: %w", err)
+	}
+	return got, found, nil
+}
+
 // txStore lends the store's transactions to the inbound service.
 type txStore struct{ db *store.Store }
 

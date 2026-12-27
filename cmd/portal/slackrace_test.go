@@ -52,12 +52,12 @@ func (g racer) UnreadInbound(ctx context.Context, source domain.EventSource, lim
 	return slices.DeleteFunc(evs, func(ev domain.InboundEvent) bool { return ev.DeliveryID != g.only }), err
 }
 
-func (g racer) InSaidTx(ctx context.Context, fn func(inbound.SaidTx) error) error {
-	return g.SaidStore.InSaidTx(ctx, func(tx inbound.SaidTx) error { return fn(racerTx{tx, g}) }) //nolint:wrapcheck // the store names it
+func (g racer) InSaidTx(ctx context.Context, fn func(inbound.Tx) error) error {
+	return g.SaidStore.InSaidTx(ctx, func(tx inbound.Tx) error { return fn(racerTx{tx, g}) }) //nolint:wrapcheck // the store names it
 }
 
 type racerTx struct {
-	inbound.SaidTx
+	inbound.Tx
 	g racer
 }
 
@@ -83,15 +83,15 @@ func (t racerTx) around(method string, call func() (bool, error)) (bool, error) 
 }
 
 func (t racerTx) ReclaimInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) (bool, error) {
-	return t.around("reclaim", func() (bool, error) { return t.SaidTx.ReclaimInbound(ctx, source, delivery, outcome) })
+	return t.around("reclaim", func() (bool, error) { return t.Tx.ReclaimInbound(ctx, source, delivery, outcome) })
 }
 
 func (t racerTx) OpenThread(ctx context.Context, k domain.ThreadKey, th domain.Thread, at time.Time) (bool, error) {
-	return t.around("open", func() (bool, error) { return t.SaidTx.OpenThread(ctx, k, th, at) })
+	return t.around("open", func() (bool, error) { return t.Tx.OpenThread(ctx, k, th, at) })
 }
 
 func (t racerTx) StartThread(ctx context.Context, k domain.ThreadKey, id domain.TaskID) (bool, error) {
-	return t.around("start", func() (bool, error) { return t.SaidTx.StartThread(ctx, k, id) })
+	return t.around("start", func() (bool, error) { return t.Tx.StartThread(ctx, k, id) })
 }
 
 // both runs a pass on each replica at once and waits for the two.

@@ -32,21 +32,21 @@ func TestACommentIsReadAgainByItsID(t *testing.T) {
 	cases := []fetchCase{
 		{
 			name: "a writer's mention in a pull request", said: githubtest.Comment{ID: 61, Number: 90, Author: "kai", Body: botTag + " add a test"}, role: "write",
-			want:    domain.Comment{Repo: shopRepo, Number: 90, ID: 61, AuthorID: kai, Author: "kai", Text: botTag + " add a test", Mentions: true, CanWrite: true},
+			want:    domain.Comment{Repo: shopRepo, Number: 90, ID: 61, AuthorID: kai, Author: "kai", Text: botTag + " add a test", Ask: "add a test", Mentions: true, CanWrite: true},
 			unheard: "",
 		},
 		{
 			name: "a writer's mention on a plain issue", said: githubtest.Comment{ID: 62, Number: 31, OnIssue: true, Author: "kai", Body: botTag + " why does checkout fail?"}, role: "write",
-			want: domain.Comment{Repo: shopRepo, Number: 31, OnIssue: true, ID: 62, AuthorID: kai, Author: "kai", Text: botTag + " why does checkout fail?", Mentions: true, CanWrite: true},
+			want: domain.Comment{Repo: shopRepo, Number: 31, OnIssue: true, ID: 62, AuthorID: kai, Author: "kai", Text: botTag + " why does checkout fail?", Ask: "why does checkout fail?", Mentions: true, CanWrite: true},
 		},
 		{
 			name: "a reader's mention", said: githubtest.Comment{ID: 63, Number: 31, OnIssue: true, Author: "kai", Body: botTag + " go"}, role: "read",
-			want:    domain.Comment{Repo: shopRepo, Number: 31, OnIssue: true, ID: 63, AuthorID: kai, Author: "kai", Text: botTag + " go", Mentions: true},
+			want:    domain.Comment{Repo: shopRepo, Number: 31, OnIssue: true, ID: 63, AuthorID: kai, Author: "kai", Text: botTag + " go", Ask: "go", Mentions: true},
 			unheard: "ignored: kai cannot write to example-org/shop-web",
 		},
 		{
 			name: "a mention by a bot", said: githubtest.Comment{ID: 64, Number: 90, Author: "ci-bot[bot]", Body: botTag + " go"}, role: "write",
-			want:    domain.Comment{Repo: shopRepo, Number: 90, ID: 64, AuthorID: bot, Author: "ci-bot[bot]", Bot: true, Text: botTag + " go", Mentions: true},
+			want:    domain.Comment{Repo: shopRepo, Number: 90, ID: 64, AuthorID: bot, Author: "ci-bot[bot]", Bot: true, Text: botTag + " go", Ask: "go", Mentions: true},
 			unheard: "ignored: a comment by a bot",
 		},
 	}

@@ -8,8 +8,8 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-// Tx is the store inside one transaction: the task store the task service reads and writes through, and the
-// rows of a delivery.
+// Tx is the store inside one transaction: the task store the task service reads and writes through, the rows of a
+// delivery, and the threads, which hold the one task of each conversation on every surface.
 type Tx interface {
 	task.Store
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
@@ -23,6 +23,40 @@ type Tx interface {
 	ReclaimInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) (bool, error)
 	// PullOpener is the newest task that opened the pull request numbered pull on repo, and false when none did.
 	PullOpener(ctx context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error)
+	// PersonOf is the person the account is linked to, false when nobody linked it.
+	PersonOf(ctx context.Context, a domain.Account) (domain.Person, bool, error)
+	// WaitingDelivery is the stored delivery whose outcome ends in mark, with that outcome; false when none does.
+	WaitingDelivery(ctx context.Context, source domain.EventSource, mark string) (string, string, bool, error)
+	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
+	// OpenThread stores a new waiting thread and says whether it was the first of its key; a second waits for the first.
+	OpenThread(ctx context.Context, k domain.ThreadKey, th domain.Thread, at time.Time) (bool, error)
+	// StartThread gives a waiting thread its task and says whether it was still waiting; of two at once, one does.
+	StartThread(ctx context.Context, k domain.ThreadKey, id domain.TaskID) (bool, error)
+	ClearThreadText(ctx context.Context, k domain.ThreadKey) error
+}
+
+// People reads the person an account is linked to, with no transaction open.
+type People interface {
+	// PersonOf is the person the account is linked to, false when nobody linked it.
+	PersonOf(ctx context.Context, a domain.Account) (domain.Person, bool, error)
+}
+
+// Threads reads a thread's row, and the task that opened a pull request, with no transaction open.
+type Threads interface {
+	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
+	// PullOpener is the newest task that opened the pull request numbered pull on repo, and false when none did.
+	PullOpener(ctx context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error)
+}
+
+// Comments reads a comment as its source gives it now.
+type Comments interface {
+	// Comment reads comment id on repo, with its writer's permission when it names the App, and false when it is gone.
+	Comment(ctx context.Context, repo domain.Repo, id int64) (domain.Comment, bool, error)
+}
+
+// PullHeads reads the pull request a mention starts a task on.
+type PullHeads interface {
+	PullHead(ctx context.Context, repo domain.Repo, number int) (domain.PullHead, error)
 }
 
 // SaidStore keeps the deliveries of a chat surface, stored as they came before anything reads them, and runs the
@@ -34,18 +68,7 @@ type SaidStore interface {
 	// TriedInbound counts a failed pass of a delivery not read yet and gives the count, 0 once it was read.
 	TriedInbound(ctx context.Context, source domain.EventSource, delivery string) (int, error)
 	FinishInbound(ctx context.Context, source domain.EventSource, delivery, outcome string) error
-	InSaidTx(ctx context.Context, fn func(tx SaidTx) error) error
-}
-
-// SaidTx is the store inside the transaction that routes a chat surface's delivery: the delivery's rows and the threads.
-type SaidTx interface {
-	Tx
-	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
-	// OpenThread stores a new waiting thread and says whether it was the first of its key; a second waits for the first.
-	OpenThread(ctx context.Context, k domain.ThreadKey, th domain.Thread, at time.Time) (bool, error)
-	// StartThread gives a waiting thread its task and says whether it was still waiting; of two at once, one does.
-	StartThread(ctx context.Context, k domain.ThreadKey, id domain.TaskID) (bool, error)
-	ClearThreadText(ctx context.Context, k domain.ThreadKey) error
+	InSaidTx(ctx context.Context, fn func(tx Tx) error) error
 }
 
 // SaidReader reads a delivery stored as it came into what the route needs, asking the surface who wrote it and where.

@@ -58,6 +58,15 @@ type Deps struct {
 	Said SaidStore
 	// Known tells whether a surface's person, an email, is a person of moor; nil knows everyone.
 	Known func(ctx context.Context, p domain.Person) (bool, error)
+	// Pulls reads the head of the pull request a mention starts a task on.
+	Pulls PullHeads
+	// People reads who a comment's writer is, before the transaction that starts their task.
+	People People
+	// Comments reads a waiting mention's comment again when its writer asks to start it.
+	Comments Comments
+	// Threads reads a thread's row with no transaction open, so a route reads the start it makes before it claims the
+	// thread. Left nil, a route reads its start only once its first transaction found it needs one.
+	Threads Threads
 }
 
 type Service struct{ d Deps }

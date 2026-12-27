@@ -3,13 +3,27 @@ package main
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/github"
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
+	"github.com/IniZio/moor/internal/adapter/slack"
+	"github.com/IniZio/moor/internal/adapter/slack/slacktest"
+	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
 )
+
+// newTestServer serves the rig's portal over HTTP, so the fake delivers to it the way GitHub does.
+func newTestServer(t *testing.T, r *hookRig) githubtest.Hook {
+	t.Helper()
+	srv := httptest.NewServer(r.handler)
+	t.Cleanup(srv.Close)
+	return githubtest.Hook{URL: srv.URL + "/hooks/github", Secret: hookSecret}
+}
 
 // oneConn caps the portal's pool at one connection, so a call that holds one and asks the pool for a second waits
 // until its deadline instead of passing.
@@ -43,4 +57,109 @@ func TestAPublishNeedsOneConnection(t *testing.T) {
 	if c := r.fake.Comments(); len(c) != 1 || !strings.Contains(c[0].Body, "Five of five flows passed.") {
 		t.Errorf("comments = %+v", c)
 	}
+}
+
+// onOneConnection runs route, which sends a delivery to a portal whose pool holds one connection, and fails the test when
+// it has not answered within a bound: a route that holds the connection in its transaction and asks the pool for a second
+// waits for its context instead, which ends then.
+func onOneConnection(t *testing.T, name string, route func(ctx context.Context)) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); route(ctx) }()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		cancel()
+		<-done
+		t.Fatalf("%s: no answer in 20s on a pool of one connection: its transaction holds the connection and asks the pool for another", name)
+	}
+}
+
+// Every way a GitHub comment reaches the inbound service holds one connection at a time: a mention that waits for its
+// writer to connect, one that starts its thread's task, one that reaches that task, and the waiting one resumed.
+func TestEachGitHubCommentRouteNeedsOneConnection(t *testing.T) {
+	t.Parallel()
+	r := hookRigOf(t, defaultHome(), true, oneConn)
+	r.fake.SetApp("moor-app", "Moor App")
+	r.fake.SetPermission(shopName, "kai", "write")
+	r.fake.SetPermission(shopName, "ana", "write")
+	r.link("kai", "Mia")
+	hook := newTestServer(t, r)
+	send := func(name string, ev githubtest.CommentEvent, want string) {
+		t.Helper()
+		onOneConnection(t, name, func(context.Context) {
+			if got := sendAll(t, r.fake, ev, hook)[0]; !strings.HasPrefix(got.Outcome, want) {
+				t.Errorf("%s: outcome %q, want %q", name, got.Outcome, want)
+			}
+		})
+	}
+	send("a mention that waits", githubtest.CommentEvent{Repo: shopName, Number: 41, Issue: true, Commenter: "ana", Body: "@moor-app look", DeliveryID: "one-wait"}, "waiting: ")
+	send("a mention that starts", githubtest.CommentEvent{Repo: shopName, Number: 90, Commenter: "kai", Body: "@moor-app why?", DeliveryID: "one-start"}, "started task ")
+	send("a mention that hears", githubtest.CommentEvent{Repo: shopName, Number: 90, Commenter: "kai", Body: "@moor-app and?", DeliveryID: "one-hear"}, "passed to task ")
+	r.link("ana", "Ana")
+	waiting := r.fake.Comments()[0]
+	onOneConnection(t, "Resume", func(ctx context.Context) {
+		res, err := r.portal.events.Resume(ctx, "Ana", github.Source, shopWeb, waiting.ID)
+		if err != nil || !strings.HasPrefix(res.Outcome, "started task ") {
+			t.Errorf("Resume: %+v, %v; want the waiting mention started", res, err)
+		}
+	})
+}
+
+// Every way a Slack delivery reaches the inbound service holds one connection at a time: a line that starts its thread's
+// task, one that reaches it, and a repository pick. The task config's reads stand for the portal's, which read the pool.
+func TestEachSlackRouteNeedsOneConnection(t *testing.T) {
+	t.Parallel()
+	r := newSlackRig(t)
+	r.conns = 1
+	p := r.replica(nil)
+	p.linked(t)
+	if !r.fake.WaitConnections(1, 5*time.Second) {
+		t.Fatal("no link")
+	}
+	pass := func(name, key, want string) {
+		t.Helper()
+		onOneConnection(t, name, func(ctx context.Context) { p.events.ReadKept(ctx, slack.Source, p.front.reader) })
+		if got := p.outcome(t, key); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: outcome %q, want %q", name, got, want)
+		}
+	}
+	root := r.mention(slacktest.Mention{Channel: shopChan, User: slackKai, Text: slackLine})
+	r.waitAcks(1)
+	pass("a line that starts", root.EventID, "started task ")
+	line := r.mention(slacktest.Mention{Channel: shopChan, User: slackKai, Text: "also the footer", ThreadTS: root.TS})
+	r.waitAcks(2)
+	pass("a line that hears", line.EventID, "passed to task ")
+	asks := r.mention(slacktest.Mention{Channel: bothChan, User: slackKai, Text: slackLine})
+	r.waitAcks(3)
+	pass("a line that asks", asks.EventID, "asked which repository")
+	r.press(slackKai, asks.TS, slackAPI)
+	r.waitAcks(4)
+	pass("a pick", r.newPick(map[string]bool{}), "started task ")
+}
+
+// readsThePool has each read of cfg that a start makes also read db, as the portal's own do: the settings, the agent keys
+// and the repository settings are rows there.
+func readsThePool(cfg task.Config, db *store.Store) task.Config {
+	read := func(ctx context.Context) error {
+		_, _, err := db.PersonOf(ctx, domain.Account{Surface: domain.SurfaceGitHub, ID: "0"})
+		return err //nolint:wrapcheck // a test's stand-in read
+	}
+	own, forge := cfg.OwnKey, cfg.PromptForge
+	cfg.OwnKey = func(ctx context.Context, who domain.Person, harness string) error {
+		if err := read(ctx); err != nil {
+			return err
+		}
+		return own(ctx, who, harness)
+	}
+	cfg.PromptForge = func(ctx context.Context, repo domain.Repo) ([]domain.ForgeGrant, int, error) {
+		if err := read(ctx); err != nil {
+			return nil, 0, err
+		}
+		return forge(ctx, repo)
+	}
+	cfg.Admit = func(ctx context.Context, _ domain.Repo) error { return read(ctx) }
+	return cfg
 }
