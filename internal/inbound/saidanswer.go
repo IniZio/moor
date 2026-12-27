@@ -8,11 +8,12 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// Answers is the portal's road to answer a task's ask, the one a person's answer in the portal takes, with the asks it
-// answers. Answer refuses with domain.ErrRefused an ask that is answered already or a task that no longer waits.
+// Answers is the portal's road to answer a task's ask, the one a person's answer in the portal takes. It runs with no
+// transaction held and takes connections of its own. The answer keeps line, the said line it comes from, so a later pass
+// of that line finds the ask answered by it. It refuses with domain.ErrRefused an answer it stored nothing for: an ask
+// answered already, a task that no longer waits, or another decider at work on the ask.
 type Answers interface {
-	Asks(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
-	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error)
+	Answer(ctx context.Context, id domain.TaskID, ask int64, words string, by domain.Person, line string) error
 }
 
 // Answering gives the service the road a said line answers by, and gives the service back. It is called once, before the
@@ -22,38 +23,56 @@ func (s *Service) Answering(a Answers) *Service {
 	return s
 }
 
-// hearThread passes a line said in a task's thread to the task: as the answer to the one question the task waits on when
-// the rule says it is, otherwise as a steer. A road that refuses the answer, since another person answered a moment ago
-// or the task waits no more, leaves the line to steer, so a person's words are never lost and nothing is shown.
+// answerFirst is a route whose line answers the one question its task waits on: its transaction ends before it claims
+// anything, the road answers with no transaction held, and the route runs again to finish the line by what the road left.
+type answerFirst struct {
+	task domain.TaskID
+	pick domain.SaidAnswer
+	line domain.MessageData
+}
+
+func (a *answerFirst) Error() string {
+	return fmt.Sprintf("the line answers ask %d of task %s, which is not decided yet", a.pick.Ask, a.task)
+}
+
+// hearThread passes a line said in a task's thread to the task, by the task's asks as they stand in tx. A line that
+// answered an ask on an earlier pass finishes as that answer. A line that answers the one question the task waits on
+// of a live task ends the transaction, to be answered outside it: a task that moved on from waiting while another
+// decider's answer is half made still takes it. Any other line steers, as it does without the rule.
 func (s *Service) hearThread(ctx context.Context, tx Tx, id domain.TaskID, line domain.MessageData, ended domain.Card) (routed, error) {
-	out, answered, err := s.answerWith(ctx, id, line)
-	if err != nil || answered {
-		return out, err
+	if s.d.Answers == nil {
+		return s.hearSaid(ctx, tx, id, line, ended)
+	}
+	asks, err := tx.Asks(ctx, id)
+	if err != nil {
+		return routed{}, fmt.Errorf("asks of task %s: %w", id, err)
+	}
+	if a, ok := domain.AnsweredByLine(asks, line.ID); ok {
+		return routed{outcome: fmt.Sprintf("answered ask %d of task %s", a.ID, id), answered: &heardLine{task: id, line: line}}, nil
+	}
+	t, err := tx.Load(ctx, id)
+	if err != nil {
+		return routed{}, fmt.Errorf("load task %s: %w", id, err)
+	}
+	if pick, ok := domain.AnswerOfSaid(asks, line.Text); ok && t.State.Live() {
+		return routed{}, &answerFirst{task: id, pick: pick, line: line}
 	}
 	return s.hearSaid(ctx, tx, id, line, ended)
 }
 
-// answerWith answers the task's one open question with the line, through the road a person's answer in the portal takes,
-// and says whether it did. A line that does not answer, and an ask the road refuses, are not an error: the line steers.
-func (s *Service) answerWith(ctx context.Context, id domain.TaskID, line domain.MessageData) (routed, bool, error) {
-	if s.d.Answers == nil {
-		return routed{}, false, nil
+// answered runs the road for a route that answers first, with no transaction held, and routes the line again to finish
+// it by what the road left: the answer this line gave, or a steer once the question was answered by another or the task
+// waits no more. A road that refused while the question stays open, as another decider is at work on it, runs again up
+// to raceTries times. An error that may have stored the answer leaves the line for the next pass, which finds it.
+func (s *Service) answered(ctx context.Context, ev domain.InboundEvent, in domain.Inbound, pre read, first *answerFirst) (routed, error) {
+	var out routed
+	var err error = first
+	for i := 0; i < raceTries && errors.As(err, &first); i++ {
+		err = s.d.Answers.Answer(ctx, first.task, first.pick.Ask, first.pick.Words, first.line.By, first.line.ID)
+		if err != nil && !errors.Is(err, domain.ErrRefused) {
+			return routed{}, fmt.Errorf("answer ask %d of task %s: %w", first.pick.Ask, first.task, err)
+		}
+		out, err = s.saidTx(ctx, ev, in, pre)
 	}
-	asks, err := s.d.Answers.Asks(ctx, id)
-	if err != nil {
-		s.d.Log.Warn("the asks of a thread's task were not read, so its line steers", "task", id, "err", err)
-		return routed{}, false, nil
-	}
-	pick, ok := domain.AnswerOfSaid(asks, line.Text)
-	if !ok {
-		return routed{}, false, nil
-	}
-	_, err = s.d.Answers.Answer(ctx, id, pick.Ask, pick.Words, line.By, domain.Sight{})
-	switch {
-	case errors.Is(err, domain.ErrRefused):
-		return routed{}, false, nil
-	case err != nil:
-		return routed{}, false, fmt.Errorf("answer ask %d of task %s: %w", pick.Ask, id, err)
-	}
-	return routed{outcome: fmt.Sprintf("answered ask %d of task %s", pick.Ask, id), answered: &heardLine{task: id, line: line}}, true, nil
+	return out, err
 }

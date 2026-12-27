@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,26 @@ func TestEachSlackRouteNeedsOneConnection(t *testing.T) {
 	r.press(slackKai, asks.TS, slackAPI)
 	r.waitAcks(4)
 	pass("a pick", r.newPick(map[string]bool{}), "started task ")
+}
+
+// A line in a task's thread holds one connection at a time with the answer route wired: a steer with no question open,
+// and a line that answers the one open question.
+func TestEachThreadLineNeedsOneConnection(t *testing.T) {
+	t.Parallel()
+	g := newAnswerRigOn(t, 1)
+	pass := func(name, text, want string) {
+		t.Helper()
+		sent := g.mention(slacktest.Mention{Channel: shopChan, User: slackKai, Text: text, ThreadTS: g.root.TS})
+		g.posted++
+		g.waitAcks(1 + g.posted)
+		onOneConnection(t, name, func(ctx context.Context) { g.p.events.ReadKept(ctx, slack.Source, g.p.front.reader) })
+		if got := g.p.outcome(t, sent.EventID); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: outcome %q, want %q", name, got, want)
+		}
+	}
+	pass("a steer with no question open", "also the footer", "passed to task ")
+	ask := g.question("Which environment?")
+	pass("a line that answers", "use staging", "answered ask "+strconv.FormatInt(ask.ID, 10)+" ")
 }
 
 // A start that posts its status and a pick that turns its card into the status hold one connection at a time as well:

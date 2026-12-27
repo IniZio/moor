@@ -8,6 +8,16 @@ type SaidAnswer struct {
 	Words string
 }
 
+// AnsweredByLine is the ask the said line named line answered, and false when it answered none.
+func AnsweredByLine(asks []Ask, line string) (Ask, bool) {
+	for _, a := range asks {
+		if a.Answered && line != "" && a.Line == line {
+			return a, true
+		}
+	}
+	return Ask{}, false
+}
+
 // AnswerOfSaid says whether a line a person said in the thread of a task answers one of the task's asks, as they stand
 // now in asks. It does when exactly one open ask is a question and the line has words: the proposals open beside it are
 // decided by their buttons or in the portal, never by words. Any other line is a steer, as it is without this rule.

@@ -89,6 +89,10 @@ func (s *Service) routeKept(ctx context.Context, ev domain.InboundEvent, r SaidR
 			out, err = s.saidTx(ctx, ev, in, pre)
 		}
 	}
+	var first *answerFirst
+	if errors.As(err, &first) {
+		out, err = s.answered(ctx, ev, in, pre, first)
+	}
 	if err != nil {
 		return fmt.Errorf("route delivery %s: %w", ev.DeliveryID, err)
 	}

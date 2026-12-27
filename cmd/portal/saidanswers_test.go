@@ -76,21 +76,31 @@ type answerRig struct {
 	posted int
 }
 
-// road is the portal's answer route over replica p's store, typing into the rig's one session.
-func (g *answerRig) road(p *slackReplica) saidAnswers {
+// road is the said line's road to the portal's answer route over replica p's store.
+func (g *answerRig) road(p *slackReplica) saidAnswers { return saidAnswers{g.decider(p)} }
+
+// decider is the portal's answer route over replica p's store, typing into the rig's one session.
+func (g *answerRig) decider(p *slackReplica) *web.Decider {
 	key, err := base64.StdEncoding.DecodeString(testKeyB64)
 	if err != nil {
 		g.t.Fatal(err)
 	}
 	asks := newAsks(config{secretKey: key}, p.db, p.tasks, nil, nil, nil)
 	deps := web.Deps{Asks: asks, Tasks: p.db, Act: acts{Service: p.tasks}, Messages: p.tasks, Terms: g.typist}
-	return saidAnswers{db: p.db, road: web.NewAnswerer(web.Config{}, deps)}
+	return web.NewDecider(web.Config{}, deps)
 }
 
 // newAnswerRig starts a task from Kai's mention in #shop and has it running.
 func newAnswerRig(t *testing.T) *answerRig {
 	t.Helper()
+	return newAnswerRigOn(t, 0)
+}
+
+// newAnswerRigOn is newAnswerRig with each replica's pool capped at conns, 0 for the store's default.
+func newAnswerRigOn(t *testing.T, conns int32) *answerRig {
+	t.Helper()
 	r := newSlackRig(t)
+	r.conns = conns
 	g := &answerRig{slackRig: r, hands: &handed{}, typist: &typist{}}
 	r.hands = g.hands
 	g.p = r.replica(nil)
@@ -298,7 +308,7 @@ func TestALineWithNoWordsAfterTheMentionDoesNotAnswer(t *testing.T) {
 	}
 }
 
-// portalMode is how the portal's own answer meets the said line's, which the gate orders.
+// portalMode is how the portal's own answer meets the said line's, which the portalGate orders.
 type portalMode int
 
 const (
@@ -307,35 +317,31 @@ const (
 	together
 )
 
-// gate stands in the said line's road: it has the portal answer the same question with its own words, before, after or
+// portalGate stands in the said line's road: it has the portal answer the same question with its own words, before, after or
 // during the said line's answer, once, whichever replica reaches it first.
-type gate struct {
+type portalGate struct {
 	inner  inbound.Answers
 	portal func()
 	mode   portalMode
 	once   *sync.Once
 }
 
-func (g *gate) Asks(ctx context.Context, id domain.TaskID) ([]domain.Ask, error) {
-	return g.inner.Asks(ctx, id) //nolint:wrapcheck // the road names the task
-}
-
-func (g *gate) Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
+func (g *portalGate) Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, line string) error {
 	switch g.mode {
 	case portalFirst:
 		g.once.Do(g.portal)
-		return g.inner.Answer(ctx, id, ask, answer, by, sight) //nolint:wrapcheck // the road names the ask
+		return g.inner.Answer(ctx, id, ask, answer, by, line) //nolint:wrapcheck // the road names the ask
 	case slackFirst:
-		got, err := g.inner.Answer(ctx, id, ask, answer, by, sight)
+		err := g.inner.Answer(ctx, id, ask, answer, by, line)
 		g.once.Do(g.portal)
-		return got, err //nolint:wrapcheck // the road names the ask
+		return err //nolint:wrapcheck // the road names the ask
 	case together:
 	}
 	var wg sync.WaitGroup
 	wg.Go(func() { g.once.Do(g.portal) })
-	got, err := g.inner.Answer(ctx, id, ask, answer, by, sight)
+	err := g.inner.Answer(ctx, id, ask, answer, by, line)
 	wg.Wait()
-	return got, err //nolint:wrapcheck // the road names the ask
+	return err //nolint:wrapcheck // the road names the ask
 }
 
 func TestThePortalAnsweringAtTheSameInstantLeavesOneAnswerAndTheSlackWordsOnce(t *testing.T) {
@@ -357,16 +363,16 @@ func TestThePortalAnsweringAtTheSameInstantLeavesOneAnswerAndTheSlackWordsOnce(t
 func (g *answerRig) race(ask domain.Ask, mode portalMode) error {
 	var portalErr error
 	portal := func() {
-		_, portalErr = g.road(g.p).Answer(context.Background(), g.task, ask.ID, "use prod", meiPerson, domain.Sight{})
+		_, portalErr = g.decider(g.p).Answer(context.Background(), g.task, ask.ID, "use prod", meiPerson, domain.Sight{})
 	}
 	at, once := newRace("reclaim"), &sync.Once{}
 	a, b := g.replica(at.side("", true)), g.replica(at.side("", false))
-	a.events.Answering(&gate{inner: g.road(a), portal: portal, mode: mode, once: once})
-	b.events.Answering(&gate{inner: g.road(b), portal: portal, mode: mode, once: once})
+	a.events.Answering(&portalGate{inner: g.road(a), portal: portal, mode: mode, once: once})
+	b.events.Answering(&portalGate{inner: g.road(b), portal: portal, mode: mode, once: once})
 	g.mention(slacktest.Mention{Channel: shopChan, User: slackKai, Text: "use staging", ThreadTS: g.root.TS})
 	g.waitAcks(2)
 	both(a, b)
-	return portalErr
+	return portalErr //nolint:wrapcheck // the test reads the route's own error
 }
 
 // wantOneAnswerAndTheWordsOnce fails unless one answer was kept and typed once, and the Slack words reached the agent
