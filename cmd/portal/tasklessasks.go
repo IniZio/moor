@@ -35,7 +35,7 @@ func (a asks) decideTaskless(ctx context.Context, ask domain.Ask, answer string,
 	}
 	saving, cancel := context.WithTimeout(w, saveWithin)
 	tell, err := save(saving)
-	n, err := a.saveOutcome(saving, domain.Task{}, ask, err)
+	err = saveOutcome(saving, ask, err)
 	cancel()
 	var stale *domain.StaleSettingsError
 	var invalid *domain.InvalidSettingsError
@@ -50,7 +50,7 @@ func (a asks) decideTaskless(ctx context.Context, ask domain.Ask, answer string,
 	}
 	got, err := a.answerAsk(ctx, "", ask.ID, answer, "", by)
 	if err != nil {
-		return got, unrecorded(ctx, ask, fmt.Sprintf("saved as v%d", n), err)
+		return got, unrecorded(ctx, ask, fmt.Sprintf("saved as v%d", ask.Spec.Base+1), err)
 	}
 	after, stop := afterAnswer(ctx)
 	defer stop()

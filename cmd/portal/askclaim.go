@@ -43,9 +43,9 @@ var errDecidingNow = domain.ErrDecidingNow
 // errTooSlow refuses a decision that ran out of time before its first write: nothing changed.
 var errTooSlow = fmt.Errorf("%w: This took too long, so nothing changed. Try again", domain.ErrRefused)
 
-// saveUnknownLine is what a person hears of a save that ran out of time: it may or may not have landed, and an Apply
-// after it records a change that landed and saves one that did not.
-const saveUnknownLine = "Saving took too long, so moor cannot tell whether the change was saved. Apply again to finish it"
+// saveUnknownLine is what a person hears of a save that ran out of time: it may or may not have landed. An Apply after
+// it saves a change that did not land, and is refused as stale over one that did.
+const saveUnknownLine = "Saving took too long and may not have finished, so Apply again, and if that says stale, the change is probably saved already"
 
 // errSaveUnknown refuses a decision whose save ran out of time, so whether it saved is not known.
 var errSaveUnknown = fmt.Errorf("%w: %s", domain.ErrRefused, saveUnknownLine)
@@ -148,13 +148,22 @@ type afterSave func(context.Context)
 func tellNothing(context.Context) {}
 
 // saveApplied saves the proposal ask of t as the version after its base, each kind to its own document, under its own
-// limit, and gives what the save tells once the answer is recorded and the version that holds the proposed text.
-func (a asks) saveApplied(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, int, error) {
+// limit, and gives what the save tells once the answer is recorded.
+func (a asks) saveApplied(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
 	ctx, cancel := context.WithTimeout(ctx, saveWithin)
 	defer cancel()
 	tell, err := a.saveKind(ctx, t, ask, by, sight)
-	n, err := a.saveOutcome(ctx, t, ask, err)
-	return tell, n, err
+	return tell, saveOutcome(ctx, ask, err)
+}
+
+// saveOutcome is err, the outcome of the save of ask's proposed text, as the decision goes on with it. A save that ran
+// out of time may or may not have landed, and is one plain sentence.
+func saveOutcome(ctx context.Context, ask domain.Ask, err error) error {
+	if err == nil || errors.Is(err, domain.ErrRefused) || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	slog.WarnContext(ctx, "an Apply's save ran out of time", "task", ask.Task, "ask", ask.ID, "err", err)
+	return errSaveUnknown
 }
 
 func (a asks) saveKind(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
@@ -168,10 +177,13 @@ func (a asks) saveKind(ctx context.Context, t domain.Task, ask domain.Ask, by do
 	return tellNothing, a.applySpec(ctx, t, ask, by)
 }
 
-// promptsLine is the sentence the agent is told of an Allow for prompts here of ask on t once version n holds its
-// text: how adding the access to prompts here went.
-func (a asks) promptsLine(ctx context.Context, t domain.Task, ask domain.Ask, n int, by domain.Person) string {
+// decisionLine is the sentence the agent is told of an Apply of ask on t once the version is saved: what its run
+// reaches now, or how adding the access to prompts here went.
+func (a asks) decisionLine(ctx context.Context, t domain.Task, ask domain.Ask, answer string, reach func(context.Context) domain.AppliedReach, by domain.Person) string {
+	if answer != domain.AllowPromptsAnswer {
+		return ask.Decided(answer, ask.Spec.Base+1, reach(ctx))
+	}
 	ctx, cancel := context.WithTimeout(ctx, promptsWithin)
 	defer cancel()
-	return a.allowPrompts(ctx, t, ask, n, by)
+	return a.allowPrompts(ctx, t, ask, by)
 }
