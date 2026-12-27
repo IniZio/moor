@@ -65,11 +65,12 @@ func (w *replyWorld) Reply(_ context.Context, r domain.Reply) (domain.Posted, er
 	if w.fail != nil {
 		return domain.Posted{}, w.fail
 	}
-	if _, ok := w.posted[r.Key]; !ok {
+	_, before := w.posted[r.Key]
+	if !before {
 		w.posted[r.Key] = r
 		w.posts = append(w.posts, r)
 	}
-	p := domain.Posted{At: "https://github.com/example-org/shop-web/pull/90#issuecomment-9" + r.Key[len(r.Key)-1:], Earlier: w.earlier, Moved: w.moved}
+	p := domain.Posted{At: "https://github.com/example-org/shop-web/pull/90#issuecomment-9" + r.Key[len(r.Key)-1:], Earlier: w.earlier, Moved: w.moved, Before: before}
 	w.earlier, w.moved = "", ""
 	return p, nil
 }

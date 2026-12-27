@@ -109,7 +109,7 @@ func (p *Replier) Reply(ctx context.Context, r domain.Reply) (domain.Posted, err
 	}
 	switch c.State {
 	case domain.ClaimPosted:
-		return domain.Posted{At: c.At}, nil
+		return domain.Posted{At: c.At, Before: true}, nil
 	case domain.ClaimPosting, domain.ClaimStale:
 		return domain.Posted{}, held(replyPosting)
 	case domain.ClaimLost:
@@ -171,10 +171,10 @@ func logIf(err error, what, key string) {
 
 // replyText is r's markdown_text: its quote, then the words, then the links, the words cut to fit with a link to the rest.
 func replyText(r domain.Reply) string {
-	if r.Quote == "" {
+	if r.Unasked.Quote() == "" {
 		return replyBody(r, replyMax)
 	}
-	lead := r.Quote + "\n\n"
+	lead := r.Unasked.Quote() + "\n\n"
 	return lead + replyBody(r, max(0, replyMax-utf8.RuneCountInString(lead)))
 }
 
@@ -191,7 +191,7 @@ func replyBody(r domain.Reply, limit int) string {
 	if r.Links != "" {
 		tail += "\n\n" + r.Links
 	}
-	words := cutWords(r.Text, max(0, limit-utf8.RuneCountInString(tail)-2))
+	words := cutWords(r.Words(), max(0, limit-utf8.RuneCountInString(tail)-2))
 	return strings.TrimRight(words, " \n") + "\n\n" + tail
 }
 

@@ -25,6 +25,16 @@ func (w *threadWorld) Thread(context.Context, domain.ThreadKey) (domain.Thread, 
 	return domain.Thread{Line: &domain.MessageData{Origin: &domain.Origin{Surface: w.surface, Account: "kai", Ref: "C1/1.0/1.0", URL: "https://x.slack.com/archives/C1/p10"}}}, true, nil
 }
 
+func (w *threadWorld) TurnRows(_ context.Context, _ domain.TaskID, before int64, n int) ([]domain.EventRow, error) {
+	var out []domain.EventRow
+	for i := len(w.rows) - 1; i >= 0 && len(out) < n; i-- {
+		if r := w.rows[i]; (before <= 0 || r.Seq < before) && domain.TurnRow(r) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 func (w *threadWorld) replica() *conversation.Replies {
 	return conversation.NewReplies(conversation.ReplyDeps{Tasks: w, Rows: w, Messages: w, Failures: w, Replier: w, Threads: w, PublicURL: "https://moor.example"})
 }
@@ -57,7 +67,7 @@ func TestATypedTurnIsAnsweredAtTheRootWithItsQuoteAndLinksOnce(t *testing.T) {
 		t.Fatalf("%d posts, want 1", len(w.posts))
 	}
 	got := w.posts[0]
-	if got.Key != "reply-turn-t1-0-1" || got.To.Ref != "C1/1.0/1.0" || got.Text != "It passes." || got.Links != "[Report v2](https://results.example/7/report)" || got.Quote != "> try again?  — mia@example.org, typed in moor" {
+	if got.Key != "reply-t1-2" || got.To.Ref != "C1/1.0/1.0" || got.Text != "It passes." || got.Links != "[Report v2](https://results.example/7/report)" || got.Unasked.Quote() != "> try again?  — mia@example.org, typed in moor" {
 		t.Errorf("post %+v, want the root, the turn's claim, the quote, the words and the links", got)
 	}
 	w.turn("2")
@@ -79,14 +89,14 @@ func TestAFailedThreadAnswerLeavesARowAndTheTurnsEndPostsTheLastWords(t *testing
 	if !errors.As(err, &refused) || !strings.HasPrefix(string(refused), "Not posted: Slack answered HTTP 502.") {
 		t.Fatalf("err %v, want a refusal that says why", err)
 	}
-	if got := w.errors(); len(got) != 1 || got[0] != "turn-t1-0-0: The reply to the thread on Slack was not posted: Slack answered HTTP 502" {
+	if got := w.errors(); len(got) != 1 || got[0] != "t1-1: The reply to the thread on Slack was not posted: Slack answered HTTP 502" {
 		t.Errorf("rows %q, want one that says what was not posted and why", got)
 	}
 	w.fail = nil
 	w.said("It passes.")
 	w.turn("1")
 	w.replica().TurnEnded(context.Background(), "t1")
-	if len(w.posts) != 1 || w.posts[0].Text != "It passes." || w.posts[0].Key != "reply-turn-t1-0-0" {
+	if len(w.posts) != 1 || w.posts[0].Words() != "It passes." || w.posts[0].Key != "reply-t1-1" {
 		t.Errorf("posts %+v, want the last words under the claim of the failed try", w.posts)
 	}
 }

@@ -21,26 +21,37 @@ type Reply struct {
 	Text  string
 	Links string
 	More  string
-	// Quote opens the post, before Text, and is no part of the agent's row: the line of a person it answers, when the
-	// thread did not hear it.
-	Quote string
+	// Unasked is what the agent did not pass to the reply tool that the post carries: a quote that opens it, no part of
+	// the agent's row, and the last words that stand for Text when the agent gave none.
+	Unasked Unasked
+}
+
+// Words are the agent's words: what it passed to the reply tool, else its last words of the turn.
+func (r Reply) Words() string {
+	if r.Text != "" {
+		return r.Text
+	}
+	return r.Unasked.Last()
 }
 
 // Full is the reply as it reads whole: the words, then the links.
 func (r Reply) Full() string {
-	if r.Text == "" || r.Links == "" {
-		return r.Text + r.Links
+	words := r.Words()
+	if words == "" || r.Links == "" {
+		return words + r.Links
 	}
-	return r.Text + "\n\n" + r.Links
+	return words + "\n\n" + r.Links
 }
 
 // Posted is where a reply landed and what a person must know about how. At is its address. Earlier is why an earlier
 // try's post of it may be in the thread already, empty when there was none: that try claimed it and was never confirmed.
-// Moved is why it is not where it was asked to go, empty when it is.
+// Moved is why it is not where it was asked to go, empty when it is. Before says nothing was posted now: an earlier try
+// posted the reply of this key at At.
 type Posted struct {
 	At      string
 	Earlier string
 	Moved   string
+	Before  bool
 }
 
 // Notes are the sentences a person reads under the posted reply: where it went, then an earlier try that may be there.
@@ -124,7 +135,8 @@ func (r ClaimRow) Within(now time.Time, bound time.Duration) Claim {
 	return Claim{State: ClaimPosting}
 }
 
-// ReplyKey names the reply to the mention whose line id is line.
+// ReplyKey names the answer of the turn that the line with id line began, as TurnBegin.Line names it: a mention's id for
+// a mention, so the reply to it and the turn it began have one claim.
 func ReplyKey(line string) string { return "reply-" + line }
 
 // Replied is the agent's message row of a reply posted at p, by its key.
@@ -205,12 +217,13 @@ func mentionsOf(all []Mention, replies map[string]MessageData, typed map[string]
 // Nil when none is open or every open one is held.
 //
 // The rule for a task that has a chat thread (a threads row names the task and its first line was written in Slack): each
-// turn gets at most one answer in the thread. A turn a mention began is answered under that mention, as above. A turn
-// anything else began (an ask's answer, a line typed in the portal, a line moor typed) is answered at the thread's root, with
-// the typed line quoted above the answer, under the claim ReplyKey(TurnLine(task, run, seq of the turn note before)), so a
-// retry, another replica and the turn's end post it once. A turn that ends with no reply call has its last agent message
-// posted under the same claim. A second reply in a turn is refused. A task with no thread, and a thread on GitHub, whose
-// pull request may be public, keep the rule above and nothing else: Target is nil there for a turn no mention began.
+// turn gets at most one answer in the thread, under the claim ReplyKey(TurnBegin.Line) of the line that began the turn, so
+// a retry, another replica and the turn's end post it once. A turn a mention began is answered under that mention, as
+// above. A turn anything else began (an ask's answer, a line typed in the portal, a line moor typed) is answered at the
+// thread's root, the typed line quoted above it. A turn that ends with no reply call has its last agent message posted
+// under the same claim. A second reply in a turn finds the claim taken and posts nothing. What the agent did not pass to
+// the reply tool goes only to a chat thread (see UnaskedAt). A task with no thread, and a thread on GitHub, whose pull
+// request may be public, keep the rule above and nothing else: Target is nil there for a turn no mention began.
 func (m Mentioned) Target() *Mention {
 	if m.Typed != nil || len(m.Open) == 0 || m.Answer != nil {
 		return m.Typed

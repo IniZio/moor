@@ -10,47 +10,131 @@ import (
 
 func threadRow(seq int64, kind domain.EventKind, data any) domain.EventRow {
 	b, _ := json.Marshal(data)
-	return domain.EventRow{Seq: seq, Kind: kind, Data: b}
+	return domain.EventRow{Task: "t1", Seq: seq, Kind: kind, Data: b}
 }
 
-func threadTurnNote(seq int64, n string) domain.EventRow {
-	return threadRow(seq, domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseTurn, n)})
+// newestTurnRows are the rows of rows below before that TurnRow keeps, newest first, as TurnRows reads them.
+func newestTurnRows(rows []domain.EventRow, before int64) []domain.EventRow {
+	var out []domain.EventRow
+	for i := len(rows) - 1; i >= 0; i-- {
+		if (before == 0 || rows[i].Seq < before) && domain.TurnRow(rows[i]) {
+			out = append(out, rows[i])
+		}
+	}
+	return out
 }
 
-func TestAMentionsTurnHasNoTypedLineAndAPortalTurnQuotesItsFirst(t *testing.T) {
-	slackLine := domain.MessageData{Role: domain.RolePerson, Text: "fix it", Source: domain.SourceTyped, ID: "slack-1", Origin: &domain.Origin{Surface: domain.SurfaceSlack, Account: "Kai"}}
+func typedRow(seq int64, text string) domain.EventRow {
+	return threadRow(seq, domain.KindMessage, domain.MessageData{Role: domain.RolePerson, By: "mia@example.org", Text: text, Source: domain.SourceTyped})
+}
+
+func echoRow(seq int64, text string) domain.EventRow {
+	return threadRow(seq, domain.KindMessage, domain.MessageData{Role: domain.RolePerson, Text: text, Source: domain.SourceTranscript, ID: "log-" + text})
+}
+
+func noteRow(seq int64, phase, detail string) domain.EventRow {
+	return threadRow(seq, domain.KindNote, domain.NoteData{Text: domain.NoteText(phase, detail)})
+}
+
+// The reply tool reads the line typed in moor before the log's copy of it lands, and the turn's end reads the copy after
+// the turn note before it: both name the one answer of the turn, even when the line landed before that note.
+func TestTheReplyAndTheTurnsEndNameTheLineThatBeganTheTurn(t *testing.T) {
 	rows := []domain.EventRow{
-		threadRow(1, domain.KindMessage, slackLine),
-		threadTurnNote(2, "1"),
-		threadRow(3, domain.KindMessage, domain.MessageData{Role: domain.RolePerson, By: "mia@example.org", Text: "try again?", Source: domain.SourceTyped}),
-		threadRow(4, domain.KindMessage, domain.MessageData{Role: domain.RolePerson, By: "mia@example.org", Text: "and the footer", Source: domain.SourceTyped}),
-		threadRow(5, domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: "Looking.", Source: domain.SourceTranscript, ID: "a"}),
-		threadRow(6, domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: "Done.", Source: domain.SourceTranscript, ID: "b"}),
+		typedRow(1, "first?"),
+		echoRow(2, "first?"),
+		threadRow(3, domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: "One done.", Source: domain.SourceTranscript, ID: "a"}),
+		typedRow(4, "second?"),
 	}
-	first := domain.ReadTurn("t1", 1, rows[:2], true)
-	if first.Typed != nil || first.Before != 0 || first.Line != "turn-t1-1-0" {
-		t.Errorf("first turn %+v, want no typed line, no turn before, and its line named by seq 0", first)
+	now := domain.BeganTurn("t1", newestTurnRows(rows, 0), false, 0)
+	if now.Line != "t1-4" || now.Typed == nil || now.Typed.Text != "second?" {
+		t.Errorf("turn going on %+v, want the line typed second", now)
 	}
-	now := domain.ReadTurn("t1", 1, rows, false)
-	if now.Typed == nil || now.Typed.Text != "try again?" || now.Last != "Done." || now.Before != 2 || now.Line != "turn-t1-1-2" || now.Reply != nil {
-		t.Errorf("turn in progress %+v, want the first typed line, the last words, and its line named by seq 2", now)
+	rows = append(rows, noteRow(5, domain.PhaseTurn, "1"))
+	first := domain.BeganTurn("t1", newestTurnRows(rows, 5), true, 0)
+	if first.Line != "t1-1" || first.Typed == nil || first.Typed.Text != "first?" {
+		t.Errorf("first turn %+v, want the line typed first: the second landed before its note", first)
 	}
-	// The same turn read once it has ended is the same turn: its answer has one name for every try.
-	ended := domain.ReadTurn("t1", 1, append(rows, threadTurnNote(7, "2")), true)
-	if ended.Line != now.Line || ended.Last != now.Last {
-		t.Errorf("ended turn %+v, want the line and words of the turn in progress", ended)
+	rows = append(rows, echoRow(6, "second?"), noteRow(7, domain.PhaseTurn, "2"))
+	if second := domain.BeganTurn("t1", newestTurnRows(rows, 7), true, 5); second.Line != now.Line {
+		t.Errorf("second turn %+v, want the name the reply gave it, %q", second, now.Line)
 	}
-	if got, want := domain.Quote(*now.Typed), "> try again?  — mia@example.org, typed in moor"; got != want {
-		t.Errorf("quote %q, want %q", got, want)
+}
+
+// A mention is named by its own id, a held line once its note says it went in, and a line only the log tells by its copy.
+func TestEachKindOfLineNamesItsTurn(t *testing.T) {
+	mention := domain.MessageData{Role: domain.RolePerson, Text: "fix it", Source: domain.SourceTyped, ID: "slack-1", Held: domain.HeldScreen, Origin: &domain.Origin{Surface: domain.SurfaceSlack, Account: "Kai"}}
+	held := domain.MessageData{Role: domain.RolePerson, By: "mia@example.org", Text: "and the footer", Source: domain.SourceTyped, ID: "line-9", Held: domain.HeldScreen}
+	rows := []domain.EventRow{threadRow(1, domain.KindMessage, mention), noteRow(2, domain.PhaseLineOut, "slack-1")}
+	if b := domain.BeganTurn("t1", newestTurnRows(rows, 0), false, 0); b.Line != "slack-1" || b.Mention == nil || b.Typed != nil {
+		t.Errorf("mention turn %+v, want the mention's id", b)
+	}
+	rows = append(rows, threadRow(3, domain.KindMessage, held))
+	if b := domain.BeganTurn("t1", newestTurnRows(rows, 0), false, 0); b.Line != "slack-1" {
+		t.Errorf("turn %+v, want the mention's still: the held line has not gone in", b)
+	}
+	rows = append(rows, noteRow(4, domain.PhaseLineOut, "line-9"))
+	if b := domain.BeganTurn("t1", newestTurnRows(rows, 0), false, 0); b.Line != "t1-line-9" || b.Typed == nil || b.Seq != 4 {
+		t.Errorf("held turn %+v, want the held line, from its note", b)
+	}
+	rows = append(rows, echoRow(5, "Answer to your question: yes"))
+	if b := domain.BeganTurn("t1", newestTurnRows(rows, 0), false, 0); b.Line != "t1-log-Answer to your question: yes" || b.Typed != nil {
+		t.Errorf("ask turn %+v, want the copy's own name", b)
+	}
+	if b := domain.BeganTurn("t1", nil, false, 0); b.Line != "t1-0" {
+		t.Errorf("turn of no line %+v, want t1-0", b)
+	}
+}
+
+func TestAReviewTurnIsTheOneTheReviewPromptBegan(t *testing.T) {
+	task := domain.Task{ReviewPrompt: "Check the result.\n"}
+	rows := []domain.EventRow{typedRow(1, "fix it"), echoRow(2, "fix it"), noteRow(3, domain.PhaseTurn, "1"), echoRow(4, "Check the result."), noteRow(5, domain.PhaseTurn, "2")}
+	if b := domain.BeganTurn("t1", newestTurnRows(rows, 5), true, 3); !b.Reviews(task) {
+		t.Errorf("turn %+v, want the review turn", b)
+	}
+	if b := domain.BeganTurn("t1", newestTurnRows(rows, 3), true, 0); b.Reviews(task) || b.Reviews(domain.Task{}) {
+		t.Errorf("turn %+v, want no review turn", b)
+	}
+}
+
+// Every surface but Slack gets nothing the agent did not pass to the reply tool: a GitHub pull request may be public, and
+// a surface added later fails closed.
+func TestOnlyAChatThreadTakesWhatTheAgentDidNotPassToReply(t *testing.T) {
+	typed := &domain.MessageData{By: "mia@example.org", Text: "the secret is DB_PASSWORD"}
+	for _, surface := range []string{domain.SurfaceSlack, domain.SurfaceGitHub, "GitHub", "", "Teams", "slack"} {
+		u := domain.UnaskedAt(domain.Origin{Surface: surface}, typed, "proxy refused host internal.corp")
+		got := u.Quote() != "" || u.Last() != ""
+		if want := surface == domain.SurfaceSlack; got != want {
+			t.Errorf("surface %q: quote %q, last %q, want them only on Slack", surface, u.Quote(), u.Last())
+		}
+		r := domain.Reply{To: domain.Origin{Surface: surface}, Unasked: u}
+		if got, want := r.Full() != "", surface == domain.SurfaceSlack; got != want {
+			t.Errorf("surface %q: a reply of no words reads %q", surface, r.Full())
+		}
+	}
+	if (domain.Reply{}).Unasked != (domain.Unasked{}) {
+		t.Error("a reply made by hand carries something unasked")
+	}
+}
+
+func TestAQuoteAndLastWordsPingNobody(t *testing.T) {
+	text := "<!channel> & <!here> <@U1> <https://evil.example|x>\n> leading"
+	u := domain.UnaskedAt(domain.Origin{Surface: domain.SurfaceSlack}, &domain.MessageData{By: "mia@example.org", Text: text}, text)
+	escaped := "&lt;!channel&gt; &amp; &lt;!here&gt; &lt;@U1&gt; &lt;https://evil.example|x&gt;"
+	if want := "> " + escaped + "\n> &gt; leading  — mia@example.org, typed in moor"; u.Quote() != want {
+		t.Errorf("quote %q, want %q", u.Quote(), want)
+	}
+	if want := escaped + "\n&gt; leading"; u.Last() != want {
+		t.Errorf("last words %q, want %q", u.Last(), want)
 	}
 }
 
 func TestAQuoteOfSeveralLinesQuotesEachAndNamesTheWriterAtTheEnd(t *testing.T) {
-	got := domain.Quote(domain.MessageData{By: "mia@example.org", Text: "one\n\ntwo"})
+	slack := domain.Origin{Surface: domain.SurfaceSlack}
+	got := domain.UnaskedAt(slack, &domain.MessageData{By: "mia@example.org", Text: "one\n\ntwo"}, "").Quote()
 	if want := "> one\n>\n> two  — mia@example.org, typed in moor"; got != want {
 		t.Errorf("quote %q, want %q", got, want)
 	}
-	long := domain.Quote(domain.MessageData{By: "mia@example.org", Text: strings.Repeat("x", 400)})
+	long := domain.UnaskedAt(slack, &domain.MessageData{By: "mia@example.org", Text: strings.Repeat("x", 400)}, "").Quote()
 	if want := strings.Repeat("x", 300) + "…  — mia@example.org, typed in moor"; long != "> "+want {
 		t.Errorf("long quote %q, want it cut at 300 characters", long)
 	}
