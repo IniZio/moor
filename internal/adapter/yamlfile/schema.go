@@ -119,7 +119,7 @@ type repoSpecDoc struct {
 	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"Keys for this repository alone, by name, each with the hosts it is sent to. Their values are set on the repository's Keys tab, never in this text."`
 	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub App must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
 	Prompts  *promptsDoc           `json:"prompts,omitempty" jsonschema_description:"What a prompt started on this repository starts with. Leave out for read only."`
-	Slack    string                `json:"slack,omitempty" jsonschema_description:"The Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to start nothing from Slack and post nothing."`
+	Slack    slackDoc              `json:"slack,omitempty" jsonschema_description:"The Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Write {channel: \"#name\", default: true} to make this repository the one a new thread in that channel starts on with no question; with no default, or with two repositories marked, a channel that names several repositories asks which. Leave it out to start nothing from Slack and post nothing."`
 }
 
 type promptsDoc struct {
@@ -134,6 +134,20 @@ type promptForgeDoc struct{}
 
 func (promptForgeDoc) JSONSchema() *jsonschema.Schema {
 	return obj(props{{".", forgeActions()}})
+}
+
+type slackDoc struct{}
+
+func (slackDoc) JSONSchema() *jsonschema.Schema {
+	return &jsonschema.Schema{
+		OneOf: []*jsonschema.Schema{
+			{Type: "string"},
+			obj(props{
+				{"channel", &jsonschema.Schema{Type: "string", Description: "The channel, by id or #name."}},
+				{"default", &jsonschema.Schema{Type: "boolean", Description: "true makes this repository the one a new thread in the channel starts on with no question, unless the line names another repository."}},
+			}, "channel"),
+		},
+	}
 }
 
 type repoHostDoc struct{}

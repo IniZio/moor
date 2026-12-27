@@ -55,6 +55,10 @@ type slackRig struct {
 	known func(context.Context, domain.Person) (bool, error)
 	// broken names the repositories whose settings do not read.
 	broken map[domain.Repo]bool
+	// marked names the repositories whose slack key marks them the default of their channel. stored makes the replicas
+	// read each repository's saved settings instead of slackChannels and marked.
+	marked map[domain.Repo]bool
+	stored bool
 	mu     sync.Mutex
 	keys   map[domain.Person]bool
 	// hands and seen are the portal's hands a replica gives its inbound service, nil for none.
@@ -149,12 +153,7 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 	front := newSlackFront(slackSetup{
 		api: r.fake.API(), appToken: func(context.Context) (string, error) { return slacktest.AppToken, nil },
 		botToken: func(context.Context) (string, error) { return slacktest.BotToken, nil },
-		repos: slackRepos{allowed: allowed, spec: func(_ context.Context, repo domain.Repo) (domain.RepoSpec, error) {
-			if r.broken[repo] {
-				return domain.RepoSpec{}, errBadSettings
-			}
-			return domain.RepoSpec{Channel: slackChannels[repo]}, nil
-		}}, events: events, links: db,
+		repos:    slackRepos{allowed: allowed, spec: r.specOf(db)}, events: events, links: db,
 	})
 	rep := &slackReplica{db: db, events: events, front: front, tasks: task.New(db, r.clock, r.config()), status: status}
 	if status != nil {

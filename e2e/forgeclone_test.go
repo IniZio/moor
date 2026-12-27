@@ -55,7 +55,7 @@ func (r *prefetchRig) cloneAfterApply(t *testing.T, id domain.TaskID) answer {
 	text := strings.Replace(own.Text, "  forge:\n", "  forge:\n    \"example-org/ui-kit\": [read]\n", 1)
 	clone := call("forge_clone", map[string]any{"repo": "example-org/ui-kit"})
 	got := playTools(t, r.desk(id), clone+call("propose", map[string]any{"why": "Read ui-kit\n\nforge_clone was refused.", "task_spec": text})+"wait moor answer to ask\n"+clone+held, 2)
-	if lines := domain.ForgeRefusal(uiKit, tk.SpecRef(), "forge_clone", uiKit.String()); !got[0].error || got[0].text != lines {
+	if lines := domain.ForgeRefusal(uiKit, tk.SpecRef(), "forge_clone", uiKit.String(), tk.ReadListReaches(uiKit)); !got[0].error || got[0].text != lines {
 		t.Fatalf("forge_clone before the grant answered %q (error %v), want the four lines %q", got[0].text, got[0].error, lines)
 	}
 	wantText(t, "propose", got[1], "^Proposed a change to this task's stored prompt over v1\\. ")

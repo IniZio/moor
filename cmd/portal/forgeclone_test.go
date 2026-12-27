@@ -247,6 +247,8 @@ func TestAForgeCloneRefusalIsListedByItsOwnTasksRefusedTool(t *testing.T) {
 	}
 }
 
+// A task that reads its own repository is refused another one with the repository settings' read list first, and the
+// proposal it builds from the refusal's steps is taken.
 func TestAForgeCloneRefusalTellsTheAgentHowToReadTheSpecItProposesAndTheProposalItBuildsIsTaken(t *testing.T) {
 	t.Parallel()
 	p, _, _ := cloneRig(t)
@@ -256,26 +258,21 @@ func TestAForgeCloneRefusalTellsTheAgentHowToReadTheSpecItProposesAndTheProposal
 		t.Fatalf("a clone with no read granted answered %q, want a refusal", refusal)
 	}
 	for _, want := range []string{
-		"Narrowest line: permissions.forge: {example-org/docs-site: [read]}\n",
-		"call it with no arguments to read the stored prompt, then again with why, target task_spec and edits that set that line's key to its whole new value.",
+		"Narrowest line: read: [github.com/example-org/docs-site] in the repository settings\n",
+		"call it with no arguments to read the repository settings, then again with why, target repo_spec and edits that set read to its whole new list.",
+		"For push on example-org/docs-site, propose permissions.forge: {example-org/docs-site: [read, push]} with target task_spec instead.",
 	} {
 		if !strings.Contains(refusal, want) {
 			t.Fatalf("the refusal lacks %q:\n%s", want, refusal)
 		}
 	}
 	read, isErr := p.propose(string(id), nil)
-	if isErr {
-		t.Fatalf("propose with no arguments refused: %s", read)
+	if isErr || !strings.Contains(read, "call propose again with why, target repo_spec and ") {
+		t.Fatalf("propose with no arguments answered error %v:\n%s", isErr, read)
 	}
-	version, spec := specRead(t, read, "this task's stored prompt")
-	if version != "v1" {
-		t.Fatalf("the read names %s, want v1", version)
-	}
-	text, isErr := p.propose(string(id), map[string]any{"why": "Read the docs", "task_spec": withDocs(t, spec)})
-	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's stored prompt over v1. ") {
+	edits := []map[string]any{{"key": "read", "value": "[github.com/example-org/docs-site]"}}
+	text, isErr := p.propose(string(id), map[string]any{"why": "Read the docs", "target": "repo_spec", "edits": edits})
+	if isErr || !strings.HasPrefix(text, "Proposed a change to this repository's settings over v") {
 		t.Fatalf("the proposal built from the refusal's steps answered error %v, %q", isErr, text)
-	}
-	if asks := p.taskSpecAsks(string(id)); len(asks) != 1 || asks[0].TaskSpec == nil || asks[0].TaskSpec.Base != 1 || asks[0].TaskSpec.File != "task/"+string(id) {
-		t.Errorf("asks %+v, want one over task/%s v1", asks, id)
 	}
 }

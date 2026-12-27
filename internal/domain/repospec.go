@@ -24,10 +24,19 @@ type RepoSpec struct {
 	Secrets []Rule
 	// Read is the extra repositories added to the read set, fetched read only.
 	Read []Repo
-	// Channel is where a saved task that notifies tells this repository's results, empty for nowhere.
-	Channel string
+	// Slack is the repository's slack key: the channel where a prompt starts a task on it and where a saved task that
+	// notifies tells its results, and whether it is that channel's default repository.
+	Slack SlackKey
 	// Prompts is what a prompt started on this repository starts with.
 	Prompts RepoPrompts
+}
+
+// SlackKey is the slack key of a repository's settings. It is written as the channel alone, by id or #name, or as a
+// mapping of channel and default. Channel is empty for nowhere. Default marks the repository as the one a new thread in
+// Channel starts on without asking which repository.
+type SlackKey struct {
+	Channel string
+	Default bool
 }
 
 // RepoPrompts is what a prompt started on a repository starts with.
@@ -50,7 +59,7 @@ func RepoSpecKeys() []RepoSpecKey {
 		{"secrets", "map of a name to {hosts, send, allow}, a key and the hosts it is sent to; its value is set on the repository's Keys tab, never here"},
 		{"read", "list of extra repositories to read, as host/owner/name"},
 		{"prompts", "what a prompt started on this repository starts with: permissions: {forge: {\".\": [read, push]}}, the GitHub access it gets; leave it out for read only, or write \".\": [] for none"},
-		{string(NotifySlack), "the Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks that notify slack tell their results"},
+		{string(NotifySlack), "the Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks that notify slack tell their results; write {channel: \"#name\", default: true} to make this repository the one a new thread in that channel starts on with no question"},
 	}
 }
 

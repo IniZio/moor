@@ -48,7 +48,7 @@ func (h *holding) cloneProblem(ctx context.Context, t domain.Task, repo domain.R
 	}
 	if !tree(repo.String()) {
 		h.c.noteRefused(ctx, domain.CloneRefused(t.ID, repo))
-		return fmt.Errorf("%w: %s", domain.ErrRefused, domain.ForgeRefusal(repo, t.SpecRef(), "forge_clone", repo.String()))
+		return fmt.Errorf("%w: %s", domain.ErrRefused, domain.ForgeRefusal(repo, t.SpecRef(), "forge_clone", repo.String(), t.ReadListReaches(repo)))
 	}
 	if t.Layout() != domain.LayoutPerRepo {
 		return fmt.Errorf("%w: this task keeps one work tree at %s, so it checks out no other repository beside it", domain.ErrRefused, domain.Workspace)

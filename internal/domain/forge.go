@@ -386,21 +386,6 @@ func pathGlob(p string) bool {
 	return true
 }
 
-// GrantedIn lists the repositories the task's forge credentials reach: each with an action granted, and every member
-// of reads when its own repository has one.
-func (t Task) GrantedIn(reads ReadSet) []Repo {
-	if len(t.Grant(t.Repo)) > 0 {
-		return reads.Repos()
-	}
-	var out []Repo
-	for _, r := range t.Repos {
-		if len(r.Actions) > 0 {
-			out = append(out, r.Repo)
-		}
-	}
-	return out
-}
-
 // PushRepos are the repositories besides its own that the task's grants give push on.
 func (t Task) PushRepos() []Repo {
 	var out []Repo
@@ -412,30 +397,30 @@ func (t Task) PushRepos() []Repo {
 	return out
 }
 
-// ForgeScope is what the task's forge token for repo asks: what its actions there need, nothing when it has none, and
-// for a task a Try measures the same areas to read.
-func (t Task) ForgeScope(repo Repo) ForgeScope {
-	s := ScopeOf(t.Grant(repo))
-	if t.Measured() {
-		return s.ReadOnly()
-	}
-	return s
-}
-
-// ForgeRefusal is the four lines a call of a task to repo meets when the task's forge actions there grant nothing and
-// the forge asks for a credential. spec is Task.SpecRef of the task: a task's own spec, or none from a portal that names
-// none, reads as this task's spec, which its agent proposes a change to. A saved spec's task keeps the line it had
-// before: its proposal is refused until saved specs are kept in moor, and then changes later runs only.
-func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
+// ForgeRefusal is the four lines a call of a task to repo meets when Task.Access gives it nothing there and the forge
+// asks for a credential. spec is Task.SpecRef of the task: a task's own spec, or none from a portal that names none,
+// reads as this task's spec, which its agent proposes a change to. byReadList is Task.ReadListReaches of repo: then the
+// repository settings' read list is the narrowest way to read it, and the lines lead with it and name the task's
+// permissions.forge second, for push. Otherwise only permissions.forge gives access, and the lines name it alone.
+func ForgeRefusal(repo Repo, spec SpecName, action, target string, byReadList bool) string {
 	key := string(repo.Path)
 	if repo.Host != DefaultRepoHost {
 		key = repo.String()
 	}
 	who, last := proposal(spec)
-	return "moor refused " + action + " " + target + "\n" +
+	head := "moor refused " + action + " " + target + "\n"
+	tail := " List every refusal in this task: the refused tool\n"
+	if byReadList {
+		return head +
+			"repository " + repo.String() + ": neither the repository settings nor " + who + " give GitHub access on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
+			"Narrowest line: read: [" + repo.String() + "] in the repository settings\n" +
+			"Propose it with the propose tool: call it with no arguments to read the repository settings, then again with why, target repo_spec and edits that set read to its whole new list. " +
+			"For push on " + string(repo.Path) + ", propose permissions.forge: {" + key + ": [read, push]} with target task_spec instead." + tail
+	}
+	return head +
 		"repository " + repo.String() + ": " + who + " gives no GitHub access on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
 		"Narrowest line: permissions.forge: {" + key + ": [read]}\n" +
-		last + " List every refusal in this task: the refused tool\n"
+		last + tail
 }
 
 // proposal is how a refusal names the task's spec, Task.SpecRef, and says how to propose its narrowest line: a task's

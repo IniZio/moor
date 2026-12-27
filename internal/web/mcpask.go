@@ -102,6 +102,7 @@ func (t taskScope) addPropose(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "propose", InputSchema: schema, Description: "Propose a change a person applies or drops. " +
 		"Give why, target and the change. Target home takes files: each file whole, by its path from the home's root; moor opens a pull request and you carry on. " +
 		"Target repo_spec (this repository's settings), task_spec (the saved task this task started from, or this task's stored prompt when no saved task started it) or settings (the organisation settings): change keys with edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; give text, never with edits, only to rewrite the whole document. " +
+		"To read another repository, add it to read in repo_spec, which every task on this repository then reads; propose permissions.forge in task_spec only to push or write there. " +
 		"A rule of the settings whose name holds a dot is changed with text. " +
 		"Put every line one document needs, such as a refused host and a refused repository, in one proposal. " +
 		"A change's decision arrives later as a message that starts \"moor answer to ask <n>:\"; end your turn to wait for it. " +

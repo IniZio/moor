@@ -20,8 +20,8 @@ func TestATaskSeenByAProxyThatJudgesNoRulesPushesNowhereARuleIs(t *testing.T) {
 	}
 	old := domain.Task{Repo: started, Repos: repos}.WithoutPushRules()
 	for _, r := range []domain.Repo{started, docs} {
-		if slices.Contains(old.Grant(r), domain.ForgePush) || old.ForgeScope(r).Contents == domain.AccessWrite {
-			t.Errorf("%s: %v asks %s, want no push", r, old.Grant(r), old.ForgeScope(r))
+		if slices.Contains(old.Grant(r), domain.ForgePush) || old.ForgeScope(r, domain.ReadSet{}).Contents == domain.AccessWrite {
+			t.Errorf("%s: %v asks %s, want no push", r, old.Grant(r), old.ForgeScope(r, domain.ReadSet{}))
 		}
 	}
 	if len(old.PushRepos())+len(old.DefaultPushes()) != 0 {

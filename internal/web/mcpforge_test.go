@@ -120,7 +120,7 @@ func TestForgeCloneOfAGrantedRepositoryAsksTheRunnerAndSaysWhereTheTreeIs(t *tes
 }
 
 func TestForgeCloneOfARepositoryWithNoReadGivesTheFourLinesTheHolderRefusedWith(t *testing.T) {
-	lines := domain.ForgeRefusal(vaultRepo, "pr-evidence", "forge_clone", vaultRepo.String())
+	lines := domain.ForgeRefusal(vaultRepo, "pr-evidence", "forge_clone", vaultRepo.String(), false)
 	f := &fakeForge{errs: []error{fmt.Errorf("clone %s: forge clone: %w: %s", vaultRepo, domain.ErrRefused, lines)}}
 	text, isErr := cloneOf(t, forgePortal(t, f, forgeTask(), ""), map[string]any{"repo": "vault"})
 	if !isErr || text != lines || len(f.calls()) != 1 || f.calls()[0] != (cloneAsked{"7", vaultRepo, ""}) {

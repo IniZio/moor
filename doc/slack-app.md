@@ -6,6 +6,24 @@ A Web API call that the Slack app's scopes do not allow fails with `missing_scop
 
 Each fault shows where a person already looks. A mention moor cannot read, or cannot put the eyes on, shows under the `slack-app` row of Settings. A reply moor cannot post shows on the task. A missing app-level scope shows as the reason Slack is not connected.
 
+## Which repository a mention starts on
+
+A repository's settings name its channel in the `slack` key, by id or by `#name`.
+
+```yaml
+slack: "#dev"
+```
+
+A mention starts a task on the one repository its channel names. When two repositories name the channel, moor asks which in the thread. Write the key as a mapping to make one of them the default. A new thread in the channel then starts on it with no question.
+
+```yaml
+slack: {channel: "#dev", default: true}
+```
+
+A line that begins with another repository's name still starts on that one, such as `@moor shop-api fix the login copy`. When two repositories of one channel are both marked, neither wins and moor asks as before. The first status line of the thread names the repository.
+
+An agent sets the mark with a proposal on the repository's settings, which a person applies.
+
 ## Bot scopes
 
 Add these under OAuth & Permissions, then reinstall the Slack app.
