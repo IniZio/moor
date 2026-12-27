@@ -131,6 +131,7 @@ type Fake struct {
 	ephemerals []Ephemeral
 	calls      []Call
 	fails      map[string][]Failure
+	holds      map[string][]chan struct{}
 	revoked    map[string]bool
 	clock      int
 	sock       sockets
@@ -146,6 +147,7 @@ func New() *Fake {
 		users:     map[string]User{BotUserID: {ID: BotUserID, Name: "moor", RealName: "moor"}},
 		channels:  map[string]Channel{},
 		fails:     map[string][]Failure{},
+		holds:     map[string][]chan struct{}{},
 		revoked:   map[string]bool{},
 		sock:      newSockets(),
 		site:      "https://" + Domain + ".slack.com/",

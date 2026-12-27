@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/slack"
 	"github.com/IniZio/moor/internal/adapter/slack/slacktest"
@@ -31,7 +32,7 @@ func TestTheStatusOfAStartIsTheDesignsLine(t *testing.T) {
 // An end says one word, and a link back to moor for the rest: why a task failed is not said in a public channel.
 func TestAnEndedTaskSaysOneWordEach(t *testing.T) {
 	t.Parallel()
-	for state, word := range map[slack.StatusState]string{slack.StatusDone: "done", slack.StatusFailed: "failed", slack.StatusStopped: "stopped"} {
+	for state, word := range map[slack.StatusState]string{slack.StatusDone: "done", slack.StatusFailed: "failed", slack.StatusStopped: "stopped", slack.StatusUnanswered: "unanswered"} {
 		s := running()
 		s.State = state
 		want := "*shop-web* · Fix the login copy · " + word + " · <https://moor.test/tasks/7|Open in moor>"
@@ -233,24 +234,34 @@ func TestEditingAStatusChangesTheMessageItPostedAndFailsPlainly(t *testing.T) {
 		t.Errorf("message %+v, want the one message edited once to say done", m)
 	}
 	err = p.EditStatus(context.Background(), slack.Place{Channel: "C0NONE", Thread: rootTS}, ts, done)
-	if err == nil || domain.SourceReason(err) != "Slack answered channel_not_found" {
+	if err == nil || domain.SourceReason(err) != slack.ReplyNotInChannel {
 		t.Errorf("edit in a channel the bot cannot see: %v, want a reason a person reads", err)
 	}
 }
 
-// Slack's refusal means nothing was posted, so the caller may try again; a post that failed on the way may have been done.
-func TestARefusalMeansNothingWasPostedAndAFailureOnTheWayMayHaveBeen(t *testing.T) {
+// What Slack's answer proves: a refusal and an HTTP 429 posted nothing, the 429 with its Retry-After, so the caller may
+// try again; a server error may have posted; an ok posted at its timestamp.
+func TestWhatSlacksAnswerToAPostProves(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
 	p, at := posterOn(f), slack.Place{Channel: shop, Thread: rootTS}
+	outcome := func() slack.Outcome {
+		ts, err := p.PostStatus(context.Background(), at, running())
+		return slack.OutcomeOf(ts, err)
+	}
 	f.FailOnce("chat.postMessage", "channel_not_found")
-	_, refused := p.PostStatus(context.Background(), at, running())
+	refused := outcome()
 	f.FailOnce("chat.postMessage", "internal_error")
-	_, busy := p.PostStatus(context.Background(), at, running())
-	f.Fail("chat.postMessage", slacktest.Failure{Error: "ratelimited", Status: 429, RetryAfter: 1})
-	_, limited := p.PostStatus(context.Background(), at, running())
-	if !slack.NotPosted(refused) || slack.NotPosted(busy) || slack.NotPosted(limited) || slack.NotPosted(nil) {
-		t.Errorf("NotPosted: refused %v, internal error %v, rate limit %v, nil %v, want only the refusal", slack.NotPosted(refused), slack.NotPosted(busy), slack.NotPosted(limited), slack.NotPosted(nil))
+	busy := outcome()
+	f.RateLimitOnce("chat.postMessage", 7)
+	limited := outcome()
+	posted := outcome()
+	t.Logf("refused %+v, internal_error %+v, 429 %+v, ok %+v", refused, busy, limited, posted)
+	if refused.Sent != slack.NotPosted || busy.Sent != slack.Unknown || posted.Sent != slack.Posted || posted.TS == "" {
+		t.Errorf("refused %+v, internal error %+v, ok %+v, want not posted, unknown, posted with its ts", refused, busy, posted)
+	}
+	if limited.Sent != slack.NotPosted || limited.After != 7*time.Second || !strings.Contains(limited.Reason, "wait 7 seconds") {
+		t.Errorf("rate limited %+v, want not posted with Retry-After 7s and the wait in words", limited)
 	}
 }
 

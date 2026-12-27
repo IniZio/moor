@@ -1,12 +1,11 @@
 package slack
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -46,9 +45,11 @@ const (
 	StatusFailed
 	// StatusStopped is a task that was cancelled or superseded.
 	StatusStopped
+	// StatusUnanswered is a task whose ask nobody answered in time, which the task page calls Unanswered.
+	StatusUnanswered
 )
 
-var endWords = map[StatusState]string{StatusDone: "done", StatusFailed: "failed", StatusStopped: "stopped"}
+var endWords = map[StatusState]string{StatusDone: "done", StatusFailed: "failed", StatusStopped: "stopped", StatusUnanswered: "unanswered"}
 
 // Status is the one message a thread keeps of its task. Nothing of the task's pages, files or failures goes in it, since
 // everyone in the channel reads it: an end says one word and links to moor for the rest.
@@ -192,58 +193,32 @@ func (p *Poster) PostStatus(ctx context.Context, at Place, s Status) (string, er
 
 // EditStatus makes the message at ts the status s, which drops any buttons it had.
 func (p *Poster) EditStatus(ctx context.Context, at Place, ts string, s Status) error {
-	blocks, err := json.Marshal([]cardBlock{section(s.Text())})
-	if err != nil {
-		return fmt.Errorf("encode the status: %w", err)
-	}
-	return p.call(ctx, "chat.update", url.Values{"channel": {at.Channel}, "ts": {ts}, "text": {s.Text()}, "blocks": {string(blocks)}}, nil)
+	return p.call(ctx, "chat.update", map[string]any{"channel": at.Channel, "ts": ts, "text": s.Text(), "blocks": []cardBlock{section(s.Text())}}, nil)
 }
 
 // Whisper sends text to user alone, in the thread. Nobody else in the channel reads it.
 func (p *Poster) Whisper(ctx context.Context, at Place, user, note string) error {
-	return p.call(ctx, "chat.postEphemeral", url.Values{"channel": {at.Channel}, "user": {user}, "thread_ts": {at.Thread}, "text": {note}}, nil)
+	return p.call(ctx, "chat.postEphemeral", map[string]any{"channel": at.Channel, "user": user, "thread_ts": at.Thread, "text": note}, nil)
 }
 
 func (p *Poster) post(ctx context.Context, at Place, line string, blocks []cardBlock) (string, error) {
-	raw, err := json.Marshal(blocks)
-	if err != nil {
-		return "", fmt.Errorf("encode the card: %w", err)
-	}
 	var out struct {
 		TS string `json:"ts"`
 	}
-	form := url.Values{"channel": {at.Channel}, "thread_ts": {at.Thread}, "text": {line}, "blocks": {string(raw)}}
-	if err := p.call(ctx, "chat.postMessage", form, &out); err != nil {
-		return "", err
+	err := p.call(ctx, "chat.postMessage", map[string]any{"channel": at.Channel, "thread_ts": at.Thread, "text": line, "blocks": blocks}, &out)
+	if err == nil && out.TS == "" {
+		err = failed("Slack gave no timestamp", &callError{method: "chat.postMessage", code: "no ts in the answer"})
 	}
-	return out.TS, nil
+	return out.TS, err
 }
 
-// NotPosted tells whether Slack answered that it did not do what a call asked, as opposed to a call that failed on the
-// way, which may have been done.
-func NotPosted(err error) bool {
-	var api *apiError
-	return errors.As(err, &api) && api.refused()
-}
-
-// call makes one Web API call, which it never repeats, and gives a failure the reason a person reads on the task.
-func (p *Poster) call(ctx context.Context, method string, form url.Values, out any) error {
-	token, err := p.Token(ctx)
-	if errors.Is(err, domain.ErrNotFound) {
-		return failed("the organisation has no secret named slack", fmt.Errorf("the slack bot token: %w", err))
+// call makes one Web API call, which it never repeats, as a reply's call: OutcomeOf reads what its error proves, and
+// the error carries the reason a person reads.
+func (p *Poster) call(ctx context.Context, method string, args map[string]any, out any) error {
+	c := Client{API: p.API, HTTP: cmp.Or(p.HTTP, defaultHTTP), Token: p.Token}
+	err := c.call(ctx, method, args, out)
+	if e, ok := errors.AsType[*callError](err); ok {
+		return failed(e.reason(), err)
 	}
-	if err != nil {
-		return failed("the secret slack could not be read", fmt.Errorf("the slack bot token: %w", err))
-	}
-	err = apiClient{p.API, p.HTTP}.call(ctx, token, method, form, out)
-	var api *apiError
-	switch {
-	case err == nil:
-		return nil
-	case errors.As(err, &api) && api.Code != "":
-		return failed("Slack answered "+api.Code, err)
-	case errors.As(err, &api):
-		return failed("Slack answered HTTP "+strconv.Itoa(api.Status), err)
-	}
-	return failed("Slack could not be reached", err)
+	return err
 }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // apiError is the error code of an answer, and for missing_argument the argument it names.
@@ -41,6 +42,28 @@ func (f *Fake) FailOnce(method, code string) { f.Fail(method, Failure{Error: cod
 // RateLimitOnce makes the next call to method answer 429 with a Retry-After of seconds, as Slack does past a rate limit.
 func (f *Fake) RateLimitOnce(method string, seconds int) {
 	f.Fail(method, Failure{Error: "ratelimited", Status: http.StatusTooManyRequests, RetryAfter: seconds})
+}
+
+// Hold makes the next call to method wait, unanswered, until release is called, as a slow Slack does. Calling release
+// more than once is safe; a test releases it before the fake closes.
+func (f *Fake) Hold(method string) (release func()) {
+	gate := make(chan struct{})
+	f.mu.Lock()
+	f.holds[method] = append(f.holds[method], gate)
+	f.mu.Unlock()
+	var once sync.Once
+	return func() { once.Do(func() { close(gate) }) }
+}
+
+func (f *Fake) takeHold(method string) chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	queue := f.holds[method]
+	if len(queue) == 0 {
+		return nil
+	}
+	f.holds[method] = queue[1:]
+	return queue[0]
 }
 
 // args are the arguments of a request, read from its JSON body, its form or its query.
@@ -162,6 +185,9 @@ func (f *Fake) authorize(method, token string) error {
 
 func (f *Fake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	method := strings.TrimPrefix(r.URL.Path, "/api/")
+	if gate := f.takeHold(method); gate != nil {
+		<-gate
+	}
 	a, token, err := parse(r)
 	f.mu.Lock()
 	defer f.mu.Unlock()

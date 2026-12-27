@@ -139,9 +139,9 @@ func (p *Replier) post(ctx context.Context, r domain.Reply, at place) (domain.Po
 		err = &callError{method: "chat.postMessage", code: "no ts in the answer"}
 	}
 	keep := context.WithoutCancel(ctx)
-	var e *callError
-	switch {
-	case err == nil:
+	out := OutcomeOf(answer.TS, err)
+	switch out.Sent {
+	case Posted:
 		landed := place{channel: cmp.Or(answer.Channel, at.channel), root: answer.Message.ThreadTS, ts: answer.TS}
 		got := domain.Posted{At: permalink(r.To.URL, landed)}
 		if landed.root != at.root {
@@ -149,12 +149,13 @@ func (p *Replier) post(ctx context.Context, r domain.Reply, at place) (domain.Po
 		}
 		logIf(p.Claims.PostedReply(keep, r.Key, got.At), "keep a posted reply", r.Key)
 		return got, nil
-	case errors.As(err, &e) && e.sure:
+	case NotPosted:
 		logIf(p.Claims.ReleaseReply(keep, r.Key), "free a refused reply", r.Key)
-		return domain.Posted{}, &domain.SourceError{Reason: e.reason(), After: e.after, Err: err}
+		return domain.Posted{}, &domain.SourceError{Reason: out.Reason, After: out.After, Err: err}
+	case Unknown:
 	}
 	logIf(p.Claims.LostReply(keep, r.Key), "keep a lost reply", r.Key)
-	return domain.Posted{}, &domain.SourceError{Reason: ReplyUnconfirmed, Err: err}
+	return domain.Posted{}, &domain.SourceError{Reason: out.Reason, Err: err}
 }
 
 func logIf(err error, what, key string) {
@@ -286,6 +287,8 @@ func (e *callError) reason() string {
 		return "Slack asked moor to wait " + strconv.Itoa(int(e.after/time.Second)) + " seconds before posting again"
 	case e.status == http.StatusTooManyRequests:
 		return "Slack asked moor to wait before posting again"
+	case e.code == "":
+		return "Slack answered HTTP " + strconv.Itoa(e.status)
 	}
 	if why, ok := replyReasons[e.code]; ok {
 		return why
