@@ -63,7 +63,7 @@ func (s *Service) take(ctx context.Context, tx Tx, route domain.Route, said doma
 	case domain.RouteRefuse:
 		return routed{outcome: refusedSaid(said, route.Why), cards: refusedNote(o.key, said, route.Why)}, nil
 	case domain.RouteHear:
-		return s.hearSaid(ctx, tx, route.Task, line, noteCard(o.key, said.Who, domain.SaidEnded))
+		return s.hearSaid(ctx, tx, route.Task, line, noteCard(o.key, said.Who, ""))
 	case domain.RouteAsk:
 		return routed{outcome: asked(route.Choices), cards: []domain.Card{askCard(o.key, said.Name, route.Choices)}}, nil
 	case domain.RouteStart:
@@ -209,7 +209,7 @@ func notStarted(err error) string {
 }
 
 // hearSaid passes a line to its thread's task, which reopens, holds or steers, as a GitHub mention is. A task that ended
-// and refuses the line shows its writer the note ended, which says it cannot continue.
+// and refuses the line shows its writer the note ended, which says what became of the task.
 func (s *Service) hearSaid(ctx context.Context, tx Tx, id domain.TaskID, line domain.MessageData, ended domain.Card) (routed, error) {
 	t, err := tx.Load(ctx, id)
 	if err != nil {
@@ -234,6 +234,7 @@ func cannotContinue(t domain.Task, err error, note domain.Card) []domain.Card {
 	if !errors.Is(err, domain.ErrRefused) || t.State.Live() {
 		return nil
 	}
+	note.Task, note.Text = t.ID, domain.SaidEnded(t)
 	return []domain.Card{note}
 }
 

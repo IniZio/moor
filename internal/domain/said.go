@@ -65,9 +65,20 @@ const (
 	SaidNotMember = "moor takes requests only from members of this workspace in its own channels."
 	// SaidStopped answers a line in the thread of a task that was cancelled or superseded.
 	SaidStopped = "This task was stopped and takes no messages. Open in moor to run it again."
-	// SaidEnded answers, in the thread, a line to a task that ended and cannot continue: stopped, failed or unanswered.
-	SaidEnded = "This task ended and cannot continue. Mention moor in a new thread to start again."
 )
+
+// SaidEnded answers, in the thread, a line its task refused because it failed, went unanswered or was stopped. It says
+// what became of the task as its page does, and the two ways on: the page's Re-run button, or a new thread.
+func SaidEnded(t Task) string {
+	what, ok := endedWords[t.State]
+	if !ok {
+		what = "ended"
+	}
+	return "This task " + what + " and did not take your message. Press Re-run on its page, or mention moor in a new thread."
+}
+
+// endedWords is how SaidEnded tells what became of a task the page shows as Failed, Unanswered or Stopped.
+var endedWords = map[State]string{Failed: "failed", Unanswered: "went unanswered", Cancelled: "was stopped", Superseded: "was stopped"}
 
 // OnlyStarter answers a pick, or a line in a thread still waiting for its start, by anyone but the starter.
 func OnlyStarter(t Thread) string {
