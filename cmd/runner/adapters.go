@@ -214,8 +214,8 @@ func (h host) StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) er
 	return nil
 }
 
-func (h host) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (bool, error) {
-	started, err := h.d.StartBox(ctx, keyOf(f), name, etcHosts(hosts))
+func (h host) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (bool, error) {
+	started, err := h.d.StartBox(ctx, keyOf(f), name, etcHosts(hosts), note)
 	if err != nil {
 		return started, fmt.Errorf("start the Box: %w", err)
 	}

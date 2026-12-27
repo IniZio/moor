@@ -16,15 +16,19 @@ func (h *fakeHost) StopBox(_ context.Context, f wire.Fence, name domain.BoxName)
 	return err
 }
 
-func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (bool, error) {
+func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (bool, error) {
 	started, err := h.setBox(f, name, "running")
 	if started {
 		h.mu.Lock()
 		h.hostsAtStart = append(h.hostsAtStart, hosts)
 		h.mu.Unlock()
+		note(domain.PhaseMemory, wakeGuardOff)
 	}
 	return started, err
 }
+
+// wakeGuardOff is the row every start of a stopped Box tells on the fake host.
+const wakeGuardOff = "off on this machine, as the fake host has no memory groups. A command that runs out of memory may stop the whole Box"
 
 // hostsWritten are the hosts each start of a stopped Box was given, in order.
 func (h *fakeHost) hostsWritten() [][]wire.EtcHost {

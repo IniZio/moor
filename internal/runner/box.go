@@ -78,7 +78,7 @@ func (r *Runner) runBox(ctx context.Context, j *job, f wire.Fence, name domain.B
 		}
 		got.Created, got.Started = state != running, state != running
 	default:
-		if got.Started, err = r.cfg.Host.StartBox(ctx, f, name, b.EtcHosts); err != nil {
+		if got.Started, err = r.cfg.Host.StartBox(ctx, f, name, b.EtcHosts, r.upNote(j, f)); err != nil {
 			return got, fmt.Errorf("runner: start Box %s of %s: %w", name, f.Task, err)
 		}
 	}
@@ -237,7 +237,7 @@ func (r *Runner) boxStart(st Stream) error {
 	}
 	var got wire.BoxStartReply
 	if s.Spec == nil {
-		got, err = r.startStopped(ctx, v, s.Fence, name, s.EtcHosts)
+		got, err = r.startStopped(ctx, j, v, s.Fence, name, s.EtcHosts)
 	} else {
 		got, err = r.startSpecified(ctx, j, v, s, name)
 	}
@@ -252,7 +252,7 @@ type hostView struct {
 	found bool
 }
 
-func (r *Runner) startStopped(ctx context.Context, v hostView, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (wire.BoxStartReply, error) {
+func (r *Runner) startStopped(ctx context.Context, j *job, v hostView, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (wire.BoxStartReply, error) {
 	h := v.h
 	if !v.found || wire.Newer(h.Fence, f) {
 		return wire.BoxStartReply{}, &wire.Error{Code: wire.CodeRefused, Msg: "the host has no Box of this launch"}
@@ -260,7 +260,7 @@ func (r *Runner) startStopped(ctx context.Context, v hostView, f wire.Fence, nam
 	if name != domain.MainBox && boxState(h, name) == Missing {
 		return wire.BoxStartReply{}, &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("the host has no Box %s of this launch", name)}
 	}
-	started, err := r.cfg.Host.StartBox(ctx, h.Fence, name, hosts)
+	started, err := r.cfg.Host.StartBox(ctx, h.Fence, name, hosts, r.upNote(j, f))
 	if err != nil {
 		return wire.BoxStartReply{}, fmt.Errorf("runner: start Box %s of %s: %w", name, f.Task, err)
 	}

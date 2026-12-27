@@ -30,8 +30,8 @@ func TestABoxThatEatsItsMemoryLosesItsOwnProcessAndNothingElse(t *testing.T) {
 	if err := d.Up(ctx, Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", Note: limitedTo1G(t, box, n)}); err != nil {
 		t.Fatal(err)
 	}
-	if rows := n.memory(); len(rows) != 1 || !strings.Contains(rows[0], "commands may use 512 MiB of the Box's 1.0 GiB") {
-		t.Fatalf("the memory guard rows of a Box limited to 1 GiB: %q", rows)
+	if rows := n.memory(); len(rows) != 0 {
+		t.Fatalf("the memory guard rows of a Box limited to 1 GiB: %q, want none, as an on guard writes none", rows)
 	}
 
 	before := ids(t, d)

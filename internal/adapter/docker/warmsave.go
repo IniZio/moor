@@ -29,7 +29,7 @@ func (d *Docker) SaveWarm(ctx context.Context, s WarmSave) (domain.WarmState, er
 		return domain.WarmState{}, err
 	}
 	defer d.warming.Unlock()
-	if _, err := d.StartBox(ctx, s.Box, domain.MainBox, s.EtcHosts); err != nil {
+	if _, err := d.StartBox(ctx, s.Box, domain.MainBox, s.EtcHosts, nil); err != nil {
 		return domain.WarmState{}, err
 	}
 	image, volume := d.warmNames(s.Key)
@@ -41,7 +41,7 @@ func (d *Docker) SaveWarm(ctx context.Context, s WarmSave) (domain.WarmState, er
 		// A save that failed before the stop took the running Box's keys, which only a start makes again.
 		err = errors.Join(err, d.StopBox(ctx, s.Box, domain.MainBox))
 	}
-	if _, serr := d.StartBox(ctx, s.Box, domain.MainBox, s.EtcHosts); serr != nil {
+	if _, serr := d.StartBox(ctx, s.Box, domain.MainBox, s.EtcHosts, nil); serr != nil {
 		err = errors.Join(err, fmt.Errorf("start the Box again: %w", serr))
 	}
 	if err != nil {

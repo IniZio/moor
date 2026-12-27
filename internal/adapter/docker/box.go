@@ -23,8 +23,9 @@ func (d *Docker) StopBox(ctx context.Context, k Key, n domain.BoxName) error {
 }
 
 // StartBox starts the stopped Box n and returns once it answers exec as Up's probe asks, true when it was stopped. Docker
-// writes /etc/hosts again at each start, so hosts are written again too.
-func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []domain.EtcHost) (bool, error) {
+// writes /etc/hosts again at each start, so hosts are written again too. A start whose memory guard is off tells note
+// why, as Up does; note may be nil.
+func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []domain.EtcHost, note func(phase, detail string)) (bool, error) {
 	c, ok, err := d.box(ctx, k, n)
 	switch {
 	case err != nil:
@@ -48,7 +49,9 @@ func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []
 	if err := d.waitPart(ctx, c.Name, probe(Box)); err != nil {
 		return true, err
 	}
-	d.guardBox(ctx, c.Name)
+	if g := d.guardBox(ctx, c.Name); !g.On && note != nil {
+		note(domain.PhaseMemory, g.Note())
+	}
 	return true, nil
 }
 

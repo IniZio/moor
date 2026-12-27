@@ -85,8 +85,8 @@ func upGuarded(t *testing.T, d *Docker, s Spec) *notes {
 	if err := d.Up(context.Background(), s); err != nil {
 		t.Fatal(err)
 	}
-	if rows := n.memory(); len(rows) != 1 || !strings.HasPrefix(rows[0], "memory guard: on: commands may use ") {
-		t.Errorf("the memory guard rows of the start: %q, want one that says it is on", rows)
+	if rows := n.memory(); len(rows) != 0 {
+		t.Errorf("the memory guard rows of the start: %q, want none, as only an off guard writes one", rows)
 	}
 	return n
 }
@@ -109,7 +109,7 @@ func TestEveryWayABoxComesUpSplitsItsMemoryBeforeItsCommandsRun(t *testing.T) {
 	if err := d.StopBox(ctx, key, domain.MainBox); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.StartBox(ctx, key, domain.MainBox, nil); err != nil {
+	if _, err := d.StartBox(ctx, key, domain.MainBox, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Log("after a sleep and a wake")
@@ -117,7 +117,7 @@ func TestEveryWayABoxComesUpSplitsItsMemoryBeforeItsCommandsRun(t *testing.T) {
 
 	sh(t, "docker", "exec", "-u", "0", box, "sh", "-c", "kill $(cat /run/user/"+BoxUID+"/docker.pid)")
 	stopped(t, box)
-	if _, err := d.StartBox(ctx, key, domain.MainBox, nil); err != nil {
+	if _, err := d.StartBox(ctx, key, domain.MainBox, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Log("after its Docker died and the Box started again")
@@ -312,6 +312,10 @@ func TestABoxWhoseMemoryCannotBeSplitStartsAsBeforeAndItsRowSaysWhy(t *testing.T
 			"noexec", "docker exec -u " + BoxUID + " BOX ln -sf /nowhere/ok /run/user/" + BoxUID + "/memory-guard-ok",
 			"memory guard: off on this machine, as docker exec failed once the Box's memory was split, so the split was taken down",
 		},
+		{
+			"oldimage", "docker exec -u 0 BOX sed -i /cgroup2/d /usr/local/bin/box-entry.sh",
+			"memory guard: off on this machine, as the Box image is older than the memory guard",
+		},
 	} {
 		t.Run(string(c.task), func(t *testing.T) {
 			t.Parallel()
@@ -341,7 +345,32 @@ func startsUnsplit(t *testing.T, d *Docker, portal string, task domain.TaskID, b
 	if rows := n.memory(); len(rows) != 1 || !strings.HasPrefix(rows[0], want) {
 		t.Errorf("the memory guard rows: %q, want one that starts %q", rows, want)
 	}
-	if out, err := inBox(d, key.Task, "id -u >/dev/null; tail -n 1 /proc/self/cgroup"); err != nil || out != "0::/" {
+	unsplit(t, d, key.Task, box)
+	if task != "small" {
+		return
+	}
+	if err := d.StopBox(context.Background(), key, domain.MainBox); err != nil {
+		t.Fatal(err)
+	}
+	woke := &notes{}
+	if _, err := d.StartBox(context.Background(), key, domain.MainBox, nil, woke.note); err != nil {
+		t.Fatal(err)
+	}
+	if rows := woke.memory(); len(rows) != 1 || !strings.HasPrefix(rows[0], want) {
+		t.Errorf("the memory guard rows of a wake: %q, want one that starts %q", rows, want)
+	}
+	unsplit(t, d, key.Task, box)
+}
+
+// unsplit fails the test unless the Box's group is as a Box without the guard has it: no child groups, no controller
+// on for children, and the Box's Docker and a command of the desk in the Box's own group.
+func unsplit(t *testing.T, d *Docker, task domain.TaskID, box string) {
+	t.Helper()
+	tree := sh(t, "docker", "exec", "-u", "0", box, "sh", "-c", `find /sys/fs/cgroup -mindepth 1 -type d; echo "controllers [$(cat /sys/fs/cgroup/cgroup.subtree_control)]"; tail -n 1 /proc/$(cat /run/user/`+BoxUID+`/docker.pid)/cgroup`)
+	if tree != "controllers []\n0::/" {
+		t.Errorf("the group tree of %s without the guard:\n%s\nwant no child group, no controller and dockerd in 0::/", box, tree)
+	}
+	if out, err := inBox(d, task, "id -u >/dev/null; tail -n 1 /proc/self/cgroup"); err != nil || out != "0::/" {
 		t.Errorf("a command in the Box without the guard: %q, %v", out, err)
 	}
 }

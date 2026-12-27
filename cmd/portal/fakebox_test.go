@@ -34,7 +34,7 @@ func (h *fakeHost) StopBox(_ context.Context, f wire.Fence, name domain.BoxName)
 	return err
 }
 
-func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (bool, error) {
+func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, _ func(phase, detail string)) (bool, error) {
 	started, err := h.setBox(f.Task, name.Part(), "running")
 	if started {
 		h.mu.Lock()
