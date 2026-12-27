@@ -169,7 +169,8 @@ func (s *Service) holds(ctx context.Context, id domain.TaskID, f domain.ResultFi
 }
 
 // publish makes the next version. The main output moves the task on; a version of any other is kept beside it, in a state
-// that takes a publish or while the main one is being posted, and moves nothing.
+// that takes a publish or while the main one is being posted, and moves nothing. A task that waits on a person's ask keeps
+// any version and waits on, as the ask is still open: its agent works in a turn a message began, or after it asked.
 func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishInput) (decision, error) {
 	latest := newestMain(versions)
 	if i := slices.IndexFunc(versions, func(v domain.ResultVersion) bool { return v.Digest == in.Digest }); i >= 0 {
@@ -188,7 +189,7 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	v := newVersion(t.ID, n, output, in, e.now)
 	included := includedVersions(versions, v, in)
 	kept := decision{task: t, rows: append(woke, publishedRows(versions, v, included, in, withdraw)...), result: &v, included: included, page: in.Page, withdraw: withdraw}
-	if !main || (t.ReviewPrompt != "" && n == 1) {
+	if !main || t.State == domain.Waiting || (t.ReviewPrompt != "" && n == 1) {
 		kept.effects = e.owed(t, v, max(latest, 1))
 		return kept, e.takes(t, main)
 	}

@@ -137,6 +137,7 @@ var rules = []rule{
 	{Running, Published, Running, threaded},
 	{Done, Published, Delivering, answering},
 	{Done, Published, Done, unanswering},
+	{Waiting, Published, Waiting, unanswering},
 	{Running, PersonEnded, Done, byPerson},
 	{Done, Steered, Running, always},
 	{Done, Reopened, Queued, always},
