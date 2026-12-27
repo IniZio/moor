@@ -29,7 +29,7 @@ type askCardStore interface {
 	ReleasePress(ctx context.Context, delivery string) error
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	Asks(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
-	RepoSpecAt(ctx context.Context, repo domain.Repo, n int) (domain.SettingsVersion, error)
+	RepoSpecAt(ctx context.Context, repo domain.SettingsRepo, n int) (domain.SettingsVersion, error)
 	taskThreads
 }
 
@@ -222,7 +222,7 @@ func (c *askCards) keysToSet(ctx context.Context, t domain.Task, a domain.Ask) (
 	}
 	var before domain.RepoSpec
 	if a.Spec.Base > 0 {
-		if v, err := c.store.RepoSpecAt(ctx, t.Repo, a.Spec.Base); err == nil {
+		if v, err := c.store.RepoSpecAt(ctx, t.SettingsRepo(), a.Spec.Base); err == nil {
 			before, _, _ = yamlfile.ReadRepoSpec([]byte(v.Text))
 		}
 	}

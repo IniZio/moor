@@ -170,7 +170,7 @@ func (h *proposalRig) ask(t *testing.T, id int64) domain.Ask {
 
 func (h *proposalRig) specText(t *testing.T) string {
 	t.Helper()
-	v, err := h.a.store().LatestRepoSpec(context.Background(), slackWeb)
+	v, err := h.a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(slackWeb))
 	if err != nil {
 		t.Fatal(err)
 	}
