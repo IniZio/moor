@@ -21,6 +21,8 @@ type Said struct {
 	Named *Repo
 	// Channel is the repositories whose settings name the channel the line was written in.
 	Channel []Repo
+	// Default is the repositories whose slack key marks them the default of the channel the line was written in.
+	Default []Repo
 	// URL is the address of the message on the surface.
 	URL string
 	// Refused is why moor takes no request from this writer, in a person's words: a guest account, a Slack Connect
@@ -107,8 +109,9 @@ type Route struct {
 // RouteSaid decides where a said line goes, given the thread it was written in, nil for the first line of one. A
 // refused writer is refused first, so a guest cannot steer a task by writing in its thread. A thread with a task
 // hears every other line. A thread still waiting for its start takes a new try only from its starter. Otherwise a
-// repository the line names starts, then the one repository the channel names; a channel that names several asks
-// which of them, and a channel that names none asks among all.
+// repository the line names starts, then the one repository the channel marks its default, then the one repository
+// the channel names; a channel that names several, with no one mark, asks which of them, and a channel that names none
+// asks among all.
 func RouteSaid(thread *Thread, s Said) Route {
 	switch {
 	case s.Refused != "":
@@ -120,6 +123,8 @@ func RouteSaid(thread *Thread, s Said) Route {
 		return Route{Kind: RouteRefuse, Why: OnlyStarter(*thread)}
 	case s.Named != nil:
 		return Route{Kind: RouteStart, Repo: *s.Named}
+	case len(s.Default) == 1:
+		return Route{Kind: RouteStart, Repo: s.Default[0]}
 	case len(s.Channel) == 1:
 		return Route{Kind: RouteStart, Repo: s.Channel[0]}
 	}

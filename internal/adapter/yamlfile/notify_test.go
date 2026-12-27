@@ -44,8 +44,8 @@ func TestATaskSpecRefusesANotifySinkItDoesNotKnow(t *testing.T) {
 
 func TestARepoSpecNamesItsSlackChannel(t *testing.T) {
 	s, err := yamlfile.ParseRepoSpec([]byte("slack: C0C9CHYMNTD\n"))
-	if err != nil || s.Channel != "C0C9CHYMNTD" {
-		t.Errorf("channel %q, %v; want C0C9CHYMNTD", s.Channel, err)
+	if err != nil || s.Slack.Channel != "C0C9CHYMNTD" {
+		t.Errorf("channel %q, %v; want C0C9CHYMNTD", s.Slack.Channel, err)
 	}
 	if _, err := yamlfile.ParseRepoSpec([]byte("slack: [a]\n")); err == nil || !strings.Contains(err.Error(), "slack must be text") {
 		t.Errorf("a list as the channel: err = %v", err)

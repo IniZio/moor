@@ -15,17 +15,22 @@ import (
 // slackTimeout bounds a post, so a slow Slack holds the notifier's round for no longer.
 const slackTimeout = 15 * time.Second
 
+// channelOf is the channel a repository's slack key names, empty for nowhere.
+func channelOf(specs func(context.Context, domain.Repo) (domain.RepoSpec, error)) func(context.Context, domain.Repo) (string, error) {
+	return func(ctx context.Context, repo domain.Repo) (string, error) {
+		s, err := specs(ctx, repo)
+		return s.Slack.Channel, err
+	}
+}
+
 // newAnnouncer posts what saved tasks that notify slack found to the channel each repository's settings name, as the
 // bot whose token is the organisation secret slack, read at each post.
 func newAnnouncer(cfg config, db *store.Store, svc *settings.Service, notes answer.SlackNotes) *answer.Announcer {
 	specs := latestSpec(db)
 	return answer.NewAnnouncer(answer.AnnounceDeps{
-		Reads: db,
-		Spec:  taskSpecOf(db),
-		Channel: func(ctx context.Context, repo domain.Repo) (string, error) {
-			s, err := specs(ctx, repo)
-			return s.Channel, err
-		},
+		Reads:     db,
+		Spec:      taskSpecOf(db),
+		Channel:   channelOf(specs),
 		Post:      &slack.Client{API: slack.API, HTTP: &http.Client{Timeout: slackTimeout}, Token: orgSecret(svc, string(domain.NotifySlack))},
 		Notes:     notes,
 		PublicURL: cfg.publicURL,

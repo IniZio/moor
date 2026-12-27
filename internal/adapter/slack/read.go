@@ -52,6 +52,8 @@ type ChannelRef struct{ ID, Name string }
 type Repos interface {
 	Allowed(ctx context.Context) ([]domain.Repo, error)
 	InChannel(ctx context.Context, c ChannelRef) ([]domain.Repo, error)
+	// DefaultsIn are the repositories whose slack key names the channel and marks it their default.
+	DefaultsIn(ctx context.Context, c ChannelRef) ([]domain.Repo, error)
 }
 
 // Reader turns what Slack sends into the domain's records. Token reads the bot token, which looks people and channels
@@ -230,8 +232,12 @@ func (r *Reader) said(ctx context.Context, cb callback) (domain.Said, error) {
 		return s, nil
 	}
 	s.By, s.Text = who.person, mentionless(ev.Text, cb.bots())
-	if s.Channel, err = r.Repos.InChannel(ctx, ChannelRef{ID: ch.id, Name: ch.name}); err != nil {
+	ref := ChannelRef{ID: ch.id, Name: ch.name}
+	if s.Channel, err = r.Repos.InChannel(ctx, ref); err != nil {
 		return s, fmt.Errorf("read the repositories of channel %s: %w", ch.id, err)
+	}
+	if s.Default, err = r.Repos.DefaultsIn(ctx, ref); err != nil {
+		return s, fmt.Errorf("read the default repository of channel %s: %w", ch.id, err)
 	}
 	if firstWordNamesRepo {
 		among, err := r.firstWordPicksAmong(ctx, s.Channel)
