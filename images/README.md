@@ -72,6 +72,11 @@ and checksum.
   The wrapper also raises the container's `oom_score_adj` to 800, as `ns-shell` does for agent shells, and runc gives
   a `docker exec` process the same score. The Box's own Docker stays at 500, and its death ends the Box. So a Box at
   its memory limit loses a build first.
+- **A command that eats the Box's memory dies alone.** Once the Box is ready, the runner splits its memory group in two.
+  `sys` holds the Box's Docker, sshd and entry processes. `work` holds every command and nested container, limited to the
+  Box's limit less 512 MiB. `ns-shell` and `moor-runc` move each command into `work`, so the kernel chooses among
+  commands alone. The entry script mounts the writable view of the group they use. A Box under 1 GiB, on cgroup v1, or
+  where the split fails starts as before. Its Box row then says why the guard is off.
 - **A host preset, on by default.** The Box egress proxy also reads a table of public hosts in the domain package. They are
   package registries, system package repositories, container registries, toolchain downloads and certificate authorities.
   Each group is a rule like a plain host list, with no credential, and the proxy decrypts its hosts like any other. A rule in the

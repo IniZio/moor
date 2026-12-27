@@ -64,6 +64,15 @@ func TestBoxExecGivesTheOutputAndExitCodeOfACommandThatEnds(t *testing.T) {
 	}
 }
 
+func TestAnExecTheKernelStoppedForMemorySaysSoAndThatTheBoxStillRuns(t *testing.T) {
+	_, srv := execPortal(t, wire.BoxExecResult{Ended: true, ExitCode: 137, Memory: 805306368, Head: "eating\n", Bytes: 7})
+	text, isErr := callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "tail /dev/zero"})
+	want := ": stopped for memory, as commands in this Box may use 768 MiB. The Box and its Docker still run.\n"
+	if isErr || !strings.HasPrefix(text, "eating\nexit 137 after ") || !strings.HasSuffix(text, want) {
+		t.Errorf("error %v, text %q, want the exit code, then %q", isErr, text, want)
+	}
+}
+
 func TestBoxExecSaysHowMuchOutputItLeftOutAndWhereTheWholeIs(t *testing.T) {
 	_, srv := execPortal(t, wire.BoxExecResult{Ended: true, Head: "first\n", Tail: "last\n", Bytes: 100})
 	text, _ := callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "make"})

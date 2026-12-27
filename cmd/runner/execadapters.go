@@ -21,7 +21,8 @@ func (h host) StartExec(ctx context.Context, task string, box domain.BoxName, di
 }
 
 // shellLine starts bash, or sh in a Box without it, as a login shell in the work tree when the Box has one.
-const shellLine = "cd " + domain.Workspace + " 2>/dev/null; command -v bash >/dev/null && exec bash -l; exec sh -l"
+// It runs in the Box's group work, as a person's commands are the Box's commands.
+const shellLine = docker.IntoWork + "; cd " + domain.Workspace + " 2>/dev/null; command -v bash >/dev/null && exec bash -l; exec sh -l"
 
 func (h host) Shell(ctx context.Context, task string, box domain.BoxName, s wire.Size) (runner.TTY, error) {
 	t, err := h.d.ExecTTY(ctx, domain.TaskID(task), docker.Part(boxOf(box).Part()), s.Cols, s.Rows, "sh", "-c", shellLine)

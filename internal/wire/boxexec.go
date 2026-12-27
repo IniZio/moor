@@ -40,12 +40,14 @@ const (
 // BoxExecResult is how an exec stands. Head is the output's first ExecHead bytes, or all of it when it fits in both
 // bounds, and Tail its last ExecTail bytes otherwise. Bytes is the size of the whole log. Gone says the exec ended with
 // no exit code, as when its Box restarted while it ran: its processes no longer run and nothing will write RC. Ended
-// and Gone are never both set, and a runner before Gone never sets it.
+// and Gone are never both set, and a runner before Gone never sets it. Memory is the memory the Box's commands may use
+// when the kernel stopped the exec for using it all, and 0 otherwise or from a runner before it.
 type BoxExecResult struct {
 	BoxExecStarted
 	Ended    bool   `json:"ended"`
 	Gone     bool   `json:"gone,omitempty"`
 	ExitCode int    `json:"exit_code"`
+	Memory   int64  `json:"memory,omitempty"`
 	Head     string `json:"head"`
 	Tail     string `json:"tail,omitempty"`
 	Bytes    int64  `json:"bytes"`

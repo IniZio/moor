@@ -83,7 +83,7 @@ func TestBoxesOfOneWarmStateShareItsLayersAndKeepTheirOwnDataThroughSleepAndANew
 		t.Fatal(err)
 	}
 	staysBusy(t, cfg, ws)
-	if _, err := d.StartBox(ctx, key, domain.MainBox, nil); err != nil {
+	if _, err := d.StartBox(ctx, key, domain.MainBox, nil, nil); err != nil {
 		t.Fatalf("wake: %v", err)
 	}
 	keepsSaved(t, one, "mine")

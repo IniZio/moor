@@ -315,6 +315,11 @@ func (d *Docker) waitReady(ctx context.Context, l layout) error {
 		if err := d.waitPart(ctx, d.name(l.spec.Key.Task, string(p)), probe(p)); err != nil {
 			return err
 		}
+		if kind(p) == Box {
+			if g := d.guardBox(ctx, d.name(l.spec.Key.Task, string(p))); !g.On {
+				l.spec.note(domain.PhaseMemory, g.Note())
+			}
+		}
 		if phase, ok := readyNotes[kind(p)]; ok {
 			l.spec.note(phase, "")
 		}

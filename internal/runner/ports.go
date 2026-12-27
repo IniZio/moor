@@ -183,8 +183,8 @@ type Host interface {
 	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes. StartBox starts a stopped
 	// one and returns once it answers exec, true when it was stopped. Both leave a Box already so as it is.
 	StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) error
-	// StartBox writes hosts into /etc/hosts, which Docker rewrites at each start.
-	StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (bool, error)
+	// StartBox writes hosts into /etc/hosts, which Docker rewrites at each start, and tells note the rows of the start.
+	StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (bool, error)
 	// StartExec starts command in the task's running Box as the agent's shell commands run, detached, and returns at once
 	// with its number, which making its command file picks: see domain.Exec.
 	StartExec(ctx context.Context, task string, box domain.BoxName, dir, command string) (int, error)
@@ -232,9 +232,10 @@ type Host interface {
 
 // ExecLook is how an exec stands, with Code its exit code once it ended, and Bytes the size of its log.
 type ExecLook struct {
-	State domain.ExecState
-	Code  int
-	Bytes int64
+	State  domain.ExecState
+	Code   int
+	Bytes  int64
+	Memory int64
 }
 
 // StartedOn is what a task started on that only the host knows.

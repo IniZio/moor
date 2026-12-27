@@ -44,6 +44,8 @@ const (
 	PhaseReleased = "containers released"
 	// PhaseWarm says which warm state the Box starts from, or why it starts cold, as domain.WarmPick's line.
 	PhaseWarm = "warm state"
+	// PhaseMemory says whether the Box's memory guard is on, with the memory its commands may use, or why it is off.
+	PhaseMemory = "memory guard"
 	// PhaseBoxStopped says the Box of a done task was stopped, its filesystem kept, and PhaseBoxStarting that a steer is
 	// starting it again. Each detail is the time, so every stop and start has its own note.
 	PhaseBoxStopped  = "box stopped"

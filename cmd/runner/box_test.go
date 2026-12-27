@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/link"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -88,4 +89,20 @@ func TestABoxOpOfAnOlderLaunchOrAnUnknownTaskChangesNothing(t *testing.T) {
 	if !errors.Is(err, &wire.Error{Code: wire.CodeRefused}) {
 		t.Fatalf("a start for a task the host does not have answered %v, want refused", err)
 	}
+}
+
+func TestAWokenBoxWhoseMemoryGuardIsOffSaysWhyOnItsTask(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 2, 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	lines := watch(t, g.ctx, s)
+	f := wire.Fence{Task: "t1", Run: 2, Gen: 1}
+	stopBox(t, g, s, f)
+	if !startBox(t, g, s, f) {
+		t.Fatal("the wake did not start the Box")
+	}
+	await(t, g.ctx, lines, "the memory guard row of the wake", noteIs("t1", domain.NoteText(domain.PhaseMemory, wakeGuardOff)))
 }

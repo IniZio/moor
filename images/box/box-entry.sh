@@ -12,6 +12,8 @@ cat > $HOME/.ssh/ns-shell <<'EOF'
 #!/bin/sh
 echo 800 >/proc/self/oom_score_adj
 for i in $(seq 1 150); do [ -S /run/user/$(id -u)/docker.sock ] && break; sleep 0.2; done
+w=/proc/$(cat /run/user/$(id -u)/docker.pid)/root/sys/fs/cgroup/work/cgroup.procs
+[ ! -w "$w" ] || echo $$ >"$w"
 . $HOME/.ssh/session-env
 [ $# -gt 0 ] || set -- ${SSH_ORIGINAL_COMMAND:+-c "$SSH_ORIGINAL_COMMAND"}
 exec nsenter -U --preserve-credentials -t "$(cat /run/user/$(id -u)/docker.pid)" /bin/bash "$@"
@@ -74,6 +76,7 @@ EOF
     $ns iptables -w -t nat -I $chain -d 198.18.0.1 -p tcp --dport 443 -j DNAT --to-destination $px:8443 \
       && $ns iptables -w -t nat -I $chain -d 198.18.0.1 -p tcp --dport 80 -j DNAT --to-destination $px:8088 || exit 1
   done
+  nsenter -U -m --preserve-credentials -t $(cat $run/docker.pid) unshare -C mount -t cgroup2 none /sys/fs/cgroup || :
   touch $run/redirect-ready
 ) &
 exec dockerd-entrypoint.sh dockerd ${BOX_DNS:+--dns $BOX_DNS} ${EXTRA_DOCKERD:-} --host=unix://$run/docker.sock --host-gateway-ip=10.0.2.2 --mtu=1280 --default-network-opt bridge=com.docker.network.driver.mtu=1280 --bip=192.168.231.1/24 --default-address-pool base=10.231.0.0/16,size=24

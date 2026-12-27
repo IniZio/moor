@@ -36,7 +36,7 @@ func TestEveryBoxOpensKVMAsItsUserAndKeepsItAfterAWake(t *testing.T) {
 	if err := d.StopBox(ctx, key, domain.MainBox); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.StartBox(ctx, key, domain.MainBox, nil); err != nil {
+	if _, err := d.StartBox(ctx, key, domain.MainBox, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := opens("box"); err != nil {
