@@ -17,7 +17,7 @@ func TestAReplyNotPostedShowsUnderItsMentionUntilOneIs(t *testing.T) {
 	if notes := personNotes(th); len(notes) != 2 || notes[0] != why || notes[1] != "" {
 		t.Fatalf("the notes under the mentions are %q, want the reason under the first only", notes)
 	}
-	s.add(sec(4), domain.KindMessage, domain.Replied(domain.Reply{Key: domain.ReplyKey("github-comment-7"), Text: "Because."}, "https://github.com/x#issuecomment-9"))
+	s.add(sec(4), domain.KindMessage, domain.Replied(domain.Reply{Key: domain.ReplyKey("github-comment-7"), Text: "Because."}, domain.Posted{At: "https://github.com/x#issuecomment-9"}))
 	th = threadWith(domain.Task{State: domain.Running}, nil, s.rows, nil, "")
 	if notes := personNotes(th); len(notes) != 2 || notes[0] != "" {
 		t.Errorf("after the reply was posted the notes are %q, want none", notes)

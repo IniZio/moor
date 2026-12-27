@@ -2,8 +2,10 @@ package domain
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // SourceReply is the source of an agent's message row that was posted where a person mentioned the App.
@@ -11,20 +13,114 @@ const SourceReply = "reply"
 
 // Reply is what the agent says back where a person mentioned the App. To is the mention's Origin, as its message row
 // holds it. Key is ReplyKey of the mention's line: the one name of the reply, so a retry, another replica or the turn's end
-// posts it no more than once. More is the task's page, which a text cut short links.
+// posts it no more than once. Text is the agent's words and Links the line of outputs that follows them, which a text cut
+// short keeps. More is the task's page, which a text cut short links.
 type Reply struct {
-	To   Origin
-	Key  string
-	Text string
-	More string
+	To    Origin
+	Key   string
+	Text  string
+	Links string
+	More  string
+}
+
+// Full is the reply as it reads whole: the words, then the links.
+func (r Reply) Full() string {
+	if r.Text == "" || r.Links == "" {
+		return r.Text + r.Links
+	}
+	return r.Text + "\n\n" + r.Links
+}
+
+// Posted is where a reply landed and what a person must know about how. At is its address. Earlier is why an earlier
+// try's post of it may be in the thread already, empty when there was none: that try claimed it and was never confirmed.
+// Moved is why it is not where it was asked to go, empty when it is.
+type Posted struct {
+	At      string
+	Earlier string
+	Moved   string
+}
+
+// Notes are the sentences a person reads under the posted reply: where it went, then an earlier try that may be there.
+func (p Posted) Notes() string {
+	var out []string
+	for _, s := range []string{p.Moved, p.Earlier} {
+		if s != "" {
+			out = append(out, Sentence(s))
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// Sentence is a reason as a sentence: its first letter upper case, a full stop at its end.
+func Sentence(why string) string {
+	if why == "" {
+		return ""
+	}
+	return strings.ToUpper(why[:1]) + strings.TrimSuffix(why[1:], ".") + "."
+}
+
+// ErrReplyHeld is a reply that an earlier try holds by its key: one being posted now, or one the surface may have posted
+// without saying so. It is posted no more, and the try that lost it left the row that says so.
+var ErrReplyHeld = errors.New("the reply is held by an earlier try")
+
+// ClaimState is how far the one try that claimed a reply's key got.
+type ClaimState uint8
+
+const (
+	// ClaimWon is this try's own claim: it posts.
+	ClaimWon ClaimState = iota + 1
+	// ClaimTakenOver is this try's own claim, taken from a stale one: it posts, and the stale try's post may be there.
+	ClaimTakenOver
+	// ClaimPosting is another try's claim, posting now.
+	ClaimPosting
+	// ClaimStale is another try's claim never confirmed within ClaimStaleAfter: its holder died between claim and post.
+	ClaimStale
+	// ClaimPosted is a reply posted at At.
+	ClaimPosted
+	// ClaimLost is a post the surface took or not without saying: never posted again.
+	ClaimLost
+)
+
+// ClaimStaleAfter is how long a claim waits for its post to be confirmed before a later try may take it over. A live
+// holder's post ends well within it, as the surface's client times out sooner.
+const ClaimStaleAfter = 2 * time.Minute
+
+// ClaimLostMark is what a claim's row holds for a lost post, beside empty until it is confirmed and the address once
+// posted.
+const ClaimLostMark = "lost"
+
+// ReplyClaim is the claim a try found on a reply's key, and where the reply is once posted.
+type ReplyClaim struct {
+	State ClaimState
+	At    string
+}
+
+// ClaimRow is a claim as its row keeps it: At is empty until the post is confirmed, then the reply's address, or
+// ClaimLostMark for a post the surface may have taken. ClaimedAt is when its holder claimed it.
+type ClaimRow struct {
+	At        string
+	ClaimedAt time.Time
+}
+
+// Claim is the claim another try left in r, as a try finds it at now.
+func (r ClaimRow) Claim(now time.Time) ReplyClaim {
+	switch {
+	case r.At == ClaimLostMark:
+		return ReplyClaim{State: ClaimLost}
+	case r.At != "":
+		return ReplyClaim{State: ClaimPosted, At: r.At}
+	case now.Sub(r.ClaimedAt) >= ClaimStaleAfter:
+		return ReplyClaim{State: ClaimStale}
+	}
+	return ReplyClaim{State: ClaimPosting}
 }
 
 // ReplyKey names the reply to the mention whose line id is line.
 func ReplyKey(line string) string { return "reply-" + line }
 
-// Replied is the agent's message row of a reply posted at url, by its key.
-func Replied(r Reply, url string) MessageData {
-	return MessageData{Role: RoleAgent, Text: r.Text, Source: SourceReply, ID: r.Key, Origin: &Origin{Surface: r.To.Surface, Account: "moor", URL: url}}
+// Replied is the agent's message row of a reply posted at p, by its key.
+func Replied(r Reply, p Posted) MessageData {
+	return MessageData{Role: RoleAgent, Text: r.Full(), Source: SourceReply, ID: r.Key, Note: p.Notes(), Origin: &Origin{Surface: r.To.Surface, Account: "moor", URL: p.At}}
 }
 
 // Mentioned is a task's conversation with the people who mentioned the App, read from its rows. Open are the mentions

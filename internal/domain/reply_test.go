@@ -30,7 +30,7 @@ func (r *replyRows) lineOut(n string) {
 
 func (r *replyRows) replied(n string) {
 	to := domain.Origin{Surface: "GitHub", Account: "kai", Ref: n}
-	r.add(domain.KindMessage, domain.Replied(domain.Reply{To: to, Key: domain.ReplyKey("github-comment-" + n), Text: "done"}, replyURL(n)))
+	r.add(domain.KindMessage, domain.Replied(domain.Reply{To: to, Key: domain.ReplyKey("github-comment-" + n), Text: "done"}, domain.Posted{At: replyURL(n)}))
 }
 
 func (r *replyRows) turn() {

@@ -70,7 +70,7 @@ func repliedOnSlack(text string) func(context.Context, *staged) error {
 	return func(ctx context.Context, s *staged) error {
 		s.wait(20 * time.Second)
 		to := domain.Origin{Surface: domain.SurfaceSlack, Account: "Kai", URL: slackThread}
-		return s.appendRow(ctx, domain.KindMessage, domain.Replied(domain.Reply{To: to, Key: "reply-slack-seed-1", Text: text}, slackThread+"?thread_ts=1766739600.000100"))
+		return s.appendRow(ctx, domain.KindMessage, domain.Replied(domain.Reply{To: to, Key: "reply-slack-seed-1", Text: text}, domain.Posted{At: slackThread + "?thread_ts=1766739600.000100"}))
 	}
 }
 

@@ -121,15 +121,15 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	hub.pushes = fan
 	prepareOn(cfg, warms, db, tasks, specs, repoSpecs)
 	warms.Start(warmCtx)
-	closeHomeOnly := closeHome
-	closeHome = func() { closeHomeOnly(); stopWarm(); warms.Wait() }
-	keyboard, replies := &conversation.Keyboard{}, conversation.NewReplies(conversation.ReplyDeps{Tasks: db, Rows: db, Messages: tasks, Failures: tasks, Replier: replier{hub}, PublicURL: cfg.publicURL})
+	closeHome = callEach(closeHome, stopWarm, warms.Wait)
+	at := portalSurfaces(hub, orgSecret(svc, string(domain.NotifySlack)), db, systemClock{}.Now)
+	keyboard, replies := &conversation.Keyboard{}, conversation.NewReplies(conversation.ReplyDeps{Tasks: db, Rows: db, Messages: tasks, Failures: tasks, Replier: replier{at}, PublicURL: cfg.publicURL})
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{reports: turnTasks{tasks, replies, hub}, keyboard: keyboard, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
-	skills := newSkills(cfg, db, tasks, specs)
+	skills, hands := newSkills(cfg, db, tasks, specs), heardHands{Hands: conversation.New(conversation.Deps{Tasks: db, Lines: terms{rn.control}}), at: at, show: hub.show}
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
 		OwnKey: tasks.OwnKey, Clock: systemClock{}, Config: taskCfg,
-		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: heardHands{conversation.New(conversation.Deps{Tasks: db, Lines: terms{rn.control}}), hub},
+		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: hands, Seen: hands,
 		Said: saidStore{db}, Known: knownBySignIn(cfg.signIn.mode),
 	})
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable))
@@ -156,6 +156,15 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		heldOut: held, owing: db, shows: &hub.shows, slack: portalSlack(svc, db, repos, events),
 		close: func() { stopNotify(); closeHome(); rn.close(); hub.shows.Wait(); db.Close() },
 	}, nil
+}
+
+// callEach is one call that calls each of fns, in order.
+func callEach(fns ...func()) func() {
+	return func() {
+		for _, fn := range fns {
+			fn()
+		}
+	}
 }
 
 // startNotifier tells people of asks and ended tasks every interval, until the stop it gives, which waits for a round.

@@ -95,12 +95,20 @@ func (s *Service) routeKept(ctx context.Context, ev domain.InboundEvent, r SaidR
 	if err != nil {
 		return fmt.Errorf("route delivery %s: %w", ev.DeliveryID, err)
 	}
-	after := context.WithoutCancel(ctx)
-	s.d.Stop(after, out.effects)
-	if out.heard != nil && s.d.Hands != nil {
-		s.d.Hands.HandHeld(after, out.heard.task, out.heard.line)
-	}
+	s.committed(context.WithoutCancel(ctx), out)
 	return nil
+}
+
+// committed acts on what a route did once its transaction committed: the effects, the line handed to its task's
+// session, and the line that started a task.
+func (s *Service) committed(ctx context.Context, out routed) {
+	s.d.Stop(ctx, out.effects)
+	if out.heard != nil && s.d.Hands != nil {
+		s.d.Hands.HandHeld(ctx, out.heard.task, out.heard.line)
+	}
+	if out.started != nil && s.d.Seen != nil {
+		s.d.Seen.Saw(ctx, out.started.task, out.started.line)
+	}
 }
 
 // read is what a route reads before its transaction, which holds a connection: whether the writer is a person of moor
@@ -129,12 +137,13 @@ func (s *Service) ahead(ctx context.Context, in domain.Inbound) (read, error) {
 	return pre, nil
 }
 
-// routed is what a route did: the delivery's outcome, the effects to act on after the commit, and the line to hand to
-// the task's session.
+// routed is what a route did: the delivery's outcome, the effects to act on after the commit, the line to hand to the
+// task's session, and the line that started a task.
 type routed struct {
 	outcome string
 	effects []task.Effect
 	heard   *heardLine
+	started *heardLine
 }
 
 func (s *Service) routeIn(ctx context.Context, tx SaidTx, in domain.Inbound, pre read) (routed, error) {

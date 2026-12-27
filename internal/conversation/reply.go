@@ -3,6 +3,7 @@ package conversation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -15,7 +16,7 @@ import (
 // Replier posts a reply on the surface where a mention was written. A reply posted before under the same key is found
 // and posted no more. Its error reads as why it failed, for a person.
 type Replier interface {
-	Reply(ctx context.Context, r domain.Reply) (string, error)
+	Reply(ctx context.Context, r domain.Reply) (domain.Posted, error)
 }
 
 // Rows reads a task's rows above after, in order.
@@ -44,7 +45,7 @@ type Replies struct{ d ReplyDeps }
 func NewReplies(d ReplyDeps) *Replies { return &Replies{d: d} }
 
 // NoMention refuses a reply on a task that has no mention to answer, and says what to do instead.
-const NoMention = "Not posted: no GitHub comment to answer. reply answers a person who mentions the GitHub App on the pull request this task opened; say anything else in your turn."
+const NoMention = "Not posted: no GitHub comment or Slack message to answer. reply answers a person who mentions moor on the pull request this task opened or in the Slack thread it runs for; say anything else in your turn."
 
 // replyTail is how many of a task's newest rows are read for its mentions: more than one turn writes.
 const replyTail = 2000
@@ -65,14 +66,18 @@ func (r *Replies) Reply(ctx context.Context, id domain.TaskID, text string) (str
 	case to == nil:
 		return "", Refusal(NoMention)
 	}
-	if links := domain.OutputLinks(domain.PublishedSince(rows, to.Seq)); links != "" {
-		text += "\n\n" + links
+	at, err := r.post(ctx, id, to.MessageData, text, domain.OutputLinks(domain.PublishedSince(rows, to.Seq)))
+	switch {
+	case errors.Is(err, domain.ErrReplyHeld):
+		return "", Refusal("Not posted: " + domain.SourceReason(err) + ".")
+	case err != nil:
+		return "", Refusal("Not posted: " + domain.SourceReason(err) + ". The task page shows it too; try again, or end your turn.")
 	}
-	at, why := r.post(ctx, id, to.MessageData, text)
-	if why != "" {
-		return "", Refusal("Not posted: " + why + ". The task page shows it too; try again, or end your turn.")
+	said := "Posted on " + to.Origin.Surface + ": " + at.At + "\n"
+	if at.Moved != "" {
+		said += domain.Sentence(at.Moved) + "\n"
 	}
-	return "Posted on " + to.Origin.Surface + ": " + at + "\n", nil
+	return said, nil
 }
 
 // TurnEnded posts, under the newest mention the agent was typed and left unanswered, one line that links the outputs the turn
@@ -88,7 +93,7 @@ func (r *Replies) TurnEnded(ctx context.Context, id domain.TaskID) {
 		return
 	}
 	if links := domain.OutputLinks(domain.PublishedSince(rows, previousTurn(rows))); links != "" {
-		r.post(ctx, id, to.MessageData, links)
+		_, _ = r.post(ctx, id, to.MessageData, "", links)
 	}
 }
 
@@ -116,24 +121,36 @@ func previousTurn(rows []domain.EventRow) int64 {
 	return 0
 }
 
-// post posts text under mention and keeps it as the agent's row, or keeps why it failed as a row a person reads and
-// gives why.
-func (r *Replies) post(ctx context.Context, id domain.TaskID, mention domain.MessageData, text string) (string, string) {
-	reply := domain.Reply{To: *mention.Origin, Key: domain.ReplyKey(mention.ID), Text: text, More: r.taskURL(id)}
+// post posts text and the links after it under mention and keeps it as the agent's row, or gives why it failed. A failure
+// leaves a row a person reads, unless an earlier try holds the reply, which left its own. A post over an earlier try that
+// may be in the thread already leaves that row too.
+func (r *Replies) post(ctx context.Context, id domain.TaskID, mention domain.MessageData, text, links string) (domain.Posted, error) {
+	reply := domain.Reply{To: *mention.Origin, Key: domain.ReplyKey(mention.ID), Text: text, Links: links, More: r.taskURL(id)}
 	at, err := r.d.Replier.Reply(ctx, reply)
+	if errors.Is(err, domain.ErrReplyHeld) {
+		return domain.Posted{}, &domain.SourceError{Reason: domain.SourceReason(err), Err: err}
+	}
+	if at.Earlier != "" {
+		r.failed(ctx, id, mention, at.Earlier)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "post a reply", "task", id, "comment", mention.Origin.URL, "err", err)
 		why := domain.SourceReason(err)
-		row := "The reply to " + mention.Origin.Account + " on " + mention.Origin.Surface + " was not posted: " + why
-		if _, rerr := r.d.Failures.ReplyFailed(context.WithoutCancel(ctx), id, mention.ID, row); rerr != nil {
-			slog.WarnContext(ctx, "keep a failed reply", "task", id, "err", rerr)
-		}
-		return "", why
+		r.failed(ctx, id, mention, why)
+		return domain.Posted{}, &domain.SourceError{Reason: why, Err: err}
 	}
 	if _, rerr := r.d.Messages.RecordMessage(context.WithoutCancel(ctx), id, domain.Replied(reply, at)); rerr != nil {
 		slog.WarnContext(ctx, "keep a reply", "task", id, "err", rerr)
 	}
-	return at, ""
+	return at, nil
+}
+
+// failed keeps on the task why a try at the reply to mention was not posted.
+func (r *Replies) failed(ctx context.Context, id domain.TaskID, mention domain.MessageData, why string) {
+	row := "The reply to " + mention.Origin.Account + " on " + mention.Origin.Surface + " was not posted: " + why
+	if _, err := r.d.Failures.ReplyFailed(context.WithoutCancel(ctx), id, mention.ID, row); err != nil {
+		slog.WarnContext(ctx, "keep a failed reply", "task", id, "err", err)
+	}
 }
 
 func (r *Replies) taskURL(id domain.TaskID) string {
