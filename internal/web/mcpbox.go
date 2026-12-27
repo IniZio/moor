@@ -106,7 +106,7 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 					return nil, nil, fmt.Errorf("read the Box start: %w", err)
 				}
 			}
-			return startText(name, got, why, time.Since(began)), nil, nil
+			return startText(name, got, why, time.Since(began), s.bareBox(ctx, t.task)), nil, nil
 		})
 }
 
@@ -134,10 +134,22 @@ func (s *server) startAtLink(ctx context.Context, req *mcp.CallToolRequest, id d
 	return body, why, goesOn
 }
 
+// bareBox tells whether the task's Boxes hold no checkout of a repository, false when the task does not read.
+func (s *server) bareBox(ctx context.Context, id domain.TaskID) bool {
+	t, err := s.deps.Tasks.Load(ctx, id)
+	return err == nil && t.BoxHoldsNoRepo()
+}
+
+// noCheckout is what a Box start adds for a Box that holds no checkout of a repository.
+const noCheckout = "It holds no checkout of a repository."
+
 // startText is what a start of Box name came to, as the agent reads it: a start that failed, or whose setup failed,
-// is an error.
-func startText(name domain.BoxName, got wire.BoxAnswer, why string, took time.Duration) *mcp.CallToolResult {
+// is an error. A Box that holds no checkout of a repository says so.
+func startText(name domain.BoxName, got wire.BoxAnswer, why string, took time.Duration, bare bool) *mcp.CallToolResult {
 	tree := cmp.Or(got.Tree, domain.Workspace)
+	if bare {
+		tree += "\n" + noCheckout
+	}
 	switch {
 	case why != "":
 		return toolRefusal(why)

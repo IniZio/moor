@@ -102,6 +102,10 @@ func (t Task) Prefetched() []Repo {
 	return slices.DeleteFunc(repos, func(r Repo) bool { return !t.Lock.TreeOf(r) })
 }
 
+// BoxHoldsNoRepo tells whether the task's Boxes start with no checkout of a repository: a tree per repository, and none of
+// the run repository.
+func (t Task) BoxHoldsNoRepo() bool { return t.Layout() == LayoutPerRepo && t.BoxDir() == "" }
+
 // BoxDir is the directory below Workspace that the task's Box commands and setup line start in: the run repository's
 // tree when the task has one there, else Workspace itself.
 func (t Task) BoxDir() string {
