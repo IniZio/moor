@@ -356,14 +356,17 @@ func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy,
 		}
 		p.watchIf(ctx, branchesPushed(r, push, v.copy != nil))
 	}
-	if nested(ctx, r) || v.copy != nil {
+	if v.copy != nil {
 		return r, nil
+	}
+	if nested(ctx, r) {
+		return bare(r, pol, host, port), nil
 	}
 	if p.home.is(host, port) && p.home.has(path) {
 		r.Header.Set("Authorization", "Bearer "+p.cfg.TaskToken)
 	}
-	if pol.Ungranted.Withholds(rule.Credential, boundRepo(pol, v.bound)) {
-		return withoutPlaceholder(r, rule), nil
+	if rule.Credential == "" || pol.Ungranted.Withholds(rule.Credential, boundRepo(pol, v.bound)) {
+		return bare(r, pol, host, port), nil
 	}
 	return p.inject(r, pol, rule, v.bound)
 }
@@ -418,15 +421,6 @@ func (p *Proxy) inject(r *http.Request, pol *domain.Policy, rule domain.Rule, bo
 		return r, goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, body)
 	}
 	return r, nil
-}
-
-// withoutPlaceholder drops the header that carries the rule's placeholder from a request whose credential the task is
-// not granted, so the forge answers it as it answers anyone: a public repository's read passes.
-func withoutPlaceholder(r *http.Request, rule domain.Rule) *http.Request {
-	if name, ok := carries(r.Header, rule.Placeholder()); ok {
-		r.Header.Del(name)
-	}
-	return r
 }
 
 func setCredential(r *http.Request, in domain.Inject, v string) {
