@@ -111,7 +111,7 @@ func (s *server) taskHead(ctx context.Context, t domain.Task, versions []domain.
 		fmt.Fprintf(&b, "ended: %s\n", t.EndedAt.UTC().Format(timeLayout))
 	}
 	fmt.Fprintf(&b, "page: %s\n", s.taskURL(t.ID))
-	fmt.Fprintf(&b, "GitHub access: %s\n", startAccessOf(domain.StartAccessOf(t, rows)).Line())
+	fmt.Fprintf(&b, "GitHub access: %s\n", taskAccessOf(t, rows, s.deps.HomeRepo).Line())
 	if w := s.waitsFor(ctx, t); w != nil {
 		fmt.Fprintf(&b, "waiting: %s\n", oneLine(w.Line()))
 	}

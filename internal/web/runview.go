@@ -233,6 +233,8 @@ type runLinks struct {
 	files func(version int, path string) string
 	// public is the portal's public URL, under which its own result pages are published; empty when it has none.
 	public string
+	// home is the organisation home, by which a task with no repository of its own is told.
+	home domain.Repo
 }
 
 func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links runLinks) runView {
@@ -249,7 +251,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 		Parts:   partsOf(t, tl, now),
 		Facts:   factsOf(t, tl, now),
 		HasSpec: t.Spec != nil,
-		Access:  startAccessOf(domain.StartAccessOf(t, rows)),
+		Access:  taskAccessOf(t, rows, links.home),
 
 		SettingsHref: settingsHref(tl),
 	}
