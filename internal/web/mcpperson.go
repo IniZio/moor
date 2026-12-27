@@ -221,6 +221,9 @@ func noResultText(t domain.Task) string {
 		if t.WaitsForStarted() {
 			return fmt.Sprintf("task %s is waiting for the tasks it started, no result yet. Read again later.\n", t.ID)
 		}
+		if t.Idle() {
+			return fmt.Sprintf("task %s is idle: its agent's turn ended, and a message wakes it. No result yet.\n", t.ID)
+		}
 		if !t.WaitsForPerson() {
 			return fmt.Sprintf("task %s is answered and waits for a free machine slot, no result yet. Read again later.\n", t.ID)
 		}

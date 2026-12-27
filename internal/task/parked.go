@@ -15,7 +15,7 @@ func (e env) timed(phase string) row {
 
 // park has a task that waited long for a person give up its slot. Its ask stays open and its deadline stands.
 func (e env) park(t domain.Task) decision {
-	t.Awaits, t.IdleUntil = domain.AwaitsParked, time.Time{}
+	t.Awaits, t.IdleUntil = t.Awaits.Parked(), time.Time{}
 	return decision{task: t, rows: []row{e.timed(domain.PhaseParked)}}
 }
 
@@ -53,10 +53,14 @@ func (e env) answeredParked(t domain.Task, open int) decision {
 }
 
 func (e env) wantSlot(t domain.Task) decision {
-	if t.Awaits != domain.AwaitsParked {
+	switch t.Awaits {
+	case domain.AwaitsParked:
+		t.Awaits = domain.AwaitsSlotAsked
+	case domain.AwaitsIdleParked:
+		t.Awaits, t.Deadline = domain.AwaitsSlot, time.Time{}
+	case domain.AwaitsPerson, domain.AwaitsStarted, domain.AwaitsSlotAsked, domain.AwaitsSlot, domain.AwaitsIdle:
 		return decision{task: t}
 	}
-	t.Awaits = domain.AwaitsSlotAsked
 	return decision{task: t, write: true}
 }
 

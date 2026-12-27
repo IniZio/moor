@@ -69,7 +69,12 @@ type wakeRig struct {
 
 func newWakeRig(t *testing.T) *wakeRig {
 	t.Helper()
-	r := newSlackRig(t)
+	return newWakeRigOn(t, newSlackRig(t))
+}
+
+// newWakeRigOn is a wake rig on the Slack rig r.
+func newWakeRigOn(t *testing.T, r *slackRig) *wakeRig {
+	t.Helper()
 	db, err := store.Open(context.Background(), r.dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -100,15 +105,32 @@ func (w *wakeRig) report(rep task.Report) {
 	}
 }
 
-// done publishes the task's page, which ends its turn: done, its containers kept for the keep window.
+// done publishes the task's page and ends its turn, and a person ends the idle task: done, its containers kept for the
+// keep window.
 func (w *wakeRig) done() {
 	w.t.Helper()
-	if _, err := w.p.tasks.Publish(context.Background(), w.id, task.PublishInput{Line: "it works", EntryURL: "https://pages.example/d1", Digest: "d1"}); err != nil {
+	w.publish()
+	w.turnEnds(1)
+	if _, err := w.p.tasks.End(context.Background(), w.id); err != nil {
 		w.t.Fatal(err)
 	}
 	if got := w.state(); got != domain.Done {
 		w.t.Fatalf("published task is %s, want done", got)
 	}
+}
+
+// publish publishes the task's page.
+func (w *wakeRig) publish() {
+	w.t.Helper()
+	if _, err := w.p.tasks.Publish(context.Background(), w.id, task.PublishInput{Line: "it works", EntryURL: "https://pages.example/d1", Digest: "d1"}); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// turnEnds is the agent's turn number turn ending cleanly, as its runner reports it.
+func (w *wakeRig) turnEnds(turn int64) {
+	w.t.Helper()
+	w.report(task.Report{Kind: task.TurnEnded, Turn: turn, Run: 1, Runner: "r1"})
 }
 
 // say writes each text as Mei in the task's thread, the given time apart, and runs one pass over them.

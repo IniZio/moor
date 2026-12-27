@@ -189,7 +189,7 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 		return decision{}, err
 	}
 	var d decision
-	switch o, moves := turnMove(t, len(versions), fresh, r); {
+	switch o, moves := turnMove(t, len(versions), fresh, r, e.idles(t)); {
 	case t.ReviewPrompt != "" && len(versions) == 1:
 		return s.reviewTurnEnd(ctx, e, noted, versions[0], r)
 	case moves:
@@ -304,10 +304,12 @@ func turnText(r Report) string {
 
 // turnMove is what a turn end does to a running task that holds n main versions, and false when it leaves it running.
 // A turn that published only another output, which fresh says, ends with a reason that says so.
-func turnMove(t domain.Task, n int, fresh bool, r Report) (op, bool) {
+func turnMove(t domain.Task, n int, fresh bool, r Report, idles bool) (op, bool) {
 	switch {
 	case n == 0 && r.Text != "":
 		return op{signal: domain.SessionEnded, reason: "agent stopped: " + r.Text}, true
+	case idles:
+		return op{signal: domain.TurnEnded, reason: domain.ReasonIdle}, true
 	case n == 0, t.ReviewPrompt != "" && n == 1:
 		return op{}, false
 	}
@@ -315,6 +317,12 @@ func turnMove(t domain.Task, n int, fresh bool, r Report) (op, bool) {
 		return op{signal: domain.TurnEnded, reason: domain.ReasonAnsweredNewOutput}, true
 	}
 	return op{signal: domain.TurnEnded, reason: domain.ReasonAnsweredInSession}, true
+}
+
+// idles tells a running task that a clean turn's end leaves waiting for a message, as the rules of its flow say.
+func (e env) idles(t domain.Task) bool {
+	to, err := t.NextOn(e.flow(t), domain.TurnEnded)
+	return err == nil && to == domain.Waiting
 }
 
 // accept moves a task that holds version v as if the publish that made it had been accepted. The row that says the agent

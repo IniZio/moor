@@ -28,6 +28,8 @@ type rowView struct {
 	Page int
 	// Asking is a task that waits on an answer to a question, and Asked that the viewer is among those it went to.
 	Asking, Asked bool
+	// Idle is a threaded task whose agent's turn ended with no question open, which a message wakes.
+	Idle bool
 	// Parent is the task that started this one, and ParentSaved its saved task's name. Under says the row is drawn under
 	// that task, which is among the rows; From says where a row whose starter is not among them came from.
 	Parent, ParentSaved string
@@ -49,6 +51,8 @@ func (r rowView) glyph() string {
 		return "needs"
 	case r.Asking, r.Group == groupWaiting, r.Group == domain.GroupQueued && r.Wait != "":
 		return "slot"
+	case r.Idle:
+		return "asleep"
 	}
 	switch r.Group {
 	case domain.GroupRunning:
@@ -70,8 +74,11 @@ func (r rowView) stateWord() string {
 	if r.needsYou() {
 		return "Needs you"
 	}
-	if r.Asking {
+	switch {
+	case r.Asking:
 		return pills[groupWaiting].Word
+	case r.Idle:
+		return idleWord
 	}
 	return pills[r.Group].Word
 }
@@ -105,6 +112,9 @@ var pills = map[domain.StateGroup]struct {
 	domain.GroupFailed: {toneBad, "Failed"}, domain.GroupCancelled: {toneNeutral, "Stopped"}, groupWaiting: {toneWarn, "Waiting"},
 }
 
+// idleWord is the state of an idle threaded task, live and waiting for no answer.
+const idleWord = "Idle"
+
 // taskTitle is the first line of a plain prompt, or the name of the spec that started the task.
 func taskTitle(t domain.Task) string {
 	if t.Spec != nil {
@@ -131,7 +141,7 @@ func rowOf(it domain.TaskListing, now time.Time, n personNames) rowView {
 	if t.Spec != nil {
 		r.Spec = string(t.Spec.Name)
 	}
-	r.Asking = t.WaitsForPerson()
+	r.Asking, r.Idle = t.WaitsForPerson(), t.Idle()
 	r.Chips, r.Draft, r.Page = chipsOf(it), draftOf(t), it.Page
 	if g := r.Group; (g == domain.GroupDone || g == domain.GroupFailed) && !t.EndedAt.IsZero() {
 		r.Took = lasted(t.CreatedAt, t.EndedAt)

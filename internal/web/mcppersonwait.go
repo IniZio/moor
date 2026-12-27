@@ -78,14 +78,14 @@ func (s *server) awaitTask(ctx context.Context, id domain.TaskID, after int64) (
 	return woke, err
 }
 
-// wakes tells whether t is where a wait ends: its agent's turn ended, it ended, or it waits for a person. A free prompt
+// wakes tells whether t is where a wait ends: its agent's turn ended, it ended, it idles, or it waits for a person. A free prompt
 // runs on after its turn with IdleUntil set. One that stands so already, with no row since the one the caller has, keeps
 // them waiting for what comes next.
 func wakes(t domain.Task, after int64) bool {
 	fresh := after == 0 || t.LastSeq > after
 	switch t.State {
 	case domain.Waiting:
-		return t.WaitsForPerson() && fresh
+		return (t.WaitsForPerson() || t.Idle()) && fresh
 	case domain.Done:
 		return fresh
 	case domain.Running:

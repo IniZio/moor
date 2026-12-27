@@ -15,14 +15,37 @@ const (
 	// AwaitsSlot is a parked task whose asks are all answered: it runs once its machine gives it a slot again, and the
 	// answers are typed then.
 	AwaitsSlot Awaits = "slot"
+	// AwaitsIdle is a threaded task whose agent's turn ended with no question open. It holds its slot and its Boxes run for
+	// ParkAfter, and a message wakes it.
+	AwaitsIdle Awaits = "idle"
+	// AwaitsIdleParked is an idle task that gave up its slot after ParkAfter, its Boxes stopped with their files kept. A
+	// message has it wait for its slot, as AwaitsSlot.
+	AwaitsIdleParked Awaits = "idle-parked"
 )
+
+// parkedAs is what each wait that holds its slot becomes once it gives the slot up.
+var parkedAs = map[Awaits]Awaits{AwaitsPerson: AwaitsParked, AwaitsIdle: AwaitsIdleParked}
+
+// Parked is what a wait that holds its slot becomes once it gives it up, and a itself for a wait that holds none.
+func (a Awaits) Parked() Awaits {
+	if p, ok := parkedAs[a]; ok {
+		return p
+	}
+	return a
+}
+
+// HoldsSlot tells a wait that keeps its task's slot and Boxes: a wait for a person and an idle wait, until either parks.
+func (a Awaits) HoldsSlot() bool {
+	_, ok := parkedAs[a]
+	return ok
+}
 
 // ParkAfter is how long a task waits for a person, after its agent's turn ended, before it gives up its slot. An agent
 // that works on after its ask is not cut off.
 const ParkAfter = 10 * time.Minute
 
 // HoldsNoSlot tells a waiting task that is on its machine but holds no slot there, so its Boxes stay stopped.
-func (t Task) HoldsNoSlot() bool { return t.State == Waiting && t.Awaits != AwaitsPerson }
+func (t Task) HoldsNoSlot() bool { return t.State == Waiting && !t.Awaits.HoldsSlot() }
 
 // GaveUpSlot tells a task that holds no slot because a person took long to answer it.
 func (t Task) GaveUpSlot() bool { return t.HoldsNoSlot() && t.Awaits != AwaitsStarted }
@@ -37,9 +60,9 @@ func (t Task) WantsSlot() bool {
 	return t.State == Waiting && (t.Awaits == AwaitsSlot || t.Awaits == AwaitsSlotAsked)
 }
 
-// ParkDue tells whether t has waited for a person long enough to give up its slot.
+// ParkDue tells whether t has waited for a person, or idled, long enough to give up its slot.
 func (t Task) ParkDue(now time.Time) bool {
-	return t.State == Waiting && t.Awaits == AwaitsPerson && reached(t.IdleUntil, now)
+	return t.State == Waiting && t.Awaits.HoldsSlot() && reached(t.IdleUntil, now)
 }
 
 // SlotBackLine is typed to an agent whose task has its slot again when no answer is owed to it.

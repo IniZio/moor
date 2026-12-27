@@ -16,8 +16,11 @@ import (
 // stateLabel is the state as the page says it: a task stopped for any cause is Stopped, and every other state its own
 // name.
 func stateLabel(t domain.Task) string {
-	if t.State.Group() == domain.GroupCancelled {
+	switch {
+	case t.State.Group() == domain.GroupCancelled:
 		return pills[domain.GroupCancelled].Word
+	case t.Idle():
+		return idleWord
 	}
 	return stateName(t.State)
 }

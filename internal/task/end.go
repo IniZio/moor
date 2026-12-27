@@ -41,6 +41,8 @@ func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, err
 			return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: "the tasks it started did not all end in time"})
 		case t.ParkDue(e.now) && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
 			return e.park(t), nil
+		case t.Idle():
+			return e.run(t, op{signal: domain.TurnEnded, settled: []domain.State{domain.Done}, reason: domain.ReasonIdleEnded})
 		case t.State == domain.Waiting:
 			return e.run(t, op{signal: domain.AskExpired, settled: []domain.State{domain.Unanswered}, reason: "nobody answered the ask in time"})
 		case t.State == domain.Running && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
@@ -127,7 +129,7 @@ func wrapIf(what string, err error) error {
 func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		if t.State != domain.Done {
-			return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}})
+			return e.steerLive(t)
 		}
 		newer, err := s.newerRun(ctx, t)
 		if err != nil {
@@ -142,6 +144,18 @@ func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) 
 		}
 		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.PhaseInput}}}}, nil
 	})
+}
+
+// steerLive is input into a live task's session. It wakes an idle task: one that holds its slot runs again at once, one
+// that gave the slot up waits for it first. A task that waits for anything else takes the input and stays as it is.
+func (e env) steerLive(t domain.Task) (decision, error) {
+	switch {
+	case t.Awaits == domain.AwaitsIdleParked:
+		return e.wantSlot(t), nil
+	case !t.Takes(domain.Steered):
+		return decision{task: t}, nil
+	}
+	return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}, reason: domain.ReasonWoken})
 }
 
 // inputPending tells whether a person sent input to the task since its last move, which for a done task is the move
