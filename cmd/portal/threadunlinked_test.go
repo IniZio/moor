@@ -84,8 +84,7 @@ func wantToldNoChannel(t *testing.T, prompt string, more ...string) {
 	t.Helper()
 	for _, want := range append([]string{
 		"This channel is linked to no repository, so you have no GitHub access.",
-		"A person links a channel to a repository by adding the channel to that repository's settings in moor.",
-		"/repositories/github.com/OWNER/NAME/spec",
+		domain.LinkPrompt,
 	}, more...) {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt %q lacks %q", prompt, want)

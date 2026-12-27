@@ -10,7 +10,7 @@ const (
 	LinkAlone    = "Give repository with why alone, and target repo_spec or no target: moor writes the one slack line itself, so give no text, edits or files with it."
 	LinkOwnRepo  = "Only a thread with no repository of its own links a repository to its channel; propose this repository's settings with target repo_spec instead."
 	LinkNoThread = "This task has no Slack thread, so it has no channel to link a repository to."
-	LinkPrompt   = "To link another repository moor knows to this channel, call propose with why and repository alone; a person applies it in this thread."
+	LinkPrompt   = "To link a repository moor knows to this channel, call propose with why and repository alone. A person applies the link in this thread."
 )
 
 // LinkUnknown refuses a link of name, which is no repository moor knows.

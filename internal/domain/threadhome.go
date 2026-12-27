@@ -58,8 +58,7 @@ func NoChannelText(known []Repo) string {
 		}
 		lines = append(lines, "- "+r.String())
 	}
-	lines = append(lines, "If the work needs one, ask the person in this thread which.",
-		"A person links a channel to a repository by adding the channel to that repository's settings in moor. A repository's settings page is at /repositories/github.com/OWNER/NAME/spec on the moor portal.")
+	lines = append(lines, "If the work needs one, ask the person in this thread which.", LinkPrompt)
 	return strings.Join(lines, "\n")
 }
 
