@@ -37,6 +37,9 @@ type Store interface {
 	// WaitingQueue lists every queued task with the slots it holds, in the order of WaitingTasks.
 	WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error)
 	TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.Task, error)
+	// TasksToType is TasksOn and, in the same read, the machine's done tasks that keep their session at now and were told
+	// a held line since they ended, among their newest tail rows.
+	TasksToType(ctx context.Context, id domain.RunnerID, now time.Time, tail int) ([]domain.Task, error)
 	// QueuedPrepares lists the queued Prepare tasks that wait for the machine.
 	QueuedPrepares(ctx context.Context, id domain.RunnerID) ([]domain.TaskID, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
