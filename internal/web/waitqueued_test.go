@@ -10,13 +10,13 @@ import (
 )
 
 func TestAWaitBehindAQueuedTaskNamesItAndHowManySlotsItWaitsFor(t *testing.T) {
-	wantBehind(t, 2, "It was queued first and waits for 2 free slots.")
-	wantBehind(t, 1, "It was queued first and waits for a free slot.")
+	wantBehind(t, 2, "It is ahead in the queue and waits for 2 free slots.")
+	wantBehind(t, 1, "It is ahead in the queue and waits for a free slot.")
 }
 
 func TestAWaitBehindSeveralQueuedTasksNamesEachAndSaysTheyWereQueuedFirst(t *testing.T) {
 	v := waitViewOf(domain.Wait{Kind: domain.WaitBehindQueued, Tasks: []domain.TaskID{"2039", "2041"}, First: domain.QueuedTask{ID: "2039", Slots: 2}})
-	if want := "Queued behind #2039, #2041. They were queued first."; v == nil || v.Line() != want || !reflect.DeepEqual(v.Tasks, []string{"2039", "2041"}) {
+	if want := "Queued behind #2039, #2041. They are ahead in the queue."; v == nil || v.Line() != want || !reflect.DeepEqual(v.Tasks, []string{"2039", "2041"}) {
 		t.Fatalf("wait = %+v, want the line %q", v, want)
 	}
 	if got := waitTag(v); got != "queued behind #2039, #2041" {
@@ -97,7 +97,7 @@ func TestAListOfQueuedTasksReadsTheMachinesAndTheQueueOnceAndTagsEachRow(t *test
 	}
 
 	v := s.waitsFor(context.Background(), second)
-	if v == nil || v.Kind != domain.WaitBehindQueued || v.Line() != "Queued behind #19. It was queued first and waits for 2 free slots." {
+	if v == nil || v.Kind != domain.WaitBehindQueued || v.Line() != "Queued behind #19. It is ahead in the queue and waits for 2 free slots." {
 		t.Errorf("the page says %+v", v)
 	}
 	if v := s.waitsFor(context.Background(), first); v == nil || v.Kind != domain.WaitSlotsTaken || v.Waits != "Queued for 2 free slots." {

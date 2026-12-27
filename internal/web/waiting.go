@@ -140,16 +140,16 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 	return nil
 }
 
-// behindQueuedView says a task waits behind the earlier queued task first, which waits for first.Slots free slots on a
+// behindQueuedView says a task waits behind the task ahead of it in the queue, first, which waits for first.Slots free slots on a
 // machine that has them free for this one, and links it. Machines that each say another task name them all.
 func behindQueuedView(w domain.Wait) *waitView {
 	slots := "a free slot"
 	if w.First.Slots > 1 {
 		slots = fmt.Sprintf("%d free slots", w.First.Slots)
 	}
-	more := "It was queued first and waits for " + slots + "."
+	more := "It is ahead in the queue and waits for " + slots + "."
 	if len(w.Tasks) > 1 {
-		more = "They were queued first."
+		more = "They are ahead in the queue."
 	}
 	return queuedBehindView(w.Kind, w.Tasks, more)
 }

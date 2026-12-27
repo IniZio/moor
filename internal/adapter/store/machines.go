@@ -214,7 +214,7 @@ const queuedSince = "LEFT JOIN LATERAL (SELECT e.at FROM task_events e WHERE e.t
 // and WaitingQueue both read it, so they share one order.
 func waitingQuery(cols string) string {
 	return "WITH a AS (" + waitedAt + ") SELECT " + cols + " FROM tasks t LEFT JOIN a ON a.task = t.id " + queuedSince +
-		"WHERE t.state = 'queued' ORDER BY LEAST(COALESCE(m.at, t.created_at), a.at), COALESCE(m.at, t.created_at), t.id LIMIT $1"
+		"WHERE t.state = 'queued' ORDER BY NOT t.person_waits, LEAST(COALESCE(m.at, t.created_at), a.at), COALESCE(m.at, t.created_at), t.id LIMIT $1"
 }
 
 // WaitingQueue lists every queued task with the slots it holds, in the order of WaitingTasks.
@@ -230,8 +230,9 @@ func (s *Store) WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error) {
 	return queue, nil
 }
 
-// WaitingTasks lists up to limit queued tasks in queue order: each at the time it joined the queue, or at the age of the
-// oldest task that waits for it when that is older, since that task's report waits on it. It is one query per call.
+// WaitingTasks lists up to limit queued tasks in queue order: those a person waits on first, then the rest, each task at
+// the time it joined the queue, or at the age of the oldest task that waits for it when that is older, since that
+// task's report waits on it. It is one query per call.
 func (s *Store) WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error) {
 	rows, err := s.db.Query(ctx, waitingQuery("t.id"), limit, string(domain.TaskSource), startedNote, string(domain.KindNote))
 	if err != nil {

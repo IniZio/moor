@@ -133,6 +133,7 @@ func (s *Service) repoEvent(ctx context.Context, f domain.SpecFile, repo domain.
 	return domain.Occurrence{
 		Incoming: domain.Incoming{Source: Source, Name: name, Action: cron, Repo: repo, Payload: raw},
 		Event:    domain.Event{Source: Source, Group: domain.EventGroup(f.File + "@" + repo.String()), Rev: rev, Context: raw},
+		ByPerson: false,
 	}, nil
 }
 
