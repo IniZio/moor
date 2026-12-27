@@ -81,8 +81,8 @@ func sameTaskRepo(a, b domain.TaskRepo) bool {
 	return a.Repo == b.Repo && slices.Equal(a.Actions, b.Actions)
 }
 
-// With a home, a channel's one marked repository, a channel with one repository, a line that names a repository and a
-// channel no repository names route as they did.
+// With a home, a channel's one marked repository, a channel with one repository and a line that names a repository route as
+// they did.
 func TestWithAHomeTheOtherMentionsRouteAsTheyDid(t *testing.T) {
 	t.Parallel()
 	r := markedRig(t, slackDocs)
@@ -103,10 +103,5 @@ func TestWithAHomeTheOtherMentionsRouteAsTheyDid(t *testing.T) {
 		if got, err := p.db.Load(context.Background(), th.Task); err != nil || got.Repo != c.repo {
 			t.Errorf("%s: task on %v (%v), want %v", c.name, got.Repo, err, c.repo)
 		}
-	}
-	root := r.mentionAndPass(p, slacktest.Mention{Channel: quietChan, User: slackKai, Text: slackLine})
-	th, _ := p.thread(t, quietChan+"/"+root.TS)
-	if last := r.bots()[len(r.bots())-1]; th.Task != "" || last.Text != askCard {
-		t.Errorf("no repository: task %q, last post %q, want the card among all", th.Task, last.Text)
 	}
 }

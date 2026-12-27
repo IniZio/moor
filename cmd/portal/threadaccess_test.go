@@ -30,7 +30,7 @@ func threadOn(t *testing.T, a *app, repos ...domain.Repo) domain.TaskID {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.StartByPerson(ctx, task.StartInput{ID: id, Repo: teamHome, Prompt: "Look around", By: "Mia", RepoDefault: true, Among: repos, InThread: true}); err != nil {
+	if _, err := svc.StartByPerson(ctx, task.StartInput{ID: id, Repo: teamHome, Prompt: "Look around", By: "Mia", RepoDefault: true, OwnsNoRepo: true, Among: repos, InThread: true}); err != nil {
 		t.Fatal(err)
 	}
 	return id
