@@ -173,14 +173,16 @@ func TestADisconnectMessageReconnectsThroughAFreshLinkAddress(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
 	w := &waits{}
-	run(t, socketOn(f, w, ignore))
+	s := socketOn(f, w, ignore)
+	var greeted atomic.Int32
+	s.Greeted = func(context.Context) { greeted.Add(1) }
+	run(t, s)
 	if !f.WaitConnections(1, 5*time.Second) {
 		t.Fatal("no link")
 	}
-	for _, reason := range []string{"refresh_requested", "warning"} {
-		before := f.Count("apps.connections.open")
+	for i, reason := range []string{"refresh_requested", "warning"} {
 		f.Disconnect(reason)
-		eventually(t, "a new link after "+reason, func() bool { return f.Count("apps.connections.open") == before+1 && f.Connections() == 1 })
+		eventually(t, "a new link greeted after "+reason, func() bool { return int(greeted.Load()) >= i+2 && f.Connections() == 1 })
 	}
 	if got := w.asked(); len(got) != 2 || got[0] != bounds.Min || got[1] != bounds.Min {
 		t.Errorf("waited %v, want the first delay each time: a link that said hello starts the schedule again", got)

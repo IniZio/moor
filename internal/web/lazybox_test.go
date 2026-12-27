@@ -262,12 +262,14 @@ func (b slowBoxes) EnsureBox(ctx context.Context, id domain.TaskID, name domain.
 }
 
 // timedServer serves h as the portal does, with read and write timeouts far shorter than a Box start. Its header
-// timeout stays the portal's, as a fresh connection whose request reaches a loaded runner late is a stall, not a slow client.
+// timeout stays the portal's, as a fresh connection whose request reaches a loaded runner late is a stall, not a slow client,
+// and so does its idle timeout, as a pooled connection a loaded client reuses late would meet EOF on a POST.
 func timedServer(t *testing.T, h http.Handler) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(h)
 	srv.Config = HTTPServer(h, t.Context(), 100*time.Millisecond)
 	srv.Config.ReadHeaderTimeout = RequestDeadline / 3
+	srv.Config.IdleTimeout = 4 * RequestDeadline
 	srv.Start()
 	t.Cleanup(srv.Close)
 	return srv
