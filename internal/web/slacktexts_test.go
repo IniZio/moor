@@ -82,12 +82,15 @@ func TestTheSlackAppSecretIsALineThatSaysWhatItIsAndShowsNoValue(t *testing.T) {
 // A socket Slack refused says so, with the reason the portal kept, and the row still takes a new value.
 func TestSettingsSaysSlackIsNotConnectedWithTheReasonKept(t *testing.T) {
 	body := connectionsOf(t, true, keptLink{reason: slackNotConnected, kept: true})
-	wantIn(t, "refused", body, slackNotConnected, `data-key="slack-app/value"`, "Replace the value…")
+	wantIn(t, "refused", body, `<span class="mo-st-warn">`+slackNotConnected+`</span>`, `data-key="slack-app/value"`, "Replace the value…")
+	hasNone(t, "refused", body, "Slack is connected", "Slack is connecting")
 }
 
-// Once the socket opens the portal keeps no reason, and the page says nothing of it.
-func TestSettingsSaysNothingOfSlackOnceConnected(t *testing.T) {
-	hasNone(t, "connected", connectionsOf(t, true, keptLink{reason: "", kept: true}), "Slack is not connected")
+// Once a replica holds an open socket the portal keeps no reason, and the page says the link is open, not warning.
+func TestSettingsSaysSlackIsConnectedOnceASocketIsOpen(t *testing.T) {
+	body := connectionsOf(t, true, keptLink{reason: "", kept: true})
+	wantIn(t, "connected", body, `data-note-for="slack-app/value"`, `<span class="mo-sv-muted">Slack is connected.</span>`)
+	hasNone(t, "connected", body, "Slack is not connected", "Slack is connecting", `<span class="mo-st-warn">Slack is connected.`)
 }
 
 // A secret never set with a reason kept shows the row that takes the value and no warning: the portal keeps that reason
@@ -107,13 +110,24 @@ func TestSettingsShowsTheSlackRowButNoSentenceWhenTheSecretWasNeverSet(t *testin
 	}
 }
 
-// A secret that is set and a link that opens keeps no reason, so no sentence is drawn.
-func TestSettingsSaysNothingOfSlackWhenTheSecretIsSetAndNoReasonIsKept(t *testing.T) {
-	for name, links := range map[string]SurfaceLinks{"no link state": nil, "none kept": keptLink{}, "kept empty": keptLink{kept: true}} {
+// A secret just saved is read by each replica within seconds: until one opens its socket the row says Slack is
+// connecting, whether the portal kept nothing yet or the last thing kept was that the secret held no token.
+func TestSettingsSaysSlackIsConnectingWhileNoReplicaHoldsASocket(t *testing.T) {
+	for name, links := range map[string]SurfaceLinks{
+		"none kept":     keptLink{},
+		"no token kept": keptLink{reason: domain.SlackNotConnected + domain.SlackNoToken, kept: true},
+	} {
 		body := connectionsOf(t, true, links)
-		wantIn(t, name, body, `data-key="slack-app/value"`, `aria-label="Stored, hidden"`)
-		hasNone(t, name, body, "Slack is not connected", `data-note-for`)
+		wantIn(t, name, body, `data-key="slack-app/value"`, `aria-label="Stored, hidden"`, `data-note-for="slack-app/value"`, `<span class="mo-sv-muted">Slack is connecting.</span>`)
+		hasNone(t, name, body, "Slack is not connected", "Slack is connected", "there is no app-level token")
 	}
+}
+
+// With no link state to read the page cannot tell, and draws no sentence.
+func TestSettingsSaysNothingOfSlackWhenTheSecretIsSetAndTheLinkCannotBeRead(t *testing.T) {
+	body := connectionsOf(t, true, nil)
+	wantIn(t, "no link state", body, `data-key="slack-app/value"`, `aria-label="Stored, hidden"`)
+	hasNone(t, "no link state", body, "Slack is", `data-note-for`)
 }
 
 // The slack-app row is always listed, as the one place a person learns Slack can be turned on. While the secret was

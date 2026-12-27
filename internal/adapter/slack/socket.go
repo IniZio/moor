@@ -232,7 +232,7 @@ func (s *Socket) accept(ctx context.Context, ws *websocket.Conn, m frame) error 
 func (s *Socket) open(ctx context.Context) (string, error) {
 	token, err := s.Token(ctx)
 	if errors.Is(err, domain.ErrNotFound) {
-		return "", failed("there is no app-level token", fmt.Errorf("the slack app-level token: %w", err))
+		return "", failed(domain.SlackNoToken, fmt.Errorf("the slack app-level token: %w", err))
 	}
 	if err != nil {
 		return "", fmt.Errorf("read the slack app-level token: %w", err)

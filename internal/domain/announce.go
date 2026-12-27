@@ -15,6 +15,13 @@ const NotifySlack NotifySink = "slack"
 // SlackAppSecret is the organisation secret that holds the Slack app's app-level token, which lets moor hear mentions.
 const SlackAppSecret = "slack-app"
 
+// SlackNotConnected begins why the portal's link to Slack is not open, and SlackNoToken is how that reason goes on while
+// the organisation has set no slack-app secret.
+const (
+	SlackNotConnected = "Slack is not connected: "
+	SlackNoToken      = "there is no app-level token"
+)
+
 // NotifySinks are the sinks a spec's notify key may name.
 var NotifySinks = []NotifySink{NotifySlack}
 

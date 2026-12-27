@@ -36,6 +36,8 @@ type keyRow struct {
 	Optional bool
 	// Note is a sentence under the row, such as why Slack is not connected.
 	Note string
+	// Calm draws the note as plain words, not as a warning: nothing is wrong.
+	Calm bool
 }
 
 func (k keyRow) setLabel() string {
@@ -233,11 +235,38 @@ const slackSurface = "slack"
 // slackAppUse says what the slack-app key is, as a person reads it.
 const slackAppUse = "Lets moor hear mentions in Slack"
 
-// withSlackLink puts why Slack is not connected under the slack-app row, only while its secret is set: a refused or
-// unreachable token is worth saying, but the portal keeps a reason on every install with no secret, and an organisation
-// that never asked for Slack reads no warning. It always lists the row, unset when the secret was never set, as the one
-// place a person learns Slack can be turned on.
-func withSlackLink(keys []keyRow, reason string) []keyRow {
+// slackLink is what the portal kept of its link to Slack. Known is false when the page cannot tell. Kept is false until a
+// replica first wrote a state, and an empty Reason that was kept says a replica holds an open socket.
+type slackLink struct {
+	Reason      string
+	Kept, Known bool
+}
+
+const (
+	slackConnected  = "Slack is connected."
+	slackConnecting = "Slack is connecting."
+)
+
+// words is what the slack-app row says of the link while its secret is set, and whether it is a warning. A link no
+// replica opened yet, or whose last word is that the secret held no token, is connecting: the secret is set now, and a
+// replica reads it again within seconds.
+func (l slackLink) words() (note string, calm bool) {
+	switch {
+	case !l.Known:
+		return "", false
+	case l.Kept && l.Reason == "":
+		return slackConnected, true
+	case l.Reason == "" || l.Reason == domain.SlackNotConnected+domain.SlackNoToken:
+		return slackConnecting, true
+	}
+	return l.Reason, false
+}
+
+// withSlackLink says under the slack-app row how its link is, only while its secret is set: connecting, connected, or
+// why Slack is not connected. The portal keeps a reason on every install with no secret, and an organisation that never
+// asked for Slack reads no sentence. It always lists the row, unset when the secret was never set, as the one place a
+// person learns Slack can be turned on.
+func withSlackLink(keys []keyRow, link slackLink) []keyRow {
 	key := domain.SecretKey(domain.SlackAppSecret, domain.FieldValue)
 	at := func() int { return slices.IndexFunc(keys, func(k keyRow) bool { return k.Key == key }) }
 	if at() < 0 {
@@ -245,7 +274,7 @@ func withSlackLink(keys []keyRow, reason string) []keyRow {
 		slices.SortFunc(keys, func(a, b keyRow) int { return strings.Compare(a.Name, b.Name) })
 	}
 	if row := &keys[at()]; row.set() {
-		row.Note = reason
+		row.Note, row.Calm = link.words()
 	}
 	return keys
 }
@@ -289,7 +318,7 @@ func (s *server) keysViewOf(r *http.Request) (connectionsView, error) {
 	}
 	app, hasApp := doc.GitHubApp()
 	gh, keys := keyRowsOf(base.Chips, app, hasApp)
-	keys = withSlackLink(keys, s.slackReason(r.Context()))
+	keys = withSlackLink(keys, s.slackLink(r.Context()))
 	keys, agent := agentRows(keys, doc)
 	return connectionsView{secretsView: base, App: gh, Keys: keys, Agent: agent, Page: "/settings/connections", now: s.now()}, nil
 }
@@ -308,17 +337,17 @@ func agentRows(keys []keyRow, doc domain.Settings) (other, agent []keyRow) {
 	return other, agent
 }
 
-// slackReason is why the portal could not open its link to Slack, empty while it is open or when none was kept. A read
-// that fails says nothing, as the page does without the sentence.
-func (s *server) slackReason(ctx context.Context) string {
+// slackLink is the state of the portal's link to Slack as it kept it. A read that fails says nothing, as the page does
+// without the sentence.
+func (s *server) slackLink(ctx context.Context) slackLink {
 	if s.deps.Links == nil {
-		return ""
+		return slackLink{}
 	}
-	reason, _, err := s.deps.Links.SurfaceLink(ctx, slackSurface)
+	reason, kept, err := s.deps.Links.SurfaceLink(ctx, slackSurface)
 	if err != nil {
-		return ""
+		return slackLink{}
 	}
-	return reason
+	return slackLink{Reason: reason, Kept: kept, Known: true}
 }
 
 func (s *server) connectionsViewOf(r *http.Request) (connectionsView, error) {

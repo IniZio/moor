@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/slack"
@@ -24,11 +25,16 @@ const (
 	slackAppSecret = domain.SlackAppSecret
 	// slackReadEvery is how often a replica reads the Slack deliveries kept and not read yet, besides after each keep.
 	slackReadEvery = 5 * time.Second
-	// slackLinkEvery is how long a replica waits to try the app-level token again after Slack refused it.
+	// slackLinkEvery is how long a replica waits to offer Slack the app-level token again after Slack refused it, unless
+	// the secret holds another by then.
 	slackLinkEvery = time.Minute
-	// slackAbsentEvery is how long a replica with no app-level token waits to read the secret again: one indexed read.
-	slackAbsentEvery = 5 * time.Minute
+	// slackAbsentEvery is how often a replica reads the slack-app secret again while it has no link to keep, and while
+	// its link is open: one indexed read each. Saving, replacing or removing the secret reaches every replica within it.
+	slackAbsentEvery = 5 * time.Second
 )
+
+// errTokenChanged ends a link whose app-level token the secret no longer holds.
+var errTokenChanged = errors.New("the app-level token changed")
 
 // slackFront is one replica's link to Slack: its socket, which keeps each envelope before acknowledging it, and the
 // passes that read, route and finish what was kept.
@@ -42,6 +48,8 @@ type slackFront struct {
 	absentEvery time.Duration
 	wait        func(ctx context.Context, d time.Duration) bool
 	nudge       chan struct{}
+	// used is the token the link in hand was opened with, nil while none was read.
+	used atomic.Pointer[string]
 }
 
 // surfaceLinks keeps why a chat surface is not working, for Settings to show: why a link is not open, and each scope
@@ -79,30 +87,75 @@ func newSlackFront(c slackSetup) *slackFront {
 func (f *slackFront) run(ctx context.Context) { f.link(ctx, f.read) }
 
 // link runs the socket. With no app-level token, or one Slack refuses, there is no socket and no pass: the reason is
-// kept once for Settings, and the replica looks again after absentEvery or linkEvery, serving on meanwhile.
+// kept once for Settings, and the replica reads the secret each absentEvery until it holds a token to try, serving on
+// meanwhile. A link whose token the secret no longer holds ends at once and is tried again on the secret's new state.
 func (f *slackFront) link(ctx context.Context, passes func(context.Context)) {
 	for {
 		err := f.session(ctx, passes)
 		if ctx.Err() != nil {
 			return
 		}
-		f.note(ctx, "Slack is not connected: "+domain.SourceReason(err))
-		every := f.linkEvery
-		if errors.Is(err, domain.ErrNotFound) {
-			every = f.absentEvery
+		if errors.Is(err, errTokenChanged) {
+			continue
 		}
-		if !f.wait(ctx, every) {
+		f.note(ctx, domain.SlackNotConnected+domain.SourceReason(err))
+		if !f.await(ctx, errors.Is(err, domain.ErrNotFound)) {
 			return
 		}
 	}
 }
 
-// session runs the socket until it gives up, and the passes from Slack's first greeting until then.
+// await reads the secret each absentEvery until it holds a token other than the one the last link was opened with. A
+// token Slack refused is offered again after linkEvery all the same, as Slack may have been at fault. With no token
+// there is no end to waiting. It says false once ctx ended.
+func (f *slackFront) await(ctx context.Context, absent bool) bool {
+	tried := f.used.Load()
+	for waited := time.Duration(0); absent || waited < f.linkEvery; waited += f.absentEvery {
+		if !f.wait(ctx, f.absentEvery) {
+			return false
+		}
+		if tok, err := f.sock.Token(ctx); err == nil && (tried == nil || tok != *tried) {
+			return true
+		}
+	}
+	return ctx.Err() == nil
+}
+
+// watch reads the secret each absentEvery while a link is open, and ends the link by end once the secret holds no token
+// or another than the one the link was opened with.
+func (f *slackFront) watch(ctx context.Context, read func(context.Context) (string, error), end context.CancelCauseFunc) {
+	for f.wait(ctx, f.absentEvery) {
+		used := f.used.Load()
+		if used == nil {
+			continue
+		}
+		if tok, err := read(ctx); errors.Is(err, domain.ErrNotFound) || (err == nil && tok != *used) {
+			end(errTokenChanged)
+			return
+		}
+	}
+}
+
+// session runs the socket until it gives up, and the passes from Slack's first greeting until then. The token each
+// link is opened with is kept in used, and the secret is read beside the link, which ends with errTokenChanged when it
+// no longer holds that token.
 func (f *slackFront) session(ctx context.Context, passes func(context.Context)) error {
-	sctx, cancel := context.WithCancel(ctx)
+	sctx, cancel := context.WithCancelCause(ctx)
 	var running sync.WaitGroup
 	var once sync.Once
+	f.used.Store(nil)
 	sock := *f.sock
+	read := sock.Token
+	sock.Token = func(c context.Context) (string, error) {
+		tok, err := read(c)
+		if err != nil {
+			f.used.Store(nil)
+			return tok, err
+		}
+		f.used.Store(&tok)
+		return tok, nil
+	}
+	running.Go(func() { f.watch(sctx, read, cancel) })
 	sock.Greeted = func(gctx context.Context) {
 		f.note(gctx, "")
 		if passes != nil {
@@ -110,7 +163,10 @@ func (f *slackFront) session(ctx context.Context, passes func(context.Context)) 
 		}
 	}
 	err := sock.Run(sctx)
-	cancel()
+	if cause := context.Cause(sctx); errors.Is(cause, errTokenChanged) {
+		err = cause
+	}
+	cancel(nil)
 	running.Wait()
 	return err //nolint:wrapcheck // the socket's error carries the reason Settings shows
 }
