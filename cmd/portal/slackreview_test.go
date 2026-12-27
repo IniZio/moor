@@ -16,7 +16,8 @@ func TestReviewOneUnreadableRepositorySettingsBreakEveryChannel(t *testing.T) {
 	a, b := domain.Repo{Host: "github.com", Path: "oursky/a"}, domain.Repo{Host: "github.com", Path: "oursky/b"}
 	r := slackRepos{
 		allowed: func(context.Context) ([]domain.Repo, error) { return []domain.Repo{a, b}, nil },
-		spec: func(_ context.Context, repo domain.Repo) (domain.RepoSpec, error) {
+		spec: func(_ context.Context, sr domain.SettingsRepo) (domain.RepoSpec, error) {
+			repo, _ := sr.Repo()
 			if repo == b {
 				return domain.RepoSpec{}, errors.New("repo spec v3: bad yaml")
 			}

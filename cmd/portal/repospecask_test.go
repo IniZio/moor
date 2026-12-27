@@ -90,7 +90,7 @@ func TestApplyingARepoSpecProposalSavesTheNextVersionNotingTheTaskAndTheAsk(t *t
 	a.saveSpec(shopWeb, 0, specV1)
 	ask := a.proposedSpec("41", "Allow fonts.example.com and the quay pull secret", specSecrets)
 	a.answerSpec("41", ask, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
-	spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb)
+	spec, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb))
 	if err != nil || spec.N != 2 || spec.Text != specSecrets || !strings.Contains(spec.Note, "task #41") ||
 		!strings.Contains(spec.Note, "ask #"+strconv.FormatInt(ask.ID, 10)) || spec.SavedBy != "Mia" {
 		t.Fatalf("repo spec v%d %q note %q by %q (%v), want v2 with the proposed text noting the task and the ask", spec.N, spec.Text, spec.Note, spec.SavedBy, err)
@@ -114,7 +114,7 @@ func TestARepoSpecProposalWhoseBaseMovedOnGoesStaleOnApply(t *testing.T) {
 	ask := a.proposedSpec("41", "Allow fonts.example.com", specFonts)
 	a.saveSpec(shopWeb, 1, "hosts:\n  - archive.debian.org\n")
 	a.answerSpec("41", ask, "Apply").has(t, http.StatusConflict, "stale", "v2")
-	if spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb); err != nil || spec.N != 2 || strings.Contains(spec.Text, "fonts") {
+	if spec, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err != nil || spec.N != 2 || strings.Contains(spec.Text, "fonts") {
 		t.Fatalf("repo spec v%d %q (%v), want the person's v2 untouched", spec.N, spec.Text, err)
 	}
 	if got := a.asksOf("41"); len(got) != 1 || got[0].Answer != domain.StaleAnswer {
@@ -158,7 +158,7 @@ func TestDroppingARepoSpecProposalSavesNothing(t *testing.T) {
 	}
 	a.answerSpec("41", ask, "Maybe").has(t, http.StatusConflict, "Apply or Drop")
 	a.answerSpec("41", ask, "Drop").has(t, http.StatusOK, `"answer":"Drop"`)
-	if _, err := a.store().LatestRepoSpec(context.Background(), shopWeb); err == nil {
+	if _, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err == nil {
 		t.Error("a dropped proposal saved a repo spec")
 	}
 }

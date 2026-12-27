@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -13,8 +14,18 @@ import (
 
 const selectRepoSpecs = "SELECT version, text, note, saved_by, saved_at FROM repo_specs WHERE repo = $1 "
 
-// LatestRepoSpec is the newest version of the repository's spec, or ErrNotFound when it has none.
-func (s *Store) LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error) {
+// noSettings is the refusal of a read of settings when there is no settings repository: ErrNotFound, as for a
+// repository with none stored.
+func noSettings(what string) error {
+	return fmt.Errorf("%s of no repository: %w", what, domain.ErrNotFound)
+}
+
+// LatestRepoSpec is the newest version of the settings repository's spec, or ErrNotFound when it has none.
+func (s *Store) LatestRepoSpec(ctx context.Context, settings domain.SettingsRepo) (domain.SettingsVersion, error) {
+	repo, ok := settings.Repo()
+	if !ok {
+		return domain.SettingsVersion{}, noSettings("repo spec")
+	}
 	v, err := scanSettings(s.db.QueryRow(ctx, selectRepoSpecs+"ORDER BY version DESC LIMIT 1", repo.Key()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.SettingsVersion{}, fmt.Errorf("repo spec of %s: %w", repo.Key(), domain.ErrNotFound)
@@ -42,8 +53,12 @@ func (s *Store) RepoSpecRepos(ctx context.Context) ([]domain.Repo, error) {
 	return out, rows.Err() //nolint:wrapcheck // the rows name the query
 }
 
-// RepoSpecAt is version n of the repository's spec, or ErrNotFound when it has no such version.
-func (s *Store) RepoSpecAt(ctx context.Context, repo domain.Repo, n int) (domain.SettingsVersion, error) {
+// RepoSpecAt is version n of the settings repository's spec, or ErrNotFound when it has no such version.
+func (s *Store) RepoSpecAt(ctx context.Context, settings domain.SettingsRepo, n int) (domain.SettingsVersion, error) {
+	repo, ok := settings.Repo()
+	if !ok {
+		return domain.SettingsVersion{}, noSettings("repo spec")
+	}
 	v, err := scanSettings(s.db.QueryRow(ctx, selectRepoSpecs+"AND version = $2", repo.Key(), n))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.SettingsVersion{}, fmt.Errorf("repo spec v%d of %s: %w", n, repo.Key(), domain.ErrNotFound)
@@ -51,8 +66,12 @@ func (s *Store) RepoSpecAt(ctx context.Context, repo domain.Repo, n int) (domain
 	return v, err
 }
 
-// RepoSpecVersions lists every version of the repository's spec, newest first.
-func (s *Store) RepoSpecVersions(ctx context.Context, repo domain.Repo) ([]domain.SettingsVersion, error) {
+// RepoSpecVersions lists every version of the settings repository's spec, newest first, none with no settings repository.
+func (s *Store) RepoSpecVersions(ctx context.Context, settings domain.SettingsRepo) ([]domain.SettingsVersion, error) {
+	repo, ok := settings.Repo()
+	if !ok {
+		return nil, nil
+	}
 	rows, err := s.db.Query(ctx, selectRepoSpecs+"ORDER BY version DESC", repo.Key())
 	if err != nil {
 		return nil, fmt.Errorf("repo spec versions of %s: %w", repo.Key(), err)
@@ -122,8 +141,12 @@ func (s *Store) DeleteRepoSecret(ctx context.Context, repo domain.Repo, name str
 	return nil
 }
 
-// RepoSecret is the stored value of the repository's secret name, or ErrNotFound.
-func (s *Store) RepoSecret(ctx context.Context, repo domain.Repo, name string) (domain.SealedSecret, error) {
+// RepoSecret is the stored value of the settings repository's secret name, or ErrNotFound.
+func (s *Store) RepoSecret(ctx context.Context, settings domain.SettingsRepo, name string) (domain.SealedSecret, error) {
+	repo, ok := settings.Repo()
+	if !ok {
+		return domain.SealedSecret{}, noSettings("secret " + strconv.Quote(name))
+	}
 	sec := domain.SealedSecret{Key: name}
 	err := s.db.QueryRow(ctx, "SELECT ciphertext, key_id, updated_at FROM secret_values WHERE repo = $1 AND connection = $2", repo.Key(), name).
 		Scan(&sec.Ciphertext, &sec.KeyID, &sec.UpdatedAt)
@@ -137,8 +160,13 @@ func (s *Store) RepoSecret(ctx context.Context, repo domain.Repo, name string) (
 	return sec, nil
 }
 
-// RepoSecrets are the repository's secrets that have a stored value, by name, with who stored each and when.
-func (s *Store) RepoSecrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error) {
+// RepoSecrets are the settings repository's secrets that have a stored value, by name, with who stored each and when:
+// none with no settings repository.
+func (s *Store) RepoSecrets(ctx context.Context, settings domain.SettingsRepo) ([]domain.SecretChip, error) {
+	repo, ok := settings.Repo()
+	if !ok {
+		return nil, nil
+	}
 	rows, err := s.db.Query(ctx, selectSecretChips, repo.Key())
 	if err != nil {
 		return nil, fmt.Errorf("secrets of %s: %w", repo.Key(), err)

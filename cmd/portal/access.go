@@ -181,7 +181,7 @@ func (a proxyAPI) buildPolicy(ctx context.Context, id domain.TaskID, token strin
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	reads, err := a.reads.For(ctx, w.Repo, "")
+	reads, err := a.reads.For(ctx, domain.RepoSettings(w.Repo), "")
 	if err != nil {
 		return domain.Policy{}, err
 	}
@@ -290,7 +290,7 @@ func (a proxyAPI) pushTargets(ctx context.Context, t domain.Task) []domain.PushT
 // taskPolicy is the settings' policy for the proxy of kind of t, over its read set and the repositories it is granted,
 // and that read set.
 func taskPolicy(ctx context.Context, svc *settings.Service, rs *readSets, kind domain.ProxyKind, portal domain.Rule, t domain.Task) (domain.Policy, domain.ReadSet, error) {
-	reads, err := rs.For(ctx, t.Repo, t.HomeCommit)
+	reads, err := rs.ofTask(ctx, t)
 	if err != nil {
 		return domain.Policy{}, domain.ReadSet{}, err
 	}
@@ -326,7 +326,7 @@ func readableRepos(svc *settings.Service, rs *readSets) func(context.Context, do
 // withRepoSpec merges the newest spec of the task's repository into its Box policy, and notes on the task the version
 // it merged when that changed. A note that fails to save is logged: the policy stands without it.
 func (a proxyAPI) withRepoSpec(ctx context.Context, p domain.Policy, t domain.Task) (domain.Policy, error) {
-	merged, v, err := a.specs.Merge(ctx, p, t.Repo)
+	merged, v, err := a.specs.Merge(ctx, p, t.SettingsRepo())
 	if err != nil {
 		return domain.Policy{}, err //nolint:wrapcheck // the service names the repository
 	}
@@ -363,7 +363,7 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 		if err != nil {
 			return domain.CredentialValue{}, err
 		}
-		reads, err := a.reads.For(ctx, w.Repo, "")
+		reads, err := a.reads.For(ctx, domain.RepoSettings(w.Repo), "")
 		if err != nil {
 			return domain.CredentialValue{}, err
 		}
@@ -373,7 +373,7 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	reads, err := a.reads.For(ctx, t.Repo, t.HomeCommit)
+	reads, err := a.reads.ofTask(ctx, t)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
@@ -400,7 +400,7 @@ func (a proxyAPI) repoValue(ctx context.Context, kind domain.ProxyKind, t domain
 	if err != nil {
 		return domain.CredentialValue{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
-	return a.specs.Value(ctx, org, t.Repo, credential) //nolint:wrapcheck // the web branches on the service's own errors
+	return a.specs.Value(ctx, org, t.SettingsRepo(), credential) //nolint:wrapcheck // the web branches on the service's own errors
 }
 
 // Blocked records a request a task's proxy refused. A warm build has no Run page to show one, so its refusals are
@@ -456,14 +456,15 @@ func (a proxyAPI) ModelLimit(ctx context.Context, id domain.TaskID, token string
 
 // ruleEnv reads the variables the newest settings set for a task from each rule the proxy of kind enforces, a
 // placeholder as its fake token and {repo} as the task's repository. The Box egress proxy's rules, with those of the
-// task's repo spec when specs is given, set the Box's, and the model rules, which only the desk proxy enforces, set
-// the harness session's. A failed read sets none.
-func ruleEnv(svc *settings.Service, specs *repospec.Service, kind domain.ProxyKind, log *slog.Logger) func(context.Context, domain.Task) []wire.EnvVar {
+// task's settings repository's spec when specs is given, set the Box's, and the model rules, which only the desk proxy
+// enforces, set the harness session's. A failed read sets none. The repository it is given is unused: the task's stored
+// fact decides.
+func ruleEnv(svc *settings.Service, specs *repospec.Service, _ domain.Repo, kind domain.ProxyKind, log *slog.Logger) func(context.Context, domain.Task) []wire.EnvVar {
 	return func(ctx context.Context, t domain.Task) []wire.EnvVar {
 		reads := domain.NewReadSet(t.Repo, nil, nil)
 		p, err := svc.Policy(ctx, kind, "", domain.Rule{}, reads, t.GrantedIn(reads))
 		if err == nil && specs != nil {
-			p, _, err = specs.Merge(ctx, p, t.Repo)
+			p, _, err = specs.Merge(ctx, p, t.SettingsRepo())
 		}
 		if err != nil {
 			log.Warn("rule env", "proxy", kind, "task", t.ID, "err", err)

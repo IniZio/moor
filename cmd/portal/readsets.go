@@ -33,8 +33,8 @@ type readSets struct {
 	forge     forge
 	installed func(context.Context) ([]domain.Repo, error)
 	pins      func(home domain.Commit) []domain.Repo
-	// specReads are the repositories the repo spec of the own repository reads; nil reads none.
-	specReads func(ctx context.Context, own domain.Repo) ([]domain.Repo, error)
+	// specReads are the repositories the repo spec of a settings repository reads; nil reads none.
+	specReads func(ctx context.Context, settings domain.SettingsRepo) ([]domain.Repo, error)
 	now       func() time.Time
 
 	mu    sync.Mutex
@@ -57,11 +57,19 @@ func newReadSets(f forge, installed func(context.Context) ([]domain.Repo, error)
 	return &readSets{forge: f, installed: installed, pins: pins, now: time.Now, heads: map[domain.Repo]seenHead{}, declared: map[repoAt][]domain.Repo{}}
 }
 
-// For is the read set of a task on own that started from the home commit home, or a warm build of own with no home
-// commit. A forge it cannot reach is a refusal that says so: no set is guessed. A repository the repo spec reads joins
+// For is the read set of the repository whose settings are given, for a reader that holds no task, such as a warm
+// build, with no home commit. A reader that holds a task asks ofTask. A forge it cannot reach is a refusal that says so: no set is guessed. A repository the repo spec reads joins
 // only when the App's installation covers it; admitReads refuses a start while one is not.
-func (r *readSets) For(ctx context.Context, own domain.Repo, home domain.Commit) (domain.ReadSet, error) {
-	s, _, err := r.withUncovered(ctx, own, home)
+func (r *readSets) For(ctx context.Context, settings domain.SettingsRepo, home domain.Commit) (domain.ReadSet, error) {
+	own, _ := settings.Repo()
+	s, _, err := r.withUncovered(ctx, own, settings, home)
+	return s, err
+}
+
+// ofTask is the read set of t: For, with the read list of t's settings repository. A task with no repository of its own
+// reads no read list, and none of the submodules of the repository it was born on.
+func (r *readSets) ofTask(ctx context.Context, t domain.Task) (domain.ReadSet, error) {
+	s, _, err := r.withUncovered(ctx, t.Repo, t.SettingsRepo(), t.HomeCommit)
 	return s, err
 }
 
@@ -77,21 +85,25 @@ func (r *readSets) listed(ctx context.Context) ([]domain.Repo, error) {
 // default branch declares, and the repositories its repo spec reads.
 type uncovered struct{ submodules, reads []domain.Repo }
 
-// withUncovered is For and the repositories it left out because the App's installation does not cover them.
-func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, home domain.Commit) (domain.ReadSet, uncovered, error) {
-	subs, notSubs, err := r.submodules(ctx, own)
-	if err != nil {
-		return domain.ReadSet{}, uncovered{}, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
-	}
+// withUncovered is For and the repositories it left out because the App's installation does not cover them. With no
+// settings repository the set is own and the pins alone.
+func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, settings domain.SettingsRepo, home domain.Commit) (domain.ReadSet, uncovered, error) {
 	var pins []domain.Repo
 	if r.pins != nil {
 		pins = r.pins(home)
+	}
+	if _, ok := settings.Repo(); !ok {
+		return domain.NewReadSet(own, nil, pins), uncovered{}, nil
+	}
+	subs, notSubs, err := r.submodules(ctx, own)
+	if err != nil {
+		return domain.ReadSet{}, uncovered{}, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
 	}
 	s := domain.NewReadSet(own, subs, pins)
 	if r.specReads == nil {
 		return s, uncovered{submodules: notSubs}, nil
 	}
-	reads, err := r.specReads(ctx, own)
+	reads, err := r.specReads(ctx, settings)
 	if err != nil {
 		return domain.ReadSet{}, uncovered{}, fmt.Errorf("the repositories the repo spec of %s reads: %w", own.Key(), err)
 	}
@@ -203,8 +215,8 @@ func readsFirst(reads *readSets, next func(context.Context, domain.Task) (string
 // checkout clones every submodule, so such a task would fail there, with advice no permissions line can act on. It
 // depends on the repository alone, so the start and the making of a task decide it here and nowhere else. unread says
 // the reason is that GitHub could not be read, which asking again may mend.
-func readsRefusal(ctx context.Context, reads *readSets, own domain.Repo, home domain.Commit) (reason string, unread bool) {
-	_, notCovered, err := reads.withUncovered(ctx, own, home)
+func readsRefusal(ctx context.Context, reads *readSets, own domain.Repo, settings domain.SettingsRepo, home domain.Commit) (reason string, unread bool) {
+	_, notCovered, err := reads.withUncovered(ctx, own, settings, home)
 	var refused *domain.RefusedError
 	switch {
 	case errors.As(err, &refused):
@@ -220,7 +232,7 @@ func readsRefusal(ctx context.Context, reads *readSets, own domain.Repo, home do
 // admitReads refuses a task's start, with why, as readsRefusal says.
 func admitReads(reads *readSets) func(context.Context, domain.Task) error {
 	return func(ctx context.Context, t domain.Task) error {
-		if reason, _ := readsRefusal(ctx, reads, t.Repo, t.HomeCommit); reason != "" {
+		if reason, _ := readsRefusal(ctx, reads, t.Repo, t.SettingsRepo(), t.HomeCommit); reason != "" {
 			return &machine.RefusedStart{Reason: reason}
 		}
 		return nil
@@ -239,7 +251,7 @@ func admitMaking(reads *readSets, bound time.Duration) func(context.Context, dom
 	return func(ctx context.Context, repo domain.Repo) error {
 		ctx, cancel := context.WithTimeout(ctx, bound)
 		defer cancel()
-		if reason, unread := readsRefusal(ctx, reads, repo, ""); reason != "" && !unread {
+		if reason, unread := readsRefusal(ctx, reads, repo, domain.RepoSettings(repo), ""); reason != "" && !unread {
 			return &domain.StartRefusedError{Reason: reason}
 		}
 		return nil

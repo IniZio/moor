@@ -233,7 +233,7 @@ func (diffedTaskSpecs) DiffFrom(ctx context.Context, _ string, base int, text st
 
 type diffedRepoSpecs struct{ RepoSpecService }
 
-func (diffedRepoSpecs) DiffFrom(ctx context.Context, _ domain.Repo, base int, text string) ([]domain.DiffLine, error) {
+func (diffedRepoSpecs) DiffFrom(ctx context.Context, _ domain.SettingsRepo, base int, text string) ([]domain.DiffLine, error) {
 	return diffedSettings{}.DiffFrom(ctx, base, text)
 }
 
@@ -241,7 +241,7 @@ func TestTheTaskPageAskDrawsTheCut(t *testing.T) {
 	s := &server{deps: Deps{Settings: diffedSettings{}, TaskSpecs: diffedTaskSpecs{}, RepoSpecs: diffedRepoSpecs{}}}
 	for _, file := range []string{domain.SettingsDoc, "nightly-check", ""} {
 		var v askView
-		s.fillSpecDiff(context.Background(), domain.Task{}, domain.SpecChange{File: file, Base: 33, Text: "x"}, &v)
+		s.fillSpecDiff(context.Background(), domain.Task{Repo: domain.Repo{Host: "github.com", Path: "acme/shop-web"}}, domain.SpecChange{File: file, Base: 33, Text: "x"}, &v)
 		if len(v.Cut) != 11 || !v.Cut[5].Gap {
 			t.Fatalf("the ask of %s holds %q, want the 4 changed lines with two around each and a gap: 11 rows", domain.SpecKindOf(file), cutText(v.Cut))
 		}

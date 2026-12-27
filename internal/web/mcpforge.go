@@ -29,7 +29,8 @@ type forgeCloneArgs struct {
 
 func (t taskScope) addForgeClone(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "forge_clone", Description: "Check out a repository this task's GitHub access lets it read at /workspace/<name>, " +
-		"with no Box: for one granted after the task started. A repository granted at the start is there already."},
+		"with no Box. A repository this task's start checked out is there already. A task that started with no checkout, " +
+		"such as a thread with no repository of its own, checks out here each repository its work needs."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in forgeCloneArgs) (*mcp.CallToolResult, any, error) {
 			task, why, err := s.runningTask(ctx, t.task)
 			if why != "" || err != nil {

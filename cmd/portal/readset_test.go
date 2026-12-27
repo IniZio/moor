@@ -97,7 +97,7 @@ func TestAPinnedSkillSourceIsReadWithATokenForItAlone(t *testing.T) {
 	h := r.replica("", time.Hour)
 	eventually(t, "the first fetch", idleFetched(h))
 	shop := domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
-	got, err := newReadSets(stubForge{}, nil, h.pinnedRepos).For(context.Background(), shop, "")
+	got, err := newReadSets(stubForge{}, nil, h.pinnedRepos).For(context.Background(), domain.RepoSettings(shop), "")
 	want := []domain.ReadMember{{Repo: shop, Reason: domain.ReadOwn}, {Repo: sharedRepo, Reason: domain.ReadPin}}
 	if err != nil || len(got.Members) != 2 || got.Members[0] != want[0] || got.Members[1] != want[1] {
 		t.Fatalf("read set %+v, %v", got.Members, err)
@@ -137,7 +137,7 @@ func TestASubmoduleTheDefaultBranchDropsIsRefusedOnceItsHeadIsReadAgain(t *testi
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 	reads.now = func() time.Time { return now }
 	members := func() int {
-		s, err := reads.For(context.Background(), shopWeb, "")
+		s, err := reads.For(context.Background(), domain.RepoSettings(shopWeb), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,8 +161,8 @@ func TestARepoSpecReadJoinsTheReadSetWhenTheAppIsInstalledOnIt(t *testing.T) {
 	shared := domain.Repo{Host: "github.com", Path: "example-org/shared"}
 	forge := stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": ""}}
 	reads := newReadSets(forge, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{shopWeb, shared}, nil }, nil)
-	reads.specReads = func(context.Context, domain.Repo) ([]domain.Repo, error) { return []domain.Repo{shared}, nil }
-	s, err := reads.For(context.Background(), shopWeb, "")
+	reads.specReads = func(context.Context, domain.SettingsRepo) ([]domain.Repo, error) { return []domain.Repo{shared}, nil }
+	s, err := reads.For(context.Background(), domain.RepoSettings(shopWeb), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,13 +179,13 @@ func TestARepoSpecReadTheAppIsNotInstalledOnFailsTheStart(t *testing.T) {
 	missing := domain.Repo{Host: "github.com", Path: "example-org/missing"}
 	forge := stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": ""}}
 	reads := newReadSets(forge, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{shopWeb}, nil }, nil)
-	reads.specReads = func(context.Context, domain.Repo) ([]domain.Repo, error) { return []domain.Repo{missing}, nil }
+	reads.specReads = func(context.Context, domain.SettingsRepo) ([]domain.Repo, error) { return []domain.Repo{missing}, nil }
 	err := admitReads(reads)(context.Background(), domain.Task{ID: "t1", Repo: shopWeb})
 	var refused *machine.RefusedStart
 	if !errors.As(err, &refused) || !strings.HasPrefix(refused.Reason, domain.NotReadable("example-org/missing")) {
 		t.Fatalf("the start got %v, want it refused as a repository off the read set", err)
 	}
-	s, err := reads.For(context.Background(), shopWeb, "")
+	s, err := reads.For(context.Background(), domain.RepoSettings(shopWeb), "")
 	if err != nil || len(s.Members) != 1 {
 		t.Fatalf("a running task's read set %+v, %v: want its own repository alone", s.Members, err)
 	}

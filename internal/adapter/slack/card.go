@@ -68,7 +68,10 @@ type Status struct {
 
 // Text is the status in Slack's markup, which is also what a notification and a screen reader show.
 func (s Status) Text() string {
-	parts := []string{"*" + escape(s.Repo.Name()) + "*"}
+	var parts []string
+	if s.Repo.Complete() {
+		parts = append(parts, "*"+escape(s.Repo.Name())+"*")
+	}
 	if title := oneLine(s.Title); title != "" {
 		parts = append(parts, escape(title))
 	}

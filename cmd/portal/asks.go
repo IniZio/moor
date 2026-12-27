@@ -40,10 +40,12 @@ type asks struct {
 	recorded func(ctx context.Context, id domain.TaskID, ask domain.Ask, ev domain.AskEvent)
 	// claim is the claim on the ask that Answer holds for the decision this value makes; zero outside one.
 	claim store.DecisionClaim
+	// homeRepo is the organisation home, the repository of a thread's task that owns none.
+	homeRepo domain.Repo
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -348,7 +350,7 @@ func (a asks) RepoSpec(ctx context.Context, id domain.TaskID, token string) (dom
 	if err != nil {
 		return domain.SettingsVersion{}, fmt.Errorf("the repo spec of %s: %w", id, err)
 	}
-	return a.repoSpecs.Current(ctx, t.Repo) //nolint:wrapcheck // the service names the spec
+	return a.newestRepoSpec(ctx, t)
 }
 
 func problemsLine(problems []domain.SettingsProblem) string {
@@ -455,7 +457,11 @@ func (a asks) specRefusal(ask domain.Ask, answer string) error {
 func (a asks) applySpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person) error {
 	why, _, _ := strings.Cut(strings.TrimSpace(ask.Text), "\n")
 	note := fmt.Sprintf("Applied ask #%d of task #%s: %s", ask.ID, ask.Task, why)
-	_, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: t.Repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
+	repo, ok := t.SettingsRepo().Repo()
+	if !ok {
+		return fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoRepoSpecHere)
+	}
+	_, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
 	var invalid *domain.InvalidSettingsError
 	if errors.As(err, &invalid) {
 		return fmt.Errorf("%w: the organisation settings now refuse the proposed text: %s", domain.ErrRefused, problemsLine(invalid.Problems))

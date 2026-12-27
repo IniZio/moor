@@ -12,7 +12,8 @@ const EarlierRunKeep = 30 * time.Minute
 
 // Work is the piece of work a task is one run of. It is the group a newer event supersedes in, which is the
 // repository, spec, event source and event group (a pull request, or a branch), and for a plain prompt, which has
-// no event, the repository and the person who typed it.
+// no event, the repository and the person who typed it. A chat thread's task is work of its own: the store tells it by
+// the thread that holds it, which Work does not carry.
 type Work struct {
 	Repo   Repo
 	Spec   SpecName

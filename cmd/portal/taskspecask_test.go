@@ -351,7 +351,7 @@ func TestARepoSpecProposalAnOlderReplicaKeptAppliesOnThisOne(t *testing.T) {
 	}
 	ask := a.taskSpecAsks("41")[0]
 	a.answerAsk("41", ask.ID, "Apply").has(t, http.StatusOK)
-	if v, err := a.store().LatestRepoSpec(context.Background(), shopWeb); err != nil || v.Text != specFonts {
+	if v, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err != nil || v.Text != specFonts {
 		t.Errorf("repo spec %+v (%v), want the older replica's proposal applied", v, err)
 	}
 }

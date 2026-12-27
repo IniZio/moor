@@ -27,12 +27,12 @@ type SlackNotes interface {
 	SlackFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
 }
 
-// AnnounceDeps: Spec reads the spec version a task ran under, and Channel the channel its repository names, empty for
-// none. Notes, when set, keeps a failed post's reason on the task. PublicURL is the portal's address, which the task's link starts with.
+// AnnounceDeps: Spec reads the spec version a task ran under, and Channel the channel its settings repository names,
+// empty for none. Notes, when set, keeps a failed post's reason on the task. PublicURL is the portal's address, which the task's link starts with.
 type AnnounceDeps struct {
 	Reads     AnnounceReads
 	Spec      func(ctx context.Context, t domain.Task) (domain.TaskSpec, error)
-	Channel   func(ctx context.Context, repo domain.Repo) (string, error)
+	Channel   func(ctx context.Context, sr domain.SettingsRepo) (string, error)
 	Post      Channel
 	Notes     SlackNotes
 	PublicURL string
@@ -59,7 +59,7 @@ func (a *Announcer) Ended(ctx context.Context, t domain.Task) error {
 	if !slices.Contains(spec.Notify, domain.NotifySlack) {
 		return nil
 	}
-	channel, err := a.d.Channel(ctx, t.Repo)
+	channel, err := a.d.Channel(ctx, t.SettingsRepo())
 	if err != nil || channel == "" {
 		return err
 	}

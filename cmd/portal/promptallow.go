@@ -17,6 +17,9 @@ const promptsKey = "prompts.permissions.forge"
 // promptsRefusal refuses Allow for prompts here on the proposal ask of t unless its card offers it.
 func (a asks) promptsRefusal(t domain.Task, ask domain.Ask) error {
 	refused := fmt.Errorf("ask %d of %s: %w: %s", ask.ID, ask.Task, domain.ErrRefused, domain.AllowPromptsOnly)
+	if _, ok := t.SettingsRepo().Repo(); !ok {
+		return refused
+	}
 	spec, err := a.taskSpecs.Own(ask.Spec.Text)
 	if err != nil {
 		return refused
@@ -40,7 +43,11 @@ func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, b
 	if err != nil {
 		return domain.PromptsUnchanged(n, t.Repo, err.Error())
 	}
-	spec, cur, err := a.repoSpecs.Spec(ctx, t.Repo)
+	repo, ok := t.SettingsRepo().Repo()
+	if !ok {
+		return domain.PromptsUnchanged(n, t.Repo, domain.NoRepoSpecHere)
+	}
+	spec, cur, err := a.repoSpecs.Spec(ctx, t.SettingsRepo())
 	switch {
 	case err != nil:
 		return domain.PromptsUnchanged(n, t.Repo, err.Error())
@@ -53,7 +60,7 @@ func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, b
 		return domain.PromptsUnchanged(n, t.Repo, err.Error())
 	}
 	note := fmt.Sprintf("Allowed for prompts here from ask #%d of task #%s", ask.ID, ask.Task)
-	saved, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: t.Repo, SettingsSave: domain.SettingsSave{Base: cur.N, Text: string(text), Note: note, By: by}})
+	saved, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: repo, SettingsSave: domain.SettingsSave{Base: cur.N, Text: string(text), Note: note, By: by}})
 	var stale *domain.StaleSettingsError
 	var invalid *domain.InvalidSettingsError
 	switch {

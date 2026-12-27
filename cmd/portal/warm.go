@@ -34,7 +34,7 @@ func (f warmForge) DefaultHead(ctx context.Context, repo domain.Repo) (domain.Wa
 // warmHome reads a repository's patches from the home the replica holds and its setup line from its repo spec.
 type warmHome struct {
 	home  skillSource
-	specs func(context.Context, domain.Repo) (domain.RepoSpec, error)
+	specs func(context.Context, domain.SettingsRepo) (domain.RepoSpec, error)
 	// specRepos are the repositories that have a spec, listed with the ones the home has a folder for.
 	specRepos func(context.Context) ([]domain.Repo, error)
 }
@@ -44,7 +44,7 @@ func (h warmHome) Repository(commit domain.Commit, repo domain.Repo) (warm.HomeR
 	if err != nil {
 		return warm.HomeRepo{}, err //nolint:wrapcheck // the home says it was not fetched
 	}
-	spec, err := h.specs(context.Background(), repo)
+	spec, err := h.specs(context.Background(), domain.RepoSettings(repo))
 	if err != nil {
 		return warm.HomeRepo{}, fmt.Errorf("the repo spec of %s: %w", repo, err)
 	}
@@ -116,7 +116,7 @@ type warmDB interface {
 	warm.Store
 	warm.Machines
 	warm.Mirrors
-	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
+	LatestRepoSpec(ctx context.Context, settings domain.SettingsRepo) (domain.SettingsVersion, error)
 	RepoSpecRepos(ctx context.Context) ([]domain.Repo, error)
 }
 

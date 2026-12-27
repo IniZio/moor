@@ -320,7 +320,7 @@ func (h *holding) lockVersions(ctx context.Context, t domain.Task, l *domain.Loc
 		l.Settings = stamp(h.c.cfg.Settings(ctx))
 	}
 	if h.c.cfg.RepoSpec != nil {
-		l.RepoSpec = stamp(h.c.cfg.RepoSpec(ctx, t.Repo))
+		l.RepoSpec = stamp(h.c.cfg.RepoSpec(ctx, t.SettingsRepo()))
 	}
 	if h.c.cfg.TaskSpec != nil {
 		v, err := h.c.cfg.TaskSpec(ctx, t)
@@ -333,9 +333,10 @@ func (h *holding) lockVersions(ctx context.Context, t domain.Task, l *domain.Loc
 }
 
 // keepLock keeps l, first giving a tree to each repository the task can read when l keeps a tree per repository. The run
-// repository gets one even with no read granted when the forge serves it with no credentials.
+// repository gets one even with no read granted when the forge serves it with no credentials. A task with no repository
+// of its own gets none, so its start fetches nothing and forge_clone brings in each tree its work needs.
 func (h *holding) keepLock(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error) {
-	if l.Layout == domain.LayoutPerRepo && h.c.cfg.Readable != nil {
+	if l.Layout == domain.LayoutPerRepo && h.c.cfg.Readable != nil && !t.OwnsNoRepo {
 		tree, err := h.c.Treeable(ctx, t)
 		if err != nil {
 			return nil, err
@@ -425,16 +426,22 @@ func (h *holding) stillStarting(ctx context.Context, t domain.Task) (domain.Task
 	return cur, true
 }
 
-// pickWarm names the newest ready warm state of the task's repository on this machine, and notes which it is or why
-// the Box starts cold. A task never waits for a warm build.
+// pickWarm names the newest ready warm state of the task's settings repository on this machine, and notes which it is
+// or why the Box starts cold. A task never waits for a warm build.
 func (h *holding) pickWarm(ctx context.Context, t domain.Task) *wire.WarmState {
 	w := h.c.cfg.Warm
 	if w == nil {
 		return nil
 	}
-	p := domain.WarmPick{Cold: domain.ColdPrepares}
-	if t.Prepare == nil {
-		p = w.Pick(ctx, t.Repo, t.Layout(), h.id, h.proto >= wire.ProtoWarm)
+	repo, ok := t.SettingsRepo().Repo()
+	var p domain.WarmPick
+	switch {
+	case t.Prepare != nil:
+		p.Cold = domain.ColdPrepares
+	case !ok:
+		p.Cold = domain.ColdNoRepo
+	default:
+		p = w.Pick(ctx, repo, t.Layout(), h.id, h.proto >= wire.ProtoWarm)
 	}
 	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseWarm, p.Line(h.c.cfg.Clock.Now()))})
 	if u := p.Use; u != nil {

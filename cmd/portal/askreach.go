@@ -27,7 +27,7 @@ func (a proxyAPI) hostPolicy(ctx context.Context, t domain.Task) (domain.Policy,
 	if err != nil {
 		return domain.Policy{}, nil, err
 	}
-	if p, _, err = a.specs.Merge(ctx, p, t.Repo); err != nil {
+	if p, _, err = a.specs.Merge(ctx, p, t.SettingsRepo()); err != nil {
 		return domain.Policy{}, nil, err //nolint:wrapcheck // the service names the repository
 	}
 	p, blocked, err := a.withTaskHosts(ctx, p, t)

@@ -64,7 +64,7 @@ var docKinds = []docKind{
 
 func (s *settingsRig) latestRepoSpecN() int {
 	s.t.Helper()
-	v, err := s.store().LatestRepoSpec(context.Background(), shopWeb)
+	v, err := s.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb))
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		s.t.Fatal(err)
 	}

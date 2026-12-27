@@ -29,7 +29,7 @@ func TestASubmoduleTheAppIsNotInstalledOnFailsTheStartAndSaysSo(t *testing.T) {
 	if !errors.As(err, &refused) || refused.Reason != want {
 		t.Fatalf("the start got %v, want it refused with %q", err, want)
 	}
-	if s, err := reads.For(context.Background(), shopWeb, ""); err != nil || len(s.Members) != 1 {
+	if s, err := reads.For(context.Background(), domain.RepoSettings(shopWeb), ""); err != nil || len(s.Members) != 1 {
 		t.Fatalf("a running task's read set %+v, %v: want its own repository alone", s.Members, err)
 	}
 }
@@ -53,7 +53,7 @@ func TestASubmoduleTheAppIsInstalledOnStartsAndIsRead(t *testing.T) {
 	if err := startOf(reads); err != nil {
 		t.Fatalf("a submodule the App covers refused the start: %v", err)
 	}
-	s, err := reads.For(context.Background(), shopWeb, "")
+	s, err := reads.For(context.Background(), domain.RepoSettings(shopWeb), "")
 	if err != nil || len(s.Members) != 2 || s.Members[1] != (domain.ReadMember{Repo: ui, Reason: domain.ReadSubmodule}) {
 		t.Fatalf("read set %+v, %v: want the submodule read", s.Members, err)
 	}

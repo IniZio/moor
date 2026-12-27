@@ -103,6 +103,10 @@ func (wallClock) Wait(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+// threadStarts is off while a replica of the release before may run, or be rolled back to: that release cannot read the
+// task row of a thread with no repository of its own, and then serves no task on its machine.
+const threadStarts = false
+
 // assemble opens the store and wires the services into the web handler. cmd is the one place that knows every adapter.
 func assemble(ctx context.Context, cfg config) (*portal, error) {
 	db, box, err := openStore(ctx, cfg)
@@ -121,7 +125,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warmCtx, stopWarm := context.WithCancel(ctx)
 	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs, repoSpecs)
 	taskCfg := serviceConfig(cfg, db, svc, repoSpecs, reads)
-	tasks, slackCards := withSlackCards(task.New(db, systemClock{}, taskCfg), svc, db, repos.Allowed, cfg.publicURL, hub.show)
+	tasks, slackCards := withSlackCards(task.New(db, systemClock{}, taskCfg), svc, db, repos.Allowed, cfg, hub.show)
 	fan := pushFan{warms}
 	if hub.pushes != nil {
 		fan = append(fan, hub.pushes)
@@ -135,7 +139,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{reports: turnTasks{tasks, replies, hub}, keyboard: keyboard, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
 	skills, hands := newSkills(cfg, db, tasks, specs), heardHands{Hands: conversation.New(conversation.Deps{Tasks: db, Newer: db, Lines: terms{rn.control}}), at: at, show: hub.show, links: db}
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
+		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, ThreadStarts: threadStarts, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
 		OwnKey: tasks.OwnKey, Clock: systemClock{}, Config: taskCfg,
 		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: hands, Seen: hands,
 		Said: saidStore{db}, Known: knownBySignIn(cfg.signIn.mode), Pulls: pullHeads{hub}, People: db, Comments: comments{hub}, Threads: db, Cards: slackCards,
@@ -149,7 +153,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Machines: rn.machines, PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: proxies, Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)},
 		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)).saving(svc).carding(cards), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Replies: replies, Echo: replies, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,
-		Home: homeFiles(cfg), SignIn: webSignIn(cfg, signIn, box), Connect: newConnect(cfg, db, box), Sights: webSights(signIn), People: webPeople(signIn, db),
+		Home: homeFiles(cfg), HomeRepo: cfg.home.repo, SignIn: webSignIn(cfg, signIn, box), Connect: newConnect(cfg, db, box), Sights: webSights(signIn), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Schedules: yamlfile.Crons{}, Pauses: db, Notify: db, Announce: newAnnouncer(cfg, db, svc, tasks), Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
 	}
@@ -302,7 +306,8 @@ func parsedOf(doc yamlfile.SettingsDoc, text string) (settings.Parsed, error) {
 // newRepoSpecs keeps the repository specs, checked against the org settings and the portal's host, and their secret
 // values sealed in box.
 func newRepoSpecs(cfg config, db *store.Store, svc *settings.Service, box settings.Sealer) *repospec.Service {
-	return repospec.New(db, repoSpecParser{}, systemClock{}, svc, box, portalHost(cfg.publicURL))
+	s := repospec.New(db, repoSpecParser{}, systemClock{}, svc, box, portalHost(cfg.publicURL))
+	return s
 }
 
 // taskSpecParser lets the task spec service read documents through the yamlfile adapter, with a refusal as the lines a

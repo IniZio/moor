@@ -16,7 +16,7 @@ func TestAServiceTokenCannotDecideARepoSpecProposal(t *testing.T) {
 	ask := r.proposedSpec("21", "Allow fonts.example.com", specFonts)
 	path := "/api/tasks/21/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"
 	r.do(asService(http.MethodPost, path, tok, `{"answer":"Apply"}`)).has(t, http.StatusConflict, "a person decides a proposal")
-	if _, err := r.store().LatestRepoSpec(context.Background(), shopWeb); err == nil {
+	if _, err := r.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err == nil {
 		t.Error("a service token applied a repo spec proposal")
 	}
 }
@@ -44,7 +44,7 @@ func TestATasksOwnTokenAnswersNoAskOfItsTaskOnThePersonsRoute(t *testing.T) {
 		if got := c.a.loadTask(c.task).State; got != domain.Waiting {
 			t.Errorf("%s: the task is %s after the refused answers, want it still waiting", name, got)
 		}
-		if _, err := c.a.store().LatestRepoSpec(context.Background(), shopWeb); err == nil {
+		if _, err := c.a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err == nil {
 			t.Errorf("%s: the task's own token applied its repo spec proposal", name)
 		}
 	}

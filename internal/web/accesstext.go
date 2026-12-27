@@ -72,6 +72,21 @@ func startAccessOf(a domain.StartAccess) accessView {
 	return accessView{Value: accessActions(a), Why: accessWhy(a)}
 }
 
+// taskAccessOf is the GitHub access row of t. A task with no repository of its own has nothing there to tell, so the row
+// says so and names each repository it holds access on, with that access, the home too when it holds some there.
+func taskAccessOf(t domain.Task, rows []domain.EventRow) accessView {
+	if !t.OwnsNoRepo {
+		return startAccessOf(domain.StartAccessOf(t, rows))
+	}
+	var held []string
+	for _, r := range t.Repos {
+		if len(r.Actions) > 0 {
+			held = append(held, string(r.Repo.Path)+": "+accessActions(domain.StartAccess{Actions: r.Actions}))
+		}
+	}
+	return accessView{Value: "no repository of its own", Why: strings.Join(held, " · ")}
+}
+
 // Tail is what follows the value: a dot and who decided it, or nothing when nothing recorded it.
 func (v accessView) Tail() string {
 	if v.Why == "" {

@@ -134,7 +134,7 @@ func TestAllowForThisRepositorySavesARepoSpecVersionThatItsOtherTasksGet(t *test
 	if after := a.current(); after.Version != before.Version || after.Text != before.Text {
 		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
 	}
-	spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb)
+	spec, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb))
 	if err != nil || spec.N != 1 || !strings.Contains(spec.Text, "fonts.example.com") || !strings.Contains(spec.Note, "task #41") {
 		t.Fatalf("repo spec v%d %q note %q (%v), want v1 with fonts.example.com noting task #41", spec.N, spec.Text, spec.Note, err)
 	}
@@ -162,7 +162,7 @@ func TestAllowForThisRepositoryRefusesAHostAnOrgRuleCovers(t *testing.T) {
 	if !strings.Contains(got.body, "The org rule staging covers api.example.com; add the path there in Settings") {
 		t.Errorf("the refusal does not name the rule and the way forward: %s", got.body)
 	}
-	if _, err := a.store().LatestRepoSpec(context.Background(), shopWeb); err == nil {
+	if _, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err == nil {
 		t.Error("a refused allow_repo saved a repo spec")
 	}
 }
@@ -202,7 +202,7 @@ func TestAStoredRepoSecretIsAddedOnTheWireAndNeverShown(t *testing.T) {
 	if desk.code == http.StatusOK {
 		t.Errorf("the desk proxy read a repo secret: %s", desk.body)
 	}
-	spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb)
+	spec, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb))
 	if err != nil || spec.N != 1 || spec.Text != fridgeSpec {
 		t.Fatalf("repo spec v%d (%v), want v1 alone: a set saves no version", spec.N, err)
 	}
@@ -247,7 +247,7 @@ func TestDroppingASecretsBlockKeepsItsStoredValue(t *testing.T) {
 	a.saveSpec(shopWeb, 0, fridgeSpec)
 	a.do(repoSecretReq(http.MethodPut, "Mia", "quay", quayValue)).has(t, http.StatusOK)
 	a.do(putSpec("Mia", 1, "hosts: [download.redis.io]\n")).has(t, http.StatusOK)
-	if got, err := a.store().RepoSecrets(context.Background(), shopWeb); err != nil || len(got) != 1 || got[0].Name != "quay" {
+	if got, err := a.store().RepoSecrets(context.Background(), domain.RepoSettings(shopWeb)); err != nil || len(got) != 1 || got[0].Name != "quay" {
 		t.Fatalf("stored secrets after the block was dropped: %+v, %v", got, err)
 	}
 }

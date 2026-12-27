@@ -16,14 +16,14 @@ import (
 
 // Store is the calls the service makes on the stored versions of a repository's spec.
 type Store interface {
-	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
-	RepoSpecVersions(ctx context.Context, repo domain.Repo) ([]domain.SettingsVersion, error)
+	LatestRepoSpec(ctx context.Context, sr domain.SettingsRepo) (domain.SettingsVersion, error)
+	RepoSpecVersions(ctx context.Context, sr domain.SettingsRepo) ([]domain.SettingsVersion, error)
 	SaveRepoSpec(ctx context.Context, w domain.RepoSpecWrite) (domain.SettingsVersion, error)
 	DeleteRepoSpec(ctx context.Context, repo domain.Repo) (bool, error)
 	SetRepoSecret(ctx context.Context, repo domain.Repo, sec domain.SealedSecret, by domain.Person) error
 	DeleteRepoSecret(ctx context.Context, repo domain.Repo, name string) error
-	RepoSecret(ctx context.Context, repo domain.Repo, name string) (domain.SealedSecret, error)
-	RepoSecrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)
+	RepoSecret(ctx context.Context, sr domain.SettingsRepo, name string) (domain.SealedSecret, error)
+	RepoSecrets(ctx context.Context, sr domain.SettingsRepo) ([]domain.SecretChip, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	BlockedRequest(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, error)
 	SettleBlocked(ctx context.Context, in domain.BlockedScope, d domain.Decision, by string, at time.Time) (int, error)
@@ -65,10 +65,11 @@ func New(store Store, parser Parser, clock Clock, org Org, sealer settings.Seale
 	return &Service{store: store, parser: parser, clock: clock, org: org, sealer: sealer, portal: portal}
 }
 
-// Current is the newest version of the repository's spec, or version 0 with no text before the first save. Its text
-// leaves out the secret key a version stored before secrets left the document holds, so it saves as it is.
-func (s *Service) Current(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error) {
-	v, err := s.newest(ctx, repo)
+// Current is the newest version of the settings repository's spec, or version 0 with no text before the first save or
+// with no settings repository. Its text leaves out the secret key a version stored before secrets left the document
+// holds, so it saves as it is.
+func (s *Service) Current(ctx context.Context, sr domain.SettingsRepo) (domain.SettingsVersion, error) {
+	v, err := s.newest(ctx, sr)
 	if err != nil {
 		return v, err
 	}
@@ -78,8 +79,8 @@ func (s *Service) Current(ctx context.Context, repo domain.Repo) (domain.Setting
 	return v, nil
 }
 
-func (s *Service) newest(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error) {
-	v, err := s.store.LatestRepoSpec(ctx, repo)
+func (s *Service) newest(ctx context.Context, sr domain.SettingsRepo) (domain.SettingsVersion, error) {
+	v, err := s.store.LatestRepoSpec(ctx, sr)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.SettingsVersion{}, nil
 	}
@@ -92,14 +93,15 @@ func (s *Service) newest(ctx context.Context, repo domain.Repo) (domain.Settings
 // SaveNewForm saves the newest version of the repository's spec once more without the secret key a version stored
 // before secrets left the document holds, as by noting why, and gives the version saved. A newest version with none,
 // or one another replica saved over first, gives version 0: the store's base check lets one of several starts save it.
-func (s *Service) SaveNewForm(ctx context.Context, repo domain.Repo, by domain.Person, note string) (domain.SettingsVersion, error) {
-	cur, err := s.newest(ctx, repo)
+func (s *Service) SaveNewForm(ctx context.Context, sr domain.SettingsRepo, by domain.Person, note string) (domain.SettingsVersion, error) {
+	cur, err := s.newest(ctx, sr)
 	if err != nil || cur.N == 0 {
 		return domain.SettingsVersion{}, err
 	}
 	if _, err := s.parser.Parse(cur.Text); err == nil {
 		return domain.SettingsVersion{}, nil
 	}
+	repo, _ := sr.Repo()
 	_, text, err := s.parser.Read(cur.Text)
 	if err != nil {
 		return domain.SettingsVersion{}, fmt.Errorf("read repo spec of %s v%d: %w", repo.Key(), cur.N, err)
@@ -154,15 +156,16 @@ func lineOf(text, host string) int {
 	return 0
 }
 
-// Spec is the newest version of the repository's spec, parsed, and the version; version 0 and an empty spec before
-// the first save.
-func (s *Service) Spec(ctx context.Context, repo domain.Repo) (domain.RepoSpec, domain.SettingsVersion, error) {
-	v, err := s.newest(ctx, repo)
+// Spec is the newest version of the settings repository's spec, parsed, and the version; version 0 and an empty spec
+// before the first save or with no settings repository.
+func (s *Service) Spec(ctx context.Context, sr domain.SettingsRepo) (domain.RepoSpec, domain.SettingsVersion, error) {
+	v, err := s.newest(ctx, sr)
 	if err != nil {
 		return domain.RepoSpec{}, v, err
 	}
 	spec, _, err := s.parser.Read(v.Text)
 	if err != nil {
+		repo, _ := sr.Repo()
 		return domain.RepoSpec{}, v, fmt.Errorf("read repo spec of %s v%d: %w", repo.Key(), v.N, err)
 	}
 	return spec, v, nil
@@ -171,7 +174,7 @@ func (s *Service) Spec(ctx context.Context, repo domain.Repo) (domain.RepoSpec, 
 // PromptForge is the GitHub access the newest version of the repository's spec gives the prompts started there, and its
 // version; no grants, and version 0, before the first save.
 func (s *Service) PromptForge(ctx context.Context, repo domain.Repo) ([]domain.ForgeGrant, int, error) {
-	spec, v, err := s.Spec(ctx, repo)
+	spec, v, err := s.Spec(ctx, domain.RepoSettings(repo))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -180,7 +183,8 @@ func (s *Service) PromptForge(ctx context.Context, repo domain.Repo) ([]domain.F
 
 // Save stores the document as a new version, refusing a base that is not the newest version.
 func (s *Service) Save(ctx context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error) {
-	cur, err := s.newest(ctx, in.Repo)
+	sr := domain.RepoSettings(in.Repo)
+	cur, err := s.newest(ctx, sr)
 	if err != nil {
 		return domain.SettingsSaved{}, err
 	}
@@ -195,7 +199,7 @@ func (s *Service) Save(ctx context.Context, in domain.RepoSpecSave) (domain.Sett
 	}
 	v, err := s.store.SaveRepoSpec(ctx, domain.RepoSpecWrite{Repo: in.Repo, Base: in.Base, Text: in.Text, Note: in.Note, By: in.By, At: s.clock.Now()})
 	if err != nil {
-		return domain.SettingsSaved{}, s.staleOrErr(ctx, in.Repo, fmt.Errorf("save repo spec: %w", err))
+		return domain.SettingsSaved{}, s.staleOrErr(ctx, sr, fmt.Errorf("save repo spec: %w", err))
 	}
 	if s.saved != nil {
 		s.saved(in.Repo)
@@ -217,11 +221,11 @@ func (s *Service) Remove(ctx context.Context, repo domain.Repo) error {
 }
 
 // staleOrErr names the newest version when the store refused a stale base, so the person can reload.
-func (s *Service) staleOrErr(ctx context.Context, repo domain.Repo, err error) error {
+func (s *Service) staleOrErr(ctx context.Context, sr domain.SettingsRepo, err error) error {
 	if !errors.Is(err, domain.ErrStaleSettings) {
 		return err
 	}
-	newest, curErr := s.Current(ctx, repo)
+	newest, curErr := s.Current(ctx, sr)
 	if curErr != nil {
 		return err
 	}
@@ -229,13 +233,13 @@ func (s *Service) staleOrErr(ctx context.Context, repo domain.Repo, err error) e
 }
 
 // Secrets is the state of each secrets block of the newest version, in the document's order, then of each other secret
-// of the repository with a value stored. No value is in it.
-func (s *Service) Secrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error) {
-	spec, _, err := s.Spec(ctx, repo)
+// of the settings repository with a value stored. No value is in it.
+func (s *Service) Secrets(ctx context.Context, sr domain.SettingsRepo) ([]domain.SecretChip, error) {
+	spec, _, err := s.Spec(ctx, sr)
 	if err != nil {
 		return nil, err
 	}
-	stored, err := s.store.RepoSecrets(ctx, repo)
+	stored, err := s.store.RepoSecrets(ctx, sr)
 	if err != nil {
 		return nil, fmt.Errorf("stored secrets: %w", err)
 	}
@@ -281,14 +285,18 @@ func (s *Service) RemoveSecret(ctx context.Context, in domain.RepoSecretSet) err
 	return nil
 }
 
-// Merge adds the newest spec of repo to p, the org policy of its task's Box egress proxy, with each secrets block
-// that has a value stored set. It also gives the version merged.
-func (s *Service) Merge(ctx context.Context, p domain.Policy, repo domain.Repo) (domain.Policy, domain.SettingsVersion, error) {
-	spec, v, err := s.Spec(ctx, repo)
+// Merge adds the newest spec of the settings repository to p, the org policy of its task's Box egress proxy, with each
+// secrets block that has a value stored set. It also gives the version merged. With no settings repository p is as it
+// was and the version is 0.
+func (s *Service) Merge(ctx context.Context, p domain.Policy, sr domain.SettingsRepo) (domain.Policy, domain.SettingsVersion, error) {
+	if _, ok := sr.Repo(); !ok {
+		return p, domain.SettingsVersion{}, nil
+	}
+	spec, v, err := s.Spec(ctx, sr)
 	if err != nil {
 		return p, v, err
 	}
-	stored, err := s.store.RepoSecrets(ctx, repo)
+	stored, err := s.store.RepoSecrets(ctx, sr)
 	if err != nil {
 		return p, v, fmt.Errorf("stored secrets: %w", err)
 	}
@@ -300,17 +308,19 @@ func (s *Service) Merge(ctx context.Context, p domain.Policy, repo domain.Repo) 
 }
 
 // Value is the stored value of a repo spec credential, for the Box egress proxy whose org policy is p, only when the
-// merged policy gives it: the block is in the newest spec, no org rule covers its hosts, and a value is stored.
-func (s *Service) Value(ctx context.Context, p domain.Policy, repo domain.Repo, credential string) (domain.CredentialValue, error) {
+// merged policy gives it: the block is in the newest spec, no org rule covers its hosts, and a value is stored. With
+// no settings repository there is none.
+func (s *Service) Value(ctx context.Context, p domain.Policy, sr domain.SettingsRepo, credential string) (domain.CredentialValue, error) {
 	name, ok := domain.RepoSecretOf(credential)
-	merged, _, err := s.Merge(ctx, p, repo)
+	merged, _, err := s.Merge(ctx, p, sr)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	if !ok || !merged.Gives(credential) {
+	repo, has := sr.Repo()
+	if !ok || !has || !merged.Gives(credential) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q of %s: %w", credential, repo.Key(), domain.ErrNotFound)
 	}
-	sealed, err := s.store.RepoSecret(ctx, repo, name)
+	sealed, err := s.store.RepoSecret(ctx, sr, name)
 	if err != nil {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q: %w", credential, err)
 	}
@@ -321,22 +331,23 @@ func (s *Service) Value(ctx context.Context, p domain.Policy, repo domain.Repo, 
 	return domain.CredentialValue{Value: string(plain)}, nil
 }
 
-// Reads are the repositories the newest spec of repo adds to its tasks' read set.
-func (s *Service) Reads(ctx context.Context, repo domain.Repo) ([]domain.Repo, error) {
-	spec, _, err := s.Spec(ctx, repo)
+// Reads are the repositories the newest spec of the settings repository adds to its tasks' read set.
+func (s *Service) Reads(ctx context.Context, sr domain.SettingsRepo) ([]domain.Repo, error) {
+	spec, _, err := s.Spec(ctx, sr)
 	return spec.Read, err
 }
 
-// DiffFrom is the change from version base of the repository's spec, empty before the first save, to text.
-func (s *Service) DiffFrom(ctx context.Context, repo domain.Repo, base int, text string) ([]domain.DiffLine, error) {
+// DiffFrom is the change from version base of the settings repository's spec, empty before the first save, to text.
+func (s *Service) DiffFrom(ctx context.Context, sr domain.SettingsRepo, base int, text string) ([]domain.DiffLine, error) {
 	before := ""
 	if base > 0 {
-		versions, err := s.store.RepoSpecVersions(ctx, repo)
+		versions, err := s.store.RepoSpecVersions(ctx, sr)
 		if err != nil {
 			return nil, fmt.Errorf("list repo spec versions: %w", err)
 		}
 		i := slices.IndexFunc(versions, func(v domain.SettingsVersion) bool { return v.N == base })
 		if i < 0 {
+			repo, _ := sr.Repo()
 			return nil, fmt.Errorf("repo spec v%d of %s: %w", base, repo.Key(), domain.ErrNotFound)
 		}
 		before = versions[i].Text
@@ -344,9 +355,9 @@ func (s *Service) DiffFrom(ctx context.Context, repo domain.Repo, base int, text
 	return settings.Diff(before, text), nil
 }
 
-// History lists every version, newest first, each with its diff against the one before.
-func (s *Service) History(ctx context.Context, repo domain.Repo) ([]domain.SettingsEntry, error) {
-	versions, err := s.store.RepoSpecVersions(ctx, repo)
+// History lists every version of the settings repository's spec, newest first, each with its diff against the one before.
+func (s *Service) History(ctx context.Context, sr domain.SettingsRepo) ([]domain.SettingsEntry, error) {
+	versions, err := s.store.RepoSpecVersions(ctx, sr)
 	if err != nil {
 		return nil, fmt.Errorf("list repo spec versions: %w", err)
 	}
@@ -364,11 +375,11 @@ func (s *Service) History(ctx context.Context, repo domain.Repo) ([]domain.Setti
 // AllowBlocked adds the requests to their repository's spec as one version and settles them in every task on it. A
 // request an org rule covers, an ask entry held, or on a forge host is refused: the spec could not widen it.
 func (s *Service) AllowBlocked(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error) {
-	rows, scope, err := s.allowable(ctx, ids)
+	rows, scope, sr, err := s.allowable(ctx, ids)
 	if err != nil {
 		return domain.RepoSpecAllow{}, err
 	}
-	cur, err := s.Current(ctx, scope.Repo)
+	cur, err := s.Current(ctx, sr)
 	if err != nil {
 		return domain.RepoSpecAllow{}, err
 	}
@@ -425,31 +436,33 @@ func orgRuleName(org domain.Settings) func(host string, port int) string {
 }
 
 // allowable is the rows of ids and the scope they settle, all on one repository.
-func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, domain.BlockedScope, error) {
+func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, domain.BlockedScope, domain.SettingsRepo, error) {
 	org, err := s.org.Newest(ctx)
 	if err != nil {
-		return nil, domain.BlockedScope{}, fmt.Errorf("allow for the repository: %w", err)
+		return nil, domain.BlockedScope{}, domain.SettingsRepo{}, fmt.Errorf("allow for the repository: %w", err)
 	}
 	covered := orgRuleName(org)
 	var rows []domain.BlockedRequest
+	var sr domain.SettingsRepo
 	var repo domain.Repo
 	for _, id := range ids {
 		b, t, err := s.rowOn(ctx, id)
 		if err != nil {
-			return nil, domain.BlockedScope{}, err
+			return nil, domain.BlockedScope{}, sr, err
 		}
+		own, has := t.SettingsRepo().Repo()
 		if len(rows) == 0 {
-			repo = t.Repo
+			sr, repo = t.SettingsRepo(), own
 		}
-		if !b.AllowsForRepo() || covered(b.Host, b.Port) != "" || t.Repo != repo {
-			return nil, domain.BlockedScope{}, fmt.Errorf("blocked request %s for %s: %w", b.Request(), repo.Path, domain.ErrRefused)
+		if !has || !b.AllowsForRepo() || covered(b.Host, b.Port) != "" || own != repo {
+			return nil, domain.BlockedScope{}, sr, fmt.Errorf("blocked request %s for %s: %w", b.Request(), repo.Path, domain.ErrRefused)
 		}
 		rows = append(rows, b)
 	}
 	if len(rows) == 0 {
-		return nil, domain.BlockedScope{}, fmt.Errorf("allow for the repository: no request: %w", domain.ErrNotFound)
+		return nil, domain.BlockedScope{}, sr, fmt.Errorf("allow for the repository: no request: %w", domain.ErrNotFound)
 	}
 	scope := domain.BlockedScopeOf(rows)
 	scope.Repo = repo
-	return rows, scope, nil
+	return rows, scope, sr, nil
 }

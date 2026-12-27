@@ -37,7 +37,7 @@ func (r *failRig) end(t domain.Task) error {
 	err := answer.NewAnnouncer(answer.AnnounceDeps{
 		Reads:   r.reads,
 		Spec:    func(context.Context, domain.Task) (domain.TaskSpec, error) { return sweep, nil },
-		Channel: func(context.Context, domain.Repo) (string, error) { return r.channel, nil },
+		Channel: func(context.Context, domain.SettingsRepo) (string, error) { return r.channel, nil },
 		Post: &slack.Client{API: r.slack.srv.URL + "/", HTTP: r.slack.srv.Client(), Token: func(context.Context) (string, error) {
 			if r.token == "" {
 				return "", domain.ErrNotFound

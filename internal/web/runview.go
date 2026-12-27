@@ -249,7 +249,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 		Parts:   partsOf(t, tl, now),
 		Facts:   factsOf(t, tl, now),
 		HasSpec: t.Spec != nil,
-		Access:  startAccessOf(domain.StartAccessOf(t, rows)),
+		Access:  taskAccessOf(t, rows),
 
 		SettingsHref: settingsHref(tl),
 	}

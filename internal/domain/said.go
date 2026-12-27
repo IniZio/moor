@@ -108,7 +108,13 @@ const (
 	RouteAsk
 	// RouteRefuse takes no request, and Why says why.
 	RouteRefuse
+	// RouteThread starts a task on no repository of its own, which may reach each of Choices and clones the one its work
+	// needs.
+	RouteThread
 )
+
+// Starts tells whether the route starts a task.
+func (k RouteKind) Starts() bool { return k == RouteStart || k == RouteThread }
 
 // Route is what RouteSaid decided. Only the fields of its Kind are set.
 type Route struct {
@@ -123,8 +129,8 @@ type Route struct {
 // refused writer is refused first, so a guest cannot steer a task by writing in its thread. A thread with a task
 // hears every other line. A thread still waiting for its start takes a new try only from its starter. Otherwise a
 // repository the line names starts, then the one repository the channel marks its default, then the one repository
-// the channel names; a channel that names several, with no one mark, asks which of them, and a channel that names none
-// asks among all.
+// the channel names; a channel that names several, with no one mark, starts on no repository of its own among them, and
+// a channel that names none asks among all.
 func RouteSaid(thread *Thread, s Said) Route {
 	switch {
 	case s.Refused != "":
@@ -140,6 +146,8 @@ func RouteSaid(thread *Thread, s Said) Route {
 		return Route{Kind: RouteStart, Repo: s.Default[0]}
 	case len(s.Channel) == 1:
 		return Route{Kind: RouteStart, Repo: s.Channel[0]}
+	case len(s.Channel) > 1:
+		return Route{Kind: RouteThread, Choices: s.Channel}
 	}
 	return Route{Kind: RouteAsk, Choices: s.Channel}
 }

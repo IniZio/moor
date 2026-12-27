@@ -92,9 +92,9 @@ func portalSlackStatus(svc *settings.Service, db statusStore, allowed func(conte
 func withSlackCards(tasks *task.Service, svc *settings.Service, db interface {
 	statusStore
 	taskThreads
-}, allowed func(context.Context) ([]domain.Repo, error), publicURL string, show func(context.Context, func(context.Context)),
+}, allowed func(context.Context) ([]domain.Repo, error), cfg config, show func(context.Context, func(context.Context)),
 ) (*task.Service, *slackStatus) {
-	cards := portalSlackStatus(svc, db, allowed, publicURL)
+	cards := portalSlackStatus(svc, db, allowed, cfg.publicURL)
 	cards.runner, cards.notes = show, tasks
 	ends := slackEnds(db, cards)
 	ends.runner = show
@@ -315,7 +315,11 @@ func (s *slackStatus) statusOf(t domain.Task, starter string) slack.Status {
 	if !ended {
 		state = slack.StatusRunning
 	}
-	return slack.Status{State: state, Repo: t.Repo, Title: titleOf(domain.PromptText(t.Prompt)), Starter: starter, OwnKey: own, Access: accessOf(t), Link: link}
+	repo, access := t.Repo, accessOf(t)
+	if t.OwnsNoRepo {
+		repo, access = domain.Repo{}, ""
+	}
+	return slack.Status{State: state, Repo: repo, Title: titleOf(domain.PromptText(t.Prompt)), Starter: starter, OwnKey: own, Access: access, Link: link}
 }
 
 // titleOf is the first line of what the starter asked, with a capital.

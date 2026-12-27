@@ -20,7 +20,7 @@ type memSpecs struct {
 	values   map[string]string
 }
 
-func (m *memSpecs) Secrets(context.Context, domain.Repo) ([]domain.SecretChip, error) {
+func (m *memSpecs) Secrets(context.Context, domain.SettingsRepo) ([]domain.SecretChip, error) {
 	out := []domain.SecretChip{{Name: "quay"}}
 	if _, ok := m.values["quay"]; ok {
 		out[0].SetAt = time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
@@ -52,7 +52,7 @@ func (m *memSpecs) Remove(context.Context, domain.Repo) error {
 	return nil
 }
 
-func (m *memSpecs) Current(context.Context, domain.Repo) (domain.SettingsVersion, error) {
+func (m *memSpecs) Current(context.Context, domain.SettingsRepo) (domain.SettingsVersion, error) {
 	if len(m.versions) == 0 {
 		return domain.SettingsVersion{}, nil
 	}
@@ -86,11 +86,11 @@ func (m *memSpecs) Save(_ context.Context, in domain.RepoSpecSave) (domain.Setti
 	return domain.SettingsSaved{Version: v}, nil
 }
 
-func (m *memSpecs) DiffFrom(context.Context, domain.Repo, int, string) ([]domain.DiffLine, error) {
+func (m *memSpecs) DiffFrom(context.Context, domain.SettingsRepo, int, string) ([]domain.DiffLine, error) {
 	return nil, nil
 }
 
-func (m *memSpecs) History(context.Context, domain.Repo) ([]domain.SettingsEntry, error) {
+func (m *memSpecs) History(context.Context, domain.SettingsRepo) ([]domain.SettingsEntry, error) {
 	var out []domain.SettingsEntry
 	for i := len(m.versions) - 1; i >= 0; i-- {
 		out = append(out, domain.SettingsEntry{SettingsVersion: m.versions[i], Diff: []domain.DiffLine{{Kind: domain.DiffAdded, Text: m.versions[i].Text}}})
