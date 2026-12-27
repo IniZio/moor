@@ -197,7 +197,7 @@ func (s *slackStatus) statusOf(t domain.Task, starter string) slack.Status {
 	if s.public != "" {
 		link = s.public + "/tasks/" + url.PathEscape(string(t.ID))
 	}
-	return slack.Status{State: slack.StatusRunning, Repo: t.Repo, Title: titleOf(t.Prompt), Starter: starter, OwnKey: own, Access: accessOf(t), Link: link}
+	return slack.Status{State: slack.StatusRunning, Repo: t.Repo, Title: titleOf(domain.PromptText(t.Prompt)), Starter: starter, OwnKey: own, Access: accessOf(t), Link: link}
 }
 
 // titleOf is the first line of what the starter asked, with a capital.
