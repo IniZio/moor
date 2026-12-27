@@ -55,19 +55,24 @@ func TestAMissingScopeAnswersAsSlackDoesWithNeededProvidedAndTheHeader(t *testin
 	for _, c := range scopeCases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			f := scopeFake(t, c)
-			held := f.heldBy(methods()[c.method])
-			status, header, doc := api(t, f, c.method, c.token, callArgs(c.channel))
-			if status != http.StatusOK || doc["ok"] != false || doc["error"] != "missing_scope" {
-				t.Fatalf("%s without %s: status %d, answer %v, want ok false and missing_scope", c.method, c.drop, status, doc)
-			}
-			if doc["needed"] != c.needed || doc["provided"] != strings.Join(held, ",") {
-				t.Errorf("answer %v, want needed %q and provided %q", doc, c.needed, strings.Join(held, ","))
-			}
-			if got := header.Get("X-OAuth-Scopes"); got != strings.Join(held, ",") {
-				t.Errorf("X-OAuth-Scopes %q, want the token's scopes %q", got, strings.Join(held, ","))
-			}
+			wantMissingScope(t, c)
 		})
+	}
+}
+
+func wantMissingScope(t *testing.T, c scopeCase) {
+	t.Helper()
+	f := scopeFake(t, c)
+	provided := strings.Join(f.heldBy(methods()[c.method]), ",")
+	status, header, doc := api(t, f, c.method, c.token, callArgs(c.channel))
+	if status != http.StatusOK || doc["ok"] != false || doc["error"] != "missing_scope" {
+		t.Fatalf("%s without %s: status %d, answer %v, want ok false and missing_scope", c.method, c.drop, status, doc)
+	}
+	if doc["needed"] != c.needed || doc["provided"] != provided {
+		t.Errorf("answer %v, want needed %q and provided %q", doc, c.needed, provided)
+	}
+	if got := header.Get("X-OAuth-Scopes"); got != provided {
+		t.Errorf("X-OAuth-Scopes %q, want the token's scopes %q", got, provided)
 	}
 }
 

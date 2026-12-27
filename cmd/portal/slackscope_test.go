@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,12 +15,7 @@ import (
 // mention reads again.
 func TestAMentionTheAppCannotReadForWantOfAScopeIsToldOnTheSlackAppRowUntilItReads(t *testing.T) {
 	t.Parallel()
-	var scopes []string
-	for _, s := range slacktest.DefaultScopes {
-		if s != "channels:read" {
-			scopes = append(scopes, s)
-		}
-	}
+	scopes := slices.DeleteFunc(slices.Clone(slacktest.DefaultScopes), func(s string) bool { return s == "channels:read" })
 	r := newSlackRig(t, slacktest.WithScopes(scopes...))
 	p := r.replica(nil)
 	p.linked(t)
