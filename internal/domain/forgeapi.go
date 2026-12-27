@@ -34,8 +34,8 @@ func APIEntries(repo Repo, actions []ForgeAction) []Entry {
 func (t Task) APIGrants(reads ReadSet, installed func() ([]Repo, error)) ([]APIGrant, error) {
 	var asked []TaskRepo
 	for _, r := range t.GrantedIn(reads) {
-		if !sameRepo(r, t.Repo) {
-			asked = append(asked, TaskRepo{Repo: r, Actions: t.Access(r, reads)})
+		if a := t.Access(r, reads); len(a) > 0 && !sameRepo(r, t.Repo) {
+			asked = append(asked, TaskRepo{Repo: r, Actions: a})
 		}
 	}
 	if len(asked) == 0 {

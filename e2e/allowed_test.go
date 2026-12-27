@@ -3,7 +3,6 @@ package e2e
 import (
 	"context"
 	"encoding/base64"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -117,8 +116,8 @@ func readTokenOnly(t *testing.T, box, fakeURL string) {
 	for _, a := range tokenAsks(t, fakeURL) {
 		if len(a.Repositories) == 1 && a.Repositories[0] == "ui-kit" {
 			read++
-			if a.Permissions["contents"] != "read" || slices.Contains(slices.Collect(maps.Values(a.Permissions)), "write") {
-				t.Errorf("the token for ui-kit asked for %v, want read alone", a.Permissions)
+			if len(a.Permissions) != 1 || a.Permissions["contents"] != "read" {
+				t.Errorf("the token for ui-kit asked for %v", a.Permissions)
 			}
 		}
 	}

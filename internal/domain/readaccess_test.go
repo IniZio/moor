@@ -7,9 +7,10 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// Access is the one answer to what a task may do on a repository: its grant there, else read on a member of its read
-// set when it holds access on its own repository. A read set member never gives push or alerts, and a Try reads.
-func TestATasksAccessIsItsGrantElseReadOnAReadSetMember(t *testing.T) {
+// Access is the one answer to what a task may do on a repository: its grant there, else read on a repository its
+// repository settings read when it holds access on its own repository. A submodule or pinned skill source gets nothing
+// from Access and asks no token scope, yet its proxy still fetches it with git. A Try reads.
+func TestATasksAccessIsItsGrantElseReadOnARepositoryItsRepositorySettingsRead(t *testing.T) {
 	r := domain.AccessRead
 	web := domain.Repo{Host: "github.com", Path: "oursky/rgmboss-web-app"}
 	api := domain.Repo{Host: "github.com", Path: "oursky/rgmboss-api-app"}
@@ -24,12 +25,12 @@ func TestATasksAccessIsItsGrantElseReadOnAReadSetMember(t *testing.T) {
 	try.ArmRun = "9"
 	readScope := domain.ForgeScope{Contents: r, PullRequests: r, Checks: r, Statuses: r}
 	for _, tk := range []domain.Task{pushes, prompt, try} {
-		wantReadsMembers(t, tk, reads, []domain.Repo{api, kit, skill}, readScope)
-		if got := tk.Access(other, reads); got != nil {
-			t.Errorf("task %s on a repository off its read set: %v", tk.ID, got)
+		wantAccess(t, tk, reads, api, []domain.ForgeAction{domain.ForgeRead}, readScope)
+		for _, m := range []domain.Repo{kit, skill, other} {
+			wantAccess(t, tk, reads, m, nil, domain.ForgeScope{})
 		}
 		if got := tk.GrantedIn(reads); !slices.Equal(got, []domain.Repo{web, kit, skill, api}) {
-			t.Errorf("task %s reaches %v", tk.ID, got)
+			t.Errorf("task %s fetches %v with its credentials, want its own repository, the submodule, the pin and the listed one", tk.ID, got)
 		}
 	}
 	if got, want := try.ForgeScope(web, reads), domain.ScopeOf(pushes.Repos[0].Actions).ReadOnly(); got != want {
@@ -45,26 +46,39 @@ func TestATasksAccessIsItsGrantElseReadOnAReadSetMember(t *testing.T) {
 	}
 }
 
-// wantReadsMembers checks that tk reads each member and no more, with a token that asks scope.
-func wantReadsMembers(t *testing.T, tk domain.Task, reads domain.ReadSet, members []domain.Repo, scope domain.ForgeScope) {
+// A submodule or pinned skill source that the repository settings also read gets the read list's access.
+func TestASubmoduleOrPinTheRepositorySettingsAlsoReadGetsTheReadListsAccess(t *testing.T) {
+	web := domain.Repo{Host: "github.com", Path: "oursky/rgmboss-web-app"}
+	kit := domain.Repo{Host: "github.com", Path: "oursky/ui-kit"}
+	skill := domain.Repo{Host: "github.com", Path: "oursky/skills"}
+	reads := domain.NewReadSet(web, []domain.Repo{kit}, []domain.Repo{skill}).WithSpecReads([]domain.Repo{kit, skill})
+	tk := domain.Task{ID: "1", Repo: web, Repos: []domain.TaskRepo{{Repo: web, Actions: []domain.ForgeAction{domain.ForgeRead}}}}
+	r := domain.AccessRead
+	for _, m := range []domain.Repo{kit, skill} {
+		wantAccess(t, tk, reads, m, []domain.ForgeAction{domain.ForgeRead}, domain.ForgeScope{Contents: r, PullRequests: r, Checks: r, Statuses: r})
+	}
+}
+
+// wantAccess checks that tk's access on m is want, with a token that asks scope.
+func wantAccess(t *testing.T, tk domain.Task, reads domain.ReadSet, m domain.Repo, want []domain.ForgeAction, scope domain.ForgeScope) {
 	t.Helper()
-	for _, m := range members {
-		if got := tk.Access(m, reads); !slices.Equal(got, []domain.ForgeAction{domain.ForgeRead}) {
-			t.Errorf("task %s on %s: %v, want read alone", tk.ID, m.Path, got)
-		}
-		if got := tk.ForgeScope(m, reads); got != scope {
-			t.Errorf("task %s token on %s asks %+v, want %+v", tk.ID, m.Path, got, scope)
-		}
+	if got := tk.Access(m, reads); !slices.Equal(got, want) {
+		t.Errorf("task %s on %s: %v, want %v", tk.ID, m.Path, got, want)
+	}
+	if got := tk.ForgeScope(m, reads); got != scope {
+		t.Errorf("task %s token on %s asks %+v, want %+v", tk.ID, m.Path, got, scope)
 	}
 }
 
 // A repository the repository settings read opens its GitHub API paths to read, as a granted read does, and to nothing
-// for a task with no access on its own repository.
+// for a task with no access on its own repository. A submodule or pinned skill source opens none.
 func TestAPIGrantsOpenARepositoryTheRepositorySettingsReadToReadOnly(t *testing.T) {
 	web := domain.Repo{Host: "github.com", Path: "oursky/rgmboss-web-app"}
 	api := domain.Repo{Host: "github.com", Path: "oursky/rgmboss-api-app"}
-	reads := domain.NewReadSet(web, nil, nil).WithSpecReads([]domain.Repo{api})
-	installed := func() ([]domain.Repo, error) { return []domain.Repo{web, api}, nil }
+	kit := domain.Repo{Host: "github.com", Path: "oursky/ui-kit"}
+	skill := domain.Repo{Host: "github.com", Path: "oursky/skills"}
+	reads := domain.NewReadSet(web, []domain.Repo{kit}, []domain.Repo{skill}).WithSpecReads([]domain.Repo{api})
+	installed := func() ([]domain.Repo, error) { return []domain.Repo{web, api, kit, skill}, nil }
 	saved := domain.Task{Repo: web, Repos: []domain.TaskRepo{{Repo: web, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush}}}}
 	got, err := saved.APIGrants(reads, installed)
 	if err != nil || len(got) != 1 || got[0].Repo != api || !slices.Equal(got[0].Actions, []domain.ForgeAction{domain.ForgeRead}) {

@@ -45,13 +45,43 @@ func NewReadSet(own Repo, submodules, pins []Repo) ReadSet {
 	return s
 }
 
-// WithSpecReads adds the repositories the repo spec of the own repository reads.
+// WithSpecReads adds the repositories the repo spec of the own repository reads. A submodule or pinned skill source it
+// reads becomes a spec read, since the read list gives it more.
 func (s ReadSet) WithSpecReads(reads []Repo) ReadSet {
 	s.Members = slices.Clone(s.Members)
 	for _, r := range reads {
+		if i := s.index(r); i > 0 {
+			s.Members[i].Reason = ReadSpec
+		}
 		s.add(r, ReadSpec)
 	}
 	return s
+}
+
+// Listed is true when the repo spec of the own repository reads r.
+func (s ReadSet) Listed(r Repo) bool {
+	i := s.index(r)
+	return i >= 0 && s.Members[i].Reason == ReadSpec
+}
+
+// SpecReads are the members the repo spec of the own repository reads.
+func (s ReadSet) SpecReads() []Repo {
+	var out []Repo
+	for _, m := range s.Members {
+		if m.Reason == ReadSpec {
+			out = append(out, m.Repo)
+		}
+	}
+	return out
+}
+
+// Has is true when r is a member.
+func (s ReadSet) Has(r Repo) bool {
+	return s.index(r) >= 0
+}
+
+func (s ReadSet) index(r Repo) int {
+	return slices.IndexFunc(s.Members, func(m ReadMember) bool { return sameRepo(m.Repo, r) })
 }
 
 // WithGrants adds the repositories the task's forge permissions grant any action on.
@@ -66,7 +96,7 @@ func (s ReadSet) WithGrants(repos []TaskRepo) ReadSet {
 }
 
 func (s *ReadSet) add(r Repo, why ReadReason) {
-	if !slices.ContainsFunc(s.Members, func(m ReadMember) bool { return sameRepo(m.Repo, r) }) {
+	if !s.Has(r) {
 		s.Members = append(s.Members, ReadMember{Repo: r, Reason: why})
 	}
 }

@@ -4,8 +4,10 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -56,7 +58,6 @@ func TestAGrantedReadRefusesAWriteThereAndAnyCallOnAThirdRepository(t *testing.T
 	for _, c := range []struct{ method, path string }{
 		{http.MethodPost, "/repos/example-org/shop-lib/pulls"},
 		{http.MethodPatch, "/repos/example-org/shop-lib/pulls/3"},
-		{http.MethodGet, "/repos/example-org/ui-kit/contents/README.md"},
 		{http.MethodPost, "/repos/example-org/ui-kit/pulls"},
 	} {
 		code, got := g.sendTo(t, c.method, "https://api.github.com"+c.path, []byte("{}"))
@@ -74,5 +75,24 @@ func TestAPolicyWithNoAPIGrantsRefusesTheRepositoryAGrantWouldOpen(t *testing.T)
 	code, got := g.sendTo(t, http.MethodGet, "https://api.github.com/repos/example-org/shop-lib/contents/README.md", nil)
 	if code != http.StatusForbidden || g.forge.calls() != 0 {
 		t.Errorf("%d %q after %d calls, want a 403 and none", code, got, g.forge.calls())
+	}
+}
+
+// An API read of another repository, as its clone, is refused with the lines that lead with the repository settings'
+// read list. An API write there gets no such lines.
+func TestAnAPIReadOfAnotherRepositoryIsRefusedWithTheRepositorySettingsReadListFirst(t *testing.T) {
+	g := grantRig(t)
+	kit := domain.Repo{Host: "github.com", Path: "example-org/ui-kit"}
+	url := "https://api.github.com/repos/example-org/ui-kit/contents/README.md"
+	want := "forge_not_granted " + domain.ForgeRefusal(kit, "", "GET", url, true)
+	if code, got := g.sendTo(t, http.MethodGet, url, nil); code != http.StatusForbidden || got != want ||
+		!strings.Contains(got, "Narrowest line: read: [github.com/example-org/ui-kit] in the repository settings\n") {
+		t.Errorf("an API read of ui-kit: %d %q, want 403 with:\n%s", code, got, want)
+	}
+	if code, got := g.sendTo(t, http.MethodPost, "https://api.github.com/repos/example-org/ui-kit/pulls", []byte("{}")); code != http.StatusForbidden || strings.Contains(got, "repository settings") {
+		t.Errorf("an API write to ui-kit: %d %q, want 403 without the read list", code, got)
+	}
+	if n := g.forge.calls(); n != 0 {
+		t.Errorf("GitHub saw %d requests, want none", n)
 	}
 }

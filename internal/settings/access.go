@@ -143,7 +143,7 @@ func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain
 		return domain.CredentialValue{}, err
 	}
 	if ok {
-		return s.mint(ctx, c, read, scope(read), stored)
+		return s.mintOn(ctx, c, read, scope(read), stored)
 	}
 	if c.App == nil {
 		v, err := s.open(ctx, domain.SecretKey(name, domain.FieldValue))
@@ -174,6 +174,14 @@ func ungranted(c domain.Credential, scope func(domain.Repo) domain.ForgeScope, r
 		return false
 	}
 	return other == "" || scope(domain.Repo{Host: repo.Host, Path: domain.RepoPath(other)}).None()
+}
+
+// mintOn is a token of c for repo that asks scope, or one that reads repo when scope asks nothing.
+func (s *Service) mintOn(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope, stored []string) (domain.CredentialValue, error) {
+	if scope.None() {
+		return s.mintRead(ctx, c, repo, stored)
+	}
+	return s.mint(ctx, c, repo, scope, stored)
 }
 
 func (s *Service) mint(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope, stored []string) (domain.CredentialValue, error) {

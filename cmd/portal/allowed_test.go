@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -61,9 +60,8 @@ func (r *hookRig) lastToken(t *testing.T) ([]string, map[string]string) {
 	return asked[len(asked)-1].Repositories, asked[len(asked)-1].Permissions
 }
 
-// readOnly is true for a token on name alone that reads its contents and writes nothing.
 func readOnly(repos []string, perms map[string]string, name string) bool {
-	return len(repos) == 1 && repos[0] == name && perms["contents"] == "read" && !slices.Contains(slices.Collect(maps.Values(perms)), "write")
+	return len(repos) == 1 && repos[0] == name && len(perms) == 1 && perms["contents"] == "read"
 }
 
 func TestATaskReadsAnAllowedRepositoryWithAReadTokenForItAlone(t *testing.T) {
@@ -74,7 +72,7 @@ func TestATaskReadsAnAllowedRepositoryWithAReadTokenForItAlone(t *testing.T) {
 	policy.has(t, http.StatusOK, `"allowed":[{"host":"github.com","path":"example-org/shop-web"},{"host":"github.com","path":"example-org/ui-kit"}]`, `"GET /{allowed}.git/info/refs"`)
 	r.value("41", `{"task":"41","credential":"github","repository":"example-org/ui-kit"}`).has(t, http.StatusOK, "fake-token-4242")
 	if repos, perms := r.lastToken(t); !readOnly(repos, perms, "ui-kit") {
-		t.Errorf("the token for ui-kit asked for %v on %v, want read on ui-kit alone", perms, repos)
+		t.Errorf("the token for ui-kit asked for %v on %v, want contents: read on ui-kit alone", perms, repos)
 	}
 	for _, body := range []string{`{"task":"41","credential":"github"}`, `{"task":"41","credential":"github","repository":"Example-Org/Shop-Web"}`} {
 		r.value("41", body).has(t, http.StatusOK, "fake-token-4242")

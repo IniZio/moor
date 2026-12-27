@@ -2,16 +2,15 @@ package domain
 
 import "slices"
 
-// Access is what the task may do on repo: its grant there, else read on a member of reads that ReadListReaches lets it
-// read. A member of reads it holds no grant on, a submodule, a pinned skill source or a repository its repository
-// settings read, gives read and never push, alerts or any write. Every answer to whether a task may reach a repository
-// with its forge credentials comes from here: its token's scope, the repositories its proxy adds them for, the GitHub
-// API paths it opens, and what forge_clone checks out.
+// Access is what the task may do on repo: its grant there, else read on a repository its repository settings read
+// when ReadListReaches lets it. Such a repository gives read and never push, alerts or any write. A submodule or pinned
+// skill source gives nothing here: GrantedIn lets git fetch it and nothing else. Access answers the task's token scope,
+// the GitHub API paths it opens and what forge_clone checks out.
 func (t Task) Access(repo Repo, reads ReadSet) []ForgeAction {
 	if g := t.Grant(repo); len(g) > 0 {
 		return g
 	}
-	if t.ReadListReaches(repo) && slices.ContainsFunc(reads.Members, func(m ReadMember) bool { return sameRepo(m.Repo, repo) }) {
+	if t.ReadListReaches(repo) && reads.Listed(repo) {
 		return []ForgeAction{ForgeRead}
 	}
 	return nil
@@ -24,12 +23,13 @@ func (t Task) ReadListReaches(repo Repo) bool {
 	return !sameRepo(repo, t.Repo) && len(t.Grant(t.Repo)) > 0
 }
 
-// GrantedIn lists the repositories the task's forge credentials reach, members of reads first: each Access gives an
-// action on.
+// GrantedIn lists the repositories the task's proxy fetches with its forge credentials, members of reads first: each
+// Access gives an action on, and every member of reads when the task holds access on its own repository.
 func (t Task) GrantedIn(reads ReadSet) []Repo {
 	var out []Repo
 	for _, r := range append(reads.Repos(), t.granted()...) {
-		if len(t.Access(r, reads)) > 0 && !slices.ContainsFunc(out, func(o Repo) bool { return sameRepo(o, r) }) {
+		fetches := len(t.Access(r, reads)) > 0 || (len(t.Grant(t.Repo)) > 0 && reads.Has(r))
+		if fetches && !slices.ContainsFunc(out, func(o Repo) bool { return sameRepo(o, r) }) {
 			out = append(out, r)
 		}
 	}

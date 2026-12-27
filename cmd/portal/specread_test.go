@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -29,15 +30,16 @@ func readListOfLib(t *testing.T, save func(context.Context, domain.RepoSpecWrite
 	}
 }
 
-// specReadRig is a portal whose App is installed on shop-web, shop-lib and shop-api, whose settings fetch any read set
-// member with git and read the task's own repository's API, and whose shop-web settings read shop-lib.
-func specReadRig(t *testing.T) *hookRig {
+// specReadRig is a portal whose App is installed on shop-web, shop-lib and shop-tools, whose settings fetch any read
+// set member with git and read the task's own repository's API, and whose shop-web settings read shop-lib. shop-web's
+// default branch declares submodules at urls.
+func specReadRig(t *testing.T, urls ...string) *hookRig {
 	t.Helper()
 	r := newHookRig(t, defaultHome())
 	r.setApp(r.appKey)
 	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL())+readGit+apiRule)).has(t, http.StatusOK)
 	r.allow(string(shopLib.Path), string(shopTools.Path))
-	r.declare(string(shopWeb.Path), shopDefault)
+	r.declare(string(shopWeb.Path), shopDefault, urls...)
 	r.declare(string(shopTools.Path), shopDefault)
 	readListOfLib(t, r.store().SaveRepoSpec, shopWeb)
 	return r
@@ -83,6 +85,40 @@ func TestARepositorysReadListGivesItsTasksReadOnTheListedRepositoryAndNoWrite(t 
 	}
 }
 
+// readsAlone is true for a token on name alone that reads its contents and writes nothing.
+func readsAlone(repos []string, perms map[string]string, name string) bool {
+	return len(repos) == 1 && repos[0] == name && perms["contents"] == "read" && !slices.Contains(slices.Collect(maps.Values(perms)), "write")
+}
+
+// A repository that is both a submodule shop-web declares and on its read list gets the read list's access.
+func TestASubmoduleOnTheReadListGetsTheReadListsAccess(t *testing.T) {
+	t.Parallel()
+	r := specReadRig(t, "../shop-lib.git")
+	tk := seeded("53", 1, domain.Running, "Mia")
+	tk.Repos = []domain.TaskRepo{{Repo: shopWeb, Actions: []domain.ForgeAction{domain.ForgeRead}}}
+	r.seed(tk)
+	wantReadOnlyOnLib(t, r, tk.ID)
+}
+
+// A task on shop-tools gains nothing from shop-web's read list: no fetch with a credential, no API path and no token
+// on shop-lib.
+func TestATaskOnAnotherRepositoryGainsNothingFromARepositorysReadList(t *testing.T) {
+	t.Parallel()
+	r := specReadRig(t)
+	tk := seeded("54", 1, domain.Running, "Mia")
+	tk.Repo = shopTools
+	tk.Repos = []domain.TaskRepo{{Repo: shopTools, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush}}}
+	r.seed(tk)
+	p := r.boxPolicy(t, tk.ID)
+	if hasRepo(p.Allowed, shopLib) || (p.Ungranted != nil && hasRepo(p.Ungranted.Granted, shopLib)) || libGrant(p) != nil {
+		t.Errorf("a task on shop-tools reaches shop-lib: allowed %v, ungranted %+v, API grants %+v", p.Allowed, p.Ungranted, p.APIGrants)
+	}
+	r.value(tk.ID, `{"task":"54","credential":"github","repository":"example-org/shop-lib"}`)
+	if asked := r.tokensFor("shop-lib"); len(asked) != 0 {
+		t.Errorf("a task on shop-tools got a token for shop-lib: %+v", asked)
+	}
+}
+
 // wantReadOnlyOnLib checks that task id's proxy fetches shop-lib with a credential, opens its GitHub API to read, gives
 // no push there, and gets a token that reads shop-lib alone.
 func wantReadOnlyOnLib(t *testing.T, r *hookRig, id domain.TaskID) {
@@ -99,7 +135,7 @@ func wantReadOnlyOnLib(t *testing.T, r *hookRig, id domain.TaskID) {
 	}
 	r.value(id, `{"task":"`+string(id)+`","credential":"github","repository":"example-org/shop-lib"}`).has(t, http.StatusOK, "fake-token")
 	repos, perms := r.lastToken(t)
-	if !readOnly(repos, perms, "shop-lib") || perms["pull_requests"] != "read" {
+	if !readsAlone(repos, perms, "shop-lib") || perms["pull_requests"] != "read" {
 		t.Errorf("task %s: the token for shop-lib asks %v on %v, want contents and pull requests read on shop-lib alone", id, perms, repos)
 	}
 }
@@ -118,16 +154,19 @@ func TestAReadListedRepositoryOfAnotherOrganisationIsReadWithItsInstallationsTok
 	tk.Repos = []domain.TaskRepo{{Repo: shopWeb, Actions: []domain.ForgeAction{domain.ForgeRead}}}
 	r.seed(tk)
 	r.value(tk.ID, `{"task":"55","credential":"github","repository":"other-org/tools"}`).has(t, http.StatusOK, "fake-token")
-	if repos, perms := r.lastToken(t); !readOnly(repos, perms, "tools") {
+	if repos, perms := r.lastToken(t); !readsAlone(repos, perms, "tools") {
 		t.Errorf("the token for other-org/tools asks %v on %v, want read on tools alone", perms, repos)
 	}
 }
 
-// readListCloneRig is cloneRig whose git rule fetches any read set member and whose shop-web settings read docs-site.
+// readListCloneRig is cloneRig whose git rule fetches any read set member, whose shop-web declares the submodule
+// ui-kit, and whose shop-web settings read docs-site.
 func readListCloneRig(t *testing.T) *replica {
 	t.Helper()
 	fake := githubtest.NewForTest(t)
-	fake.AddInstallation("example-org", false, "example-org/shop-web", "example-org/docs-site")
+	fake.AddInstallation("example-org", false, "example-org/shop-web", "example-org/docs-site", string(uiKit.Path))
+	fake.SetTree(string(shopWeb.Path), githubtest.Tree{Commit: shopDefault})
+	fake.SetFile(string(shopWeb.Path), shopDefault, gitModulesFile, gitModules("../ui-kit.git"))
 	key, err := githubtest.NewKey()
 	if err != nil {
 		t.Fatal(err)
@@ -175,6 +214,23 @@ func TestForgeCloneChecksOutARepositoryTheRepositorySettingsRead(t *testing.T) {
 	blind, _ := startOn(t, p)
 	if text, isErr := p.cloneTool(blind, map[string]any{"repo": "example-org/docs-site"}); !isErr || !strings.HasPrefix(text, "moor refused forge_clone github.com/example-org/docs-site\n") || !strings.Contains(text, "Narrowest line: permissions.forge: {example-org/docs-site: [read]}") {
 		t.Errorf("a task with no access on shop-web: forge_clone answered error %v, %q, want the permissions.forge lines", isErr, text)
+	}
+}
+
+// forge_clone refuses a submodule the repository settings do not read, as it did before they could read any, with the
+// lines that lead with the read list.
+func TestForgeCloneRefusesASubmoduleTheRepositorySettingsDoNotRead(t *testing.T) {
+	t.Parallel()
+	p := readListCloneRig(t)
+	id, _ := startOn(t, p, domain.ForgeGrant{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush}})
+	_, db := p.tasks()
+	tk, err := db.Load(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kit := domain.ForgeRefusal(uiKit, tk.SpecRef(), "forge_clone", uiKit.String(), true)
+	if text, isErr := p.cloneTool(id, map[string]any{"repo": uiKit.String()}); !isErr || text != kit {
+		t.Errorf("forge_clone of the submodule ui-kit: error %v, %q, want the refusal %q", isErr, text, kit)
 	}
 }
 

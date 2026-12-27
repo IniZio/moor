@@ -292,15 +292,16 @@ func taskPolicy(ctx context.Context, svc *settings.Service, rs *readSets, kind d
 	return p, reads, err //nolint:wrapcheck // the web branches on the service's own errors
 }
 
-// readableRepos gives the repositories of a task that its Box proxy fetches with its forge credentials: of those it is
-// granted and those in its read set.
+// readableRepos gives the repositories of a task that its Box proxy fetches with its forge credentials and forge_clone
+// checks out: of those it is granted and those its repository settings read. A submodule or pinned skill source is
+// fetched by git alone and checked out by no forge_clone.
 func readableRepos(svc *settings.Service, rs *readSets) func(context.Context, domain.Task) ([]domain.Repo, error) {
 	return func(ctx context.Context, t domain.Task) ([]domain.Repo, error) {
 		p, reads, err := taskPolicy(ctx, svc, rs, domain.BoxProxy, domain.Rule{}, t)
 		if err != nil {
 			return nil, err
 		}
-		candidates := reads.Repos()
+		candidates := reads.SpecReads()
 		for _, r := range t.Repos {
 			candidates = append(candidates, r.Repo)
 		}

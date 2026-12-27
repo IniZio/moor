@@ -1,6 +1,8 @@
 package proxy
 
 import (
+	"cmp"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -88,11 +90,31 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 		}
 		return v
 	}
-	return refusedFetch(refused, advice, off)
+	return refusedFetch(refused, advice, cmp.Or(off, apiRead(pol, host, method, path)))
 }
 
-// refusedFetch is the refusal of a request no rule passes: for a fetch of off, a repository off the read set, its
-// missing forge grant, and for another fetch the advice in place of an entry to add.
+// reads is true for a forge call that reads, as forgeCall names it: a git fetch, or a GET or HEAD of GitHub's API. A
+// repository settings' read list opens these on another repository.
+func reads(action string) bool {
+	return action == gitClone || action == http.MethodGet || action == http.MethodHead
+}
+
+// apiRead is the repository a GET or HEAD of GitHub's API under /repos/{owner}/{name} reads, when it is another one
+// than the task's that its repository settings' read list would open, else none.
+func apiRead(pol *domain.Policy, host string, method domain.Method, path string) domain.Repo {
+	segs := strings.SplitN(strings.TrimPrefix(path, "/"), "/", 4)
+	if host != githubAPI || (method != "GET" && method != "HEAD") || len(segs) < 3 || segs[0] != "repos" || segs[1] == "" || segs[2] == "" {
+		return domain.Repo{}
+	}
+	repo := domain.Repo{Host: pol.Repo.Host, Path: domain.RepoPath(segs[1] + "/" + segs[2])}
+	if !pol.ReadListReaches(repo) {
+		return domain.Repo{}
+	}
+	return repo
+}
+
+// refusedFetch is the refusal of a request no rule passes: for a fetch or API read of off, a repository off the read
+// set, its missing forge grant, and for another fetch the advice in place of an entry to add.
 func refusedFetch(refused verdict, advice string, off domain.Repo) verdict {
 	if off.Path != "" {
 		return verdict{reason: domain.DenyForge, rule: refused.rule, forge: off}
