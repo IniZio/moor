@@ -220,7 +220,7 @@ func (s *SessionSweep) rowsOf(ctx context.Context, run *sweepRun, listed []domai
 func (s *SessionSweep) stale(ctx context.Context, key string, now time.Time) (bool, error) {
 	page, err := s.Blobs.List(ctx, key, "", 1)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("list %s: %w", key, err)
 	}
 	if len(page.Entries) == 0 || page.Entries[0].Key != key {
 		return false, nil

@@ -144,14 +144,20 @@ func TestTheSweepNeitherListsNorDeletesWhatIsNotUnderSessionsSlash(t *testing.T)
 	if r.blobs.has(keyFor("2", "expired")) || r.blobs.has(keyFor("3", "stray")) || len(r.blobs.keys()) != len(outside) {
 		t.Fatalf("the sweep left %v, want only the keys it has no business with", r.blobs.keys())
 	}
+	r.wantOnlySessionsSlashTouched()
+}
+
+// wantOnlySessionsSlashTouched fails for each list or delete the sweep made outside sessions/.
+func (r *sweepRig) wantOnlySessionsSlashTouched() {
+	r.t.Helper()
 	for _, p := range r.blobs.prefixes {
 		if !strings.HasPrefix(p, "sessions/") {
-			t.Errorf("the sweep listed %q", p)
+			r.t.Errorf("the sweep listed %q", p)
 		}
 	}
 	for _, e := range r.trail.all() {
 		if k, ok := strings.CutPrefix(e, "blob "); ok && !strings.HasPrefix(k, "sessions/") {
-			t.Errorf("the sweep deleted %q", k)
+			r.t.Errorf("the sweep deleted %q", k)
 		}
 	}
 }
