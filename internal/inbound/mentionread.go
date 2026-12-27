@@ -51,6 +51,24 @@ func (s *Service) readStart(ctx context.Context, in domain.Inbound, st *starting
 	return st
 }
 
+// mentionAhead reads the start of the comment's thread, with no transaction open, when its row as it is now holds no task,
+// so the transaction that claims the thread starts its task at once. A thread that changes before the claim is routed
+// again from the row the transaction sees; a read that fails here fails in the transaction, which names it.
+func (s *Service) mentionAhead(ctx context.Context, in domain.Inbound, st *starting) *starting {
+	if s.d.Threads == nil || st.whole() {
+		return st
+	}
+	c := in.Comment
+	th, found, err := s.d.Threads.Thread(ctx, c.ThreadKey(in.Source))
+	if err != nil || (found && th.Task != "") {
+		return st
+	}
+	if _, opened, err := s.d.Threads.PullOpener(ctx, c.Repo, c.Number); err != nil || opened {
+		return st
+	}
+	return s.readStart(ctx, in, st)
+}
+
 // writer reads who the comment's writer's account is linked to.
 func (s *Service) writer(ctx context.Context, c domain.Comment) starting {
 	var st starting

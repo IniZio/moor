@@ -140,8 +140,9 @@ type saidStart struct {
 	tasks task.Config
 }
 
-// unreadStart is a route that must start its thread's task on repo for by and was not given that start: the transaction
-// ends, the start is read with none open, and the route runs again.
+// unreadStart is a route that must start its thread's task on repo for by and was not given that start, since its thread
+// changed between the read before the transaction and the transaction: the transaction ends before it claims anything,
+// the start is read with none open, and the route runs again.
 type unreadStart struct {
 	repo domain.Repo
 	by   domain.Person
@@ -157,7 +158,35 @@ func (s *Service) saidStart(ctx context.Context, u unreadStart) (*saidStart, err
 	return &saidStart{repo: u.repo, by: u.by, id: id, tasks: s.pinned(ctx, u.repo, u.by, id, "")}, nil
 }
 
+// ahead reads, with no transaction open, what the route of in reads: the writer, the allowed repositories, and the start
+// the route makes on the thread's row as it is now, so the transaction that claims the thread starts its task at once.
 func (s *Service) ahead(ctx context.Context, in domain.Inbound) (read, error) {
+	pre, err := s.known(ctx, in)
+	if err != nil {
+		return pre, err
+	}
+	pre.start, err = s.startAhead(ctx, in, pre)
+	return pre, err
+}
+
+// startAhead reads the start the route of in makes on its thread's row as it is now, nil when that route starts nothing.
+func (s *Service) startAhead(ctx context.Context, in domain.Inbound, pre read) (*saidStart, error) {
+	k, ok := threadKeyOf(in)
+	if !ok || s.d.Threads == nil {
+		return nil, nil
+	}
+	th, found, err := s.d.Threads.Thread(ctx, k)
+	if err != nil {
+		return nil, fmt.Errorf("read the thread: %w", err)
+	}
+	route, by := routeOn(in, pre, threadOf(th, found))
+	if route.Kind != domain.RouteStart {
+		return nil, nil
+	}
+	return s.saidStart(ctx, unreadStart{repo: route.Repo, by: by})
+}
+
+func (s *Service) known(ctx context.Context, in domain.Inbound) (read, error) {
 	pre := read{known: true}
 	if in.Said != nil && in.Said.By != "" && s.d.Known != nil {
 		known, err := s.d.Known(ctx, in.Said.By)

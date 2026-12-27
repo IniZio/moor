@@ -46,7 +46,7 @@ func newMentionWorld(t *testing.T, cfg task.Config) *mentionWorld {
 		people: map[string]domain.Person{}, comments: map[int64]domain.Comment{}, heads: map[int]domain.PullHead{}, threads: map[domain.ThreadKey]domain.Thread{}, wins: map[domain.ThreadKey]domain.TaskID{}, won: map[domain.ThreadKey]domain.Thread{},
 	}
 	w.tasks = task.New(w.Memory, w.clock, cfg)
-	w.svc = inbound.New(inbound.Deps{Store: w, Numbers: w, Specs: w, Allowed: w, Branches: w, Pulls: w, People: w, Comments: w, Clock: w.clock, Config: cfg, Hands: w})
+	w.svc = inbound.New(inbound.Deps{Store: w, Numbers: w, Specs: w, Allowed: w, Branches: w, Pulls: w, People: w, Comments: w, Threads: w, Clock: w.clock, Config: cfg, Hands: w})
 	return w
 }
 

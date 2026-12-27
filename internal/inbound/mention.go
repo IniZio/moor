@@ -46,6 +46,7 @@ var errUnread = errors.New("the start was not read")
 func (s *Service) racedTx(ctx context.Context, in domain.Inbound, st *starting, fn func(tx Tx, st *starting) (mentioned, error)) (domain.InboundResult, error) {
 	var out mentioned
 	err := errRaced
+	st = s.mentionAhead(ctx, in, st)
 	for i := 0; i <= raceTries && (errors.Is(err, errRaced) || errors.Is(err, errUnread)); i++ {
 		if errors.Is(err, errUnread) {
 			st = s.readStart(ctx, in, st)

@@ -131,7 +131,7 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 		cfg = readsThePool(cfg, db)
 	}
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: cfg, Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen,
+		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: cfg, Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen, Threads: db,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	front := newSlackFront(slackSetup{

@@ -41,6 +41,13 @@ type People interface {
 	PersonOf(ctx context.Context, a domain.Account) (domain.Person, bool, error)
 }
 
+// Threads reads a thread's row, and the task that opened a pull request, with no transaction open.
+type Threads interface {
+	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
+	// PullOpener is the newest task that opened the pull request numbered pull on repo, and false when none did.
+	PullOpener(ctx context.Context, repo domain.Repo, pull int) (domain.TaskID, bool, error)
+}
+
 // Comments reads a comment as its source gives it now.
 type Comments interface {
 	// Comment reads comment id on repo, with its writer's permission when it names the App, and false when it is gone.
