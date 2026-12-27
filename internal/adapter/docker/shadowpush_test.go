@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,9 @@ import (
 )
 
 // shadowPushTests are the shadow forge's tests of pushes to a blobless copy of a repository.
+// shadowPushRuns is how often the proxy image runs each of shadowPushTests.
+const shadowPushRuns = 10
+
 var shadowPushTests = []string{
 	"TestAThinPushAgainstAFileTheCopyLacksLands",
 	"TestAPushOfManyFilesAgainstOldVersionsTheCopyLacksLandsThinOrNot",
@@ -21,7 +25,9 @@ var shadowPushTests = []string{
 
 // The shadow forge takes a Try's push with the git the proxy image ships, not the one of the host or the CI runner:
 // git 2.51 and later fail a push whose thin pack names a file the blobless copy lacks, unless the copy fetches it first.
-// This runs the shadow forge's tests as a static binary in the proxy image.
+// This runs the shadow forge's tests as a static binary in the proxy image, shadowPushRuns times each on half a CPU.
+// receive-pack relays git's messages to the pusher 128 bytes a read, so a line splits across two packets only when
+// a slow read finds it behind another one: half a CPU split a push of 6 files 1 run in 4, a free one 1 in 20.
 func TestAPushToABloblessShadowLandsUnderTheProxyImagesGit(t *testing.T) {
 	t.Parallel()
 	cfg := adapter(t)
@@ -43,17 +49,19 @@ func TestAPushToABloblessShadowLandsUnderTheProxyImagesGit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
 	args := []string{
-		"run", "--rm", "--name", cfg.Prefix + "-shadowpush", "--network", "none", "--read-only", "--tmpfs", "/tmp:exec,size=1g",
+		"run", "--rm", "--name", cfg.Prefix + "-shadowpush", "--network", "none", "--read-only", "--tmpfs", "/tmp:exec,size=1g", "--cpus", "0.5",
 		"-v", bin + ":/shadowforge.test:ro", "--entrypoint", "/shadowforge.test", testImages.Proxy,
-		"-test.v", "-test.run", "^(" + strings.Join(shadowPushTests, "|") + ")$",
+		"-test.v", "-test.count", strconv.Itoa(shadowPushRuns), "-test.run", "^(" + strings.Join(shadowPushTests, "|") + ")$",
 	}
 	out, err := exec.CommandContext(ctx, "docker", dockertest.Owned(args)...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("the shadow forge's push tests under the proxy image: %v:\n%s", err, out)
 	}
 	for _, name := range shadowPushTests {
-		if !strings.Contains(string(out), "--- PASS: "+name+" ") {
-			t.Errorf("%s did not pass under the proxy image:\n%s", name, out)
+		got := strings.Count(string(out), "--- PASS: "+name+" ")
+		t.Logf("%s passed %d of %d runs under the proxy image", name, got, shadowPushRuns)
+		if got != shadowPushRuns {
+			t.Errorf("%s passed %d of %d runs under the proxy image:\n%s", name, got, shadowPushRuns, out)
 		}
 	}
 }

@@ -19,13 +19,14 @@ func lockfile(change int) string {
 // A Box whose clone came from the git cache, not through the copy, pushes a change to a file whose old version the
 // blobless copy never fetched, and of a second such file. git sends a thin pack against that version, and the push lands.
 func TestAThinPushAgainstAFileTheCopyLacksLands(t *testing.T) {
+	needsGit251(t)
 	a := newArm(t)
 	src := filepath.Join(t.TempDir(), "src")
 	mustGit(t, ".", "clone", "-q", a.bare, src)
 	commitFile(t, src, "uv.lock", lockfile(0))
 	commitFile(t, src, "package-lock.json", lockfile(10))
 	mustGit(t, src, "push", "-q", "origin", "main")
-	_, url := a.mustOpen(t, a.view())
+	sh, url := a.mustOpen(t, a.view())
 	dir := filepath.Join(t.TempDir(), "box")
 	mustGit(t, ".", "clone", "-q", "--filter=blob:none", a.up, dir)
 	mustGit(t, dir, "remote", "set-url", "--push", "origin", url)
@@ -38,4 +39,5 @@ func TestAThinPushAgainstAFileTheCopyLacksLands(t *testing.T) {
 	if got, want := refs(t, url)["refs/heads/try/lock"], mustGit(t, dir, "rev-parse", "HEAD"); got != want {
 		t.Errorf("the copy has try/lock at %q, want %s", got, want)
 	}
+	wantBasesFetched(t, sh, 1)
 }

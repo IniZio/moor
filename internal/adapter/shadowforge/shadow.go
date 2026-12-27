@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -43,6 +44,8 @@ type Shadow struct {
 	maxBody  int64
 	// maxBases is the most old files one push may need fetched from the forge.
 	maxBases int
+	// basesFetched counts the old files the copy fetched for pushes, outside receive-pack's quarantine.
+	basesFetched atomic.Int64
 }
 
 // Store is the stored copy of one repository of an arm run, which every proxy of the arm loads and saves to.
