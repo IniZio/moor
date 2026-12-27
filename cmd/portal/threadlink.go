@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/IniZio/moor/internal/adapter/slack"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -63,15 +64,34 @@ func (a asks) linkTarget(ctx context.Context, t domain.Task, name string) (domai
 		return domain.Repo{}, "", err
 	}
 	linked, err := a.linkedChannel(ctx, t, repo)
-	switch {
-	case err != nil:
+	if err == nil {
+		err = a.linkedRefusal(ctx, repo, linked, channel)
+	}
+	if err != nil {
 		return domain.Repo{}, "", err
-	case linked == channel:
-		return domain.Repo{}, "", linkRefused(domain.LinkHere(repo))
-	case linked != "":
-		return domain.Repo{}, "", linkRefused(domain.LinkElsewhere(repo, linked))
 	}
 	return repo, channel, nil
+}
+
+// linkedRefusal refuses the link of repo, whose slack line names linked, to the thread's channel: linked here already
+// when the line names this channel by its id or by its name, the test a mention uses, and linked elsewhere for any
+// other channel. A line that names no channel refuses nothing.
+func (a asks) linkedRefusal(ctx context.Context, repo domain.Repo, linked, channel string) error {
+	if linked == "" {
+		return nil
+	}
+	ref := slack.ChannelRef{ID: channel}
+	if !namesChannel(linked, ref) && a.channels != nil {
+		got, err := a.channels(ctx, channel)
+		if err != nil {
+			return linkRefused("moor could not ask Slack the name of this channel, so it cannot tell whether " + linked + " is this channel. Propose the link again in a minute.")
+		}
+		ref = got
+	}
+	if namesChannel(linked, ref) {
+		return linkRefused(domain.LinkHere(repo))
+	}
+	return linkRefused(domain.LinkElsewhere(repo, linked))
 }
 
 // linkedChannel is the channel repo's newest settings name in their slack key, empty for none.
@@ -186,7 +206,7 @@ func (a asks) saveLink(ctx context.Context, ask domain.Ask, channel string, by d
 	switch {
 	case errors.As(err, &stale):
 		spec, cur, rerr := a.repoSpecs.Spec(ctx, ask.Spec.Settings(domain.Task{}))
-		if rerr == nil && strings.TrimSpace(spec.Slack.Channel) == channel {
+		if rerr == nil && namesChannel(spec.Slack.Channel, slack.ChannelRef{ID: channel}) {
 			return cur.N, nil
 		}
 		return 0, linkRefused(domain.LinkStale(ask.Spec.Repo, stale.Newest))

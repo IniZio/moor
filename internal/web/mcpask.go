@@ -170,6 +170,9 @@ func (t taskScope) proposeLink(ctx context.Context, s *server, call proposeCall)
 	case strings.TrimSpace(in.Why) == "":
 		return toolRefusal("a proposal needs its why: the title line, then the reason\n"), nil, nil
 	}
+	if task, err := s.deps.Tasks.Load(ctx, t.task); err != nil || !task.OwnsNoRepo {
+		return toolRefusal(domain.LinkOwnRepo + "\n"), nil, err
+	}
 	in.Target = targetRepoSpec
 	ask := domain.Ask{Key: proposalKey(call), Kind: domain.AskPropose, Text: in.Why, Spec: &domain.SpecChange{}}
 	return t.proposeDoc(ctx, s, in, ask, func(ask domain.Ask) (domain.Ask, error) {
