@@ -36,7 +36,7 @@ const (
 )
 
 // errDecidingNow refuses a decider that finds another's claim on the ask, at once and never after a wait.
-var errDecidingNow = fmt.Errorf("%w: Someone is deciding this now. Try again in a moment", domain.ErrRefused)
+var errDecidingNow = domain.ErrDecidingNow
 
 // errTooSlow refuses a decision that ran out of time before its first write: nothing changed.
 var errTooSlow = fmt.Errorf("%w: This took too long, so nothing changed. Try again", domain.ErrRefused)

@@ -19,7 +19,7 @@ const repoSpecDoc = "repo_spec"
 // askColumns read a proposal's document from doc, or from the columns a build from before doc wrote.
 const askColumns = `id, COALESCE(task_id, ''), proposed_by, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, ` +
 	`COALESCE(doc, task_spec_file, CASE WHEN repo_spec_base IS NOT NULL THEN '` + repoSpecDoc + `' END), COALESCE(doc_base, task_spec_base, repo_spec_base), ` +
-	`COALESCE(doc_text, task_spec_text, repo_spec_text), expires_at, delivery, undelivered, answered_at, decision, COALESCE(doc_repo, '')`
+	`COALESCE(doc_text, task_spec_text, repo_spec_text), expires_at, delivery, undelivered, answered_at, decision, COALESCE(answer_line, ''), COALESCE(doc_repo, '')`
 
 const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
@@ -30,7 +30,7 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var docRepo string
 	var expires, answeredAt *time.Time
 	if err := row.Scan(&a.ID, &a.Task, &a.From, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
-		&doc, &docBase, &docText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &a.Decision, &docRepo); err != nil {
+		&doc, &docBase, &docText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &a.Decision, &a.Line, &docRepo); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
@@ -148,17 +148,31 @@ func (s *Store) AnswerHeld(ctx context.Context, c DecisionClaim, answer, decisio
 	return s.answerAsk(ctx, c, answer, decision, by)
 }
 
+// answerLine is the context key of the said line an answer comes from.
+type answerLine struct{}
+
+// AnswerFromLine is ctx for the answer a line said on a chat surface gives: the ask's answer keeps line, written in the
+// statement that records the answer, so a second pass of the line finds the ask answered by it.
+func AnswerFromLine(ctx context.Context, line string) context.Context {
+	return context.WithValue(ctx, answerLine{}, line)
+}
+
+func answerLineOf(ctx context.Context) string {
+	line, _ := ctx.Value(answerLine{}).(string)
+	return line
+}
+
 // ErrClaimLost refuses the answer of a decider whose claim on the ask ran out or was taken by another before it wrote.
 var ErrClaimLost = fmt.Errorf("%w: the claim on deciding it ran out first, so nothing was recorded", domain.ErrRefused)
 
 func (s *Store) answerAsk(ctx context.Context, c DecisionClaim, answer, decision string, by domain.Person) (domain.Ask, error) {
 	task, id := c.Task, c.Ask
 	query := `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now(), decision = $5, deciding_until = NULL,
-		delivery = CASE WHEN $5 = '' THEN delivery ELSE $6 END
+		delivery = CASE WHEN $5 = '' THEN delivery ELSE $6 END, answer_line = NULLIF($7, '')
 		WHERE ` + ofTask + ` AND id = $2 AND answer IS NULL AND superseded_at IS NULL`
-	args := []any{string(task), id, answer, string(by), decision, string(domain.AnswerDue)}
+	args := []any{string(task), id, answer, string(by), decision, string(domain.AnswerDue), answerLineOf(ctx)}
 	if !c.Until.IsZero() {
-		query += ` AND deciding_until = $7 AND deciding_until > now()`
+		query += ` AND deciding_until = $8 AND deciding_until > now()`
 		args = append(args, c.Until)
 	}
 	tag, err := s.db.Exec(ctx, query, args...)
