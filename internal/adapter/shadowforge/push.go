@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -60,7 +61,7 @@ func (sh *Shadow) land(ctx context.Context, r *http.Request) ([]byte, error) {
 	}
 	defer kept.close()
 	protocol := r.Header.Get("Git-Protocol")
-	answer, moved, err := sh.take(ctx, body, protocol)
+	answer, moved, err := sh.takeWithBases(ctx, body, kept, protocol)
 	for try := 1; err == nil && moved; try++ {
 		saved := sh.save(ctx)
 		if saved == nil {
@@ -73,7 +74,7 @@ func (sh *Shadow) land(ctx context.Context, r *http.Request) ([]byte, error) {
 			sh.reset(ctx)
 			return sh.git.receive(ctx, body, protocol, couldNotSave)
 		}
-		answer, moved, err = sh.take(ctx, body, protocol)
+		answer, moved, err = sh.takeWithBases(ctx, body, kept, protocol)
 	}
 	return answer, err
 }
@@ -82,6 +83,30 @@ func (sh *Shadow) land(ctx context.Context, r *http.Request) ([]byte, error) {
 // the load failed.
 func (sh *Shadow) loadNewer(ctx context.Context, saved error) bool {
 	return errors.Is(saved, domain.ErrCopyMoved) && sh.sync(ctx) == nil
+}
+
+// unfetched finds, in git's answer to a push, the object its unpack could not fetch from the forge. git since 2.51
+// refuses that lazy fetch of a thin pack's base inside receive-pack's quarantine.
+var unfetched = regexp.MustCompile(`could not fetch ([0-9a-f]{40,64}) from promisor remote`)
+
+// takeWithBases is take, which, when git could not fetch a base of the push's thin pack that the blobless copy lacks,
+// fetches it outside the quarantine and gives git the push again. A base the forge does not give leaves git's answer.
+func (sh *Shadow) takeWithBases(ctx context.Context, body io.Reader, kept *spool, protocol string) ([]byte, bool, error) {
+	fetched := map[string]bool{}
+	for {
+		answer, moved, err := sh.take(ctx, body, protocol)
+		m := unfetched.FindSubmatch(answer)
+		if err != nil || moved || m == nil || fetched[string(m[1])] {
+			return answer, moved, err
+		}
+		fetched[string(m[1])] = true
+		if env, err := sh.git.env(ctx); err != nil || sh.git.fetch(ctx, env, []string{string(m[1])}) != nil {
+			return answer, false, nil //nolint:nilerr // git's own answer says why the push failed
+		}
+		if body, err = kept.again(); err != nil {
+			return nil, false, err
+		}
+	}
 }
 
 // take gives git the push body, and is true when git moved a ref.
