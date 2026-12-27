@@ -11,14 +11,16 @@ import (
 	"github.com/IniZio/moor/internal/inbound"
 )
 
-// countedLinks counts the link states a front keeps.
+// countedLinks counts the link states a front keeps, and holds the last.
 type countedLinks struct {
 	surfaceLinks
-	n atomic.Int32
+	n    atomic.Int32
+	last atomic.Pointer[string]
 }
 
 func (c *countedLinks) SetSurfaceLink(ctx context.Context, surface, reason string, at time.Time) error {
 	c.n.Add(1)
+	c.last.Store(&reason)
 	return c.surfaceLinks.SetSurfaceLink(ctx, surface, reason, at) //nolint:wrapcheck // the store names the surface
 }
 

@@ -293,7 +293,7 @@ func (s *Service) open(ctx context.Context, key string) ([]byte, error) {
 	}
 	plain, err := s.sealer.Open(sealed.Ciphertext, sealed.KeyID)
 	if err != nil {
-		return nil, fmt.Errorf("open the secret %q: %w", key, err)
+		return nil, fmt.Errorf("open the secret %q: %w: %w", key, domain.ErrUnreadableSecret, err)
 	}
 	return plain, nil
 }
