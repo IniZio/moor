@@ -8,8 +8,11 @@ import (
 )
 
 func (a asks) proposeRepoSpec(ctx context.Context, t domain.Task, in domain.Ask) (domain.Ask, error) {
-	if a.repoSpecs == nil {
+	switch {
+	case a.repoSpecs == nil:
 		return domain.Ask{}, fmt.Errorf("%w: this portal keeps no repository settings", domain.ErrRefused)
+	case t.OwnsNoRepo(a.homeRepo):
+		return domain.Ask{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoRepoSpecHere)
 	}
 	cur, err := a.repoSpecBase(ctx, t)
 	if err != nil {

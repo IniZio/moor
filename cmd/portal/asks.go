@@ -36,10 +36,12 @@ type asks struct {
 	specSaved func(ctx context.Context, file string, v domain.SettingsVersion, by domain.Person, sight domain.Sight)
 	// policy is the policy a task's Box proxy reads and its blocked requests, as reaching sets it.
 	policy func(context.Context, domain.Task) (domain.Policy, []domain.BlockedRequest, error)
+	// homeRepo is the organisation home, the repository of a thread's task that owns none.
+	homeRepo domain.Repo
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, cfg.home.repo}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {

@@ -195,7 +195,8 @@ func (s *Store) RunAhead(ctx context.Context, t domain.Task) (domain.Task, bool,
 }
 
 // HasNewer tells whether a task of the same work as t, past waiting, was created after it. The order is the one
-// that names the task that replaced a superseded one: creation time, then the id's length and the id.
+// that names the task that replaced a superseded one: creation time, then the id's length and the id. A chat thread's
+// task is work of its own, so no other plain prompt is newer than it, nor is it newer than another.
 func (s *Store) HasNewer(ctx context.Context, t domain.Task) (bool, error) {
 	w := t.Work()
 	sql, args := newerEvented, []any{string(w.Repo.Host), string(w.Repo.Path), string(t.ID), string(w.Spec), string(w.Source), string(w.Group)}
@@ -214,7 +215,8 @@ const newerAfter = `SELECT EXISTS (SELECT 1 FROM tasks n WHERE n.repo_host = $1 
 
 const (
 	newerEvented = newerAfter + ` AND n.spec_name = $4 AND n.event_source = $5 AND n.event_group = $6)`
-	newerPrompt  = newerAfter + ` AND n.event_source IS NULL AND n.started_by = $4)`
+	newerPrompt  = newerAfter + ` AND n.event_source IS NULL AND n.started_by = $4
+		AND NOT EXISTS (SELECT 1 FROM threads h WHERE h.task_id IN (n.id, $3)))`
 )
 
 // Both reads end on the columns of the unique event key, so they walk its index.

@@ -1,0 +1,63 @@
+package domain
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// OwnsNoRepo is true for a task a chat thread started on no repository of its own: a plain prompt on the organisation
+// home that holds no action there. Such a task reaches only the repositories its grants name, so a person is shown no
+// repository for it.
+func (t Task) OwnsNoRepo(home Repo) bool {
+	return home.Complete() && t.Spec == nil && t.Event == nil && sameRepo(t.Repo, home) && len(t.Grant(t.Repo)) == 0
+}
+
+// NoRepoSpecHere refuses a repo_spec proposal from a task with no repository of its own, which has no settings to change.
+const NoRepoSpecHere = "This task has no repository of its own, so propose target home, settings or task_spec, and propose a repository's settings from a task on that repository."
+
+// AmongGrants are the grants a task with no repository of its own takes on repo, from what repo's settings give prompts:
+// each grant on "." named for repo, read when they set none, and none when they give nothing.
+func AmongGrants(repo Repo, prompts []ForgeGrant) []ForgeGrant {
+	if len(prompts) == 0 {
+		return []ForgeGrant{{Repo: repo, Actions: []ForgeAction{ForgeRead}}}
+	}
+	var out []ForgeGrant
+	for _, g := range prompts {
+		if g.Here && len(g.Reach()) > 0 {
+			g.Here, g.Repo = false, repo
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// amongMax is how many repositories AmongText lists, as many as the card that asks which offers.
+const amongMax = 40
+
+// AmongText is what a task with no repository of its own is told after the person's words: each repository it may
+// reach with the access it starts with there in a word, and how to begin.
+func AmongText(access []StartAccess) string {
+	lines := []string{"This thread has no repository of its own. The channel names these, each with the access you start with:"}
+	for i, a := range access {
+		if i == amongMax {
+			lines = append(lines, "- and "+strconv.Itoa(len(access)-amongMax)+" more")
+			break
+		}
+		lines = append(lines, "- "+a.Repo.String()+": "+accessWord(a.Actions))
+	}
+	lines = append(lines, "Call forge_clone with the repository the work needs. Its answer says where the checkout is.",
+		"If it is unclear which, ask the person in this thread in words.")
+	return strings.Join(lines, "\n")
+}
+
+// accessWord is the access actions give in a word: none, read, or write for anything past read.
+func accessWord(actions []ForgeAction) string {
+	switch {
+	case len(actions) == 0:
+		return "none"
+	case slices.ContainsFunc(actions, func(a ForgeAction) bool { return a != ForgeRead }):
+		return "write"
+	}
+	return "read"
+}

@@ -72,6 +72,9 @@ type slackRig struct {
 	statusWrap func(statusStore) statusStore
 	// grants are what a prompt start is granted on its repository.
 	grants []domain.ForgeGrant
+	// home is where a thread with no repository of its own starts, admitted each repository a start asked Admit of.
+	home     domain.Repo
+	admitted []domain.Repo
 }
 
 func newSlackRig(t *testing.T, opts ...slacktest.Option) *slackRig {
@@ -107,6 +110,7 @@ func (r *slackRig) ownKey(_ context.Context, who domain.Person, harness string) 
 func (r *slackRig) config() task.Config {
 	c := slackCfg
 	c.OwnKey = r.ownKey
+	c.Admit = r.admit
 	c.PromptForge = func(_ context.Context, repo domain.Repo) ([]domain.ForgeGrant, int, error) {
 		if r.broken[repo] {
 			return nil, 0, errBadSettings
@@ -148,7 +152,7 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 	cards, status := r.statusOf(db, allowed)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: cfg, Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen, Threads: db,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cards: cards,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cards: cards, HomeRepo: r.home,
 	})
 	front := newSlackFront(slackSetup{
 		api: r.fake.API(), appToken: func(context.Context) (string, error) { return slacktest.AppToken, nil },

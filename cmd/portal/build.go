@@ -119,7 +119,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warmCtx, stopWarm := context.WithCancel(ctx)
 	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs, repoSpecs)
 	taskCfg := serviceConfig(cfg, db, svc, repoSpecs, reads)
-	tasks, slackCards := withSlackCards(task.New(db, systemClock{}, taskCfg), svc, db, repos.Allowed, cfg.publicURL, hub.show)
+	tasks, slackCards := withSlackCards(task.New(db, systemClock{}, taskCfg), svc, db, repos.Allowed, cfg, hub.show)
 	fan := pushFan{warms}
 	if hub.pushes != nil {
 		fan = append(fan, hub.pushes)

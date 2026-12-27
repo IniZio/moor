@@ -26,6 +26,9 @@ type StartInput struct {
 	// RepoDefault is a start where the person picked no access: the task takes what the repository's settings give
 	// prompts, or read when they give none. Forge is then not read.
 	RepoDefault bool
+	// Among are the repositories a task started on no repository of its own may reach, each with what its settings give
+	// prompts. Repo is then the organisation home, Forge and RepoDefault are not read, and the prompt lists them.
+	Among []domain.Repo
 	// Said is the line written outside moor that started the task, such as a mention in Slack, nil for a start in moor.
 	// The task records it as a line that went in with the prompt, so a reply finds the mention and nothing types it again.
 	Said *domain.MessageData
@@ -88,6 +91,9 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 // that says where the access came from. The settings that set none give read. Settings that cannot be read fail the
 // start: there is no fallback.
 func (s *Service) startingAccess(ctx context.Context, in StartInput) (StartInput, string, error) {
+	if len(in.Among) > 0 {
+		return s.amongAccess(ctx, in)
+	}
 	if !in.RepoDefault {
 		return in, "", nil
 	}
@@ -101,6 +107,23 @@ func (s *Service) startingAccess(ctx context.Context, in StartInput) (StartInput
 		in.Forge = []domain.ForgeGrant{{Here: true, Actions: got.Actions}}
 	}
 	return in, domain.StartNote(got), nil
+}
+
+// amongAccess gives in the access each repository of Among gives prompts, on that repository alone, and lists them in its
+// prompt.
+func (s *Service) amongAccess(ctx context.Context, in StartInput) (StartInput, string, error) {
+	in.Forge = nil
+	access := make([]domain.StartAccess, len(in.Among))
+	for i, repo := range in.Among {
+		grants, version, err := s.promptForge(ctx, repo)
+		if err != nil {
+			return in, "", err
+		}
+		in.Forge = append(in.Forge, domain.AmongGrants(repo, grants)...)
+		access[i] = domain.SettingsAccess(repo, grants, version)
+	}
+	in.Prompt += "\n\n" + domain.AmongText(access)
+	return in, "", nil
 }
 
 // promptForge reads the access the settings of repo give prompts, and their version.
