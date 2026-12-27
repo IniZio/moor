@@ -46,7 +46,7 @@ func AmongText(access []StartAccess) string {
 		}
 		lines = append(lines, "- "+a.Repo.String()+": "+accessWord(a.Actions))
 	}
-	lines = append(lines, "Call forge_clone with the repository the work needs. Its answer says where the checkout is.",
+	lines = append(lines, "You have no checkout yet. Call forge_clone with the repository the work needs. Its answer says where the checkout is.",
 		"If it is unclear which, ask the person in this thread in words.")
 	return strings.Join(lines, "\n")
 }

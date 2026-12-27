@@ -47,7 +47,7 @@ func TestAThreadIsToldEachRepositoryWithItsAccessInAWordAndHowToBegin(t *testing
 	want := "This thread has no repository of its own. The channel names these, each with the access you start with:\n" +
 		"- github.com/oursky/shop-web: read\n" +
 		"- github.com/oursky/shop-api: none\n" +
-		"Call forge_clone with the repository the work needs. Its answer says where the checkout is.\n" +
+		"You have no checkout yet. Call forge_clone with the repository the work needs. Its answer says where the checkout is.\n" +
 		"If it is unclear which, ask the person in this thread in words."
 	if got != want {
 		t.Errorf("told\n%s\nwant\n%s", got, want)
