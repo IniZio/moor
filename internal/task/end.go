@@ -46,7 +46,7 @@ func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, err
 		case t.State == domain.Waiting:
 			return e.run(t, op{signal: domain.AskExpired, settled: []domain.State{domain.Unanswered}, reason: "nobody answered the ask in time"})
 		case t.State == domain.Running && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
-			return e.run(t, op{signal: domain.TurnEnded, reason: domain.ReasonIdleDone})
+			return e.run(t, op{signal: domain.TurnEnded, reason: e.idleReason(t)})
 		}
 		return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: "time limit reached"})
 	})
@@ -156,7 +156,30 @@ func (e env) steerLive(t domain.Task) (decision, error) {
 	case !t.Takes(domain.Steered):
 		return decision{task: t}, nil
 	}
-	return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}, reason: domain.ReasonWoken})
+	return e.awaitTurn(e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}, reason: domain.ReasonWoken}))
+}
+
+// awaitTurn gives a thread's task that d moved to running the time by which its runner must report the agent working: a
+// line typed into an idle agent begins a turn only when the agent takes it, and a slash command or a lone key begins none.
+func (e env) awaitTurn(d decision, err error) (decision, error) {
+	if err == nil && len(d.rows) > 0 && d.task.State == domain.Running && e.flow(d.task) == domain.Threaded {
+		d.task.IdleUntil = e.now.Add(domain.TurnBeginsWithin)
+	}
+	return d, err
+}
+
+// awaitsTurn tells a thread's task that waits for its runner to report the turn a message began.
+func (e env) awaitsTurn(t domain.Task) bool {
+	return t.State == domain.Running && e.flow(t) == domain.Threaded && !t.IdleUntil.IsZero()
+}
+
+// idleReason is why a running task past its idle time stops: a thread's agent began no turn after the line that ran it,
+// and a free prompt's answered in its session.
+func (e env) idleReason(t domain.Task) string {
+	if e.flow(t) == domain.Threaded {
+		return domain.ReasonNoTurn
+	}
+	return domain.ReasonIdleDone
 }
 
 // inputPending tells whether a person sent input to the task since its last move, which for a done task is the move

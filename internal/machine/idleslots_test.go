@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -75,6 +76,37 @@ func TestAMessageToAParkedThreadTaskIsTypedOnlyOnceItsSlotIsBack(t *testing.T) {
 		t.Fatalf("i1 = %s, line typed %v; want it running with the line typed once its slot is back", got.State, k.sentTo("i1", "and the header"))
 	}
 	k.followsReports("i1")
+}
+
+// A key in the terminal of a thread task that gave up its slot, which stores no line, has it wait for its slot. The slot
+// comes back with no message to type, and when the runner reports no turn the task is idle again once
+// domain.TurnBeginsWithin passes, counted from the slot coming back, not from the key.
+func TestAParkedThreadWokenWithNothingToTypeIsIdleAgainWhenNoTurnBegins(t *testing.T) {
+	k := newKeepRig(t)
+	k.h.proto = wire.Proto
+	k.link.parts = map[string][]wire.ListedPart{}
+	k.link.flip = true
+	k.h.slots = 1
+	k.h.c.cfg.Store = slotStore{readStore{mem: k.mem}}
+	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
+	k.threadOn("i1")
+	k.clock.Advance(domain.ParkAfter)
+	k.expire()
+	k.reconcile()
+	if _, err := k.svc.Steer(context.Background(), "i1"); err != nil {
+		t.Fatal(err)
+	}
+	k.clock.Advance(9 * time.Minute)
+	k.placeOnce()
+	k.expire()
+	if got := k.load("i1"); got.State != domain.Running {
+		t.Fatalf("i1 = %s awaits %q once its slot is back, want running", got.State, got.Awaits)
+	}
+	k.clock.Advance(domain.TurnBeginsWithin)
+	k.expire()
+	if got := k.load("i1"); !got.Idle() || got.HoldsNoSlot() || got.IdleUntil.IsZero() {
+		t.Fatalf("i1 = %s awaits %q, park at %v; want idle with its slot and a park time", got.State, got.Awaits, got.IdleUntil)
+	}
 }
 
 // followsReports has the runner report the agent of task id working on turn 2 and then ending it: the task runs, then

@@ -102,6 +102,28 @@ func TestAThreadsTaskIdlesAfterItsTurnAndEveryLineWakesItUntilADayPasses(t *test
 	}
 }
 
+// A line in the thread that begins no turn, such as a slash command, runs the idle task only until TurnBeginsWithin passes
+// with no working line: then it is idle again, and ten minutes later its Box stops and its slot is free. The line takes
+// the road a line typed on the task's page takes.
+func TestAThreadLineThatBeginsNoTurnLeavesItsTaskIdleAndFreesItsSlotLater(t *testing.T) {
+	t.Parallel()
+	w := newWakeRig(t)
+	seq := w.lastSeq()
+	w.publish()
+	w.turnEnds(1)
+	w.say(0, "/compact")
+	w.is("a line to the idle task", domain.Running, "", false)
+	w.clock.Advance(domain.TurnBeginsWithin)
+	w.sweep()
+	w.is("no turn within the time", domain.Waiting, domain.AwaitsIdle, false)
+	w.clock.Advance(domain.ParkAfter)
+	w.sweep()
+	w.is("ten minutes on", domain.Waiting, domain.AwaitsIdleParked, true)
+	if got := w.moves(seq); !slices.Contains(got, "running to waiting: "+domain.ReasonNoTurn) {
+		t.Errorf("moves %q, want one for %q", got, domain.ReasonNoTurn)
+	}
+}
+
 // A person's End ends an idle thread task, kept as any done task is.
 func TestAPersonsEndEndsAnIdleThreadTask(t *testing.T) {
 	t.Parallel()

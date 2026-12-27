@@ -36,6 +36,12 @@ func slotBack(r *reviewRig) {
 // start of a turn while it is idle.
 func hears(r *reviewRig) { r.take(r.h.svc.Hear(r.h.ctx(), r.id, line("mei", "also the footer"))) }
 
+// steers is a line that begins no turn, such as a slash command: no working line follows it.
+func steers(r *reviewRig) { r.take(r.h.svc.Steer(r.h.ctx(), r.id)) }
+
+// awaitsTurn is TurnBeginsWithin passing, then the sweep.
+func awaitsTurn(r *reviewRig) { r.sweepAfter(domain.TurnBeginsWithin) }
+
 // worksAfter is the agent's working line after n ended turns, as a late one carries.
 func worksAfter(n int64) reviewStep {
 	return func(r *reviewRig) { r.report(task.Report{Kind: task.Working, Turn: n}) }
@@ -67,6 +73,11 @@ var threadTable = []struct {
 	{"38 idle, an old working line heard again", seq(runs, pubs("d1"), heard(1), worksAfter(0), parks)},
 	{"39 idle, publishes", seq(runs, heard(1), pubs("d1"))},
 	{"40 idle, a working line with no message", seq(runs, heard(1), works, heard(2))},
+	{"41 idle, a line that begins no turn", seq(runs, heard(1), steers, awaitsTurn)},
+	{"42 idle, a line that begins no turn, ten minutes on", seq(runs, heard(1), steers, awaitsTurn, parks)},
+	{"43 idle, a line, a short turn, the time passes", seq(runs, heard(1), steers, heard(2), awaitsTurn)},
+	{"44 idle, a line, a working line, the time passes", seq(runs, heard(1), steers, works, awaitsTurn)},
+	{"45 parked, publishes", seq(runs, heard(1), parks, pubs("d1"))},
 }
 
 func driveThread(t *testing.T, flow domain.Flow, s []reviewStep) string {
@@ -158,7 +169,7 @@ func differing(t *testing.T, rows []threadRow) []string {
 	return out
 }
 
-const wantThreadTable = `164 rows, 47 differ
+const wantThreadTable = `174 rows, 52 differ
 01 review turn ends, no new version      thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>done
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running
 01b review turn ends with the old number thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>done
@@ -196,9 +207,9 @@ const wantThreadTable = `164 rows, 47 differ
 10d done on an error, reopened, turn ends thread develop: running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running,running>running
 11 idle done, reopened, publishes v1     thread develop: running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
-                                                now:     error task person-1: transition refused: published on waiting in a thread task
+                                                now:     error task person-1: transition refused: this thread gave up its machine slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again
 11b same, then review turn ends          thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>done,done>running,running>done
-                                                now:     error task person-1: transition refused: published on waiting in a thread task
+                                                now:     error task person-1: transition refused: this thread gave up its machine slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again
 12b failed with v1 before its turn ended, reopened thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>failed,failed>queued,queued>starting,starting>running,running>done
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>failed,failed>queued,queued>starting,starting>running,running>running
 13b same, then review turn ends          thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>failed,failed>queued,queued>starting,starting>running,running>done
@@ -253,4 +264,14 @@ const wantThreadTable = `164 rows, 47 differ
                                                 now:     running reason="published version 1" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>running awaits=
 40 idle, a working line with no message  thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle
+41 idle, a line that begins no turn      thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
+                                                now:     waiting reason="no turn began after the last message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle
+42 idle, a line that begins no turn, ten minutes on thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
+                                                now:     waiting reason="no turn began after the last message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle-parked
+43 idle, a line, a short turn, the time passes thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
+                                                now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle
+44 idle, a line, a working line, the time passes thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
+                                                now:     running reason="a message woke it" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
+45 parked, publishes                     thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+                                                now:     error task person-1: transition refused: this thread gave up its machine slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again awaits=woken
 `

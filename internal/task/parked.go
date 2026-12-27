@@ -102,7 +102,7 @@ func (e env) slotBack(t domain.Task, _ Report) (decision, error) {
 	if t.Awaits == domain.AwaitsWoken {
 		back = op{signal: domain.Steered, reason: domain.ReasonWokenSlotBack}
 	}
-	d, err := e.run(t, back)
+	d, err := e.awaitTurn(e.run(t, back))
 	d.rows = append(d.rows, note)
 	return d, err
 }

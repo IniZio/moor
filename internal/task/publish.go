@@ -78,6 +78,10 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in PublishInput
 		drop = withdrawnBlobs(id, versions, in.Withdraw, d)
 		return d, err
 	})
+	if errors.Is(err, domain.ErrIdleSlotGivenUp) {
+		_, slotErr := s.WantSlot(ctx, id)
+		return out, errors.Join(err, slotErr)
+	}
 	if err != nil {
 		return out, err
 	}
@@ -197,8 +201,11 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 }
 
 // awake runs an idle thread's task whose agent publishes: only a working agent publishes, as in a turn too short for the
-// runner to report it working.
+// runner to report it working. One that gave up its slot takes no publish until the slot is back, which the publish asks for.
 func (e env) awake(t domain.Task) (domain.Task, []row, error) {
+	if t.LinesWaitSlot() {
+		return t, nil, fmt.Errorf("task %s: %w", t.ID, domain.ErrIdleSlotGivenUp)
+	}
 	if t.State != domain.Waiting || t.Awaits != domain.AwaitsIdle {
 		return t, nil, nil
 	}

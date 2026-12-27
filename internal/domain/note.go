@@ -156,6 +156,9 @@ const ReasonWorking = "its agent works again"
 // ReasonWokenSlotBack is why an idle threaded task a message woke after it gave up its slot runs again.
 const ReasonWokenSlotBack = "woken by a message, and its machine has a slot for it again"
 
+// ReasonNoTurn is why a thread's task a message ran is idle again: its runner reported no turn within TurnBeginsWithin.
+const ReasonNoTurn = "no turn began after the last message"
+
 // ReasonIdleEnded is why a threaded task went to done: nobody wrote to it for IdleEnd.
 const ReasonIdleEnded = "idle for 24 hours with no message"
 
