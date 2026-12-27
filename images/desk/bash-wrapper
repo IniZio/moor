@@ -1,5 +1,4 @@
 #!/usr/bin/bash.real
-# MOOR_BOX_ONLY marks a declared tool server: third-party code that runs in the Box or nowhere, never on the desk.
 [ -z "$MOOR_BOX_ONLY" ] || [ -n "$BOX_SSH" ] || { echo "moor: this line runs only in the Box, and this desk has none" >&2; exit 2; }
 [ -n "$BOX_SSH" ] || exec /usr/bin/bash.real "$@"
 orig=("$@") keep=() c=
