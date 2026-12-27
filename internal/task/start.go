@@ -25,10 +25,15 @@ type StartInput struct {
 	// RepoDefault is a start where the person picked no access: the task takes what the repository's settings give
 	// prompts, or read when they give none. Forge is then not read.
 	RepoDefault bool
-	// Among are the repositories a task started on no repository of its own may reach, each with what its settings give
-	// prompts. Repo is then the organisation home, Forge and RepoDefault are not read, and the prompt lists them. Only the
-	// start of a RouteThread mention gives Among, and the task it makes stores that it owns no repository of its own.
+	// OwnsNoRepo says the task is a chat thread with no repository of its own: Repo is then the organisation home, whose
+	// settings do not govern it, and Forge and RepoDefault are not read. Only the start of a RouteThread mention sets it,
+	// and the task it makes stores the fact.
+	OwnsNoRepo bool
+	// Among are the repositories a task that owns no repository may reach, each with what its settings give prompts, and
+	// the prompt lists them. It may be empty, and is read only with OwnsNoRepo.
 	Among []domain.Repo
+	// Known are the repositories moor knows, which a task that owns no repository and may reach none is told by name.
+	Known []domain.Repo
 	// Said is the line written outside moor that started the task, such as a mention in Slack, nil for a start in moor.
 	// The task records it as a line that went in with the prompt, so a reply finds the mention and nothing types it again.
 	Said *domain.MessageData
@@ -93,7 +98,7 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 // that says where the access came from. The settings that set none give read. Settings that cannot be read fail the
 // start: there is no fallback.
 func (s *Service) startingAccess(ctx context.Context, in StartInput) (StartInput, string, error) {
-	if len(in.Among) > 0 {
+	if in.OwnsNoRepo {
 		return s.amongAccess(ctx, in)
 	}
 	if !in.RepoDefault {
@@ -112,7 +117,7 @@ func (s *Service) startingAccess(ctx context.Context, in StartInput) (StartInput
 }
 
 // amongAccess gives in the access each repository of Among gives prompts, on that repository alone, and lists them in its
-// prompt.
+// prompt. With none in Among it gives in no access and tells the prompt that the channel is linked to no repository.
 func (s *Service) amongAccess(ctx context.Context, in StartInput) (StartInput, string, error) {
 	in.Forge = nil
 	access := make([]domain.StartAccess, len(in.Among))
@@ -123,6 +128,10 @@ func (s *Service) amongAccess(ctx context.Context, in StartInput) (StartInput, s
 		}
 		in.Forge = append(in.Forge, domain.AmongGrants(repo, grants)...)
 		access[i] = domain.SettingsAccess(repo, grants, version)
+	}
+	if len(in.Among) == 0 {
+		in.Prompt += "\n\n" + domain.NoChannelText(in.Known)
+		return in, "", nil
 	}
 	in.Prompt += "\n\n" + domain.AmongText(access)
 	return in, "", nil
@@ -174,7 +183,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: repos,
-		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(), OwnsNoRepo: len(in.Among) > 0, InThread: in.InThread,
+		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(), OwnsNoRepo: in.OwnsNoRepo, InThread: in.InThread,
 	}, nil
 }
 
