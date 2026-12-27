@@ -80,7 +80,7 @@ func TestATaskAnArmStartedAsksItsGitHubTokenAtReadLevelAndItsJSONShowsTheArmRun(
 	if len(got) == before {
 		t.Fatal("no token request")
 	}
-	if want := map[string]string{"contents": "read", "pull_requests": "read"}; !reflect.DeepEqual(got[len(got)-1].Permissions, want) {
+	if want := map[string]string{"contents": "read", "pull_requests": "read", "checks": "read"}; !reflect.DeepEqual(got[len(got)-1].Permissions, want) {
 		t.Errorf("the started task asked %v, want %v although project-map grants push", got[len(got)-1].Permissions, want)
 	}
 	r.as(homeWriter).call(get("", "/api/tasks/"+id)).has(t, http.StatusOK, `"arm_run":"`+string(cand.ArmRun)+`"`)

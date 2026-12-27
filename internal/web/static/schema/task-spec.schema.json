@@ -195,7 +195,8 @@
                     "pull_request",
                     "comment",
                     "review",
-                    "label"
+                    "label",
+                    "alerts"
                   ]
                 },
                 {
@@ -243,7 +244,7 @@
             "uniqueItems": true
           },
           "type": "object",
-          "description": "GitHub access per repository: \".\" is the one the run started on. pull_request needs push. On another repository, comment, review and label only read it."
+          "description": "GitHub access per repository: \".\" is the one the run started on. pull_request needs push. On another repository, comment, review and label only read it. alerts reads the repository's Dependabot alerts, and only where the GitHub App holds that permission."
         },
         "push_default": {
           "additionalProperties": {

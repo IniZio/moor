@@ -365,7 +365,14 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 		return a.repoValue(ctx, kind, t, reads, credential)
 	}
 	own, _ := t.KeyHolder()
-	return a.svc.Value(ctx, kind, reads, settings.Asker{Scope: t.ForgeScope, Own: own}, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
+	v, err := a.svc.Value(ctx, kind, reads, settings.Asker{Scope: t.ForgeScope, Own: own}, credential, repository)
+	if err != nil {
+		return v, err //nolint:wrapcheck // the web branches on the service's own errors
+	}
+	if _, err := a.tasks.AccessLacks(ctx, t.ID, v.Lack); err != nil {
+		a.log.Warn("github access note", "task", t.ID, "err", err)
+	}
+	return v, nil
 }
 
 // repoValue is the value of a repo spec secret, which only the Box egress proxy of a task on that repository adds.

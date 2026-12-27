@@ -261,8 +261,8 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 		}
 		return got[len(got)-1].Permissions
 	}
-	read := map[string]string{"contents": "read", "pull_requests": "read"}
-	if got, want := asked("41"), map[string]string{"contents": "write", "pull_requests": "write"}; !reflect.DeepEqual(got, want) {
+	read := map[string]string{"contents": "read", "pull_requests": "read", "checks": "read"}
+	if got, want := asked("41"), map[string]string{"contents": "write", "pull_requests": "write", "checks": "read"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("a Run that pushes and opens asked %v, want %v", got, want)
 	}
 	if got := asked("43"); !reflect.DeepEqual(got, read) {

@@ -14,12 +14,12 @@ func TestAForgeTokenAsksTheAreasItsActionsImply(t *testing.T) {
 		want    domain.ForgeScope
 	}{
 		"nothing":               {nil, domain.ForgeScope{}},
-		"read":                  {[]domain.ForgeAction{domain.ForgeRead}, domain.ForgeScope{Contents: r, PullRequests: r}},
-		"push":                  {[]domain.ForgeAction{domain.ForgePush}, domain.ForgeScope{Contents: w, PullRequests: r}},
-		"push and pull request": {[]domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}, domain.ForgeScope{Contents: w, PullRequests: w}},
-		"comment":               {[]domain.ForgeAction{domain.ForgeComment}, domain.ForgeScope{Contents: r, PullRequests: w}},
-		"review":                {[]domain.ForgeAction{domain.ForgeReview}, domain.ForgeScope{Contents: r, PullRequests: w}},
-		"label":                 {[]domain.ForgeAction{domain.ForgeLabel}, domain.ForgeScope{Contents: r, PullRequests: w}},
+		"read":                  {[]domain.ForgeAction{domain.ForgeRead}, domain.ForgeScope{Contents: r, PullRequests: r, Checks: r, Statuses: r}},
+		"push":                  {[]domain.ForgeAction{domain.ForgePush}, domain.ForgeScope{Contents: w, PullRequests: r, Checks: r, Statuses: r}},
+		"push and pull request": {[]domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}, domain.ForgeScope{Contents: w, PullRequests: w, Checks: r, Statuses: r}},
+		"comment":               {[]domain.ForgeAction{domain.ForgeComment}, domain.ForgeScope{Contents: r, PullRequests: w, Checks: r, Statuses: r}},
+		"review":                {[]domain.ForgeAction{domain.ForgeReview}, domain.ForgeScope{Contents: r, PullRequests: w, Checks: r, Statuses: r}},
+		"label":                 {[]domain.ForgeAction{domain.ForgeLabel}, domain.ForgeScope{Contents: r, PullRequests: w, Checks: r, Statuses: r}},
 	} {
 		if got := domain.ScopeOf(c.actions); got != c.want {
 			t.Errorf("%s: scope %+v, want %+v", name, got, c.want)
@@ -44,11 +44,11 @@ func TestATaskAsksItsSpecsForgeScopeAndATryAsksItAtReadLevel(t *testing.T) {
 		want domain.ForgeScope
 	}{
 		"a free prompt asks nothing":       {plain, domain.ForgeScope{}},
-		"a free prompt given read reads":   {reads, domain.ForgeScope{Contents: r, PullRequests: r}},
+		"a free prompt given read reads":   {reads, domain.ForgeScope{Contents: r, PullRequests: r, Checks: r, Statuses: r}},
 		"a spec that declares nothing":     {none, domain.ForgeScope{}},
-		"a spec that pushes and opens":     {writes, domain.ForgeScope{Contents: w, PullRequests: w}},
-		"a Try of it reads the same areas": {try, domain.ForgeScope{Contents: r, PullRequests: r}},
-		"an arm run reads with any group":  {armed, domain.ForgeScope{Contents: r, PullRequests: r}},
+		"a spec that pushes and opens":     {writes, domain.ForgeScope{Contents: w, PullRequests: w, Checks: r, Statuses: r}},
+		"a Try of it reads the same areas": {try, domain.ForgeScope{Contents: r, PullRequests: r, Checks: r, Statuses: r}},
+		"an arm run reads with any group":  {armed, domain.ForgeScope{Contents: r, PullRequests: r, Checks: r, Statuses: r}},
 	} {
 		if got := c.task.ForgeScope(domain.Repo{}); got != c.want {
 			t.Errorf("%s: scope %+v, want %+v", name, got, c.want)

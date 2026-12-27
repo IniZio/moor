@@ -83,11 +83,11 @@ func (g *githubApp) Mint(ctx context.Context, keys domain.AppKeys, repo domain.R
 	}
 	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
 	defer cancel()
-	token, expires, err := a.TaskToken(ctx, string(repo.Path), scope)
+	v, err := a.MintTask(ctx, string(repo.Path), scope)
 	if err != nil {
 		return domain.CredentialValue{}, fmt.Errorf("github: %w", err)
 	}
-	return domain.CredentialValue{Value: token, Expires: expires}, nil
+	return v, nil
 }
 
 // MintRead is the settings service's minter of a token that only reads the repository, for a warm build.
