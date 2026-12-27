@@ -4,50 +4,92 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IniZio/moor/internal/adapter/githome/githometest"
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/adapter/slack/slacktest"
+	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/signin"
 )
 
-// earlierRepo is one entry of a task row's repos column as the release before reads it: a list of these and nothing else.
-type earlierRepo struct {
-	Host         string               `json:"host"`
-	Path         string               `json:"path"`
-	Actions      []domain.ForgeAction `json:"actions"`
-	DefaultPaths []string             `json:"default_paths,omitempty"`
-	Pushes       []struct {
-		Branches []string `json:"branches"`
-		Paths    []string `json:"paths,omitempty"`
-	} `json:"pushes,omitempty"`
-	RuleOnly bool   `json:"rule_only,omitempty"`
-	Commit   string `json:"commit,omitempty"`
-}
-
-// With the portal wired as build.go wires it, a mention in a channel two repositories name, a home set, shows the card
-// that asks which repository and makes no task, as the release before does. Every task row this release writes, a
-// mention's start on one repository too, still reads as the release before reads it, so a replica of that release and a
-// rollback to it serve every task.
-func TestAsWiredAChannelTwoRepositoriesNameAsksAndEveryRowReadsInTheEarlierRelease(t *testing.T) {
+// With the portal wired by assemble, a mention in a channel two repositories name, a home set, shows no card and starts
+// one task that owns no repository of its own. Its row is the object form, and this release's store reads it back.
+func TestAsWiredAChannelTwoRepositoriesNameStartsOneTaskOnNoRepositoryOfItsOwn(t *testing.T) {
 	t.Parallel()
-	r := markedRig(t)
-	r.home = slackHome
-	r.threads = threadStarts
-	p := linkedReplica(t, r)
-	root := r.mentionAndPass(p, slacktest.Mention{Channel: bothChan, User: slackKai, Text: slackLine})
-	if th, _ := p.thread(t, bothChan+"/"+root.TS); th.Task != "" || len(r.bots()) != 1 || r.bots()[0].Text != askCard {
-		t.Errorf("task %q, posted %+v, want only the card %q", th.Task, r.bots(), askCard)
+	p, cfg := assembledWithHome(t)
+	r := newSlackRig(t)
+	r.dsn = cfg.database
+	db, err := store.Open(context.Background(), cfg.database)
+	if err != nil {
+		t.Fatal(err)
 	}
-	r.mentionAndPass(p, slacktest.Mention{Channel: shopChan, User: slackKai, Text: slackLine})
-	r.mentionAndPass(p, slacktest.Mention{Channel: bothChan, User: slackKai, Text: "shop-api " + slackLine})
-	if n := wantEarlierReads(t, r.dsn); n != 2 {
-		t.Errorf("%d task rows, want the two starts on one repository", n)
+	t.Cleanup(db.Close)
+	in := func(context.Context, domain.SettingsRepo) (domain.RepoSpec, error) {
+		return domain.RepoSpec{Slack: domain.SlackKey{Channel: bothChan}}, nil
+	}
+	front := newSlackFront(slackSetup{
+		api: r.fake.API(), appToken: func(context.Context) (string, error) { return slacktest.AppToken, nil },
+		botToken: func(context.Context) (string, error) { return slacktest.BotToken, nil },
+		repos:    slackRepos{allowed: p.repos.Allowed, spec: in}, events: p.events, links: db,
+	})
+	rep := &slackReplica{db: db, events: p.events, front: front}
+	rep.linked(t)
+	if !r.fake.WaitConnections(1, 5*time.Second) {
+		t.Fatal("no link")
+	}
+	root := r.mentionAndPass(rep, slacktest.Mention{Channel: bothChan, User: slackKai, Text: slackLine})
+	th, found := rep.thread(t, bothChan+"/"+root.TS)
+	if !found || th.Task == "" {
+		t.Fatalf("thread %+v %v, want its task started and no card asking which repository", th, found)
+	}
+	got, err := db.Load(context.Background(), th.Task)
+	if err != nil || !got.OwnsNoRepo {
+		t.Errorf("task %+v, %v, want one that owns no repository of its own", got, err)
+	}
+	wantObjectRow(t, cfg.database)
+	if _, err := db.TasksOn(context.Background(), "host-a"); err != nil {
+		t.Errorf("tasks on a machine: %v", err)
+	}
+	if list, err := db.ListTasks(context.Background(), domain.TaskFilter{}); err != nil || len(list.Items) != 1 {
+		t.Errorf("list %+v, %v, want the one task", list, err)
 	}
 }
 
-// wantEarlierReads fails for each task row whose repos column the release before cannot read, and counts the rows.
-func wantEarlierReads(t *testing.T, dsn string) int {
+// assembledWithHome is the portal assemble wires on a home repository and the App's repositories, signed in by OIDC so
+// Slack's people are known, its provider away.
+func assembledWithHome(t *testing.T) (*portal, config) {
+	t.Helper()
+	gh := githubtest.NewForTest(t)
+	gh.AddInstallation("example-org", false, "example-org/shop-web", "example-org/shop-lib")
+	key, err := githubtest.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := githometest.New(t, homePath, githubtest.TokenFor("4242", []string{"team-home"}))
+	if _, err := git.Commit("main", map[string]string{depFile: dependencySpec}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig(t, pgtest.SchemaDSN(t))
+	cfg.seedSettingsFile, cfg.publicURL = writeSeed(t, appSeed(gh.URL(), key)), slackPublic
+	cfg.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()}
+	cfg.signIn = signInConfig{mode: signInOIDC, oidc: signin.OIDCConfig{Issuer: "http://127.0.0.1:1/away", ClientID: "portal"}}
+	p, err := assemble(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.close)
+	p.repos.Refresh(context.Background())
+	return p, cfg
+}
+
+// wantObjectRow fails unless the one task row's repos column is the object a task that owns no repository of its own is
+// kept as.
+func wantObjectRow(t *testing.T, dsn string) {
 	t.Helper()
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, dsn)
@@ -55,26 +97,14 @@ func wantEarlierReads(t *testing.T, dsn string) int {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close(ctx) }()
-	rows, err := conn.Query(ctx, "SELECT id, repos FROM tasks")
-	if err != nil {
-		t.Fatal(err)
+	var raw []byte
+	if err := conn.QueryRow(ctx, "SELECT repos FROM tasks").Scan(&raw); err != nil {
+		t.Fatalf("want the one task row: %v", err)
 	}
-	defer rows.Close()
-	n := 0
-	for rows.Next() {
-		var id string
-		var raw []byte
-		if err := rows.Scan(&id, &raw); err != nil {
-			t.Fatal(err)
-		}
-		var earlier []earlierRepo
-		if err := json.Unmarshal(raw, &earlier); err != nil {
-			t.Errorf("task %s: the release before cannot read its repos %s: %v", id, raw, err)
-		}
-		n++
+	var row struct {
+		OwnsNoRepo bool `json:"owns_no_repo"`
 	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
+	if err := json.Unmarshal(raw, &row); err != nil || !row.OwnsNoRepo {
+		t.Errorf("repos %s, %v, want the object form with owns_no_repo", raw, err)
 	}
-	return n
 }

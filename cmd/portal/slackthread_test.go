@@ -26,7 +26,6 @@ func TestAMentionInAChannelTwoRepositoriesNameStartsWithNoCardOnNoRepositoryOfIt
 	t.Parallel()
 	r := markedRig(t)
 	r.home = slackHome
-	r.threads = true
 	p := linkedReplica(t, r)
 	root := r.mentionAndPass(p, slacktest.Mention{Channel: bothChan, User: slackKai, Text: slackLine})
 	th, found := p.thread(t, bothChan+"/"+root.TS)
@@ -88,7 +87,6 @@ func TestWithAHomeTheOtherMentionsRouteAsTheyDid(t *testing.T) {
 	t.Parallel()
 	r := markedRig(t, slackDocs)
 	r.home = slackHome
-	r.threads = true
 	p := linkedReplica(t, r)
 	cases := []struct {
 		name    string
