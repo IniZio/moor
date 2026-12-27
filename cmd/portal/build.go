@@ -101,10 +101,6 @@ func (wallClock) Wait(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// threadStarts is off while a replica of the release before may run, or be rolled back to: that release cannot read the
-// task row of a thread with no repository of its own, and then serves no task on its machine.
-const threadStarts = false
-
 // assemble opens the store and wires the services into the web handler. cmd is the one place that knows every adapter.
 func assemble(ctx context.Context, cfg config) (*portal, error) {
 	db, box, err := openStore(ctx, cfg)
@@ -137,7 +133,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{reports: turnTasks{tasks, replies, hub}, keyboard: keyboard, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
 	skills, hands := newSkills(cfg, db, tasks, specs), heardHands{Hands: conversation.New(conversation.Deps{Tasks: db, Newer: db, Lines: terms{rn.control}}), at: at, show: hub.show, links: db}
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, ThreadStarts: threadStarts, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
+		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
 		OwnKey: tasks.OwnKey, Clock: systemClock{}, Config: taskCfg,
 		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: hands, Seen: hands,
 		Said: saidStore{db}, Known: knownBySignIn(cfg.signIn.mode), Pulls: pullHeads{hub}, People: db, Comments: comments{hub}, Threads: db, Cards: slackCards,
