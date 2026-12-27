@@ -15,14 +15,46 @@ const (
 	// AwaitsSlot is a parked task whose asks are all answered: it runs once its machine gives it a slot again, and the
 	// answers are typed then.
 	AwaitsSlot Awaits = "slot"
+	// AwaitsIdle is a threaded task whose agent's turn ended with no question open. It holds its slot and its Boxes run for
+	// ParkAfter, and a message wakes it.
+	AwaitsIdle Awaits = "idle"
+	// AwaitsIdleParked is an idle task that gave up its slot after ParkAfter, its Boxes stopped with their files kept. A
+	// message has it wait for its slot, as AwaitsSlot.
+	AwaitsIdleParked Awaits = "idle-parked"
+	// AwaitsWoken is an idle task that gave up its slot and a message woke: it runs once its machine gives it a slot again,
+	// and the message is typed then, as the answers of AwaitsSlot are.
+	AwaitsWoken Awaits = "woken"
 )
+
+// parkedAs is what each wait that holds its slot becomes once it gives the slot up.
+var parkedAs = map[Awaits]Awaits{AwaitsPerson: AwaitsParked, AwaitsIdle: AwaitsIdleParked}
+
+// Parked is what a wait that holds its slot becomes once it gives it up, and a itself for a wait that holds none.
+func (a Awaits) Parked() Awaits {
+	if p, ok := parkedAs[a]; ok {
+		return p
+	}
+	return a
+}
+
+// HoldsSlot tells a wait that keeps its task's slot and Boxes: a wait for a person and an idle wait, until either parks.
+func (a Awaits) HoldsSlot() bool {
+	_, ok := parkedAs[a]
+	return ok
+}
 
 // ParkAfter is how long a task waits for a person, after its agent's turn ended, before it gives up its slot. An agent
 // that works on after its ask is not cut off.
 const ParkAfter = 10 * time.Minute
 
+// TurnBeginsWithin is how long a thread's task that a message, or its slot coming back, ran waits for its runner to report
+// the agent working before it is idle again, as no turn began. The clock starts again when the line goes in. A typed line
+// reaches the working report in seconds: the session's watch reports on each of its events, and a watch that reopens
+// sends the session's level again after at most 5 seconds of backoff. It stays well below ParkAfter.
+const TurnBeginsWithin = 2 * time.Minute
+
 // HoldsNoSlot tells a waiting task that is on its machine but holds no slot there, so its Boxes stay stopped.
-func (t Task) HoldsNoSlot() bool { return t.State == Waiting && t.Awaits != AwaitsPerson }
+func (t Task) HoldsNoSlot() bool { return t.State == Waiting && !t.Awaits.HoldsSlot() }
 
 // GaveUpSlot tells a task that holds no slot because a person took long to answer it.
 func (t Task) GaveUpSlot() bool { return t.HoldsNoSlot() && t.Awaits != AwaitsStarted }
@@ -34,12 +66,16 @@ func (t Task) Rerunnable() bool {
 
 // WantsSlot tells a task that gave up its slot and goes on once its machine has room for it.
 func (t Task) WantsSlot() bool {
-	return t.State == Waiting && (t.Awaits == AwaitsSlot || t.Awaits == AwaitsSlotAsked)
+	return t.State == Waiting && (t.Awaits == AwaitsSlot || t.Awaits == AwaitsSlotAsked || t.Awaits == AwaitsWoken)
 }
 
-// ParkDue tells whether t has waited for a person long enough to give up its slot.
+// LinesWaitSlot tells an idle task that gave up its slot: a person's line to it waits for the slot to come back before it
+// is typed, as an answer to a task that gave up its slot does.
+func (t Task) LinesWaitSlot() bool { return t.Idle() && t.HoldsNoSlot() }
+
+// ParkDue tells whether t has waited for a person, or idled, long enough to give up its slot.
 func (t Task) ParkDue(now time.Time) bool {
-	return t.State == Waiting && t.Awaits == AwaitsPerson && reached(t.IdleUntil, now)
+	return t.State == Waiting && t.Awaits.HoldsSlot() && reached(t.IdleUntil, now)
 }
 
 // SlotBackLine is typed to an agent whose task has its slot again when no answer is owed to it.
@@ -47,6 +83,10 @@ const SlotBackLine = "moor: this task has its machine slot again. Its Boxes are 
 
 // ErrSlotGivenUp refuses a Box to a task that gave up its slot, which the call itself asks for again.
 var ErrSlotGivenUp = fmt.Errorf("%w: this task gave up its machine slot while it waited for a person, and now waits to get it back: end your turn, and a line arrives in your terminal when it has", ErrRefused)
+
+// ErrIdleSlotGivenUp refuses a publish to a thread's task that gave up its slot while it was idle. The publish asks for the
+// slot again, and the line that says the slot is back tells the agent to publish again.
+var ErrIdleSlotGivenUp = fmt.Errorf("%w: this thread gave up its machine slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again", ErrRefused)
 
 // SlotBackLineID names the line typed after the slot-back note at seq of run, so a runner types it once.
 func SlotBackLineID(run, seq int64) string { return fmt.Sprintf("slot-back-%d-%d", run, seq) }

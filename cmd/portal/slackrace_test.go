@@ -329,6 +329,7 @@ func TestALineInTheThreadOfAnEndedTaskReopensItAndAStoppedOneAnswersWhy(t *testi
 	}
 	ended, endedID := start(1)
 	ok(p.tasks.Publish(ctx, endedID, task.PublishInput{Line: "it works", EntryURL: "https://pages.example/d1", Digest: "d1"}))
+	ok(p.tasks.End(ctx, endedID))
 	r.clock.Advance(slackCfg.KeepWindow)
 	ok(p.tasks.Released(ctx, endedID))
 	stopped, stoppedID := start(2)

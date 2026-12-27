@@ -77,13 +77,16 @@ func (s Signal) String() string {
 }
 
 // Flow is what the state machine reads of a task. An event task can be superseded and cannot be ended
-// by a person. One whose event can be answered is delivered before it is done. A plain task never is.
+// by a person. One whose event can be answered is delivered before it is done. A plain task never is. A threaded task
+// is the one conversation of a chat thread: a publish leaves it running, a turn's end leaves it idle, and only a
+// person, a failure or a long idle ends it.
 type Flow uint8
 
 const (
 	Plain Flow = iota
 	Evented
 	Answering
+	Threaded
 )
 
 func (f Flow) String() string {
@@ -94,6 +97,8 @@ func (f Flow) String() string {
 		return "event"
 	case Answering:
 		return "event answering"
+	case Threaded:
+		return "thread"
 	}
 	return fmt.Sprintf("Flow(%d)", uint8(f))
 }
@@ -108,10 +113,15 @@ type rule struct {
 }
 
 func always(Flow) bool        { return true }
-func byEvent(f Flow) bool     { return f != Plain }
-func byPerson(f Flow) bool    { return f == Plain }
+func byEvent(f Flow) bool     { return f == Evented || f == Answering }
+func byPerson(f Flow) bool    { return f == Plain || f == Threaded }
 func answering(f Flow) bool   { return f == Answering }
 func unanswering(f Flow) bool { return f != Answering }
+func threaded(f Flow) bool    { return f == Threaded }
+func unthreaded(f Flow) bool  { return f != Threaded }
+
+// oneRun is a task that a publish ends: neither delivered first nor threaded.
+func oneRun(f Flow) bool { return f == Plain || f == Evented }
 
 var rules = []rule{
 	{Queued, SlotFree, Starting, always},
@@ -123,7 +133,8 @@ var rules = []rule{
 	{Delivering, Delivered, Done, answering},
 	{Delivering, DeliveryFailed, Failed, answering},
 	{Failed, Delivered, Done, answering},
-	{Running, Published, Done, unanswering},
+	{Running, Published, Done, oneRun},
+	{Running, Published, Running, threaded},
 	{Done, Published, Delivering, answering},
 	{Done, Published, Done, unanswering},
 	{Running, PersonEnded, Done, byPerson},
@@ -131,7 +142,10 @@ var rules = []rule{
 	{Done, Reopened, Queued, always},
 	{Failed, Reopened, Queued, always},
 	{Unanswered, Reopened, Queued, always},
-	{Running, TurnEnded, Done, always},
+	{Running, TurnEnded, Done, unthreaded},
+	{Running, TurnEnded, Waiting, threaded},
+	{Waiting, Steered, Running, threaded},
+	{Waiting, TurnEnded, Done, threaded},
 	{Running, Asked, Waiting, always},
 	{Done, Asked, Waiting, always},
 	{Waiting, Answered, Running, always},

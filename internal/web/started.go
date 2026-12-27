@@ -58,7 +58,7 @@ func taskStartNotes(rows []domain.EventRow) []startRecord {
 // startedRowOf draws a task as a row: its saved task's name and number, then its state, with how long it has run while
 // it runs.
 func startedRowOf(t domain.Task, now time.Time) startedRow {
-	r := rowView{Group: t.State.Group(), Asking: t.WaitsForPerson()}
+	r := rowView{Group: t.State.Group(), Asking: t.WaitsForPerson(), Idle: t.Idle()}
 	meta := r.stateWord()
 	if r.Group == domain.GroupRunning {
 		meta += " · " + shortSpan(now.Sub(t.CreatedAt))

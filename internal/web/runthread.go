@@ -198,6 +198,8 @@ func (v runView) statusLine() string {
 	switch {
 	case v.Asking:
 		return who + " is waiting for " + v.answersWanted() + " · " + v.Facts.Dur
+	case v.Row.Idle:
+		return who + " is idle until a message · " + v.Facts.Dur
 	case v.Live && v.WaitsFor != nil:
 		return strings.TrimSuffix(v.WaitsFor.Waits, ".") + " · " + v.Facts.Dur
 	case v.Queued:

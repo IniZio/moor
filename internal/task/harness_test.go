@@ -96,9 +96,10 @@ func (h *harness) ev(group, rev string) domain.TaskID {
 
 func (h *harness) start(flow domain.Flow, review string) domain.TaskID {
 	h.t.Helper()
-	if flow == domain.Plain {
+	if flow == domain.Plain || flow == domain.Threaded {
 		id := h.id("person")
-		h.ok(h.svc.StartByPerson(h.ctx(), task.StartInput{ID: id, Repo: h.repo, Prompt: "look at it", ReviewPrompt: review, By: "ann"}))
+		in := task.StartInput{ID: id, Repo: h.repo, Prompt: "look at it", ReviewPrompt: review, By: "ann", InThread: flow == domain.Threaded}
+		h.ok(h.svc.StartByPerson(h.ctx(), in))
 		return id
 	}
 	from := source

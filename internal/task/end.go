@@ -41,10 +41,12 @@ func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, err
 			return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: "the tasks it started did not all end in time"})
 		case t.ParkDue(e.now) && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
 			return e.park(t), nil
+		case t.Idle():
+			return e.run(t, op{signal: domain.TurnEnded, settled: []domain.State{domain.Done}, reason: domain.ReasonIdleEnded})
 		case t.State == domain.Waiting:
 			return e.run(t, op{signal: domain.AskExpired, settled: []domain.State{domain.Unanswered}, reason: "nobody answered the ask in time"})
 		case t.State == domain.Running && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
-			return e.run(t, op{signal: domain.TurnEnded, reason: domain.ReasonIdleDone})
+			return e.run(t, op{signal: domain.TurnEnded, reason: e.idleReason(t)})
 		}
 		return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: "time limit reached"})
 	})
@@ -127,7 +129,7 @@ func wrapIf(what string, err error) error {
 func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		if t.State != domain.Done {
-			return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}})
+			return e.steerLive(t)
 		}
 		newer, err := s.newerRun(ctx, t)
 		if err != nil {
@@ -142,6 +144,42 @@ func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) 
 		}
 		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.PhaseInput}}}}, nil
 	})
+}
+
+// steerLive is input into a live task's session. It wakes an idle task: one that holds its slot runs again at once, as a
+// line typed into an idle agent begins a turn, and one that gave the slot up waits for it first. A task that waits for
+// anything else, or runs, takes the input and stays as it is: the runner's reports of the session move a thread's task.
+func (e env) steerLive(t domain.Task) (decision, error) {
+	switch {
+	case t.LinesWaitSlot():
+		return e.wantSlot(t), nil
+	case !t.Takes(domain.Steered):
+		return decision{task: t}, nil
+	}
+	return e.awaitTurn(e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}, reason: domain.ReasonWoken}))
+}
+
+// awaitTurn gives a thread's task that d moved to running the time by which its runner must report the agent working: a
+// line typed into an idle agent begins a turn only when the agent takes it, and a slash command or a lone key begins none.
+func (e env) awaitTurn(d decision, err error) (decision, error) {
+	if err == nil && len(d.rows) > 0 && d.task.State == domain.Running && e.flow(d.task) == domain.Threaded {
+		d.task.IdleUntil = e.now.Add(domain.TurnBeginsWithin)
+	}
+	return d, err
+}
+
+// awaitsTurn tells a thread's task that waits for its runner to report the turn a message began.
+func (e env) awaitsTurn(t domain.Task) bool {
+	return t.State == domain.Running && e.flow(t) == domain.Threaded && !t.IdleUntil.IsZero()
+}
+
+// idleReason is why a running task past its idle time stops: a thread's agent began no turn after the line that ran it,
+// and a free prompt's answered in its session.
+func (e env) idleReason(t domain.Task) string {
+	if e.flow(t) == domain.Threaded {
+		return domain.ReasonNoTurn
+	}
+	return domain.ReasonIdleDone
 }
 
 // inputPending tells whether a person sent input to the task since its last move, which for a done task is the move
@@ -160,10 +198,14 @@ func (s *Service) inputPending(ctx context.Context, t domain.Task) (bool, error)
 
 // working reopens a done task whose agent started a turn inside the keep window on a teammate's input sent since the
 // task was done. A working line with no such input is the turn the person ended, heard again, and the end stands. On a
-// running or waiting task it stops the idle time, as the agent works again, or says the review prompt was taken. It changes
-// nothing on a task in any other state.
+// running task, or one that waits for a person, it stops the idle time, as the agent works again, or says the review
+// prompt was taken. An idle thread's task that holds its slot runs again, as its agent works. It changes nothing on a task
+// in any other state.
 func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
-	if (t.State == domain.Running || t.State == domain.Waiting) && !t.IdleUntil.IsZero() {
+	if t.State == domain.Waiting && t.Awaits == domain.AwaitsIdle {
+		return e.run(t, op{signal: domain.Steered, reason: domain.ReasonWorking})
+	}
+	if (t.State == domain.Running || t.State == domain.Waiting && !t.Idle()) && !t.IdleUntil.IsZero() {
 		t.IdleUntil = time.Time{}
 		return decision{task: t, write: true}, nil
 	}

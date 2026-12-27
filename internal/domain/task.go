@@ -140,6 +140,13 @@ type Task struct {
 	Failure    string
 	// TokenOwner is the fallback person on a task an event started.
 	TokenOwner Person
+	// InThread tells a task a chat thread started, the one conversation of that thread. It is set when the task is made
+	// and never changes.
+	InThread bool
+	// Heard is the newest report of its agent's session that a thread's task took, as a place in the session's order: the
+	// end of turn n is 2n, and the agent working after n ended turns is 2n+1. A report at or below it is late or repeated,
+	// and changes nothing. A new run starts it at nothing, as its session counts its turns from one again.
+	Heard int64
 	// PersonWaits tells that a person waits on the task, as StartedFrom.PersonWaits decided when it was made, or a message
 	// reopened it since. The queue starts the tasks a person waits on before the others.
 	PersonWaits bool
@@ -150,6 +157,9 @@ type Task struct {
 // IdleDone is how long a free-prompt task waits, after a clean turn end with nothing published, for its agent to work
 // again before it is done.
 const IdleDone = 30 * time.Minute
+
+// IdleEnd is how long a threaded task stays idle, with no message to it, before it is done.
+const IdleEnd = 24 * time.Hour
 
 // Due tells whether the time-limit sweep moves the task now: a running or waiting task past its deadline, a running
 // one past its idle time or its time at a terminal prompt, or one that waited for a person long enough to give up its slot.
@@ -180,6 +190,8 @@ func (t Task) Answers(answerable map[EventSource]bool) bool {
 
 func (t Task) Flow(answerable map[EventSource]bool) Flow {
 	switch {
+	case t.InThread:
+		return Threaded
 	case t.Event == nil:
 		return Plain
 	case t.Answers(answerable):
