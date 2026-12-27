@@ -129,7 +129,7 @@ func wrapIf(what string, err error) error {
 func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		if t.State != domain.Done {
-			return s.steerLive(ctx, e, t)
+			return e.steerLive(t)
 		}
 		newer, err := s.newerRun(ctx, t)
 		if err != nil {
@@ -146,69 +146,17 @@ func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) 
 	})
 }
 
-// steerLive is input into a live task's session. It wakes an idle task: one that holds its slot runs again at once, one
-// that gave the slot up waits for it first. A running thread's task notes the input once a turn, which the turn's end
-// reads. A task that waits for anything else takes the input and stays as it is.
-func (s *Service) steerLive(ctx context.Context, e env, t domain.Task) (decision, error) {
+// steerLive is input into a live task's session. It wakes an idle task: one that holds its slot runs again at once, as a
+// line typed into an idle agent begins a turn, and one that gave the slot up waits for it first. A task that waits for
+// anything else, or runs, takes the input and stays as it is: the runner's reports of the session move a thread's task.
+func (e env) steerLive(t domain.Task) (decision, error) {
 	switch {
 	case t.LinesWaitSlot():
 		return e.wantSlot(t), nil
-	case t.State == domain.Running && e.flow(t) == domain.Threaded:
-		return s.noteInput(ctx, t)
 	case !t.Takes(domain.Steered):
 		return decision{task: t}, nil
 	}
 	return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}, reason: domain.ReasonWoken})
-}
-
-// noteInput notes, once a turn, a line to a running thread's task whose agent is in a turn: no turn ended since the task
-// moved to running. The runner holds such a line and types it after the turn, which the turn's end reads.
-func (s *Service) noteInput(ctx context.Context, t domain.Task) (decision, error) {
-	moved, _, err := s.store.NewestState(ctx, t.ID)
-	if err != nil {
-		return decision{}, fmt.Errorf("look for the newest state row of %s: %w", t.ID, err)
-	}
-	turn, _, err := s.store.NewestNote(ctx, t.ID, domain.PhaseTurn)
-	if err != nil {
-		return decision{}, fmt.Errorf("look for the turn note of %s: %w", t.ID, err)
-	}
-	pending, err := s.inputSinceTurn(ctx, t)
-	if err != nil || pending || turn.Seq > moved.Seq {
-		return decision{task: t}, err
-	}
-	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.PhaseInput}}}}, nil
-}
-
-// inputSinceTurn tells whether a person sent input to the task since its newest turn ended, or since it started when none
-// did. The runner holds a line sent mid-turn and types it once the turn ends, so the agent works on it after that end.
-func (s *Service) inputSinceTurn(ctx context.Context, t domain.Task) (bool, error) {
-	input, found, err := s.store.NewestNote(ctx, t.ID, domain.PhaseInput)
-	if err != nil || !found {
-		return false, wrapIf("look for the input note of "+string(t.ID), err)
-	}
-	turn, _, err := s.store.NewestNote(ctx, t.ID, domain.PhaseTurn)
-	if err != nil {
-		return false, fmt.Errorf("look for the turn note of %s: %w", t.ID, err)
-	}
-	return input.Seq > turn.Seq, nil
-}
-
-// wakeOnInput wakes a task its turn's end idled when a person sent it input during that turn: the agent works on that
-// input next, so the task runs as if the input came right after the end.
-func (s *Service) wakeOnInput(ctx context.Context, e env, d decision) (decision, error) {
-	if !d.task.Idle() {
-		return d, nil
-	}
-	pending, err := s.inputSinceTurn(ctx, d.task)
-	if err != nil || !pending {
-		return d, err
-	}
-	next, rows, err := e.move(d.task, domain.Steered, domain.ReasonWoken)
-	if err != nil {
-		return decision{}, err
-	}
-	d.task, d.rows = next, append(d.rows, rows...)
-	return d, nil
 }
 
 // inputPending tells whether a person sent input to the task since its last move, which for a done task is the move
@@ -228,9 +176,12 @@ func (s *Service) inputPending(ctx context.Context, t domain.Task) (bool, error)
 // working reopens a done task whose agent started a turn inside the keep window on a teammate's input sent since the
 // task was done. A working line with no such input is the turn the person ended, heard again, and the end stands. On a
 // running task, or one that waits for a person, it stops the idle time, as the agent works again, or says the review
-// prompt was taken. An idle task keeps its park time: only a move out of idle clears it. It changes nothing on a task in
-// any other state.
+// prompt was taken. An idle thread's task that holds its slot runs again, as its agent works. It changes nothing on a task
+// in any other state.
 func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
+	if t.State == domain.Waiting && t.Awaits == domain.AwaitsIdle {
+		return e.run(t, op{signal: domain.Steered, reason: domain.ReasonWorking})
+	}
 	if (t.State == domain.Running || t.State == domain.Waiting && !t.Idle()) && !t.IdleUntil.IsZero() {
 		t.IdleUntil = time.Time{}
 		return decision{task: t, write: true}, nil

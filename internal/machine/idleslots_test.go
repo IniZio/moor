@@ -34,7 +34,8 @@ func (k *keepRig) sentTo(id domain.TaskID, text string) bool {
 }
 
 // A message to an idle thread task that gave up its slot, while four other tasks hold all four slots, waits with the task
-// for its slot, as an answer to a parked task does: nothing is typed until the slot is back, and then the message is.
+// for its slot, as an answer to a parked task does: nothing is typed until the slot is back, and then the message is. The
+// task then runs and idles as its runner reports the agent's session.
 func TestAMessageToAParkedThreadTaskIsTypedOnlyOnceItsSlotIsBack(t *testing.T) {
 	k := newKeepRig(t)
 	k.h.proto = wire.Proto
@@ -72,6 +73,22 @@ func TestAMessageToAParkedThreadTaskIsTypedOnlyOnceItsSlotIsBack(t *testing.T) {
 	k.h.retypeWakeLines(context.Background())
 	if got := k.load("i1"); got.State != domain.Running || !k.sentTo("i1", "and the header") {
 		t.Fatalf("i1 = %s, line typed %v; want it running with the line typed once its slot is back", got.State, k.sentTo("i1", "and the header"))
+	}
+	k.followsReports("i1")
+}
+
+// followsReports has the runner report the agent of task id working on turn 2 and then ending it: the task runs, then
+// idles with its slot.
+func (k *keepRig) followsReports(id domain.TaskID) {
+	k.t.Helper()
+	for _, r := range []task.Report{{Kind: task.Working, Run: 1, Runner: "r1", Turn: 1}, {Kind: task.TurnEnded, Run: 1, Runner: "r1", Turn: 2}} {
+		if _, err := k.svc.Report(context.Background(), id, r); err != nil {
+			k.t.Fatal(err)
+		}
+		got, working := k.load(id), r.Kind == task.Working
+		if idle := got.Idle() && !got.HoldsNoSlot(); working && got.State != domain.Running || !working && !idle {
+			k.t.Fatalf("after report %d %s = %s awaits %q, want running while the agent works and idle with its slot after", r.Kind, id, got.State, got.Awaits)
+		}
 	}
 }
 

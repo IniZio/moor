@@ -83,11 +83,46 @@ func (s *Service) Report(ctx context.Context, id domain.TaskID, r Report) (Outco
 		if r.Kind != SlotTaken && r.Run != t.Run {
 			return decision{}, fmt.Errorf("task %s: %w: run %d, now %d", id, ErrStaleReport, r.Run, t.Run)
 		}
+		if place, ok := r.sessionPlace(); ok && e.flow(t) == domain.Threaded {
+			return s.inOrder(ctx, e, t, r, place)
+		}
 		if handle, ok := storeReports[r.Kind]; ok {
 			return handle(s, ctx, e, t, r)
 		}
 		return reports[r.Kind](e, t, r)
 	})
+}
+
+// sessionPlace is where a report of the agent's session stands in the session's order, as domain.Task.Heard counts it: the
+// end of turn n is 2n, and the agent working after n ended turns is 2n+1.
+func (r Report) sessionPlace() (int64, bool) {
+	place, ok := sessionPlaces[r.Kind]
+	if !ok {
+		return 0, false
+	}
+	return place(r.Turn), true
+}
+
+// sessionPlaces are the reports of the agent's session, each with where it stands after turn ends counted.
+var sessionPlaces = map[ReportKind]func(turns int64) int64{
+	TurnEnded: func(n int64) int64 { return 2 * n },
+	Working:   func(n int64) int64 { return 2*n + 1 },
+}
+
+// inOrder takes a thread's report of its session only when it stands after every one the task took, so the task runs or
+// idles as the runner last said, whatever order the reports arrive in. A late or repeated report changes nothing: the
+// runner sends the session's level again when its watch opens, and then the edges queued meanwhile.
+func (s *Service) inOrder(ctx context.Context, e env, t domain.Task, r Report, place int64) (decision, error) {
+	if place <= t.Heard {
+		return decision{task: t}, nil
+	}
+	t.Heard = place
+	d, err := storeReports[r.Kind](s, ctx, e, t, r)
+	if err != nil {
+		return decision{}, err
+	}
+	d.task.Heard, d.write = place, true
+	return d, nil
 }
 
 func (r Report) valid() bool {
@@ -118,6 +153,7 @@ func (e env) slotTaken(t domain.Task, r Report) (decision, error) {
 	d, err := e.run(t, op{signal: domain.SlotFree, reason: "slot taken on " + string(r.Runner)})
 	d.task.Runner = r.Runner
 	d.task.Run = t.Run + 1
+	d.task.Heard = 0
 	return d, err
 }
 
@@ -197,7 +233,7 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	case t.ReviewPrompt != "" && len(versions) == 1:
 		return s.reviewTurnEnd(ctx, e, noted, versions[0], r)
 	case moves:
-		d, err = s.turnMoves(ctx, e, t, o)
+		d, err = e.run(t, o)
 	case len(versions) == 0 && t.Spec == nil && e.flow(t) == domain.Plain:
 		noted.task.IdleUntil = e.now.Add(domain.IdleDone)
 		return noted, nil
@@ -206,15 +242,6 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	}
 	d.rows = append(noted.rows, d.rows...)
 	return d, err
-}
-
-// turnMoves makes the move o of a turn's end, then wakes the task that move idled when a person wrote to it during the turn.
-func (s *Service) turnMoves(ctx context.Context, e env, t domain.Task, o op) (decision, error) {
-	d, err := e.run(t, o)
-	if err != nil {
-		return d, err
-	}
-	return s.wakeOnInput(ctx, e, d)
 }
 
 // repeated tells whether the turn end r was heard before. A review turn can end with the number of the turn before it,

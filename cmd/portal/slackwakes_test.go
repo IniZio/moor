@@ -65,6 +65,8 @@ type wakeRig struct {
 	session *slackSession
 	root    slacktest.Sent
 	id      domain.TaskID
+	// turns is the newest turn end reported, which the agent's working line carries as the runner's does.
+	turns int64
 }
 
 func newWakeRig(t *testing.T) *wakeRig {
@@ -130,6 +132,7 @@ func (w *wakeRig) publish() {
 // turnEnds is the agent's turn number turn ending cleanly, as its runner reports it.
 func (w *wakeRig) turnEnds(turn int64) {
 	w.t.Helper()
+	w.turns = max(w.turns, turn)
 	w.report(task.Report{Kind: task.TurnEnded, Turn: turn, Run: 1, Runner: "r1"})
 }
 
@@ -152,7 +155,7 @@ func (w *wakeRig) say(apart time.Duration, texts ...string) []slacktest.Sent {
 // turnStarts is the agent starting a turn on what was typed, as its runner reports it.
 func (w *wakeRig) turnStarts() {
 	w.t.Helper()
-	w.report(task.Report{Kind: task.Working, Run: 1, Runner: "r1"})
+	w.report(task.Report{Kind: task.Working, Run: 1, Runner: "r1", Turn: w.turns})
 }
 
 func (w *wakeRig) state() domain.State {

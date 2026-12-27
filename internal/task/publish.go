@@ -171,6 +171,10 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	if i := slices.IndexFunc(versions, func(v domain.ResultVersion) bool { return v.Digest == in.Digest }); i >= 0 {
 		return decision{task: t, effects: e.owed(t, versions[i], latest)}, nil
 	}
+	t, woke, err := e.awake(t)
+	if err != nil {
+		return decision{}, err
+	}
 	n, output := len(versions)+1, domain.OutputNamed(versions, in.Output)
 	main := n == 1 || output == versions[0].Output
 	withdraw, err := withdrawals(t.ID, versions, output, in.Withdraw)
@@ -179,7 +183,7 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	}
 	v := newVersion(t.ID, n, output, in, e.now)
 	included := includedVersions(versions, v, in)
-	kept := decision{task: t, rows: publishedRows(versions, v, included, in, withdraw), result: &v, included: included, page: in.Page, withdraw: withdraw}
+	kept := decision{task: t, rows: append(woke, publishedRows(versions, v, included, in, withdraw)...), result: &v, included: included, page: in.Page, withdraw: withdraw}
 	if !main || (t.ReviewPrompt != "" && n == 1) {
 		kept.effects = e.owed(t, v, max(latest, 1))
 		return kept, e.takes(t, main)
@@ -190,6 +194,15 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	}
 	kept.task, kept.rows, kept.effects = next, append(kept.rows, rows...), e.owed(next, v, v.N)
 	return kept, nil
+}
+
+// awake runs an idle thread's task whose agent publishes: only a working agent publishes, as in a turn too short for the
+// runner to report it working.
+func (e env) awake(t domain.Task) (domain.Task, []row, error) {
+	if t.State != domain.Waiting || t.Awaits != domain.AwaitsIdle {
+		return t, nil, nil
+	}
+	return e.move(t, domain.Steered, domain.ReasonWorking)
 }
 
 // takes says why t takes no publish that leaves its state as it is. The main output may be on its way to the source

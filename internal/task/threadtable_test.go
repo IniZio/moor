@@ -32,16 +32,13 @@ func slotBack(r *reviewRig) {
 	}
 }
 
-// hearsMidTurn is a person's line while the agent works, which the runner holds until the turn ends.
-func hearsMidTurn(r *reviewRig) {
-	said := line("mei", "also the footer")
-	said.Held = domain.HeldScreen
-	r.take(r.h.svc.Hear(r.h.ctx(), r.id, said))
-}
+// hears is a person's line, which the runner types into the agent at once: inside its turn while it works, or as the
+// start of a turn while it is idle.
+func hears(r *reviewRig) { r.take(r.h.svc.Hear(r.h.ctx(), r.id, line("mei", "also the footer"))) }
 
-// lineOut is the runner typing the held line.
-func lineOut(r *reviewRig) {
-	r.report(task.Report{Kind: task.Noted, Text: domain.NoteText(domain.PhaseLineOut, "line-also the footer")})
+// worksAfter is the agent's working line after n ended turns, as a late one carries.
+func worksAfter(n int64) reviewStep {
+	return func(r *reviewRig) { r.report(task.Report{Kind: task.Working, Turn: n}) }
 }
 
 // threadTable is what a person does in a chat thread, on a task with no review prompt.
@@ -62,12 +59,14 @@ var threadTable = []struct {
 	{"30 asks a person, answered, turn ends", seq(runs, asks, heard(1))},
 	{"31 session exits while idle", seq(runs, pubs("d1"), heard(1), exits)},
 	{"32 turn ends with an error", seq(runs, endsWith(1, "rate limit"))},
-	{"33 a line mid-turn: turn end, line out, working", seq(runs, hearsMidTurn, heard(1), lineOut, works)},
-	{"34 a line mid-turn: working, turn end, line out", seq(runs, hearsMidTurn, works, heard(1), lineOut)},
-	{"35 a line mid-turn: line out, working, turn end", seq(runs, hearsMidTurn, lineOut, works, heard(1))},
-	{"36 a line mid-turn, then the next turn ends", seq(runs, hearsMidTurn, heard(1), lineOut, works, pubs("d2"), heard(2))},
-	{"37 a line mid-turn, ten minutes after the next turn", seq(runs, hearsMidTurn, heard(1), lineOut, works, heard(2), parks)},
-	{"38 idle, an old working line heard again", seq(runs, pubs("d1"), heard(1), works, parks)},
+	{"33 a line inside the turn, turn ends", seq(runs, works, hears, heard(1))},
+	{"34 three lines inside the turn, ten minutes on", seq(runs, works, hears, hears, hears, heard(1), parks)},
+	{"35 a line after the end begins a turn", seq(runs, works, heard(1), hears, works, pubs("d2"), heard(2))},
+	{"36 turn 1's end heard after working on turn 2", seq(runs, works, heard(1), works, heard(1))},
+	{"37 a working line heard twice", seq(runs, heard(1), works, works)},
+	{"38 idle, an old working line heard again", seq(runs, pubs("d1"), heard(1), worksAfter(0), parks)},
+	{"39 idle, publishes", seq(runs, heard(1), pubs("d1"))},
+	{"40 idle, a working line with no message", seq(runs, heard(1), works, heard(2))},
 }
 
 func driveThread(t *testing.T, flow domain.Flow, s []reviewStep) string {
@@ -159,11 +158,11 @@ func differing(t *testing.T, rows []threadRow) []string {
 	return out
 }
 
-const wantThreadTable = `160 rows, 45 differ
+const wantThreadTable = `164 rows, 47 differ
 01 review turn ends, no new version      thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>done
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running
 01b review turn ends with the old number thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>done
-                                                now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running
+                                                now:     running reason="started" delivers=[] typed=1 path=starting>running
 02 review turn publishes v2              thread develop: done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=1 path=starting>running,running>running,running>waiting
 03 review turn ends with an error        thread develop: done reason="agent stopped after the first version: rate limit" delivers=[] typed=1 path=starting>running,running>done
@@ -238,16 +237,20 @@ const wantThreadTable = `160 rows, 45 differ
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle
 31 session exits while idle              thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
                                                 now:     failed reason="session ended after version 1" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>failed awaits=
-33 a line mid-turn: turn end, line out, working thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
-                                                now:     running reason="a message woke it" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
-34 a line mid-turn: working, turn end, line out thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
-                                                now:     running reason="a message woke it" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
-35 a line mid-turn: line out, working, turn end thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
-                                                now:     running reason="a message woke it" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
-36 a line mid-turn, then the next turn ends thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+33 a line inside the turn, turn ends     thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
+                                                now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting awaits=idle
+34 three lines inside the turn, ten minutes on thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
+                                                now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting awaits=idle-parked
+35 a line after the end begins a turn    thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>running,running>waiting awaits=idle
-37 a line mid-turn, ten minutes after the next turn thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
-                                                now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle-parked
+36 turn 1's end heard after working on turn 2 thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
+                                                now:     running reason="its agent works again" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
+37 a working line heard twice            thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
+                                                now:     running reason="its agent works again" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
 38 idle, an old working line heard again thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>running,running>waiting awaits=idle-parked
+39 idle, publishes                       thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+                                                now:     running reason="published version 1" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>running awaits=
+40 idle, a working line with no message  thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
+                                                now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle
 `

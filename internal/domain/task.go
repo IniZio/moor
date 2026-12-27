@@ -143,6 +143,10 @@ type Task struct {
 	// InThread tells a task a chat thread started, the one conversation of that thread. It is set when the task is made
 	// and never changes.
 	InThread bool
+	// Heard is the newest report of its agent's session that a thread's task took, as a place in the session's order: the
+	// end of turn n is 2n, and the agent working after n ended turns is 2n+1. A report at or below it is late or repeated,
+	// and changes nothing. A new run starts it at nothing, as its session counts its turns from one again.
+	Heard int64
 	// PersonWaits tells that a person waits on the task, as StartedFrom.PersonWaits decided when it was made, or a message
 	// reopened it since. The queue starts the tasks a person waits on before the others.
 	PersonWaits bool
