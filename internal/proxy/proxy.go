@@ -313,6 +313,7 @@ func forgeRefused(r *http.Request, pol *domain.Policy, repo domain.Repo) *http.R
 	text := domain.ForgeRefusal(repo, pol.Ungranted.Spec, action, target, reads(action) && pol.ReadListReaches(repo))
 	out := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, text)
 	out.Header.Set("X-Deny-Reason", string(domain.DenyForge))
+	markLeftOut(out, pol, action, repo)
 	return out
 }
 

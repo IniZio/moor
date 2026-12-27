@@ -21,9 +21,11 @@ const PushRulesHeader = "Moor-Push-Rules"
 // secret, the task's repository, which {repo} stands for, and its read set, which {allowed} binds to. Hosts
 // and entries are in the document's own text, and an allow of ["*"] lets every request through.
 type Policy struct {
-	Version       int          `json:"version"`
-	Repo          Repo         `json:"repo"`
-	Allowed       []Repo       `json:"allowed,omitempty"`
+	Version int    `json:"version"`
+	Repo    Repo   `json:"repo"`
+	Allowed []Repo `json:"allowed,omitempty"`
+	// LeftOut are the public submodules the read set leaves out. A proxy of an earlier release refuses them unmarked.
+	LeftOut       []Repo       `json:"left_out,omitempty"`
 	Rules         []PolicyRule `json:"rules"`
 	DefaultBranch string       `json:"default_branch,omitempty"`
 	// ProtectedBranches are the patterns of the branches no push may update, as the settings or their preset say.

@@ -49,6 +49,8 @@ const mirrorUntrusted = 3
 // as it is and say what the first run checked out. A run cut short before the marker held no work, since the session starts only after it, so the next
 // run starts afresh. The clone is blobless: all commits and trees, and a file's content only once a checkout, diff or
 // blame reads it, which git then fetches through the same proxy rules. A forge that ignores the filter sends it all.
+// A submodule whose fetch the proxy refuses with domain.LeftOutHeader, a public one the task's read set left out, stays
+// an empty directory, and the marker names it. Any other failed submodule fails the checkout.
 // With a mirror mounted read-only, git borrows its objects through an alternates file during the fetch, then copies its
 // packs in under the fill's lock taken shared, so the task's .git needs no mirror after. Git's stderr is kept to look for
 // the mirror's path: a broken mirror often exits 0 and quietly fetches everything from the forge.
@@ -92,6 +94,17 @@ else
 	what=${what#origin/}
 	git checkout -q -f -B "$what" "origin/$what"
 fi
+git submodule -q init
+left=
+git config --get-regexp '^submodule\..*\.url$' >/tmp/moor-subs || true
+while read -r key u; do
+	if ! GIT_TRACE_CURL=/tmp/moor-probe git ls-remote -q "$u" HEAD >/dev/null 2>&1 </dev/null && grep -qi '` + domain.LeftOutHeader + `:' /tmp/moor-probe; then
+		git config "${key%.url}.update" none
+		r=${u%.git} o=${u%/*}
+		left="${left:+$left, }${o##*[/:]}/${r##*/}"
+	fi
+	rm -f /tmp/moor-probe
+done </tmp/moor-subs
 git submodule -q update --init --recursive --filter=blob:none
 fetched=$(find .git/objects -type f ! -path '*/info/*' -printf '%s\n' | awk '{s += $1} END {print s + 0}')
 echo "moor-fetched $fetched"
@@ -111,7 +124,7 @@ if [ -f .git/objects/info/alternates ]; then
 	exec 9<&-
 	rm .git/objects/info/alternates
 fi
-echo "$what at $(git rev-parse --short=12 HEAD)" > .git/moor-checkout
+echo "$what at $(git rev-parse --short=12 HEAD)${left:+, left out $left (public, not covered by the GitHub App)}" > .git/moor-checkout
 echo "moor-head $(git rev-parse HEAD)"
 cat .git/moor-checkout`
 

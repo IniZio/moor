@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -76,5 +77,34 @@ func TestAPersonsStartOnARepositoryWithAPublicSubmoduleOutsideTheInstallationMak
 	r.do(startJSON("Mia", "example-org/shop-web", "Read the code")).has(t, http.StatusCreated)
 	if got := r.tokensFor("throwtheswitch/unity"); len(got) != 0 {
 		t.Errorf("tokens were minted for the public submodule: %+v", got)
+	}
+}
+
+func TestTheReadSetLeavesOutThePublicSubmodulesOutsideTheInstallation(t *testing.T) {
+	t.Parallel()
+	reads := eoniqRead(stubForge{public: map[domain.Repo]bool{protobufC: true, unity: true}})
+	s, err := reads.For(context.Background(), domain.RepoSettings(eoniq), "")
+	if err != nil || len(s.LeftOut) != 2 || s.LeftOut[0] != protobufC || s.LeftOut[1] != unity {
+		t.Fatalf("left out %+v, %v: want the two public submodules, so the proxy marks their refused fetch", s.LeftOut, err)
+	}
+	if p := (domain.Settings{}).PolicyFor(domain.BoxProxy, 1, domain.Rule{}, s, nil); !p.LeavesOut(unity) || p.LeavesOut(calibrated) {
+		t.Fatalf("the Box policy leaves out %+v, want the public submodules alone", p.LeftOut)
+	}
+}
+
+func TestAGitModulesFileWithMoreUncoveredSubmodulesThanTheCapAsksGitHubNothing(t *testing.T) {
+	t.Parallel()
+	urls := make([]string, maxPublicChecks+1)
+	for i := range urls {
+		urls[i] = fmt.Sprintf("https://github.com/someone/lib%d", i)
+	}
+	asked := 0
+	f := stubForge{public: map[domain.Repo]bool{}, asked: &asked}
+	f.heads, f.modules = map[domain.Repo]domain.Commit{eoniq: "c1"}, map[domain.Commit]string{"c1": gitModules(urls...)}
+	reads := newReadSets(f, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{eoniq}, nil }, nil)
+	err := eoniqStart(reads)
+	var refused *machine.RefusedStart
+	if !errors.As(err, &refused) || !strings.Contains(refused.Reason, fmt.Sprintf("%d of them", maxPublicChecks+1)) || asked != 0 {
+		t.Fatalf("the start got %v after %d asks, want it refused with the count and no ask", err, asked)
 	}
 }

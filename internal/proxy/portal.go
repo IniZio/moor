@@ -142,6 +142,14 @@ func apiGrantsOf(list []wire.APIGrant) []domain.APIGrant {
 	return out
 }
 
+func domainRepos(ws []wire.Repo) []domain.Repo {
+	var out []domain.Repo
+	for _, a := range ws {
+		out = append(out, domain.Repo{Host: domain.RepoHost(a.Host), Path: domain.RepoPath(a.Path)})
+	}
+	return out
+}
+
 // policyOf reads the portal's answer with the settings document's own parsers.
 func policyOf(w wire.Policy) (domain.Policy, error) {
 	p := domain.Policy{
@@ -155,9 +163,7 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 		}
 		p.ProtectedBranches = append(p.ProtectedBranches, pat)
 	}
-	for _, a := range w.Allowed {
-		p.Allowed = append(p.Allowed, domain.Repo{Host: domain.RepoHost(a.Host), Path: domain.RepoPath(a.Path)})
-	}
+	p.Allowed, p.LeftOut = domainRepos(w.Allowed), domainRepos(w.LeftOut)
 	p.Ungranted = ungrantedOf(w.Ungranted)
 	p.Pushes = pushesOf(w.Pushes)
 	p.DefaultPush = defaultPushesOf(w.DefaultPush)
