@@ -38,16 +38,20 @@ func (r filesRig) keys() []string {
 	return keys
 }
 
-// keepSession writes the row of a saved session of id naming bodies, saved at, whose files the test uploads first.
+// keepSession writes the row of a saved session of id naming bodies, saved at, then uploads the files. The rig stamps
+// every blob two days old, so a file with no row yet is a stray the running sweep takes. A real save never shows that
+// window, because its files are young.
 func (r filesRig) keepSession(id string, at time.Time, bodies ...string) {
 	r.t.Helper()
 	ss := domain.SavedSession{Task: domain.TaskID(id), Harness: "claude", Run: 1, SavedAt: at}
 	for i, b := range bodies {
-		r.saveSession(id, b)
 		ss.Files = append(ss.Files, domain.SessionFile{Path: string(rune('a' + i)), Size: int64(len(b)), Sum: sha256.Sum256([]byte(b))})
 	}
 	if wrote, err := r.store().SaveSession(context.Background(), ss); err != nil || !wrote {
 		r.t.Fatalf("save the row of task %s: %v %v", id, wrote, err)
+	}
+	for _, b := range bodies {
+		r.saveSession(id, b)
 	}
 }
 
@@ -81,13 +85,10 @@ func TestAPortalSweepsAnExpiredSessionAndTheKeysNoRowNamesAndLeavesResults(t *te
 	if res, err := http.DefaultClient.Do(put); err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("put the result: %v %v", res, err)
 	}
-	eventually(t, "the sweep to leave the kept session and the result", func() bool {
+	eventually(t, "the sweep to leave the kept session, its row and the result alone", func() bool {
 		keys := r.keys()
-		return len(keys) == 2 && hasKey(keys, kept, "kept session") && keys[0] == page
+		return len(keys) == 2 && hasKey(keys, kept, "kept session") && keys[0] == page && rows(t, r.app, "SELECT count(*) FROM task_sessions") == 1
 	})
-	if n := rows(t, r.app, "SELECT count(*) FROM task_sessions"); n != 1 {
-		t.Errorf("%d rows left, want the kept task's alone", n)
-	}
 }
 
 func TestTheSavedDaysInTheSettingsDecideWhenAPortalDropsASession(t *testing.T) {
@@ -103,10 +104,10 @@ func TestTheSavedDaysInTheSettingsDecideWhenAPortalDropsASession(t *testing.T) {
 	if _, err := r.store().SaveSettings(context.Background(), domain.SettingsWrite{Base: len(r.settingsVersions()), Text: "session_days: 2\n", By: "Mia", At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the three-day-old session to go", func() bool { return rows(t, r.app, "SELECT count(*) FROM task_sessions") == 1 })
-	if keys := r.keys(); len(keys) != 1 || !hasKey(keys, recent, "one day old") {
-		t.Errorf("the bucket holds %v, want the one-day-old session's file alone", keys)
-	}
+	eventually(t, "the three-day-old session's row and file to go and the one-day-old session's to stay", func() bool {
+		keys := r.keys()
+		return rows(t, r.app, "SELECT count(*) FROM task_sessions") == 1 && len(keys) == 1 && hasKey(keys, recent, "one day old")
+	})
 }
 
 func TestAPortalWithNoBlobStoreRunsNoSweep(t *testing.T) {
