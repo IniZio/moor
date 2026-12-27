@@ -127,6 +127,10 @@ func (b *agedBlobs) Head(context.Context, string) (domain.BlobInfo, error) {
 	return domain.BlobInfo{}, domain.ErrBlobAbsent
 }
 
+func (b *agedBlobs) PresignGet(context.Context, string, time.Duration) (domain.BlobUpload, error) {
+	return domain.BlobUpload{}, errors.New("the sweep downloads nothing")
+}
+
 func (b *agedBlobs) PresignPut(context.Context, string, int64, domain.BlobSum, time.Duration) (domain.BlobUpload, error) {
 	return domain.BlobUpload{}, errors.New("the sweep uploads nothing")
 }
