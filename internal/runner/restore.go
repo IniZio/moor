@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -65,10 +67,21 @@ func (r *Runner) putBack(ctx context.Context, s wire.TaskStart) error {
 	if done, err := r.resumable(ctx, s.Task, d, id); err != nil || done {
 		return err
 	}
-	bodies, err := fetchAll(ctx, s.Session.Files)
+	began := time.Now()
+	bodies, err := fetchAll(ctx, cmp.Or(r.cfg.RestoreWait, sessionWait), s.Session.Files)
 	if err != nil {
 		return err
 	}
+	fetched := time.Since(began)
+	if err := r.putFiles(ctx, s, d, id, bodies); err != nil {
+		return err
+	}
+	r.cfg.Log.Info("the saved session was put back", "task", s.Task, "run", s.Run, "files", len(bodies), "fetched", fetched, "placed", time.Since(began)-fetched)
+	return nil
+}
+
+// putFiles writes each fetched file below the declared folder, then the id in the declared id file.
+func (r *Runner) putFiles(ctx context.Context, s wire.TaskStart, d sessionDecl, id string, bodies [][]byte) error {
 	for i, f := range s.Session.Files {
 		if err := r.cfg.Host.PutDesk(ctx, s.Task, d.folder, f.Path, bodies[i]); err != nil {
 			return fmt.Errorf("%w: %w", notPut, err)
@@ -176,9 +189,10 @@ func globRE(glob string) *regexp.Regexp {
 	return regexp.MustCompile(b.String())
 }
 
-// fetchAll reads each file from its address, refusing one whose size or sha256 is not the one saved.
-func fetchAll(ctx context.Context, files []wire.SessionGet) ([][]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, sessionWait)
+// fetchAll reads each file from its address within wait for all of them, refusing one whose size or sha256 is not the one
+// saved.
+func fetchAll(ctx context.Context, wait time.Duration, files []wire.SessionGet) ([][]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	bodies := make([][]byte, len(files))
 	for i, f := range files {
