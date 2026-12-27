@@ -28,15 +28,28 @@ func APIEntries(repo Repo, actions []ForgeAction) []Entry {
 }
 
 // APIGrants are the repositories besides its own that the task's grants open GitHub API paths on: each one with an
-// action granted that the organisation's allowed repositories, installed, list. Its own repository goes by Settings
-// alone. A repository with no action, or one Settings does not list, opens nothing.
-func (t Task) APIGrants(installed []Repo) []APIGrant {
-	var out []APIGrant
+// action granted that the organisation's allowed repositories, as installed lists them, include. Its own repository
+// goes by Settings alone. A repository with no action, or one Settings does not list, opens nothing. installed is
+// called only when another repository is granted an action, so a task that grants none never waits on GitHub.
+func (t Task) APIGrants(installed func() ([]Repo, error)) ([]APIGrant, error) {
+	var asked []TaskRepo
 	for _, r := range t.Repos {
-		if len(r.Actions) == 0 || sameRepo(r.Repo, t.Repo) || !slices.ContainsFunc(installed, func(i Repo) bool { return sameRepo(i, r.Repo) }) {
-			continue
+		if len(r.Actions) > 0 && !sameRepo(r.Repo, t.Repo) {
+			asked = append(asked, r)
 		}
-		out = append(out, APIGrant{Repo: r.Repo, Actions: slices.Clone(r.Actions)})
 	}
-	return out
+	if len(asked) == 0 {
+		return nil, nil
+	}
+	listed, err := installed()
+	if err != nil {
+		return nil, err
+	}
+	var out []APIGrant
+	for _, r := range asked {
+		if slices.ContainsFunc(listed, func(i Repo) bool { return sameRepo(i, r.Repo) }) {
+			out = append(out, APIGrant{Repo: r.Repo, Actions: slices.Clone(r.Actions)})
+		}
+	}
+	return out, nil
 }
