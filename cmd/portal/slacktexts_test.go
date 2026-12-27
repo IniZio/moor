@@ -8,7 +8,7 @@ import (
 )
 
 // The reason the portal's own link to Slack keeps reaches the Connections page: with no app-level token the front keeps
-// why, and the page says so, with nothing stored and no call to Slack.
+// why, and the page keeps that sentence off an organisation that never set the secret, with the row still there.
 func TestTheReasonThePortalKeepsForSlackIsOnTheConnectionsPage(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
@@ -27,5 +27,7 @@ func TestTheReasonThePortalKeepsForSlackIsOnTheConnectionsPage(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	a.do(get("Mia", "/settings/connections")).has(t, http.StatusOK, reason, `data-key="slack-app/value"`)
+	r := a.do(get("Mia", "/settings/connections"))
+	r.has(t, http.StatusOK, `data-key="slack-app/value"`, "Not set")
+	r.lacks(t, reason, "Slack is not connected")
 }

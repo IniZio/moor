@@ -231,21 +231,22 @@ func keyRowOf(c domain.SecretChip) keyRow {
 const slackSurface = "slack"
 
 // slackAppUse says what the slack-app key is, as a person reads it.
-const slackAppUse = "The app-level token that lets moor hear mentions in Slack"
+const slackAppUse = "Lets moor hear mentions in Slack"
 
-// withSlackLink puts why Slack is not connected under the slack-app row, and adds that row, unset, when its secret was
-// never set but a reason was kept. With no row and no reason it adds nothing.
+// withSlackLink puts why Slack is not connected under the slack-app row, only while its secret is set: a refused or
+// unreachable token is worth saying, but the portal keeps a reason on every install with no secret, and an organisation
+// that never asked for Slack reads no warning. It always lists the row, unset when the secret was never set, as the one
+// place a person learns Slack can be turned on.
 func withSlackLink(keys []keyRow, reason string) []keyRow {
 	key := domain.SecretKey(domain.SlackAppSecret, domain.FieldValue)
 	at := func() int { return slices.IndexFunc(keys, func(k keyRow) bool { return k.Key == key }) }
 	if at() < 0 {
-		if reason == "" {
-			return keys
-		}
 		keys = append(keys, keyRowOf(domain.SecretChip{Name: key}))
 		slices.SortFunc(keys, func(a, b keyRow) int { return strings.Compare(a.Name, b.Name) })
 	}
-	keys[at()].Note = reason
+	if row := &keys[at()]; row.set() {
+		row.Note = reason
+	}
 	return keys
 }
 

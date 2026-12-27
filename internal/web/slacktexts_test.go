@@ -13,7 +13,7 @@ import (
 
 const (
 	slackNotConnected = "Slack is not connected: Slack refused the app-level token: the token is not valid"
-	slackAppUseText   = "The app-level token that lets moor hear mentions in Slack"
+	slackAppUseText   = "Lets moor hear mentions in Slack"
 )
 
 // slackKeys is the organisation's keys as Connections reads them, with the slack-app secret stored or not.
@@ -90,25 +90,45 @@ func TestSettingsSaysNothingOfSlackOnceConnected(t *testing.T) {
 	hasNone(t, "connected", connectionsOf(t, true, keptLink{reason: "", kept: true}), "Slack is not connected")
 }
 
-// A secret never set with a reason kept says why, in a row that takes the value, and the top bar does not count that row
-// among the missing keys of a service nobody turned on.
-func TestSettingsSaysWhySlackIsNotConnectedWhenTheSecretWasNeverSet(t *testing.T) {
+// A secret never set with a reason kept shows the row that takes the value and no warning: the portal keeps that reason
+// on every install, so an organisation that never asked for Slack must not read it. The top bar does not count the row
+// among the missing keys either.
+func TestSettingsShowsTheSlackRowButNoSentenceWhenTheSecretWasNeverSet(t *testing.T) {
 	const reason = "Slack is not connected: there is no app-level token"
-	before := missingKeys(t, connectionsOf(t, false, nil))
+	before := missingKeys(t, connectionsOf(t, true, nil))
 	body := connectionsOf(t, false, keptLink{reason: reason, kept: true})
-	wantIn(t, "never set", body, reason, `data-key="slack-app/value"`, slackAppUseText, "Not set")
+	wantIn(t, "never set", body, `data-key="slack-app/value"`, slackAppUseText, "Not set")
+	hasNone(t, "never set", body, reason, "Slack is not connected", `data-note-for`)
 	if after := missingKeys(t, body); after != before {
-		t.Errorf("the top bar counts %s missing keys with the Slack row, %s without it", after, before)
+		t.Errorf("the top bar counts %s missing keys with the Slack row unset, %s with it set", after, before)
 	}
-	if got, want := keysLead(t, body), keysLead(t, connectionsOf(t, false, nil)); got != want {
-		t.Errorf("the top bar says %q with the Slack row, %q without it: a key nobody set up is not a key listed", got, want)
+	if got, want := keysLead(t, body), "GitHub and 0 keys"; got != want {
+		t.Errorf("the top bar says %q with the Slack row unset, want %q: a key nobody set up is not a key listed", got, want)
 	}
 }
 
-// Nothing is drawn for Slack while the secret was never set and no reason is kept.
-func TestSettingsSaysNothingOfSlackWhenTheSecretWasNeverSetAndNoReasonIsKept(t *testing.T) {
+// A secret that is set and a link that opens keeps no reason, so no sentence is drawn.
+func TestSettingsSaysNothingOfSlackWhenTheSecretIsSetAndNoReasonIsKept(t *testing.T) {
 	for name, links := range map[string]SurfaceLinks{"no link state": nil, "none kept": keptLink{}, "kept empty": keptLink{kept: true}} {
-		hasNone(t, name, connectionsOf(t, false, links), "slack-app", "Slack is not connected", slackAppUseText)
+		body := connectionsOf(t, true, links)
+		wantIn(t, name, body, `data-key="slack-app/value"`, `aria-label="Stored, hidden"`)
+		hasNone(t, name, body, "Slack is not connected", `data-note-for`)
+	}
+}
+
+// The slack-app row is always listed, as the one place a person learns Slack can be turned on. While the secret was
+// never set it reads "Not set", draws no sentence, and is no missing key and no counted key in the top bar.
+func TestSettingsListsTheSlackRowWhileTheSecretWasNeverSetAndNoReasonIsKept(t *testing.T) {
+	for name, links := range map[string]SurfaceLinks{"no link state": nil, "none kept": keptLink{}, "kept empty": keptLink{kept: true}} {
+		body := connectionsOf(t, false, links)
+		wantIn(t, name, body, `data-key="slack-app/value"`, slackAppUseText, "Not set")
+		hasNone(t, name, body, "Slack is not connected", `data-note-for`)
+		if got, want := missingKeys(t, body), missingKeys(t, connectionsOf(t, true, nil)); got != want {
+			t.Errorf("%s: the top bar counts %s missing keys with the Slack row unset, %s with it set", name, got, want)
+		}
+		if got, want := keysLead(t, body), "GitHub and 0 keys"; got != want {
+			t.Errorf("%s: the top bar says %q, want %q", name, got, want)
+		}
 	}
 }
 
