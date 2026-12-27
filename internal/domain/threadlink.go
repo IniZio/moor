@@ -33,6 +33,11 @@ func LinkStale(repo Repo, n int) string {
 	return fmt.Sprintf("The settings of %s moved on to v%d since the agent proposed the link, so nothing changed. Drop this and ask the agent to propose the link again.", repo, n)
 }
 
+// LinkRemoved refuses the Apply again of a link whose repository's settings no longer name this thread's channel.
+func LinkRemoved(repo Repo) string {
+	return "The slack line that linked " + repo.String() + " to this channel is gone from its settings, so the link was removed and nothing was granted. Ask the agent to propose the link again."
+}
+
 // LinkLines are what the person reads of a link of repo beside its diff, whose slack line names the channel: the link,
 // and what Apply gives the thread, the access prompts start with on repo.
 func LinkLines(repo Repo, gained []ForgeGrant) []string {

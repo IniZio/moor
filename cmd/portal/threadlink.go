@@ -80,18 +80,27 @@ func (a asks) linkedRefusal(ctx context.Context, repo domain.Repo, linked, chann
 	if linked == "" {
 		return nil
 	}
+	here, err := a.linksChannel(ctx, linked, channel)
+	switch {
+	case err != nil:
+		return err
+	case here:
+		return linkRefused(domain.LinkHere(repo))
+	}
+	return linkRefused(domain.LinkElsewhere(repo, linked))
+}
+
+// linksChannel is whether a slack line naming linked names the channel with this id, by its id or by its name.
+func (a asks) linksChannel(ctx context.Context, linked, channel string) (bool, error) {
 	ref := slack.ChannelRef{ID: channel}
 	if !namesChannel(linked, ref) && a.channels != nil {
 		got, err := a.channels(ctx, channel)
 		if err != nil {
-			return linkRefused("moor could not ask Slack the name of this channel, so it cannot tell whether " + linked + " is this channel. Propose the link again in a minute.")
+			return false, linkRefused("moor could not ask Slack the name of this channel, so it cannot tell whether " + linked + " is this channel. Propose the link again in a minute.")
 		}
 		ref = got
 	}
-	if namesChannel(linked, ref) {
-		return linkRefused(domain.LinkHere(repo))
-	}
-	return linkRefused(domain.LinkElsewhere(repo, linked))
+	return namesChannel(linked, ref), nil
 }
 
 // linkedChannel is the channel repo's newest settings name in their slack key, empty for none.
@@ -160,11 +169,33 @@ func (a asks) relink(ctx context.Context, ask domain.Ask, by domain.Person, sigh
 	if err != nil {
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
-	gained, _, err := a.linkReads(ctx, t, ask.Spec.Repo, sight)
+	gained, channel, err := a.linkReads(ctx, t, ask.Spec.Repo, sight)
 	if err != nil {
 		return ask, err
 	}
+	if err := a.stillLinked(ctx, t, ask.Spec.Repo, channel); err != nil {
+		return ask, err
+	}
 	return ask, a.grantLink(ctx, t.ID, ask.Spec.Repo, gained, by, sight)
+}
+
+// stillLinked refuses the repair of the link of repo, once its newest settings no longer hold the slack line that names
+// channel, by the test a propose uses.
+func (a asks) stillLinked(ctx context.Context, t domain.Task, repo domain.Repo, channel string) error {
+	linked, err := a.linkedChannel(ctx, t, repo)
+	if err != nil {
+		return err
+	}
+	here := false
+	if linked != "" {
+		if here, err = a.linksChannel(ctx, linked, channel); err != nil {
+			return err
+		}
+	}
+	if !here {
+		return linkRefused(domain.LinkRemoved(repo))
+	}
+	return nil
 }
 
 // linkReads are the access a link of repo gives t's thread and the thread's channel, once the person who sees with sight

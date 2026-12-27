@@ -222,6 +222,48 @@ func TestALinkIsRefusedToAPersonWhoseSightMissesTheRepository(t *testing.T) {
 	}
 }
 
+// A person whose sight reaches shop-web but whose reach is two hours old cannot grant its read: the check runs before the
+// save, so nothing is saved, the ask stays open, and the refusal is one plain sentence.
+func TestALinkWhoseGrantIsRefusedSavesNothingAndStaysOpen(t *testing.T) {
+	t.Parallel()
+	r := newLinkRig(t)
+	before := r.settingsOf(t, shopWeb)
+	ask := r.link(t, shopWeb, "Link shop-web")
+	now := time.Now()
+	sight := domain.SightOf(domain.Reach{Repos: []domain.RepoAccess{{Repo: shopWeb, Push: true}}, FetchedAt: now.Add(-2 * time.Hour)}, "GitHub", now)
+	_, err := r.ak.Answer(context.Background(), r.id, ask.ID, "Apply", "Mia", sight)
+	if !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), "which you cannot grant: GitHub has not answered since") || strings.Contains(err.Error(), "\n") {
+		t.Errorf("Apply: %v, want refused in one sentence for the grant", err)
+	}
+	if got := r.askNow(t, ask.ID); got.Answered || r.settingsOf(t, shopWeb).N != before.N || len(r.holds(t, shopWeb)) != 0 {
+		t.Errorf("ask %+v, settings v%d, holds %+v, want all unchanged", got, r.settingsOf(t, shopWeb).N, r.holds(t, shopWeb))
+	}
+}
+
+// Apply again on a link applied without its grant, after a person removed the slack line: refused in one plain
+// sentence, nothing granted.
+func TestApplyAgainOfALinkWhoseSlackLineWasRemovedGrantsNothing(t *testing.T) {
+	t.Parallel()
+	r := newLinkRig(t)
+	ctx := context.Background()
+	before := r.settingsOf(t, shopWeb)
+	ask := r.link(t, shopWeb, "Link shop-web")
+	if _, err := r.ak.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: shopWeb, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, By: "Mia"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.store().AnswerAsk(ctx, r.id, ask.ID, "Apply", "Linked.", "Mia"); err != nil {
+		t.Fatal(err)
+	}
+	r.saveSettings(t, shopWeb, before.Text)
+	_, err := r.ak.Answer(ctx, r.id, ask.ID, "Apply", "Mia", domain.Sight{})
+	if !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), domain.LinkRemoved(shopWeb)) || strings.Contains(err.Error(), "\n") {
+		t.Errorf("Apply again: %v, want refused with %q", err, domain.LinkRemoved(shopWeb))
+	}
+	if held := r.holds(t, shopWeb); len(held) != 0 {
+		t.Errorf("the thread holds %+v on shop-web after the link was removed, want none", held)
+	}
+}
+
 // Drop changes nothing: no version, no grant.
 func TestDropOfALinkChangesNothing(t *testing.T) {
 	t.Parallel()
