@@ -162,13 +162,7 @@ templ keyRowView(v connectionsView, k keyRow) {
 	</tr>
 	if k.Note != "" {
 		<tr data-note-for={ k.Key }>
-			<td colspan="5" data-part="line">
-				if k.Calm {
-					<span class="mo-sv-muted">{ k.Note }</span>
-				} else {
-					<span class="mo-st-warn">{ k.Note }</span>
-				}
-			</td>
+			<td colspan="5" data-part="line"><span class="mo-st-warn">{ k.Note }</span></td>
 		</tr>
 	}
 }

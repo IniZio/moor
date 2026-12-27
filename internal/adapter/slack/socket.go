@@ -83,9 +83,6 @@ type Socket struct {
 	Backoff Backoff
 	// Greeted is told each time Slack greets a new link, nil for none.
 	Greeted func(ctx context.Context)
-	// Down is told each time a try to open a link ends before Slack greeted it, nil for none. Run tries again all the
-	// same, after the backoff.
-	Down func(ctx context.Context)
 	// Wait pauses between tries and returns the context's error if it ends first. Nil waits for the delay. A test sets
 	// it to read the delays.
 	Wait func(ctx context.Context, d time.Duration) error
@@ -109,8 +106,6 @@ func (s *Socket) Run(ctx context.Context) error {
 		}
 		if up {
 			attempt = 0
-		} else if s.Down != nil {
-			s.Down(ctx)
 		}
 		if s.pause(ctx, s.delay(attempt, err)) != nil {
 			return nil
@@ -237,10 +232,10 @@ func (s *Socket) accept(ctx context.Context, ws *websocket.Conn, m frame) error 
 func (s *Socket) open(ctx context.Context) (string, error) {
 	token, err := s.Token(ctx)
 	if errors.Is(err, domain.ErrNotFound) {
-		return "", failed(domain.SlackNoToken, fmt.Errorf("the slack app-level token: %w", err))
+		return "", failed("there is no app-level token", fmt.Errorf("the slack app-level token: %w", err))
 	}
 	if errors.Is(err, domain.ErrUnreadableSecret) {
-		return "", failed(domain.SlackUnreadableToken, fmt.Errorf("the slack app-level token: %w", err))
+		return "", failed("the saved app-level token cannot be read, so someone must save it again", fmt.Errorf("the slack app-level token: %w", err))
 	}
 	if err != nil {
 		return "", fmt.Errorf("read the slack app-level token: %w", err)
