@@ -41,25 +41,47 @@ type Proposal struct {
 
 // Buttons tells whether the card offers Apply and Drop: only when the proposal may be decided here and the change fits.
 func (p Proposal) Buttons() bool {
-	return p.Decidable && p.Decided == "" && len(p.whole()) <= sectionTextUnderSlacks3000
+	return p.Decidable && p.Decided == "" && len(p.whole()) <= sectionTextUnderSlacks3000 && len(p.words()) <= sectionTextUnderSlacks3000
 }
 
 // line is the card's notification text: the title.
-func (p Proposal) line() string { return "Proposal: " + literal(oneLine(p.Title)) }
+func (p Proposal) line() string { return "Proposal: " + literal(oneLine(shown(p.Title))) }
 
-func (p Proposal) head() string {
-	text := "*Proposal:* " + literal(strings.TrimSpace(p.Title))
-	if reason := strings.TrimSpace(p.Reason); reason != "" {
-		text += "\n_The agent's words:_\n> " + strings.ReplaceAll(literal(reason), "\n", "\n> ")
+// label is moor's own line of the card, apart from the agent's words: who decided, or that the agent proposes.
+func (p Proposal) label() string {
+	if p.Decided != "" {
+		return "*Proposal* · " + literal(p.Decided)
 	}
-	return text
+	return "*Proposal from the agent:*"
 }
 
-// whole is the card with the change: the head, the diff in a code block and the lines it reaches.
+// words are the agent's title and reason as written, shown as plain text so no styling in them takes effect. A
+// character that does not show is dropped, for a proposal kept before the propose call refused them.
+func (p Proposal) words() string {
+	title := shown(strings.TrimSpace(p.Title))
+	if p.Decided != "" {
+		return oneLine(title)
+	}
+	if reason := shown(strings.TrimSpace(p.Reason)); reason != "" {
+		return title + "\n" + reason
+	}
+	return title
+}
+
+// shown is s without the characters that do not show, line breaks kept.
+func shown(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && domain.Hidden(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// whole is the change: the diff in a code block and the lines it reaches.
 func (p Proposal) whole() string {
 	var b strings.Builder
-	b.WriteString(p.head())
-	b.WriteString("\n```\n")
+	b.WriteString("```\n")
 	for _, l := range p.Diff {
 		b.WriteString(diffMark[l.Kind] + literal(l.Text) + "\n")
 	}
@@ -76,18 +98,19 @@ var diffMark = map[domain.DiffKind]string{domain.DiffSame: "  ", domain.DiffAdde
 // it pings nobody and forges no link, and a zero-width space after each backtick, so it opens or closes no code block.
 func literal(s string) string { return strings.ReplaceAll(escape(s), "`", "`\u200b") }
 
-func (p Proposal) text() string {
+// rest is the card's last section: the change while it may be decided here, the link to moor while it may not, and
+// once applied where the values of new secrets are set.
+func (p Proposal) rest() string {
 	switch {
 	case p.Decided != "":
-		text := "*Proposal:* " + literal(oneLine(p.Title)) + " · " + literal(p.Decided)
 		if len(p.Keys) > 0 && p.KeysLink != "" {
-			text += "\nSet the value of " + escape(strings.Join(p.Keys, ", ")) + " in moor: <" + p.KeysLink + "|Keys>"
+			return "Set the value of " + escape(strings.Join(p.Keys, ", ")) + " in moor: <" + p.KeysLink + "|Keys>"
 		}
-		return text
+		return ""
 	case p.Buttons():
 		return p.whole()
 	}
-	return p.head() + "\n<" + p.Link + "|" + openInMoor + ">"
+	return "<" + p.Link + "|" + openInMoor + ">"
 }
 
 type proposalBlock struct {
@@ -97,11 +120,22 @@ type proposalBlock struct {
 	Elements []decideButton `json:"elements,omitempty"`
 }
 
-// proposalText is mrkdwn that Slack shows as written: verbatim, so it turns no name or address into a mention or a link.
+// proposalText is mrkdwn that Slack shows as written, verbatim, so it turns no name or address into a mention or a
+// link, or plain text, which Slack styles in no way, with no emoji code turned into a picture.
 type proposalText struct {
 	Type     string `json:"type"`
 	Text     string `json:"text"`
 	Verbatim bool   `json:"verbatim,omitempty"`
+	Emoji    *bool  `json:"emoji,omitempty"`
+}
+
+func mrkdwnSection(s string) proposalBlock {
+	return proposalBlock{Type: "section", Text: &proposalText{Type: "mrkdwn", Text: s, Verbatim: true}}
+}
+
+func plainSection(s string) proposalBlock {
+	no := false
+	return proposalBlock{Type: "section", Text: &proposalText{Type: "plain_text", Text: s, Emoji: &no}}
 }
 
 type decideButton struct {
@@ -112,8 +146,12 @@ type decideButton struct {
 	Style    string `json:"style,omitempty"`
 }
 
+// blocks are moor's line, the agent's words apart in plain text, then the change or the link, then the buttons.
 func (p Proposal) blocks() []proposalBlock {
-	blocks := []proposalBlock{{Type: "section", Text: &proposalText{Type: "mrkdwn", Text: p.text(), Verbatim: true}}}
+	blocks := []proposalBlock{mrkdwnSection(p.label()), plainSection(p.words())}
+	if rest := p.rest(); rest != "" {
+		blocks = append(blocks, mrkdwnSection(rest))
+	}
 	if !p.Buttons() {
 		return blocks
 	}
@@ -178,13 +216,11 @@ func (r *Reader) ReadDecide(ctx context.Context, env Envelope) (Decide, bool, er
 	if err != nil {
 		return d, true, err
 	}
-	who, err := api.account(ctx, p.User.ID)
+	act, err := api.actorIn(ctx, p.where())
 	if err != nil {
 		return d, true, err
 	}
-	if d.Refused = who.refused(); d.Refused == "" {
-		d.Person = who.person
-	}
+	d.Refused, d.Person = act.refusal(), act.person()
 	return d, true, nil
 }
 

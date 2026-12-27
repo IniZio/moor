@@ -17,7 +17,7 @@ import (
 
 const (
 	fontsWhy  = "Allow fonts.example.com\n\nThe build fetches its fonts there and got a 403."
-	fontsCard = "*Proposal:* Allow fonts.example.com\n_The agent's words:_\n> The build fetches its fonts there and got a 403.\n" +
+	fontsCard = "*Proposal from the agent:*\nAllow fonts.example.com\nThe build fetches its fonts there and got a 403.\n" +
 		"```\n  hosts:\n    - download.redis.io\n+   - fonts.example.com\n```"
 )
 
@@ -115,21 +115,35 @@ func jsonInt(n int64) string {
 	return string(b)
 }
 
-// sectionOf is the text of the card's one section, which must be verbatim, and its buttons.
+// sectionOf is the text of the card's sections, joined by line breaks, and its buttons. moor's own sections must be
+// verbatim mrkdwn, and the agent's words, the second, plain text with no emoji code read.
 func sectionOf(t *testing.T, m slacktest.Message) (string, []button) {
 	t.Helper()
 	var blocks []struct {
 		Type string `json:"type"`
 		Text struct {
+			Type     string `json:"type"`
 			Text     string `json:"text"`
 			Verbatim bool   `json:"verbatim"`
+			Emoji    *bool  `json:"emoji"`
 		} `json:"text"`
 	}
-	if err := json.Unmarshal([]byte(m.Blocks), &blocks); err != nil || len(blocks) == 0 || blocks[0].Type != "section" || !blocks[0].Text.Verbatim {
-		t.Fatalf("blocks %s (%v), want a verbatim section first", m.Blocks, err)
+	if err := json.Unmarshal([]byte(m.Blocks), &blocks); err != nil || len(blocks) < 2 {
+		t.Fatalf("blocks %s (%v), want moor's section and the agent's words first", m.Blocks, err)
+	}
+	var texts []string
+	for i, b := range blocks {
+		if b.Type != "section" {
+			continue
+		}
+		plain := b.Text.Type == "plain_text" && b.Text.Emoji != nil && !*b.Text.Emoji
+		if (i == 1) != plain || !plain && (b.Text.Type != "mrkdwn" || !b.Text.Verbatim) {
+			t.Fatalf("block %d of %s, want the agent's words alone in plain text and moor's sections verbatim", i, m.Blocks)
+		}
+		texts = append(texts, b.Text.Text)
 	}
 	buttons, _, _ := buttonsOf(t, m)
-	return blocks[0].Text.Text, buttons
+	return strings.Join(texts, "\n"), buttons
 }
 
 func (h *threadRig) ask(t *testing.T, id int64) domain.Ask {
@@ -183,7 +197,7 @@ func TestApplyFromTheThreadSavesTheVersionTellsTheAgentAndEditsTheCard(t *testin
 	if h.specText(t) != specFonts || got.Answer != "Apply" || got.By != kaiPerson || !strings.Contains(got.Decision, "Applied") || got.Delivery == domain.AnswerInCall {
 		t.Fatalf("spec %q, ask %+v, want v2 saved and the decision owed to the agent as Kai's", h.specText(t), got)
 	}
-	if want := "*Proposal:* Allow fonts.example.com · Applied by kai@example.com"; text != want || len(buttons) != 0 || h.r.posts() != 2 {
+	if want := "*Proposal* · Applied by kai@example.com\nAllow fonts.example.com"; text != want || len(buttons) != 0 || h.r.posts() != 2 {
 		t.Errorf("card %q %+v after %d posts, want %q with no button, edited in place", text, buttons, h.r.posts(), want)
 	}
 }
@@ -199,7 +213,7 @@ func TestDropFromTheThreadSavesNothingTellsTheAgentAndEditsTheCard(t *testing.T)
 	if h.specText(t) != specV1 || got.Answer != "Drop" || got.By != kaiPerson || got.Decision == "" {
 		t.Fatalf("spec %q, ask %+v, want v1 kept and the drop owed to the agent", h.specText(t), got)
 	}
-	if want := "*Proposal:* Allow fonts.example.com · Dropped by kai@example.com"; text != want || len(buttons) != 0 {
+	if want := "*Proposal* · Dropped by kai@example.com\nAllow fonts.example.com"; text != want || len(buttons) != 0 {
 		t.Errorf("card %q %+v, want %q with no button", text, buttons, want)
 	}
 }
@@ -212,7 +226,7 @@ func TestAnAppliedNewSecretSaysWhereItsValueIsSet(t *testing.T) {
 	h.press(t, slackKai, card, valueOf(h.task, ask, "Apply"))
 	after, _ := h.r.fake.Message(shopChan, card.TS)
 	text, _ := sectionOf(t, after)
-	want := "*Proposal:* Add the quay key · Applied by kai@example.com\nSet the value of quay in moor: <" + slackPublic + "/repositories/github.com/oursky/shop-web/keys|Keys>"
+	want := "*Proposal* · Applied by kai@example.com\nAdd the quay key\nSet the value of quay in moor: <" + slackPublic + "/repositories/github.com/oursky/shop-web/keys|Keys>"
 	if text != want {
 		t.Errorf("card %q, want %q", text, want)
 	}
@@ -227,7 +241,7 @@ func TestADiffOverTheBoundIsALinkAndAForgedPressIsRefused(t *testing.T) {
 	}
 	ask, card := h.propose(t, "Allow many hosts", long)
 	text, buttons := sectionOf(t, card)
-	link := "*Proposal:* Allow many hosts\n<" + slackPublic + "/inbox?item=ask-" + jsonInt(ask.ID) + "|Open in moor to read and apply>"
+	link := "*Proposal from the agent:*\nAllow many hosts\n<" + slackPublic + "/inbox?item=ask-" + jsonInt(ask.ID) + "|Open in moor to read and apply>"
 	if text != link || len(buttons) != 0 {
 		t.Fatalf("card %q %+v, want %q and no button", text, buttons, link)
 	}
@@ -298,7 +312,7 @@ func TestAProposalsTextCannotPingForgeALinkOrCloseItsBlock(t *testing.T) {
 	h := newThreadRig(t)
 	const evil = "<!channel> & <@U1> <https://evil.example|click> ```"
 	_, card := h.propose(t, "Ping "+evil, specV1+"# "+evil+"\n")
-	want := "*Proposal:* Ping &lt;!channel&gt; &amp; &lt;@U1&gt; &lt;https://evil.example|click&gt; `\u200b`\u200b`\u200b\n" +
+	want := "*Proposal from the agent:*\nPing " + evil + "\n" +
 		"```\n  hosts:\n    - download.redis.io\n+ # &lt;!channel&gt; &amp; &lt;@U1&gt; &lt;https://evil.example|click&gt; `\u200b`\u200b`\u200b\n```"
 	text, _ := sectionOf(t, card)
 	t.Logf("blocks the fake Slack received: %s", card.Blocks)

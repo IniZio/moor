@@ -111,7 +111,7 @@ func TestAProposalAnsweredInThePortalLosesItsButtons(t *testing.T) {
 	h.pt.cards.wait()
 	after, _ := h.r.fake.Message(shopChan, card.TS)
 	text, buttons := sectionOf(t, after)
-	if want := "*Proposal:* Allow fonts.example.com · Applied by Mia"; text != want || len(buttons) != 0 {
+	if want := "*Proposal* · Applied by Mia\nAllow fonts.example.com"; text != want || len(buttons) != 0 {
 		t.Errorf("card %q %+v, want %q and no button", text, buttons, want)
 	}
 }
@@ -128,7 +128,7 @@ func TestAPressOnAStaleProposalWhispersThePagesWordsAndShowsTheCardAgain(t *test
 		t.Errorf("whispers %+v, want %+v", got, want)
 	}
 	after, _ := h.r.fake.Message(shopChan, card.TS)
-	if text, buttons := sectionOf(t, after); text != "*Proposal:* Allow fonts.example.com · "+words || len(buttons) != 0 {
+	if text, buttons := sectionOf(t, after); text != "*Proposal* · "+words+"\nAllow fonts.example.com" || len(buttons) != 0 {
 		t.Errorf("card %q %+v, want the stale line and no button", text, buttons)
 	}
 }
