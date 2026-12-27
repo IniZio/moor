@@ -41,9 +41,8 @@ func rowReposOf(repos []domain.TaskRepo) []rowRepo {
 }
 
 // ownerlessRepos is the repos column of a task that owns no repository of its own: an object, where any other task's is a
-// list of rowRepo. A portal of an earlier release reads the column as a list alone, so it refuses the whole row and serves
-// such a task nothing, rather than taking it for an ordinary task on the organisation home and serving it the home's
-// settings while a rollout runs both releases.
+// list of rowRepo. A portal of an earlier release reads the column as a list alone and fails on such a row, which stops
+// its task lists, so a portal writes one only once every replica reads this form.
 type ownerlessRepos struct {
 	OwnsNoRepo bool      `json:"owns_no_repo"`
 	Repos      []rowRepo `json:"repos"`

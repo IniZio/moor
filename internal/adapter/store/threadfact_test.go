@@ -11,9 +11,8 @@ import (
 )
 
 // A thread's stored fact, that it owns no repository of its own, reads back with its repositories, and an ordinary task
-// reads back without it. A portal of an earlier release, which reads the repos column as a list alone, refuses the
-// thread's row and still reads the ordinary one, so during a rollout it serves the thread nothing of the home.
-func TestAThreadsStoredFactReadsBackAndAnEarlierReleaseRefusesItsRow(t *testing.T) {
+// reads back without it. An ordinary task's row stays a list, which a portal of an earlier release reads.
+func TestAThreadsStoredFactReadsBackAndAnOrdinaryRowStaysAList(t *testing.T) {
 	t.Parallel()
 	s := freshStore(t)
 	for _, want := range []domain.Task{savedOnHome(t, s, "1", true), savedOnHome(t, s, "2", false)} {
@@ -24,8 +23,8 @@ func TestAThreadsStoredFactReadsBackAndAnEarlierReleaseRefusesItsRow(t *testing.
 		if got.OwnsNoRepo != want.OwnsNoRepo || !reflect.DeepEqual(got.Repos, want.Repos) {
 			t.Errorf("task %s read back owning none %v with %+v, want %v with %+v", want.ID, got.OwnsNoRepo, got.Repos, want.OwnsNoRepo, want.Repos)
 		}
-		if raw, refused := earlierReleaseRead(t, s, want.ID); refused != want.OwnsNoRepo {
-			t.Errorf("task %s: an earlier release refuses the row %v, want %v (%s)", want.ID, refused, want.OwnsNoRepo, raw)
+		if raw, refused := earlierReleaseRead(t, s, want.ID); refused && !want.OwnsNoRepo {
+			t.Errorf("task %s: an earlier release refuses the row (%s)", want.ID, raw)
 		}
 	}
 }

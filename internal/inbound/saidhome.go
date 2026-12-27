@@ -9,12 +9,12 @@ import (
 
 // homed is route as this portal takes it. A thread with no repository of its own starts its task on the organisation
 // home, which holds there only what the home's settings give prompts when the channel names the home, and asks which
-// repository as before when the home is no repository.
+// repository as before when the home is no repository or such starts are off.
 func (s *Service) homed(route domain.Route) domain.Route {
 	switch {
 	case route.Kind != domain.RouteThread:
 		return route
-	case !s.d.HomeRepo.Complete():
+	case !s.d.ThreadStarts || !s.d.HomeRepo.Complete():
 		return domain.Route{Kind: domain.RouteAsk, Choices: route.Choices}
 	}
 	route.Repo = s.d.HomeRepo
