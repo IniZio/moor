@@ -172,6 +172,28 @@ func TestAWriteOfWhatTheLinkStateHoldsLeavesTheRowAlone(t *testing.T) {
 	}
 }
 
+// A write of what is stored writes no row version and locks none: the row keeps its xmin and no xmax is set.
+func TestAWriteOfWhatTheLinkStateHoldsWritesNothing(t *testing.T) {
+	s, ctx := freshStore(t), context.Background()
+	if err := s.SetSurfaceLink(ctx, "slack", "no token", time.Unix(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	version := func() (xmin, xmax string) {
+		t.Helper()
+		if err := s.db.QueryRow(ctx, "SELECT xmin::text, xmax::text FROM surface_links WHERE surface = 'slack'").Scan(&xmin, &xmax); err != nil {
+			t.Fatal(err)
+		}
+		return xmin, xmax
+	}
+	xmin, _ := version()
+	if err := s.SetSurfaceLink(ctx, "slack", "no token", time.Unix(2, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if gotMin, gotMax := version(); gotMin != xmin || gotMax != "0" {
+		t.Errorf("a write of what is stored left xmin %s and xmax %s, want xmin %s and xmax 0", gotMin, gotMax, xmin)
+	}
+}
+
 // A scope fault is its own row beside the link's reason, and goes when a scope it names is held.
 func TestAScopeFaultIsItsOwnRowAndGoesWhenAScopeItNamesIsHeld(t *testing.T) {
 	s, ctx := freshStore(t), context.Background()

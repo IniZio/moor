@@ -107,12 +107,20 @@ func (s *Store) ClearThreadText(ctx context.Context, k domain.ThreadKey) error {
 }
 
 // SetSurfaceLink keeps why the link to a chat surface is not open, empty once it is. It writes only when the stored
-// reason differs, in the one statement that reads it, so replicas that say the same leave the row alone and the last to
-// say something else wins.
+// reason differs, so replicas that say the same leave the row alone and the last to say something else wins. The update
+// skips a row that holds the reason already, which writes and locks nothing, and the insert, run only when the update
+// matched no row, adds the row once and does nothing after.
 func (s *Store) SetSurfaceLink(ctx context.Context, surface, reason string, at time.Time) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO surface_links (surface, reason, updated_at) VALUES ($1, $2, $3)
-		ON CONFLICT (surface) DO UPDATE SET reason = EXCLUDED.reason, updated_at = EXCLUDED.updated_at
-		WHERE surface_links.reason IS DISTINCT FROM EXCLUDED.reason`, surface, reason, at.UTC())
+	tag, err := s.db.Exec(ctx, "UPDATE surface_links SET reason = $2, updated_at = $3 WHERE surface = $1 AND reason IS DISTINCT FROM $2",
+		surface, reason, at.UTC())
+	if err != nil {
+		return fmt.Errorf("keep the %s link's state: %w", surface, err)
+	}
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	_, err = s.db.Exec(ctx, "INSERT INTO surface_links (surface, reason, updated_at) VALUES ($1, $2, $3) ON CONFLICT (surface) DO NOTHING",
+		surface, reason, at.UTC())
 	if err != nil {
 		return fmt.Errorf("keep the %s link's state: %w", surface, err)
 	}
