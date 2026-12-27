@@ -63,11 +63,6 @@ var noChange = map[string]string{
 	targetTaskSpec: "give edits or text: edits change some keys, text is the whole document\n",
 }
 
-// hiddenWords is the refusal of a proposal whose words, named by field, hold a character that does not show.
-func hiddenWords(field, words string) string {
-	return fmt.Sprintf("the %s holds a character that does not show, on line %d: write it with characters that show\n", field, domain.HiddenWordsLine(words))
-}
-
 // editsOrText is the refusal of a spec proposal that gives both of its two ways to say the change.
 const editsOrText = "give edits or text, not both: edits change some keys, text is the whole document\n"
 
@@ -135,8 +130,6 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 		return res, nil, err
 	case strings.TrimSpace(in.Why) == "":
 		return toolRefusal("a proposal needs its why: the title line, then the reason\n"), nil, nil
-	case domain.HiddenWordsLine(in.Why) > 0:
-		return toolRefusal(hiddenWords("why", in.Why)), nil, nil
 	case size > maxProposal:
 		return toolRefusal(tooBig), nil, nil
 	case in.Target == targetHome && !cleanProposal(files):

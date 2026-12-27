@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -41,7 +42,7 @@ type Proposal struct {
 
 // Buttons tells whether the card offers Apply and Drop: only when the proposal may be decided here and the change fits.
 func (p Proposal) Buttons() bool {
-	return p.Decidable && p.Decided == "" && len(p.whole()) <= sectionTextUnderSlacks3000 && len(p.words()) <= sectionTextUnderSlacks3000
+	return p.Decidable && p.Decided == "" && len(p.whole()) <= sectionTextUnderSlacks3000 && len(p.said()) <= sectionTextUnderSlacks3000
 }
 
 // line is the card's notification text: the title.
@@ -55,9 +56,24 @@ func (p Proposal) label() string {
 	return "*Proposal from the agent:*"
 }
 
-// words are the agent's title and reason as written, shown as plain text so no styling in them takes effect. A
-// character that does not show is dropped, for a proposal kept before the propose call refused them.
+// words are said, cut to fit a section on a rune boundary and marked so; a card with its words cut offers no button
+// and links to moor, which shows them whole.
 func (p Proposal) words() string {
+	s := p.said()
+	if len(s) <= sectionTextUnderSlacks3000 {
+		return s
+	}
+	n := sectionTextUnderSlacks3000 - len(wordsCut)
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + wordsCut
+}
+
+const wordsCut = " … (cut, read it whole in moor)"
+
+// said are the agent's title and reason as written, shown as plain text so no styling in them takes effect.
+func (p Proposal) said() string {
 	title := shown(strings.TrimSpace(p.Title))
 	if p.Decided != "" {
 		return oneLine(title)
@@ -68,10 +84,11 @@ func (p Proposal) words() string {
 	return title
 }
 
-// shown is s without the characters that do not show, line breaks kept.
+// shown is s without the bidirectional controls, which reorder text for its reader. Joiners stay, so an emoji family
+// and Persian words show whole.
 func shown(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r != '\n' && domain.Hidden(r) {
+		if (r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069') || r == '\u200e' || r == '\u200f' || r == '\u061c' {
 			return -1
 		}
 		return r

@@ -21,8 +21,8 @@ type where struct {
 	shared         bool
 }
 
-// actor is a Slack person and the channel they acted in, as actorIn found them. Only actorIn makes one that names a
-// person, and the zero actor refuses, so a reader that skips the check has no person to hand to the inbound layer.
+// actor is a Slack person and the channel they acted in, as actorIn found them. The zero actor refuses. Code in this
+// package could still set checked itself, so review, not the compiler, keeps actorIn the one maker.
 type actor struct {
 	who     account
 	ch      channelInfo
