@@ -144,14 +144,17 @@ type saidStart struct {
 	by    domain.Person
 	id    domain.TaskID
 	tasks task.Config
+	// among are the repositories a start on no repository of its own may reach, none for any other start.
+	among []domain.Repo
 }
 
 // unreadStart is a route that must start its thread's task on repo for by and was not given that start, since its thread
 // changed between the read before the transaction and the transaction: the transaction ends before it claims anything,
 // the start is read with none open, and the route runs again.
 type unreadStart struct {
-	repo domain.Repo
-	by   domain.Person
+	repo  domain.Repo
+	by    domain.Person
+	among []domain.Repo
 }
 
 func (u *unreadStart) Error() string { return "the start on " + u.repo.String() + " was not read" }
@@ -161,7 +164,7 @@ func (s *Service) saidStart(ctx context.Context, u unreadStart) (*saidStart, err
 	if err != nil {
 		return nil, fmt.Errorf("task number: %w", err)
 	}
-	return &saidStart{repo: u.repo, by: u.by, id: id, tasks: s.pinned(ctx, u.repo, u.by, id, "")}, nil
+	return &saidStart{repo: u.repo, by: u.by, id: id, tasks: pinAmong(ctx, s.pinned(ctx, u.repo, u.by, id, ""), s.d.Config.PromptForge, u.among), among: u.among}, nil
 }
 
 // ahead reads, with no transaction open, what the route of in reads: the writer, the allowed repositories, and the start
@@ -186,10 +189,10 @@ func (s *Service) startAhead(ctx context.Context, in domain.Inbound, pre read) (
 		return nil, fmt.Errorf("read the thread: %w", err)
 	}
 	route, by := routeOn(in, pre, threadOf(th, found))
-	if route.Kind != domain.RouteStart {
+	if route = s.homed(route); !route.Kind.Starts() {
 		return nil, nil
 	}
-	return s.saidStart(ctx, unreadStart{repo: route.Repo, by: by})
+	return s.saidStart(ctx, unreadStart{repo: route.Repo, by: by, among: route.Choices})
 }
 
 func (s *Service) known(ctx context.Context, in domain.Inbound) (read, error) {

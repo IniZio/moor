@@ -304,12 +304,12 @@ func (k keptEnvelopes) Read(ctx context.Context, ev domain.InboundEvent) (domain
 // logged once by its name and error.
 type slackRepos struct {
 	allowed func(ctx context.Context) ([]domain.Repo, error)
-	spec    func(ctx context.Context, repo domain.Repo) (domain.RepoSpec, error)
+	spec    func(ctx context.Context, sr domain.SettingsRepo) (domain.RepoSpec, error)
 	log     *slog.Logger
 	logged  *sync.Map
 }
 
-func newSlackRepos(allowed func(context.Context) ([]domain.Repo, error), spec func(context.Context, domain.Repo) (domain.RepoSpec, error), log *slog.Logger) slackRepos {
+func newSlackRepos(allowed func(context.Context) ([]domain.Repo, error), spec func(context.Context, domain.SettingsRepo) (domain.RepoSpec, error), log *slog.Logger) slackRepos {
 	return slackRepos{allowed: allowed, spec: spec, log: log, logged: &sync.Map{}}
 }
 
@@ -333,7 +333,7 @@ func (r slackRepos) channelRepos(ctx context.Context, c slack.ChannelRef) (in, m
 		return nil, nil, err
 	}
 	for _, repo := range all {
-		s, err := r.spec(ctx, repo)
+		s, err := r.spec(ctx, domain.RepoSettings(repo))
 		if err != nil {
 			r.unreadable(repo, err)
 			continue

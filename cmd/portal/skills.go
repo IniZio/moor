@@ -224,12 +224,13 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, "+err.Error()))
 		return nil, fmt.Errorf("skills of task %s: %w", id, err)
 	}
-	archive, err := set.Pack.ArchiveFor(string(t.Repo.Host), string(t.Repo.Path))
+	repo, _ := t.SettingsRepo().Repo()
+	archive, err := set.Pack.ArchiveFor(string(repo.Host), string(repo.Path))
 	if err != nil {
 		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, the skills could not be archived: "+err.Error()))
 		return nil, fmt.Errorf("archive the skills of task %s: %w", id, err)
 	}
-	s.record(ctx, t, placedText(set, set.Pack.PlacedFor(string(t.Repo.Host), string(t.Repo.Path))))
+	s.record(ctx, t, placedText(set, set.Pack.PlacedFor(string(repo.Host), string(repo.Path))))
 	return archive, nil
 }
 

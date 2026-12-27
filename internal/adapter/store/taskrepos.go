@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -37,6 +38,40 @@ func rowReposOf(repos []domain.TaskRepo) []rowRepo {
 		}
 	}
 	return out
+}
+
+// ownerlessRepos is the repos column of a task that owns no repository of its own: an object, where any other task's is a
+// list of rowRepo. A portal of an earlier release reads the column as a list alone and fails on such a row, which stops
+// its task lists, so a portal writes one only once every replica reads this form.
+type ownerlessRepos struct {
+	OwnsNoRepo bool      `json:"owns_no_repo"`
+	Repos      []rowRepo `json:"repos"`
+}
+
+// reposColumn is the repos column of t.
+func reposColumn(t domain.Task) ([]byte, error) {
+	if t.OwnsNoRepo {
+		return json.Marshal(ownerlessRepos{OwnsNoRepo: true, Repos: rowReposOf(t.Repos)}) //nolint:wrapcheck // the caller names the task
+	}
+	return json.Marshal(rowReposOf(t.Repos)) //nolint:wrapcheck // the caller names the task
+}
+
+// reposOfColumn reads a repos column: the repositories, and whether the task owns no repository of its own.
+func reposOfColumn(b []byte) ([]domain.TaskRepo, bool, error) {
+	if trimmed := bytes.TrimSpace(b); len(trimmed) == 0 || trimmed[0] != '{' {
+		repos, err := taskReposOf(b)
+		return repos, false, err
+	}
+	var o ownerlessRepos
+	if err := json.Unmarshal(b, &o); err != nil {
+		return nil, false, fmt.Errorf("decode: %w", err)
+	}
+	list, err := json.Marshal(o.Repos)
+	if err != nil {
+		return nil, false, fmt.Errorf("decode: %w", err)
+	}
+	repos, err := taskReposOf(list)
+	return repos, o.OwnsNoRepo, err
 }
 
 func taskReposOf(b []byte) ([]domain.TaskRepo, error) {

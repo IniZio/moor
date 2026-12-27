@@ -21,7 +21,7 @@ func TestAllowForPromptsHereKeepsThePushRulePromptsAlreadyStartWith(t *testing.T
 	}
 	ask := a.proposePush("61", a.startOwn("61"))
 	a.answerAsk("61", ask.ID, allowPrompts).has(t, http.StatusOK, `"answer":"Allow for prompts here"`)
-	v, err := a.store().LatestRepoSpec(context.Background(), shopWeb)
+	v, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb))
 	if err != nil {
 		t.Fatal(err)
 	}

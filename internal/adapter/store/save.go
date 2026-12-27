@@ -40,6 +40,9 @@ func save(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) (domain.Task, erro
 	if err := writeTask(ctx, tx, w); err != nil {
 		return domain.Task{}, err
 	}
+	if err := takeThread(ctx, tx, w); err != nil {
+		return domain.Task{}, err
+	}
 	if err := writeEvents(ctx, tx, w.Events); err != nil {
 		return domain.Task{}, err
 	}

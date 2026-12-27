@@ -49,7 +49,7 @@ func TestAPersonsAgentDecidesAProposalOnlyAsThePersonAndALesserOneIsRefusedAsOnT
 	answer := map[string]any{"task": "21", "ask": ask.ID, "answer": "Apply"}
 
 	r.says(svc, "ask_answer", answer, true, "ask "+n+" of 21: transition refused: "+decidedByPerson+"\n")
-	if _, err := r.store().LatestRepoSpec(context.Background(), shopWeb); err == nil {
+	if _, err := r.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err == nil {
 		t.Fatal("a service token applied a repo spec proposal")
 	}
 	r.says(reader.session(), "ask_answer", answer, true, readBen+"\n")
@@ -60,7 +60,7 @@ func TestAPersonsAgentDecidesAProposalOnlyAsThePersonAndALesserOneIsRefusedAsOnT
 	if head := "ask " + n + " answered: Apply\n"; isErr || !strings.HasPrefix(text, head) {
 		t.Errorf("a person applies: error %v, %q, want it to start %q", isErr, text, head)
 	}
-	if spec, err := r.store().LatestRepoSpec(context.Background(), shopWeb); err != nil || spec.N != 1 || spec.Text != specFonts {
+	if spec, err := r.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err != nil || spec.N != 1 || spec.Text != specFonts {
 		t.Errorf("repo spec %+v (%v), want the proposal applied as v1", spec, err)
 	}
 }

@@ -171,7 +171,7 @@ func (s *announceSetup) announcer() *answer.Announcer {
 	return answer.NewAnnouncer(answer.AnnounceDeps{
 		Reads:   s.reads,
 		Spec:    func(context.Context, domain.Task) (domain.TaskSpec, error) { return sweep, nil },
-		Channel: func(context.Context, domain.Repo) (string, error) { return s.channel, nil },
+		Channel: func(context.Context, domain.SettingsRepo) (string, error) { return s.channel, nil },
 		Post: &slack.Client{API: s.slack.srv.URL + "/", HTTP: s.slack.srv.Client(), Token: func(context.Context) (string, error) {
 			if s.token == "" {
 				return "", domain.ErrNotFound

@@ -82,6 +82,8 @@ type decision struct {
 	effects  []Effect
 	// write saves a task that changed with no row to record, such as one whose idle time stopped.
 	write bool
+	// takes is the task whose chat thread a created task takes over.
+	takes domain.TaskID
 }
 
 type decide func(ctx context.Context, e env, t domain.Task) (decision, error)
@@ -137,7 +139,7 @@ func (s *Service) commit(ctx context.Context, e env, d decision, create bool) (O
 		return Outcome{}, err
 	}
 	d.task.LastSeq += int64(len(events))
-	saved, err := s.store.Save(ctx, domain.TaskWrite{Task: d.task, Create: create, Events: events, Result: d.result, Included: d.included, Page: d.page, Withdraw: d.withdraw, Spec: d.spec})
+	saved, err := s.store.Save(ctx, domain.TaskWrite{Task: d.task, Create: create, Events: events, Result: d.result, Included: d.included, Page: d.page, Withdraw: d.withdraw, Spec: d.spec, TakesThreadOf: d.takes})
 	if err != nil {
 		return Outcome{}, fmt.Errorf("save task %s: %w", d.task.ID, err)
 	}

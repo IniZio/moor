@@ -31,7 +31,7 @@ func (a *app) proposePush(id, v1 string) taskSpecAsk {
 // promptsStartWith is the GitHub access shop-web's newest settings give a prompt started there.
 func (a *app) promptsStartWith() (domain.SettingsVersion, []domain.ForgeAction) {
 	a.t.Helper()
-	v, err := a.store().LatestRepoSpec(context.Background(), shopWeb)
+	v, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb))
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.SettingsVersion{}, nil
 	}

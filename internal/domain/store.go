@@ -30,4 +30,7 @@ type TaskWrite struct {
 	Included []ResultVersion
 	// Spec is the task's own spec, written as its version 1 with a new task.
 	Spec *TaskSpecWrite
+	// TakesThreadOf is the task whose chat thread a created task takes over, in the same write: the thread's later lines
+	// and replies are its. Empty for a task that takes none.
+	TakesThreadOf TaskID
 }

@@ -47,7 +47,7 @@ func (s *Service) routePick(ctx context.Context, tx Tx, in domain.Inbound, pre r
 	if route.Kind == domain.RouteRefuse {
 		return routed{outcome: "refused: " + route.Why, cards: pickNote(k, *in.Pick, route, found)}, nil
 	}
-	st, err := pre.ready(route.Repo, by)
+	st, err := pre.ready(route, by)
 	if err != nil {
 		return routed{}, err
 	}

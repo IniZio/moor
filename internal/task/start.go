@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -26,6 +25,10 @@ type StartInput struct {
 	// RepoDefault is a start where the person picked no access: the task takes what the repository's settings give
 	// prompts, or read when they give none. Forge is then not read.
 	RepoDefault bool
+	// Among are the repositories a task started on no repository of its own may reach, each with what its settings give
+	// prompts. Repo is then the organisation home, Forge and RepoDefault are not read, and the prompt lists them. Only the
+	// start of a RouteThread mention gives Among, and the task it makes stores that it owns no repository of its own.
+	Among []domain.Repo
 	// Said is the line written outside moor that started the task, such as a mention in Slack, nil for a start in moor.
 	// The task records it as a line that went in with the prompt, so a reply finds the mention and nothing types it again.
 	Said *domain.MessageData
@@ -90,6 +93,9 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 // that says where the access came from. The settings that set none give read. Settings that cannot be read fail the
 // start: there is no fallback.
 func (s *Service) startingAccess(ctx context.Context, in StartInput) (StartInput, string, error) {
+	if len(in.Among) > 0 {
+		return s.amongAccess(ctx, in)
+	}
 	if !in.RepoDefault {
 		return in, "", nil
 	}
@@ -103,6 +109,23 @@ func (s *Service) startingAccess(ctx context.Context, in StartInput) (StartInput
 		in.Forge = []domain.ForgeGrant{{Here: true, Actions: got.Actions}}
 	}
 	return in, domain.StartNote(got), nil
+}
+
+// amongAccess gives in the access each repository of Among gives prompts, on that repository alone, and lists them in its
+// prompt.
+func (s *Service) amongAccess(ctx context.Context, in StartInput) (StartInput, string, error) {
+	in.Forge = nil
+	access := make([]domain.StartAccess, len(in.Among))
+	for i, repo := range in.Among {
+		grants, version, err := s.promptForge(ctx, repo)
+		if err != nil {
+			return in, "", err
+		}
+		in.Forge = append(in.Forge, domain.AmongGrants(repo, grants)...)
+		access[i] = domain.SettingsAccess(repo, grants, version)
+	}
+	in.Prompt += "\n\n" + domain.AmongText(access)
+	return in, "", nil
 }
 
 // promptForge reads the access the settings of repo give prompts, and their version.
@@ -151,7 +174,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: repos,
-		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(), InThread: in.InThread,
+		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(), OwnsNoRepo: len(in.Among) > 0, InThread: in.InThread,
 	}, nil
 }
 
@@ -230,11 +253,8 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	if more != nil {
 		arms = more
 	}
-	t := domain.Task{
-		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
-		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms, Repos: slices.Clone(old.Repos),
-		PersonWaits: domain.StartedFrom{By: by}.PersonWaits(),
-	}
+	t := old.Again(newID, by)
+	t.Harness, t.Experiments = harness, arms
 	if err := s.ownKey(ctx, t); err != nil {
 		return Outcome{}, err
 	}
@@ -247,7 +267,11 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	}
 	t.SpecVersion = 1
 	rows := []row{createdRow("retry of " + string(oldID)), {domain.KindNote, domain.NoteData{Text: "retry of " + string(oldID)}}}
-	return s.create(ctx, t, rows, &domain.TaskSpecWrite{File: domain.OwnSpecFile(newID), Text: text, By: by})
+	var takes domain.TaskID
+	if old.InThread {
+		takes = oldID
+	}
+	return s.createIn(ctx, t, rows, &domain.TaskSpecWrite{File: domain.OwnSpecFile(newID), Text: text, By: by}, takes)
 }
 
 // retrySpec is the own spec of a retry of old on harness: the newest version of old's own spec, or for a task started
@@ -270,16 +294,21 @@ func createdRow(reason string) row {
 
 // create stores a new task, and spec as its own spec when given, unless its id, or its event key, already names one.
 func (s *Service) create(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite) (Outcome, error) {
+	return s.createIn(ctx, t, rows, spec, "")
+}
+
+// createIn is create for a task that takes over the chat thread of the task takes, none when it is empty.
+func (s *Service) createIn(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite, takes domain.TaskID) (Outcome, error) {
 	var out Outcome
 	err := s.retry(fmt.Sprintf("start %s", t.ID), func() error {
 		var err error
-		out, err = s.createOnce(ctx, t, rows, spec)
+		out, err = s.createOnce(ctx, t, rows, spec, takes)
 		return err
 	}, domain.ErrExists)
 	return out, err
 }
 
-func (s *Service) createOnce(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite) (Outcome, error) {
+func (s *Service) createOnce(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite, takes domain.TaskID) (Outcome, error) {
 	existing, found, err := s.find(ctx, t)
 	if err != nil || found {
 		return Outcome{Task: existing}, err
@@ -289,7 +318,7 @@ func (s *Service) createOnce(ctx context.Context, t domain.Task, rows []row, spe
 	if spec != nil {
 		spec.At = e.now
 	}
-	return s.commit(ctx, e, decision{task: t, rows: rows, spec: spec}, true)
+	return s.commit(ctx, e, decision{task: t, rows: rows, spec: spec, takes: takes}, true)
 }
 
 func (s *Service) find(ctx context.Context, t domain.Task) (domain.Task, bool, error) {

@@ -10,14 +10,16 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// lockedSpec reads the repository spec version the task's lock names, the one its first start ran under, so a wake keeps
-// what the task started with. A task that started with no spec gets the empty one.
-func lockedSpec(db *store.Store) func(context.Context, domain.Task) (domain.RepoSpec, error) {
+// lockedSpec reads the version of the task's settings repository's spec that the task's lock names, the one its first
+// start ran under, so a wake keeps what the task started with. A task that started with no spec, or has no settings
+// repository, gets the empty one. The repository it is given is unused: the task's stored fact decides.
+func lockedSpec(db *store.Store, _ domain.Repo) func(context.Context, domain.Task) (domain.RepoSpec, error) {
 	return func(ctx context.Context, t domain.Task) (domain.RepoSpec, error) {
-		if t.Lock == nil || t.Lock.RepoSpecVersion() == 0 {
+		_, ok := t.SettingsRepo().Repo()
+		if t.Lock == nil || t.Lock.RepoSpecVersion() == 0 || !ok {
 			return domain.RepoSpec{}, nil
 		}
-		v, err := db.RepoSpecAt(ctx, t.Repo, t.Lock.RepoSpecVersion())
+		v, err := db.RepoSpecAt(ctx, t.SettingsRepo(), t.Lock.RepoSpecVersion())
 		if err != nil {
 			return domain.RepoSpec{}, fmt.Errorf("the repo spec of task %s: %w", t.ID, err)
 		}
@@ -99,13 +101,18 @@ func draftHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.H
 }
 
 type latestRepoSpecs interface {
-	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
+	LatestRepoSpec(ctx context.Context, settings domain.SettingsRepo) (domain.SettingsVersion, error)
 }
 
-// latestSpec reads the newest spec of a repository, the empty one when it has none.
-func latestSpec(db latestRepoSpecs) func(context.Context, domain.Repo) (domain.RepoSpec, error) {
-	return func(ctx context.Context, repo domain.Repo) (domain.RepoSpec, error) {
-		v, err := db.LatestRepoSpec(ctx, repo)
+// newestOf reads the newest version of the settings repository's spec, domain.ErrNotFound without one.
+func newestOf(db latestRepoSpecs) func(context.Context, domain.SettingsRepo) (domain.SettingsVersion, error) {
+	return db.LatestRepoSpec
+}
+
+// latestSpec reads the newest spec of a settings repository, the empty one when it has none.
+func latestSpec(db latestRepoSpecs) func(context.Context, domain.SettingsRepo) (domain.RepoSpec, error) {
+	return func(ctx context.Context, sr domain.SettingsRepo) (domain.RepoSpec, error) {
+		v, err := db.LatestRepoSpec(ctx, sr)
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.RepoSpec{}, nil
 		}

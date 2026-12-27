@@ -12,14 +12,15 @@ import (
 
 // specOf is what a replica reads of a repository's settings: the stored text when the rig keeps specs, and else the
 // slack key slackChannels holds, marked default for the repositories in r.marked.
-func (r *slackRig) specOf(db *store.Store) func(context.Context, domain.Repo) (domain.RepoSpec, error) {
+func (r *slackRig) specOf(db *store.Store) func(context.Context, domain.SettingsRepo) (domain.RepoSpec, error) {
 	stored := latestSpec(db)
-	return func(ctx context.Context, repo domain.Repo) (domain.RepoSpec, error) {
+	return func(ctx context.Context, sr domain.SettingsRepo) (domain.RepoSpec, error) {
+		repo, _ := sr.Repo()
 		switch {
 		case r.broken[repo]:
 			return domain.RepoSpec{}, errBadSettings
 		case r.stored:
-			return stored(ctx, repo)
+			return stored(ctx, sr)
 		}
 		return domain.RepoSpec{Slack: domain.SlackKey{Channel: slackChannels[repo], Default: r.marked[repo]}}, nil
 	}
@@ -131,10 +132,10 @@ func TestNotifyPostsGoToTheChannelOfEitherFormOfTheSlackKey(t *testing.T) {
 // channelFromText is the channel the announcer reads from the text of hkfc's settings.
 func channelFromText(t *testing.T, text string) string {
 	t.Helper()
-	spec := func(context.Context, domain.Repo) (domain.RepoSpec, error) {
+	spec := func(context.Context, domain.SettingsRepo) (domain.RepoSpec, error) {
 		return parseSpec(domain.SettingsVersion{N: 1, Text: text})
 	}
-	channel, err := channelOf(spec)(context.Background(), hkfc)
+	channel, err := channelOf(spec)(context.Background(), domain.RepoSettings(hkfc))
 	if err != nil {
 		t.Fatal(err)
 	}

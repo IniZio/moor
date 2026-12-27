@@ -48,7 +48,7 @@ func TestAProposalOfTheMappingFormAppliesAndTheNextMentionStartsWithNoCard(t *te
 		t.Fatalf("before the mark: task %q, posted %+v, want the card and no task", th.Task, r.bots())
 	}
 	a.proposeMark(t)
-	if spec, err := a.store().LatestRepoSpec(context.Background(), slackDocs); err != nil || spec.Text != "setup: make setup\nslack: {channel: \"#both\", default: true}\n" {
+	if spec, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(slackDocs)); err != nil || spec.Text != "setup: make setup\nslack: {channel: \"#both\", default: true}\n" {
 		t.Fatalf("stored %q (%v), want the mapping form saved beside the setup line", spec.Text, err)
 	}
 

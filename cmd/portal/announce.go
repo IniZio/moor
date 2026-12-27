@@ -16,9 +16,9 @@ import (
 const slackTimeout = 15 * time.Second
 
 // channelOf is the channel a repository's slack key names, empty for nowhere.
-func channelOf(specs func(context.Context, domain.Repo) (domain.RepoSpec, error)) func(context.Context, domain.Repo) (string, error) {
-	return func(ctx context.Context, repo domain.Repo) (string, error) {
-		s, err := specs(ctx, repo)
+func channelOf(specs func(context.Context, domain.SettingsRepo) (domain.RepoSpec, error)) func(context.Context, domain.SettingsRepo) (string, error) {
+	return func(ctx context.Context, sr domain.SettingsRepo) (string, error) {
+		s, err := specs(ctx, sr)
 		return s.Slack.Channel, err
 	}
 }

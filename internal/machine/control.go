@@ -30,9 +30,11 @@ type ControlConfig struct {
 	Admit func(ctx context.Context, t domain.Task) error
 	// Settings, when set, reads the settings version in force, which a start notes as the one it runs under.
 	Settings func(ctx context.Context) (domain.SettingsVersion, error)
-	// RepoSpec, when set, reads the newest spec of a task's repository, which a first start locks the version of. A
-	// repository with no spec, or a failed read, leaves the lock without one.
-	RepoSpec func(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
+	// RepoSpec, when set, reads the newest spec of a task's settings repository, which a first start locks the version
+	// of. None, a repository with no spec, or a failed read, leaves the lock without one.
+	RepoSpec func(ctx context.Context, settings domain.SettingsRepo) (domain.SettingsVersion, error)
+	// Home is the organisation home. Nothing here reads it: a task's stored fact tells whether it owns no repository.
+	Home domain.Repo
 	// TaskSpec, when set, reads the task's own spec version, which a first start locks; none leaves the lock without one,
 	// and a failed read holds the start back.
 	TaskSpec func(ctx context.Context, t domain.Task) (domain.SettingsVersion, error)

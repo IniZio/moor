@@ -305,7 +305,7 @@ func (s *server) repoHeadOf(r *http.Request, info domain.RepositoryInfo, tab str
 	}
 	h := repoHead{Row: s.repoRowWithPrompts(r.Context(), info, counts.of(info.Repo)), Tab: tab}
 	if s.deps.RepoSpecs != nil {
-		chips, err := s.deps.RepoSpecs.Secrets(r.Context(), info.Repo)
+		chips, err := s.deps.RepoSpecs.Secrets(r.Context(), domain.RepoSettings(info.Repo))
 		if err != nil {
 			return repoHead{}, err //nolint:wrapcheck // the service names the repository
 		}

@@ -158,7 +158,7 @@ func TestAProposedTextOfTheRepositorySettingsIsKeptOverTheVersionTheArmStartedUn
 	if err != nil || len(got) != 1 || got[0].Spec == nil || got[0].Spec.File != "" || got[0].Spec.Base != 1 || !strings.Contains(got[0].Spec.Text, "cdn.example.com") {
 		t.Fatalf("kept %+v (%v), want one proposal of the repository settings over v1", got, err)
 	}
-	if v, err := db.LatestRepoSpec(context.Background(), shopWeb); err != nil || v.N != 2 || v.Text != specFonts {
+	if v, err := db.LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err != nil || v.N != 2 || v.Text != specFonts {
 		t.Errorf("the repository settings are v%d (%v), want v2 untouched", v.N, err)
 	}
 	a.hasNoAsks("43")
