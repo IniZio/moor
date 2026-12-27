@@ -295,3 +295,62 @@ func TestTheNextNotePostsTheAnswerOfATurnWhoseEndNeverRan(t *testing.T) {
 		t.Errorf("posts %+v, want both answers in order, the links with the last", w.posts)
 	}
 }
+
+// slackMention has kai's line n typed to the agent, first written on Slack, and noted out.
+func (w *threadWorld) slackMention(n string) {
+	id := "slack-" + n
+	w.add(domain.KindMessage, domain.MessageData{
+		Role: domain.RolePerson, Text: "add a test", Source: domain.SourceTyped, ID: id,
+		Origin: &domain.Origin{Surface: domain.SurfaceSlack, Account: "kai", Ref: "C1/2.0/1.0", URL: "https://x.slack.com/archives/C1/p20"},
+	})
+	w.add(domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseLineOut, id)})
+}
+
+// A turn a Slack mention began, of tool calls and one published output and no words, still posts the links, once, under
+// the mention, as a turn's end did before the thread got the answers.
+func TestASlackMentionTurnWithOutputsAndNoWordsPostsTheLinksOnce(t *testing.T) {
+	w := newThreadWorld(t, domain.SurfaceSlack)
+	w.slackMention("1")
+	w.heard("add a test")
+	w.add(domain.KindTool, domain.ToolData{ID: "toolu_x", Name: "Bash", Status: domain.ToolCompleted})
+	w.published("Report", 2, "https://results.example/7/report")
+	end := w.endTurn("1")
+	for range 2 {
+		w.replica().TurnEnded(context.Background(), "t1", end)
+	}
+	w.logPosts()
+	if len(w.posts) != 1 || w.posts[0].Key != domain.ReplyKey("slack-1") || w.posts[0].Full() != "[Report v2](https://results.example/7/report)" {
+		t.Errorf("posts %+v, want the links once under the mention", w.posts)
+	}
+}
+
+// A turn a Slack mention began that ended on words and published an output posts them together in the thread, once.
+func TestASlackMentionTurnWithWordsAndOutputsPostsBothInTheThreadOnce(t *testing.T) {
+	w := newThreadWorld(t, domain.SurfaceSlack)
+	w.slackMention("1")
+	w.heard("add a test")
+	w.said("Added the test.")
+	w.published("Report", 2, "https://results.example/7/report")
+	end := w.endTurn("1")
+	for range 2 {
+		w.replica().TurnEnded(context.Background(), "t1", end)
+	}
+	w.logPosts()
+	if len(w.posts) != 1 || w.posts[0].To.Ref != "C1/1.0/1.0" || w.posts[0].Full() != "Added the test.\n\n[Report v2](https://results.example/7/report)" {
+		t.Errorf("posts %+v, want the words and the links in the thread", w.posts)
+	}
+}
+
+// A turn a portal line began has no mention to put links under, as before: with outputs and no words it posts nothing.
+func TestAPortalLineTurnWithOutputsAndNoWordsPostsNothing(t *testing.T) {
+	w := newThreadWorld(t, domain.SurfaceSlack)
+	w.typed("try again?")
+	w.heard("try again?")
+	w.add(domain.KindTool, domain.ToolData{ID: "toolu_x", Name: "Bash", Status: domain.ToolCompleted})
+	w.published("Report", 2, "https://results.example/7/report")
+	w.replica().TurnEnded(context.Background(), "t1", w.endTurn("1"))
+	w.logPosts()
+	if len(w.posts) != 0 {
+		t.Errorf("posts %+v, want none", w.posts)
+	}
+}
