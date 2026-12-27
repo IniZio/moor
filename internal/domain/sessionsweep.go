@@ -45,7 +45,7 @@ func SessionBlobPrefix(task TaskID) string {
 func ParseSessionBlobKey(key string) (TaskID, BlobSum, bool) {
 	rest, ok := strings.CutPrefix(key, SessionBlobPrefix(""))
 	task, leaf, cut := strings.Cut(rest, "/")
-	if !ok || !cut || task == "" || strings.Contains(leaf, "/") {
+	if !ok || !cut || task == "" || task == "." || task == ".." || strings.Contains(leaf, "/") {
 		return "", BlobSum{}, false
 	}
 	var sum BlobSum

@@ -46,6 +46,8 @@ type agedBlobs struct {
 	prefixes   []string
 	// onDelete runs before a delete, with the key.
 	onDelete func(key string)
+	// onList runs at the start of a list, with the prefix and the count of the call.
+	onList func(prefix string, call int)
 }
 
 func newAgedBlobs(tr *trail) *agedBlobs { return &agedBlobs{objs: map[string]agedObj{}, trail: tr} }
@@ -75,6 +77,12 @@ func (b *agedBlobs) keys() []string {
 }
 
 func (b *agedBlobs) List(_ context.Context, prefix, after string, limit int) (domain.BlobPage, error) {
+	if b.onList != nil {
+		b.mu.Lock()
+		call := b.lists + 1
+		b.mu.Unlock()
+		b.onList(prefix, call)
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.lists++

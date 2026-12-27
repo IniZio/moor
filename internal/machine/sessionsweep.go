@@ -127,7 +127,7 @@ func (s *SessionSweep) dropTask(ctx context.Context, run *sweepRun, id domain.Ta
 			return
 		}
 		del, _ := domain.SessionGarbage(page.Entries, nil, now)
-		_ = s.drop(ctx, run, del)
+		_ = s.drop(ctx, run, del, now)
 		if !page.More || len(page.Entries) == 0 {
 			return
 		}
@@ -155,7 +155,7 @@ func (s *SessionSweep) walk(ctx context.Context, run *sweepRun, now time.Time) {
 	}
 	rows, listed := s.rowsOf(ctx, run, listed)
 	del, kept := domain.SessionGarbage(listed, rows, now)
-	run.BytesKept += kept + s.drop(ctx, run, del)
+	run.BytesKept += kept + s.drop(ctx, run, del, now)
 	run.More = more
 	if len(listed) > 0 && more {
 		s.after = listed[len(listed)-1].Key
@@ -215,9 +215,34 @@ func (s *SessionSweep) rowsOf(ctx context.Context, run *sweepRun, listed []domai
 	return rows, readable
 }
 
-// drop deletes the keys, counting each that goes and each that does not, and gives the bytes of those that stay.
-func (s *SessionSweep) drop(ctx context.Context, run *sweepRun, del []domain.BlobEntry) (stayed int64) {
+// stale says whether key is still as old as the sweep listed it. Keys are named by content, so a save that shares a key
+// with an earlier one writes it again, which makes it young; the listing may be minutes behind that write.
+func (s *SessionSweep) stale(ctx context.Context, key string, now time.Time) (bool, error) {
+	page, err := s.Blobs.List(ctx, key, "", 1)
+	if err != nil {
+		return false, err
+	}
+	if len(page.Entries) == 0 || page.Entries[0].Key != key {
+		return false, nil
+	}
+	del, _ := domain.SessionGarbage(page.Entries[:1], nil, now)
+	return len(del) == 1, nil
+}
+
+// drop deletes the keys that are still old, counting each that goes and each that does not, and gives the bytes of those
+// that stay. A key it cannot look at again stays.
+func (s *SessionSweep) drop(ctx context.Context, run *sweepRun, del []domain.BlobEntry, now time.Time) (stayed int64) {
 	for _, e := range del {
+		old, err := s.stale(ctx, e.Key, now)
+		if err != nil {
+			s.fail(ctx, run, "look again at "+e.Key, err)
+			stayed += e.Size
+			continue
+		}
+		if !old {
+			stayed += e.Size
+			continue
+		}
 		if err := s.Blobs.Delete(ctx, e.Key); err != nil {
 			s.fail(ctx, run, "delete "+e.Key, err)
 			stayed += e.Size

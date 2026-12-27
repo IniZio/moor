@@ -55,6 +55,10 @@ func TestSessionBlobKeyReadsBackAndNothingElseIsASessionKey(t *testing.T) {
 		"sessions/42/notasum",
 		"sessions/42/" + strings.ToUpper(sum.String()),
 		"sessions/42/extra/" + sum.String(),
+		"sessions/../" + sum.String(),
+		"sessions/./" + sum.String(),
+		"sessions/../results/x",
+		"sessions-old/42/" + sum.String(),
 		"x/sessions/42/" + sum.String(),
 		"",
 	} {

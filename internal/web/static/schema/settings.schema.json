@@ -10,7 +10,7 @@
       "type": "integer",
       "maximum": 365,
       "minimum": 0,
-      "description": "How many days a task's saved agent session is kept after its last save, then removed with its files, so a message to a task whose containers are gone can still resume it. 1 to 365; leave it out, or write 0, for the default of 30. There is no way to keep nothing: a portal with no blob store saves no session.",
+      "description": "A task's saved agent session is kept this many days after it was last saved, whatever the task's state, then removed with its files, and a task reopened after that starts from the page's text. 1 to 365; leave it out, or write 0, for 30. A portal with no blob store saves no session.",
       "default": 30
     },
     "experiments": {
