@@ -140,6 +140,34 @@ func TestEachSlackRouteNeedsOneConnection(t *testing.T) {
 	pass("a pick", r.newPick(map[string]bool{}), "started task ")
 }
 
+// A start that posts its status and a pick that turns its card into the status hold one connection at a time as well:
+// the card is shown once the route's transaction committed, and what it reads it reads then.
+func TestEachSlackRouteWithItsStatusNeedsOneConnection(t *testing.T) {
+	t.Parallel()
+	r := cardRig(t)
+	r.conns = 1
+	p := linkedReplica(t, r)
+	pass := func(name, key, want string) {
+		t.Helper()
+		onOneConnection(t, name, func(ctx context.Context) { p.events.ReadKept(ctx, slack.Source, p.front.reader) })
+		if got := p.outcome(t, key); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: outcome %q, want %q", name, got, want)
+		}
+	}
+	root := r.mention(slacktest.Mention{Channel: shopChan, User: slackKai, Text: slackLine})
+	r.waitAcks(1)
+	pass("a start with its status", root.EventID, "started task ")
+	asks := r.mention(slacktest.Mention{Channel: bothChan, User: slackKai, Text: slackLine})
+	r.waitAcks(2)
+	pass("a line that asks with its card", asks.EventID, "asked which repository")
+	r.press(slackKai, asks.TS, slackAPI)
+	r.waitAcks(3)
+	pass("a pick with its status", r.newPick(map[string]bool{}), "started task ")
+	if r.posts() != 2 || r.updates() != 1 {
+		t.Errorf("%d posts and %d edits, want the status and the card posted and the card turned into a status", r.posts(), r.updates())
+	}
+}
+
 // readsThePool has each read of cfg that a start makes also read db, as the portal's own do: the settings, the agent keys
 // and the repository settings are rows there.
 func readsThePool(cfg task.Config, db *store.Store) task.Config {
