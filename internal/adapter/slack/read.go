@@ -219,25 +219,21 @@ func (r *Reader) said(ctx context.Context, cb callback) (domain.Said, error) {
 		return s, err
 	}
 	s.URL = r.link(ctx, api, cb.TeamID, ev, root)
-	who, err := api.account(ctx, ev.User)
+	act, err := api.actorIn(ctx, where{user: ev.User, channel: ev.Channel, team: cb.TeamID, shared: cb.ExtShared})
 	if err != nil {
 		return s, err
 	}
-	ch, err := api.channel(ctx, ev.Channel)
-	if err != nil {
-		return s, err
-	}
-	s.Name, s.Who = who.name, ev.User
-	if s.Refused = refusal(who, ch, cb.ExtShared); s.Refused != "" {
+	s.Name, s.Who = act.who.name, ev.User
+	if s.Refused = act.refusal(); s.Refused != "" {
 		return s, nil
 	}
-	s.By, s.Text = who.person, mentionless(ev.Text, cb.bots())
-	ref := ChannelRef{ID: ch.id, Name: ch.name}
+	s.By, s.Text = act.person(), mentionless(ev.Text, cb.bots())
+	ref := ChannelRef{ID: act.ch.id, Name: act.ch.name}
 	if s.Channel, err = r.Repos.InChannel(ctx, ref); err != nil {
-		return s, fmt.Errorf("read the repositories of channel %s: %w", ch.id, err)
+		return s, fmt.Errorf("read the repositories of channel %s: %w", ref.ID, err)
 	}
 	if s.Default, err = r.Repos.DefaultsIn(ctx, ref); err != nil {
-		return s, fmt.Errorf("read the default repository of channel %s: %w", ch.id, err)
+		return s, fmt.Errorf("read the default repository of channel %s: %w", ref.ID, err)
 	}
 	if firstWordNamesRepo {
 		among, err := r.firstWordPicksAmong(ctx, s.Channel)
@@ -267,35 +263,6 @@ func cmpOr(a, b string) string {
 		return a
 	}
 	return b
-}
-
-// refusal is why moor takes no request from this person here, or empty when it takes it.
-func refusal(who account, ch channelInfo, wrapperShared bool) string {
-	switch {
-	case ch.shared || wrapperShared:
-		return "a Slack Connect channel or a person from another workspace"
-	case ch.private && !takesPrivateChannels:
-		return "a private channel"
-	}
-	return who.refused()
-}
-
-// refused is the owner's answer to whose email counts: a workspace member, no guest, not deactivated, with an email
-// Slack marks confirmed. Slack's user page does not say when is_email_confirmed is left out, so absent is unconfirmed.
-func (a account) refused() string {
-	switch {
-	case a.stranger:
-		return "a Slack Connect channel or a person from another workspace"
-	case a.guest:
-		return "a guest account"
-	case a.deleted:
-		return "a deactivated account"
-	case a.person == "":
-		return "an account with no email"
-	case !a.confirmed:
-		return "an email Slack has not confirmed"
-	}
-	return ""
 }
 
 // mentionless is the text without the bot's mentions, with Slack's three escapes read. The mentions come out first, so
@@ -367,6 +334,16 @@ func (p press) team() string {
 
 func (p press) channel() string { return cmpOr(p.Channel.ID, p.Container.ChannelID) }
 
+// where is the place of the press: the presser, the channel, and the two workspaces the payload gives, the one it was
+// made in and the presser's own.
+func (p press) where() where {
+	w := where{user: p.User.ID, channel: p.channel(), userTeam: p.User.TeamID}
+	if p.Team != nil {
+		w.team = p.Team.ID
+	}
+	return w
+}
+
 // isPick tells a pick button by the start of its action id, since Slack wants each action id of a block unique and the
 // buttons of one card each add their place to it.
 func isPick(a action) bool { return strings.HasPrefix(a.ActionID, PickAction) }
@@ -409,14 +386,11 @@ func (r *Reader) readPress(ctx context.Context, env Envelope) (domain.Inbound, e
 	if err != nil {
 		return domain.Inbound{}, err
 	}
-	who, err := api.account(ctx, p.User.ID)
+	act, err := api.actorIn(ctx, p.where())
 	if err != nil {
 		return domain.Inbound{}, err
 	}
-	pick := domain.Pick{Thread: p.team() + "/" + p.channel() + "/" + cmpOr(p.Message.ThreadTS, p.Container.MessageTS), Who: p.User.ID, Repo: repo}
-	if who.refused() == "" {
-		pick.By = who.person
-	}
+	pick := domain.Pick{Thread: p.team() + "/" + p.channel() + "/" + cmpOr(p.Message.ThreadTS, p.Container.MessageTS), Who: p.User.ID, Repo: repo, By: act.person()}
 	return domain.Inbound{Source: Source, DeliveryID: "pick:" + p.TriggerID, Event: p.Type, Pick: &pick}, nil
 }
 

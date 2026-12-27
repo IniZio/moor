@@ -103,7 +103,7 @@ func (f *Fake) PressButton(p Press) (Sent, error) {
 	at := f.nextTS()
 	payload := map[string]any{
 		"type": "block_actions", "team": map[string]any{"id": Team, "domain": Domain}, "api_app_id": AppID, "token": "fake-verification",
-		"user":       map[string]any{"id": u.ID, "username": u.Name, "team_id": Team},
+		"user":       map[string]any{"id": u.ID, "username": u.Name, "team_id": u.team()},
 		"container":  map[string]any{"type": "message", "message_ts": p.MessageTS, "channel_id": p.Channel, "is_ephemeral": false},
 		"trigger_id": fmt.Sprintf("%d.%d.fake", f.sock.seq, f.clock), "channel": map[string]any{"id": p.Channel, "name": f.channels[p.Channel].Name},
 		"message": messageDoc(f.messages[i]), "response_url": f.srv.URL + "/_fake/response",
