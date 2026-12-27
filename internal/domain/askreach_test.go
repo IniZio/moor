@@ -56,11 +56,11 @@ func TestWhatAnAppliedProposalLetsTheRunReachIsSaidOnceForEachKindOfChange(t *te
 		},
 		"a host dropped that another rule allows": {
 			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Kept: true}}},
-			head + ", and the saved text no longer lists hacker-news.firebaseio.com, but another rule still lets this run reach it.",
+			head + ", and it no longer lists hacker-news.firebaseio.com, but another rule still lets this run reach it.",
 		},
 		"a host dropped that nothing allows": {
 			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Lost: get}}},
-			head + ", and the saved text no longer lists hacker-news.firebaseio.com, so this run can no longer reach it.",
+			head + ", and it no longer lists hacker-news.firebaseio.com, so this run can no longer reach it.",
 		},
 		"a host line narrowed": {
 			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Listed: true, Held: []Entry{mustEntry(t, "GET /news")}, Lost: get}}},
@@ -123,7 +123,7 @@ func TestReachOfJudgesEachHostByThePolicyBeforeAndAfterNotByTheText(t *testing.T
 	news := hostLine(t, "news.example.com GET /**")
 	narrow := hostLine(t, "news.example.com GET /news")
 	refusedAt := func(h HostAllow, path string) []BlockedRequest {
-		return []BlockedRequest{{Host: string(h.Host.Host), Port: h.Host.Port, Method: "GET", Path: path}}
+		return []BlockedRequest{{Proxy: BoxProxy, Host: string(h.Host.Host), Port: h.Host.Port, Method: "GET", Path: path}}
 	}
 	for name, c := range map[string]struct {
 		was, now []HostAllow

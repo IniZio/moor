@@ -4,7 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -58,14 +62,14 @@ func TestAHostTheSpecDropsThatARuleStillAllowsIsSaidReachedWithNoRetry(t *testin
 	host := upstreamHost(t)
 	a.do(put("Mia", 1, accessDoc+"  upstream:\n    hosts: [\""+host+"\"]\n    allow: [\"GET /**\"]\n")).has(t, http.StatusOK)
 	v1 := a.startOwn("61")
-	client := a.boxProxy("61")
+	client, read := a.proxyOf("61", domain.BoxProxy)
 	a.applied("61", withHosts(v1, host))
 	got := a.applied("61", v1)
-	want := "Applied: v3 of this task's stored prompt is saved, and the saved text no longer lists " + host + ", but another rule still lets this run reach it."
+	want := "Applied: v3 of this task's stored prompt is saved, and it no longer lists " + host + ", but another rule still lets this run reach it."
 	if got != want {
 		t.Errorf("typed %q, want %q", got, want)
 	}
-	time.Sleep(2 * domain.PolicyPoll)
+	read()
 	if !reaches(t, client, "http://"+host+"/news") {
 		t.Errorf("the proxy refuses %s once it read v3, want the organisation rule to let it through", host)
 	}
@@ -81,7 +85,7 @@ func TestAHostTheSpecDropsThatNothingAllowsIsSaidLostWithNoRetry(t *testing.T) {
 	a.applied("61", withHosts(v1, host))
 	reachesSoon(t, client, "http://"+host+"/news", true)
 	got := a.applied("61", v1)
-	want := "Applied: v3 of this task's stored prompt is saved, and the saved text no longer lists " + host + ", so this run can no longer reach it."
+	want := "Applied: v3 of this task's stored prompt is saved, and it no longer lists " + host + ", so this run can no longer reach it."
 	if got != want {
 		t.Errorf("typed %q, want %q", got, want)
 	}
@@ -138,5 +142,79 @@ func TestAGrantTheRunHoldsWithAPromptChangeNeverAsksForAPermissionsLine(t *testi
 	want := "Applied: v2 of saved task " + savedEvidence + " is saved, and this run already has read on example-org/docs-site. Its other changes reach later runs only."
 	if got != want {
 		t.Errorf("typed %q, want %q", got, want)
+	}
+}
+
+// A refusal of the desk's proxy is never lifted by a hosts line, which reaches only the Box's: the agent is told to send
+// the request from a Box, never to retry it, and the desk's proxy still refuses it once it read the change.
+func TestADeskRefusalThenAHostsLineSaysSendItFromABoxAndTheDeskStillRefuses(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	v1 := a.startOwn("61")
+	host := upstreamHost(t)
+	desk, read := a.proxyOf("61", domain.DeskProxy)
+	if reaches(t, desk, "http://"+host+"/news") {
+		t.Fatalf("the desk's proxy let %s through before any Apply", host)
+	}
+	a.refusalKept("61")
+	got := a.applied("61", withHosts(v1, host))
+	want := "Applied: v2 of this task's stored prompt is saved, and this run can now reach " + host + ": GET|HEAD /**. " +
+		"A hosts line reaches only this task's Boxes, so send the request from a Box with box_exec in a second or two."
+	if got != want {
+		t.Errorf("typed %q, want %q", got, want)
+	}
+	read()
+	if reaches(t, desk, "http://"+host+"/news") {
+		t.Errorf("the desk's proxy let %s through once it read v2, want it still refused", host)
+	}
+}
+
+// slowHead is a GitHub API in front of api that, once slow is set, answers the next default branch head read 5 s late.
+func slowHead(t *testing.T, api string) (front string, slow *atomic.Bool) {
+	t.Helper()
+	to, err := url.Parse(api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slow = &atomic.Bool{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if strings.HasSuffix(req.URL.Path, "/commits/HEAD") && slow.CompareAndSwap(true, false) {
+			select {
+			case <-req.Context().Done():
+				return
+			case <-time.After(5 * time.Second):
+			}
+		}
+		httputil.NewSingleHostReverseProxy(to).ServeHTTP(w, req)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, slow
+}
+
+// An Apply waits no longer than reachBound on GitHub for what the run reaches: the version is saved, the press is
+// answered, and the agent is told it could not be read. GitHub is slow on the Apply's first read alone, the one that
+// judges what the run reaches; without the bound the press waited it out.
+func TestAnApplyWhoseGitHubIsSlowAnswersInTimeSavesTheVersionAndSaysItCouldNotBeRead(t *testing.T) {
+	t.Parallel()
+	r := newHookRig(t, defaultHome())
+	front, slow := slowHead(t, r.fake.URL())
+	r.setApp(r.appKey)
+	r.do(put("Mia", r.current().Version, appDoc(front))).has(t, http.StatusOK)
+	v1 := r.startOwn("61")
+	if reply, isErr := r.propose("61", map[string]any{"why": "Read the news", "task_spec": withHosts(v1, advisoryHost)}); isErr {
+		t.Fatalf("the proposal was refused: %s", reply)
+	}
+	ask := r.taskSpecAsks("61")[0]
+	slow.Store(true)
+	began := time.Now()
+	r.answerAsk("61", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
+	if took := time.Since(began); took > reachBound+1500*time.Millisecond {
+		t.Errorf("the Apply answered after %v, want within %v and a little", took, reachBound)
+	}
+	if v, err := r.store().LatestTaskSpec(context.Background(), "task/61"); err != nil || v.N != 2 {
+		t.Errorf("task/61 is v%d (%v), want v2 saved", v.N, err)
+	}
+	if got := r.answerOf("61", ask.ID); !strings.Contains(got, "Applied: v2") || !strings.Contains(got, "could not be read (") {
+		t.Errorf("typed %q, want it applied and what it reaches said unread", got)
 	}
 }

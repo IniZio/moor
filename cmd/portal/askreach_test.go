@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,12 +21,52 @@ import (
 // agent sends its requests through. It reads no policy until the first poll answers.
 func (a *app) boxProxy(id string) *http.Client {
 	a.t.Helper()
-	portal := httptest.NewServer(a.handler)
+	c, _ := a.proxyOf(id, domain.BoxProxy)
+	return c
+}
+
+// policyReads counts the policy reads a proxy's portal answered.
+type policyReads struct {
+	n     atomic.Int64
+	ended chan struct{}
+}
+
+func (p *policyReads) serve(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r)
+		if !strings.HasPrefix(r.URL.Path, "/internal/policy/") {
+			return
+		}
+		p.n.Add(1)
+		select {
+		case p.ended <- struct{}{}:
+		default:
+		}
+	})
+}
+
+// anew waits until the proxy has read the policy anew: two whole reads end after it begins, so the second began after.
+func (p *policyReads) anew(t *testing.T) {
+	t.Helper()
+	for want := p.n.Load() + 2; p.n.Load() < want; {
+		select {
+		case <-p.ended:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the proxy read no policy in 10 s")
+		}
+	}
+}
+
+// proxyOf is boxProxy for task id's proxy of kind, and a wait until that proxy has read the policy anew.
+func (a *app) proxyOf(id string, kind domain.ProxyKind) (*http.Client, func()) {
+	a.t.Helper()
+	reads := &policyReads{ended: make(chan struct{}, 1)}
+	portal := httptest.NewServer(reads.serve(a.handler))
 	ca, _, err := proxy.NewCA(time.Now())
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	tok := newTokens(a.key).mint(domain.TaskID(id), domain.BoxProxy)
+	tok := newTokens(a.key).mint(domain.TaskID(id), kind)
 	p := proxy.New(proxy.Config{Portal: portal.URL, Task: id, Token: tok, Pass: "pw", Poll: domain.PolicyPoll, CA: ca})
 	ctx, cancel := context.WithCancel(context.Background())
 	ran := make(chan struct{})
@@ -39,7 +80,7 @@ func (a *app) boxProxy(id string) *http.Client {
 	}
 	u, _ := url.Parse(srv.URL)
 	u.User = url.UserPassword("x", "pw")
-	return &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(u)}}
+	return &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(u)}}, func() { reads.anew(a.t) }
 }
 
 // reaches asks for target through the proxy client and says whether the upstream answered it.

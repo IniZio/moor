@@ -20,13 +20,15 @@ type AppliedReach struct {
 	Unread          string
 }
 
-// Retry is when a request the run was refused on a host passes: never, now, or once its proxy reads the new policy.
+// Retry is when a request the run was refused on a host passes: never, now, or once its proxy reads the new policy, or
+// only when sent from a Box, since a hosts line reaches the Box's proxy and never the desk's.
 type Retry int
 
 const (
 	RetryNever Retry = iota
 	RetryNow
 	RetrySoon
+	RetryFromBox
 )
 
 // HostReach is what the run reaches on one host, by the policy its proxy reads before and after the Apply. Gained, Held
@@ -110,17 +112,22 @@ func lineOf(lines []HostAllow, h HostPort) *HostAllow {
 	return nil
 }
 
-// retryOf is when a request the run was refused at h passes after the Apply: soon when the policy before still refused it.
+// retryOf is when a request the run was refused at h passes after the Apply, judged by the Box's policy: soon when the
+// policy before still refused it, and from a Box when the desk's proxy refused it, whose policy no hosts line changes.
 func retryOf(h HostPort, refused []BlockedRequest, judge Judge) Retry {
 	out := RetryNever
 	for _, b := range refused {
 		if b.Host != string(h.Host) || b.Port != h.Port || !judge(true, h, b.Method, b.Path) {
 			continue
 		}
-		if !judge(false, h, b.Method, b.Path) {
-			return RetrySoon
+		switch {
+		case b.Proxy != BoxProxy:
+			return RetryFromBox
+		case !judge(false, h, b.Method, b.Path):
+			out = RetrySoon
+		default:
+			out = max(out, RetryNow)
 		}
-		out = RetryNow
 	}
 	return out
 }
@@ -191,7 +198,7 @@ func (h HostReach) clauses() []string {
 		}
 		return out
 	}
-	gone := "the saved text no longer lists " + h.Host.String()
+	gone := "it no longer lists " + h.Host.String()
 	switch {
 	case h.Kept:
 		gone += ", but another rule still lets this run reach it"
@@ -208,6 +215,8 @@ func (r AppliedReach) retry() string {
 		most = max(most, h.Retry)
 	}
 	switch most {
+	case RetryFromBox:
+		return " A hosts line reaches only this task's Boxes, so send the request from a Box with box_exec in a second or two."
 	case RetrySoon:
 		return " Retry the request in a second or two, once moor reads the change."
 	case RetryNow:

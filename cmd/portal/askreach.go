@@ -4,10 +4,15 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
 )
+
+// reachBound is how long an Apply waits on GitHub for what the run reaches, as making a task waits for its read set.
+// Past it the version still saves, and the agent is told what the run reaches could not be read.
+const reachBound = makingBound
 
 // reaching gives a the policies a task's Box proxy reads, so an Apply tells the agent what its run reaches.
 func (a asks) reaching(p proxyAPI) asks {
@@ -58,16 +63,27 @@ func (a asks) reachOf(ctx context.Context, t domain.Task, c domain.SpecChange) (
 	if err == nil {
 		r.Already, err = alreadyHeld(t, base.Forge, spec.Forge, changes)
 	}
+	by := time.Now().Add(reachBound)
 	var before domain.Policy
 	if err == nil {
-		before, _, err = a.policy(ctx, t)
+		before, err = a.policyBy(ctx, by, t)
 	}
 	if err != nil {
 		return said(domain.AppliedReach{Unread: err.Error()}), next
 	}
 	return func(ctx context.Context) domain.AppliedReach {
+		ctx, cancel := context.WithDeadline(ctx, by)
+		defer cancel()
 		return a.hostsAfter(ctx, t, before, base.Hosts, spec.Hosts, r)
 	}, next
+}
+
+// policyBy is the policy t's Box proxy reads, read from GitHub no later than by.
+func (a asks) policyBy(ctx context.Context, by time.Time, t domain.Task) (domain.Policy, error) {
+	ctx, cancel := context.WithDeadline(ctx, by)
+	defer cancel()
+	p, _, err := a.policy(ctx, t)
+	return p, err
 }
 
 // hostsAfter is r with what t reaches on each host the hosts lines was and now name, judged by the policy before the
