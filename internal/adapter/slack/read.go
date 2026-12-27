@@ -375,7 +375,7 @@ func (p press) ignored(id string) (domain.Inbound, bool) {
 	switch {
 	case p.Type != typeBlockActions:
 		return ignored(id, p.Type, "a "+p.Type+" interaction, and only button presses are read"), true
-	case !slices.ContainsFunc(p.Actions, isPick):
+	case !slices.ContainsFunc(p.Actions, isPick) && !slices.ContainsFunc(p.Actions, isDecide):
 		return ignored("pick:"+p.TriggerID, p.Type, "a button that does not pick a repository"), true
 	}
 	return domain.Inbound{}, false
@@ -395,6 +395,9 @@ func (r *Reader) readPress(ctx context.Context, env Envelope) (domain.Inbound, e
 		return domain.Inbound{}, fmt.Errorf("read an interactive payload: %w", err)
 	}
 	i := slices.IndexFunc(p.Actions, isPick)
+	if i < 0 {
+		return ignored("pick:"+p.TriggerID, p.Type, "a button of a proposal, which its own reader reads"), nil
+	}
 	if err := p.checked(); err != nil {
 		return domain.Inbound{}, fmt.Errorf("read an interactive payload: %w", err)
 	}

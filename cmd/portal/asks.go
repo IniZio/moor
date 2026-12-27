@@ -36,10 +36,12 @@ type asks struct {
 	specSaved func(ctx context.Context, file string, v domain.SettingsVersion, by domain.Person, sight domain.Sight)
 	// policy is the policy a task's Box proxy reads and its blocked requests, as reaching sets it.
 	policy func(context.Context, domain.Task) (domain.Policy, []domain.BlockedRequest, error)
+	// recorded hears each ask recorded on its task, as created or answered; nil hears none.
+	recorded func(ctx context.Context, id domain.TaskID, ask domain.Ask, ev domain.AskEvent)
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -171,6 +173,9 @@ func openBesides(list []domain.Ask, ask int64) int {
 func (a asks) record(ctx context.Context, id domain.TaskID, ask domain.Ask, ev domain.AskEvent) error {
 	if _, err := a.tasks.RecordAsk(ctx, id, domain.AskDataOf(ask, ev)); err != nil {
 		return fmt.Errorf("record ask %d of %s: %w", ask.ID, id, err)
+	}
+	if a.recorded != nil {
+		a.recorded(ctx, id, ask, ev)
 	}
 	return nil
 }
