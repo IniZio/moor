@@ -252,7 +252,7 @@ func TestAMentionIsKeptBeforeItsAckAndStartsATaskOnTheChannelsRepository(t *test
 		t.Fatalf("thread %+v %v, want one started by Kai with its task", th, found)
 	}
 	got, err := p.db.Load(context.Background(), th.Task)
-	if err != nil || got.Repo != slackWeb || got.StartedBy != kaiPerson || got.Prompt != slackLine {
+	if err != nil || got.Repo != slackWeb || got.StartedBy != kaiPerson || domain.PromptText(got.Prompt) != slackLine {
 		t.Fatalf("task %+v %v, want Kai's prompt start on shop-web", got, err)
 	}
 	if out := p.outcome(t, sent.EventID); out != "started task "+string(th.Task)+" on github.com/oursky/shop-web" {
