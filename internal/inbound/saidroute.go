@@ -111,10 +111,11 @@ func routeOn(in domain.Inbound, pre read, th *domain.Thread) (domain.Route, doma
 // ready is the start pre read for the start route makes for by, or unreadStart when it read none or another, since the
 // thread changed after the read: the route then claims nothing in this transaction.
 func (pre read) ready(route domain.Route, by domain.Person) (*saidStart, error) {
-	if st := pre.start; st != nil && st.repo == route.Repo && st.by == by && slices.Equal(st.among, route.Choices) {
+	want := startOf(route, by)
+	if st := pre.start; st != nil && st.repo == want.repo && st.by == by && st.thread == want.thread && slices.Equal(st.among, want.among) {
 		return st, nil
 	}
-	return nil, &unreadStart{repo: route.Repo, by: by, among: route.Choices}
+	return nil, &want
 }
 
 func threadOf(th domain.Thread, found bool) *domain.Thread {
@@ -166,7 +167,7 @@ func asked(choices []domain.Repo) string {
 // transaction, which holds a connection while the start's reads take one of their own.
 func (s *Service) startThread(ctx context.Context, tx Tx, o opening, repo domain.Repo, line domain.MessageData) (routed, error) {
 	st := o.start
-	out, err := task.New(tx, s.d.Clock, st.tasks).StartByPerson(ctx, task.StartInput{ID: st.id, Repo: repo, Prompt: line.Line(), By: o.by, RepoDefault: true, Among: st.among, Said: &line, InThread: true})
+	out, err := task.New(tx, s.d.Clock, st.tasks).StartByPerson(ctx, task.StartInput{ID: st.id, Repo: repo, Prompt: line.Line(), By: o.by, RepoDefault: true, OwnsNoRepo: st.thread, Among: st.among, Known: st.names, Said: &line, InThread: true})
 	if why := notStarted(err); why != "" {
 		if err := tx.ClearThreadText(ctx, o.key); err != nil {
 			return routed{}, fmt.Errorf("clear the thread's text: %w", err)

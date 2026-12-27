@@ -38,8 +38,8 @@ func TestRouteSaid(t *testing.T) {
 		{"a marked repository gives way to the repository the line names", nil, domain.Said{Named: &shop, Channel: []domain.Repo{shop, api}, Default: []domain.Repo{api}}, domain.Route{Kind: domain.RouteStart, Repo: shop}},
 		{"a thread with a task hears the line though the channel has a default", running, domain.Said{Channel: []domain.Repo{shop, api}, Default: []domain.Repo{api}}, domain.Route{Kind: domain.RouteHear, Task: "t-7"}},
 		{"a thread still asking starts on the channel's default at the starter's next try", waiting, domain.Said{By: kai, Channel: []domain.Repo{shop, api}, Default: []domain.Repo{shop}}, domain.Route{Kind: domain.RouteStart, Repo: shop}},
-		{"a channel no repository names asks among all", nil, domain.Said{}, domain.Route{Kind: domain.RouteAsk}},
-		{"a thread still asking asks again", waiting, domain.Said{By: kai}, domain.Route{Kind: domain.RouteAsk}},
+		{"a channel no repository names starts on no repository of its own with no choices", nil, domain.Said{}, domain.Route{Kind: domain.RouteThread}},
+		{"a thread still waiting starts on no repository of its own at the starter's next try, as no repository names the channel", waiting, domain.Said{By: kai}, domain.Route{Kind: domain.RouteThread}},
 		{"a refused person is refused whatever the thread holds", running, domain.Said{Refused: "a guest account", Named: &shop}, domain.Route{Kind: domain.RouteRefuse, Why: "a guest account"}},
 		{"a refused person with no thread is refused", nil, domain.Said{Refused: "a Slack Connect channel", Channel: []domain.Repo{shop}}, domain.Route{Kind: domain.RouteRefuse, Why: "a Slack Connect channel"}},
 	}

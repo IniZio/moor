@@ -108,8 +108,8 @@ const (
 	RouteAsk
 	// RouteRefuse takes no request, and Why says why.
 	RouteRefuse
-	// RouteThread starts a task on no repository of its own, which may reach each of Choices and clones the one its work
-	// needs.
+	// RouteThread starts a task on no repository of its own, which may reach each of Choices, none for a channel no
+	// repository names, and clones the one its work needs.
 	RouteThread
 )
 
@@ -130,7 +130,7 @@ type Route struct {
 // hears every other line. A thread still waiting for its start takes a new try only from its starter. Otherwise a
 // repository the line names starts, then the one repository the channel marks its default, then the one repository
 // the channel names; a channel that names several, with no one mark, starts on no repository of its own among them, and
-// a channel that names none asks among all.
+// a channel that names none starts on no repository of its own with none to reach.
 func RouteSaid(thread *Thread, s Said) Route {
 	switch {
 	case s.Refused != "":
@@ -149,7 +149,7 @@ func RouteSaid(thread *Thread, s Said) Route {
 	case len(s.Channel) > 1:
 		return Route{Kind: RouteThread, Choices: s.Channel}
 	}
-	return Route{Kind: RouteAsk, Choices: s.Channel}
+	return Route{Kind: RouteThread}
 }
 
 // RoutePick decides what a press of the repository choice does, given the thread it was pressed in, nil when moor holds

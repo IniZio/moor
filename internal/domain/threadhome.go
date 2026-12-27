@@ -44,6 +44,25 @@ func AmongText(access []StartAccess) string {
 	return strings.Join(lines, "\n")
 }
 
+// NoChannelText is what a task started in a channel no repository names is told after the person's words: the channel is
+// linked to no repository and the task has no GitHub access, which repositories moor knows, and how a person links one.
+func NoChannelText(known []Repo) string {
+	lines := []string{"This thread has no repository of its own. This channel is linked to no repository, so you have no GitHub access."}
+	if len(known) > 0 {
+		lines = append(lines, "moor knows these repositories:")
+	}
+	for i, r := range known {
+		if i == amongMax {
+			lines = append(lines, "- and "+strconv.Itoa(len(known)-amongMax)+" more")
+			break
+		}
+		lines = append(lines, "- "+r.String())
+	}
+	lines = append(lines, "If the work needs one, ask the person in this thread which.",
+		"A person links a channel to a repository by adding the channel to that repository's settings in moor. A repository's settings page is at /repositories/github.com/OWNER/NAME/spec on the moor portal.")
+	return strings.Join(lines, "\n")
+}
+
 // accessWord is the access actions give in a word: none, read, or write for anything past read.
 func accessWord(actions []ForgeAction) string {
 	switch {
