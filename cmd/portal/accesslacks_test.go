@@ -1,8 +1,8 @@
 package main
 
 import (
+	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -31,59 +31,61 @@ func granted(id string, actions ...domain.ForgeAction) domain.Task {
 	return t
 }
 
-func lackNotes(r *hookRig, id string) []string {
-	var out []string
-	for _, n := range r.notesOf(id) {
-		if phase, _ := domain.NotePhase(n); phase == domain.PhaseGitHubAccess {
-			out = append(out, n)
+func TestATaskWhoseAppLacksChecksStartsWithATokenThatNamesNoChecksAndItsPageSaysNothingOfIt(t *testing.T) {
+	t.Parallel()
+	r, ask := lackRig(t, granted("41", domain.ForgeRead))
+	r.fake.Grant(map[string]string{"contents": "read", "pull_requests": "read"})
+	ask("41")
+	ask("41")
+	for _, tr := range r.tokensFor("shop-web") {
+		if _, checks := tr.Permissions["checks"]; checks || tr.Permissions["contents"] != "read" {
+			t.Errorf("token request %+v, want contents and no checks", tr.Permissions)
 		}
 	}
-	return out
-}
-
-func TestATaskWhoseAppLacksCommitStatusesIsToldOnceHoweverManyTokensItGets(t *testing.T) {
-	t.Parallel()
-	r, ask := lackRig(t, granted("41", domain.ForgeRead))
-	ask("41")
-	ask("41")
-	ask("41")
-	want := "GitHub access: CI results are only partly readable: the moor GitHub App on example-org lacks Commit statuses: read. An organisation owner can approve them in the App's settings."
-	if got := lackNotes(r, "41"); !slices.Equal(got, []string{want}) {
-		t.Fatalf("notes %q, want the one %q", got, want)
+	for _, n := range r.notesOf("41") {
+		if strings.Contains(n, "CI results") {
+			t.Errorf("the task kept a note about CI results: %q", n)
+		}
 	}
-	r.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, "CI results are only partly readable", "lacks Commit statuses: read")
+	page := r.do(get("Mia", "/tasks/41"))
+	page.has(t, http.StatusOK, "GitHub access")
+	page.lacks(t, "CI results", "readable", "lacks Checks")
 }
 
-func TestATaskWhoseAppHoldsWhatItAsksIsToldNothing(t *testing.T) {
-	t.Parallel()
-	r, ask := lackRig(t, granted("41", domain.ForgeRead))
-	r.fake.Grant(map[string]string{"contents": "read", "pull_requests": "read", "checks": "read", "statuses": "read"})
-	ask("41")
-	if got := lackNotes(r, "41"); len(got) != 0 {
-		t.Errorf("notes %q, want none: the App holds every area the task asked", got)
-	}
-	r.do(get("Mia", "/tasks/41")).lacks(t, "not readable", "partly readable")
-}
-
-func TestOnlyATaskThatNamesAlertsAsksForThemAndIsToldWhenTheAppLacksThem(t *testing.T) {
+func TestOnlyATaskThatNamesAlertsAsksForThem(t *testing.T) {
 	t.Parallel()
 	r, ask := lackRig(t, granted("41", domain.ForgeRead), granted("42", domain.ForgeRead, domain.ForgeAlerts))
-	held := map[string]string{"contents": "read", "pull_requests": "read", "checks": "read", "statuses": "read", "vulnerability_alerts": "read"}
-	r.fake.Grant(held)
+	r.fake.Grant(map[string]string{"contents": "read", "pull_requests": "read", "checks": "read", "statuses": "read", "vulnerability_alerts": "read"})
 	ask("41")
 	ask("42")
 	asked := r.tokensFor("shop-web")
 	asked = asked[len(asked)-2:]
-	if len(asked) != 2 || asked[0].Permissions["vulnerability_alerts"] != "" || asked[1].Permissions["vulnerability_alerts"] != "read" {
+	if asked[0].Permissions["vulnerability_alerts"] != "" || asked[1].Permissions["vulnerability_alerts"] != "read" {
 		t.Fatalf("token requests %+v, want alerts asked by the second task alone", asked)
 	}
-	delete(held, "vulnerability_alerts")
-	r.fake.Grant(held)
-	ask("42")
-	if got := lackNotes(r, "42"); len(got) != 1 || !strings.Contains(got[0], "Dependabot alerts are not readable: the moor GitHub App on example-org lacks Dependabot alerts: read.") {
-		t.Errorf("notes %q, want one about Dependabot alerts", got)
+}
+
+func TestTheServiceLogSaysOnceForAnOwnerWhatItsAppLacks(t *testing.T) { //nolint:paralleltest // sets the process-wide slog output
+	logs := &lockedBuffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	_, ask := lackRig(t, granted("41", domain.ForgeRead), granted("42", domain.ForgeRead))
+	for _, id := range []string{"41", "42", "41"} {
+		ask(id)
 	}
-	if got := lackNotes(r, "41"); len(got) != 0 {
-		t.Errorf("a task without the word was told %q", got)
+	lines := loggedLacks(logs.String())
+	if len(lines) != 1 || !strings.Contains(lines[0], "owner=example-org") || !strings.Contains(lines[0], "Commit statuses: read") || !strings.Contains(lines[0], "level=INFO") {
+		t.Fatalf("log lines %q after three tokens for one owner, want one info line naming the owner and Commit statuses: read", lines)
 	}
+}
+
+func loggedLacks(log string) []string {
+	var out []string
+	for _, l := range strings.Split(log, "\n") {
+		if strings.Contains(l, "optional permissions") {
+			out = append(out, l)
+		}
+	}
+	return out
 }

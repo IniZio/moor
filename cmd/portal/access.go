@@ -88,13 +88,14 @@ type proxyAPI struct {
 	tasks    *task.Service
 	reads    *readSets
 	log      *slog.Logger
+	lacks    *lackLog
 	branches *branchCache
 }
 
 //nolint:revive // the proxy answers from each source a policy merges: settings, repo specs, the store and the forge
 func newProxyAPI(cfg config, svc *settings.Service, specs *repospec.Service, db *store.Store, hub *githubApp, tasks *task.Service, reads *readSets) proxyAPI {
 	return proxyAPI{
-		tokens: newTokens(cfg.secretKey), svc: svc, specs: specs, db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default(),
+		tokens: newTokens(cfg.secretKey), svc: svc, specs: specs, db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default(), lacks: newLackLog(slog.Default()),
 		branches: newBranchCache(hub.DefaultBranch, slog.Default()),
 	}
 }
@@ -369,9 +370,7 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 	if err != nil {
 		return v, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
-	if _, err := a.tasks.AccessLacks(ctx, t.ID, v.Lack); err != nil {
-		a.log.Warn("github access note", "task", t.ID, "err", err)
-	}
+	a.lacks.say(v.Lack)
 	return v, nil
 }
 
