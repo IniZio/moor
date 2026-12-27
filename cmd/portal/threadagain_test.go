@@ -170,6 +170,7 @@ func TestARetriedThreadsBoxRunsNoSetupAndNoEtcHostsOfTheHome(t *testing.T) {
 	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
 	_, db := p.tasks()
 	id := threadOn(t, p.app, shopWeb)
+	holdThread(t, db, domain.ThreadKey{Surface: "slack", Ref: "C1/1.1"}, id)
 	eventually(t, "the thread running", stateIs(t, db, id, domain.Running))
 	p.do(endTask(id)).has(t, http.StatusOK)
 	eventually(t, "the thread done", stateIs(t, db, id, domain.Done))
