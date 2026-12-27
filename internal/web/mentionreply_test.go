@@ -10,7 +10,7 @@ import (
 const replyURL = "https://github.com/example-org/shop-web/pull/58#issuecomment-4420"
 
 func postedReply(line domain.MessageData, url, text string) domain.MessageData {
-	return domain.Replied(domain.Reply{To: *line.Origin, Key: domain.ReplyKey(line.ID), Text: text}, url)
+	return domain.Replied(domain.Reply{To: *line.Origin, Key: domain.ReplyKey(line.ID), Text: text}, domain.Posted{At: url})
 }
 
 // The agent's reply says where it went in the pattern the person's line from GitHub uses, small above it, and the name

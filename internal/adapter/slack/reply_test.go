@@ -24,20 +24,25 @@ const (
 // claims keeps the claim of each reply key in memory, as the store's row does.
 type claims struct {
 	mu   sync.Mutex
-	rows map[string]string
+	rows map[string]domain.ClaimRow
 }
 
-func newClaims() *claims { return &claims{rows: map[string]string{}} }
+func newClaims() *claims { return &claims{rows: map[string]domain.ClaimRow{}} }
 
-func (c *claims) ClaimReply(_ context.Context, key string) (domain.ReplyClaim, error) {
+func (c *claims) ClaimReply(_ context.Context, key string, now time.Time) (domain.ReplyClaim, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	at, held := c.rows[key]
+	row, held := c.rows[key]
 	if !held {
-		c.rows[key] = ""
+		c.rows[key] = domain.ClaimRow{ClaimedAt: now}
 		return domain.ReplyClaim{State: domain.ClaimWon}, nil
 	}
-	return domain.ClaimOf(at), nil
+	got := row.Claim(now)
+	if got.State == domain.ClaimStale {
+		c.rows[key] = domain.ClaimRow{ClaimedAt: now}
+		return domain.ReplyClaim{State: domain.ClaimTakenOver}, nil
+	}
+	return got, nil
 }
 
 func (c *claims) PostedReply(_ context.Context, key, at string) error { return c.set(key, at) }
@@ -49,7 +54,7 @@ func (c *claims) LostReply(_ context.Context, key string) error {
 func (c *claims) ReleaseReply(_ context.Context, key string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.rows[key] == "" {
+	if c.rows[key].At == "" {
 		delete(c.rows, key)
 	}
 	return nil
@@ -58,7 +63,9 @@ func (c *claims) ReleaseReply(_ context.Context, key string) error {
 func (c *claims) set(key, at string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.rows[key] = at
+	row := c.rows[key]
+	row.At = at
+	c.rows[key] = row
 	return nil
 }
 
@@ -67,7 +74,14 @@ type replyWorkspace struct {
 	fake    *slacktest.Fake
 	mention slacktest.Sent
 	claims  *claims
+	clock   *clock
 }
+
+// clock is the time a replier reads, which a test moves on.
+type clock struct{ now time.Time }
+
+func (c *clock) Now() time.Time          { return c.now }
+func (c *clock) Advance(d time.Duration) { c.now = c.now.Add(d) }
 
 func newReplyWorkspace(t *testing.T, ch slacktest.Channel) *replyWorkspace {
 	t.Helper()
@@ -78,7 +92,7 @@ func newReplyWorkspace(t *testing.T, ch slacktest.Channel) *replyWorkspace {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &replyWorkspace{fake: f, mention: sent, claims: newClaims()}
+	return &replyWorkspace{fake: f, mention: sent, claims: newClaims(), clock: &clock{now: time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)}}
 }
 
 func (w *replyWorkspace) replier(hc *http.Client) *slack.Replier {
@@ -87,7 +101,7 @@ func (w *replyWorkspace) replier(hc *http.Client) *slack.Replier {
 	}
 	return &slack.Replier{
 		Client: slack.Client{API: w.fake.API(), HTTP: hc, Token: func(context.Context) (string, error) { return slacktest.BotToken, nil }},
-		Claims: w.claims,
+		Claims: w.claims, Now: w.clock.Now,
 	}
 }
 
@@ -123,8 +137,8 @@ func TestReplyGoesToTheSlackThreadOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	again, err := r.Reply(context.Background(), rep)
-	if err != nil || again != first {
-		t.Fatalf("the same reply again: %q %v, want the first's address %q", again, err, first)
+	if err != nil || again.At != first.At {
+		t.Fatalf("the same reply again: %+v %v, want the first's address %q", again, err, first.At)
 	}
 	posts := w.posts()
 	if len(posts) != 1 || w.fake.Count("chat.postMessage") != 1 {
@@ -135,8 +149,8 @@ func TestReplyGoesToTheSlackThreadOnce(t *testing.T) {
 		t.Errorf("post %+v, want the words then the links, in Kai's thread", p)
 	}
 	want := "https://" + slacktest.Domain + ".slack.com/archives/" + replyChan + "/p" + strings.ReplaceAll(p.TS, ".", "") + "?thread_ts=" + w.mention.TS + "&cid=" + replyChan
-	if first != want {
-		t.Errorf("address %q, want %q", first, want)
+	if first.At != want || first.Moved != "" || first.Earlier != "" {
+		t.Errorf("posted %+v, want %q and nothing to say", first, want)
 	}
 }
 

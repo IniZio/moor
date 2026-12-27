@@ -26,7 +26,7 @@ func (r *slackRig) slackReplier(hc *http.Client) *slack.Replier {
 	if hc == nil {
 		hc = &http.Client{Timeout: 5 * time.Second}
 	}
-	return &slack.Replier{Client: slack.Client{API: r.fake.API(), HTTP: hc, Token: func(context.Context) (string, error) { return slacktest.BotToken, nil }}, Claims: db}
+	return &slack.Replier{Client: slack.Client{API: r.fake.API(), HTTP: hc, Token: func(context.Context) (string, error) { return slacktest.BotToken, nil }}, Claims: db, Now: r.clock.Now}
 }
 
 // kaisReply is the agent's reply to Kai's mention sent, in #shop.
@@ -69,8 +69,8 @@ func TestTwoReplicasReplyingAtOnceToASlackMentionPostOnce(t *testing.T) {
 		}
 	}
 	at, err := replicas[1].Reply(context.Background(), rep)
-	if err != nil || !strings.HasPrefix(at, "https://fake-workspace.slack.com/archives/"+shopChan+"/p") {
-		t.Errorf("after the race: %q %v, want the one reply's address", at, err)
+	if err != nil || !strings.HasPrefix(at.At, "https://fake-workspace.slack.com/archives/"+shopChan+"/p") {
+		t.Errorf("after the race: %+v %v, want the one reply's address", at, err)
 	}
 	if n, calls := r.botPosts(), r.fake.Count("chat.postMessage"); n != 1 || calls != 1 {
 		t.Errorf("%d posts from %d calls, want one", n, calls)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/slack"
 	"github.com/IniZio/moor/internal/conversation"
@@ -15,7 +16,7 @@ import (
 
 // surface is a place a person mentions moor: replies go there, and the eyes go on the mention.
 type surface interface {
-	Reply(ctx context.Context, r domain.Reply) (string, error)
+	Reply(ctx context.Context, r domain.Reply) (domain.Posted, error)
 	Acknowledge(ctx context.Context, o domain.Origin) error
 }
 
@@ -33,27 +34,27 @@ func (s surfaces) of(o domain.Origin) surface {
 }
 
 // portalSurfaces are GitHub as the App the settings hold, and Slack as the bot whose token is the organisation secret
-// slack, read only when a reply or the eyes go to Slack.
-func portalSurfaces(g *githubApp, botToken func(context.Context) (string, error), claims slack.Claims) surfaces {
+// slack, read only when a reply or the eyes go to Slack. now is the clock that tells a stale claim.
+func portalSurfaces(g *githubApp, botToken func(context.Context) (string, error), claims slack.Claims, now func() time.Time) surfaces {
 	return surfaces{
 		github: githubSurface{g},
-		slack:  &slack.Replier{Client: slack.Client{API: slack.API, HTTP: &http.Client{Timeout: slackTimeout}, Token: botToken}, Claims: claims},
+		slack:  &slack.Replier{Client: slack.Client{API: slack.API, HTTP: &http.Client{Timeout: slackTimeout}, Token: botToken}, Claims: claims, Now: now},
 	}
 }
 
 // githubSurface is GitHub as the App the settings hold when it posts.
 type githubSurface struct{ g *githubApp }
 
-func (s githubSurface) Reply(ctx context.Context, rep domain.Reply) (string, error) {
+func (s githubSurface) Reply(ctx context.Context, rep domain.Reply) (domain.Posted, error) {
 	a, err := s.g.adapter(ctx)
 	if err != nil {
-		return "", err
+		return domain.Posted{}, err
 	}
 	at, err := a.Reply(ctx, rep)
 	if err != nil {
-		return "", fmt.Errorf("reply: %w", err)
+		return domain.Posted{}, fmt.Errorf("reply: %w", err)
 	}
-	return at, nil
+	return domain.Posted{At: at}, nil
 }
 
 func (s githubSurface) Acknowledge(ctx context.Context, o domain.Origin) error {
@@ -67,7 +68,7 @@ func (s githubSurface) Acknowledge(ctx context.Context, o domain.Origin) error {
 // replier posts each reply on the surface its mention was written on.
 type replier struct{ at surfaces }
 
-func (r replier) Reply(ctx context.Context, rep domain.Reply) (string, error) {
+func (r replier) Reply(ctx context.Context, rep domain.Reply) (domain.Posted, error) {
 	return r.at.of(rep.To).Reply(ctx, rep) //nolint:wrapcheck // each surface words its own failure
 }
 

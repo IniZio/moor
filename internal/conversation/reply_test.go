@@ -20,6 +20,8 @@ type replyWorld struct {
 	posted map[string]domain.Reply
 	posts  []domain.Reply
 	fail   error
+	// earlier and moved are what the surface says about the next post it makes.
+	earlier, moved string
 }
 
 func newReplyWorld(t *testing.T) *replyWorld {
@@ -59,15 +61,17 @@ func (w *replyWorld) ReplyFailed(_ context.Context, _ domain.TaskID, line, why s
 	return task.Outcome{}, nil
 }
 
-func (w *replyWorld) Reply(_ context.Context, r domain.Reply) (string, error) {
+func (w *replyWorld) Reply(_ context.Context, r domain.Reply) (domain.Posted, error) {
 	if w.fail != nil {
-		return "", w.fail
+		return domain.Posted{}, w.fail
 	}
 	if _, ok := w.posted[r.Key]; !ok {
 		w.posted[r.Key] = r
 		w.posts = append(w.posts, r)
 	}
-	return "https://github.com/example-org/shop-web/pull/90#issuecomment-9" + r.Key[len(r.Key)-1:], nil
+	p := domain.Posted{At: "https://github.com/example-org/shop-web/pull/90#issuecomment-9" + r.Key[len(r.Key)-1:], Earlier: w.earlier, Moved: w.moved}
+	w.earlier, w.moved = "", ""
+	return p, nil
 }
 
 // replica is one portal replica's replies, over the shared rows and surface.

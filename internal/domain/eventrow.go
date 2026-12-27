@@ -156,6 +156,8 @@ type MessageData struct {
 	Held string `json:"held,omitempty"`
 	// Origin is who wrote a line outside moor and where, such as a comment on GitHub; By is empty then.
 	Origin *Origin `json:"origin,omitempty"`
+	// Note is what a person reads under a reply posted outside moor, such as where it went when not where it was asked.
+	Note string `json:"note,omitempty"`
 }
 
 // Origin is the surface, the writer's account there, the source's id of the text and its address.
