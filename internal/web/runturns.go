@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -266,15 +265,10 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 	if d.Held != "" && !b.out[d.ID] {
 		item.Note = heldNote(b.task, d.Held)
 	}
-	reopened, by := b.reopened, cmp.Or(b.writer(d), b.names.label(d.By))
-	if reopened {
-		item.Note, b.reopened = reopenedNote(by, agentOr(b.task.Harness, "The agent"), time.Time{}), false
-	}
+	by := b.reopening(d, &item)
 	s := b.add(at, item)
 	b.typed[text] = append(b.typed[text], s)
-	if reopened {
-		b.reopen = &reopenLine{at: s, by: by}
-	}
+	b.reopenedAt(by, s)
 	b.mention(d, s)
 }
 
