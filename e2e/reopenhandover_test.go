@@ -31,8 +31,6 @@ func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessage(t *testing.T
 		b, _ := json.Marshal(map[string]string{"text": text})
 		post(t, l.pt, "/api/tasks/"+string(l.id)+"/input", b)
 	}
-	// The agent publishes only once /desk/go is there. The portal types a line before it records it, so go waits until the
-	// agent has heard the line and its row is kept, and the summary's order of the first run is the one that was said.
 	say("also add a test")
 	eventually(t, 2*time.Minute, "the first run's agent hears the line and the portal keeps it", func() bool {
 		out, _ := runCmd("docker", "exec", desk, "cat", "/desk/heard.log")
