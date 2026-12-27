@@ -77,6 +77,18 @@ func onOneConnection(t *testing.T, name string, route func(ctx context.Context))
 	}
 }
 
+// Apply holds one connection at a time, so a pool of one ends it.
+func TestAnApplyNeedsOneConnection(t *testing.T) {
+	t.Parallel()
+	r := newClaimRig(t, 1, 0)
+	ask := r.proposal()
+	onOneConnection(t, "Apply", func(context.Context) {
+		if got, err := r.decide(ask, domain.ApplyAnswer); err != nil || got.Answer != domain.ApplyAnswer {
+			t.Errorf("Apply: %+v, %v; want it applied", got, err)
+		}
+	})
+}
+
 // Every way a GitHub comment reaches the inbound service holds one connection at a time: a mention that waits for its
 // writer to connect, one that starts its thread's task, one that reaches that task, and the waiting one resumed.
 func TestEachGitHubCommentRouteNeedsOneConnection(t *testing.T) {

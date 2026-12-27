@@ -123,7 +123,7 @@ func (s *Store) SupersedeAsks(ctx context.Context, task domain.TaskID) (int64, e
 // AnswerAsk records the first answer to an open ask; an answer to one answered or superseded is refused. A decision,
 // the sentence that tells the agent how a person decided its proposal, makes the answer due to be typed.
 func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, answer, decision string, by domain.Person) (domain.Ask, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now(), decision = $5,
+	tag, err := s.db.Exec(ctx, `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now(), decision = $5, deciding_until = NULL,
 		delivery = CASE WHEN $5 = '' THEN delivery ELSE $6 END
 		WHERE `+ofTask+` AND id = $2 AND answer IS NULL AND superseded_at IS NULL`, string(task), id, answer, string(by), decision, string(domain.AnswerDue))
 	if err != nil {
@@ -143,21 +143,35 @@ func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, ans
 	return got[0], nil
 }
 
-// Deciding runs decide while no other caller on any replica decides ask id of task. The lock is a Postgres advisory
-// lock that a transaction holds and nothing writes under, so a second caller waits for the first to end and then reads
-// the ask as the first left it, and a replica that dies mid-decision frees it with its connection.
-func (s *Store) Deciding(ctx context.Context, task domain.TaskID, id int64, decide func() error) error {
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { //nolint:wrapcheck // decide's error is the caller's, as it gave it
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", DecidingKey(task, id)); err != nil {
-			return fmt.Errorf("lock the decision on ask %d of %s: %w", id, task, err)
-		}
-		return decide()
-	})
+// ClaimDecision claims ask id of task for one decider, at now, until now+lease, in one statement on the ask's own row.
+// It wins when the ask is open and no claim on it runs past now, and gives the claim's end, which ReleaseDecision takes
+// back. AnswerAsk ends the claim with the answer. held is true when the ask is open and another claim still runs. A zero
+// end and held false is an ask that is not open, or none.
+func (s *Store) ClaimDecision(ctx context.Context, task domain.TaskID, id int64, now time.Time, lease time.Duration) (time.Time, bool, error) {
+	until := now.Add(lease).UTC().Truncate(time.Microsecond)
+	tag, err := s.db.Exec(ctx, `UPDATE asks SET deciding_until = $3 WHERE `+ofTask+` AND id = $2 AND answer IS NULL AND superseded_at IS NULL
+		AND (deciding_until IS NULL OR deciding_until <= $4)`, string(task), id, until, now)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("claim the decision on ask %d of %s: %w", id, task, err)
+	}
+	if tag.RowsAffected() == 1 {
+		return until, false, nil
+	}
+	var held bool
+	err = s.db.QueryRow(ctx, `SELECT answer IS NULL AND superseded_at IS NULL FROM asks WHERE `+ofTask+` AND id = $2`, string(task), id).Scan(&held)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, fmt.Errorf("read the claim on ask %d of %s: %w", id, task, err)
+	}
+	return time.Time{}, held, nil
 }
 
-// DecidingKey is the name of the lock Deciding holds on ask id of task.
-func DecidingKey(task domain.TaskID, id int64) string {
-	return fmt.Sprintf("ask decide|%s/%d", task, id)
+// ReleaseDecision ends the claim on ask id of task that ends at until, so the next decider claims it at once. A claim
+// that ended already, or another decider's, is left as it is.
+func (s *Store) ReleaseDecision(ctx context.Context, task domain.TaskID, id int64, until time.Time) error {
+	if _, err := s.db.Exec(ctx, `UPDATE asks SET deciding_until = NULL WHERE `+ofTask+` AND id = $2 AND deciding_until = $3`, string(task), id, until); err != nil {
+		return fmt.Errorf("release the decision on ask %d of %s: %w", id, task, err)
+	}
+	return nil
 }
 
 // DeliverAsk keeps how typing an answered ask's answer into its agent's terminal went. An ask whose answer is the

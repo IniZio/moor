@@ -91,19 +91,6 @@ func (a asks) List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error) 
 	return a.db.Asks(ctx, id) //nolint:wrapcheck // the store names the task
 }
 
-// Answer decides ask once, for the run page, the person tools and Slack alike: one decision at a time on any replica,
-// each reading the ask as the one before it left it. An Apply that saved its version keeps its answer before the next
-// decision reads the ask, and one that was refused leaves the ask open to the next.
-func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
-	var got domain.Ask
-	err := a.db.Deciding(ctx, id, ask, func() error {
-		var err error
-		got, err = a.answer(ctx, id, ask, answer, by, sight)
-		return err
-	})
-	return got, err //nolint:wrapcheck // the decision names the ask
-}
-
 // answer moves the task first, so an answer to a task that no longer waits is refused and not kept. An ask that is
 // not open is refused before that, so its answer cannot move a task that waits on a newer ask, or on another open one.
 // An Apply grants only what sight, the sight of the person applying, could start a task on.

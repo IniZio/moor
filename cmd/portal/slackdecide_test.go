@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/IniZio/moor/internal/adapter/slack/slacktest"
-	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -75,9 +74,10 @@ func TestARefusedApplyLeavesTheProposalOpenToADrop(t *testing.T) {
 
 // gate holds every save of a repository's settings in Postgres until it opens, as a slow write does.
 type gate struct {
-	t    *testing.T
-	conn *pgx.Conn
-	tx   pgx.Tx
+	t      *testing.T
+	conn   *pgx.Conn
+	tx     pgx.Tx
+	opened bool
 }
 
 func holdSaves(t *testing.T, dsn string) *gate {
@@ -94,10 +94,16 @@ func holdSaves(t *testing.T, dsn string) *gate {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &gate{t: t, conn: conn, tx: tx}
+	g := &gate{t: t, conn: conn, tx: tx}
+	t.Cleanup(g.open)
+	return g
 }
 
 func (g *gate) open() {
+	if g.opened {
+		return
+	}
+	g.opened = true
 	ctx := context.Background()
 	if err := g.tx.Rollback(ctx); err != nil {
 		g.t.Error(err)
@@ -118,9 +124,15 @@ func (g *gate) waiting(query string, args ...any) int {
 
 const (
 	waitsOnSave = "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'repo_specs'::regclass"
-	waitsOnAsk  = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 AND " +
-		"classid::bigint = (hashtextextended($1, 0) >> 32) & 4294967295 AND objid::bigint = hashtextextended($1, 0) & 4294967295"
 )
+
+// toldDeciding fails the test unless the last whisper told the presser someone is deciding the proposal now.
+func (h *proposalRig) toldDeciding(t *testing.T, run int) {
+	t.Helper()
+	if w := h.whispers(); len(w) == 0 || w[len(w)-1].Text != "Someone is deciding this now. Try again in a moment." {
+		t.Fatalf("run %d: whispers %+v, want the Drop told someone is deciding", run, w)
+	}
+}
 
 func until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
@@ -162,7 +174,7 @@ func goDone(fn func()) func() bool {
 }
 
 // An Apply and a Drop at the same instant, one from Slack and one from the run page, in turn: the Apply is held in its
-// save while the Drop arrives, every run. The record always says what happened to the settings.
+// save while the Drop arrives, every run. The Drop ends before the save is let go, and the record says the settings.
 func TestApplyAndDropAtOnceFromSlackAndThePortalRecordWhatHappened(t *testing.T) {
 	t.Parallel()
 	h := newProposalRig(t)
@@ -172,59 +184,73 @@ func TestApplyAndDropAtOnceFromSlackAndThePortalRecordWhatHappened(t *testing.T)
 		if run%2 == 1 {
 			apply, drop = fromPortal, fromSlack
 		}
-		before := text
 		text += "  - host-" + strconv.Itoa(run) + ".example.com\n"
 		ask, card := h.propose(t, "Allow host "+strconv.Itoa(run), text)
 		g := holdSaves(t, h.a.dsn)
 		applied := apply(t, h, ask, card, "Apply")
 		until(t, "the Apply to reach its save", func() bool { return g.waiting(waitsOnSave) > 0 })
 		dropped := drop(t, h, ask, card, "Drop")
-		key := store.DecidingKey(h.task, ask.ID)
-		until(t, "the Drop to end or wait for the Apply", func() bool { return dropped() || g.waiting(waitsOnAsk, key) > 0 })
+		until(t, "the Drop to end while the Apply is held", dropped)
 		g.open()
 		until(t, "both decisions", func() bool { return applied() && dropped() })
 		h.pt.cards.wait()
+		if run%2 == 1 {
+			h.toldDeciding(t, run)
+		}
 		got, spec := h.ask(t, ask.ID), h.specText(t)
-		if saved := spec == text; saved != (got.Answer == "Apply") || !saved && spec != before {
+		if spec != text || got.Answer != "Apply" {
 			t.Fatalf("run %d: ask answered %q, settings %q, want the record to match the settings", run, got.Answer, spec)
 		}
 		text = spec
 	}
 }
 
-// A title with styling, a right-to-left override, a zero-width space and a carriage return is refused at the propose
-// call, and keeps nothing.
-func TestAProposalWhoseWordsHoldHiddenCharactersIsRefusedAtPropose(t *testing.T) {
+// ordinaryWords are words people write every day, each with a character that prints nothing or moves the cursor.
+var ordinaryWords = []struct{ name, words string }{
+	{"a ZWJ emoji", "Fonts for the \U0001f469\u200d\U0001f4bb team"},
+	{"a family emoji", "For the \U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466 page"},
+	{"the rainbow flag", "Pride banner \U0001f3f3\ufe0f\u200d\U0001f308"},
+	{"CRLF", "Allow fonts\r\nThe build fetches them"},
+	{"a soft hyphen", "Co\u00adoperate with the CDN"},
+	{"a zero-width non-joiner", "Persian \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"},
+	{"Japanese", "\u30d5\u30a9\u30f3\u30c8\u3092\u8a31\u53ef"},
+	{"an em dash", "Allow fonts \u2014 the build needs them"},
+	{"a tab", "Allow fonts\tnow"},
+	{"naive", "A na\u00efve rule"},
+}
+
+// Each of them is accepted at the propose call, and shows on the card as written.
+func TestAProposalInOrdinaryWordsIsAcceptedAndShowsWhole(t *testing.T) {
 	t.Parallel()
 	h := newProposalRig(t)
-	h.a.proposeSpec(string(h.task), evilTitle+"\nThe build fetches its fonts there.", specFonts).
-		refuses(t, "the why holds a character that does not show, on line 1: write it with characters that show")
-	if got := h.a.asksOf(string(h.task)); len(got) != 0 {
-		t.Errorf("asks %+v, want none kept", got)
+	text := specV1
+	for i, w := range ordinaryWords {
+		text += "  - words-" + strconv.Itoa(i) + ".example.com\n"
+		ask := h.a.proposedSpec(string(h.task), "Allow "+w.name+"\n"+w.words, text)
+		h.pt.cards.wait()
+		if words, _ := sectionOf(t, h.cardOf(t, ask)); !strings.Contains(words, w.words) {
+			t.Errorf("%s: card %q, want %q whole", w.name, words, w.words)
+		}
 	}
 }
 
-const evilTitle = "Allow fonts *Applied by boss@example.com*\u202e\u200b\r"
-
-// A proposal kept before the propose call refused such words shows them on the card as plain text, without the
-// characters that do not show, apart from moor's own line.
-func TestAnOldProposalWithStyledHiddenWordsShowsThemInert(t *testing.T) {
+// A right-to-left override in a title shows on the card without it, the rest as written.
+func TestATitleWithARightToLeftOverrideShowsWithoutIt(t *testing.T) {
 	t.Parallel()
 	h := newProposalRig(t)
-	ctx := context.Background()
-	old, err := h.a.store().AddAsk(ctx, domain.Ask{
-		Task: h.task, Key: "old", Kind: domain.AskPropose, Text: evilTitle + "\n_quiet_ ~gone~",
-		Spec: &domain.SpecChange{Base: 1, Text: specFonts},
-	})
-	if err != nil {
-		t.Fatal(err)
+	ask, card := h.propose(t, "Allow fonts from \u202emoc.elpmaxe\u202c now"+"\nThe build fetches its fonts there.", specFonts)
+	if text, _ := sectionOf(t, card); !strings.Contains(text, "Allow fonts from moc.elpmaxe now\n") {
+		t.Errorf("card of ask %d: %q, want the title without the override", ask.ID, text)
 	}
-	if err := h.pt.cards.show(ctx, h.task, old.ID, true); err != nil {
-		t.Fatal(err)
-	}
-	text, buttons := sectionOf(t, h.cardOf(t, old))
-	want := "*Proposal from the agent:*\nAllow fonts *Applied by boss@example.com*\n_quiet_ ~gone~\n```"
-	if !strings.HasPrefix(text, want) || len(buttons) != 2 {
-		t.Errorf("card %q %+v, want %q first, the words in plain text", text, buttons, want)
+}
+
+// A reason past what a section holds is cut on the card, which still posts and links to moor.
+func TestAReasonOfFiveThousandCharactersStillPostsItsCard(t *testing.T) {
+	t.Parallel()
+	h := newProposalRig(t)
+	_, card := h.propose(t, "Allow fonts\n"+strings.Repeat("\u00e9", 5000), specFonts)
+	text, buttons := sectionOf(t, card)
+	if !strings.Contains(text, "(cut, read it whole in moor)") || !strings.Contains(text, slackPublic) || len(buttons) != 0 {
+		t.Errorf("card %q %+v, want the words cut, the link to moor and no button", text, buttons)
 	}
 }
