@@ -34,8 +34,6 @@ type StartAccess struct {
 	// Changed says an applied ask set Actions after the task started, so Source is how it started and not why it holds
 	// Actions now.
 	Changed bool
-	// Lacks is what the task's GitHub token went without, as Lack.Detail says it, empty when it went without nothing.
-	Lacks string
 }
 
 // accessOrder is the order access is told in.
@@ -92,23 +90,13 @@ func SpecAppliedNote(file string, version int, by Person) string {
 // grants it started with, the note a start from the repository's settings leaves, and how it was started.
 func StartAccessOf(t Task, rows []EventRow) StartAccess {
 	notes := noteTexts(rows)
-	a := StartAccess{Repo: t.Repo, Actions: inOrder(t.Grant(t.Repo)), Changed: slices.ContainsFunc(notes, specApplied), Lacks: lacksNote(notes)}
+	a := StartAccess{Repo: t.Repo, Actions: inOrder(t.Grant(t.Repo)), Changed: slices.ContainsFunc(notes, specApplied)}
 	if source, version, ok := settingsNote(notes, t.Repo); ok {
 		a.Source, a.Version = source, version
 		return a
 	}
 	a.Source = unrecorded(t, notes)
 	return a
-}
-
-// lacksNote is the detail of the note that says a token went without an optional area, empty when none says so.
-func lacksNote(notes []string) string {
-	for _, text := range notes {
-		if phase, detail := NotePhase(text); phase == PhaseGitHubAccess {
-			return detail
-		}
-	}
-	return ""
 }
 
 // specApplied tells a note SpecAppliedNote wrote.

@@ -29,15 +29,6 @@ func (s *Service) SessionNotSaved(ctx context.Context, id domain.TaskID, reason 
 	return s.noteOnce(ctx, id, domain.PhaseSessionNotSaved, reason)
 }
 
-// AccessLacks notes once on the task that its GitHub token went without optional areas the installation does not hold,
-// with the sentence a person reads, Lack.Detail. A task has at most one, however many tokens it is given.
-func (s *Service) AccessLacks(ctx context.Context, id domain.TaskID, l domain.Lack) (Outcome, error) {
-	if l.None() {
-		return Outcome{}, nil
-	}
-	return s.noteOnce(ctx, id, domain.PhaseGitHubAccess, l.Detail())
-}
-
 func (s *Service) noteOnce(ctx context.Context, id domain.TaskID, phase, reason string) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, _ env, t domain.Task) (decision, error) {
 		_, noted, err := s.store.NewestNote(ctx, id, phase)

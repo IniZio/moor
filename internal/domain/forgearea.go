@@ -17,22 +17,21 @@ const (
 )
 
 // areaDoc is what the model knows of an area: how a scope's text names it, how a person reads it in GitHub's own
-// words, what it lets a task read, and whether a token may go without it.
+// words, and whether a token may go without it.
 type areaDoc struct {
 	area     Area
 	name     string
 	title    string
-	reads    string
 	optional bool
 }
 
 // areaDocs lists the areas in the order a scope tells them. The adapter's token and the row a person reads both follow it.
 var areaDocs = []areaDoc{
-	{AreaContents, "contents", "Contents", "", false},
-	{AreaPullRequests, "pull requests", "Pull requests", "", false},
-	{AreaChecks, "checks", "Checks", "CI results", true},
-	{AreaStatuses, "commit statuses", "Commit statuses", "CI results", true},
-	{AreaAlerts, "Dependabot alerts", "Dependabot alerts", "Dependabot alerts", true},
+	{AreaContents, "contents", "Contents", false},
+	{AreaPullRequests, "pull requests", "Pull requests", false},
+	{AreaChecks, "checks", "Checks", true},
+	{AreaStatuses, "commit statuses", "Commit statuses", true},
+	{AreaAlerts, "Dependabot alerts", "Dependabot alerts", true},
 }
 
 func docOf(a Area) areaDoc {
@@ -109,7 +108,7 @@ func (s ForgeScope) Union(o ForgeScope) ForgeScope {
 }
 
 // Lack is what a minted token went without: the optional areas its scope asked that the installation on Repo does not
-// hold at that level. The zero Lack is a token that went without nothing.
+// hold at that level. The zero Lack is a token that went without nothing. The portal logs it once for each owner.
 type Lack struct {
 	Repo  Repo
 	Areas []AreaAsk
@@ -117,59 +116,3 @@ type Lack struct {
 
 // None is true for a token that went without nothing.
 func (l Lack) None() bool { return len(l.Areas) == 0 }
-
-// Detail is what a person reads of the lack, one sentence for each thing the missing areas would have let the task
-// read: "CI results are not readable: the moor GitHub App on example-org lacks Checks: read and Commit statuses: read.
-// An organisation owner can approve them in the App's settings."
-func (l Lack) Detail() string {
-	owner, _, _ := strings.Cut(string(l.Repo.Path), "/")
-	var out []string
-	seen := map[string]bool{}
-	for _, d := range areaDocs {
-		if d.reads == "" || seen[d.reads] {
-			continue
-		}
-		seen[d.reads] = true
-		if s := l.sentence(d.reads, owner); s != "" {
-			out = append(out, s)
-		}
-	}
-	return strings.Join(out, " ")
-}
-
-// sentence tells which of the areas that let a task read what the installation on owner lacks, empty when it lacks none.
-func (l Lack) sentence(what, owner string) string {
-	var titles []string
-	whole := true
-	for _, d := range areaDocs {
-		if d.reads != what {
-			continue
-		}
-		if i := l.at(d.area); i >= 0 {
-			titles = append(titles, l.Areas[i].Title())
-		} else {
-			whole = false
-		}
-	}
-	if len(titles) == 0 {
-		return ""
-	}
-	how := "are not readable"
-	if !whole {
-		how = "are only partly readable"
-	}
-	return what + " " + how + ": the moor GitHub App on " + owner + " lacks " + strings.Join(titles, " and ") + ". An organisation owner can approve them in the App's settings."
-}
-
-func (l Lack) at(a Area) int {
-	for i, k := range l.Areas {
-		if k.Area == a {
-			return i
-		}
-	}
-	return -1
-}
-
-// PhaseGitHubAccess is the phase of the note a task keeps once, to say its GitHub token went without an optional area.
-// Its detail is Lack.Detail.
-const PhaseGitHubAccess = "GitHub access"
