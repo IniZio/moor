@@ -46,6 +46,9 @@ func (e env) move(t domain.Task, sig domain.Signal, reason string) (domain.Task,
 	if to != domain.Waiting {
 		t.Awaits = domain.AwaitsPerson
 	}
+	if !from.HasSession() || !to.HasSession() {
+		t.Review = domain.ReviewNone
+	}
 	e.stamp(&t, from, reason)
 	rows := []row{{domain.KindState, domain.StateData{From: from.String(), To: to.String(), Reason: reason}}}
 	if to == domain.Failed {

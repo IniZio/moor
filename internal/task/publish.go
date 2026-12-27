@@ -180,8 +180,12 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	v := newVersion(t.ID, n, output, in, e.now)
 	included := includedVersions(versions, v, in)
 	kept := decision{task: t, rows: publishedRows(versions, v, included, in, withdraw), result: &v, included: included, page: in.Page, withdraw: withdraw}
-	if !main || (t.ReviewPrompt != "" && n == 1) {
-		kept.effects = e.owed(t, v, max(latest, 1))
+	held := t.ReviewPrompt != "" && n == 1
+	if held {
+		kept.task.Review = domain.ReviewOwed
+	}
+	if !main || held {
+		kept.effects = e.owed(kept.task, v, max(latest, 1))
 		return kept, e.takes(t, main)
 	}
 	next, rows, err := e.move(t, domain.Published, fmt.Sprintf("published version %d", v.N))
@@ -244,7 +248,7 @@ func (e env) owed(t domain.Task, v domain.ResultVersion, latest int) []Effect {
 	switch {
 	case t.State == domain.Delivering:
 		fx.Kind = Deliver
-	case t.State == domain.Running && v.N == 1 && t.ReviewPrompt != "":
+	case t.State == domain.Running && v.N == 1 && t.Review.Waits():
 		fx.Kind = SendReviewTurn
 	default:
 		return nil
@@ -302,13 +306,13 @@ func (s *Service) ReviewFailed(ctx context.Context, id domain.TaskID, reason str
 // claimed it and could not type it must say so with an error row, because nobody asks again.
 func (s *Service) ReviewTurn(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
-		owed, err := s.reviewOwed(ctx, t)
-		if err != nil || !owed {
-			return decision{task: t}, err
+		if t.State != domain.Running || t.Review != domain.ReviewOwed {
+			return decision{task: t}, nil
 		}
 		if _, err := t.NextOn(e.flow(t), domain.ReviewSent); err != nil {
 			return decision{}, fmt.Errorf("task %s: %w", id, err)
 		}
+		t.Review = domain.ReviewTyped
 		fx := Effect{Kind: SendReviewTurn, Task: t.ID, Runner: t.Runner, Run: t.Run, Gen: t.Gen, Version: 1}
 		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.PhaseReview}}}, effects: []Effect{fx}}, nil
 	})
@@ -350,52 +354,20 @@ func (s *Service) lastBlockAfter(ctx context.Context, id domain.TaskID, r domain
 	return block.At, nil
 }
 
+// reviewUntaken gives the review prompt's note while the prompt went in and the agent started no turn on it.
 func (s *Service) reviewUntaken(ctx context.Context, t domain.Task) (domain.EventRow, bool, error) {
-	waits, err := s.awaitsReview(ctx, t)
-	if err != nil || !waits {
-		return domain.EventRow{}, false, err
+	if t.State != domain.Running || t.Review != domain.ReviewTyped {
+		return domain.EventRow{}, false, nil
 	}
 	sent, found, err := s.store.NewestNote(ctx, t.ID, domain.PhaseReview)
-	if err != nil || !found {
-		return sent, false, wrapIf("look for the review note of "+string(t.ID), err)
-	}
-	for _, phase := range []string{domain.PhaseReviewStarted, domain.PhaseTurn} {
-		turn, found, err := s.store.NewestNote(ctx, t.ID, phase)
-		if err != nil || (found && turn.Seq > sent.Seq) {
-			return sent, false, wrapIf("look for a turn of "+string(t.ID), err)
-		}
-	}
-	return sent, true, nil
+	return sent, found, wrapIf("look for the review note of "+string(t.ID), err)
 }
 
-func (s *Service) reviewStarted(ctx context.Context, t domain.Task) (decision, error) {
-	_, untaken, err := s.reviewUntaken(ctx, t)
-	if err != nil || !untaken {
-		return decision{task: t}, err
+// reviewStarted is the agent's start of a turn on the review prompt, after which any turn end heard ends the review turn.
+func (e env) reviewStarted(t domain.Task) decision {
+	if t.State != domain.Running || t.Review != domain.ReviewTyped {
+		return decision{task: t}
 	}
-	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.PhaseReviewStarted}}}}, nil
-}
-
-func (s *Service) awaitsReview(ctx context.Context, t domain.Task) (bool, error) {
-	if t.ReviewPrompt == "" || t.State != domain.Running {
-		return false, nil
-	}
-	versions, err := s.store.Versions(ctx, t.ID)
-	if err != nil {
-		return false, fmt.Errorf("load versions of %s: %w", t.ID, err)
-	}
-	return s.firstWaits(ctx, t, len(domain.MainVersions(versions)))
-}
-
-// reviewOwed is true while a task that awaits its review has not been sent the prompt.
-func (s *Service) reviewOwed(ctx context.Context, t domain.Task) (bool, error) {
-	waits, err := s.awaitsReview(ctx, t)
-	if err != nil || !waits {
-		return false, err
-	}
-	sent, err := s.store.HasNote(ctx, t.ID, domain.PhaseReview)
-	if err != nil {
-		return false, fmt.Errorf("look for the review note of %s: %w", t.ID, err)
-	}
-	return !sent, nil
+	t.Review = domain.ReviewTaken
+	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.PhaseReviewStarted}}}}
 }

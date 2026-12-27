@@ -143,8 +143,10 @@ type Task struct {
 	// PersonWaits tells that a person waits on the task, as StartedFrom.PersonWaits decided when it was made, or a message
 	// reopened it since. The queue starts the tasks a person waits on before the others.
 	PersonWaits bool
-	CreatedAt   time.Time
-	EndedAt     time.Time
+	// Review is where the task's first version stands in its review, as domain.ReviewStep says.
+	Review    ReviewStep
+	CreatedAt time.Time
+	EndedAt   time.Time
 }
 
 // IdleDone is how long a free-prompt task waits, after a clean turn end with nothing published, for its agent to work

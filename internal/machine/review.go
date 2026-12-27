@@ -20,7 +20,7 @@ func (h *holding) reviews(ctx context.Context) error {
 	}
 	var errs []error
 	for _, t := range on {
-		if t.State == domain.Running && t.ReviewPrompt != "" {
+		if t.State == domain.Running && t.Review.Untaken() {
 			errs = append(errs, h.review(ctx, t))
 		}
 	}

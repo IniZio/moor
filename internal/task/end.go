@@ -171,7 +171,7 @@ func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (
 		return s.noteAgent(ctx, t, false)
 	}
 	if t.State != domain.Done {
-		return s.reviewStarted(ctx, t)
+		return e.reviewStarted(t), nil
 	}
 	next, rows, err := s.reopenOnInput(ctx, e, t)
 	if err != nil || len(rows) == 0 {
