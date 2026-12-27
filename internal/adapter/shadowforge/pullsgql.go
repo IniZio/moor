@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/vektah/gqlparser/v2/ast"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // graphql answers createPullRequest, addComment and addPullRequestReview on the shadow, and a query of a shadow pull
@@ -44,21 +46,42 @@ func (f *Forge) graphql(r *http.Request, body []byte) (any, error) {
 	return map[string]any{"data": data}, err
 }
 
-// queries answers repository(owner, name).pullRequest(number) for a shadow pull request, and sets hit when it does.
+// queries answers repository(owner, name).pullRequest(number) and node(id) for a shadow pull request, and sets hit when
+// it does. Both roots give the pull request the same node.
 func (f *Forge) queries(ctx context.Context, hit *bool) map[string]any {
-	return map[string]any{"repository": resolver(func(a map[string]any) (any, error) {
-		if !strings.EqualFold(str(a["owner"])+"/"+str(a["name"]), f.repo) {
+	answer := func(p *pull, ok bool) (any, error) {
+		if !ok {
 			return nil, errPass
 		}
-		return map[string]any{"pullRequest": resolver(func(a map[string]any) (any, error) {
-			p, ok := f.pulls[num(a["number"])]
-			if !ok {
+		*hit = true
+		return f.node(ctx, p)
+	}
+	return map[string]any{
+		"repository": resolver(func(a map[string]any) (any, error) {
+			if !strings.EqualFold(str(a["owner"])+"/"+str(a["name"]), f.repo) {
 				return nil, errPass
 			}
-			*hit = true
-			return f.node(ctx, p)
-		})}, nil
-	})}
+			return map[string]any{"pullRequest": resolver(func(a map[string]any) (any, error) {
+				p, ok := f.pulls[num(a["number"])]
+				return answer(p, ok)
+			})}, nil
+		}),
+		"node": resolver(func(a map[string]any) (any, error) {
+			p, ok := f.pullByID(str(a["id"]))
+			return answer(p, ok)
+		}),
+	}
+}
+
+// pullByID is the pull request the Try opened with node id, as nodeID names it.
+func (f *Forge) pullByID(id string) (*pull, bool) {
+	n, ok := strings.CutPrefix(id, domain.ShadowPullPrefix)
+	if !ok {
+		return nil, false
+	}
+	i, err := strconv.Atoi(n)
+	p, found := f.pulls[i]
+	return p, err == nil && found
 }
 
 // mutations are the writes the shadow keeps.
@@ -103,8 +126,7 @@ func writes(f *Forge, m map[string]any) map[string]any {
 }
 
 func (f *Forge) byID(id, call string) (*pull, error) {
-	n, _ := strconv.Atoi(strings.TrimPrefix(id, "SHADOW_PR_"))
-	if p, ok := f.pulls[n]; ok {
+	if p, ok := f.pullByID(id); ok {
 		return p, nil
 	}
 	return nil, unsimulated("the GraphQL mutation " + call + " on a pull request the Try did not open")
@@ -153,7 +175,7 @@ func (f *Forge) node(ctx context.Context, p *pull) (map[string]any, error) {
 		"baseRefName": p.base, "headRefName": p.head, "headRefOid": p.sha, "additions": rest["additions"], "deletions": rest["deletions"],
 		"changedFiles": rest["changed_files"], "mergeable": "MERGEABLE", "maintainerCanModify": false, "isCrossRepository": false,
 		"headRepositoryOwner": map[string]any{"login": owner}, "headRepository": map[string]any{"name": name, "nameWithOwner": f.repo},
-		"commits": map[string]any{"totalCount": commits, "nodes": []map[string]any{}}, "comments": notes(p.comments), "reviews": notes(p.reviews),
+		"commits": map[string]any{"totalCount": commits, "nodes": []map[string]any{{"commit": map[string]any{"oid": p.sha, "statusCheckRollup": nil}}}}, "comments": notes(p.comments), "reviews": notes(p.reviews),
 		"labels": notes(nil), "assignees": notes(nil), "reviewRequests": notes(nil), "reactionGroups": []map[string]any{},
 	}, nil
 }

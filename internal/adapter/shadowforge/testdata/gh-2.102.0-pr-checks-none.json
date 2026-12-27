@@ -1,0 +1,58 @@
+{
+ "gh": "gh version 2.102.0 (2026-09-30)",
+ "args": [
+  "pr",
+  "checks",
+  "12"
+ ],
+ "note": "gh pr checks of a pull request whose head commit has no checks, against a local server that answers as GitHub does: statusCheckRollup is null.",
+ "exchange": [
+  {
+   "request": {
+    "query": "\n\tquery PullRequestByNumber($owner: String!, $repo: String!, $pr_number: Int!) {\n\t\trepository(owner: $owner, name: $repo) {\n\t\t\tpullRequest(number: $pr_number) {number,headRefName,id}\n\t\t}\n\t}",
+    "variables": {
+     "owner": "example-org",
+     "pr_number": 12,
+     "repo": "shop-web"
+    }
+   },
+   "response": {
+    "data": {
+     "repository": {
+      "pullRequest": {
+       "number": 12,
+       "headRefName": "fix/shop",
+       "id": "PR_kwDOexample12"
+      }
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "query": "\n\tquery PullRequestStatusChecks($id: ID!, $endCursor: String) {\n\t\tnode(id: $id) {\n\t\t\t...on PullRequest {\n\t\t\t\tstatusCheckRollup: commits(last: 1) {nodes {commit {statusCheckRollup {contexts(first:100,after:$endCursor) {nodes {__typename...on StatusContext {context,state,targetUrl,createdAt,description,isRequired(pullRequestId: $id)},...on CheckRun {name,checkSuite{workflowRun{workflow{name}}},status,conclusion,startedAt,completedAt,detailsUrl,isRequired(pullRequestId: $id)}},pageInfo{hasNextPage,endCursor}}}}}}\n\t\t\t}\n\t\t}\n\t}",
+    "variables": {
+     "id": "PR_kwDOexample12"
+    }
+   },
+   "response": {
+    "data": {
+     "node": {
+      "statusCheckRollup": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": null
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ ],
+ "stdout": "",
+ "stderr": "no checks reported on the 'fix/shop' branch\n",
+ "exit": 1
+}
