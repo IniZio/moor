@@ -1,9 +1,10 @@
 package github_test
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -16,84 +17,36 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// restComment is the answer to GET /repos/{owner}/{repo}/issues/comments/{comment_id}: the id, the link into the pull
-// request or issue (/pull/ or /issues/, then #issuecomment-), the issue's API url, the body, and the user with its numeric id.
-// https://docs.github.com/en/rest/issues/comments#get-an-issue-comment
-func restComment(id int64, kind string, number int, login string, userID int64, body string) map[string]any {
-	utype := "User"
-	if strings.HasSuffix(login, "[bot]") {
-		utype = "Bot"
-	}
-	return map[string]any{
-		"id": id, "node_id": fmt.Sprintf("IC_%d", id), "url": fmt.Sprintf("https://api.github.com/repos/%s/issues/comments/%d", shop, id),
-		"html_url": fmt.Sprintf("https://github.com/%s/%s/%d#issuecomment-%d", shop, kind, number, id), "body": body,
-		"user":       map[string]any{"login": login, "id": userID, "type": utype},
-		"created_at": "2026-12-26T09:00:00Z", "updated_at": "2026-12-26T09:00:00Z",
-		"issue_url": fmt.Sprintf("https://api.github.com/repos/%s/issues/%d", shop, number), "author_association": "COLLABORATOR",
-	}
-}
-
-// fetchRig is an adapter whose API is the fake with one more route: the comments of docs, by id, and 404 for any other.
-// status, when set, answers every comment with it.
-func fetchRig(t *testing.T, docs map[int64]map[string]any, status int) (*rig, *github.Adapter) {
-	t.Helper()
-	r, _ := commentRig(t)
-	target, err := url.Parse(r.fake.URL())
-	if err != nil {
-		t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	mux.Handle("/", httputil.NewSingleHostReverseProxy(target))
-	mux.HandleFunc("GET /repos/{owner}/{repo}/issues/comments/{id}", func(w http.ResponseWriter, req *http.Request) {
-		var id int64
-		_, _ = fmt.Sscan(req.PathValue("id"), &id)
-		doc, ok := docs[id]
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case status != 0:
-			w.WriteHeader(status)
-			_, _ = w.Write([]byte(`{"message":"Server Error"}`))
-		case !ok:
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"message":"Not Found","documentation_url":"https://docs.github.com/rest/issues/comments#get-an-issue-comment"}`))
-		default:
-			_ = json.NewEncoder(w).Encode(doc)
-		}
-	})
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	key, err := githubtest.NewKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, err := github.New(github.Config{AppID: 17, Key: key, WebhookSecret: []byte(secret), APIBase: srv.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r, a
-}
-
 var shopRepo = domain.Repo{Host: domain.DefaultRepoHost, Path: shop}
 
+// fetchRig is the adapter on the fake GitHub, which answers GET /repos/{owner}/{repo}/issues/comments/{id} for the
+// comments it keeps and 404 for any other.
+func fetchRig(t *testing.T) (*rig, *github.Adapter) {
+	t.Helper()
+	r, _ := commentRig(t)
+	return r, r.adapter
+}
+
 func TestACommentIsReadAgainByItsID(t *testing.T) {
+	kai, bot := githubtest.UserID("kai"), githubtest.UserID("ci-bot[bot]")
 	cases := []fetchCase{
 		{
-			name: "a writer's mention in a pull request", doc: restComment(61, "pull", 90, "kai", 7421, botTag+" add a test"), role: "write",
-			want:    domain.Comment{Repo: shopRepo, Number: 90, ID: 61, AuthorID: 7421, Author: "kai", Text: botTag + " add a test", Mentions: true, CanWrite: true},
+			name: "a writer's mention in a pull request", said: githubtest.Comment{ID: 61, Number: 90, Author: "kai", Body: botTag + " add a test"}, role: "write",
+			want:    domain.Comment{Repo: shopRepo, Number: 90, ID: 61, AuthorID: kai, Author: "kai", Text: botTag + " add a test", Mentions: true, CanWrite: true},
 			unheard: "",
 		},
 		{
-			name: "a writer's mention on a plain issue", doc: restComment(62, "issues", 31, "kai", 7421, botTag+" why does checkout fail?"), role: "write",
-			want: domain.Comment{Repo: shopRepo, Number: 31, OnIssue: true, ID: 62, AuthorID: 7421, Author: "kai", Text: botTag + " why does checkout fail?", Mentions: true, CanWrite: true},
+			name: "a writer's mention on a plain issue", said: githubtest.Comment{ID: 62, Number: 31, OnIssue: true, Author: "kai", Body: botTag + " why does checkout fail?"}, role: "write",
+			want: domain.Comment{Repo: shopRepo, Number: 31, OnIssue: true, ID: 62, AuthorID: kai, Author: "kai", Text: botTag + " why does checkout fail?", Mentions: true, CanWrite: true},
 		},
 		{
-			name: "a reader's mention", doc: restComment(63, "issues", 31, "kai", 7421, botTag+" go"), role: "read",
-			want:    domain.Comment{Repo: shopRepo, Number: 31, OnIssue: true, ID: 63, AuthorID: 7421, Author: "kai", Text: botTag + " go", Mentions: true},
+			name: "a reader's mention", said: githubtest.Comment{ID: 63, Number: 31, OnIssue: true, Author: "kai", Body: botTag + " go"}, role: "read",
+			want:    domain.Comment{Repo: shopRepo, Number: 31, OnIssue: true, ID: 63, AuthorID: kai, Author: "kai", Text: botTag + " go", Mentions: true},
 			unheard: "ignored: kai cannot write to example-org/shop-web",
 		},
 		{
-			name: "a mention by a bot", doc: restComment(64, "pull", 90, "ci-bot[bot]", 99, botTag+" go"), role: "write",
-			want:    domain.Comment{Repo: shopRepo, Number: 90, ID: 64, AuthorID: 99, Author: "ci-bot[bot]", Bot: true, Text: botTag + " go", Mentions: true},
+			name: "a mention by a bot", said: githubtest.Comment{ID: 64, Number: 90, Author: "ci-bot[bot]", Body: botTag + " go"}, role: "write",
+			want:    domain.Comment{Repo: shopRepo, Number: 90, ID: 64, AuthorID: bot, Author: "ci-bot[bot]", Bot: true, Text: botTag + " go", Mentions: true},
 			unheard: "ignored: a comment by a bot",
 		},
 	}
@@ -102,10 +55,10 @@ func TestACommentIsReadAgainByItsID(t *testing.T) {
 	}
 }
 
-// fetchCase is a comment as GitHub answers for it, the permission its author has, and what the adapter should read of it.
+// fetchCase is a comment the fake GitHub keeps, the permission its author has, and what the adapter should read of it.
 type fetchCase struct {
 	name    string
-	doc     map[string]any
+	said    githubtest.Comment
 	role    string
 	want    domain.Comment
 	unheard string
@@ -113,7 +66,9 @@ type fetchCase struct {
 
 func (c fetchCase) check(t *testing.T) {
 	t.Helper()
-	r, a := fetchRig(t, map[int64]map[string]any{c.want.ID: c.doc}, 0)
+	r, a := fetchRig(t)
+	c.said.Repo = shop
+	r.fake.AddComment(c.said)
 	r.fake.SetPermission(shop, c.want.Author, c.role)
 	got, ok, err := a.Comment(context.Background(), shopRepo, c.want.ID)
 	if err != nil || !ok {
@@ -136,36 +91,97 @@ func (c fetchCase) check(t *testing.T) {
 }
 
 func TestACommentThatNoLongerMentionsTheBotCostsNoPermissionRead(t *testing.T) {
-	r, a := fetchRig(t, map[int64]map[string]any{65: restComment(65, "pull", 90, "kai", 7421, "never mind, I fixed it")}, 0)
-	got, ok, err := a.Comment(context.Background(), shopRepo, 65)
-	if err != nil || !ok || got.Mentions || got.Addressed() {
-		t.Fatalf("found %v, error %v, comment %+v; want a comment that does not mention the bot", ok, err, got)
+	r, a := fetchRig(t)
+	id := r.fake.AddComment(githubtest.Comment{Repo: shop, Number: 90, Author: "kai", Body: botTag + " add a test"})
+	editOnGitHub(t, r.fake, id, "never mind, I fixed it")
+	got, ok, err := a.Comment(context.Background(), shopRepo, id)
+	if err != nil || !ok || got.Mentions || got.Addressed() || got.Text != "never mind, I fixed it" {
+		t.Fatalf("found %v, error %v, comment %+v; want the edited comment, which does not mention the bot", ok, err, got)
 	}
 	if n := r.fake.Count(http.MethodGet, "/repos/"+shop+"/collaborators/"); n != 0 {
 		t.Errorf("%d permission reads for a comment that cannot reach a task, want 0", n)
 	}
 }
 
+// editOnGitHub is the comment's author editing it, as PATCH .../issues/comments/{id} does.
+func editOnGitHub(t *testing.T, f *githubtest.Fake, id int64, text string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPatch, fmt.Sprintf("%s/repos/%s/issues/comments/%d", f.URL(), shop, id), strings.NewReader(fmt.Sprintf("{\"body\":%q}", text)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("edit: status %d", resp.StatusCode)
+	}
+}
+
+// rewriteBody changes what a response says, once, on its way to the adapter.
+func rewriteBody(resp *http.Response, from, to string) error {
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("read the response: %w", err)
+	}
+	_ = resp.Body.Close()
+	raw = bytes.ReplaceAll(raw, []byte(from), []byte(to))
+	resp.Body = io.NopCloser(bytes.NewReader(raw))
+	resp.ContentLength = int64(len(raw))
+	resp.Header.Set("Content-Length", fmt.Sprint(len(raw)))
+	return nil
+}
+
 func TestACommentThatIsGoneIsNotFoundAndNotAnError(t *testing.T) {
-	_, a := fetchRig(t, nil, 0)
-	got, ok, err := a.Comment(context.Background(), shopRepo, 66)
-	if err != nil || ok || got != (domain.Comment{}) {
-		t.Errorf("found %v, error %v, comment %+v; want none and no error", ok, err, got)
+	r, a := fetchRig(t)
+	id := r.fake.AddComment(githubtest.Comment{Repo: shop, Number: 90, Author: "kai", Body: botTag + " add a test"})
+	r.fake.RemoveComment(id)
+	for name, id := range map[string]int64{"a deleted comment": id, "an id never given": 66} {
+		got, ok, err := a.Comment(context.Background(), shopRepo, id)
+		if err != nil || ok || got != (domain.Comment{}) {
+			t.Errorf("%s: found %v, error %v, comment %+v; want none and no error", name, ok, err, got)
+		}
 	}
 }
 
 func TestAFailedFetchOfACommentIsAnError(t *testing.T) {
-	_, a := fetchRig(t, nil, http.StatusInternalServerError)
-	if _, ok, err := a.Comment(context.Background(), shopRepo, 67); err == nil || ok {
+	r, a := fetchRig(t)
+	id := r.fake.AddComment(githubtest.Comment{Repo: shop, Number: 90, Author: "kai", Body: botTag + " go"})
+	r.fake.Break(githubtest.Outage{N: 1, Status: http.StatusInternalServerError})
+	if _, ok, err := a.Comment(context.Background(), shopRepo, id); err == nil || ok {
 		t.Errorf("found %v, error %v; want an error", ok, err)
 	}
 }
 
+// GitHub never answers a conversation comment with a link outside a pull request or an issue, so the fake is made to:
+// the one answer it gives is changed on its way, to a link into a discussion.
 func TestACommentWhoseLinkIsNotIntoAnIssueOrPullRequestIsAnError(t *testing.T) {
-	doc := restComment(68, "pull", 90, "kai", 7421, botTag+" go")
-	doc["html_url"] = "https://github.com/" + shop + "/discussions/4#issuecomment-68"
-	_, a := fetchRig(t, map[int64]map[string]any{68: doc}, 0)
-	if _, ok, err := a.Comment(context.Background(), shopRepo, 68); err == nil || ok {
+	r, _ := fetchRig(t)
+	id := r.fake.AddComment(githubtest.Comment{Repo: shop, Number: 90, Author: "kai", Body: botTag + " go"})
+	target, err := url.Parse(r.fake.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.ModifyResponse = func(resp *http.Response) error {
+		if strings.Contains(resp.Request.URL.Path, "/issues/comments/") {
+			return rewriteBody(resp, "/pull/90#", "/discussions/4#")
+		}
+		return nil
+	}
+	srv := httptest.NewServer(proxy)
+	t.Cleanup(srv.Close)
+	key, err := githubtest.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := github.New(github.Config{AppID: 17, Key: key, WebhookSecret: []byte(secret), APIBase: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := a.Comment(context.Background(), shopRepo, id); err == nil || ok {
 		t.Errorf("found %v, error %v; want an error", ok, err)
 	}
 }

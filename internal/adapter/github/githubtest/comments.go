@@ -144,6 +144,8 @@ func (f *Fake) commentRoute(w http.ResponseWriter, r *http.Request, repo string,
 		f.issueComments(w, r, repo, int(id(rest[1])))
 	case r.Method == http.MethodPatch && len(rest) == 3 && rest[0] == "issues" && rest[1] == "comments":
 		f.editComment(w, r, id(rest[2]))
+	case r.Method == http.MethodGet && len(rest) == 3 && rest[0] == "issues" && rest[1] == "comments":
+		f.readComment(w, repo, id(rest[2]))
 	case post && len(rest) == 4 && (rest[0] == "issues" || rest[0] == "pulls") && rest[1] == "comments" && rest[3] == "reactions":
 		f.react(w, r, repo, rest[0] == "pulls", id(rest[2]))
 	case r.Method == http.MethodGet && len(rest) == 3 && rest[0] == "pulls" && rest[2] == "comments":
@@ -173,6 +175,21 @@ func (f *Fake) issueComments(w http.ResponseWriter, r *http.Request, repo string
 		return
 	}
 	reply(w, http.StatusCreated, issueCommentDoc(c))
+}
+
+// readComment serves GET .../issues/comments/{id}: the comment as it is now, or 404 for an id the repository has no
+// conversation comment of, as a deleted one and one on a line of a diff are. GitHub documents 200 and 404 only.
+func (f *Fake) readComment(w http.ResponseWriter, repo string, id int64) {
+	if !f.outage.Made && f.broken(w) {
+		return
+	}
+	for _, c := range f.comments {
+		if c.Repo == repo && c.ID == id {
+			reply(w, http.StatusOK, issueCommentDoc(c))
+			return
+		}
+	}
+	notFound(w)
 }
 
 func (f *Fake) editComment(w http.ResponseWriter, r *http.Request, id int64) {

@@ -2,139 +2,70 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/domain"
 )
 
 const (
-	appClientID     = "Iv1.testapp"
-	appClientSecret = "test-app-secret"
 	publicAddress   = "https://moor.example.com"
 	connectCallback = publicAddress + "/connect/github/callback"
 )
 
-// userAuth is GitHub's user authorization as its reference for a GitHub App's web application flow gives it: an
-// approved authorize holds a code for a GitHub user and the PKCE challenge it came with, the token endpoint answers the
-// code once with a token, and GET /user names the user a token belongs to.
-type userAuth struct {
-	mu      sync.Mutex
-	codes   map[string]approved
-	tokens  map[string]ghUser
-	revoked []string
-	badAuth []string
-}
-
-type approved struct {
-	user      ghUser
-	challenge string
-}
-
-type ghUser struct {
-	ID    int64  `json:"id"`
-	Login string `json:"login"`
-}
-
-func newUserAuth(t *testing.T) (*userAuth, *httptest.Server) {
+// connectApp is a portal that can connect GitHub accounts through the fake GitHub, which lists the App's connect
+// callback beside the one it signs people in on.
+func connectApp(t *testing.T) (*app, *githubtest.Fake) {
 	t.Helper()
-	g := &userAuth{codes: map[string]approved{}, tokens: map[string]ghUser{}}
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /login/oauth/access_token", g.token)
-	mux.HandleFunc("GET /user", g.user)
-	mux.HandleFunc("DELETE /applications/{client}/token", g.revoke)
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	return g, srv
-}
-
-// approve is the person at GitHub approving the authorize address to, signed in there as u.
-func (g *userAuth) approve(t *testing.T, to string, u ghUser, code string) {
-	t.Helper()
-	au, err := url.Parse(to)
-	if err != nil || au.Path != "/login/oauth/authorize" {
-		t.Fatalf("not the authorize address: %q", to)
-	}
-	q := au.Query()
-	if q.Get("client_id") != appClientID || q.Get("redirect_uri") != connectCallback || q.Get("code_challenge_method") != "S256" || q.Get("state") == "" {
-		t.Fatalf("authorize sent %v", q)
-	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.codes[code] = approved{user: u, challenge: q.Get("code_challenge")}
-}
-
-func (g *userAuth) token(w http.ResponseWriter, r *http.Request) {
-	_ = r.ParseForm()
-	f := r.PostForm
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	ap, ok := g.codes[f.Get("code")]
-	delete(g.codes, f.Get("code"))
-	sum := sha256.Sum256([]byte(f.Get("code_verifier")))
-	w.Header().Set("Content-Type", "application/json")
-	if !ok || f.Get("client_id") != appClientID || f.Get("client_secret") != appClientSecret || f.Get("redirect_uri") != connectCallback ||
-		base64.RawURLEncoding.EncodeToString(sum[:]) != ap.challenge {
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": "bad_verification_code"})
-		return
-	}
-	tok := "ghu_" + ap.user.Login
-	g.tokens[tok] = ap.user
-	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": tok, "token_type": "bearer", "scope": ""})
-}
-
-func (g *userAuth) user(w http.ResponseWriter, r *http.Request) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	u, ok := g.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-	if !ok {
-		http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(u)
-}
-
-func (g *userAuth) revoke(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Token string `json:"access_token"`
-	}
-	_ = json.NewDecoder(r.Body).Decode(&in)
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if user, pass, ok := r.BasicAuth(); !ok || user != appClientID || pass != appClientSecret {
-		g.badAuth = append(g.badAuth, in.Token)
-	}
-	g.revoked = append(g.revoked, in.Token)
-	delete(g.tokens, in.Token)
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (g *userAuth) revokedTokens() []string {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return append([]string(nil), g.revoked...)
-}
-
-// connectApp is a portal that can connect GitHub accounts through g.
-func connectApp(t *testing.T) (*app, *userAuth) {
-	t.Helper()
-	g, srv := newUserAuth(t)
+	gh := githubtest.NewForTest(t)
+	gh.AddCallback(connectCallback)
 	a := newApp(t, func(c *config) {
 		c.publicURL = publicAddress
-		c.signIn.github.ClientID, c.signIn.github.ClientSecret = appClientID, appClientSecret
-		c.signIn.github.WebURL, c.signIn.github.APIBase = srv.URL, srv.URL
+		c.signIn.github.ClientID, c.signIn.github.ClientSecret = githubtest.ClientID, githubtest.ClientSecret
+		c.signIn.github.WebURL, c.signIn.github.APIBase = gh.URL(), gh.URL()
 	})
-	return a, g
+	return a, gh
+}
+
+// atGitHub is the browser sent to the authorize address to: where GitHub sends it back, which must be the connect
+// callback, and what it says there.
+func atGitHub(t *testing.T, to string) url.Values {
+	t.Helper()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	back, err := resp.Location()
+	if err != nil || resp.StatusCode != http.StatusFound || back.Scheme+"://"+back.Host+back.Path != connectCallback {
+		t.Fatalf("authorize at GitHub answers %d, sending to %v (%v); want the connect callback", resp.StatusCode, back, err)
+	}
+	return back.Query()
+}
+
+// approve is the person at GitHub approving the authorize address to, signed in there as u. It gives the code GitHub sends
+// back with the state.
+func approve(t *testing.T, gh *githubtest.Fake, to string, u githubtest.User) string {
+	t.Helper()
+	gh.SignInAs(u)
+	q := atGitHub(t, to)
+	if q.Get("state") != stateOf(t, to) || q.Get("code") == "" {
+		t.Fatalf("GitHub sent back %v, want the state it was given and a code", q)
+	}
+	return q.Get("code")
+}
+
+// deny is the person at GitHub pressing Cancel on the authorize address to. It gives what GitHub sends back.
+func deny(t *testing.T, gh *githubtest.Fake, to string) url.Values {
+	t.Helper()
+	gh.DenyNext()
+	return atGitHub(t, to)
 }
 
 // beginConnect is who opening Connect on Your keys: where it sends the browser, and the cookie it keeps.
@@ -157,7 +88,15 @@ func (a *app) beginConnect(who string) (to, cookie string) {
 
 func (a *app) finishConnect(who, cookie, state, code string) reply {
 	a.t.Helper()
-	r := get(who, "/connect/github/callback?"+url.Values{"code": {code}, "state": {state}, "id": {"999"}, "login": {"evil"}}.Encode())
+	return a.finishWith(who, cookie, url.Values{"code": {code}, "state": {state}})
+}
+
+// finishWith is the browser coming back from GitHub with q, and the account a forger would add.
+func (a *app) finishWith(who, cookie string, q url.Values) reply {
+	a.t.Helper()
+	q.Set("id", "999")
+	q.Set("login", "evil")
+	r := get(who, "/connect/github/callback?"+q.Encode())
 	r.headers = map[string]string{"Cookie": cookie}
 	return a.do(r)
 }
@@ -171,7 +110,7 @@ func stateOf(t *testing.T, to string) string {
 	return u.Query().Get("state")
 }
 
-var kaiAtGitHub = ghUser{ID: 1234, Login: "kai"}
+var kaiAtGitHub = githubtest.User{ID: 1234, Login: "kai", Name: "Kai Example"}
 
 func TestConnectingLinksTheAccountGitHubNamesAndYourKeysShowsIt(t *testing.T) {
 	t.Parallel()
@@ -179,8 +118,8 @@ func TestConnectingLinksTheAccountGitHubNamesAndYourKeysShowsIt(t *testing.T) {
 	before := a.do(get("mia@example.com", "/settings/keys"))
 	before.has(t, http.StatusOK, "Not connected", `href="/connect/github?return=%2Fsettings%2Fkeys"`)
 	to, cookie := a.beginConnect("mia@example.com")
-	gh.approve(t, to, kaiAtGitHub, "code-1")
-	done := a.finishConnect("mia@example.com", cookie, stateOf(t, to), "code-1")
+	code1 := approve(t, gh, to, kaiAtGitHub)
+	done := a.finishConnect("mia@example.com", cookie, stateOf(t, to), code1)
 	if done.code != http.StatusFound || done.header.Get("Location") != "/settings/keys" {
 		t.Fatalf("callback answers %d to %q: %s", done.code, done.header.Get("Location"), done.body)
 	}
@@ -194,8 +133,9 @@ func TestConnectingLinksTheAccountGitHubNamesAndYourKeysShowsIt(t *testing.T) {
 	after := a.do(get("mia@example.com", "/settings/keys"))
 	after.has(t, http.StatusOK, "@kai", "Disconnect")
 	after.lacks(t, "Not connected")
-	if got := gh.revokedTokens(); len(got) != 1 || got[0] != "ghu_kai" || len(gh.badAuth) != 0 {
-		t.Errorf("%d tokens revoked, %d with a wrong login; want the proof token once, as the App", len(got), len(gh.badAuth))
+	// The fake takes a revoke only from the App's own client id and secret, so one revoked is one the App made.
+	if got := gh.Revoked(); len(got) != 1 || !strings.HasPrefix(got[0], "ghu_") {
+		t.Errorf("tokens revoked: %v; want the proof token once, as the App", got)
 	}
 }
 
@@ -203,8 +143,8 @@ func TestAnotherPersonCannotFinishAConnectThatWasNotTheirs(t *testing.T) {
 	t.Parallel()
 	a, gh := connectApp(t)
 	to, cookie := a.beginConnect("mia@example.com")
-	gh.approve(t, to, kaiAtGitHub, "code-1")
-	a.finishConnect("lee@example.com", cookie, stateOf(t, to), "code-1").has(t, http.StatusBadRequest, "did not finish")
+	code1 := approve(t, gh, to, kaiAtGitHub)
+	a.finishConnect("lee@example.com", cookie, stateOf(t, to), code1).has(t, http.StatusBadRequest, "did not finish")
 	if _, ok, _ := a.store().PersonOf(context.Background(), domain.Account{Surface: domain.SurfaceGitHub, ID: "1234"}); ok {
 		t.Error("an account was linked by the wrong person")
 	}
@@ -215,12 +155,12 @@ func TestAConnectGitHubDeniedOrForgedLinksNothing(t *testing.T) {
 	a, gh := connectApp(t)
 	to, cookie := a.beginConnect("mia@example.com")
 	state := stateOf(t, to)
-	gh.approve(t, to, kaiAtGitHub, "code-1")
+	code1 := approve(t, gh, to, kaiAtGitHub)
 	for name, r := range map[string]reply{
-		"the person denied it": a.finishConnect("mia@example.com", cookie, state, ""),
-		"a forged state":       a.finishConnect("mia@example.com", cookie, state+"x", "code-1"),
-		"no cookie":            a.finishConnect("mia@example.com", "", state, "code-1"),
-		"a code not issued":    a.finishConnect("mia@example.com", cookie, state, "code-2"),
+		"the person denied it": a.finishWith("mia@example.com", cookie, deny(t, gh, to)),
+		"a forged state":       a.finishConnect("mia@example.com", cookie, state+"x", code1),
+		"no cookie":            a.finishConnect("mia@example.com", "", state, code1),
+		"a code not issued":    a.finishConnect("mia@example.com", cookie, state, "code-999"),
 	} {
 		if r.code != http.StatusBadRequest {
 			t.Errorf("%s: %d %q, want 400", name, r.code, r.body)
@@ -235,8 +175,8 @@ func TestDisconnectingDropsOnlyTheLinkOfThePersonWhoAsks(t *testing.T) {
 	t.Parallel()
 	a, gh := connectApp(t)
 	to, cookie := a.beginConnect("mia@example.com")
-	gh.approve(t, to, kaiAtGitHub, "code-1")
-	a.finishConnect("mia@example.com", cookie, stateOf(t, to), "code-1").has(t, http.StatusFound)
+	code1 := approve(t, gh, to, kaiAtGitHub)
+	a.finishConnect("mia@example.com", cookie, stateOf(t, to), code1).has(t, http.StatusFound)
 	del := func(who string) reply {
 		return a.do(req{method: http.MethodDelete, path: "/api/me/github/1234", person: who, headers: map[string]string{"HX-Request": "true"}})
 	}
@@ -267,11 +207,11 @@ func TestAnAppWithOnlyHalfItsSettingsConnectsNothing(t *testing.T) {
 		"no id":         func(c *config) { c.signIn.github.ClientID = "" },
 		"no public url": func(c *config) { c.publicURL = "" },
 	} {
-		_, srv := newUserAuth(t)
+		gh := githubtest.NewForTest(t)
 		a := newApp(t, func(c *config) {
 			c.publicURL = publicAddress
-			c.signIn.github.ClientID, c.signIn.github.ClientSecret = appClientID, appClientSecret
-			c.signIn.github.WebURL, c.signIn.github.APIBase = srv.URL, srv.URL
+			c.signIn.github.ClientID, c.signIn.github.ClientSecret = githubtest.ClientID, githubtest.ClientSecret
+			c.signIn.github.WebURL, c.signIn.github.APIBase = gh.URL(), gh.URL()
 			tune(c)
 		})
 		a.do(get("mia@example.com", "/connect/github")).has(t, http.StatusNotFound)
@@ -281,6 +221,25 @@ func TestAnAppWithOnlyHalfItsSettingsConnectsNothing(t *testing.T) {
 		if t.Failed() {
 			t.Fatalf("with %s", name)
 		}
+	}
+}
+
+// GitHub refuses a code exchanged with a client secret that is not the App's, so a portal set up with a wrong one connects
+// nobody and says so.
+func TestAPortalWithAWrongClientSecretConnectsNobody(t *testing.T) {
+	t.Parallel()
+	gh := githubtest.NewForTest(t)
+	gh.AddCallback(connectCallback)
+	a := newApp(t, func(c *config) {
+		c.publicURL = publicAddress
+		c.signIn.github.ClientID, c.signIn.github.ClientSecret = githubtest.ClientID, "not-the-apps-secret"
+		c.signIn.github.WebURL, c.signIn.github.APIBase = gh.URL(), gh.URL()
+	})
+	to, cookie := a.beginConnect("mia@example.com")
+	code := approve(t, gh, to, kaiAtGitHub)
+	a.finishConnect("mia@example.com", cookie, stateOf(t, to), code).has(t, http.StatusBadRequest)
+	if _, ok, _ := a.store().PersonOf(context.Background(), domain.Account{Surface: domain.SurfaceGitHub, ID: "1234"}); ok {
+		t.Error("an account was linked with a wrong client secret")
 	}
 }
 
@@ -371,11 +330,11 @@ func TestConnectingAnAccountAnotherPersonHoldsIsRefusedAndNamesNobody(t *testing
 	t.Parallel()
 	a, gh := connectApp(t)
 	to, cookie := a.beginConnect("mia@example.com")
-	gh.approve(t, to, kaiAtGitHub, "code-1")
-	a.finishConnect("mia@example.com", cookie, stateOf(t, to), "code-1").has(t, http.StatusFound)
+	code1 := approve(t, gh, to, kaiAtGitHub)
+	a.finishConnect("mia@example.com", cookie, stateOf(t, to), code1).has(t, http.StatusFound)
 	to, cookie = a.beginConnect("lee@example.com")
-	gh.approve(t, to, kaiAtGitHub, "code-2")
-	done := a.finishConnect("lee@example.com", cookie, stateOf(t, to), "code-2")
+	code2 := approve(t, gh, to, kaiAtGitHub)
+	done := a.finishConnect("lee@example.com", cookie, stateOf(t, to), code2)
 	back := done.header.Get("Location")
 	if done.code != http.StatusFound || !strings.HasPrefix(back, "/settings/keys?") {
 		t.Fatalf("callback answers %d to %q: %s", done.code, back, done.body)
@@ -386,7 +345,7 @@ func TestConnectingAnAccountAnotherPersonHoldsIsRefusedAndNamesNobody(t *testing
 	if who, _, _ := a.store().PersonOf(context.Background(), domain.Account{Surface: domain.SurfaceGitHub, ID: "1234"}); who != "mia@example.com" {
 		t.Fatalf("GitHub 1234 is %q, want it left with mia", who)
 	}
-	if got := gh.revokedTokens(); len(got) != 2 {
+	if got := gh.Revoked(); len(got) != 2 {
 		t.Errorf("%d tokens revoked, want both proofs", len(got))
 	}
 }
@@ -394,12 +353,12 @@ func TestConnectingAnAccountAnotherPersonHoldsIsRefusedAndNamesNobody(t *testing
 func TestConnectingTheAccountOneHoldsAgainKeepsIt(t *testing.T) {
 	t.Parallel()
 	a, gh := connectApp(t)
-	for _, code := range []string{"code-1", "code-2"} {
+	for range 2 {
 		to, cookie := a.beginConnect("mia@example.com")
-		gh.approve(t, to, kaiAtGitHub, code)
+		code := approve(t, gh, to, kaiAtGitHub)
 		done := a.finishConnect("mia@example.com", cookie, stateOf(t, to), code)
 		if done.code != http.StatusFound || done.header.Get("Location") != "/settings/keys" {
-			t.Fatalf("%s: callback answers %d to %q: %s", code, done.code, done.header.Get("Location"), done.body)
+			t.Fatalf("callback answers %d to %q: %s", done.code, done.header.Get("Location"), done.body)
 		}
 	}
 	a.do(get("mia@example.com", "/settings/keys")).has(t, http.StatusOK, "@kai", "Disconnect")

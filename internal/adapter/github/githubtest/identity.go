@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -40,9 +41,10 @@ type identity struct {
 	n         int
 	refreshes int
 	revoked   []string
-	// callback is the app's registered callback URL; consent shows the authorize page instead of approving at once.
-	callback                string
-	consent                 bool
+	// callbacks are the callback URLs the app lists, the first being the one an authorize with no redirect_uri uses; consent
+	// shows the authorize page instead of approving at once, and deny makes the next authorize come back denied.
+	callbacks               []string
+	consent, deny           bool
 	reposDown               bool
 	accessLife, refreshLife time.Duration
 }
@@ -79,12 +81,39 @@ func (f *Fake) AddUser(u User) {
 	}
 }
 
-// SetCallback names the app's callback URL, where the authorize page sends the person back.
+// SetCallback names the app's only callback URL, where the authorize page sends the person back.
 func (f *Fake) SetCallback(u string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ensureIdentity()
-	f.id.callback = u
+	f.id.callbacks = []string{u}
+}
+
+// AddCallback lists one more callback URL the app has, after those it has. An authorize may name any of them as its
+// redirect_uri, and none other.
+func (f *Fake) AddCallback(u string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ensureIdentity()
+	f.id.callbacks = append(f.id.callbacks, u)
+}
+
+// DenyNext makes the next authorize come back to its callback denied, as a person pressing Cancel on GitHub's page does,
+// with the state it came with and no code. The authorize after it is as before.
+func (f *Fake) DenyNext() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ensureIdentity()
+	f.id.deny = true
+}
+
+// callbackFor is where an authorize that names redirect_uri sends the person: that address when the app lists it, and when
+// it names none the first one the app lists. A redirect_uri the app does not list has no callback.
+func (f *Fake) callbackFor(redirect string) (string, bool) {
+	if redirect == "" {
+		return f.id.callbacks[0], true
+	}
+	return redirect, slices.Contains(f.id.callbacks, redirect)
 }
 
 // AskConsent makes authorize show a page where the person chooses who they are and authorizes or cancels.
@@ -150,7 +179,7 @@ func (f *Fake) ensureIdentity() {
 	if f.id == nil {
 		f.id = &identity{
 			users: map[string]User{}, codes: map[string][2]string{}, devices: map[string]*device{}, access: map[string]string{}, refresh: map[string]string{},
-			pairOf: map[string]string{}, ends: map[string]time.Time{}, callback: defaultCallback,
+			pairOf: map[string]string{}, ends: map[string]time.Time{}, callbacks: []string{defaultCallback},
 			accessLife: defaultAccessLife, refreshLife: defaultRefreshLife,
 		}
 	}
@@ -202,7 +231,12 @@ func (f *Fake) authorize(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusBadRequest, map[string]string{"message": "bad authorize request"})
 		return
 	}
-	if f.id.consent && r.Method == http.MethodGet {
+	callback, listed := f.callbackFor(q.Get("redirect_uri"))
+	if !listed {
+		reply(w, http.StatusBadRequest, map[string]string{"message": "The redirect_uri is not associated with this application."})
+		return
+	}
+	if f.id.consent && r.Method == http.MethodGet && !f.id.deny {
 		f.consentPage(w, q)
 		return
 	}
@@ -213,7 +247,8 @@ func (f *Fake) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	_, known := f.id.users[login]
 	switch {
-	case f.id.consent && q.Get("decision") != "authorize":
+	case f.id.deny || (f.id.consent && q.Get("decision") != "authorize"):
+		f.id.deny = false
 		back.Set("error", "access_denied")
 		back.Set("error_description", "The user has denied your application access.")
 	case !known:
@@ -225,7 +260,7 @@ func (f *Fake) authorize(w http.ResponseWriter, r *http.Request) {
 		f.id.codes[code] = [2]string{login, q.Get("code_challenge")}
 		back.Set("code", code)
 	}
-	http.Redirect(w, r, f.id.callback+"?"+back.Encode(), http.StatusFound)
+	http.Redirect(w, r, callback+"?"+back.Encode(), http.StatusFound)
 }
 
 var consentPage = template.Must(template.New("consent").Parse(`<!DOCTYPE html>
@@ -241,7 +276,7 @@ var consentPage = template.Must(template.New("consent").Parse(`<!DOCTYPE html>
 
 func (f *Fake) consentPage(w http.ResponseWriter, q url.Values) {
 	hidden := map[string]string{}
-	for _, k := range []string{"client_id", "state", "code_challenge", "code_challenge_method"} {
+	for _, k := range []string{"client_id", "state", "redirect_uri", "code_challenge", "code_challenge_method"} {
 		hidden[k] = q.Get(k)
 	}
 	users := make([]User, 0, len(f.id.users))
@@ -260,14 +295,7 @@ func (f *Fake) accessToken(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.PostForm.Get("grant_type") {
 	case "authorization_code":
-		got, ok := f.id.codes[r.PostForm.Get("code")]
-		delete(f.id.codes, r.PostForm.Get("code"))
-		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-		if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != got[1] {
-			reply(w, http.StatusOK, map[string]string{"error": "bad_verification_code"})
-			return
-		}
-		f.issue(w, got[0])
+		f.codeGrant(w, r.PostForm)
 	case "urn:ietf:params:oauth:grant-type:device_code":
 		f.devicePoll(w, r.PostForm.Get("device_code"))
 	case "refresh_token":
@@ -284,6 +312,23 @@ func (f *Fake) accessToken(w http.ResponseWriter, r *http.Request) {
 	default:
 		reply(w, http.StatusOK, map[string]string{"error": "unsupported_grant_type"})
 	}
+}
+
+// codeGrant answers the exchange of an authorize's code, once: the redirect_uri, when it is named, must be one the app lists,
+// and the verifier must be the one the code's challenge came from.
+func (f *Fake) codeGrant(w http.ResponseWriter, form url.Values) {
+	if _, listed := f.callbackFor(form.Get("redirect_uri")); !listed {
+		reply(w, http.StatusOK, map[string]string{"error": "redirect_uri_mismatch", "error_description": "The redirect_uri does not match a callback URL of this application."})
+		return
+	}
+	got, ok := f.id.codes[form.Get("code")]
+	delete(f.id.codes, form.Get("code"))
+	sum := sha256.Sum256([]byte(form.Get("code_verifier")))
+	if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != got[1] {
+		reply(w, http.StatusOK, map[string]string{"error": "bad_verification_code"})
+		return
+	}
+	f.issue(w, got[0])
 }
 
 // deviceCode starts a device flow that the next person approves after the first poll.
@@ -324,7 +369,7 @@ func (f *Fake) issue(w http.ResponseWriter, login string) {
 	f.id.ends[access], f.id.ends[refresh] = now.Add(f.id.accessLife), now.Add(f.id.refreshLife)
 	reply(w, http.StatusOK, map[string]any{
 		"access_token": access, "expires_in": int64(f.id.accessLife.Seconds()), "refresh_token": refresh,
-		"refresh_token_expires_in": int64(f.id.refreshLife.Seconds()), "token_type": "bearer",
+		"refresh_token_expires_in": int64(f.id.refreshLife.Seconds()), "scope": "", "token_type": "bearer",
 	})
 }
 
