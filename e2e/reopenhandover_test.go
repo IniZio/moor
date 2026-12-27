@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,13 +26,19 @@ func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessage(t *testing.T
 	l := newLazyTask(t, lazyOpts{env: []string{"PORTAL_KEEP_WINDOW=12s"}})
 	desk := l.name("desk")
 	deskWrite(t, desk, "/desk/page1.html", "<h1>Test added</h1>")
-	deskWrite(t, desk, "/desk/script", "wait also add a test\npublish /desk/page1.html Added the test.\n")
-	deskWrite(t, desk, "/desk/go", "")
+	deskWrite(t, desk, "/desk/script", "publish /desk/page1.html Added the test.\n")
 	say := func(text string) {
 		b, _ := json.Marshal(map[string]string{"text": text})
 		post(t, l.pt, "/api/tasks/"+string(l.id)+"/input", b)
 	}
 	say("also add a test")
+	eventually(t, 2*time.Minute, "the first run's agent hears the line and the portal keeps it", func() bool {
+		out, _ := runCmd("docker", "exec", desk, "cat", "/desk/heard.log")
+		return strings.Contains(out, "also add a test") && slices.ContainsFunc(rowsOf[domain.MessageData](t, l.db, l.id, domain.KindMessage), func(d domain.MessageData) bool {
+			return d.Role == domain.RolePerson && d.Text == "also add a test"
+		})
+	})
+	deskWrite(t, desk, "/desk/go", "")
 	eventually(t, 2*time.Minute, "the first run done on its publish", taskIs(t, l.db, l.id, domain.Done))
 	first := deskRead(t, desk, "/desk/heard.log")
 	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
