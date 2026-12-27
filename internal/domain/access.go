@@ -197,6 +197,9 @@ func GraphQLAdvice(detail string) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	if advice, ok := nodeAdvice[detail]; ok {
+		return advice, true
+	}
 	if detail == SearchOffRepos {
 		return "A search must be limited to the task's repository with repo:<owner>/<name>", true
 	}

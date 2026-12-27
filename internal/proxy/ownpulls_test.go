@@ -25,6 +25,7 @@ type pullForge struct {
 	mu      sync.Mutex
 	nodes   map[string]string
 	broken  bool
+	hang    bool
 	lookups []string
 	taken   []string
 }
@@ -38,6 +39,12 @@ func (f *pullForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(body, &env)
 	if r.URL.Path == "/graphql" && !strings.HasPrefix(strings.TrimSpace(env.Query), "mutation") {
 		f.lookups = append(f.lookups, r.Header.Get("Authorization"))
+		if f.hang {
+			f.mu.Unlock()
+			<-r.Context().Done()
+			f.mu.Lock()
+			return
+		}
 		if f.broken {
 			http.Error(w, `{"message":"Server Error"}`, http.StatusBadGateway)
 			return

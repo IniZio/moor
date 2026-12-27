@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/elazarl/goproxy"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -293,7 +295,23 @@ const (
 	numberQuery = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { url viewerDidAuthor } } }`
 )
 
+// lookupLimit is the longest a lookup of a pull request may take. A lookup past it fails, and its request is refused.
+var lookupLimit = 10 * time.Second
+
 var errNotPull = errors.New("the node is not a pull request")
+
+// lookupTrip sends a lookup the way the request it is for goes: to the Try's copy, or to GitHub with its credential.
+func (p *Proxy) lookupTrip(in passed, req *http.Request) (*http.Response, error) {
+	if in.v.copy != nil {
+		return copyTransport{p: p, c: *in.v.copy, rule: *in.v.pass}.RoundTrip(req)
+	}
+	req, refused := p.pass(in.ctx, req, in.pol, in.host, in.port, in.v)
+	if refused != nil {
+		_ = refused.Body.Close()
+		return nil, fmt.Errorf("lookup credential: %d", refused.StatusCode)
+	}
+	return p.roundTrip(req, in.ctx)
+}
 
 func (p *Proxy) lookupPull(in passed, id string) (pullFacts, error) {
 	var a struct {
@@ -313,13 +331,16 @@ func (p *Proxy) lookupPull(in passed, id string) (pullFacts, error) {
 	return pullFacts{}, errNotPull
 }
 
-// ask sends query to GitHub's GraphQL API with the credential the request itself would carry, and reads its answer.
+// ask sends query to GitHub's GraphQL API with the credential the request itself would carry, and reads its answer. A
+// request bound for a Try's copy asks the copy, which hands the query to GitHub with the Try's read token.
 func (p *Proxy) ask(in passed, query string, vars map[string]any, answer any) error {
 	body, err := json.Marshal(map[string]any{"query": query, "variables": vars})
 	if err != nil {
 		return fmt.Errorf("lookup body: %w", err)
 	}
-	req, err := http.NewRequestWithContext(in.r.Context(), http.MethodPost, in.r.URL.Scheme+"://"+in.r.URL.Host+graphQLPath, bytes.NewReader(body))
+	ctx, cancel := context.WithTimeout(in.r.Context(), lookupLimit)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, in.r.URL.Scheme+"://"+in.r.URL.Host+graphQLPath, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("lookup request: %w", err)
 	}
@@ -328,12 +349,7 @@ func (p *Proxy) ask(in passed, query string, vars map[string]any, answer any) er
 		req.Header.Del(h)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req, refused := p.pass(in.ctx, req, in.pol, in.host, in.port, in.v)
-	if refused != nil {
-		_ = refused.Body.Close()
-		return fmt.Errorf("lookup credential: %d", refused.StatusCode)
-	}
-	resp, err := p.roundTrip(req, in.ctx)
+	resp, err := p.lookupTrip(in, req)
 	if err != nil {
 		return err
 	}

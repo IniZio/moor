@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -123,6 +124,17 @@ func TestARefusedQueryNamesTheReadSetAndAMutationDoesNot(t *testing.T) {
 	}
 	if got, ok := domain.GraphQLAdvice("mutation deleteRef is not on the rule's graphql_mutations list"); ok {
 		t.Errorf("a mutation refusal advises %q", got)
+	}
+}
+
+func TestARefusedNodeAdvisesReadingThePullRequestByNumber(t *testing.T) {
+	for _, detail := range []string{domain.NodeOffRepos, domain.NodeUnreadable, domain.NodeUnasked} {
+		if !strings.HasPrefix(detail, "query node ") || !strings.HasSuffix(detail, domain.ReadPullByNumber) {
+			t.Errorf("detail %q: want it to open with query node and end with %q", detail, domain.ReadPullByNumber)
+		}
+		if got, ok := domain.GraphQLAdvice(detail); !ok || !strings.HasSuffix(got, domain.ReadPullByNumber) || got == detail {
+			t.Errorf("advice for %q is %q, %v", detail, got, ok)
+		}
 	}
 }
 
