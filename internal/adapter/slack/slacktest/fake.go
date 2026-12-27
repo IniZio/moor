@@ -44,6 +44,9 @@ type User struct {
 	Guest, SingleChannelGuest bool
 	// Connect is a person from another workspace in a Slack Connect channel.
 	Connect bool
+	// Team is the workspace the person belongs to, empty for the fake's own: one of another workspace of the same
+	// organisation, where the app is installed across it, is no stranger.
+	Team string
 	// Deleted is a deactivated account.
 	Deleted bool
 	// EmailUnconfirmed is an account whose email Slack has not confirmed, and NoEmailConfirmed one whose users.info

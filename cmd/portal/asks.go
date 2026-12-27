@@ -36,12 +36,16 @@ type asks struct {
 	specSaved func(ctx context.Context, file string, v domain.SettingsVersion, by domain.Person, sight domain.Sight)
 	// policy is the policy a task's Box proxy reads and its blocked requests, as reaching sets it.
 	policy func(context.Context, domain.Task) (domain.Policy, []domain.BlockedRequest, error)
+	// recorded hears each ask recorded on its task, as created or answered; nil hears none.
+	recorded func(ctx context.Context, id domain.TaskID, ask domain.Ask, ev domain.AskEvent)
+	// claim is the claim on the ask that Answer holds for the decision this value makes; zero outside one.
+	claim store.DecisionClaim
 	// homeRepo is the organisation home, the repository of a thread's task that owns none.
 	homeRepo domain.Repo
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, cfg.home.repo}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -91,10 +95,10 @@ func (a asks) List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error) 
 	return a.db.Asks(ctx, id) //nolint:wrapcheck // the store names the task
 }
 
-// Answer moves the task first, so an answer to a task that no longer waits is refused and not kept. An ask that is
+// answer moves the task first, so an answer to a task that no longer waits is refused and not kept. An ask that is
 // not open is refused before that, so its answer cannot move a task that waits on a newer ask, or on another open one.
 // An Apply grants only what sight, the sight of the person applying, could start a task on.
-func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
+func (a asks) answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
 	list, err := a.db.Asks(ctx, id)
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the store names the task
@@ -103,17 +107,25 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 		return got, err
 	}
 	others := openBesides(list, ask)
-	if _, err := a.tasks.Answered(ctx, id, by, others); err != nil {
+	w, err := a.sealed(ctx)
+	if err != nil {
+		return domain.Ask{}, err
+	}
+	moving, cancel := context.WithTimeout(w, saveWithin)
+	defer cancel()
+	if _, err := a.tasks.Answered(moving, id, by, others); err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
 	}
-	got, err := a.db.AnswerAsk(ctx, id, ask, answer, "", by)
+	got, err := a.answerAsk(ctx, id, ask, answer, "", by)
 	if err != nil {
-		return got, err //nolint:wrapcheck // the store names the ask
-	}
-	if err := a.record(ctx, id, got, domain.AskAnswered); err != nil || others == 0 {
 		return got, err
 	}
-	return got, a.lastAnswered(ctx, id, ask, by)
+	after, stop := afterAnswer(ctx)
+	defer stop()
+	if err := a.record(after, id, got, domain.AskAnswered); err != nil || others == 0 {
+		return got, err
+	}
+	return got, a.lastAnswered(after, id, ask, by)
 }
 
 // decideKind settles an ask of a kind that the generic answer does not: it reports done with the ask and the error,
@@ -173,6 +185,9 @@ func openBesides(list []domain.Ask, ask int64) int {
 func (a asks) record(ctx context.Context, id domain.TaskID, ask domain.Ask, ev domain.AskEvent) error {
 	if _, err := a.tasks.RecordAsk(ctx, id, domain.AskDataOf(ask, ev)); err != nil {
 		return fmt.Errorf("record ask %d of %s: %w", ask.ID, id, err)
+	}
+	if a.recorded != nil {
+		a.recorded(ctx, id, ask, ev)
 	}
 	return nil
 }
@@ -301,18 +316,26 @@ func (a asks) settle(ctx context.Context, ask domain.Ask, answer string, by doma
 	case a.home == nil:
 		return ask, fmt.Errorf("%w: the organisation home is not on GitHub, so it has no revert to merge", domain.ErrRefused)
 	}
-	err := a.home.settle(ctx, ask.Branch, merge)
+	w, err := a.sealed(ctx)
+	if err != nil {
+		return ask, err
+	}
+	merging, cancel := context.WithTimeout(w, saveWithin)
+	defer cancel()
+	err = a.home.settle(merging, ask.Branch, merge)
 	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {
 		return ask, fmt.Errorf("%w: %w", domain.ErrRefused, err)
 	}
 	if err != nil {
 		return ask, fmt.Errorf("settle ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
-	got, err := a.db.AnswerAsk(ctx, ask.Task, ask.ID, answer, "", by)
+	got, err := a.answerAsk(ctx, ask.Task, ask.ID, answer, "", by)
 	if err != nil {
-		return got, err //nolint:wrapcheck // the store names the ask
+		return got, unrecorded(ctx, ask, "settled on GitHub", err)
 	}
-	return got, a.record(ctx, ask.Task, got, domain.AskAnswered)
+	after, stop := afterAnswer(ctx)
+	defer stop()
+	return got, a.record(after, ask.Task, got, domain.AskAnswered)
 }
 
 // RepoSpec is the newest spec of the task's repository, for its agent to propose a change over.
@@ -374,31 +397,30 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 	if err != nil {
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
-	apply := func() error { return a.applySpec(ctx, t, ask, by) }
-	switch ask.Spec.Kind() {
-	case domain.SavedTaskKind, domain.TaskSpecKind:
-		apply = func() error { return a.applyTaskSpec(ctx, t, ask, by, sight) }
-	case domain.SettingsKind:
-		apply = func() error { return a.applySettings(ctx, ask, by) }
-	case domain.RepoSpecKind:
+	w, err := a.sealed(ctx)
+	if err != nil {
+		return ask, err
 	}
+	tell, err := a.saveApplied(w, t, ask, by, sight)
 	var stale *domain.StaleSettingsError
-	switch err := apply(); {
+	switch {
 	case errors.As(err, &stale):
 		return a.staleSpec(ctx, t, ask, stale, by)
 	case err != nil:
 		return ask, err
 	}
-	var line string
-	if allow {
-		line = a.allowPrompts(ctx, t, ask, by)
-	} else {
-		line = ask.Decided(answer, ask.Spec.Base+1, reach(ctx))
-	}
+	line := a.decisionLine(w, t, ask, answer, reach, by)
 	if next := domain.CloneLine(reads); next != "" {
 		line += " " + next
 	}
-	return a.answerSpec(ctx, t, ask, answer, line, by)
+	got, err := a.answerSpec(ctx, t, ask, answer, line, by)
+	if errors.As(err, new(answerWriteError)) {
+		return got, unrecorded(ctx, ask, fmt.Sprintf("saved as v%d", ask.Spec.Base+1), err)
+	}
+	after, stop := afterAnswer(ctx)
+	defer stop()
+	tell(after)
+	return got, err
 }
 
 // staleSpec keeps an Apply on a spec that moved on past the proposal's base as stale, and refuses it.
@@ -453,12 +475,14 @@ func (a asks) answerSpec(ctx context.Context, t domain.Task, ask domain.Ask, ans
 	if !t.State.Live() {
 		decision = ""
 	}
-	got, err := a.db.AnswerAsk(ctx, ask.Task, ask.ID, answer, decision, by)
+	got, err := a.answerAsk(ctx, ask.Task, ask.ID, answer, decision, by)
 	if err != nil {
-		return got, err //nolint:wrapcheck // the store names the ask
-	}
-	if err := a.record(ctx, ask.Task, got, domain.AskAnswered); err != nil || t.State != domain.Waiting {
 		return got, err
 	}
-	return got, a.lastAnswered(ctx, ask.Task, ask.ID, by)
+	after, cancel := afterAnswer(ctx)
+	defer cancel()
+	if err := a.record(after, ask.Task, got, domain.AskAnswered); err != nil || t.State != domain.Waiting {
+		return got, err
+	}
+	return got, a.lastAnswered(after, ask.Task, ask.ID, by)
 }

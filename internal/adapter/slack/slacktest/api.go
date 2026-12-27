@@ -11,7 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
+
+// sectionMax is how many characters Slack takes in a section's text.
+const sectionMax = 3000
 
 // apiError is the error code of an answer, and for missing_argument the argument it names.
 type apiError struct {
@@ -102,9 +106,19 @@ func (a args) blocks() (string, error) {
 		b, _ := json.Marshal(a["blocks"])
 		raw = string(b)
 	}
-	var list []any
+	var list []struct {
+		Type string `json:"type"`
+		Text *struct {
+			Text string `json:"text"`
+		} `json:"text"`
+	}
 	if json.Unmarshal([]byte(raw), &list) != nil {
 		return "", fail("invalid_blocks_format")
+	}
+	for _, b := range list {
+		if b.Type == "section" && b.Text != nil && utf8.RuneCountInString(b.Text.Text) > sectionMax {
+			return "", fail("invalid_blocks")
+		}
 	}
 	return raw, nil
 }
