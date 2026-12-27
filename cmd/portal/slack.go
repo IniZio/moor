@@ -168,7 +168,7 @@ func (f *slackFront) session(ctx context.Context, passes func(context.Context)) 
 	}
 	cancel(nil)
 	running.Wait()
-	return err //nolint:wrapcheck // the socket's error carries the reason Settings shows
+	return err
 }
 
 // note keeps why the link is not open, empty once it is. The store writes only when the reason differs from the one it holds.

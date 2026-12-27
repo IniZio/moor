@@ -17,8 +17,8 @@ const (
 	noTokenWords = "Slack is not connected: there is no app-level token"
 	// refusedWords is what it keeps once Slack refuses the secret's token.
 	refusedWords = "Slack is not connected: Slack refused the app-level token: the token is not valid"
-	// longestSeconds is the longest a person waits for the link after saving the secret, as the page's words say seconds.
-	longestSeconds = 10 * time.Second
+	// seconds is the longest a person waits for the link after saving the secret, as the page's words say seconds.
+	seconds = 10 * time.Second
 )
 
 // slackTicks is the clock of one front's waits, turned by hand: a wait asks how long it is for, then ends on a tick.
@@ -157,7 +157,7 @@ func TestASavedAppTokenOpensEveryReplicasSocketAtItsNextLookAndAMentionIsRead(t 
 	t.Parallel()
 	s := newSlackPair(t)
 	waited := s.run(t)
-	if waited > longestSeconds {
+	if waited > seconds {
 		t.Errorf("a replica with no secret looks again after %v, want seconds", waited)
 	}
 	if got := waitLink(t, s.a.db, func(reason string) bool { return reason == noTokenWords }); got != noTokenWords {
