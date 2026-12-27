@@ -29,7 +29,7 @@ func refusingForge(t *testing.T, root string, leftOut, refused []string) string 
 			fallthrough
 		case slices.Contains(refused, owner):
 			w.Header().Set("X-Deny-Reason", string(domain.DenyForge))
-			http.Error(w, "not granted", http.StatusForbidden)
+			http.Error(w, "not granted. "+domain.LeftOutHeader+": in the body, which marks nothing", http.StatusForbidden)
 		default:
 			git.ServeHTTP(w, r)
 		}
@@ -41,6 +41,17 @@ func refusingForge(t *testing.T, root string, leftOut, refused []string) string 
 // eoniqShaped serves example-org/app, whose .gitmodules names its organisation's calibration by a relative url and two
 // repositories of other owners by https urls, protobuf-c/protobuf-c and ThrowTheSwitch/Unity.git, as oursky/eoniq does.
 func eoniqShaped(t *testing.T, leftOut, refused []string) (url, host string) {
+	t.Helper()
+	return servedApp(t, leftOut, refused, func(host string) string {
+		return "[submodule \"calibration\"]\n\tpath = calibration\n\turl = ../calibration.git\n" +
+			"[submodule \"protobuf-c\"]\n\tpath = external/protobuf-c\n\turl = http://" + host + "/protobuf-c/protobuf-c\n" +
+			"[submodule \"unity\"]\n\tpath = external/unity\n\turl = http://" + host + "/ThrowTheSwitch/Unity.git\n"
+	}, "calibration", "external/protobuf-c", "external/unity")
+}
+
+// servedApp serves example-org/app, whose .gitmodules is modules of the forge's host and whose gitlinks at paths all
+// name example-org/calibration's commit.
+func servedApp(t *testing.T, leftOut, refused []string, modules func(host string) string, paths ...string) (url, host string) {
 	t.Helper()
 	dir := t.TempDir()
 	host = refusingForge(t, filepath.Join(dir, "src"), leftOut, refused)
@@ -62,10 +73,11 @@ func eoniqShaped(t *testing.T, leftOut, refused []string) (url, host string) {
 		return git("rev-parse", "HEAD")
 	}
 	cal := seed("calibration", map[string]string{"cal.txt": "calibrated\n"})
-	modules := "[submodule \"calibration\"]\n\tpath = calibration\n\turl = ../calibration.git\n" +
-		"[submodule \"protobuf-c\"]\n\tpath = external/protobuf-c\n\turl = http://" + host + "/protobuf-c/protobuf-c\n" +
-		"[submodule \"unity\"]\n\tpath = external/unity\n\turl = http://" + host + "/ThrowTheSwitch/Unity.git\n"
-	seed("app", map[string]string{".gitmodules": modules}, "calibration", cal, "external/protobuf-c", cal, "external/unity", cal)
+	var links []string
+	for _, p := range paths {
+		links = append(links, p, cal)
+	}
+	seed("app", map[string]string{".gitmodules": modules(host)}, links...)
 	return "http://" + host + "/example-org/app.git", host
 }
 

@@ -50,7 +50,9 @@ const mirrorUntrusted = 3
 // run starts afresh. The clone is blobless: all commits and trees, and a file's content only once a checkout, diff or
 // blame reads it, which git then fetches through the same proxy rules. A forge that ignores the filter sends it all.
 // A submodule whose fetch the proxy refuses with domain.LeftOutHeader, a public one the task's read set left out, stays
-// an empty directory, and the marker names it. Any other failed submodule fails the checkout.
+// an empty directory, and the marker names it. Any other failed submodule fails the checkout. Each url .gitmodules gives
+// is data: one moor would not fetch, such as one that starts with "-", fails the checkout before git sees it, and the
+// mark counts only as a header of the probe's own 403, never in a url or a body.
 // With a mirror mounted read-only, git borrows its objects through an alternates file during the fetch, then copies its
 // packs in under the fill's lock taken shared, so the task's .git needs no mirror after. Git's stderr is kept to look for
 // the mirror's path: a broken mirror often exits 0 and quietly fetches everything from the forge.
@@ -95,11 +97,24 @@ else
 	git checkout -q -f -B "$what" "origin/$what"
 fi
 git submodule -q init
-left=
-git config --get-regexp '^submodule\..*\.url$' >/tmp/moor-subs || true
-while read -r key u; do
-	if ! GIT_TRACE_CURL=/tmp/moor-probe git ls-remote -q "$u" HEAD >/dev/null 2>&1 </dev/null && grep -qi '` + domain.LeftOutHeader + `:' /tmp/moor-probe; then
-		git config "${key%.url}.update" none
+left='' nl='
+'
+git config -z --name-only --get-regexp '^submodule\..*\.url$' | tr '\0' '\n' >/tmp/moor-subs || true
+while IFS= read -r key; do
+	u=$(git config --get -- "$key"; echo .)
+	u=${u%.} && u=${u%"$nl"}
+	case $u in
+	-* | *[!A-Za-z0-9._~:/@%+-]*) ;;
+	http://?*/?* | https://?*/?* | ssh://?*/?* | [A-Za-z0-9_]*@*:*/*) u=ok:$u ;;
+	esac
+	if [ "${u#ok:}" = "$u" ]; then
+		echo "moor: the url of $(printf %s "$key" | tr -cd 'A-Za-z0-9._/-') is not one moor fetches" >&2
+		exit 1
+	fi
+	u=${u#ok:}
+	if ! GIT_TRACE_BARE=1 GIT_TRACE_CURL=/tmp/moor-probe git ls-remote -q -- "$u" HEAD >/dev/null 2>&1 </dev/null &&
+		awk '/^<= Recv header: HTTP\//{f = $5 == "403"; m = 0} f && index($0, "<= Recv header: ") == 1 && index(tolower(substr($0, 17)), tolower("` + domain.LeftOutHeader + `:")) == 1{m = 1} END{exit !m}' /tmp/moor-probe; then
+		git config -- "${key%.url}.update" none
 		r=${u%.git} o=${u%/*}
 		left="${left:+$left, }${o##*[/:]}/${r##*/}"
 	fi
