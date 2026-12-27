@@ -47,13 +47,13 @@ func threadOf(o domain.Origin) (thread, error) {
 func replyMarker(key string) string { return "<!-- moor:" + key + " -->" }
 
 // replyBody is the comment of r: the marker, then a link to the mention for a comment in the conversation, which a reply
-// in a thread needs not, then the text, cut to fit with a link to the rest.
+// in a thread needs not, then the text the agent asked for, cut to fit with a link to the rest. Nothing unasked is posted.
 func replyBody(r domain.Reply, th thread) string {
 	head := replyMarker(r.Key) + "\n"
 	if !th.onLine {
 		head += "In reply to [" + r.To.Account + "'s comment](" + r.To.URL + "):\n\n"
 	}
-	body := head + r.Full()
+	body := head + r.Asked()
 	if len(body) <= replyMax {
 		return body
 	}
