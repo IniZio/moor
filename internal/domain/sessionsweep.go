@@ -13,9 +13,10 @@ const (
 	MaxSessionDays     = 365
 )
 
-// SessionYoung is how old a key must be before the sweep may touch it. A save uploads before it writes its record, and
-// an upload link lives 15 minutes, so a key younger than that, with a minute over, may belong to a save in flight.
-const SessionYoung = 16 * time.Minute
+// SessionStrayAge is how old a key no row names must be before the sweep deletes it, longer than any save and its
+// retries. A session only grows, so a save never writes bytes equal to a file superseded a day ago; a re-written key
+// has a fresh LastModified.
+const SessionStrayAge = 24 * time.Hour
 
 // SessionKeep is how long a session is kept after its last save when the settings name days: the default for zero or
 // less, the longest for more than MaxSessionDays.
@@ -41,6 +42,12 @@ func SessionBlobPrefix(task TaskID) string {
 	return "sessions/" + string(task) + "/"
 }
 
+// SessionTaskOK says whether task's keys are session keys, as ParseSessionBlobKey reads them back.
+func SessionTaskOK(task TaskID) bool {
+	got, _, ok := ParseSessionBlobKey(SessionBlobKey(task, BlobSum{}))
+	return ok && got == task
+}
+
 // ParseSessionBlobKey reads a key SessionBlobKey made, false for any other key.
 func ParseSessionBlobKey(key string) (TaskID, BlobSum, bool) {
 	rest, ok := strings.CutPrefix(key, SessionBlobPrefix(""))
@@ -64,14 +71,14 @@ type BlobEntry struct {
 }
 
 // SessionGarbage splits listed keys into those the sweep deletes and the bytes it keeps. A key is deleted when it is a
-// session key, older than SessionYoung at now, and its task's record, in rows when the task has one, does not name it.
+// session key, at least SessionStrayAge old at now, and its task's record, in rows when the task has one, does not name it.
 // A key that is no session key, or has no known age, is kept, and a key listed twice is deleted once.
 func SessionGarbage(listed []BlobEntry, rows map[TaskID]SavedSession, now time.Time) (del []BlobEntry, kept int64) {
 	gone := map[string]bool{}
 	for _, e := range listed {
 		task, sum, ok := ParseSessionBlobKey(e.Key)
 		switch {
-		case !ok || e.Modified.IsZero() || now.Sub(e.Modified) < SessionYoung || namedBy(rows[task], sum):
+		case !ok || e.Modified.IsZero() || now.Sub(e.Modified) < SessionStrayAge || namedBy(rows[task], sum):
 			kept += e.Size
 		case !gone[e.Key]:
 			gone[e.Key] = true

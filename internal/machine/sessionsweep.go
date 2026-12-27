@@ -34,7 +34,7 @@ const (
 // so a save that replaced it since keeps it, and only the call that deleted it removes its bytes. And every key
 // under sessions/ that is old enough and that no row names, a task with no row naming none. A crash after the row
 // and before its bytes leaves keys no row names, which the next walk takes; the other order would leave a row naming
-// bytes that are gone. A key younger than domain.SessionYoung is never touched: a save uploads before it writes its row.
+// bytes that are gone. A key younger than domain.SessionStrayAge is never touched: a save uploads before it writes its row.
 type SessionSweep struct {
 	Blobs domain.BlobStore
 	Rows  SessionRows
@@ -49,7 +49,7 @@ type SessionSweep struct {
 	after string
 }
 
-// SweepReport is what one pass did. More is true when keys remain past the pass's bound, for a pass soon after.
+// SweepReport is what one pass did. More is true when keys or expired rows remain past the pass's bounds, for a pass soon after.
 type SweepReport struct {
 	Tasks, KeysDeleted, RowsDeleted, Failed int
 	BytesDeleted, BytesKept                 int64
@@ -104,7 +104,12 @@ func (s *SessionSweep) expire(ctx context.Context, run *sweepRun, now time.Time,
 		s.fail(ctx, run, "list the expired rows", err)
 		return
 	}
+	run.More = len(ids) >= sweepExpiredPerPass
 	for _, id := range ids {
+		if !domain.SessionTaskOK(id) {
+			s.fail(ctx, run, "skip the row of a task id no session key can hold", fmt.Errorf("task id %q", id))
+			continue
+		}
 		run.task(id)
 		gone, err := s.Rows.DeleteExpiredSession(ctx, id, cutoff)
 		if err != nil {
@@ -156,7 +161,7 @@ func (s *SessionSweep) walk(ctx context.Context, run *sweepRun, now time.Time) {
 	rows, listed := s.rowsOf(ctx, run, listed)
 	del, kept := domain.SessionGarbage(listed, rows, now)
 	run.BytesKept += kept + s.drop(ctx, run, del, now)
-	run.More = more
+	run.More = run.More || more
 	if len(listed) > 0 && more {
 		s.after = listed[len(listed)-1].Key
 	} else if err == nil {

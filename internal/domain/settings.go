@@ -167,7 +167,7 @@ func (s Settings) Validate() error {
 		return err
 	}
 	if s.SessionDays < 0 || s.SessionDays > MaxSessionDays {
-		return fmt.Errorf("%w: session_days is %d, not 1 to %d (leave it out for %d)", ErrBadSettings, s.SessionDays, MaxSessionDays, DefaultSessionDays)
+		return fmt.Errorf("%w: session_days is %d, not 1 to %d; leave it out, or write 0, for %d", ErrBadSettings, s.SessionDays, MaxSessionDays, DefaultSessionDays)
 	}
 	creds, err := s.validCredentials()
 	if err != nil {

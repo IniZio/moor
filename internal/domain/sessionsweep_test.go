@@ -35,8 +35,8 @@ func TestSessionDaysOfZeroToAYearAreValidAndNothingElse(t *testing.T) {
 	}
 	for _, days := range []int{-1, 366} {
 		err := (domain.Settings{SessionDays: days}).Validate()
-		if err == nil || !strings.Contains(err.Error(), "session_days") {
-			t.Errorf("session_days %d: %v, want a refusal naming session_days", days, err)
+		if err == nil || !strings.Contains(err.Error(), "session_days") || !strings.Contains(err.Error(), "leave it out, or write 0, for 30") {
+			t.Errorf("session_days %d: %v, want a refusal naming session_days that says 0 means 30", days, err)
 		}
 	}
 }
@@ -80,7 +80,7 @@ func TestTheSweepPrefixesReachSessionKeysAndNeverResults(t *testing.T) {
 
 func TestSessionGarbageIsTheOldKeysNoRowNames(t *testing.T) {
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
-	old := now.Add(-time.Hour)
+	old := now.Add(-25 * time.Hour)
 	entry := func(task domain.TaskID, body string, at time.Time) domain.BlobEntry {
 		return domain.BlobEntry{Key: domain.SessionBlobKey(task, sumOf(body)), Size: int64(len(body)), Modified: at}
 	}
@@ -89,8 +89,8 @@ func TestSessionGarbageIsTheOldKeysNoRowNames(t *testing.T) {
 	entries := []domain.BlobEntry{
 		entry("1", "kept", old),
 		entry("1", "earlier save", old),
-		entry("1", "in flight", now.Add(-domain.SessionYoung+time.Second)),
-		entry("1", "just old enough", now.Add(-domain.SessionYoung)),
+		entry("1", "in flight", now.Add(-domain.SessionStrayAge+time.Second)),
+		entry("1", "just old enough", now.Add(-domain.SessionStrayAge)),
 		entry("2", "no row", old),
 		entry("2", "no row, in flight", now.Add(-time.Minute)),
 		entry("3", "unknown time", time.Time{}),
@@ -121,7 +121,7 @@ func TestSessionGarbageIsTheOldKeysNoRowNames(t *testing.T) {
 
 func TestSessionGarbageNeverNamesTheSameKeyTwice(t *testing.T) {
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
-	e := domain.BlobEntry{Key: domain.SessionBlobKey("1", sumOf("x")), Size: 1, Modified: now.Add(-time.Hour)}
+	e := domain.BlobEntry{Key: domain.SessionBlobKey("1", sumOf("x")), Size: 1, Modified: now.Add(-2 * day)}
 	del, _ := domain.SessionGarbage([]domain.BlobEntry{e, e}, nil, now)
 	if len(del) != 1 {
 		t.Errorf("a key listed twice is deleted %d times in the plan", len(del))

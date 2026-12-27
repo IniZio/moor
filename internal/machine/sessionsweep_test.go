@@ -130,28 +130,28 @@ func TestUnnamedKeysGoAndNamedKeysStay(t *testing.T) {
 func TestAYoungKeyStaysEvenWhenNoRowNamesIt(t *testing.T) {
 	r := newSweepRig(t)
 	r.saved("1", sweepNow.Add(-day), "current")
-	inFlight := r.blob("1", "being saved", sweepNow.Add(-domain.SessionYoung+time.Second))
+	inFlight := r.blob("1", "being saved", sweepNow.Add(-domain.SessionStrayAge+time.Second))
 	r.pass()
 	if !r.blobs.has(inFlight) {
-		t.Fatal("a key younger than 16 minutes was deleted")
+		t.Fatal("a key younger than a day was deleted")
 	}
 	r.clock.advance(2 * time.Second)
 	r.pass()
 	if r.blobs.has(inFlight) {
-		t.Fatal("a key 16 minutes old that no row names was kept")
+		t.Fatal("a key a day old that no row names was kept")
 	}
 }
 
 func TestATaskWithNoRowLosesItsKeysOnlyAfterTheYoungBound(t *testing.T) {
 	r := newSweepRig(t)
 	a := r.blob("7", "first file", sweepNow.Add(-time.Minute))
-	b := r.blob("7", "second file", sweepNow.Add(-time.Hour))
+	b := r.blob("7", "second file", sweepNow.Add(-25*time.Hour))
 	rep := r.pass()
 	r.wantKeys(a)
 	if rep.KeysDeleted != 1 || b == "" {
 		t.Fatalf("report %+v", rep)
 	}
-	r.clock.advance(domain.SessionYoung)
+	r.clock.advance(domain.SessionStrayAge)
 	r.pass()
 	r.wantKeys()
 }

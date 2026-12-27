@@ -10,7 +10,7 @@
       "type": "integer",
       "maximum": 365,
       "minimum": 0,
-      "description": "A task's saved agent session is kept this many days after it was last saved, whatever the task's state, then removed with its files, and a task reopened after that starts from the page's text. 1 to 365; leave it out, or write 0, for 30. A portal with no blob store saves no session.",
+      "description": "A task's saved agent session is kept this many days after it was last saved, whatever the task's state, then removed with its files, and a task reopened after that starts from the page's text. 1 to 365; leave it out, or write 0, for 30. A file no saved session names is removed once it is a day old. A session only grows, so a save never writes bytes equal to a file superseded a day ago. A portal with no blob store saves no session.",
       "default": 30
     },
     "experiments": {
