@@ -172,3 +172,32 @@ func TestTheEyesGoOnAMentionOnlyWhereTheInstallationMayReact(t *testing.T) {
 		}
 	}
 }
+
+// A Reply built by hand with words the agent did not pass, as for a Slack thread, prints on GitHub only what it passed:
+// the links here, on the conversation and on a line.
+func TestGitHubPrintsOnlyWhatTheAgentPassedToTheReplyTool(t *testing.T) {
+	r := newReplyRig(t)
+	unasked := domain.UnaskedAt(domain.Origin{Surface: domain.SurfaceSlack}, "proxy refused host internal.corp")
+	for _, to := range []domain.Origin{r.said, r.onLine} {
+		rep := domain.Reply{To: to, Key: "reply-hand-" + to.Ref, Links: "[Report v2](https://results.example/7/report)", Unasked: unasked}
+		if _, err := r.adapter.Reply(context.Background(), rep); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bodies := []string{}
+	for _, c := range r.appComments() {
+		bodies = append(bodies, c.Body)
+	}
+	for _, c := range r.appReplies() {
+		bodies = append(bodies, c.Body)
+	}
+	for _, b := range bodies {
+		t.Logf("GitHub got: %q", b)
+		if strings.Contains(b, "internal.corp") || !strings.HasSuffix(b, "[Report v2](https://results.example/7/report)") {
+			t.Errorf("comment %q, want only the links", b)
+		}
+	}
+	if len(bodies) != 2 {
+		t.Errorf("%d comments, want 2", len(bodies))
+	}
+}

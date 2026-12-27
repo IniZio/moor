@@ -110,8 +110,8 @@ type turnTasks struct {
 
 func (t turnTasks) Report(ctx context.Context, id domain.TaskID, r task.Report) (task.Outcome, error) {
 	out, err := t.Service.Report(ctx, id, r)
-	if err == nil && conversation.TurnRecorded(r, out) {
-		t.g.show(ctx, func(ctx context.Context) { t.replies.TurnEnded(ctx, id) })
+	if end, ok := conversation.TurnRecorded(r, out); err == nil && ok {
+		t.g.show(ctx, func(ctx context.Context) { t.replies.TurnEnded(ctx, id, end) })
 	}
 	return out, err //nolint:wrapcheck // the machine branches on the task service's own errors
 }

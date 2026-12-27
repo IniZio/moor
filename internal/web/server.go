@@ -128,6 +128,8 @@ type Deps struct {
 	Asks       Asks
 	// Replies posts the agent's reply where a person mentioned the GitHub App. Left nil, the desk is not offered the reply tool.
 	Replies Replies
+	// Echo posts a line a person typed in moor to the chat thread its task was started on. Left nil, it posts none.
+	Echo conversation.Echo
 	// Notify and Push serve levels, the Inbox and Web Push. Left nil, the portal offers none.
 	Notify Notify
 	Push   Pusher
@@ -191,7 +193,7 @@ func newServer(cfg Config, deps Deps) *server {
 	deps.Keyboard = cmp.Or(deps.Keyboard, &conversation.Keyboard{})
 	talk := conversation.New(conversation.Deps{
 		Tasks: deps.Tasks, Newer: deps.Tasks, Now: deps.Now, Act: deps.Act, Lines: deps.Terms, Peers: peers{secret: cfg.InternalSecret},
-		Asks: deps.Asks, Messages: deps.Messages, Keyboard: deps.Keyboard,
+		Asks: deps.Asks, Messages: deps.Messages, Echo: deps.Echo, Keyboard: deps.Keyboard,
 	})
 	return &server{cfg: cfg, deps: deps, talk: talk, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
 }

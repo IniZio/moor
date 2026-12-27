@@ -2,6 +2,7 @@ package conversation_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -24,14 +25,25 @@ func TestOnlyATurnsEndRecordedNowCallsForTheTurnLine(t *testing.T) {
 	must(svc.StartByPerson(ctx, task.StartInput{ID: "t1", Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "add the export", By: "ann"}))
 	must(svc.Report(ctx, "t1", task.Report{Kind: task.SlotTaken, Runner: "r1"}))
 	up := task.Report{Kind: task.PartsUp, Run: 1, Runner: "r1"}
-	if conversation.TurnRecorded(up, must(svc.Report(ctx, "t1", up))) {
+	if _, ok := conversation.TurnRecorded(up, must(svc.Report(ctx, "t1", up))); ok {
 		t.Error("parts up called for the turn line")
 	}
 	end := task.Report{Kind: task.TurnEnded, Run: 1, Runner: "r1", Turn: 1}
-	if !conversation.TurnRecorded(end, must(svc.Report(ctx, "t1", end))) {
-		t.Error("a turn's end did not call for the turn line")
+	out := must(svc.Report(ctx, "t1", end))
+	seq, ok := conversation.TurnRecorded(end, out)
+	if !ok {
+		t.Fatal("a turn's end did not call for the turn line")
 	}
-	if conversation.TurnRecorded(end, must(svc.Report(ctx, "t1", end))) {
+	var note domain.NoteData
+	for _, r := range out.Events {
+		if r.Seq == seq {
+			_ = json.Unmarshal(r.Data, &note)
+		}
+	}
+	if note.Text != domain.NoteText(domain.PhaseTurn, "1") {
+		t.Errorf("seq %d holds the note %q, want the turn's own note", seq, note.Text)
+	}
+	if _, ok := conversation.TurnRecorded(end, must(svc.Report(ctx, "t1", end))); ok {
 		t.Error("the same turn's end heard again called for the turn line again")
 	}
 }

@@ -338,7 +338,7 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Blocked, Run: l.Run, Text: blockedScreen(l)})
 		switch {
 		case l.State == wire.SessionWorking:
-			h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Working, Run: l.Run})
+			h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Working, Run: l.Run, Turn: l.Turn})
 		case l.TurnEnded():
 			h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.TurnEnded, Run: l.Run, Turn: l.Turn, Text: l.Text})
 		}

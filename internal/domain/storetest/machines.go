@@ -392,22 +392,24 @@ func startsWaitHoldsNoSlot(t *testing.T, s MachineStore) {
 	starter.Awaits = domain.AwaitsStarted
 	parked := onMachine("a2", domain.Waiting, "m2", 4)
 	parked.Awaits = domain.AwaitsParked
+	idle, idleParked := onMachine("i1", domain.Waiting, "m1", 5), onMachine("i2", domain.Waiting, "m2", 6)
+	idle.Awaits, idle.InThread, idleParked.Awaits, idleParked.InThread = domain.AwaitsIdle, true, domain.AwaitsIdleParked, true
 	joined(t, s, "m2", "host-b")
-	for _, task := range []domain.Task{asked, starter, onMachine("r1", domain.Running, "m1", 3), parked} {
+	for _, task := range []domain.Task{asked, starter, onMachine("r1", domain.Running, "m1", 3), parked, idle, idleParked} {
 		if _, err := s.Save(ctx, domain.TaskWrite{Task: task, Create: true, Events: eventsFrom(task.ID, 1, 1)}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	on, err := s.TasksOn(ctx, "m1")
-	if err != nil || len(on) != 3 || !on[1].WaitsForStarted() || !on[0].WaitsForPerson() {
-		t.Errorf("tasks on m1 = %+v, %v; want all three, p1 waiting for its started tasks", on, err)
+	if err != nil || len(on) != 4 || !on[1].WaitsForStarted() || !on[0].WaitsForPerson() || !on[3].Idle() || !on[3].InThread {
+		t.Errorf("tasks on m1 = %+v, %v; want all four, p1 waiting for its started tasks and i1 an idle thread's task", on, err)
 	}
 	m, err := s.Machine(ctx, "m1")
-	if err != nil || m.Running != 2 {
-		t.Errorf("m1 holds %d slots, %v; want 2: the task waiting for a person and the running one", m.Running, err)
+	if err != nil || m.Running != 3 {
+		t.Errorf("m1 holds %d slots, %v; want 3: the task waiting for a person, the idle one and the running one", m.Running, err)
 	}
-	if m, err := s.Machine(ctx, "m2"); err != nil || m.Running != 0 || m.Waiting != 1 {
-		t.Errorf("m2 runs %d and waits on %d, %v; want the task that gave up its slot to hold none", m.Running, m.Waiting, err)
+	if m, err := s.Machine(ctx, "m2"); err != nil || m.Running != 0 || m.Waiting != 2 {
+		t.Errorf("m2 runs %d and waits on %d, %v; want the tasks that gave up their slots to hold none", m.Running, m.Waiting, err)
 	}
 }
 

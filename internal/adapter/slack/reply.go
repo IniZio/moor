@@ -109,7 +109,7 @@ func (p *Replier) Reply(ctx context.Context, r domain.Reply) (domain.Posted, err
 	}
 	switch c.State {
 	case domain.ClaimPosted:
-		return domain.Posted{At: c.At}, nil
+		return domain.Posted{At: c.At, Before: true}, nil
 	case domain.ClaimPosting, domain.ClaimStale:
 		return domain.Posted{}, held(replyPosting)
 	case domain.ClaimLost:
@@ -182,7 +182,7 @@ func replyText(r domain.Reply) string {
 	if r.Links != "" {
 		tail += "\n\n" + r.Links
 	}
-	words := cutWords(r.Text, max(0, replyMax-utf8.RuneCountInString(tail)-2))
+	words := cutWords(r.Words(), max(0, replyMax-utf8.RuneCountInString(tail)-2))
 	return strings.TrimRight(words, " \n") + "\n\n" + tail
 }
 

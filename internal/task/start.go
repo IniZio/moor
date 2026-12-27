@@ -33,6 +33,8 @@ type StartInput struct {
 	// Said is the line written outside moor that started the task, such as a mention in Slack, nil for a start in moor.
 	// The task records it as a line that went in with the prompt, so a reply finds the mention and nothing types it again.
 	Said *domain.MessageData
+	// InThread is a start a chat thread made, whose task is that thread's one conversation.
+	InThread bool
 }
 
 // RepoSettingsError is a start that took the repository's access, whose settings do not read.
@@ -173,7 +175,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: repos,
-		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(), OwnsNoRepo: len(in.Among) > 0,
+		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(), OwnsNoRepo: len(in.Among) > 0, InThread: in.InThread,
 	}, nil
 }
 

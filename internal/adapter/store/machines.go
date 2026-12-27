@@ -18,7 +18,7 @@ const onMachine = "('starting', 'running', 'waiting', 'delivering')"
 const waitsForStarted = "(t.state = 'waiting' AND t.awaits = '" + string(domain.AwaitsStarted) + "')"
 
 // holdsNoSlot is a waiting task that is on its machine but holds no slot there, as domain.Task.HoldsNoSlot says.
-const holdsNoSlot = "(t.state = 'waiting' AND t.awaits <> '" + string(domain.AwaitsPerson) + "')"
+const holdsNoSlot = "(t.state = 'waiting' AND t.awaits NOT IN ('" + string(domain.AwaitsPerson) + "', '" + string(domain.AwaitsIdle) + "'))"
 
 // holdsSlot is the tasks on their machine that hold a slot there.
 const holdsSlot = "t.state IN " + onMachine + " AND NOT " + holdsNoSlot

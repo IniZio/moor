@@ -40,7 +40,8 @@ func newestBlock(ctx context.Context, events Events, id domain.TaskID) (screen s
 }
 
 // blocked notes the screen of an agent that waits for a person, and that it is ready again, each when it changes what
-// the task's notes hold, so a session line the runner sends again adds nothing.
+// the task's notes hold, so a session line the runner sends again adds nothing. A dialog shows the agent of a thread's task in
+// a turn, so it ends the wait for that turn as a working line does.
 func (s *Service) blocked(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	was, held, err := CurrentBlock(ctx, s.store, t.ID)
 	if err != nil {
@@ -57,6 +58,9 @@ func (s *Service) blocked(ctx context.Context, e env, t domain.Task, r Report) (
 	}
 	if t, err = stuckFrom(ctx, e, t, !held && detail != blockCleared); err != nil {
 		return decision{}, err
+	}
+	if e.awaitsTurn(t) {
+		t.IdleUntil = time.Time{}
 	}
 	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseNeedsPerson, detail)}}}}, nil
 }

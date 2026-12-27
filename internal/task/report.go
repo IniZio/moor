@@ -83,11 +83,46 @@ func (s *Service) Report(ctx context.Context, id domain.TaskID, r Report) (Outco
 		if r.Kind != SlotTaken && r.Run != t.Run {
 			return decision{}, fmt.Errorf("task %s: %w: run %d, now %d", id, ErrStaleReport, r.Run, t.Run)
 		}
+		if place, ok := r.sessionPlace(); ok && e.flow(t) == domain.Threaded {
+			return s.inOrder(ctx, e, t, r, place)
+		}
 		if handle, ok := storeReports[r.Kind]; ok {
 			return handle(s, ctx, e, t, r)
 		}
 		return reports[r.Kind](e, t, r)
 	})
+}
+
+// sessionPlace is where a report of the agent's session stands in the session's order, as domain.Task.Heard counts it: the
+// end of turn n is 2n, and the agent working after n ended turns is 2n+1.
+func (r Report) sessionPlace() (int64, bool) {
+	place, ok := sessionPlaces[r.Kind]
+	if !ok {
+		return 0, false
+	}
+	return place(r.Turn), true
+}
+
+// sessionPlaces are the reports of the agent's session, each with where it stands after turn ends counted.
+var sessionPlaces = map[ReportKind]func(turns int64) int64{
+	TurnEnded: func(n int64) int64 { return 2 * n },
+	Working:   func(n int64) int64 { return 2*n + 1 },
+}
+
+// inOrder takes a thread's report of its session only when it stands after every one the task took, so the task runs or
+// idles as the runner last said, whatever order the reports arrive in. A late or repeated report changes nothing: the
+// runner sends the session's level again when its watch opens, and then the edges queued meanwhile.
+func (s *Service) inOrder(ctx context.Context, e env, t domain.Task, r Report, place int64) (decision, error) {
+	if place <= t.Heard {
+		return decision{task: t}, nil
+	}
+	t.Heard = place
+	d, err := storeReports[r.Kind](s, ctx, e, t, r)
+	if err != nil {
+		return decision{}, err
+	}
+	d.task.Heard, d.write = place, true
+	return d, nil
 }
 
 func (r Report) valid() bool {
@@ -118,6 +153,7 @@ func (e env) slotTaken(t domain.Task, r Report) (decision, error) {
 	d, err := e.run(t, op{signal: domain.SlotFree, reason: "slot taken on " + string(r.Runner)})
 	d.task.Runner = r.Runner
 	d.task.Run = t.Run + 1
+	d.task.Heard = 0
 	return d, err
 }
 
@@ -152,11 +188,15 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Rep
 	if t.State == domain.Delivering {
 		return s.noteAgent(ctx, t, true)
 	}
-	return e.run(t, op{
-		signal:  domain.SessionEnded,
-		settled: ended,
-		reason:  orText(r.Text, "session ended with nothing published"),
-	})
+	versions, err := s.store.Versions(ctx, t.ID)
+	if err != nil {
+		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
+	}
+	why := "session ended with nothing published"
+	if n := newestMain(versions); n > 0 {
+		why = fmt.Sprintf("session ended after version %d", n)
+	}
+	return e.run(t, op{signal: domain.SessionEnded, settled: ended, reason: orText(r.Text, why)})
 }
 
 // turnEnded notes each turn of a task with a session once, so a line heard again, such as the one from before a
@@ -189,7 +229,7 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 		return decision{}, err
 	}
 	var d decision
-	switch o, moves := turnMove(t, len(versions), fresh, r); {
+	switch o, moves := turnMove(t, len(versions), fresh, r, e.idles(t)); {
 	case t.ReviewPrompt != "" && len(versions) == 1:
 		return s.reviewTurnEnd(ctx, e, noted, versions[0], r)
 	case moves:
@@ -304,10 +344,12 @@ func turnText(r Report) string {
 
 // turnMove is what a turn end does to a running task that holds n main versions, and false when it leaves it running.
 // A turn that published only another output, which fresh says, ends with a reason that says so.
-func turnMove(t domain.Task, n int, fresh bool, r Report) (op, bool) {
+func turnMove(t domain.Task, n int, fresh bool, r Report, idles bool) (op, bool) {
 	switch {
 	case n == 0 && r.Text != "":
 		return op{signal: domain.SessionEnded, reason: "agent stopped: " + r.Text}, true
+	case idles:
+		return op{signal: domain.TurnEnded, reason: domain.ReasonIdle}, true
 	case n == 0, t.ReviewPrompt != "" && n == 1:
 		return op{}, false
 	}
@@ -315,6 +357,12 @@ func turnMove(t domain.Task, n int, fresh bool, r Report) (op, bool) {
 		return op{signal: domain.TurnEnded, reason: domain.ReasonAnsweredNewOutput}, true
 	}
 	return op{signal: domain.TurnEnded, reason: domain.ReasonAnsweredInSession}, true
+}
+
+// idles tells a running task that a clean turn's end leaves waiting for a message, as the rules of its flow say.
+func (e env) idles(t domain.Task) bool {
+	to, err := t.NextOn(e.flow(t), domain.TurnEnded)
+	return err == nil && to == domain.Waiting
 }
 
 // accept moves a task that holds version v as if the publish that made it had been accepted. The row that says the agent
@@ -328,8 +376,9 @@ func (e env) accept(t domain.Task, v domain.ResultVersion, reason string, stoppe
 }
 
 // noted records one runner note, once. The runner sends its notes again when its watch reopens, so a note the
-// task already has is a repeat. A done task takes notes too, since its Box stops and starts while it is kept.
-func (s *Service) noted(ctx context.Context, _ env, t domain.Task, r Report) (decision, error) {
+// task already has is a repeat. A done task takes notes too, since its Box stops and starts while it is kept. A line that
+// goes into a thread's task waiting for the turn a message began starts that wait again, as the turn begins only then.
+func (s *Service) noted(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	if !t.State.Live() && t.State != domain.Done {
 		return decision{}, fmt.Errorf("task %s: %w: a note needs a task that lives, not one that is %s", t.ID, domain.ErrRefused, t.State)
 	}
@@ -339,6 +388,9 @@ func (s *Service) noted(ctx context.Context, _ env, t domain.Task, r Report) (de
 	}
 	if have {
 		return decision{task: t}, nil
+	}
+	if phase, _ := domain.NotePhase(r.Text); phase == domain.PhaseLineOut && e.awaitsTurn(t) {
+		t.IdleUntil = e.now.Add(domain.TurnBeginsWithin)
 	}
 	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: r.Text}}}}, nil
 }
