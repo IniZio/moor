@@ -219,7 +219,7 @@ func (r *Reader) said(ctx context.Context, cb callback) (domain.Said, error) {
 	if err != nil {
 		return s, err
 	}
-	s.Name = who.name
+	s.Name, s.Who = who.name, ev.User
 	if s.Refused = refusal(who, ch, cb.ExtShared); s.Refused != "" {
 		return s, nil
 	}
@@ -367,7 +367,9 @@ func (p press) team() string {
 
 func (p press) channel() string { return cmpOr(p.Channel.ID, p.Container.ChannelID) }
 
-func isPick(a action) bool { return a.ActionID == PickAction }
+// isPick tells a pick button by the start of its action id, since Slack wants each action id of a block unique and the
+// buttons of one card each add their place to it.
+func isPick(a action) bool { return strings.HasPrefix(a.ActionID, PickAction) }
 
 func (p press) ignored(id string) (domain.Inbound, bool) {
 	switch {
@@ -408,7 +410,7 @@ func (r *Reader) readPress(ctx context.Context, env Envelope) (domain.Inbound, e
 	if err != nil {
 		return domain.Inbound{}, err
 	}
-	pick := domain.Pick{Thread: p.team() + "/" + p.channel() + "/" + cmpOr(p.Message.ThreadTS, p.Container.MessageTS), Repo: repo}
+	pick := domain.Pick{Thread: p.team() + "/" + p.channel() + "/" + cmpOr(p.Message.ThreadTS, p.Container.MessageTS), Who: p.User.ID, Repo: repo}
 	if who.refused() == "" {
 		pick.By = who.person
 	}

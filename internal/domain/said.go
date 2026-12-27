@@ -11,6 +11,8 @@ type Said struct {
 	Ref string
 	// By is the moor person who wrote it: the account's email. It is empty when Refused.
 	By Person
+	// Who is the writer's id on the surface, where a note to them alone goes.
+	Who string
 	// Name is how the surface shows the writer, such as Kai.
 	Name string
 	// Text is what was written, with the mention removed and a leading repository name taken out.
@@ -31,7 +33,9 @@ type Said struct {
 type Pick struct {
 	Thread string
 	By     Person
-	Repo   Repo
+	// Who is the presser's id on the surface, where a note to them alone goes.
+	Who  string
+	Repo Repo
 }
 
 // Thread is what moor holds of a conversation on a chat surface: the task it started, empty while it still asks which

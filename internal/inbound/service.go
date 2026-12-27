@@ -67,6 +67,8 @@ type Deps struct {
 	// Threads reads a thread's row with no transaction open, so a route reads the start it makes before it claims the
 	// thread. Left nil, a route reads its start only once its first transaction found it needs one.
 	Threads Threads
+	// Cards shows a chat surface's people what a route decided; nil shows nothing.
+	Cards Cards
 }
 
 type Service struct{ d Deps }

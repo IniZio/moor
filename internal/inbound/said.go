@@ -96,7 +96,7 @@ func (s *Service) routeKept(ctx context.Context, ev domain.InboundEvent, r SaidR
 }
 
 // committed acts on what a route did once its transaction committed: the effects, the line handed to its task's
-// session, and the line that started a task.
+// session, the line that started a task, and the cards that show its people what it decided.
 func (s *Service) committed(ctx context.Context, out routed) {
 	s.d.Stop(ctx, out.effects)
 	if out.heard != nil && s.d.Hands != nil {
@@ -104,6 +104,12 @@ func (s *Service) committed(ctx context.Context, out routed) {
 	}
 	if out.started != nil && s.d.Seen != nil {
 		s.d.Seen.Saw(ctx, out.started.task, out.started.line)
+	}
+	if s.d.Cards == nil {
+		return
+	}
+	for _, c := range out.cards {
+		s.d.Cards.Show(ctx, c)
 	}
 }
 
@@ -206,12 +212,15 @@ func (s *Service) known(ctx context.Context, in domain.Inbound) (read, error) {
 }
 
 // routed is what a route did: the delivery's outcome, the effects to act on after the commit, the line to hand to the
-// task's session, and the line that started a task.
+// task's session, the line that started a task, the cards to show the surface's people once committed, and why a start
+// was not made.
 type routed struct {
 	outcome string
 	effects []task.Effect
 	heard   *heardLine
 	started *heardLine
+	cards   []domain.Card
+	refused refused
 }
 
 func (s *Service) routeIn(ctx context.Context, tx Tx, in domain.Inbound, pre read) (routed, error) {

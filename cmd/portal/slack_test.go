@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +32,8 @@ const (
 	quietChan = "C0QUIET"
 	kaiPerson = domain.Person("kai@example.com")
 	slackLine = "fix the login copy"
+	// slackPublic is the address the portal says it has, which its cards link to.
+	slackPublic = "https://moor.test"
 )
 
 var (
@@ -60,6 +63,12 @@ type slackRig struct {
 	seen  inbound.Seen
 	// conns caps each replica's pool, 0 for the store's default.
 	conns int32
+	// cards makes the replicas show what a route decided, as the portal does; statusWrap stands between them and the
+	// store of statuses.
+	cards      bool
+	statusWrap func(statusStore) statusStore
+	// grants are what a prompt start is granted on its repository.
+	grants []domain.ForgeGrant
 }
 
 func newSlackRig(t *testing.T) *slackRig {
@@ -99,7 +108,7 @@ func (r *slackRig) config() task.Config {
 		if r.broken[repo] {
 			return nil, 0, errBadSettings
 		}
-		return nil, 0, nil
+		return r.grants, 0, nil
 	}
 	return c
 }
@@ -110,6 +119,9 @@ type slackReplica struct {
 	events *inbound.Service
 	front  *slackFront
 	tasks  *task.Service
+	// status and ends are the replica's cards and the watcher of its tasks' ends, nil unless the rig shows cards.
+	status *slackStatus
+	ends   *endEdits
 }
 
 // replica makes a portal replica. wrap, when given, stands between the inbound service and the store, so a test can
@@ -130,9 +142,11 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 	if r.conns > 0 {
 		cfg = readsThePool(cfg, db)
 	}
+	live := &atomic.Bool{}
+	cards, status := r.statusOf(db, allowed, live)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: cfg, Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen, Threads: db,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cards: cards,
 	})
 	front := newSlackFront(slackSetup{
 		api: r.fake.API(), appToken: func(context.Context) (string, error) { return slacktest.AppToken, nil },
@@ -142,9 +156,14 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 				return domain.RepoSpec{}, errBadSettings
 			}
 			return domain.RepoSpec{Channel: slackChannels[repo]}, nil
-		}}, events: events, links: db,
+		}}, events: events, links: db, live: live,
 	})
-	return &slackReplica{db: db, events: events, front: front, tasks: task.New(db, r.clock, r.config())}
+	rep := &slackReplica{db: db, events: events, front: front, tasks: task.New(db, r.clock, r.config()), status: status}
+	if status != nil {
+		rep.ends = newEndEdits(db, map[string]endEditor{string(slack.Source): status})
+		rep.tasks.NotifyMoved(rep.ends.moved)
+	}
+	return rep
 }
 
 type allowedList func(context.Context) ([]domain.Repo, error)

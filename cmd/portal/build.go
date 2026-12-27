@@ -119,7 +119,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warmCtx, stopWarm := context.WithCancel(ctx)
 	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs, repoSpecs)
 	taskCfg := serviceConfig(cfg, db, svc, repoSpecs, reads)
-	tasks := task.New(db, systemClock{}, taskCfg)
+	tasks, slackCards := withSlackCards(task.New(db, systemClock{}, taskCfg), svc, db, repos.Allowed, cfg.publicURL, hub.show)
 	fan := pushFan{warms}
 	if hub.pushes != nil {
 		fan = append(fan, hub.pushes)
@@ -136,7 +136,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
 		OwnKey: tasks.OwnKey, Clock: systemClock{}, Config: taskCfg,
 		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: hands, Seen: hands,
-		Said: saidStore{db}, Known: knownBySignIn(cfg.signIn.mode), Pulls: pullHeads{hub}, People: db, Comments: comments{hub}, Threads: db,
+		Said: saidStore{db}, Known: knownBySignIn(cfg.signIn.mode), Pulls: pullHeads{hub}, People: db, Comments: comments{hub}, Threads: db, Cards: slackCards,
 	})
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable))
 	hub.people = signIn
@@ -159,7 +159,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
 		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, read.list, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier,
-		heldOut: held, owing: db, shows: &hub.shows, slack: portalSlack(svc, db, repos, events), sessions: sessionSweepOf(cfg, db, svc, slog.Default()),
+		heldOut: held, owing: db, shows: &hub.shows, slack: portalSlack(svc, db, repos, events, slackCards.live), sessions: sessionSweepOf(cfg, db, svc, slog.Default()),
 		close: func() { stopNotify(); closeHome(); rn.close(); hub.shows.Wait(); db.Close() },
 	}, nil
 }
