@@ -4,6 +4,7 @@ package conversation
 
 import (
 	"context"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -12,6 +13,11 @@ import (
 // Tasks reads a task.
 type Tasks interface {
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
+}
+
+// Newer tells whether a task of the same work as t started after it, which shortens t's keep window.
+type Newer interface {
+	HasNewer(ctx context.Context, t domain.Task) (bool, error)
 }
 
 // Steerer tells the task of what is typed to it.
@@ -56,9 +62,12 @@ type Recorder interface {
 	RecordMessage(ctx context.Context, id domain.TaskID, d domain.MessageData) (task.Outcome, error)
 }
 
-// Deps are the parts the service calls. Left nil, Messages keeps no line, and Asks has no answer to type.
+// Deps are the parts the service calls. Left nil, Messages keeps no line, Asks has no answer to type, Newer finds no
+// newer run, and Now is the time of day.
 type Deps struct {
 	Tasks    Tasks
+	Newer    Newer
+	Now      func() time.Time
 	Act      Steerer
 	Lines    Typist
 	Peers    Peers

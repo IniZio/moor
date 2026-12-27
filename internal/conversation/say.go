@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -42,8 +43,33 @@ func (s *Service) SayHere(ctx context.Context, id domain.TaskID, by domain.Perso
 	return out, waits != "", nil
 }
 
-// Holds tells whether a line said to t is kept for its start with Hold, as t has no agent yet.
-func (s *Service) Holds(t domain.Task) bool { return WaitsStart(t.State) && s.d.Messages != nil }
+// Road is where a line a person says to t goes now, the same whatever surface it was written on. A line to hold when no
+// Messages keep lines goes to the session, which answers why.
+func (s *Service) Road(ctx context.Context, t domain.Task) domain.LineRoad {
+	road := s.road(ctx, t)
+	if road == domain.LineHeld && s.d.Messages == nil {
+		return domain.LineTyped
+	}
+	return road
+}
+
+// road is t's domain.LineRoad now. The newer run is read only when it can change the road: for an ended task whose
+// window would end by now under one. A failed read leaves the line to the session's own answer.
+func (s *Service) road(ctx context.Context, t domain.Task) domain.LineRoad {
+	now := time.Now
+	if s.d.Now != nil {
+		now = s.d.Now
+	}
+	newer := false
+	if t.ContainersGone(now(), true) && s.d.Newer != nil {
+		var err error
+		if newer, err = s.d.Newer.HasNewer(ctx, t); err != nil {
+			slog.WarnContext(ctx, "look for a newer run", "task", t.ID, "err", err)
+			return domain.LineTyped
+		}
+	}
+	return t.LineRoad(now(), newer)
+}
 
 // Hold keeps a line said to a task that has not started as a held message, which the task's start carries to the
 // runner. It is refused, as a typed line is, while someone else holds the keyboard.
@@ -59,11 +85,12 @@ func (s *Service) Hold(ctx context.Context, id domain.TaskID, by domain.Person, 
 	return nil
 }
 
-// HandHeld types a held line whose task has its agent up, when this replica holds the task's link, as the start that
-// carries held lines may have gone. The runner drops a line it holds or typed already.
+// HandHeld types a held line into its task's session when the line's road leads there now, as for a running task or a
+// done one inside its keep window, and this replica holds the task's link. The start that carries held lines may have
+// gone. The runner drops a line it holds or typed already.
 func (s *Service) HandHeld(ctx context.Context, id domain.TaskID, d domain.MessageData) {
 	t, err := s.d.Tasks.Load(ctx, id)
-	if err != nil || WaitsStart(t.State) || !t.State.HasSession() {
+	if err != nil || s.road(ctx, t) != domain.LineTyped {
 		return
 	}
 	if _, here, err := s.d.Lines.TermHolder(ctx, id); err != nil || !here {
