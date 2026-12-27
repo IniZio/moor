@@ -14,7 +14,7 @@ func (f *Fake) userInfo(a args) (map[string]any, error) {
 		profile["email"] = u.Email
 	}
 	doc := map[string]any{
-		"id": u.ID, "team_id": Team, "name": u.Name, "deleted": u.Deleted, "real_name": u.RealName, "profile": profile,
+		"id": u.ID, "team_id": u.team(), "name": u.Name, "deleted": u.Deleted, "real_name": u.RealName, "profile": profile,
 		"is_admin": false, "is_owner": false, "is_primary_owner": false, "is_restricted": u.Guest || u.SingleChannelGuest,
 		"is_ultra_restricted": u.SingleChannelGuest, "is_bot": u.ID == BotUserID, "updated": f.now(), "is_app_user": false,
 		"color": "9f69e7", "tz": "UTC", "tz_label": "Coordinated Universal Time", "tz_offset": 0, "has_2fa": false,
@@ -23,7 +23,7 @@ func (f *Fake) userInfo(a args) (map[string]any, error) {
 		doc["is_email_confirmed"] = !u.EmailUnconfirmed
 	}
 	if u.Connect {
-		doc["team_id"], doc["is_stranger"] = "T0OTHER", true
+		doc["is_stranger"] = true
 	}
 	return map[string]any{"user": doc}, nil
 }
@@ -48,6 +48,17 @@ func (f *Fake) conversationInfo(a args) (map[string]any, error) {
 		"pending_shared": []string{}, "pending_connected_team_ids": []string{}, "shared_team_ids": shared, "context_team_id": Team,
 		"parent_conversation": nil, "topic": empty, "purpose": empty, "previous_names": []string{},
 	}}, nil
+}
+
+// team is the workspace the person belongs to: another one for a person of a Slack Connect channel.
+func (u User) team() string {
+	switch {
+	case u.Connect:
+		return "T0OTHER"
+	case u.Team != "":
+		return u.Team
+	}
+	return Team
 }
 
 func avatar(u User, size string) string {

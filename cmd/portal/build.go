@@ -48,8 +48,10 @@ type portal struct {
 	sessions *machine.SessionSweep
 	owing    answer.Owing
 	slack    *slackFront
-	shows    *sync.WaitGroup
-	close    func()
+	// cards shows proposals in their tasks' Slack threads and decides the presses of their buttons.
+	cards *askCards
+	shows *sync.WaitGroup
+	close func()
 }
 
 // heldOutEvery is how often a replica judges the held-out runs whose tasks have ended.
@@ -101,10 +103,6 @@ func (wallClock) Wait(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// threadStarts is off while a replica of the release before may run, or be rolled back to: that release cannot read the
-// task row of a thread with no repository of its own, and then serves no task on its machine.
-const threadStarts = false
-
 // assemble opens the store and wires the services into the web handler. cmd is the one place that knows every adapter.
 func assemble(ctx context.Context, cfg config) (*portal, error) {
 	db, box, err := openStore(ctx, cfg)
@@ -137,12 +135,12 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{reports: turnTasks{tasks, replies, hub}, keyboard: keyboard, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
 	skills, hands := newSkills(cfg, db, tasks, specs), heardHands{Hands: conversation.New(conversation.Deps{Tasks: db, Newer: db, Lines: terms{rn.control}}), at: at, show: hub.show, links: db}
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, ThreadStarts: threadStarts, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
+		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
 		OwnKey: tasks.OwnKey, Clock: systemClock{}, Config: taskCfg,
 		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: hands, Seen: hands,
 		Said: saidStore{db}, Known: knownBySignIn(cfg.signIn.mode), Pulls: pullHeads{hub}, People: db, Comments: comments{hub}, Threads: db, Cards: slackCards,
 	})
-	proxies := newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads)
+	proxies, cards := newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), newAskCards(cfg, orgSecret(svc, string(domain.NotifySlack)), db, hub.show)
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies))
 	hub.people = signIn
 	deps := web.Deps{
@@ -150,12 +148,12 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Settings: svc, Links: db, RepoSpecs: repoSpecs, PromptSettings: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
 		Machines: rn.machines, PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: proxies, Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)},
-		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)).saving(svc), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Replies: replies, Echo: replies, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,
+		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)).saving(svc).carding(cards), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Replies: replies, Echo: replies, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,
 		Home: homeFiles(cfg), HomeRepo: cfg.home.repo, SignIn: webSignIn(cfg, signIn, box), Connect: newConnect(cfg, db, box), Sights: webSights(signIn), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Schedules: yamlfile.Crons{}, Pauses: db, Notify: db, Announce: newAnnouncer(cfg, db, svc, tasks), Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
 	}
-	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL, Build: cfg.build, DirectSignIn: cfg.signIn.mode == signInOIDC, Stopping: ctx.Done()}, deps)
+	handler, err := web.New(webConfig(ctx, cfg), deps)
 	if err != nil {
 		closeHome()
 		db.Close()
@@ -164,9 +162,14 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
 		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, read.list, cfg.publicURL), events: events.Answering(saidAnswers{db, web.NewAnswerer(web.Config{InternalSecret: cfg.internalSecret}, deps)}), repos: repos, signIn: signIn, notifier: notifier,
-		heldOut: held, owing: db, shows: &hub.shows, slack: portalSlack(svc, db, repos, events), sessions: sessionSweepOf(cfg, db, svc, slog.Default()),
+		heldOut: held, owing: db, shows: &hub.shows, slack: cards.wired(portalSlack(svc, db, repos, events), web.NewDecider(webConfig(ctx, cfg), deps)), cards: cards, sessions: sessionSweepOf(cfg, db, svc, slog.Default()),
 		close: func() { stopNotify(); closeHome(); rn.close(); hub.shows.Wait(); db.Close() },
 	}, nil
+}
+
+// webConfig is the web handler's config, as cfg gives it, ended when ctx ends.
+func webConfig(ctx context.Context, cfg config) web.Config {
+	return web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL, Build: cfg.build, DirectSignIn: cfg.signIn.mode == signInOIDC, Stopping: ctx.Done()}
 }
 
 // callEach is one call that calls each of fns, in order.

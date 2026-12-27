@@ -25,9 +25,6 @@ type Deps struct {
 	NewestHome func(ctx context.Context) (domain.Commit, error)
 	// HomeRepo is the repository the home is fetched from, empty for a home that is no repository.
 	HomeRepo domain.Repo
-	// ThreadStarts lets a channel several repositories name start its thread's task on no repository of its own. Off, such
-	// a channel asks which repository, so the portal writes no task row the release before cannot read.
-	ThreadStarts bool
 	// TryHome refuses a Try whose home change cannot change what its arms run, nil to refuse none.
 	TryHome func(ctx context.Context, refs domain.HomeRefs) error
 	// Saved reads the saved versions a spec Try runs; nil while saved tasks are read from the home.

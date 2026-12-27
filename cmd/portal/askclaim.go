@@ -1,0 +1,164 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// A decision on an ask has two parts. Before its first write (the reads, the checks and GitHub's answer on the trees a
+// grant gains) it runs under decideWithin and the caller's context, and a refusal, an error or the bound leaves nothing
+// written and frees the claim. From the first write of the save until the answer is recorded, each write runs on a
+// context that neither the bound nor the caller going away cancels, under its own limit: the save, the read of what the
+// run reaches after it (reachBound, a deadline set before the save), the save of the access an Allow adds to prompts,
+// and the answer. Work the answer does not need runs after it is recorded.
+const (
+	decideWithin  = 30 * time.Second
+	saveWithin    = 8 * time.Second
+	promptsWithin = 4 * time.Second
+	answerWithin  = 5 * time.Second
+	// commitWithin is the most the writes from the save to the answer take: 8 + 3 + 4 + 5 = 20 seconds.
+	commitWithin = saveWithin + reachBound + promptsWithin + answerWithin
+	// decideMargin is what is left of a claim once the writes of a decision that began them as late as its claim
+	// allows have ended.
+	decideMargin = 10 * time.Second
+	// decideLease is how long a claim lasts on the database's clock: 30 + 20 + 10 = 60 seconds. Before its first write
+	// a decision checks that its claim has commitWithin+decideMargin left, so its writes end decideMargin before the
+	// claim does, however far the replica's clock is from the database's.
+	decideLease = decideWithin + commitWithin + decideMargin
+	// afterWithin bounds the work after the answer is recorded: the task's stream and move, and the held-out run of a
+	// saved spec's new version.
+	afterWithin = 30 * time.Second
+)
+
+// errDecidingNow refuses a decider that finds another's claim on the ask, at once and never after a wait.
+var errDecidingNow = fmt.Errorf("%w: Someone is deciding this now. Try again in a moment", domain.ErrRefused)
+
+// errTooSlow refuses a decision that ran out of time before its first write: nothing changed.
+var errTooSlow = fmt.Errorf("%w: This took too long, so nothing changed. Try again", domain.ErrRefused)
+
+// errUnrecorded is the one state a person must hear of: a change saved whose answer is not recorded.
+var errUnrecorded = fmt.Errorf("%w", domain.ErrRefused)
+
+// Answer decides ask once, for the run page, the inbox, the person tools and Slack alike. It claims the ask on its own
+// row first, and holds no transaction and no connection while the decision runs. A refusal or an error before the
+// save frees the claim, so the ask stays open to the next decider; an answer ends it. An ask that is not open goes on
+// to answer, which refuses it in its own words.
+func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
+	bound, cancel := context.WithTimeout(ctx, decideWithin)
+	defer cancel()
+	claim, held, err := a.db.ClaimDecision(bound, id, ask, decideLease)
+	switch {
+	case err != nil:
+		return domain.Ask{}, tooSlow(bound, err)
+	case held:
+		return domain.Ask{}, errDecidingNow
+	}
+	a.claim = claim
+	got, err := a.answer(bound, id, ask, answer, by, sight)
+	if err != nil && !claim.Until.IsZero() && !errors.Is(err, errUnrecorded) {
+		release, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer stop()
+		if rerr := a.db.ReleaseDecision(release, claim); rerr != nil {
+			slog.WarnContext(ctx, "an ask's claim is left to run out", "task", id, "ask", ask, "err", rerr)
+		}
+	}
+	return got, tooSlow(bound, err)
+}
+
+// tooSlow is err in one plain sentence when the bound ran out before the first write, else err.
+func tooSlow(bound context.Context, err error) error {
+	if err != nil && !errors.Is(err, domain.ErrRefused) && errors.Is(err, context.DeadlineExceeded) && bound.Err() != nil {
+		return errTooSlow
+	}
+	return err
+}
+
+// sealed checks, before a decision's first write, that its claim lasts through every write up to its answer, and gives
+// the context those writes run on, which neither the bound nor the caller cancels. A decision outside a claim, on an
+// ask that is not open, checks nothing.
+func (a asks) sealed(ctx context.Context) (context.Context, error) {
+	if !a.claim.Until.IsZero() {
+		holds, err := a.db.HoldsDecision(ctx, a.claim, commitWithin+decideMargin)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the store names the ask
+		}
+		if !holds {
+			return nil, errTooSlow
+		}
+	}
+	return context.WithoutCancel(ctx), nil
+}
+
+// answerWriteError is a failure of the write that records an answer, worded as the store words it.
+type answerWriteError struct{ error }
+
+func (e answerWriteError) Unwrap() error { return e.error }
+
+// answerAsk records answer on the ask, under the decider's claim when it holds one, on a write of its own limit.
+func (a asks) answerAsk(ctx context.Context, task domain.TaskID, id int64, answer, decision string, by domain.Person) (domain.Ask, error) {
+	w, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerWithin)
+	defer cancel()
+	var got domain.Ask
+	var err error
+	if a.claim.Until.IsZero() {
+		got, err = a.db.AnswerAsk(w, task, id, answer, decision, by)
+	} else {
+		got, err = a.db.AnswerHeld(w, a.claim, answer, decision, by)
+	}
+	if err != nil {
+		return got, answerWriteError{err}
+	}
+	return got, nil
+}
+
+// afterAnswer is the context of the work after an answer is recorded: the caller going away does not cancel it.
+func afterAnswer(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), afterWithin)
+}
+
+// unrecorded is err, a failure after the change was saved, as the error the log keeps and the sentence the person reads.
+// A failure of anything else than the answer's write is err itself.
+func unrecorded(ctx context.Context, ask domain.Ask, saved string, err error) error {
+	if !errors.As(err, new(answerWriteError)) {
+		return err
+	}
+	slog.ErrorContext(ctx, "a decision saved its change but its answer is not recorded", "task", ask.Task, "ask", ask.ID, "saved", saved, "err", err)
+	return fmt.Errorf("%w: the change was %s, but the answer was not recorded. Reload the page to see the proposal as it stands", errUnrecorded, saved)
+}
+
+// afterSave is what a save tells once its answer is recorded: the held-out run of a saved spec's new version. Its failure is
+// logged where SpecSaved logs it, and never leaves the ask open.
+type afterSave func(context.Context)
+
+func tellNothing(context.Context) {}
+
+// saveApplied saves the proposal ask of t as the version after its base, each kind to its own document, under its own
+// limit, and gives what the save tells once the answer is recorded.
+func (a asks) saveApplied(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
+	ctx, cancel := context.WithTimeout(ctx, saveWithin)
+	defer cancel()
+	switch ask.Spec.Kind() {
+	case domain.SavedTaskKind, domain.TaskSpecKind:
+		return a.applyTaskSpec(ctx, t, ask, by, sight)
+	case domain.SettingsKind:
+		return tellNothing, a.applySettings(ctx, ask, by)
+	case domain.RepoSpecKind:
+	}
+	return tellNothing, a.applySpec(ctx, t, ask, by)
+}
+
+// decisionLine is the sentence the agent is told of an Apply of ask on t once the version is saved: what its run
+// reaches now, or how adding the access to prompts here went.
+func (a asks) decisionLine(ctx context.Context, t domain.Task, ask domain.Ask, answer string, reach func(context.Context) domain.AppliedReach, by domain.Person) string {
+	if answer != domain.AllowPromptsAnswer {
+		return ask.Decided(answer, ask.Spec.Base+1, reach(ctx))
+	}
+	ctx, cancel := context.WithTimeout(ctx, promptsWithin)
+	defer cancel()
+	return a.allowPrompts(ctx, t, ask, by)
+}
