@@ -147,8 +147,6 @@ func TestEachSlackRouteWithItsStatusNeedsOneConnection(t *testing.T) {
 	r := cardRig(t)
 	r.conns = 1
 	p := linkedReplica(t, r)
-	// The cards run inline here, as the pass's next step, so a card shown inside the route's transaction asks the pool
-	// for a second connection and fails this test. The portal runs them off the pass, after the same commit.
 	p.status.runner = func(ctx context.Context, fn func(context.Context)) { fn(ctx) }
 	pass := func(name, key, want string) {
 		t.Helper()
