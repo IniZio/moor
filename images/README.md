@@ -155,8 +155,11 @@ and checksum.
   `name` and `run`. The portal passes it to the desk as `MOOR_TOOL` and `MOOR_TOOL_RUN`, the run line
   prefixed with a `cd` to the work tree. `claude` first starts the Box. Then it sends the server an `initialize`
   through `/usr/bin/bash` with `MOOR_BOX_ONLY=1`. That variable makes the wrapper send the line to the Box with no desk
-  route, and refuse it when the desk has no Box. On an answer within 10 seconds `jq` adds a stdio entry that runs the
-  same command to the MCP config file. Otherwise `claude` posts the first line of the error to
-  `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/tool-not-started`, the task gets a note, and the agent starts with moor's
-  tools alone. The run line is only data on the desk. The server runs in the Box, reaches what the Box reaches, and never
+  route, and refuse it when the desk has no Box. In the Box, `timeout` stops the server's process group after 10
+  seconds, so a server that ignores the end of its input does not stay. On an answer `jq` adds a stdio entry to the
+  MCP config file. It runs `/usr/bin/env MOOR_BOX_ONLY=1 /usr/bin/bash -c` with the line, so the entry sets the
+  variable itself. Otherwise `claude` posts the first line of the error to
+  `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/tool-not-started`, and the task page shows it as a failed step. The desk
+  proxy puts the task token on that route for a POST alone. A note the portal does not take is one `harness:` line on
+  the launcher's stderr, and the agent starts with moor's tools alone. The run line is only data on the desk. The server runs in the Box, reaches what the Box reaches, and never
   sees the model key or the task token. `grok` and `standin` ignore the key.

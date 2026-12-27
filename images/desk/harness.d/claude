@@ -35,7 +35,7 @@ tool_probe() {
     echo "the Box did not start: $(grep -m1 . "$err")"
     return 1
   fi
-  out=$(printf '%s\n' "$init" | MOOR_BOX_ONLY=1 timeout 10 /usr/bin/bash -c "$MOOR_TOOL_RUN" 2>"$err")
+  out=$(printf '%s\n' "$init" | MOOR_BOX_ONLY=1 timeout 15 /usr/bin/bash -c 'timeout -k 2 10 bash -c "$0"' "$MOOR_TOOL_RUN" 2>"$err")
   rc=$?
   if printf '%s\n' "$out" | jq -R -n -e '[inputs | fromjson? | select(.id? == 1 and .result != null)] | length > 0' >/dev/null 2>&1; then
     return 0
@@ -49,12 +49,17 @@ tool_probe() {
 if [ -n "${MOOR_TOOL:-}" ] && [ ${#mcp[@]} -gt 0 ]; then
   if why=$(tool_probe); then
     jq --arg name "$MOOR_TOOL" --arg line "$MOOR_TOOL_RUN" \
-      '.mcpServers[$name] = {type: "stdio", command: "/usr/bin/bash", args: ["-c", $line], env: {MOOR_BOX_ONLY: "1"}}' \
+      '.mcpServers[$name] = {type: "stdio", command: "/usr/bin/env", args: ["MOOR_BOX_ONLY=1", "/usr/bin/bash", "-c", $line]}' \
       ~/.claude/moor-mcp.json > ~/.claude/moor-mcp.json.new && mv ~/.claude/moor-mcp.json.new ~/.claude/moor-mcp.json
   else
-    jq -n --arg name "$MOOR_TOOL" --arg error "$why" '{name: $name, error: $error}' |
-      curl -fsS -m 10 -o /dev/null -X POST -H "Authorization: Bearer $MOOR_TASK_TOKEN" -H 'Content-Type: application/json' \
-        --data-binary @- "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/tool-not-started" || :
+    code=$(jq -n --arg name "$MOOR_TOOL" --arg error "$why" '{name: $name, error: $error}' |
+      curl -sS -m 10 -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $MOOR_TASK_TOKEN" -H 'Content-Type: application/json' \
+        --data-binary @- "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/tool-not-started" 2>/dev/null) || :
+    case $code in
+      2??) ;;
+      000|'') echo "harness: the portal could not be reached with the note that tool $MOOR_TOOL did not start: $why" >&2 ;;
+      *) echo "harness: the portal answered $code to the note that tool $MOOR_TOOL did not start: $why" >&2 ;;
+    esac
   fi
 fi
 session=/share/claude/session
