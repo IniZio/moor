@@ -72,11 +72,14 @@ func endsInOneWord(t *testing.T, word string, end func(p *slackReplica, id domai
 	}
 }
 
-// A task another task replaced says it stopped, and one whose ask nobody answered says it failed: the ends the runner
-// reports are not the only ones, and each has its one word.
-func TestASupersededTaskSaysStoppedAndAnUnansweredOneSaysFailed(t *testing.T) {
+// Each end says the word the task page shows for it, Stopped for a task cancelled or replaced, with the link to the
+// task: a task whose ask nobody answered did not fail, and says unanswered.
+func TestEachEndSaysTheTaskPagesWord(t *testing.T) {
 	t.Parallel()
-	for state, word := range map[domain.State]string{domain.Superseded: "stopped", domain.Unanswered: "failed"} {
+	words := map[domain.State]string{
+		domain.Done: "done", domain.Failed: "failed", domain.Unanswered: "unanswered", domain.Cancelled: "stopped", domain.Superseded: "stopped",
+	}
+	for state, word := range words {
 		t.Run(state.String(), func(t *testing.T) {
 			t.Parallel()
 			r := cardRig(t)
@@ -93,6 +96,29 @@ func TestASupersededTaskSaysStoppedAndAnUnansweredOneSaysFailed(t *testing.T) {
 				t.Errorf("text %q, %d edits, want %q once", got.Text, r.updates(), statusLine(word, id))
 			}
 		})
+	}
+}
+
+// An end while the Slack link is down still edits the status: chat.update needs the bot token alone, not the socket.
+func TestAnEndWhileTheLinkIsDownEditsTheStatusOnce(t *testing.T) {
+	t.Parallel()
+	r := cardRig(t)
+	p := linkedReplica(t, r)
+	id, status := r.running(p)
+	r.fake.Revoke(slacktest.AppToken)
+	r.fake.Disconnect("link_disabled")
+	eventually(t, "the link noted down", func() bool {
+		reason, _, err := p.db.SurfaceLink(context.Background(), "slack")
+		return err == nil && reason != ""
+	})
+	if _, err := p.tasks.End(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	p.ends.wait()
+	got, _ := r.fake.Message(shopChan, status.TS)
+	t.Logf("an end with the link down: %d chat.update, the message reads %q", r.updates(), got.Text)
+	if r.updates() != 1 || got.Text != statusLine("done", id) {
+		t.Errorf("%d edits, text %q, want the one edit to %q", r.updates(), got.Text, statusLine("done", id))
 	}
 }
 
@@ -122,8 +148,6 @@ type otherSurface struct {
 	tasks []domain.TaskID
 }
 
-func (o *otherSurface) Active() bool { return true }
-
 func (o *otherSurface) Edit(_ context.Context, t domain.Task, _ endedThread) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -151,29 +175,20 @@ func TestAnEndedTaskGoesToTheEditorOfItsThreadsSurfaceOnly(t *testing.T) {
 	}
 }
 
-// With the Slack link down, which is every portal with no app-level token, a task that ends looks up no thread and calls
-// no one. With it up, the same end looks up its thread.
-func TestWithTheSlackLinkDownAnEndedTaskCostsNoLookupAndNoCall(t *testing.T) {
+// A task that ends with no thread, as on every portal with no Slack, calls no one.
+func TestAnEndedTaskWithNoThreadCallsNoOne(t *testing.T) {
 	t.Parallel()
 	r := cardRig(t)
 	p := r.replica(nil)
-	id := domain.TaskID("7")
 	var looked atomic.Int32
 	find := func(context.Context, domain.Task) (endedThread, bool, error) {
 		looked.Add(1)
 		return endedThread{}, false, nil
 	}
 	ends := &endEdits{find: find, editors: map[string]endEditor{"slack": p.status}}
-	ended := domain.Task{ID: id, State: domain.Done}
-	ends.moved(context.Background(), ended, domain.Running)
+	ends.moved(context.Background(), domain.Task{ID: "7", State: domain.Done}, domain.Running)
 	ends.wait()
-	if looked.Load() != 0 || len(r.fake.Calls()) != 0 {
-		t.Fatalf("%d lookups, %d calls with the link down, want none", looked.Load(), len(r.fake.Calls()))
-	}
-	p.status.live.Store(true)
-	ends.moved(context.Background(), ended, domain.Running)
-	ends.wait()
-	if looked.Load() != 1 {
-		t.Errorf("%d lookups with the link up, want one", looked.Load())
+	if looked.Load() != 1 || len(r.fake.Calls()) != 0 {
+		t.Errorf("%d lookups, %d calls, want the one lookup and no call", looked.Load(), len(r.fake.Calls()))
 	}
 }

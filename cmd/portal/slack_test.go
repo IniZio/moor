@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -142,8 +141,7 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 	if r.conns > 0 {
 		cfg = readsThePool(cfg, db)
 	}
-	live := &atomic.Bool{}
-	cards, status := r.statusOf(db, allowed, live)
+	cards, status := r.statusOf(db, allowed)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: cfg, Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen, Threads: db,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cards: cards,
@@ -156,10 +154,11 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 				return domain.RepoSpec{}, errBadSettings
 			}
 			return domain.RepoSpec{Channel: slackChannels[repo]}, nil
-		}}, events: events, links: db, live: live,
+		}}, events: events, links: db,
 	})
 	rep := &slackReplica{db: db, events: events, front: front, tasks: task.New(db, r.clock, r.config()), status: status}
 	if status != nil {
+		status.notes = rep.tasks
 		rep.ends = newEndEdits(db, map[string]endEditor{string(slack.Source): status})
 		rep.tasks.NotifyMoved(rep.ends.moved)
 	}
@@ -179,7 +178,13 @@ func (p *slackReplica) linked(t *testing.T) {
 	t.Cleanup(func() { cancel(); <-done })
 }
 
-func (p *slackReplica) pass() { p.events.ReadKept(context.Background(), slack.Source, p.front.reader) }
+// pass reads the kept deliveries once, then waits for the cards it showed off the pass.
+func (p *slackReplica) pass() {
+	p.events.ReadKept(context.Background(), slack.Source, p.front.reader)
+	if p.status != nil {
+		p.status.wait()
+	}
+}
 
 func (r *slackRig) mention(m slacktest.Mention) slacktest.Sent {
 	r.t.Helper()

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -128,6 +127,8 @@ func TestTwoReplicasShowingOneStartPostOnce(t *testing.T) {
 	wg.Go(func() { a.status.Show(context.Background(), started) })
 	wg.Go(func() { b.status.Show(context.Background(), started) })
 	wg.Wait()
+	a.status.wait()
+	b.status.wait()
 	if r.posts() != 1 {
 		t.Errorf("%d status posts, want one between the two replicas", r.posts())
 	}
@@ -156,6 +157,7 @@ func TestARestartBetweenThePostAndTheStoreLeavesOneStatus(t *testing.T) {
 	r.statusWrap = nil
 	next := r.replica(nil)
 	next.status.Show(context.Background(), domain.Card{Kind: domain.CardStatus, Thread: key, Task: th.Task, Starter: "Kai"})
+	next.status.wait()
 	ctx := context.Background()
 	if _, err := next.tasks.Cancel(ctx, th.Task); err != nil {
 		t.Fatal(err)
@@ -389,7 +391,7 @@ func TestAMentionThatNamesTheRepositoryPostsOnlyTheStatus(t *testing.T) {
 }
 
 // statusOf is a replica's cards when the rig shows them, and nil cards when it does not.
-func (r *slackRig) statusOf(db *store.Store, allowed func(context.Context) ([]domain.Repo, error), live *atomic.Bool) (inbound.Cards, *slackStatus) {
+func (r *slackRig) statusOf(db *store.Store, allowed func(context.Context) ([]domain.Repo, error)) (inbound.Cards, *slackStatus) {
 	if !r.cards {
 		return nil, nil
 	}
@@ -399,7 +401,7 @@ func (r *slackRig) statusOf(db *store.Store, allowed func(context.Context) ([]do
 	}
 	status := newSlackStatus(statusSetup{
 		api: r.fake.API(), botToken: func(context.Context) (string, error) { return slacktest.BotToken, nil },
-		store: statuses, allowed: allowed, publicURL: slackPublic, live: live,
+		store: statuses, allowed: allowed, publicURL: slackPublic,
 	})
 	return status, status
 }

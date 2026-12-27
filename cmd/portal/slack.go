@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/slack"
@@ -44,8 +43,6 @@ type slackFront struct {
 	wait        func(ctx context.Context, d time.Duration) bool
 	nudge       chan struct{}
 	noted       *string
-	// live is whether the socket is up, which a portal's cards and edits of ended tasks wait for; nil tracks none.
-	live *atomic.Bool
 }
 
 // surfaceLinks keeps why a replica's link to a chat surface is not open, for Settings to show.
@@ -62,7 +59,6 @@ type slackSetup struct {
 	repos    slack.Repos
 	events   *inbound.Service
 	links    surfaceLinks
-	live     *atomic.Bool
 }
 
 func newSlackFront(c slackSetup) *slackFront {
@@ -70,7 +66,7 @@ func newSlackFront(c slackSetup) *slackFront {
 	f := &slackFront{
 		reader: keptEnvelopes{&slack.Reader{API: c.api, HTTP: hc, Token: c.botToken, Repos: c.repos}},
 		events: c.events, links: c.links, readEvery: slackReadEvery, linkEvery: slackLinkEvery, absentEvery: slackAbsentEvery,
-		wait: wallClock{}.Wait, nudge: make(chan struct{}, 1), live: c.live,
+		wait: wallClock{}.Wait, nudge: make(chan struct{}, 1),
 	}
 	f.sock = &slack.Socket{API: c.api, HTTP: hc, Token: c.appToken, Handle: f.keep}
 	return f
@@ -105,23 +101,15 @@ func (f *slackFront) session(ctx context.Context, passes func(context.Context)) 
 	var once sync.Once
 	sock := *f.sock
 	sock.Greeted = func(gctx context.Context) {
-		f.setLive(true)
 		f.note(gctx, "")
 		if passes != nil {
 			once.Do(func() { running.Go(func() { passes(sctx) }) })
 		}
 	}
 	err := sock.Run(sctx)
-	f.setLive(false)
 	cancel()
 	running.Wait()
 	return err //nolint:wrapcheck // the socket's error carries the reason Settings shows
-}
-
-func (f *slackFront) setLive(up bool) {
-	if f.live != nil {
-		f.live.Store(up)
-	}
 }
 
 func (f *slackFront) note(ctx context.Context, reason string) {
@@ -173,10 +161,10 @@ func (f *slackFront) read(ctx context.Context) {
 
 // portalSlack is the portal's link to Slack: the socket opens on the organisation secret slack-app, the bot token is the
 // secret slack, and a line names the repositories whose settings name its channel.
-func portalSlack(svc *settings.Service, db *store.Store, repos *settings.RepoList, events *inbound.Service, live *atomic.Bool) *slackFront {
+func portalSlack(svc *settings.Service, db *store.Store, repos *settings.RepoList, events *inbound.Service) *slackFront {
 	return newSlackFront(slackSetup{
 		api: slack.API, appToken: orgSecret(svc, slackAppSecret), botToken: orgSecret(svc, string(domain.NotifySlack)),
-		repos: newSlackRepos(repos.Allowed, latestSpec(db), slog.Default()), events: events, links: db, live: live,
+		repos: newSlackRepos(repos.Allowed, latestSpec(db), slog.Default()), events: events, links: db,
 	})
 }
 

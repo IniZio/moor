@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -20,8 +18,9 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-// slackShowEvery is how long showing one card, or editing one status at an end, may take.
-const slackShowEvery = 30 * time.Second
+// slackRetryMost is the longest Retry-After moor waits out for its one more try of a call Slack rate limited. Two calls
+// of slackTimeout and this wait fit in the minute a show runs within; a longer wait is told on the task instead.
+const slackRetryMost = 20 * time.Second
 
 // statusStore keeps the message each thread has for its status: who may post it, and the timestamp of what was posted.
 type statusStore interface {
@@ -34,36 +33,40 @@ type statusStore interface {
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 }
 
+// taskNotes puts a row on a task that its page shows.
+type taskNotes interface {
+	RecordNote(ctx context.Context, id domain.TaskID, text string) (task.Outcome, error)
+}
+
 // statusSetup is what a slackStatus is made of: the Web API's address, the bot token it reads at each call, its store,
-// the repositories the organisation allows, the portal's public address, and whether the Slack link is up.
+// the repositories the organisation allows and the portal's public address.
 type statusSetup struct {
 	api       string
 	botToken  func(ctx context.Context) (string, error)
 	store     statusStore
 	allowed   func(ctx context.Context) ([]domain.Repo, error)
 	publicURL string
-	live      *atomic.Bool
 }
 
 // slackStatus shows a Slack thread's people what a route decided. Each thread keeps one message of its own: the card that
 // asks which repository, which the start turns into the status of the task, and which its end edits. It is never
 // posted twice, by two replicas, a redelivery or a restart. Everything it says is for the whole channel, but a note.
+// Every call it makes runs off its caller, after the caller's transaction committed, so a slow Slack holds no delivery
+// and no task's move. notes, when set, takes the row that says why a thread shows no status.
 type slackStatus struct {
+	offRead
 	poster  *slack.Poster
 	store   statusStore
 	allowed func(ctx context.Context) ([]domain.Repo, error)
 	public  string
-	live    *atomic.Bool
+	notes   taskNotes
+	pause   func(ctx context.Context, d time.Duration) bool
 }
 
 func newSlackStatus(c statusSetup) *slackStatus {
-	live := c.live
-	if live == nil {
-		live = &atomic.Bool{}
-	}
 	return &slackStatus{
 		poster: &slack.Poster{API: c.api, HTTP: &http.Client{Timeout: slackTimeout}, Token: c.botToken}, store: c.store,
-		allowed: c.allowed, public: strings.TrimRight(c.publicURL, "/"), live: live,
+		allowed: c.allowed, public: strings.TrimRight(c.publicURL, "/"), pause: wallClock{}.Wait,
 	}
 }
 
@@ -72,16 +75,17 @@ func portalSlackStatus(svc *settings.Service, db statusStore, allowed func(conte
 	return newSlackStatus(statusSetup{api: slack.API, botToken: orgSecret(svc, string(domain.NotifySlack)), store: db, allowed: allowed, publicURL: publicURL})
 }
 
-// withSlackCards gives the task service the watcher that edits a status when its task ends, off the call that moved the
-// task through show, and gives back the cards.
+// withSlackCards gives the task service the watcher that edits a status when its task ends, and gives back the cards.
+// Both run their calls to Slack through show, off their caller.
 func withSlackCards(tasks *task.Service, svc *settings.Service, db interface {
 	statusStore
 	taskThreads
 }, allowed func(context.Context) ([]domain.Repo, error), publicURL string, show func(context.Context, func(context.Context)),
 ) (*task.Service, *slackStatus) {
 	cards := portalSlackStatus(svc, db, allowed, publicURL)
+	cards.runner, cards.notes = show, tasks
 	ends := slackEnds(db, cards)
-	ends.show = show
+	ends.runner = show
 	tasks.NotifyMoved(ends.moved)
 	return tasks, cards
 }
@@ -91,16 +95,42 @@ func slackEnds(db taskThreads, s *slackStatus) *endEdits {
 	return newEndEdits(db, map[string]endEditor{string(slack.Source): s})
 }
 
-// Show shows a card, once. A card that cannot be shown is logged and costs the route nothing.
+// Show shows a card once, off the read pass. A card that cannot be shown is logged and costs the route nothing; a status
+// Slack did not post is told on its task.
 func (s *slackStatus) Show(ctx context.Context, c domain.Card) {
-	ctx, cancel := context.WithTimeout(ctx, slackShowEvery)
-	defer cancel()
-	at, err := slack.PlaceOf(c.Thread.Ref)
-	if err == nil {
-		err = s.show(ctx, c, at)
+	s.run(ctx, func(ctx context.Context) {
+		at, err := slack.PlaceOf(c.Thread.Ref)
+		if err == nil {
+			err = s.retried(ctx, func(ctx context.Context) error { return s.show(ctx, c, at) })
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "slack: show a card", "thread", c.Thread.Ref, "kind", c.Kind, "err", err)
+		}
+		if c.Kind == domain.CardStatus {
+			s.told(ctx, c.Task, err, "The Slack thread shows no status, as ")
+		}
+	})
+}
+
+// retried makes call, and once more after the Retry-After of an HTTP 429 no longer than slackRetryMost. Slack did nothing
+// on a 429, and the call gave its claim back, so the second try cannot post twice.
+func (s *slackStatus) retried(ctx context.Context, call func(context.Context) error) error {
+	err := call(ctx)
+	if o := slack.OutcomeOf("", err); o.Sent == slack.NotPosted && o.After > 0 && o.After <= slackRetryMost && s.pause(ctx, o.After) {
+		err = call(ctx)
 	}
-	if err != nil {
-		slog.WarnContext(ctx, "slack: show a card", "thread", c.Thread.Ref, "kind", c.Kind, "err", err)
+	return err
+}
+
+// told puts on the task why its thread does not show what lead says, when Slack did not take the call. Its claim was
+// given back, so the next mention in the thread posts the status.
+func (s *slackStatus) told(ctx context.Context, id domain.TaskID, err error, lead string) {
+	o := slack.OutcomeOf("", err)
+	if s.notes == nil || id == "" || o.Sent != slack.NotPosted {
+		return
+	}
+	if _, err := s.notes.RecordNote(ctx, id, lead+o.Reason+". Mention moor in the thread to post it again."); err != nil {
+		slog.WarnContext(ctx, "slack: tell the task its status was not posted", "task", id, "err", err)
 	}
 }
 
@@ -162,19 +192,20 @@ func (s *slackStatus) started(ctx context.Context, c domain.Card, at slack.Place
 
 var errLostStatus = errors.New("the thread's message was posted and its timestamp was lost, so it is not posted again")
 
-// kept stores the timestamp of the message a claim posted. A post Slack refused is given back, so a later try posts it; one
-// that failed on the way may have been made, and stays claimed.
+// kept stores the timestamp of the message a claim posted. A post Slack did not make, refused or rate limited, is given
+// back, so a later try posts it; one Slack may have made stays claimed.
 func (s *slackStatus) kept(ctx context.Context, k domain.ThreadKey, ts string, posted error) error {
-	if posted != nil {
-		if slack.NotPosted(posted) {
-			return errors.Join(posted, s.store.ReleaseStatus(ctx, k))
+	switch slack.OutcomeOf(ts, posted).Sent {
+	case slack.Posted:
+		if _, err := s.store.KeepStatus(ctx, k, ts); err != nil {
+			return fmt.Errorf("keep the timestamp %s of thread %s: %w", ts, k.Ref, err)
 		}
-		return posted
+		return nil
+	case slack.NotPosted:
+		return errors.Join(posted, s.store.ReleaseStatus(ctx, k))
+	case slack.Unknown:
 	}
-	if _, err := s.store.KeepStatus(ctx, k, ts); err != nil {
-		return fmt.Errorf("keep the timestamp %s of thread %s: %w", ts, k.Ref, err)
-	}
-	return nil
+	return posted
 }
 
 // note says something to one person in the thread. A refused start that lacks an agent key says where to add it.
@@ -253,106 +284,3 @@ func containsAction(list []domain.ForgeAction, a domain.ForgeAction) bool {
 	}
 	return false
 }
-
-// Active is whether the Slack link is up, which is when a portal with the app-level token has people in its threads.
-func (s *slackStatus) Active() bool { return s.live.Load() }
-
-// Edit makes the thread's status say how the task ended, once its message is known.
-func (s *slackStatus) Edit(ctx context.Context, t domain.Task, th endedThread) {
-	state, ended := endStates[t.State]
-	at, err := slack.PlaceOf(th.key.Ref)
-	switch {
-	case th.status == "" || !ended:
-		return
-	case th.status == domain.StatusPosting:
-		err = errLostStatus
-	case err == nil:
-		status := s.statusOf(t, "")
-		status.State = state
-		err = s.poster.EditStatus(ctx, at, th.status, status)
-	}
-	if err != nil {
-		slog.WarnContext(ctx, "slack: edit a status at the task's end", "task", t.ID, "thread", th.key.Ref, "err", err)
-	}
-}
-
-// endStates are how a task ends, and the word each says: done, stopped for a task cancelled or replaced, and failed for one
-// that failed or whose ask nobody answered.
-var endStates = map[domain.State]slack.StatusState{
-	domain.Done: slack.StatusDone, domain.Failed: slack.StatusFailed, domain.Unanswered: slack.StatusFailed,
-	domain.Cancelled: slack.StatusStopped, domain.Superseded: slack.StatusStopped,
-}
-
-// endedThread is the thread a task that ended was started on, and the timestamp of its status message.
-type endedThread struct {
-	key    domain.ThreadKey
-	status string
-}
-
-// endEditor edits, for a surface, the message its thread kept of a task's start. Active says whether the surface is
-// connected, so a portal with none looks nothing up.
-type endEditor interface {
-	Active() bool
-	Edit(ctx context.Context, t domain.Task, th endedThread)
-}
-
-type taskThreads interface {
-	ThreadOfTask(ctx context.Context, id domain.TaskID) (domain.ThreadKey, string, bool, error)
-}
-
-// endEdits is the one watcher of tasks that end. It finds the thread a task was started on and hands the task to the
-// editor of that thread's surface, so a surface plugs in as an editor beside the others and not as a watcher.
-type endEdits struct {
-	find    func(ctx context.Context, t domain.Task) (endedThread, bool, error)
-	editors map[string]endEditor
-	// show runs an edit off its caller and keeps count of it; nil runs it on a wait group of the watcher's own.
-	show func(ctx context.Context, fn func(context.Context))
-	runs sync.WaitGroup
-}
-
-func newEndEdits(threads taskThreads, editors map[string]endEditor) *endEdits {
-	find := func(ctx context.Context, t domain.Task) (endedThread, bool, error) {
-		k, ref, found, err := threads.ThreadOfTask(ctx, t.ID)
-		return endedThread{key: k, status: ref}, found, err //nolint:wrapcheck // the store names the task
-	}
-	return &endEdits{find: find, editors: editors}
-}
-
-func (e *endEdits) active() bool {
-	for _, ed := range e.editors {
-		if ed.Active() {
-			return true
-		}
-	}
-	return false
-}
-
-// moved is the task service's callback: a task that moved into an end is edited off its caller, so a slow surface never
-// holds a task's move. A task that moved within its end, or not into one, is left.
-func (e *endEdits) moved(ctx context.Context, t domain.Task, from domain.State) {
-	if _, ended := endStates[t.State]; from == t.State || !ended || !e.active() {
-		return
-	}
-	edit := func(ctx context.Context) {
-		th, found, err := e.find(ctx, t)
-		if err != nil {
-			slog.WarnContext(ctx, "find the thread of an ended task", "task", t.ID, "err", err)
-			return
-		}
-		if ed := e.editors[th.key.Surface]; found && ed != nil {
-			ed.Edit(ctx, t, th)
-		}
-	}
-	if e.show != nil {
-		e.show(ctx, edit)
-		return
-	}
-	e.runs.Go(func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), slackShowEvery)
-		defer cancel()
-		edit(ctx)
-	})
-}
-
-// wait waits for the edits begun on the watcher's own wait group.
-func (e *endEdits) wait() { e.runs.Wait() }
