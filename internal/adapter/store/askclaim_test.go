@@ -86,3 +86,25 @@ func (c claimer) release(claim DecisionClaim) {
 		c.t.Fatal(err)
 	}
 }
+
+// A decider whose lease ran out, with no other decider claiming the ask since, records no answer and is told its claim
+// was lost: the ask stays open for the next.
+func TestAnAnswerAfterItsOwnLeaseRanOutWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	ask, err := s.AddAsk(ctx, domain.Ask{
+		Key: "late", Kind: domain.AskPropose, From: domain.ServicePerson("nightly"), Text: "Reword it",
+		Spec: &domain.SpecChange{File: "tasks/check.yaml", Base: 1, Text: "name: Check\n"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := claimer{t: t, s: s, id: ask.ID}.won(10*time.Millisecond, "the claim")
+	time.Sleep(50 * time.Millisecond)
+	if got, err := s.AnswerHeld(ctx, late, domain.DropAnswer, "", "Kai"); !errors.Is(err, ErrClaimLost) || got.Answered {
+		t.Errorf("the late answer: %+v, %v; want %v and the ask open", got, err, ErrClaimLost)
+	}
+	if n := count(t, s, "SELECT count(*) FROM asks WHERE id = $1 AND answer IS NULL", ask.ID); n != 1 {
+		t.Errorf("the late answer was written, want none")
+	}
+}

@@ -35,6 +35,7 @@ func (a asks) decideTaskless(ctx context.Context, ask domain.Ask, answer string,
 	}
 	saving, cancel := context.WithTimeout(w, saveWithin)
 	tell, err := save(saving)
+	err = saveOutcome(saving, ask, err)
 	cancel()
 	var stale *domain.StaleSettingsError
 	var invalid *domain.InvalidSettingsError
