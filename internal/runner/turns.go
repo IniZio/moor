@@ -38,7 +38,7 @@ func (r *Runner) numberTurn(j *job, f wire.Fence, s SessionState) SessionState {
 		*j.turns = c
 		r.saveTurns(f.Task, c)
 	}
-	if s.Turn > 0 || s.Background {
+	if s.Turn > 0 || s.Background || c.Extra > 0 {
 		s.Turn += c.Extra
 	}
 	return s
