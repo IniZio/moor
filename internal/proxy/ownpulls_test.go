@@ -22,12 +22,32 @@ import (
 // pullForge is GitHub for a task that may close pull requests moor opened: it answers a node lookup from nodes,
 // and takes every write, which it records.
 type pullForge struct {
-	mu      sync.Mutex
-	nodes   map[string]string
-	broken  bool
-	hang    bool
-	lookups []string
-	taken   []string
+	mu       sync.Mutex
+	nodes    map[string]string
+	broken   bool
+	hang     bool
+	lookups  []string
+	taken    []string
+	stop     chan struct{}
+	released bool
+}
+
+// release lets every call that hangs go, so the server that holds them can close.
+func (f *pullForge) release() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.released {
+		f.released = true
+		close(f.stopped())
+	}
+}
+
+// stopped is the channel release closes. The caller holds mu.
+func (f *pullForge) stopped() chan struct{} {
+	if f.stop == nil {
+		f.stop = make(chan struct{})
+	}
+	return f.stop
 }
 
 func (f *pullForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -40,8 +60,12 @@ func (f *pullForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/graphql" && !strings.HasPrefix(strings.TrimSpace(env.Query), "mutation") {
 		f.lookups = append(f.lookups, r.Header.Get("Authorization"))
 		if f.hang {
+			stop := f.stopped()
 			f.mu.Unlock()
-			<-r.Context().Done()
+			select {
+			case <-r.Context().Done():
+			case <-stop:
+			}
 			f.mu.Lock()
 			return
 		}

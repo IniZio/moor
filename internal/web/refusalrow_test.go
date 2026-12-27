@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -8,6 +9,17 @@ import (
 
 // TestARefusalNoPersonCanAllowKeepsItsRowText pins what each row of a request with no Allow says. A reason added
 // to the domain with no row here fails it.
+// A refused node's row says what the node's own refusal says, not the step of every other GraphQL refusal.
+func TestARefusedNodeRowSaysOnlyTheNodesAdvice(t *testing.T) {
+	for _, detail := range []string{domain.NodeOffRepos, domain.NodeUnreadable, domain.NodeUnasked} {
+		advice, _ := domain.GraphQLAdvice(detail)
+		got := notAllowable(domain.BlockedRequest{Proxy: domain.BoxProxy, Reason: domain.DenyGraphQL, Detail: detail}, false)
+		if got != advice || strings.Contains(got, "graphql_mutations") {
+			t.Errorf("row for %q says %q, want %q", detail, got, advice)
+		}
+	}
+}
+
 func TestARefusalNoPersonCanAllowKeepsItsRowText(t *testing.T) {
 	want := map[domain.DenyReason]string{
 		domain.DenyHost:       "Needs a rule in settings",

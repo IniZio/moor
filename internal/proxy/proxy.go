@@ -483,7 +483,7 @@ func deny(r *http.Request, method, host string, port int, v verdict) *http.Respo
 		detail = ": " + v.detail
 	}
 	body := fmt.Sprintf("The organisation's policy refused %s %s:%d (%s%s).\n", method, host, port, v.reason, detail)
-	switch step := v.reason.NextStep(); {
+	switch step := domain.NextStepOf(v.reason, v.detail); {
 	case v.advice != "":
 		body += v.advice + "\n"
 	case v.reason.Allowable(v.entry):

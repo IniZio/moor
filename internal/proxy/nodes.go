@@ -20,7 +20,7 @@ func (p *Proxy) guardForge(in passed, gql []byte) *http.Response {
 }
 
 // guardNodes refuses a query to GitHub's API whose node field names anything but a pull request of a repository the
-// task may read, as a lookup of its id answers. gh pr checks reads a pull request's checks by its node id. It fails
+// task may read or one the Try opened, as a lookup of its id answers. gh pr checks reads a pull request's checks by its node id. It fails
 // closed.
 func (p *Proxy) guardNodes(in passed, gql []byte) *http.Response {
 	if in.host != githubAPI || gql == nil {
@@ -54,8 +54,8 @@ func queryNodes(body []byte) []string {
 	return ids
 }
 
-// nodeRefusal says why id may not pass, empty when it is a pull request on GitHub of a repository the task may read.
-// A lookup that failed or ran out of time is refused as unasked, never passed. A pull request's repository does not
+// nodeRefusal says why id may not pass, empty when it is a pull request on GitHub of a repository the task may read, or
+// one the Try's own copy opened. A lookup that failed or ran out of time is refused as unasked, never passed. A pull request's repository does not
 // change, so an answer stays in pullAddress's memory for the task's life and a failure does not.
 func (p *Proxy) nodeRefusal(in passed, id string) string {
 	address, err := p.pullAddress(in, id)
@@ -65,6 +65,9 @@ func (p *Proxy) nodeRefusal(in passed, id string) string {
 	case err != nil:
 		p.cfg.Log.Warn("node lookup", "err", err)
 		return domain.NodeUnasked
+	}
+	if in.v.copy != nil && strings.HasPrefix(id, domain.ShadowPullPrefix) {
+		return ""
 	}
 	u, err := url.Parse(address)
 	if err != nil || !strings.EqualFold(u.Host, githubWeb) {
