@@ -67,6 +67,35 @@ func TestTheDeskProxyAddsTheTaskTokenToItsTasksRepoSpecRead(t *testing.T) {
 	}
 }
 
+// The launcher's tool note gets the task token on its own task's route, as a POST, and on nothing wider.
+func TestTheDeskProxyGivesTheTaskTokenToItsOwnToolNotePostOnly(t *testing.T) {
+	g := newRig(t, policy(1), func(c *proxy.Config) { c.TaskToken = taskToken })
+	g.portal.set(policy(2, rule("portal", hostPort(g.home), "*")))
+	placeholder := http.Header{"Authorization": {"Bearer moor-placeholder-task"}}
+	waitFor(t, "the portal rule", func() bool {
+		resp, _ := do(t, g.client, http.MethodPost, g.home.URL+"/internal/tasks/7/tool-not-started", placeholder)
+		return resp.StatusCode == http.StatusCreated
+	})
+	auth := func(method, path string) string {
+		if resp, _ := do(t, g.client, method, g.home.URL+path, placeholder); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("%s %s: %s", method, path, resp.Status)
+		}
+		g.portal.mu.Lock()
+		defer g.portal.mu.Unlock()
+		return g.portal.calls[path]
+	}
+	for _, c := range []struct{ method, path, want string }{
+		{http.MethodPost, "/internal/tasks/7/tool-not-started", "Bearer " + taskToken},
+		{http.MethodGet, "/internal/tasks/7/tool-not-started", "Bearer moor-placeholder-task"},
+		{http.MethodPost, "/internal/tasks/8/tool-not-started", "Bearer moor-placeholder-task"},
+		{http.MethodPost, "/internal/tasks/7/tool-not-started/x", "Bearer moor-placeholder-task"},
+	} {
+		if got := auth(c.method, c.path); got != c.want {
+			t.Errorf("%s %s reached the portal with %q, want %q", c.method, c.path, got, c.want)
+		}
+	}
+}
+
 func TestAProxyWithoutATaskTokenLeavesThePortalCallAsItIs(t *testing.T) {
 	g := newRig(t, policy(1))
 	g.portal.set(policy(2, rule("portal", hostPort(g.home), "*")))
