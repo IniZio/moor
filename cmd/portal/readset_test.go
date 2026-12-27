@@ -104,11 +104,15 @@ func TestAPinnedSkillSourceIsReadWithATokenForItAlone(t *testing.T) {
 	}
 }
 
-// stubForge is a forge whose default branches are heads and whose .gitmodules files are modules, or that fails.
+// stubForge is a forge whose default branches are heads and whose .gitmodules files are modules, or that fails. It
+// serves the repositories public names with no token, and fails that ask with publicFail; asked counts those asks.
 type stubForge struct {
-	heads   map[domain.Repo]domain.Commit
-	modules map[domain.Commit]string
-	fail    error
+	heads      map[domain.Repo]domain.Commit
+	modules    map[domain.Commit]string
+	fail       error
+	public     map[domain.Repo]bool
+	publicFail error
+	asked      *int
 }
 
 func (s stubForge) DefaultCommit(_ context.Context, repo domain.Repo) (domain.Commit, error) {
@@ -117,6 +121,13 @@ func (s stubForge) DefaultCommit(_ context.Context, repo domain.Repo) (domain.Co
 
 func (s stubForge) FileAt(_ context.Context, _ domain.Repo, commit domain.Commit, _ string) ([]byte, error) {
 	return []byte(s.modules[commit]), nil
+}
+
+func (s stubForge) Public(_ context.Context, repo domain.Repo) (bool, error) {
+	if s.asked != nil {
+		*s.asked++
+	}
+	return s.public[repo], s.publicFail
 }
 
 func TestAForgeThatCannotBeReachedFailsTheStartWithTheReason(t *testing.T) {

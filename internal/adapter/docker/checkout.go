@@ -49,6 +49,10 @@ const mirrorUntrusted = 3
 // as it is and say what the first run checked out. A run cut short before the marker held no work, since the session starts only after it, so the next
 // run starts afresh. The clone is blobless: all commits and trees, and a file's content only once a checkout, diff or
 // blame reads it, which git then fetches through the same proxy rules. A forge that ignores the filter sends it all.
+// A submodule whose fetch the proxy refuses with domain.LeftOutHeader, a public one the task's read set left out, stays
+// an empty directory, and .git/moor-left-out beside the marker names it, so the marker's line stays "<what> at <commit>" for setup to read. Any other failed submodule fails the checkout. Each url .gitmodules gives
+// is data: one moor would not fetch, such as one that starts with "-", fails the checkout before git sees it, and the
+// mark counts only as a header of the probe's own 403, never in a url or a body.
 // With a mirror mounted read-only, git borrows its objects through an alternates file during the fetch, then copies its
 // packs in under the fill's lock taken shared, so the task's .git needs no mirror after. Git's stderr is kept to look for
 // the mirror's path: a broken mirror often exits 0 and quietly fetches everything from the forge.
@@ -65,7 +69,7 @@ git config --global --add "$forge" "git@$host:"
 git config --global --add "$forge" "ssh://git@$host/"
 git config --global protocol.ssh.allow never
 git config --global protocol.git.allow never
-if [ -f .git/moor-checkout ]; then echo "moor-head $(git rev-parse HEAD)"; cat .git/moor-checkout; exit 0; fi
+if [ -f .git/moor-checkout ]; then echo "moor-head $(git rev-parse HEAD)"; echo "$(cat .git/moor-checkout)$(cat .git/moor-left-out 2>/dev/null)"; exit 0; fi
 if [ -n "$mirror" ]; then
 	exec 3>&2 2>/tmp/moor-checkout.err
 	trap 'cat /tmp/moor-checkout.err >&3' EXIT
@@ -92,6 +96,34 @@ else
 	what=${what#origin/}
 	git checkout -q -f -B "$what" "origin/$what"
 fi
+git submodule -q init
+left='' nl='
+'
+git config -z --name-only --get-regexp '^submodule\..*\.url$' | tr '\0' '\n' >/tmp/moor-subs || true
+while IFS= read -r key; do
+	u=$(git config --get -- "$key"; echo .)
+	u=${u%.} && u=${u%"$nl"}
+	if [ "$(git config --get -- "${key%.url}.update" || :)" = none ]; then continue; fi
+	case $u in
+	-* | *[!A-Za-z0-9._~:/@%+-]*) ;;
+	http://?*/?* | https://?*/?* | ssh://?*/?*) u=ok:$u ;;
+	*/*@* | *://* | *@*/*:*) ;;
+	[A-Za-z0-9_]*@*:*/*) u=ok:$u ;;
+	esac
+	if [ "${u#ok:}" = "$u" ]; then
+		echo "moor: the url of $(printf %s "$key" | tr -cd 'A-Za-z0-9._/-') is not one moor fetches" >&2
+		exit 1
+	fi
+	u=${u#ok:}
+	: >/tmp/moor-probe
+	if ! GIT_TRACE_BARE=1 GIT_TRACE_CURL=/tmp/moor-probe git ls-remote -q -- "$u" HEAD >/dev/null 2>&1 </dev/null &&
+		awk '/^<= Recv header: HTTP\//{f = $5 == "403"; m = 0} f && index($0, "<= Recv header: ") == 1 && index(tolower(substr($0, 17)), tolower("` + domain.LeftOutHeader + `:")) == 1{m = 1} END{exit !m}' /tmp/moor-probe; then
+		git config -- "${key%.url}.update" none
+		r=${u%.git} o=${u%/*}
+		left="${left:+$left, }${o##*[/:]}/${r##*/}"
+	fi
+	rm -f /tmp/moor-probe
+done </tmp/moor-subs
 git submodule -q update --init --recursive --filter=blob:none
 fetched=$(find .git/objects -type f ! -path '*/info/*' -printf '%s\n' | awk '{s += $1} END {print s + 0}')
 echo "moor-fetched $fetched"
@@ -111,9 +143,10 @@ if [ -f .git/objects/info/alternates ]; then
 	exec 9<&-
 	rm .git/objects/info/alternates
 fi
-echo "$what at $(git rev-parse --short=12 HEAD)" > .git/moor-checkout
+if [ -n "$left" ]; then echo ", left out $left (public, not covered by the GitHub App)" >.git/moor-left-out; fi
+echo "$what at $(git rev-parse --short=12 HEAD)" >.git/moor-checkout
 echo "moor-head $(git rev-parse HEAD)"
-cat .git/moor-checkout`
+echo "$(cat .git/moor-checkout)$(cat .git/moor-left-out 2>/dev/null)"`
 
 // Checkout checks the repository out in the task's Box n as the Box user, once: a work tree checked out before, by
 // any Box, is kept, and Checkout gives what was checked out then, such as "main at 5f0e2b19c4d7". A failure gives

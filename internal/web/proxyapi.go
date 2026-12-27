@@ -112,6 +112,14 @@ func defaultPushesOf(list []domain.DefaultPush) []wire.DefaultPush {
 	return out
 }
 
+func wireRepos(rs []domain.Repo) []wire.Repo {
+	var out []wire.Repo
+	for _, a := range rs {
+		out = append(out, wire.Repo{Host: string(a.Host), Path: string(a.Path)})
+	}
+	return out
+}
+
 func policyOf(p domain.Policy) wire.Policy {
 	out := wire.Policy{
 		Version: p.Version, Repo: wire.Repo{Host: string(p.Repo.Host), Path: string(p.Repo.Path)},
@@ -120,9 +128,7 @@ func policyOf(p domain.Policy) wire.Policy {
 	for _, b := range p.ProtectedBranches {
 		out.ProtectedBranches = append(out.ProtectedBranches, string(b))
 	}
-	for _, a := range p.Allowed {
-		out.Allowed = append(out.Allowed, wire.Repo{Host: string(a.Host), Path: string(a.Path)})
-	}
+	out.Allowed, out.LeftOut = wireRepos(p.Allowed), wireRepos(p.LeftOut)
 	out.Ungranted = ungrantedOf(p.Ungranted)
 	for _, t := range p.Pushes {
 		out.Pushes = append(out.Pushes, wire.PushTarget{Host: string(t.Repo.Host), Path: string(t.Repo.Path), DefaultBranch: t.DefaultBranch})
