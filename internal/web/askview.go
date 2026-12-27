@@ -271,17 +271,25 @@ func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecC
 			s.fillTaskSpec(ctx, t, c, v)
 		}
 	case domain.RepoSpecKind:
-		if s.deps.RepoSpecs != nil {
-			diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, c.Base, c.Text)
-		}
-		if domain.ToolsTouched(diff) {
-			v.Reach = domain.ToolReach
-		}
+		diff = s.fillRepoSpec(ctx, t, c, v)
 	case domain.SettingsKind:
 		if s.deps.Settings != nil {
 			diff, _ = s.deps.Settings.DiffFrom(ctx, c.Base, c.Text)
 		}
 	}
+}
+
+// fillRepoSpec gives the diff of the repository settings proposal c, and sets the sentence on a tool server when c
+// changes the tools, or when the portal cannot tell, since it may add one.
+func (s *server) fillRepoSpec(ctx context.Context, t domain.Task, c domain.SpecChange, v *askView) []domain.DiffLine {
+	if s.deps.RepoSpecs == nil {
+		return nil
+	}
+	diff, _ := s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, c.Base, c.Text)
+	if changed, err := s.deps.RepoSpecs.ToolsChanged(ctx, t.Repo, c.Base, c.Text); changed || err != nil {
+		v.Reach = domain.ToolReach
+	}
+	return diff
 }
 
 // fillTaskSpec sets what applying the task spec proposal c reaches and how it moves t's access, and offers Allow for

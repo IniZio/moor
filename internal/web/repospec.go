@@ -33,6 +33,8 @@ type RepoSpecService interface {
 	RemoveSecret(ctx context.Context, in domain.RepoSecretSet) error
 	// DiffFrom is the change from version base of the repository's spec to text.
 	DiffFrom(ctx context.Context, repo domain.Repo, base int, text string) ([]domain.DiffLine, error)
+	// ToolsChanged says whether text changes the tool servers of version base, as both parse.
+	ToolsChanged(ctx context.Context, repo domain.Repo, base int, text string) (bool, error)
 }
 
 type docView struct {
