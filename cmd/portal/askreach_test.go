@@ -76,7 +76,7 @@ func (a *app) answerOf(id string, ask int64) string {
 	return got.AnswerLine()
 }
 
-// The run that asked is told what it reaches, and the proxy lets the request through within the second the sentence
+// The run that asked is told what it reaches, and the proxy lets the request through in the second or two the sentence
 // names: before the Apply it refuses, and the refusal's reason is the missing host.
 func TestAnAppliedHostProposalTellsTheAgentWhichHostItReachesAndWhenTheProxyLetsItIn(t *testing.T) {
 	t.Parallel()
@@ -87,6 +87,7 @@ func TestAnAppliedHostProposalTellsTheAgentWhichHostItReachesAndWhenTheProxyLets
 	if reaches(t, client, "http://"+host+"/news") {
 		t.Fatalf("the proxy let %s through before any Apply", host)
 	}
+	a.refusalKept("61")
 	if text, isErr := a.propose("61", map[string]any{"why": "Read the news", "task_spec": withHosts(v1, host)}); isErr {
 		t.Fatalf("the proposal was refused: %s", text)
 	}
@@ -96,14 +97,14 @@ func TestAnAppliedHostProposalTellsTheAgentWhichHostItReachesAndWhenTheProxyLets
 	ask := a.taskSpecAsks("61")[0]
 	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
 	want := fmt.Sprintf("moor answer to ask %d: Applied: v2 of this task's stored prompt is saved, and this run can now reach %s: GET|HEAD /**. "+
-		"Its proxy reads the change within a second, so retry the request after that.", ask.ID, host)
+		"Retry the request in a second or two, once moor reads the change.", ask.ID, host)
 	if got := a.answerOf("61", ask.ID); got != want {
 		t.Fatalf("typed %q, want %q", got, want)
 	}
 	applied := time.Now()
 	for !reaches(t, client, "http://"+host+"/news") {
 		if time.Since(applied) > domain.PolicyPoll+3*time.Second {
-			t.Fatalf("the proxy still refuses %s %s after the Apply, the sentence said within a second", host, time.Since(applied))
+			t.Fatalf("the proxy still refuses %s %s after the Apply, the sentence said a second or two", host, time.Since(applied))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -133,7 +134,7 @@ func TestAnApplyOverAVersionThatAlreadyHoldsTheHostSaysTheRunReachesItAndNeverNo
 	}
 	ask := a.taskSpecAsks("61")[0]
 	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
-	want := fmt.Sprintf("moor answer to ask %d: Applied: v3 of this task's stored prompt is saved, and this run could already reach %s: GET|HEAD /** since v2. "+
+	want := fmt.Sprintf("moor answer to ask %d: Applied: v3 of this task's stored prompt is saved, and this run could already reach %s: GET|HEAD /**. "+
 		"Its other changes reach later runs only. Retry the request.", ask.ID, advisoryHost)
 	if got := a.answerOf("61", ask.ID); got != want {
 		t.Errorf("typed %q, want %q", got, want)
@@ -197,7 +198,8 @@ func TestAChangeThatCannotBeDescribedIsTypedWithItsReasonAndNeverAsNoChange(t *t
 		"text that does not read":           {domain.SpecChange{File: "task/61", Base: 1, Text: "name: [unclosed\n"}, "line 1"},
 		"a base version that is not stored": {domain.SpecChange{File: "task/61", Base: 9, Text: withHosts(v1, advisoryHost)}, "9"},
 	} {
-		reach, _ := asks.reachOf(context.Background(), running, c.change)
+		after, _ := asks.reachOf(context.Background(), running, c.change)
+		reach := after(context.Background())
 		line := domain.Ask{Spec: &c.change}.Decided(domain.ApplyAnswer, 2, reach)
 		if !strings.Contains(reach.Unread, c.reason) || !strings.Contains(line, "could not be read (") || strings.Contains(line, "No change to access") {
 			t.Errorf("%s: unread %q, typed %q, want the reason said and no change never typed", name, reach.Unread, line)

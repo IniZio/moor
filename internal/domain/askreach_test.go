@@ -26,33 +26,69 @@ func mustEntry(t *testing.T, s string) Entry {
 
 func TestWhatAnAppliedProposalLetsTheRunReachIsSaidOnceForEachKindOfChange(t *testing.T) {
 	hn := hostLine(t, "hacker-news.firebaseio.com GET /**")
+	get := hn.Allow
 	a := proposalOf(OwnSpecDir + "812")
 	head := "Applied: v34 of this task's stored prompt is saved"
 	for name, c := range map[string]struct {
 		reach AppliedReach
 		want  string
 	}{
-		"a host the run did not reach": {
-			AppliedReach{Added: []HostAllow{hn}},
-			head + ", and this run can now reach hacker-news.firebaseio.com: GET /**. Its proxy reads the change within a second, so retry the request after that.",
+		"a host the run did not reach, refused before": {
+			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Listed: true, Gained: get, Retry: RetrySoon}}},
+			head + ", and this run can now reach hacker-news.firebaseio.com: GET /**. Retry the request in a second or two, once moor reads the change.",
+		},
+		"a host the run did not reach, never refused": {
+			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Listed: true, Gained: get}}},
+			head + ", and this run can now reach hacker-news.firebaseio.com: GET /**.",
 		},
 		"a host it reached already": {
-			AppliedReach{Held: []HostAllow{hn}, Since: 2},
-			head + ", and this run could already reach hacker-news.firebaseio.com: GET /** since v2. Retry the request.",
+			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Listed: true, Held: get, Retry: RetryNow}}},
+			head + ", and this run could already reach hacker-news.firebaseio.com: GET /**. Retry the request.",
 		},
 		"a grant and a host": {
-			AppliedReach{Grants: []string{"Adds read on docs-site"}, Added: []HostAllow{hn}},
+			AppliedReach{Grants: []string{"Adds read on docs-site"}, Hosts: []HostReach{{Host: hn.Host, Listed: true, Gained: get, Retry: RetrySoon}}},
 			head + ", and this run has its access now: Adds read on docs-site. This run can now reach hacker-news.firebaseio.com: GET /**. " +
-				"Its proxy reads the change within a second, so retry the request after that.",
+				"Retry the request in a second or two, once moor reads the change.",
 		},
-		"a host removed": {
-			AppliedReach{Removed: []HostPort{hn.Host}},
-			head + ", and this run can no longer reach hacker-news.firebaseio.com. Its proxy reads the change within a second, so retry the request after that.",
+		"a grant the run holds": {
+			AppliedReach{Already: []string{"read on docs-site"}, Later: true},
+			head + ", and this run already has read on docs-site. Its other changes reach later runs only.",
 		},
+		"a host dropped that another rule allows": {
+			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Kept: true}}},
+			head + ", and the saved text no longer lists hacker-news.firebaseio.com, but another rule still lets this run reach it.",
+		},
+		"a host dropped that nothing allows": {
+			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Lost: get}}},
+			head + ", and the saved text no longer lists hacker-news.firebaseio.com, so this run can no longer reach it.",
+		},
+		"a host line narrowed": {
+			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Listed: true, Held: []Entry{mustEntry(t, "GET /news")}, Lost: get}}},
+			head + ", and this run could already reach hacker-news.firebaseio.com: GET /news. This run can no longer reach hacker-news.firebaseio.com: GET /**.",
+		},
+		"a host the policy still refuses": {
+			AppliedReach{Hosts: []HostReach{{Host: hn.Host, Listed: true, Still: get}}},
+			head + ", and this run still cannot reach hacker-news.firebaseio.com: GET /**, so tell the person.",
+		},
+	} {
+		if got := a.Decided(ApplyAnswer, 34, c.reach); got != c.want {
+			t.Errorf("%s: typed %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestAnAppliedProposalWithAPromptChangeOrNoAccessChangeSaysWhatTheAgentDoesNext(t *testing.T) {
+	get := hostLine(t, "hacker-news.firebaseio.com GET /**")
+	a := proposalOf(OwnSpecDir + "812")
+	head := "Applied: v34 of this task's stored prompt is saved"
+	for name, c := range map[string]struct {
+		reach AppliedReach
+		want  string
+	}{
 		"a host and a prompt change": {
-			AppliedReach{Added: []HostAllow{hn}, Later: true},
+			AppliedReach{Hosts: []HostReach{{Host: get.Host, Listed: true, Gained: get.Allow, Retry: RetrySoon}}, Later: true},
 			head + ", and this run can now reach hacker-news.firebaseio.com: GET /**. Its other changes reach later runs only. " +
-				"Its proxy reads the change within a second, so retry the request after that.",
+				"Retry the request in a second or two, once moor reads the change.",
 		},
 		"a prompt change alone": {
 			AppliedReach{Later: true},
@@ -67,26 +103,74 @@ func TestWhatAnAppliedProposalLetsTheRunReachIsSaidOnceForEachKindOfChange(t *te
 		if got := a.Decided(ApplyAnswer, 34, c.reach); got != c.want {
 			t.Errorf("%s: typed %q, want %q", name, got, c.want)
 		}
-		if strings.Contains(a.Decided(ApplyAnswer, 34, c.reach), "No change to access") {
-			t.Errorf("%s: an Apply is typed no change to access", name)
+	}
+}
+
+// policyOf is a Judge whose policy before the Apply passes the requests in before and after it those in after, each
+// "host METHOD path" and split by " | ".
+func policyOf(before, after string) Judge {
+	return func(now bool, h HostPort, m Method, path string) bool {
+		list := before
+		if now {
+			list = after
+		}
+		return strings.Contains(" "+list+" ", " "+h.String()+" "+string(m)+" "+path+" ")
+	}
+}
+
+func TestReachOfJudgesEachHostByThePolicyBeforeAndAfterNotByTheText(t *testing.T) {
+	api := hostLine(t, "api.example.com GET /**")
+	news := hostLine(t, "news.example.com GET /**")
+	narrow := hostLine(t, "news.example.com GET /news")
+	refusedAt := func(h HostAllow, path string) []BlockedRequest {
+		return []BlockedRequest{{Host: string(h.Host.Host), Port: h.Host.Port, Method: "GET", Path: path}}
+	}
+	for name, c := range map[string]struct {
+		was, now []HostAllow
+		refused  []BlockedRequest
+		judge    Judge
+		want     HostReach
+	}{
+		"dropped from the text, still allowed by a rule": {
+			[]HostAllow{api},
+			nil, nil, policyOf("api.example.com GET /x", "api.example.com GET /x"),
+			HostReach{Host: api.Host, Kept: true},
+		},
+		"dropped and allowed nowhere": {
+			[]HostAllow{api},
+			nil, refusedAt(api, "/x"), policyOf("api.example.com GET /x", ""),
+			HostReach{Host: api.Host, Lost: api.Allow},
+		},
+		"added and refused before": {
+			nil,
+			[]HostAllow{news},
+			refusedAt(news, "/top"), policyOf("", "news.example.com GET /x | news.example.com GET /top"),
+			HostReach{Host: news.Host, Listed: true, Gained: news.Allow, Retry: RetrySoon},
+		},
+		"held by a row before the text listed it": {
+			nil,
+			[]HostAllow{news},
+			refusedAt(news, "/top"), policyOf("news.example.com GET /x | news.example.com GET /top", "news.example.com GET /x | news.example.com GET /top"),
+			HostReach{Host: news.Host, Listed: true, Held: news.Allow, Retry: RetryNow},
+		},
+		"narrowed": {
+			[]HostAllow{news},
+			[]HostAllow{narrow},
+			refusedAt(news, "/top"), policyOf("news.example.com GET /x | news.example.com GET /news | news.example.com GET /top", "news.example.com GET /news"),
+			HostReach{Host: news.Host, Listed: true, Held: narrow.Allow, Lost: news.Allow},
+		},
+		"listed but refused after": {
+			nil,
+			[]HostAllow{news},
+			nil, policyOf("", ""),
+			HostReach{Host: news.Host, Listed: true, Still: news.Allow},
+		},
+	} {
+		got := ReachOf(c.was, c.now, c.refused, Repo{}, c.judge)
+		if len(got) != 1 || sentenceOf(got[0]) != sentenceOf(c.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
 		}
 	}
 }
 
-func TestTheProxyReadsItsPolicyWithinTheSecondTheSentenceNames(t *testing.T) {
-	if PolicyPoll > 1e9 {
-		t.Fatalf("the proxy polls every %s, but Decided says it reads a change within a second", PolicyPoll)
-	}
-}
-
-func TestHostReachSortsTheHostsByWhetherTheRunReachedThem(t *testing.T) {
-	a, b, c := hostLine(t, "a.example.org GET /**"), hostLine(t, "b.example.org GET /**"), hostLine(t, "c.example.org GET /**")
-	b2 := hostLine(t, "b.example.org POST /x")
-	added, held, removed := HostReach([]HostAllow{a, b}, []HostAllow{b2, a, c})
-	if len(added) != 2 || added[0].Host != b.Host || added[1].Host != c.Host || len(held) != 1 || held[0].Host != a.Host || len(removed) != 0 {
-		t.Errorf("added %v, held %v, removed %v, want b and c added with b's other request, a held", added, held, removed)
-	}
-	if _, _, removed := HostReach([]HostAllow{a, b}, []HostAllow{a}); len(removed) != 1 || removed[0] != b.Host {
-		t.Errorf("removed %v, want b", removed)
-	}
-}
+func sentenceOf(h HostReach) string { return AppliedReach{Hosts: []HostReach{h}}.said() }

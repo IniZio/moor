@@ -247,17 +247,25 @@ func (a proxyAPI) boxPolicy(ctx context.Context, p domain.Policy, t domain.Task)
 	if err != nil {
 		return domain.Policy{}, err
 	}
+	if p, _, err = a.withTaskHosts(ctx, p, t); err != nil {
+		return domain.Policy{}, err
+	}
+	p.ReadOnly, p.Copies = t.Measured(), t.Copies()
+	return p, nil
+}
+
+// withTaskHosts is p with the hosts t's spec grants at the version it holds and the requests a person allowed after
+// they were blocked, and t's blocked requests.
+func (a proxyAPI) withTaskHosts(ctx context.Context, p domain.Policy, t domain.Task) (domain.Policy, []domain.BlockedRequest, error) {
 	hosts, err := grantedHosts(ctx, a.db, t)
 	if err != nil {
-		return domain.Policy{}, err
+		return domain.Policy{}, nil, err
 	}
 	blocked, err := a.svc.BlockedRequests(ctx, t.ID)
 	if err != nil {
-		return domain.Policy{}, err //nolint:wrapcheck // the service names the task
+		return domain.Policy{}, nil, err //nolint:wrapcheck // the service names the task
 	}
-	p = p.WithTaskHosts(domain.WithSpecAllows(hosts, blocked)).WithTaskAllows(blocked)
-	p.ReadOnly, p.Copies = t.Measured(), t.Copies()
-	return p, nil
+	return p.WithTaskHosts(domain.WithSpecAllows(hosts, blocked)).WithTaskAllows(blocked), blocked, nil
 }
 
 // ownPulls are the pull requests moor's tasks opened on t's repository. A draft and a task a Try measured get none,

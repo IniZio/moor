@@ -34,10 +34,12 @@ type asks struct {
 	trees func(context.Context, domain.Task) (func(repo string) bool, error)
 	// specSaved hears each version of a saved spec an Apply saves, as by the person applying it; nil hears none.
 	specSaved func(ctx context.Context, file string, v domain.SettingsVersion, by domain.Person, sight domain.Sight)
+	// policy is the policy a task's Box proxy reads and its blocked requests, as reaching sets it.
+	policy func(context.Context, domain.Task) (domain.Policy, []domain.BlockedRequest, error)
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -385,9 +387,11 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 	case err != nil:
 		return ask, err
 	}
-	line := ask.Decided(answer, ask.Spec.Base+1, reach)
+	var line string
 	if allow {
 		line = a.allowPrompts(ctx, t, ask, by)
+	} else {
+		line = ask.Decided(answer, ask.Spec.Base+1, reach(ctx))
 	}
 	if next := domain.CloneLine(reads); next != "" {
 		line += " " + next
