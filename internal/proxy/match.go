@@ -100,14 +100,14 @@ func reads(action string) bool {
 }
 
 // apiRead is the repository a GET or HEAD of GitHub's API under /repos/{owner}/{name} reads, when it is another one
-// than the task's that its repository settings' read list would open, else none.
+// than the task's that its repository settings' read list would open and has not, else none.
 func apiRead(pol *domain.Policy, host string, method domain.Method, path string) domain.Repo {
 	segs := strings.SplitN(strings.TrimPrefix(path, "/"), "/", 4)
 	if host != githubAPI || (method != "GET" && method != "HEAD") || len(segs) < 3 || segs[0] != "repos" || segs[1] == "" || segs[2] == "" {
 		return domain.Repo{}
 	}
 	repo := domain.Repo{Host: pol.Repo.Host, Path: domain.RepoPath(segs[1] + "/" + segs[2])}
-	if !pol.ReadListReaches(repo) {
+	if !pol.ReadListReaches(repo) || slices.ContainsFunc(pol.Ungranted.Granted, func(r domain.Repo) bool { return sameRepo(r, repo) }) {
 		return domain.Repo{}
 	}
 	return repo
@@ -161,12 +161,16 @@ func grantAllows(pol *domain.Policy, rules []domain.Rule, host string, method do
 }
 
 // granted is true when both bounds open the request on g's repository: an entry of r with {repo} as that repository,
-// and the row of the table for g's actions. An entry with no {repo} that matches has passed the request already.
-// Settings narrowed narrow every grant, and no row opens what they do not.
+// and the row of the table for g's actions, which a HEAD passes where a GET does. An entry with no {repo} that matches
+// has passed the request already. Settings narrowed narrow every grant, and no row opens what they do not.
 func granted(r domain.Rule, g domain.APIGrant, method domain.Method, path string) bool {
 	repo := string(g.Repo.Path)
+	row := method
+	if method == http.MethodHead {
+		row = http.MethodGet
+	}
 	opens := func(e domain.Entry) bool { return bind(e, repo, "", method, path) }
-	return slices.ContainsFunc(r.Allow.Entries, opens) && slices.ContainsFunc(domain.APIEntries(g.Repo, g.Actions), opens)
+	return slices.ContainsFunc(r.Allow.Entries, opens) && slices.ContainsFunc(domain.APIEntries(g.Repo, g.Actions), func(e domain.Entry) bool { return bind(e, repo, "", row, path) })
 }
 
 // asFetch is the path a request is judged by: for a push to a repository the task's grants give push on, the fetch of
