@@ -25,11 +25,14 @@ func (s *Service) Say(ctx context.Context, id domain.TaskID, by domain.Person, t
 }
 
 // SayHere types a line a person said into the session on this replica, and keeps it as a message of the task's
-// conversation once the runner took it or held it, held with what it waits for. A line that failed to save is logged:
-// it reached the agent all the same.
+// conversation once the runner took it or held it, held with what it waits for. Echo posts it in the task's chat thread
+// at once. A line that failed to save is logged: it reached the agent all the same.
 func (s *Service) SayHere(ctx context.Context, id domain.TaskID, by domain.Person, text string) (task.Outcome, bool, error) {
 	line := newLineID()
 	out, waits, err := s.typeAs(ctx, id, by, text, line)
+	if err == nil && s.d.Echo != nil {
+		s.d.Echo.Typed(context.WithoutCancel(ctx), id, by, text, line)
+	}
 	if err != nil || s.d.Messages == nil {
 		return out, waits != "", err
 	}

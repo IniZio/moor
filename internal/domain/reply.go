@@ -21,23 +21,43 @@ type Reply struct {
 	Text  string
 	Links string
 	More  string
+	// Unasked is words the agent did not pass to the reply tool, which stand for Text when it is empty: the agent's last
+	// words of a turn, or a line a person typed in moor.
+	Unasked Unasked
+}
+
+// Words are what the post says: the agent's text for the reply tool, else the words it did not pass.
+func (r Reply) Words() string {
+	if r.Text != "" {
+		return r.Text
+	}
+	return r.Unasked.Words()
+}
+
+// Asked is the reply as the agent asked for it: its text for the reply tool, then the links. A place that takes nothing
+// unasked, such as GitHub, posts this.
+func (r Reply) Asked() string {
+	return Reply{Text: r.Text, Links: r.Links}.Full()
 }
 
 // Full is the reply as it reads whole: the words, then the links.
 func (r Reply) Full() string {
-	if r.Text == "" || r.Links == "" {
-		return r.Text + r.Links
+	words := r.Words()
+	if words == "" || r.Links == "" {
+		return words + r.Links
 	}
-	return r.Text + "\n\n" + r.Links
+	return words + "\n\n" + r.Links
 }
 
 // Posted is where a reply landed and what a person must know about how. At is its address. Earlier is why an earlier
 // try's post of it may be in the thread already, empty when there was none: that try claimed it and was never confirmed.
-// Moved is why it is not where it was asked to go, empty when it is.
+// Moved is why it is not where it was asked to go, empty when it is. Before says nothing was posted now: an earlier try
+// posted the reply of this key at At.
 type Posted struct {
 	At      string
 	Earlier string
 	Moved   string
+	Before  bool
 }
 
 // Notes are the sentences a person reads under the posted reply: where it went, then an earlier try that may be there.
