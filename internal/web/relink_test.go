@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -106,7 +107,7 @@ func TestABoxStartThatMeetsAnUpdatePastTheBoundSaysTheRunnerIsReconnecting(t *te
 
 // stoppingServer is a portal replica whose Box starts meet an update, the first fail ones and then each one when fail
 // is negative, that begins to stop when stopping closes.
-func stoppingServer(t *testing.T, b *fakeBoxes, stopping <-chan struct{}) http.Handler {
+func stoppingServer(t *testing.T, b Boxes, stopping <-chan struct{}) http.Handler {
 	t.Helper()
 	cfg := Config{UserHeader: "X-User", InternalSecret: "s3cret", BoxWait: time.Minute, Stopping: stopping}
 	h, err := New(cfg, Deps{
@@ -119,29 +120,53 @@ func stoppingServer(t *testing.T, b *fakeBoxes, stopping <-chan struct{}) http.H
 	return h
 }
 
+// firstStart is Boxes that tell when the first Box start reaches them, which is when a call is waiting.
+type firstStart struct {
+	*fakeBoxes
+	arrived chan struct{}
+	once    sync.Once
+}
+
+func (f *firstStart) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error) {
+	f.once.Do(func() { close(f.arrived) })
+	return f.fakeBoxes.EnsureBox(ctx, id, name, fresh, reason)
+}
+
+// stopOnFirstStart closes stopping once the first Box start reaches b, and gives how long ago it did, so a test times
+// the answer from the stop and not from the connections made before the call waited.
+func stopOnFirstStart(b *firstStart, stopping chan struct{}) (since func() time.Duration) {
+	var at atomic.Int64
+	go func() {
+		<-b.arrived
+		at.Store(time.Now().UnixNano())
+		close(stopping)
+	}()
+	return func() time.Duration { return time.Since(time.Unix(0, at.Load())) }
+}
+
 // A Box start that waits for an update on a replica that begins to stop answers within the replica's last second, as
 // any Box wait does then, and one on a replica that stays waits for the link.
 func TestABoxStartThatWaitsOutAnUpdateAnswersWhenItsReplicaBeginsToStop(t *testing.T) {
-	const stopsAfter = 100 * time.Millisecond
+	const answersWithin = 500 * time.Millisecond
 	t.Run("box_start", func(t *testing.T) {
 		stopping := make(chan struct{})
-		srv := timedServer(t, stoppingServer(t, &fakeBoxes{err: errRestarting}, stopping))
-		time.AfterFunc(stopsAfter, func() { close(stopping) })
-		began := time.Now()
+		b := &firstStart{fakeBoxes: &fakeBoxes{err: errRestarting}, arrived: make(chan struct{})}
+		srv := timedServer(t, stoppingServer(t, b, stopping))
+		since := stopOnFirstStart(b, stopping)
 		text, isErr := callTool(t, srv, "box_start", map[string]any{"name": "main"})
-		if took := time.Since(began); isErr || took > stopsAfter+500*time.Millisecond ||
+		if took := since(); isErr || took > answersWithin ||
 			text != "main is still starting: its setup goes on. Call box_start with the name main again to wait for it.\n" {
 			t.Fatalf("after %s: error %v, text %q", took, isErr, text)
 		}
 	})
 	t.Run("desk route", func(t *testing.T) {
 		stopping := make(chan struct{})
-		h := stoppingServer(t, &fakeBoxes{token: "task.ok", err: errRestarting}, stopping)
-		time.AfterFunc(stopsAfter, func() { close(stopping) })
-		began := time.Now()
+		b := &firstStart{fakeBoxes: &fakeBoxes{token: "task.ok", err: errRestarting}, arrived: make(chan struct{})}
+		h := stoppingServer(t, b, stopping)
+		since := stopOnFirstStart(b, stopping)
 		w := askBox(h, "/internal/tasks/7/box", "task.ok")
-		if took := time.Since(began); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "reconnecting") ||
-			took > stopsAfter+500*time.Millisecond {
+		if took := since(); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "reconnecting") ||
+			took > answersWithin {
 			t.Fatalf("after %s: got %d %s", took, w.Code, w.Body.String())
 		}
 	})

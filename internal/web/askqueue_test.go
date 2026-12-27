@@ -141,8 +141,12 @@ func TestAnAnswerAnOlderReplicaRefusedIsSentAgainByAPersonOnly(t *testing.T) {
 	if code, got := postAsk(t, near, "Mia", 1, "answer", "howdy"); code != http.StatusOK || got.Delivery != "failed" || got.Undelivered != "Lee has the keyboard." {
 		t.Fatalf("answer through an older holder while Lee steers: %d %+v", code, got)
 	}
-	holder := askServer(t, askDeps(q, steerable{k}))
+	kb := &conversation.Keyboard{}
+	deps := askDeps(q, steerable{k})
+	deps.Keyboard = kb
+	holder := askServer(t, deps)
 	_ = steerAs(t, holder, "Lee").Close(websocket.StatusNormalClosure, "")
+	eventually(t, "Lee let go of the keyboard", func() bool { _, name := kb.Holder("7"); return name == "" })
 	callTool(t, holder, "ask", map[string]any{"question": "Which port?"})
 	if code, got := postAsk(t, holder, "Mia", 2, "answer", "8080"); code != http.StatusOK || got.Delivery != "delivered" {
 		t.Fatalf("a later answer: %d %+v", code, got)
