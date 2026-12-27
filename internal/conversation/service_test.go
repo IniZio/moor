@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +21,12 @@ type desk struct {
 	said []string
 	kept []domain.MessageData
 	asks []domain.Ask
+	// echoed is each typed line Echo posted, as "<line id> <by>: <text>".
+	echoed []string
+}
+
+func (d *desk) Typed(_ context.Context, _ domain.TaskID, by domain.Person, text, line string) {
+	d.echoed = append(d.echoed, line+" "+string(by)+": "+text)
 }
 
 func (d *desk) Load(context.Context, domain.TaskID) (domain.Task, error) {
@@ -75,7 +82,7 @@ func (d *desk) Deliver(_ context.Context, _ domain.TaskID, ask int64, how domain
 
 func (d *desk) service() (*Service, *Keyboard) {
 	k := &Keyboard{}
-	return New(Deps{Tasks: d, Act: d, Lines: d, Peers: d, Asks: d, Messages: d, Keyboard: k}), k
+	return New(Deps{Tasks: d, Act: d, Lines: d, Peers: d, Asks: d, Messages: d, Echo: d, Keyboard: k}), k
 }
 
 func TestALineSaidIsTypedAndKept(t *testing.T) {
@@ -135,5 +142,30 @@ func TestAnswersWaitForTheKeyboardAndGoInTheOrderGiven(t *testing.T) {
 	s.Leave(context.Background(), "7", lee)
 	if want := []string{"moor answer to ask 2: 8080", "moor answer to ask 1: howdy"}; !slices.Equal(d.typed, want) || len(d.kept) != 0 {
 		t.Errorf("typed %q, want %q; kept %+v", d.typed, want, d.kept)
+	}
+}
+
+// A line typed in moor is posted to its task's thread once, at typing time, under its own line id. An ask's answer, and a
+// line another replica types, are not posted here.
+func TestOnlyALineTypedHereIsPostedToTheThread(t *testing.T) {
+	d := &desk{state: domain.Running, asks: []domain.Ask{{ID: 2, Task: "7", Answered: true, Answer: "8080", Delivery: domain.AnswerDue}}}
+	s, _ := d.service()
+	if _, err := s.Say(context.Background(), "7", "Mia", "add a test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Say(context.Background(), "7", "Mia", "add a test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Deliver(context.Background(), d.asks[0], "mia"); err != nil {
+		t.Fatal(err)
+	}
+	far := &desk{state: domain.Running, far: "http://two"}
+	fs, _ := far.service()
+	if _, err := fs.Say(context.Background(), "7", "Mia", "add a test"); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("posted to the thread: %q", d.echoed)
+	if len(d.echoed) != 2 || len(far.echoed) != 0 || d.echoed[0] == d.echoed[1] || !strings.HasSuffix(d.echoed[0], " Mia: add a test") || !strings.HasPrefix(d.echoed[0], "line-") {
+		t.Errorf("echoed here %q, there %q, want each line typed here once under its own id, and no ask's answer", d.echoed, far.echoed)
 	}
 }
