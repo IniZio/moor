@@ -1169,6 +1169,9 @@ templ lockBox(v runView) {
 			}
 			@detailRow("GitHub access") {
 				{ v.Access.Value }<span class="os-text" data-tone="muted">{ v.Access.Tail() }</span>
+				if v.Access.Lacks != "" {
+					<div class="os-text" data-tone="muted" id="access-lacks">{ v.Access.Lacks }</div>
+				}
 			}
 			@detailRow("Checked out") {
 				switch  {

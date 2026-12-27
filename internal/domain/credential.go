@@ -58,6 +58,8 @@ func (c Credential) validate() error {
 type CredentialValue struct {
 	Value   string
 	Expires time.Time
+	// Lack is what a GitHub token went without, which the portal tells the task once. The proxy is never sent it.
+	Lack Lack
 }
 
 // AppKeys is a GitHub App credential with its secrets open, for the code that acts as the App.

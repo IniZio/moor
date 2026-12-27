@@ -161,7 +161,7 @@ func (f *Fake) Grant(perms map[string]string) {
 }
 
 // asked are the permissions an installation shows when Grant set none: those moor asks of an organisation, which leave
-// Issues at read.
+// Issues at read. It holds no commit statuses and no Dependabot alerts, and a token request that names one answers 422.
 var asked = map[string]string{"contents": "write", "pull_requests": "write", "checks": "write", "issues": "read", "metadata": "read"}
 
 func (f *Fake) installationPermissions() map[string]string {
@@ -268,12 +268,13 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request, installation string
 	reply(w, http.StatusCreated, map[string]any{"token": token, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
 }
 
+// grants is true when every permission a token request names is one the installation holds, at that level or a higher one.
+// GitHub's documentation says "The installation access token cannot be granted permissions that the app was not
+// granted", and answers 422 to a request that asks one. A request that names none gets all the installation holds.
 func (f *Fake) grants(asked map[string]string) bool {
-	if f.granted == nil {
-		return true
-	}
+	held := f.installationPermissions()
 	for name, level := range asked {
-		has, ok := f.granted[name]
+		has, ok := held[name]
 		if !ok || (level == "write" && has != "write") {
 			return false
 		}

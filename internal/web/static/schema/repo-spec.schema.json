@@ -150,7 +150,8 @@
                           "pull_request",
                           "comment",
                           "review",
-                          "label"
+                          "label",
+                          "alerts"
                         ]
                       },
                       {

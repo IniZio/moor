@@ -51,6 +51,7 @@ var accessChoices = []formChoice{
 	{Value: string(domain.ForgeComment), Label: "Comment", Hint: "On issues and pull requests"},
 	{Value: string(domain.ForgeReview), Label: "Review", Hint: "Leave a pull request review"},
 	{Value: string(domain.ForgeLabel), Label: "Label", Hint: "Add and remove labels"},
+	{Value: string(domain.ForgeAlerts), Label: "Dependabot alerts", Hint: "Read the repository's alerts, where its App holds them"},
 }
 
 const yamlView = "?view=yaml"

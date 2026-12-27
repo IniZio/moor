@@ -16,6 +16,7 @@ const (
 	ForgeComment     ForgeAction = "comment"
 	ForgeReview      ForgeAction = "review"
 	ForgeLabel       ForgeAction = "label"
+	ForgeAlerts      ForgeAction = "alerts"
 )
 
 // AreaAccess is the level a forge token asks for one area: none, read or write, which order as their text does.
@@ -26,26 +27,34 @@ const (
 	AccessWrite AreaAccess = "write"
 )
 
-// ForgeScope is what a task's forge token asks, by area. The zero scope asks nothing: the task gets no token.
+// ForgeScope is what a task's forge token asks, by area. The zero scope asks nothing: the task gets no token. Contents
+// and PullRequests are required areas. Checks, Statuses and Alerts are optional, as Area.Optional says: a token asks
+// each only where the installation holds it, so an App not yet granted them still gives the task its token.
 type ForgeScope struct {
 	Contents     AreaAccess
 	PullRequests AreaAccess
+	Checks       AreaAccess
+	Statuses     AreaAccess
+	Alerts       AreaAccess
 }
 
-// actionScopes are the token areas each action needs. Any action reads; push writes contents, and the pull request
-// actions write pull requests, since a comment on a pull request takes pull_requests: write.
+// actionScopes are the token areas each action needs. Any action reads, CI results too; push writes contents, and the
+// pull request actions write pull requests, since a comment on a pull request takes pull_requests: write. Alerts reads
+// the repository and its Dependabot alerts, and no more: only that word asks for the alerts.
 var actionScopes = map[ForgeAction]ForgeScope{
-	ForgeRead:        {Contents: AccessRead, PullRequests: AccessRead},
-	ForgePush:        {Contents: AccessWrite, PullRequests: AccessRead},
-	ForgePullRequest: {Contents: AccessRead, PullRequests: AccessWrite},
-	ForgeComment:     {Contents: AccessRead, PullRequests: AccessWrite},
-	ForgeReview:      {Contents: AccessRead, PullRequests: AccessWrite},
-	ForgeLabel:       {Contents: AccessRead, PullRequests: AccessWrite},
+	ForgeRead:        {Contents: AccessRead, PullRequests: AccessRead, Checks: AccessRead, Statuses: AccessRead},
+	ForgePush:        {Contents: AccessWrite, PullRequests: AccessRead, Checks: AccessRead, Statuses: AccessRead},
+	ForgePullRequest: {Contents: AccessRead, PullRequests: AccessWrite, Checks: AccessRead, Statuses: AccessRead},
+	ForgeComment:     {Contents: AccessRead, PullRequests: AccessWrite, Checks: AccessRead, Statuses: AccessRead},
+	ForgeReview:      {Contents: AccessRead, PullRequests: AccessWrite, Checks: AccessRead, Statuses: AccessRead},
+	ForgeLabel:       {Contents: AccessRead, PullRequests: AccessWrite, Checks: AccessRead, Statuses: AccessRead},
+	ForgeAlerts:      {Contents: AccessRead, Alerts: AccessRead},
 }
 
 // actionAPI is what each action opens of a repository's GitHub API, as entries whose {repo} is that repository: the
 // table for every repository besides its own that a task is granted, within what Settings allow there. Every action
-// but push reads, as actionScopes says. Opening a pull request also opens the pulls path to POST. Comments, reviews and labels go by GraphQL, which the
+// but push reads, as actionScopes says. Alerts opens only the repository's Dependabot alerts, which the task's own repository
+// has inside Settings' GET /repos/{repo}/**. Opening a pull request also opens the pulls path to POST. Comments, reviews and labels go by GraphQL, which the
 // rule's graphql_mutations judge, so they open no REST write. Push is git and opens no API path.
 var actionAPI = map[ForgeAction][]Entry{
 	ForgeRead:        {apiRead},
@@ -54,6 +63,7 @@ var actionAPI = map[ForgeAction][]Entry{
 	ForgeComment:     {apiRead},
 	ForgeReview:      {apiRead},
 	ForgeLabel:       {apiRead},
+	ForgeAlerts:      {{Methods: []Method{"GET"}, Path: "/repos/{repo}/dependabot/alerts"}},
 }
 
 var apiRead = Entry{Methods: []Method{"GET"}, Path: "/repos/{repo}/**"}
@@ -86,8 +96,7 @@ func ValidateForge(actions []ForgeAction) error {
 func ScopeOf(actions []ForgeAction) ForgeScope {
 	var s ForgeScope
 	for _, a := range actions {
-		got := actionScopes[a]
-		s.Contents, s.PullRequests = max(s.Contents, got.Contents), max(s.PullRequests, got.PullRequests)
+		s = s.Union(actionScopes[a])
 	}
 	return s
 }
@@ -97,29 +106,16 @@ func (s ForgeScope) None() bool { return s == ForgeScope{} }
 
 // ReadOnly is the scope with every area it asks at read level.
 func (s ForgeScope) ReadOnly() ForgeScope {
-	down := func(a AreaAccess) AreaAccess {
-		if a == AccessWrite {
-			return AccessRead
+	for _, d := range areaDocs {
+		if *s.area(d.area) == AccessWrite {
+			*s.area(d.area) = AccessRead
 		}
-		return a
 	}
-	return ForgeScope{Contents: down(s.Contents), PullRequests: down(s.PullRequests)}
+	return s
 }
 
 // String names the areas the scope asks, as a person reads them: "contents: write and pull requests: read".
-func (s ForgeScope) String() string {
-	var parts []string
-	if s.Contents != "" {
-		parts = append(parts, "contents: "+string(s.Contents))
-	}
-	if s.PullRequests != "" {
-		parts = append(parts, "pull requests: "+string(s.PullRequests))
-	}
-	if len(parts) == 0 {
-		return "nothing"
-	}
-	return strings.Join(parts, " and ")
-}
+func (s ForgeScope) String() string { return AsksText(s.Asks()) }
 
 // ForgeGrant is one entry of a task spec's permissions.forge: the actions it grants on Repo, or with Here, the "." key,
 // on the repository the run was started on.

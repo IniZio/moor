@@ -255,6 +255,7 @@ var forgeWords = map[domain.ForgeAction][2]string{
 	domain.ForgeComment:     {"comment", "comment on a pull request"},
 	domain.ForgeReview:      {"review", "review pull requests"},
 	domain.ForgeLabel:       {"label", "label pull requests"},
+	domain.ForgeAlerts:      {"alerts", "read Dependabot alerts"},
 }
 
 // accessOf says what a saved task may reach: a short line for the head, "2 hosts · read, comment", and a sentence of what

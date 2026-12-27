@@ -236,7 +236,7 @@ func (resultsDoc) JSONSchema() *jsonschema.Schema {
 
 type permissions struct {
 	Hosts       []repoHostDoc       `json:"hosts,omitempty" jsonschema_description:"Hosts its runs may reach with no key. A host alone may only be read."`
-	Forge       forgeDoc            `json:"forge,omitempty" jsonschema_description:"GitHub access per repository: \".\" is the one the run started on. pull_request needs push. On another repository, comment, review and label only read it."`
+	Forge       forgeDoc            `json:"forge,omitempty" jsonschema_description:"GitHub access per repository: \".\" is the one the run started on. pull_request needs push. On another repository, comment, review and label only read it. alerts reads the repository's Dependabot alerts, and only where the GitHub App holds that permission."`
 	PushDefault map[string][]string `json:"push_default,omitempty" jsonschema_description:"Old spelling of a push rule; still read. Per repository, the paths a run may push straight to the default branch, fast-forward only."`
 	Tasks       []string            `json:"tasks,omitempty" jsonschema_description:"Saved tasks its runs may start, by name. A task started this way starts nothing."`
 }
@@ -252,7 +252,7 @@ func (forgeDoc) JSONSchema() *jsonschema.Schema {
 
 // forgeActions is the schema of the actions one repository's entry lists.
 func forgeActions() *jsonschema.Schema {
-	actions := []any{"read", "push", "pull_request", "comment", "review", "label"}
+	actions := []any{"read", "push", "pull_request", "comment", "review", "label", "alerts"}
 	rule := withDesc(obj(props{
 		{"push", withDesc(obj(props{
 			{"branches", withDesc(&jsonschema.Schema{Type: "array", MinItems: ptr(uint64(1)), UniqueItems: true, Items: &jsonschema.Schema{Type: "string", MinLength: ptr(uint64(1))}}, "Branches a run may push to, fast-forward only.")},

@@ -66,10 +66,10 @@ func accessBegan(a domain.StartAccess) string {
 }
 
 // accessView is the GitHub access row of a task's Details, and the line of task_read.
-type accessView struct{ Value, Why string }
+type accessView struct{ Value, Why, Lacks string }
 
 func startAccessOf(a domain.StartAccess) accessView {
-	return accessView{Value: accessActions(a), Why: accessWhy(a)}
+	return accessView{Value: accessActions(a), Why: accessWhy(a), Lacks: a.Lacks}
 }
 
 // Tail is what follows the value: a dot and who decided it, or nothing when nothing recorded it.
@@ -82,6 +82,15 @@ func (v accessView) Tail() string {
 
 // Line is the view as one line of words.
 func (v accessView) Line() string { return v.Value + v.Tail() }
+
+// Lines is the view as the lines of task_read: the access, and one more when the task's token went without an area.
+func (v accessView) Lines() string {
+	out := "GitHub access: " + v.Line() + "\n"
+	if v.Lacks != "" {
+		out += "GitHub access: " + v.Lacks + "\n"
+	}
+	return out
+}
 
 // promptsWords is what a prompt on a repository starts with, and says when its settings give nothing.
 func promptsWords(a domain.StartAccess) string {
