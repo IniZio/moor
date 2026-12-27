@@ -92,7 +92,8 @@ and checksum.
   from it. That hook needs root, so the script runs `update-ca-certificates` under `unshare -r`. The file name carries the
   certificate's hash, so a Box from a warm image takes its own proxy's certificate. The Java store keeps earlier ones,
   whose keys ended with their proxies. A JDK from mise or a tarball keeps its own store. `NODE_USE_ENV_PROXY=1` sends
-  Node's `fetch` through `HTTPS_PROXY`.
+  Node's `fetch` through `HTTPS_PROXY`. Yarn 4 reads no proxy variable of that name, so the shell sets `YARN_HTTPS_PROXY` and
+  `YARN_HTTP_PROXY` to the same values.
 - **The browser uses the Box egress proxy.** The shell sets `AGENT_BROWSER_PROXY` to `HTTPS_PROXY`. Without it,
   agent-browser takes `HTTP_PROXY`, the relay, which refuses HTTPS tunnels. agent-browser answers the proxy's password
   challenge itself, so Chromium's command line carries no password. `AGENT_BROWSER_CA_CERT` points at the proxy's
