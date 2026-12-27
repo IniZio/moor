@@ -96,7 +96,7 @@ func TestASubmoduleOffTheListFailsTheBuildAtOnceWithTheFourLinesOfTheForgeRefusa
 	if err == nil {
 		t.Fatal("a build whose submodule the forge refuses passed")
 	}
-	refusal := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", "git clone", "http://"+host+"/example-org/lib.git")
+	refusal := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", "git clone", "http://"+host+"/example-org/lib.git", false)
 	if want := "check out: " + strings.TrimSuffix(refusal, "\n"); err.Error() != want {
 		t.Errorf("the build failed with %q, want only the four lines, with no credential prompt or second attempt:\n%s", err, want)
 	}

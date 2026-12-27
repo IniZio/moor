@@ -187,9 +187,10 @@ func pushToSubmoduleRefused(t *testing.T, box string, src repoSource) {
 // from the git server at addr.
 func secretLibRefusal(addr string) string {
 	return "moor refused git clone http://" + addr + "/example-org/secret-lib.git\n" +
-		"repository github.com/example-org/secret-lib: this task gives no GitHub access on example-org/secret-lib, so it cannot read example-org/secret-lib\n" +
-		"Narrowest line: permissions.forge: {example-org/secret-lib: [read]}\n" +
-		"Propose that line as a change to this task's stored prompt with the propose tool: call it with no arguments to read the stored prompt, then again with why, target task_spec and edits that set that line's key to its whole new value. List every refusal in this task: the refused tool"
+		"repository github.com/example-org/secret-lib: neither the repository settings nor this task give GitHub access on example-org/secret-lib, so it cannot read example-org/secret-lib\n" +
+		"Narrowest line: read: [github.com/example-org/secret-lib] in the repository settings\n" +
+		"Propose it with the propose tool: call it with no arguments to read the repository settings, then again with why, target repo_spec and edits that set read to its whole new list. " +
+		"For push on example-org/secret-lib, propose permissions.forge: {example-org/secret-lib: [read, push]} with target task_spec instead. List every refusal in this task: the refused tool"
 }
 
 func checkoutOffTheList(t *testing.T, pt *portal, tasks personTasks, prefix string, src repoSource) {

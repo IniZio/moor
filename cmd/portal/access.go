@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -206,7 +207,7 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, 
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	p, err := taskPolicy(ctx, a.svc, a.reads, kind, a.portal, t)
+	p, reads, err := taskPolicy(ctx, a.svc, a.reads, kind, a.portal, t)
 	if err != nil {
 		return domain.Policy{}, err
 	}
@@ -224,16 +225,16 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, 
 	p.DefaultPush = t.DefaultPushes()
 	p.NoOwnPush = !t.PushesOwn()
 	if kind == domain.BoxProxy && err == nil {
-		p.APIGrants = a.apiGrants(ctx, t)
+		p.APIGrants = a.apiGrants(ctx, t, reads)
 	}
 	return p.WithPreset(), err
 }
 
-// apiGrants are the repositories t's grants open GitHub API paths on, bounded by the repositories Settings lists,
-// which it asks GitHub for only when t grants another repository an action. A list GitHub cannot give opens none,
-// and the rest of the policy still serves; the proxy's next read asks again.
-func (a proxyAPI) apiGrants(ctx context.Context, t domain.Task) []domain.APIGrant {
-	grants, err := t.APIGrants(func() ([]domain.Repo, error) { return a.reads.listed(ctx) })
+// apiGrants are the repositories t's access over reads opens GitHub API paths on, bounded by the repositories Settings
+// lists, which it asks GitHub for only when t may reach another repository. A list GitHub cannot give opens none, and
+// the rest of the policy still serves; the proxy's next read asks again.
+func (a proxyAPI) apiGrants(ctx context.Context, t domain.Task, reads domain.ReadSet) []domain.APIGrant {
+	grants, err := t.APIGrants(reads, func() ([]domain.Repo, error) { return a.reads.listed(ctx) })
 	if err != nil {
 		a.log.Warn("no other repository's API opens: the App's installations could not be listed", "task", t.ID, "err", err)
 	}
@@ -278,29 +279,36 @@ func (a proxyAPI) pushTargets(ctx context.Context, t domain.Task) []domain.PushT
 	return out
 }
 
-// taskPolicy is the settings' policy for the proxy of kind of t, over its read set and the repositories it is granted.
-func taskPolicy(ctx context.Context, svc *settings.Service, rs *readSets, kind domain.ProxyKind, portal domain.Rule, t domain.Task) (domain.Policy, error) {
+// taskPolicy is the settings' policy for the proxy of kind of t, over its read set and the repositories it is granted,
+// and that read set.
+func taskPolicy(ctx context.Context, svc *settings.Service, rs *readSets, kind domain.ProxyKind, portal domain.Rule, t domain.Task) (domain.Policy, domain.ReadSet, error) {
 	reads, err := rs.For(ctx, t.Repo, t.HomeCommit)
 	if err != nil {
-		return domain.Policy{}, err
+		return domain.Policy{}, domain.ReadSet{}, err
 	}
 	reads = reads.WithGrants(t.Repos)
 	own, _ := t.KeyHolder()
 	p, err := svc.Policy(ctx, kind, own, portal, reads, t.GrantedIn(reads))
-	return p, err //nolint:wrapcheck // the web branches on the service's own errors
+	return p, reads, err //nolint:wrapcheck // the web branches on the service's own errors
 }
 
-// readableRepos gives the repositories of a task that its Box proxy fetches with its forge credentials.
+// readableRepos gives the repositories of a task that its Box proxy fetches with its forge credentials and forge_clone
+// checks out: of those it is granted and those its repository settings read. A submodule or pinned skill source is
+// fetched by git alone and checked out by no forge_clone.
 func readableRepos(svc *settings.Service, rs *readSets) func(context.Context, domain.Task) ([]domain.Repo, error) {
 	return func(ctx context.Context, t domain.Task) ([]domain.Repo, error) {
-		p, err := taskPolicy(ctx, svc, rs, domain.BoxProxy, domain.Rule{}, t)
+		p, reads, err := taskPolicy(ctx, svc, rs, domain.BoxProxy, domain.Rule{}, t)
 		if err != nil {
 			return nil, err
 		}
-		var out []domain.Repo
+		candidates := reads.SpecReads()
 		for _, r := range t.Repos {
-			if p.FetchesWithCredentials(r.Repo) {
-				out = append(out, r.Repo)
+			candidates = append(candidates, r.Repo)
+		}
+		var out []domain.Repo
+		for _, r := range candidates {
+			if p.FetchesWithCredentials(r) && !slices.Contains(out, r) {
+				out = append(out, r)
 			}
 		}
 		return out, nil
@@ -366,7 +374,8 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 		return a.repoValue(ctx, kind, t, reads, credential)
 	}
 	own, _ := t.KeyHolder()
-	v, err := a.svc.Value(ctx, kind, reads, settings.Asker{Scope: t.ForgeScope, Own: own}, credential, repository)
+	scope := func(r domain.Repo) domain.ForgeScope { return t.ForgeScope(r, reads) }
+	v, err := a.svc.Value(ctx, kind, reads, settings.Asker{Scope: scope, Own: own}, credential, repository)
 	if err != nil {
 		return v, err //nolint:wrapcheck // the web branches on the service's own errors
 	}

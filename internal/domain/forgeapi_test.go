@@ -54,14 +54,14 @@ func TestAPIGrantsAreTheGrantedRepositoriesSettingsListsAndNoOther(t *testing.T)
 		{Repo: domain.Repo{Host: "github.com", Path: "example-org/not-listed"}, Actions: []domain.ForgeAction{domain.ForgeRead}},
 	}}
 	installed := []domain.Repo{apiOwn, {Host: "github.com", Path: "Example-Org/Shop-Lib"}, apiOther}
-	got, err := task.APIGrants(func() ([]domain.Repo, error) { return installed, nil })
+	got, err := task.APIGrants(domain.ReadSet{}, func() ([]domain.Repo, error) { return installed, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || got[0].Repo != apiLib || !slices.Equal(got[0].Actions, []domain.ForgeAction{domain.ForgeRead}) {
 		t.Errorf("API grants %+v, want shop-lib alone: the own repository goes by Settings, ui-kit has no action and not-listed is not in Settings", got)
 	}
-	if none, _ := task.APIGrants(func() ([]domain.Repo, error) { return nil, nil }); len(none) != 0 {
+	if none, _ := task.APIGrants(domain.ReadSet{}, func() ([]domain.Repo, error) { return nil, nil }); len(none) != 0 {
 		t.Errorf("with no repository listed the grants are %+v, want none", none)
 	}
 }
@@ -71,11 +71,11 @@ func TestAPIGrantsAreTheGrantedRepositoriesSettingsListsAndNoOther(t *testing.T)
 func TestAPIGrantsListTheInstallationsOnlyWhenAnotherRepositoryIsGranted(t *testing.T) {
 	failing := func() ([]domain.Repo, error) { return nil, errors.New("list the App's installations: 404") }
 	ownOnly := domain.Task{Repo: apiOwn, Repos: []domain.TaskRepo{{Repo: apiOwn, Actions: []domain.ForgeAction{domain.ForgeRead}}, {Repo: apiOther}}}
-	if got, err := ownOnly.APIGrants(failing); err != nil || len(got) != 0 {
+	if got, err := ownOnly.APIGrants(domain.ReadSet{}, failing); err != nil || len(got) != 0 {
 		t.Errorf("a task granting only its own repository: %+v, %v; want none and no error", got, err)
 	}
 	other := domain.Task{Repo: apiOwn, Repos: []domain.TaskRepo{{Repo: apiLib, Actions: []domain.ForgeAction{domain.ForgeRead}}}}
-	if _, err := other.APIGrants(failing); err == nil {
+	if _, err := other.APIGrants(domain.ReadSet{}, failing); err == nil {
 		t.Error("a task granting another repository read no error from a list that failed")
 	}
 }

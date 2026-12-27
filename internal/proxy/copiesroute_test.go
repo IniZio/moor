@@ -266,7 +266,7 @@ func TestARequestWhoseCredentialIsWithheldOpensNoCopyAndGetsTheRealRefusal(t *te
 	copies := &fakeCopies{}
 	g := copiesRig(t, pol, copies)
 	code, got := g.sendTo(t, http.MethodPost, "https://github.com/"+uiRepo+".git/git-receive-pack", receivePack(t, gitCaps, create("refs/heads/fix")))
-	want := "forge_not_granted " + domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: uiRepo}, "pr-evidence", "git push", "https://github.com/"+uiRepo+".git")
+	want := "forge_not_granted " + domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: uiRepo}, "pr-evidence", "git push", "https://github.com/"+uiRepo+".git", false)
 	if code != http.StatusForbidden || got != want {
 		t.Errorf("a push: %d %q, want 403 with\n%s", code, got, want)
 	}

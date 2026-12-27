@@ -139,7 +139,8 @@ func TestACloneOfARepositoryTheProxyWouldNotFetchGetsTheFourLinesAndSendsNothing
 	r, l := cloneRig(t, wire.Proto)
 	r.h.c.cfg.Readable = func(context.Context, domain.Task) ([]domain.Repo, error) { return []domain.Repo{appRepo}, nil }
 	_, err := r.h.c.ForgeClone(context.Background(), "t1", docsRepo, "")
-	lines := domain.ForgeRefusal(docsRepo, r.load("t1").SpecRef(), "forge_clone", docsRepo.String())
+	tk := r.load("t1")
+	lines := domain.ForgeRefusal(docsRepo, tk.SpecRef(), "forge_clone", docsRepo.String(), tk.ReadListReaches(docsRepo))
 	if !errors.Is(err, domain.ErrRefused) || !strings.HasSuffix(err.Error(), lines) {
 		t.Fatalf("a clone of a repository its proxy would not fetch gave %v, want the four lines %q", err, lines)
 	}
