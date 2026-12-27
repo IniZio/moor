@@ -48,16 +48,25 @@ func (c *Client) Announce(ctx context.Context, channel string, a domain.Announce
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var reply struct {
-		OK    bool   `json:"ok"`
-		Error string `json:"error"`
+		OK     bool   `json:"ok"`
+		Error  string `json:"error"`
+		Needed string `json:"needed"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
 		return failed("Slack answered "+resp.Status, fmt.Errorf("slack answered %s with no JSON: %w", resp.Status, err))
 	}
 	if !reply.OK {
-		return failed("Slack answered "+reply.Error, fmt.Errorf("slack refused the post to %s: %w", channel, errors.New(reply.Error)))
+		return failed(refusalWords(reply.Error, reply.Needed), fmt.Errorf("slack refused the post to %s: %w", channel, errors.New(reply.Error)))
 	}
 	return nil
+}
+
+// refusalWords is Slack's refusal of the post in a person's words.
+func refusalWords(code, needed string) string {
+	if code == "missing_scope" {
+		return scopeWords(needed)
+	}
+	return "Slack answered " + code
 }
 
 // failed is err with the reason a person reads on the task.

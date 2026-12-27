@@ -19,7 +19,7 @@ func TestAPushRuleAloneGivesTheTokenPushButNotPlainPush(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := domain.Task{Repo: shop, Repos: repos}
-	if got := task.ForgeScope(osAgent).Contents; got != domain.AccessWrite {
+	if got := task.ForgeScope(osAgent, domain.ReadSet{}).Contents; got != domain.AccessWrite {
 		t.Errorf("contents scope %q, want write: a rule pushes", got)
 	}
 	pushes := task.DefaultPushes()

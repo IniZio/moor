@@ -76,8 +76,9 @@ func (r replier) Reply(ctx context.Context, rep domain.Reply) (domain.Posted, er
 // logged.
 type heardHands struct {
 	inbound.Hands
-	at   surfaces
-	show func(ctx context.Context, fn func(context.Context))
+	at    surfaces
+	show  func(ctx context.Context, fn func(context.Context))
+	links surfaceLinks
 }
 
 func (h heardHands) HandHeld(ctx context.Context, id domain.TaskID, d domain.MessageData) {
@@ -92,6 +93,9 @@ func (h heardHands) Saw(ctx context.Context, id domain.TaskID, d domain.MessageD
 	o := *d.Origin
 	h.show(ctx, func(ctx context.Context) {
 		if err := h.at.of(o).Acknowledge(ctx, o); err != nil {
+			if h.links != nil {
+				keepScopeFault(ctx, h.links, "Slack eyes are not put on mentions: ", err)
+			}
 			slog.Warn("acknowledge a mention", "task", id, "surface", o.Surface, "message", o.URL, "error", err)
 		}
 	})

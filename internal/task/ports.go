@@ -28,6 +28,8 @@ type Store interface {
 	HasRow(ctx context.Context, id domain.TaskID, kind domain.EventKind, match json.RawMessage) (bool, error)
 	// NewestNote is the task's newest note of the phase, and false when it has none.
 	NewestNote(ctx context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error)
+	// EventsAfter lists up to limit event rows of the task whose seq is above after, in seq order.
+	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
 	// NewestState is the task's newest state row, and false when it has none.
 	NewestState(ctx context.Context, id domain.TaskID) (domain.EventRow, bool, error)
 	// LatestTaskSpec is the newest version of the task spec in file, or domain.ErrNotFound when it has none.

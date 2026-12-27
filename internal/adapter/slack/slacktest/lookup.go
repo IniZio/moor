@@ -28,18 +28,12 @@ func (f *Fake) userInfo(a args) (map[string]any, error) {
 	return map[string]any{"user": doc}, nil
 }
 
-// conversationInfo is conversations.info: a public channel needs channels:read and a private one groups:read.
+// conversationInfo is conversations.info. Its scope is held before it runs: channels:read for a public channel and
+// groups:read for a private one.
 func (f *Fake) conversationInfo(a args) (map[string]any, error) {
 	c, err := f.channelOf(a, "channel")
 	if err != nil {
 		return nil, err
-	}
-	scope := "channels:read"
-	if c.Private {
-		scope = "groups:read"
-	}
-	if !f.hasScope(f.scopes, scope) {
-		return nil, fail("missing_scope")
 	}
 	shared := []string{Team}
 	if c.ExtShared {

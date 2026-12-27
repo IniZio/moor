@@ -123,6 +123,10 @@ const (
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.
 const ReasonAnsweredInSession = "answered in the session; no new version"
 
+// ReasonReviewedInSession is why a task whose first version waited for its review moved on with that version: the
+// agent's review turn ended with no new version.
+const ReasonReviewedInSession = "reviewed in the session; no new version"
+
 // ReasonAnsweredNewOutput is why a reopened task went back to done when its agent's turn published a new version of an
 // output that is not the main one, and none of the main one.
 const ReasonAnsweredNewOutput = "answered in the session; new version of another output"

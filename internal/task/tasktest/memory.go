@@ -197,6 +197,19 @@ func (m *Memory) NewestNote(_ context.Context, id domain.TaskID, phase string) (
 	return domain.EventRow{}, false, nil
 }
 
+// EventsAfter lists up to limit event rows of the task whose seq is above after, in seq order.
+func (m *Memory) EventsAfter(_ context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.EventRow
+	for _, r := range m.events[id] {
+		if r.Seq > after && len(out) < limit {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 // NewestState is the task's newest state row, and false when it has none.
 func (m *Memory) NewestState(_ context.Context, id domain.TaskID) (domain.EventRow, bool, error) {
 	m.mu.Lock()

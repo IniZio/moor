@@ -28,10 +28,10 @@ func TestDotResolvesToTheRepositoryTheRunStartedOn(t *testing.T) {
 		t.Fatalf("resolved %+v\nwant     %+v", got, want)
 	}
 	task := domain.Task{ID: "1", Repo: started, Repos: got}
-	if s := task.ForgeScope(handbook); s != domain.ScopeOf(grants[1].Actions) {
+	if s := task.ForgeScope(handbook, domain.ReadSet{}); s != domain.ScopeOf(grants[1].Actions) {
 		t.Errorf("the handbook's scope is %v", s)
 	}
-	if s := task.ForgeScope(domain.Repo{Host: "github.com", Path: "example-org/secret"}); !s.None() {
+	if s := task.ForgeScope(domain.Repo{Host: "github.com", Path: "example-org/secret"}, domain.ReadSet{}); !s.None() {
 		t.Errorf("an ungranted repository's scope is %v", s)
 	}
 }

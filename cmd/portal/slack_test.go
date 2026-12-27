@@ -70,9 +70,9 @@ type slackRig struct {
 	grants []domain.ForgeGrant
 }
 
-func newSlackRig(t *testing.T) *slackRig {
+func newSlackRig(t *testing.T, opts ...slacktest.Option) *slackRig {
 	t.Helper()
-	f := slacktest.NewForTest(t)
+	f := slacktest.NewForTest(t, opts...)
 	f.SetResendAfter(0)
 	f.AddChannel(slacktest.Channel{ID: shopChan, Name: "shop"})
 	f.AddChannel(slacktest.Channel{ID: bothChan, Name: "both"})
