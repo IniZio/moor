@@ -49,7 +49,7 @@ func (q *questions) Answer(_ context.Context, _ domain.TaskID, ask int64, answer
 	a := &q.list[ask-1]
 	a.Answered, a.Answer, a.By, a.AnsweredAt = true, answer, by, time.Now()
 	if a.Spec != nil {
-		a.Decision, a.Delivery = a.Decided(answer, a.Spec.Base+1, []string{"Adds read on example-org/docs-site"}), domain.AnswerDue
+		a.Decision, a.Delivery = a.Decided(answer, a.Spec.Base+1, domain.AppliedReach{Grants: []string{"Adds read on example-org/docs-site"}}), domain.AnswerDue
 	}
 	return *a, nil
 }

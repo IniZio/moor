@@ -188,7 +188,7 @@ type server struct {
 func newServer(cfg Config, deps Deps) *server {
 	deps.Keyboard = cmp.Or(deps.Keyboard, &conversation.Keyboard{})
 	talk := conversation.New(conversation.Deps{
-		Tasks: deps.Tasks, Act: deps.Act, Lines: deps.Terms, Peers: peers{secret: cfg.InternalSecret},
+		Tasks: deps.Tasks, Newer: deps.Tasks, Now: deps.Now, Act: deps.Act, Lines: deps.Terms, Peers: peers{secret: cfg.InternalSecret},
 		Asks: deps.Asks, Messages: deps.Messages, Keyboard: deps.Keyboard,
 	})
 	return &server{cfg: cfg, deps: deps, talk: talk, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}

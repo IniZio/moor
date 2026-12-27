@@ -281,27 +281,6 @@ func savedGrantRefusal(specs *taskspec.Service, t domain.Task, text string, sigh
 	return nil
 }
 
-// accessOf is how applying c moves t's access, as the proposal's card says it, and the grants t holds after it: nothing
-// for an ended task, whose Apply moves no access.
-func (a asks) accessOf(ctx context.Context, t domain.Task, c domain.SpecChange) ([]string, []domain.TaskRepo) {
-	if !t.State.Live() {
-		return nil, nil
-	}
-	spec, err := a.taskSpecs.Own(c.Text)
-	if err != nil {
-		return nil, nil
-	}
-	next, changes, err := t.AccessChange(spec.Forge)
-	if err != nil {
-		return nil, nil
-	}
-	hosts, err := a.taskSpecs.HostLines(ctx, c.File, c.Base, c.Text)
-	if err != nil {
-		return nil, nil
-	}
-	return domain.AccessLines(changes, hosts), next
-}
-
 // treesGained is each repository of next that t gets a tree of once it holds the grants next, by the rule a start and
 // forge_clone give trees by, and not here already: the start record holds a commit of it, or for a task with no start
 // record yet, its start brings it. Those are the ones forge_clone checks out.

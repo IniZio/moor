@@ -34,7 +34,7 @@ func main() {
 func run() error {
 	cfg := proxy.Config{
 		Portal: os.Getenv("MOOR_PORTAL"), Task: os.Getenv("MOOR_TASK"), Token: os.Getenv("MOOR_TOKEN"), TaskToken: os.Getenv("MOOR_TASK_TOKEN"),
-		Pass: os.Getenv("MOOR_PROXY_PASS"), Poll: time.Second, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		Pass: os.Getenv("MOOR_PROXY_PASS"), Poll: domain.PolicyPoll, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
 	}
 	if cfg.Portal == "" || cfg.Task == "" || cfg.Token == "" || cfg.Pass == "" {
 		return errors.New("MOOR_PORTAL, MOOR_TASK, MOOR_TOKEN and MOOR_PROXY_PASS are required")

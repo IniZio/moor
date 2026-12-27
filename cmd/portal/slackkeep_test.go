@@ -48,7 +48,7 @@ func TestARepositoryWhoseSettingsDoNotReadIsLoggedOnceByName(t *testing.T) {
 			if repo == b {
 				return domain.RepoSpec{}, errors.New("repo spec v3: bad yaml")
 			}
-			return domain.RepoSpec{Channel: "#shop"}, nil
+			return domain.RepoSpec{Slack: domain.SlackKey{Channel: "#shop"}}, nil
 		}, slog.New(slog.NewTextHandler(&logged, nil)))
 	for range 3 {
 		if got, err := r.InChannel(context.Background(), slack.ChannelRef{ID: "C1", Name: "shop"}); err != nil || len(got) != 1 {

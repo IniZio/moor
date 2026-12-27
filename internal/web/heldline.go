@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"net/http"
 
@@ -9,31 +8,23 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// input takes a line a person typed to a task. One typed before the task's agent is up is kept as a held line, which
-// the task's start carries to the runner. One to an ended task whose containers are gone starts it again, held for that
-// start the same way. Any other is typed through the replica that holds the link.
+// input takes a line a person typed to a task by its road, the one a line from Slack or GitHub takes. One typed before
+// the task's agent is up is kept as a held line, which the task's start carries to the runner. One to an ended task
+// whose containers are gone starts it again, held for that start the same way. Any other is typed through the replica
+// that holds the link, which answers why when the task takes none.
 func (s *server) input(w http.ResponseWriter, r *http.Request) {
-	id := taskID(r)
-	t, err := s.deps.Tasks.Load(r.Context(), id)
-	switch {
-	case err == nil && s.talk.Holds(t):
+	road := domain.LineTyped
+	if t, err := s.deps.Tasks.Load(r.Context(), taskID(r)); err == nil {
+		road = s.talk.Road(r.Context(), t)
+	}
+	switch road {
+	case domain.LineHeld:
 		s.holdLine(w, r)
-	case err == nil && s.gone(r.Context(), t):
+	case domain.LineReopens:
 		s.reopenLine(w, r)
-	default:
+	case domain.LineTyped, domain.LineRefused:
 		s.routed("/input", s.inputHere)(w, r)
 	}
-}
-
-// gone tells whether t ended and its containers were removed. A task whose window would not have ended even under a
-// newer run, which ends it soonest, asks for none. A failed read of a newer run leaves the line to the session's own
-// answer.
-func (s *server) gone(ctx context.Context, t domain.Task) bool {
-	if !t.ContainersGone(s.now(), true) {
-		return false
-	}
-	newer, err := s.deps.Tasks.HasNewer(ctx, t)
-	return err == nil && t.ContainersGone(s.now(), newer)
 }
 
 // holdLine keeps a line typed to a task that has not started.

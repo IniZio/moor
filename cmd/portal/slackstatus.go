@@ -287,7 +287,8 @@ func (s *slackStatus) kept(ctx context.Context, k domain.ThreadKey, ts string, p
 	return errors.Join(posted, s.store.LoseStatus(ctx, k))
 }
 
-// note says something to one person in the thread. A refused start that lacks an agent key says where to add it.
+// note says something to one person in the thread. A refused start that lacks an agent key says where to add it, and a
+// note about a task links its page.
 func (s *slackStatus) note(ctx context.Context, c domain.Card, at slack.Place) error {
 	if c.Who == "" {
 		return nil
@@ -295,6 +296,9 @@ func (s *slackStatus) note(ctx context.Context, c domain.Card, at slack.Place) e
 	text := c.Text
 	if c.Key != "" && s.public != "" {
 		text = strings.TrimSuffix(text, ".") + ". Add it in moor: <" + s.public + "/settings/keys?set=" + url.QueryEscape(c.Key) + ">."
+	}
+	if c.Task != "" && s.public != "" {
+		text += " Open it in moor: <" + s.public + "/tasks/" + url.PathEscape(string(c.Task)) + ">."
 	}
 	return s.poster.Whisper(ctx, at, c.Who, text) //nolint:wrapcheck // the poster names the call
 }

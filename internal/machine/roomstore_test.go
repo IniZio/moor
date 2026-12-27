@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -31,6 +32,10 @@ func (s *roomStore) TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.T
 		return nil, errors.New("the tasks are not readable")
 	}
 	return s.readStore.TasksOn(ctx, id)
+}
+
+func (s *roomStore) TasksToType(ctx context.Context, id domain.RunnerID, _ time.Time, _ int) ([]domain.Task, error) {
+	return s.TasksOn(ctx, id)
 }
 
 func (s *roomStore) failing(on bool) {

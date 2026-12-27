@@ -262,8 +262,8 @@ func DocNounOf(file string) string {
 }
 
 // Decided is the sentence typed to the agent once a person answered its spec proposal: applied as version n, with
-// access, the lines AccessLines gives, on a task spec, dropped, or stale with the document moved on to version n.
-func (a Ask) Decided(answer string, n int, access []string) string {
+// what it lets the run reach, as reach says it, on a task spec, dropped, or stale with the document moved on to version n.
+func (a Ask) Decided(answer string, n int, reach AppliedReach) string {
 	switch answer {
 	case DropAnswer:
 		return "Dropped: a person dropped your proposal, so nothing changed."
@@ -274,11 +274,7 @@ func (a Ask) Decided(answer string, n int, access []string) string {
 	if a.Spec == nil || !a.Spec.Kind().OfTaskSpec() {
 		return head + "."
 	}
-	lines := make([]string, len(access))
-	for i, l := range access {
-		lines[i] = strings.TrimSuffix(l, ".")
-	}
-	return head + ", and this run has its access now: " + strings.Join(lines, "; ") + "."
+	return head + reach.said()
 }
 
 // ProposedFile is the new text of a file of the home, Path from its root, in a proposal.

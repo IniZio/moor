@@ -47,6 +47,10 @@ func (*heardStore) NoteRoom(context.Context, domain.RunnerID, int64, *domain.Roo
 
 func (*heardStore) TasksOn(context.Context, domain.RunnerID) ([]domain.Task, error) { return nil, nil }
 
+func (*heardStore) TasksToType(context.Context, domain.RunnerID, time.Time, int) ([]domain.Task, error) {
+	return nil, nil
+}
+
 func (*heardStore) Machine(_ context.Context, id domain.RunnerID) (domain.Machine, error) {
 	return domain.Machine{ID: id}, nil
 }

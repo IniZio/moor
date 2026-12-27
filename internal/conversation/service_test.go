@@ -104,7 +104,7 @@ func TestALineIsRefusedWhileAnotherPersonHoldsTheKeyboard(t *testing.T) {
 		s, k := d.service()
 		k.Join("7", "lee", "Lee", true)
 		say := func(by domain.Person) error {
-			if s.Holds(domain.Task{State: state}) {
+			if s.Road(context.Background(), domain.Task{State: state}) == domain.LineHeld {
 				return s.Hold(context.Background(), "7", by, "add a test")
 			}
 			_, err := s.Say(context.Background(), "7", by, "add a test")

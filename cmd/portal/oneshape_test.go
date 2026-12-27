@@ -35,7 +35,7 @@ func TestAPromptTaskRefusedAHostAndAForgeReadProposesBothInOneSpecAndAnApplyGran
 	}
 	a.answerAsk("61", asks[0].ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
 	line := a.storedAsk("61", asks[0].ID).AnswerLine()
-	if !strings.Contains(line, "Adds host "+advisoryHost) || !strings.Contains(line, "example-org/docs-site") {
+	if !strings.Contains(line, "can now reach "+advisoryHost) || !strings.Contains(line, "example-org/docs-site") {
 		t.Errorf("the agent is told %q, want the host and the repository it now reaches", line)
 	}
 	if got := rulesFor(a.boxPolicy(tk, "61"), advisoryHost); len(got) != 1 {

@@ -57,13 +57,18 @@ func (t Task) AccessChange(grants []ForgeGrant) ([]TaskRepo, []GrantChange, erro
 // AccessLines says each change in plain words, a line each, as "Adds read on example-org/docs-site", then the lines of
 // hosts, or that there is none.
 func AccessLines(changes []GrantChange, hosts []string) []string {
+	out := append(GrantLines(changes), hosts...)
+	if len(out) == 0 {
+		return []string{"No change to access."}
+	}
+	return out
+}
+
+// GrantLines says each change in plain words, a line each, and nothing when there is none.
+func GrantLines(changes []GrantChange) []string {
 	var out []string
 	for _, c := range changes {
 		out = append(out, c.lines()...)
-	}
-	out = append(out, hosts...)
-	if len(out) == 0 {
-		return []string{"No change to access."}
 	}
 	return out
 }

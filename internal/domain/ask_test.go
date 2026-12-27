@@ -26,7 +26,7 @@ func TestEachDocumentOfAProposalHasOneNounThatEverySentenceAboutItUses(t *testin
 		if got := a.DocNoun(); got != c.noun {
 			t.Errorf("the noun of %q is %q, want %q", c.file, got, c.noun)
 		}
-		for _, line := range []string{a.Decided(ApplyAnswer, 34, nil), a.Decided(StaleAnswer, 35, nil)} {
+		for _, line := range []string{a.Decided(ApplyAnswer, 34, AppliedReach{}), a.Decided(StaleAnswer, 35, AppliedReach{})} {
 			if !strings.Contains(line, c.noun) {
 				t.Errorf("the line %q does not name %q", line, c.noun)
 			}
@@ -42,14 +42,14 @@ func TestADecisionNamesTheVersionSavedAndNeverSaysHowAPluralNounStays(t *testing
 		{SettingsDoc, "Applied: v34 of the organisation settings is saved."},
 	} {
 		a := proposalOf(c.file)
-		if got := a.Decided(ApplyAnswer, 34, []string{"Adds read on docs-site."}); got != c.apply {
+		if got := a.Decided(ApplyAnswer, 34, AppliedReach{Grants: []string{"Adds read on docs-site."}}); got != c.apply {
 			t.Errorf("an Apply of %q is typed %q, want %q", c.file, got, c.apply)
 		}
-		if got, want := a.Decided(DropAnswer, 33, nil), "Dropped: a person dropped your proposal, so nothing changed."; got != want {
+		if got, want := a.Decided(DropAnswer, 33, AppliedReach{}), "Dropped: a person dropped your proposal, so nothing changed."; got != want {
 			t.Errorf("a Drop of %q is typed %q, want %q", c.file, got, want)
 		}
 	}
-	got := proposalOf(SettingsDoc).Decided(StaleAnswer, 35, nil)
+	got := proposalOf(SettingsDoc).Decided(StaleAnswer, 35, AppliedReach{})
 	if want := "Not applied: the organisation settings moved on to v35 first, so nothing changed; call propose with target settings and no change to read v35 and propose again."; got != want {
 		t.Errorf("a stale Apply is typed %q, want %q", got, want)
 	}
