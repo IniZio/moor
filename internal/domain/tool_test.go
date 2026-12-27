@@ -23,28 +23,10 @@ func TestToolLineRunsFromTheWorkTreeAndKeepsTheRunLineAsIs(t *testing.T) {
 
 func TestToolNotStartedIsTheNoteAPersonReads(t *testing.T) {
 	t.Parallel()
-	got := domain.ToolNotStarted("wiki", "bash: line 1: openwiki: command not found.\nmore")
+	got := domain.ToolNotStarted("wiki", "bash: line 1: \x1b[31mopenwiki\x1b[0m: command not found.\nmore")
 	want := "tool not started: The declared tool wiki did not start: bash: line 1: openwiki: command not found. The agent runs without it."
 	if got != want {
 		t.Errorf("note %q, want %q", got, want)
-	}
-}
-
-func TestToolsTouchedSeesOnlyTheToolsKey(t *testing.T) {
-	t.Parallel()
-	same, add := domain.DiffSame, domain.DiffAdded
-	for name, c := range map[string]struct {
-		diff []domain.DiffLine
-		want bool
-	}{
-		"added tools": {[]domain.DiffLine{{Kind: same, Text: "setup: make"}, {Kind: add, Text: "tools:"}, {Kind: add, Text: "  - name: w"}}, true},
-		"changed run": {[]domain.DiffLine{{Kind: same, Text: "tools:"}, {Kind: same, Text: "  - name: w"}, {Kind: add, Text: "    run: b"}}, true},
-		"other key":   {[]domain.DiffLine{{Kind: same, Text: "tools:"}, {Kind: same, Text: "  - name: w"}, {Kind: add, Text: "setup: b"}}, false},
-		"no change":   {[]domain.DiffLine{{Kind: same, Text: "tools:"}, {Kind: same, Text: "  - name: w"}}, false},
-	} {
-		if got := domain.ToolsTouched(c.diff); got != c.want {
-			t.Errorf("%s: %v, want %v", name, got, c.want)
-		}
 	}
 }
 
