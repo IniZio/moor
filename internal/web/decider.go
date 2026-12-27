@@ -45,7 +45,8 @@ func (d *Decider) Proposal(ctx context.Context, t domain.Task, c domain.SpecChan
 		if d.s.deps.RepoSpecs == nil {
 			return ProposalView{}
 		}
-		diff, err = d.s.deps.RepoSpecs.DiffFrom(ctx, t.SettingsRepo(), c.Base, c.Text)
+		diff, err = d.s.deps.RepoSpecs.DiffFrom(ctx, c.Settings(t), c.Base, c.Text)
+		v.Access = d.s.linkLines(ctx, c)
 	case domain.SettingsKind:
 		if d.s.deps.Settings == nil {
 			return ProposalView{}

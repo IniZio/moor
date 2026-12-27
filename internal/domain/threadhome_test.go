@@ -48,7 +48,8 @@ func TestAThreadIsToldEachRepositoryWithItsAccessInAWordAndHowToBegin(t *testing
 		"- github.com/oursky/shop-web: read\n" +
 		"- github.com/oursky/shop-api: none\n" +
 		"You have no checkout yet. Call forge_clone with the repository the work needs. Its answer says where the checkout is.\n" +
-		"If it is unclear which, ask the person in this thread in words."
+		"If it is unclear which, ask the person in this thread in words.\n" +
+		"To link a repository moor knows to this channel, call propose with why and repository alone. A person applies the link in this thread."
 	if got != want {
 		t.Errorf("told\n%s\nwant\n%s", got, want)
 	}

@@ -68,8 +68,14 @@ func (c *askCards) wired(front *slackFront, decider proposalDecider) *slackFront
 
 // carding is a, whose proposals show as cards in their tasks' Slack threads.
 func (a asks) carding(c *askCards) asks {
-	a.recorded = c.recorded
+	a.recorded, a.channels = c.recorded, c.channelRef
 	return a
+}
+
+// channelRef is the Slack channel id as the bot sees it: its id and its name.
+func (c *askCards) channelRef(ctx context.Context, id string) (slack.ChannelRef, error) {
+	r := &slack.Reader{API: c.poster.API, HTTP: c.poster.HTTP, Token: c.poster.Token}
+	return r.Channel(ctx, id) //nolint:wrapcheck // the adapter names the channel
 }
 
 // recorded hears each ask a task records: a created proposal posts its card, an answered one edits it. Both run off

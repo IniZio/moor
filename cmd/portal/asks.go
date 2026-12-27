@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/slack"
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/repospec"
@@ -42,10 +43,15 @@ type asks struct {
 	claim store.DecisionClaim
 	// homeRepo is the organisation home, the repository of a thread's task that owns none.
 	homeRepo domain.Repo
+	// known lists the repositories moor knows, which a thread's link may name; nil takes no link.
+	known func(context.Context) ([]domain.Repo, error)
+	// channels is a Slack channel id as Slack shows it, id and name, which a slack line may name either way; nil knows
+	// its id alone.
+	channels func(ctx context.Context, id string) (slack.ChannelRef, error)
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo, nil, nil}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -364,6 +370,9 @@ func problemsLine(problems []domain.SettingsProblem) string {
 // decideSpec applies a spec proposal as the version after its base, or drops it, and owes the agent the sentence that
 // says which. Apply on a spec that moved on past the base saves nothing and leaves the proposal stale.
 func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
+	if ask.Applied() && ask.Spec.Links() && answer == domain.ApplyAnswer {
+		return a.relink(ctx, ask, by, sight)
+	}
 	if err := a.specRefusal(ask, answer); err != nil {
 		return ask, err
 	}
@@ -377,8 +386,11 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	if err != nil {
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
-	if answer == domain.DropAnswer {
+	switch {
+	case answer == domain.DropAnswer:
 		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, domain.AppliedReach{}), by)
+	case ask.Spec.Links():
+		return a.applyLink(ctx, t, ask, answer, by, sight)
 	}
 	return a.applyDecided(ctx, t, ask, answer, by, sight)
 }

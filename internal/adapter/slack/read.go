@@ -394,6 +394,19 @@ func (r *Reader) readPress(ctx context.Context, env Envelope) (domain.Inbound, e
 	return domain.Inbound{Source: Source, DeliveryID: "pick:" + p.TriggerID, Event: p.Type, Pick: &pick}, nil
 }
 
+// Channel is the channel id as Slack shows it to the bot: its id and its name.
+func (r *Reader) Channel(ctx context.Context, id string) (ChannelRef, error) {
+	api, err := r.api(ctx)
+	if err != nil {
+		return ChannelRef{}, err
+	}
+	c, err := api.channel(ctx, id)
+	if err != nil {
+		return ChannelRef{}, err
+	}
+	return ChannelRef{ID: id, Name: c.name}, nil
+}
+
 // lookups asks Slack, as the bot, about people and channels.
 type lookups struct {
 	apiClient

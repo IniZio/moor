@@ -44,4 +44,3 @@ internal/adapter/yamlfile/schema.go under credentials # names the credentials YA
 internal/adapter/yamlfile/schema.go Goes with credential # names the credential YAML key
 internal/adapter/yamlfile/schema.go A value of secret # names the value this key takes for the placeholder
 internal/web/mcpreply.go do not paste code or secrets from a private repository # the public channel rule told to the agent word for word: what a repository holds, not a moor connection
-internal/domain/threadhome.go /repositories/github.com/OWNER/NAME/spec # the address of a repository's Settings tab, as the portal serves it, which the agent gives a person

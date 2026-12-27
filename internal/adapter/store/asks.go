@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,7 +19,7 @@ const repoSpecDoc = "repo_spec"
 // askColumns read a proposal's document from doc, or from the columns a build from before doc wrote.
 const askColumns = `id, COALESCE(task_id, ''), proposed_by, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, ` +
 	`COALESCE(doc, task_spec_file, CASE WHEN repo_spec_base IS NOT NULL THEN '` + repoSpecDoc + `' END), COALESCE(doc_base, task_spec_base, repo_spec_base), ` +
-	`COALESCE(doc_text, task_spec_text, repo_spec_text), expires_at, delivery, undelivered, answered_at, decision, COALESCE(answer_line, '')`
+	`COALESCE(doc_text, task_spec_text, repo_spec_text), expires_at, delivery, undelivered, answered_at, decision, COALESCE(answer_line, ''), COALESCE(doc_repo, '')`
 
 const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
@@ -26,9 +27,10 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var a domain.Ask
 	var answer, doc, docText *string
 	var docBase *int
+	var docRepo string
 	var expires, answeredAt *time.Time
 	if err := row.Scan(&a.ID, &a.Task, &a.From, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
-		&doc, &docBase, &docText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &a.Decision, &a.Line); err != nil {
+		&doc, &docBase, &docText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &a.Decision, &a.Line, &docRepo); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
@@ -41,7 +43,7 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	if doc != nil && docBase != nil && docText != nil {
 		a.Spec = &domain.SpecChange{File: *doc, Base: *docBase, Text: *docText}
 		if *doc == repoSpecDoc {
-			a.Spec.File = ""
+			a.Spec.File, a.Spec.Repo = "", repoOfKey(docRepo)
 		}
 	}
 	if expires != nil {
@@ -87,11 +89,16 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 	if !a.Expires.IsZero() {
 		expires = &a.Expires
 	}
+	var docRepo *string
+	if a.Spec != nil && a.Spec.Links() {
+		key := a.Spec.Repo.String()
+		docRepo = &key
+	}
 	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change, doc, doc_base, doc_text, expires_at, delivery,
-		repo_spec_base, repo_spec_text, task_spec_file, task_spec_base, task_spec_text, proposed_by)
-		VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) ON CONFLICT DO NOTHING`,
+		repo_spec_base, repo_spec_text, task_spec_file, task_spec_base, task_spec_text, proposed_by, doc_repo)
+		VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) ON CONFLICT DO NOTHING`,
 		string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change, doc, docBase, docText, expires, string(a.Delivery),
-		specBase, specText, taskFile, taskBase, taskText, string(a.From))
+		specBase, specText, taskFile, taskBase, taskText, string(a.From), docRepo)
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("add ask of %s: %w", a.Task, err)
 	}
@@ -100,6 +107,15 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 		return domain.Ask{}, errors.Join(err, domain.ErrNotFound)
 	}
 	return got[0], nil
+}
+
+// repoOfKey is the repository a doc_repo of host/path names, zero for none.
+func repoOfKey(key string) domain.Repo {
+	host, path, ok := strings.Cut(key, "/")
+	if !ok {
+		return domain.Repo{}
+	}
+	return domain.Repo{Host: domain.RepoHost(host), Path: domain.RepoPath(path)}
 }
 
 // ofTask matches the asks of task $1, those of no task for an empty one.

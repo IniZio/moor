@@ -37,6 +37,8 @@ type Asks interface {
 	// ProposeSettings keeps the task's agent's change of the organisation settings, which in.Spec holds whole or as
 	// edits, as an ask over the newest version. A task a Try measures keeps it apart, over the version the task started under.
 	ProposeSettings(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
+	// ProposeLink keeps the link of the repository name names to the channel of the task's thread as the ask in.
+	ProposeLink(ctx context.Context, id domain.TaskID, token string, in domain.Ask, name string) (domain.Ask, error)
 	// ProposeTaskless keeps a person's agent's change of the saved task or the organisation settings in in.Spec.File, as
 	// an ask with no task.
 	ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, error)

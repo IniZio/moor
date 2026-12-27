@@ -40,7 +40,7 @@ func AmongText(access []StartAccess) string {
 		lines = append(lines, "- "+a.Repo.String()+": "+accessWord(a.Actions))
 	}
 	lines = append(lines, "You have no checkout yet. Call forge_clone with the repository the work needs. Its answer says where the checkout is.",
-		"If it is unclear which, ask the person in this thread in words.")
+		"If it is unclear which, ask the person in this thread in words.", LinkPrompt)
 	return strings.Join(lines, "\n")
 }
 
@@ -58,8 +58,7 @@ func NoChannelText(known []Repo) string {
 		}
 		lines = append(lines, "- "+r.String())
 	}
-	lines = append(lines, "If the work needs one, ask the person in this thread which.",
-		"A person links a channel to a repository by adding the channel to that repository's settings in moor. A repository's settings page is at /repositories/github.com/OWNER/NAME/spec on the moor portal.")
+	lines = append(lines, "If the work needs one, ask the person in this thread which.", LinkPrompt)
 	return strings.Join(lines, "\n")
 }
 

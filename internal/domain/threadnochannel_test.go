@@ -16,7 +16,7 @@ func TestAThreadWhoseChannelNamesNoRepositoryIsToldSoAndWhichRepositoriesMoorKno
 		"- github.com/oursky/shop-web\n" +
 		"- github.com/oursky/shop-api\n" +
 		"If the work needs one, ask the person in this thread which.\n" +
-		"A person links a channel to a repository by adding the channel to that repository's settings in moor. A repository's settings page is at /repositories/github.com/OWNER/NAME/spec on the moor portal."
+		domain.LinkPrompt
 	if got != want {
 		t.Errorf("told\n%s\nwant\n%s", got, want)
 	}
@@ -37,8 +37,8 @@ func TestAThreadWhoseChannelNamesNoRepositoryIsToldFortyNamesAndHowManyMore(t *t
 func TestAThreadWhoseChannelNamesNoRepositoryAndMoorKnowsNoneStillSaysHowToLinkOne(t *testing.T) {
 	t.Parallel()
 	got := domain.NoChannelText(nil)
-	if strings.Contains(got, "moor knows these") || !strings.Contains(got, "/repositories/github.com/OWNER/NAME/spec") || !strings.Contains(got, "you have no GitHub access") {
-		t.Errorf("told %q, want no list, the no-access sentence and the settings page form", got)
+	if strings.Contains(got, "moor knows these") || !strings.HasSuffix(got, "\n"+domain.LinkPrompt) || !strings.Contains(got, "you have no GitHub access") {
+		t.Errorf("told %q, want no list, the no-access sentence and how to propose a link", got)
 	}
 }
 
