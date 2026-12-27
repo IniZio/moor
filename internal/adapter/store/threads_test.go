@@ -156,3 +156,40 @@ func TestWhyASurfaceLinkIsNotOpenIsKept(t *testing.T) {
 		}
 	}
 }
+
+// A write of what is stored changes nothing.
+func TestAWriteOfWhatTheLinkStateHoldsLeavesTheRowAlone(t *testing.T) {
+	s, ctx := freshStore(t), context.Background()
+	first := time.Unix(1, 0)
+	for _, at := range []time.Time{first, time.Unix(2, 0)} {
+		if err := s.SetSurfaceLink(ctx, "slack", "no token", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stamp time.Time
+	if err := s.db.QueryRow(ctx, "SELECT updated_at FROM surface_links WHERE surface = 'slack'").Scan(&stamp); err != nil || !stamp.Equal(first) {
+		t.Errorf("a write of what is stored moved the time to %v %v, want it left at %v", stamp, err, first)
+	}
+}
+
+// A scope fault is its own row beside the link's reason, and goes when a scope it names is held.
+func TestAScopeFaultIsItsOwnRowAndGoesWhenAScopeItNamesIsHeld(t *testing.T) {
+	s, ctx := freshStore(t), context.Background()
+	for scopes, reason := range map[string]string{"groups:read": "no groups:read", "channels:read,groups:read": "no channel scope"} {
+		if err := s.SetScopeFault(ctx, "slack", scopes, reason, time.Unix(2, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetSurfaceLink(ctx, "slack", "no token", time.Unix(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if got, found, err := s.SurfaceLink(ctx, "slack"); err != nil || !found || got != "no token. no channel scope. no groups:read" {
+		t.Errorf("read %q %v %v, want the three faults, the link's first", got, found, err)
+	}
+	if err := s.ClearHeldScopeFaults(ctx, "slack", []string{"channels:read", "chat:write"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := s.SurfaceLink(ctx, "slack"); err != nil || got != "no token. no groups:read" {
+		t.Errorf("read %q %v, want only the fault of a scope still lacking and the link's", got, err)
+	}
+}

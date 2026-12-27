@@ -30,7 +30,7 @@ func TestAnEnvelopeIsAckedByItsIDOnlyOnceItsHandlerReturns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := <-started
+	env := arrives(t, started, "waiting for the mention's envelope")
 	if env.ID != sent.EnvelopeID || env.Type != "events_api" || len(env.Payload) == 0 {
 		t.Errorf("work got %+v, want the events_api envelope %s with its payload", env, sent.EnvelopeID)
 	}

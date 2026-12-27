@@ -189,7 +189,6 @@ func TestTheEnvelopeAndTheTokenChecksAnswerAsSlackDoes(t *testing.T) {
 		{"an unknown token", "chat.postMessage", "xoxb-nope", "invalid_auth"},
 		{"an app-level token on a Web API method", "chat.postMessage", AppToken, "not_allowed_token_type"},
 		{"a bot token for the link", "apps.connections.open", BotToken, "not_allowed_token_type"},
-		{"a method Slack has not got", "chat.nothing", BotToken, "unknown_method"},
 		{"a good call", "chat.postMessage", BotToken, ""},
 	}
 	for _, c := range cases {

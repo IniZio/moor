@@ -45,6 +45,19 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// arrives is what ch gets, and fails the test when nothing comes within a few seconds. A mention reaches the socket's
+// handler only when the fake's app holds app_mentions:read, so an app installed without it shows as this wait, named.
+func arrives[T any](t *testing.T, ch <-chan T, what string) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(5 * time.Second):
+		t.Fatalf("nothing came within 5s, %s: the fake sends a mention only to an app with the app_mentions:read scope, so check the app's scopes", what)
+		panic("unreachable")
+	}
+}
+
 // waits stands in for the socket's sleep between tries: it records the delay asked for and returns at once, so a test
 // reads the schedule without waiting it out. stopAfter, when set, cancels the socket after that many waits.
 type waits struct {
@@ -158,12 +171,12 @@ func TestAnInteractiveEnvelopeIsAckedToo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-seen
+	arrives(t, seen, "waiting for the mention's envelope")
 	sent, err := f.PressButton(slacktest.Press{User: kai, Channel: shop, MessageTS: root.TS, ActionID: slack.PickAction, Value: "github.com/oursky/shop-web"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env := <-seen; env.ID != sent.EnvelopeID || env.Type != "interactive" {
+	if env := arrives(t, seen, "waiting for the button press's envelope"); env.ID != sent.EnvelopeID || env.Type != "interactive" {
 		t.Errorf("got %+v, want the interactive envelope %s", env, sent.EnvelopeID)
 	}
 	eventually(t, "both acks", func() bool { return len(f.Acks()) == 2 })
@@ -398,7 +411,7 @@ func TestACanceledContextClosesTheLinkAndTheRunnerReturns(t *testing.T) {
 	if _, err := f.SendMention(slacktest.Mention{Channel: shop, User: kai, Text: "x"}); err != nil {
 		t.Fatal(err)
 	}
-	<-busy
+	arrives(t, busy, "waiting for the mention's handler to start")
 	cancel()
 	select {
 	case err := <-done:

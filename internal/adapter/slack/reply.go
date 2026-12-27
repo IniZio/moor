@@ -250,7 +250,11 @@ func (p *Replier) Acknowledge(ctx context.Context, o domain.Origin) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("react to %s: %w", o.Ref, err)
+		err = fmt.Errorf("react to %s: %w", o.Ref, err)
+		if e, ok := errors.AsType[*callError](err); ok && e.code == "missing_scope" {
+			return failed(e.reason(), err)
+		}
+		return err
 	}
 	return nil
 }
@@ -261,6 +265,8 @@ type callError struct {
 	method string
 	code   string
 	status int
+	// needed is the scopes a missing_scope answer names, comma separated.
+	needed string
 	after  time.Duration
 	sure   bool
 	unsent bool
@@ -294,6 +300,8 @@ func (e *callError) reason() string {
 		return "Slack asked moor to wait before posting again"
 	case e.code == "":
 		return "Slack answered HTTP " + strconv.Itoa(e.status)
+	case e.code == "missing_scope":
+		return scopeWords(e.needed)
 	}
 	if why, ok := replyReasons[e.code]; ok {
 		return why
@@ -339,14 +347,15 @@ func answered(method string, resp *http.Response, out any) error {
 	}
 	var raw json.RawMessage
 	var doc struct {
-		OK    bool   `json:"ok"`
-		Error string `json:"error"`
+		OK     bool   `json:"ok"`
+		Error  string `json:"error"`
+		Needed string `json:"needed"`
 	}
 	if resp.StatusCode >= http.StatusInternalServerError || json.NewDecoder(resp.Body).Decode(&raw) != nil || json.Unmarshal(raw, &doc) != nil {
 		return &callError{method: method, status: resp.StatusCode}
 	}
 	if !doc.OK {
-		return &callError{method: method, code: doc.Error, status: resp.StatusCode, sure: !slices.Contains(unsure, doc.Error)}
+		return &callError{method: method, code: doc.Error, status: resp.StatusCode, needed: doc.Needed, sure: !slices.Contains(unsure, doc.Error)}
 	}
 	if out == nil {
 		return nil
