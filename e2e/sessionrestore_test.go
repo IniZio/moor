@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
@@ -55,7 +56,8 @@ func TestAReopenedTasksAgentResumesItsSavedSessionByteForByte(t *testing.T) {
 	rows := rowsText(t, l)
 	t.Logf("run 1 saved %s, %d bytes, at %v", saved.Files[0].Path, saved.Files[0].Size, saved.SavedAt)
 	t.Logf("the standin's resume log in the new desk: %q", resumed)
-	t.Logf("the session file the standin found at launch, %d bytes, same as run 1's: %v", len(restored), restored == wrote)
+	t.Logf("run 1's session file sha256 %x", sha256.Sum256([]byte(wrote)))
+	t.Logf("the session file the standin found at launch, %d bytes, sha256 %x, same as run 1's: %v", len(restored), sha256.Sum256([]byte(restored)), restored == wrote)
 	t.Logf("the second run's agent heard:\n%s", heard)
 	t.Logf("the event rows of both runs:\n%s", rows)
 
@@ -88,8 +90,8 @@ func checkResumed(t *testing.T, seen resumeSeen, id, wrote string, saved domain.
 	if restored != wrote {
 		t.Errorf("the new desk held %q at launch, want run 1's session file byte for byte, %q", restored, wrote)
 	}
-	if got := strings.Split(strings.TrimSpace(heard), "\n"); len(got) != 2 || got[0] != resumeLine || got[1] != "now update the docs" {
-		t.Errorf("the second run's agent heard %q, want the resume line, then the message", got)
+	if got, want := strings.TrimSpace(heard), resumeLine+"\n\nnow update the docs"; got != want {
+		t.Errorf("the second run's agent heard %q, want the resume line, a blank line, then the message %q", got, want)
 	}
 	if want := domain.NoteText(domain.PhaseSessionResume, saved.SavedAt.UTC().Format(time.RFC3339)); !strings.Contains(rows, want) || strings.Contains(rows, domain.PhaseSessionNotResumed) {
 		t.Errorf("the rows do not note %q alone", want)

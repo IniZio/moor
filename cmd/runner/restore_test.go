@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -80,7 +81,12 @@ func reopenedStart(harness string, session *wire.SessionRestore) wire.TaskStart 
 // typed and the notes the launch sent.
 func startReopened(t *testing.T, s wire.TaskStart) (*rig, []string, []string) {
 	t.Helper()
-	g := newRig(t)
+	return startReopenedOn(t, newRig(t), s)
+}
+
+// startReopenedOn is startReopened on a rig the caller has set up.
+func startReopenedOn(t *testing.T, g *rig, s wire.TaskStart) (*rig, []string, []string) {
+	t.Helper()
 	g.promptWait = time.Hour
 	g.host.Put("/usr/local/lib/harness/fake", "#!/bin/bash.real\nexec fake\n")
 	g.host.Put("/usr/local/lib/harness/fake.session", fakeSession)
@@ -115,8 +121,8 @@ func TestARestoredStartPutsTheSavedBytesBackAndTheIDWhereTheLauncherResumesIt(t 
 	if got, _ := g.host.File("/share/fake/session"); strings.TrimSpace(got) != restoredID {
 		t.Errorf("the id file holds %q, want %q", got, restoredID)
 	}
-	if !slices.Equal(sent, []string{runner.ResumeLine, "and add a test"}) {
-		t.Errorf("the agent was typed %q, want the resume line, then the held line", sent)
+	if !slices.Equal(sent, []string{runner.ResumeLine + "\n\nand add a test"}) {
+		t.Errorf("the agent was typed %q, want the resume line, a blank line, then the held line", sent)
 	}
 	if len(notes) != 0 {
 		t.Errorf("notes %q on a session put back", notes)
@@ -166,8 +172,8 @@ func TestARestoreThatFailsStartsOnTheSummaryWithOneNoteSayingWhy(t *testing.T) {
 func fellBack(t *testing.T, harness, why string, session *wire.SessionRestore) {
 	t.Helper()
 	g, sent, notes := startReopened(t, reopenedStart(harness, session))
-	if !slices.Equal(sent, []string{runner.ReopenLine, "and add a test"}) {
-		t.Errorf("the agent was typed %q, want the summary's reopen line, then the held line", sent)
+	if !slices.Equal(sent, []string{runner.ReopenLine + "\n\nand add a test"}) {
+		t.Errorf("the agent was typed %q, want the summary's reopen line, a blank line, then the held line", sent)
 	}
 	if want := []string{domain.UnresumedWords(harness, why)}; !slices.Equal(notes, want) {
 		t.Errorf("notes %q, want %q", notes, want)
@@ -177,5 +183,55 @@ func fellBack(t *testing.T, harness, why string, session *wire.SessionRestore) {
 	}
 	if got, ok := g.host.File("/share/fake/session"); ok {
 		t.Errorf("the id file holds %q after a failed restore", got)
+	}
+}
+
+// A download that stalls after its headers, as a bucket under load does, is given up at the limit, not waited for: the
+// agent starts on the summary with one note that says the files could not be fetched, and nothing is written.
+func TestADownloadThatStallsIsGivenUpAtTheLimitAndTheAgentStartsOnTheSummary(t *testing.T) {
+	stall := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(stall.Close)
+	s := savedSession(t, map[string]string{restoredPath: restoredBody})
+	s.Files[0].URL, s.Files[0].Header = stall.URL, nil
+	g := newRig(t)
+	g.restoreWait = 300 * time.Millisecond
+	began := time.Now()
+	g, sent, notes := startReopenedOn(t, g, reopenedStart("fake", s))
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("the start took %v, want it to give up near the %v limit", took, g.restoreWait)
+	}
+	if !slices.Equal(sent, []string{runner.ReopenLine + "\n\nand add a test"}) {
+		t.Errorf("the agent was typed %q, want the summary's reopen line, a blank line, then the held line", sent)
+	}
+	if want := []string{domain.UnresumedWords("fake", "its saved files could not be fetched")}; !slices.Equal(notes, want) {
+		t.Errorf("notes %q, want %q", notes, want)
+	}
+	if got, ok := g.host.File("~/.fake/" + restoredPath); ok {
+		t.Errorf("the desk holds %q at %s after a stalled download", got, restoredPath)
+	}
+}
+
+// An id file that already holds another id means the agent started a session of its own before the saved one came back.
+// The saved files are not written beside it, and the agent starts on the summary with one note that says why.
+func TestASessionTheAgentStartedBeforeTheSavedOneCameBackIsLeftAloneAndNoted(t *testing.T) {
+	g := newRig(t)
+	g.host.Put("/share/fake/session", "a-newer-session\n")
+	g, sent, notes := startReopenedOn(t, g, reopenedStart("fake", savedSession(t, map[string]string{restoredPath: restoredBody})))
+	if !slices.Equal(sent, []string{runner.ReopenLine + "\n\nand add a test"}) {
+		t.Errorf("the agent was typed %q, want the summary's reopen line, a blank line, then the held line", sent)
+	}
+	if want := []string{domain.UnresumedWords("fake", "it started a new session before the saved one was put back")}; !slices.Equal(notes, want) {
+		t.Errorf("notes %q, want %q", notes, want)
+	}
+	if got, ok := g.host.File("~/.fake/" + restoredPath); ok {
+		t.Errorf("the desk holds %q at %s beside another session", got, restoredPath)
+	}
+	if got, _ := g.host.File("/share/fake/session"); strings.TrimSpace(got) != "a-newer-session" {
+		t.Errorf("the id file holds %q, want the newer session's id left as it was", got)
 	}
 }

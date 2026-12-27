@@ -120,8 +120,8 @@ func TestAReopenedTasksSecondSaveReplacesTheFirstSessionInTheBlobStore(t *testin
 	secondKey := domain.SessionBlobKey(r.id, second.Files[0].Sum)
 	secondBytes, err := r.blob(t, secondKey)
 	must(t, err)
-	if !strings.Contains(secondBytes, "heard "+reopenLine) || strings.Contains(secondBytes, "also add a test") {
-		t.Errorf("the second blob holds %q, want the second run's agent's session, not %q", secondBytes, firstBytes)
+	if !strings.HasPrefix(secondBytes, firstBytes) || !strings.Contains(secondBytes, "heard "+resumeLine) {
+		t.Errorf("the second blob holds %q, want the first run's session put back, then what the second run's agent heard", secondBytes)
 	}
 	if keys := r.sessionKeys(t); !slices.Equal(keys, slices.Sorted(slices.Values([]string{firstKey, secondKey}))) {
 		t.Errorf("the blob store holds %v under sessions/, want the first save's key left for the sweep and the second's", keys)
