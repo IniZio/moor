@@ -35,6 +35,7 @@ type Policy struct {
 	Version           int
 	Repo              Repo
 	Allowed           []Repo
+	LeftOut           []Repo
 	Rules             []Rule
 	Set               map[string]bool
 	DefaultBranch     string
@@ -229,7 +230,7 @@ func (p Policy) Gives(credential string) bool {
 // reads, with each credential set whose secret stored lists. The Box egress proxy takes every rule but the model ones. The desk proxy takes the portal, which portal
 // names, and the model rules. The Box proxy also takes the host preset's groups, which WithPreset turns into rules.
 func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, reads ReadSet, stored []string) Policy {
-	p := Policy{Version: version, Repo: reads.Own, Allowed: reads.Repos(), Set: map[string]bool{}, ProtectedBranches: s.Protected()}
+	p := Policy{Version: version, Repo: reads.Own, Allowed: reads.Repos(), LeftOut: reads.LeftOut, Set: map[string]bool{}, ProtectedBranches: s.Protected()}
 	if kind == DeskProxy {
 		p.Rules = append(p.Rules, portal)
 	}
@@ -253,7 +254,7 @@ func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, reads Read
 // cut down to fetching it. A build runs the default branch's own setup, and needs no other secret and no push.
 func (s Settings) BuildPolicyFor(version int, reads ReadSet, stored []string) Policy {
 	p := s.PolicyFor(BoxProxy, version, Rule{}, reads, stored)
-	out := Policy{Version: p.Version, Repo: reads.Own, Allowed: p.Allowed, Set: map[string]bool{}, Presets: p.Presets}
+	out := Policy{Version: p.Version, Repo: reads.Own, Allowed: p.Allowed, LeftOut: p.LeftOut, Set: map[string]bool{}, Presets: p.Presets}
 	for _, r := range p.Rules {
 		c, _ := s.Credential(r.Credential)
 		switch {

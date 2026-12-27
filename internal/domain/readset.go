@@ -30,6 +30,17 @@ type ReadMember struct {
 type ReadSet struct {
 	Own     Repo
 	Members []ReadMember
+	// LeftOut are the public submodules the App's installation does not cover. They are no members, so the proxy still
+	// refuses their fetch, and it marks that refusal with LeftOutHeader so the checkout leaves them out and goes on.
+	LeftOut []Repo
+}
+
+// LeftOutHeader marks the proxy's refusal of a fetch of a repository the read set left out.
+const LeftOutHeader = "X-Left-Out"
+
+// LeavesOut is true when the read set the policy came from left repo out.
+func (p Policy) LeavesOut(repo Repo) bool {
+	return slices.ContainsFunc(p.LeftOut, func(r Repo) bool { return sameRepo(r, repo) })
 }
 
 // NewReadSet is the read set of own. A repository named twice keeps its first reason.
