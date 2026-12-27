@@ -60,6 +60,8 @@ type ControlConfig struct {
 	// Transcript records the rows the runner read from the harness's log, which the task writes once each.
 	Transcript func(ctx context.Context, id domain.TaskID, rows []domain.TranscriptRow) error
 	Locked     func(ctx context.Context) ([]string, error)
+	// Sessions, when set, saves the agent's session of an ended task off its machine before its containers go.
+	Sessions *Sessions
 	// Releases names the build each runner should run. Nil sends no update.
 	Releases Releases
 	// Warm, when set, picks each start's warm state and gives a runner that builds them its warm builds.
@@ -159,7 +161,9 @@ type holding struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	starting map[domain.TaskID]bool
-	sessions map[domain.TaskID]wire.TaskWatchLine
+	// saves holds each launch whose session save began on this link, true while it runs.
+	sessionSaves map[wire.Fence]bool
+	sessions     map[domain.TaskID]wire.TaskWatchLine
 	// updateDue is when a refused update is offered again; zero while an offer is out or none was refused.
 	updateDue time.Time
 	warming   atomic.Bool

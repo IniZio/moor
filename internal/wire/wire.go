@@ -19,8 +19,9 @@ import (
 // is the first that reads TaskStart.Held and TermSend.ID, answers TermSendReply.Waits and notes held lines typed in.
 // ProtoHandover is the first that reads TaskStart.Handover. A peer decodes strictly, so a start of a task reopened after
 // its containers were removed goes only to a runner of ProtoHandover or newer, and waits for one otherwise.
+// ProtoSession is the first that serves session.scan and session.upload; the portal asks no older runner for a session.
 const (
-	Proto             = ProtoHandover
+	Proto             = ProtoSession
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -36,6 +37,7 @@ const (
 	ProtoBoxShellName = ProtoBoxShell + 1
 	ProtoHeldLines    = ProtoBoxShellName + 1
 	ProtoHandover     = ProtoHeldLines + 1
+	ProtoSession      = ProtoHandover + 1
 )
 
 type Kind string
@@ -88,6 +90,9 @@ const (
 	KindResultUpload Kind = "result.upload"
 	// KindForgeClone checks a repository out beside the running session.
 	KindForgeClone Kind = "forge.clone"
+	// KindSessionScan lists the files of the agent's session, and KindSessionUpload puts them in the blob store.
+	KindSessionScan   Kind = "session.scan"
+	KindSessionUpload Kind = "session.upload"
 )
 
 // Code classifies a failure that crossed the link. A code is never renumbered and never reused.

@@ -47,6 +47,8 @@ var ops = map[wire.Kind]handler{
 	wire.KindResultScan:     (*Runner).resultScan,
 	wire.KindResultUpload:   (*Runner).resultUpload,
 	wire.KindForgeClone:     (*Runner).forgeClone,
+	wire.KindSessionScan:    (*Runner).sessionScan,
+	wire.KindSessionUpload:  (*Runner).sessionUpload,
 }
 
 // serve runs one op. Ops run on the runner's context, not the link's: a link that drops mid-op
