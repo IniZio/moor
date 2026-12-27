@@ -2,7 +2,6 @@ package domain_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -46,17 +45,6 @@ func TestEachGrantedWordOpensTheAPIPathsOfItsRowInTheTable(t *testing.T) {
 	}
 }
 
-// One table serves every repository: what a word opens on the task's own repository is what it opens on another,
-// with the repository's name in place of the other's.
-func TestTheTableOpensTheSamePathsOnTheOwnRepositoryAndAnother(t *testing.T) {
-	all := []domain.ForgeAction{domain.ForgeRead, domain.ForgePush, domain.ForgePullRequest, domain.ForgeComment, domain.ForgeReview, domain.ForgeLabel}
-	own := strings.Join(entryTexts(domain.APIEntries(apiOwn, all)), "\n")
-	other := strings.ReplaceAll(strings.Join(entryTexts(domain.APIEntries(apiOther, all)), "\n"), string(apiOther.Path), string(apiOwn.Path))
-	if own == "" || own != other {
-		t.Errorf("own repository opens:\n%s\nanother, renamed:\n%s\nwant the same non-empty paths", own, other)
-	}
-}
-
 func TestAPIGrantsAreTheGrantedRepositoriesSettingsListsAndNoOther(t *testing.T) {
 	task := domain.Task{Repo: apiOwn, Repos: []domain.TaskRepo{
 		{Repo: apiOwn, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush}},
@@ -66,8 +54,8 @@ func TestAPIGrantsAreTheGrantedRepositoriesSettingsListsAndNoOther(t *testing.T)
 	}}
 	installed := []domain.Repo{apiOwn, {Host: "github.com", Path: "Example-Org/Shop-Lib"}, apiOther}
 	got := task.APIGrants(installed)
-	if len(got) != 2 || got[0].Repo != apiOwn || got[1].Repo != apiLib || !slices.Equal(got[1].Actions, []domain.ForgeAction{domain.ForgeRead}) {
-		t.Errorf("API grants %+v, want the own repository and shop-lib: ui-kit has no action and not-listed is not in Settings", got)
+	if len(got) != 1 || got[0].Repo != apiLib || !slices.Equal(got[0].Actions, []domain.ForgeAction{domain.ForgeRead}) {
+		t.Errorf("API grants %+v, want shop-lib alone: the own repository goes by Settings, ui-kit has no action and not-listed is not in Settings", got)
 	}
 	if none := task.APIGrants(nil); len(none) != 0 {
 		t.Errorf("with no repository listed the grants are %+v, want none", none)

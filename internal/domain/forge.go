@@ -43,9 +43,9 @@ var actionScopes = map[ForgeAction]ForgeScope{
 	ForgeLabel:       {Contents: AccessRead, PullRequests: AccessWrite},
 }
 
-// actionAPI is what each action opens of a repository's GitHub API, as entries whose {repo} is that repository: the one
-// table for the task's own repository and every other it is granted. Every action but push reads, as actionScopes
-// says. Opening a pull request also opens the pulls path to POST. Comments, reviews and labels go by GraphQL, which the
+// actionAPI is what each action opens of a repository's GitHub API, as entries whose {repo} is that repository: the
+// table for every repository besides its own that a task is granted, within what Settings allow there. Every action
+// but push reads, as actionScopes says. Opening a pull request also opens the pulls path to POST. Comments, reviews and labels go by GraphQL, which the
 // rule's graphql_mutations judge, so they open no REST write. Push is git and opens no API path.
 var actionAPI = map[ForgeAction][]Entry{
 	ForgeRead:        {apiRead},

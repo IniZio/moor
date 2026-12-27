@@ -17,6 +17,7 @@ func grantRig(t *testing.T, grants ...wire.APIGrant) *forgeRig {
 	gh := withCred(rule("github", "api.github.com", "GET /repos/{repo}/**"), "github", wire.Inject{Header: "Authorization", Form: "token {secret}"})
 	pol := policy(2, gh)
 	pol.APIGrants = grants
+	pol.Ungranted = &wire.Ungranted{GrantedOnly: []string{"github"}, Granted: []wire.Repo{{Host: "github.com", Path: "example-org/shop-web"}, {Host: "github.com", Path: "example-org/shop-lib"}}}
 	g.portal.set(pol)
 	waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
 	return g

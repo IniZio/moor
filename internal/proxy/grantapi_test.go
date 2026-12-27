@@ -11,19 +11,19 @@ var (
 	shopLib = domain.Repo{Host: "github.com", Path: "example-org/shop-lib"}
 )
 
-// grantPolicy is the policy of a task on shop-web whose GitHub rule adds a credential and allows only its own
-// repository's reads, with grants on other repositories as given.
+// grantPolicy is the policy of a task on shop-web whose GitHub rule adds the GitHub App's credential and allows what
+// initial.go's does of its own repository by REST, with grants as given.
 func grantPolicy(t *testing.T, grants ...domain.APIGrant) *domain.Policy {
 	t.Helper()
 	gh := domain.Rule{
 		Name: "github-api", Hosts: []domain.HostPort{{Host: "api.github.com", Port: 443}}, Credential: "github",
-		Allow: domain.Access{Entries: []domain.Entry{entry(t, "GET /repos/{repo}/**")}},
+		Allow: domain.Access{Entries: []domain.Entry{entry(t, "GET /repos/{repo}/**"), entry(t, "GET|POST /repos/{repo}/pulls")}},
 	}
 	git := domain.Rule{
 		Name: "github-git", Hosts: []domain.HostPort{{Host: "github.com", Port: 443}}, Credential: "github",
 		Allow: domain.Access{Entries: []domain.Entry{entry(t, "GET|POST /{repo}.git/**")}},
 	}
-	return &domain.Policy{Repo: shopWeb, Rules: []domain.Rule{gh, git}, APIGrants: grants}
+	return &domain.Policy{Repo: shopWeb, Rules: []domain.Rule{gh, git}, APIGrants: grants, Ungranted: domain.Ungranted{Credentials: []string{"github"}}}
 }
 
 func TestDecideOpensAGrantedRepositorysAPIPathsForTheWordsOfItsGrant(t *testing.T) {
@@ -54,8 +54,7 @@ func TestDecideOpensAGrantedRepositorysAPIPathsForTheWordsOfItsGrant(t *testing.
 		{"no word lets a merge through", []domain.APIGrant{pr}, "api.github.com", "PUT", "/repos/example-org/shop-lib/pulls/9/merge", "", domain.DenyMerge},
 		{"a path that folds is refused", []domain.APIGrant{read}, "api.github.com", "GET", "/repos/example-org/shop-lib/../ui-kit/x", "", domain.DenyRequest},
 		{"only GitHub's API host is opened", []domain.APIGrant{read}, "github.com", "GET", "/repos/example-org/shop-lib/contents/x", "", domain.DenyRequest},
-		{"the own repository opens by the same table", []domain.APIGrant{{Repo: shopWeb, Actions: []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}}}, "api.github.com", "POST", "/repos/example-org/shop-web/pulls", "example-org/shop-web", ""},
-		{"the own repository opens no POST its words lack", []domain.APIGrant{{Repo: shopWeb, Actions: []domain.ForgeAction{domain.ForgeRead}}}, "api.github.com", "POST", "/repos/example-org/shop-web/pulls", "", domain.DenyRequest},
+		{"the own repository is judged by Settings alone", []domain.APIGrant{{Repo: shopWeb, Actions: []domain.ForgeAction{domain.ForgeRead}}}, "api.github.com", "POST", "/repos/example-org/shop-web/pulls", "example-org/shop-web", ""},
 		{"the own repository keeps its rule's paths", nil, "api.github.com", "GET", "/repos/example-org/shop-web/contents/x", "", ""},
 	}
 	for _, c := range cases {

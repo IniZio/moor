@@ -118,23 +118,33 @@ func allows(pol *domain.Policy, rules []domain.Rule, method domain.Method, path 
 	return verdict{}, false
 }
 
-// grantAllows is the first rule that adds a credential, passing a request to GitHub's API that the table of the task's
-// grants opens on a repository it grants, with that repository bound so the credential is its own. Nothing opens on a
-// repository the task's grants do not name, and no table row lets a merge through.
+// grantAllows passes a request to GitHub's API on a repository the task's grants name, by a rule that adds the GitHub
+// App's credential, the one Ungranted names, with that repository bound so the token is its own. A rule of any other
+// credential carries no grant. The task's own repository gains nothing here, since what opens is within its rules.
 func grantAllows(pol *domain.Policy, rules []domain.Rule, host string, method domain.Method, path string) (verdict, bool) {
-	i := slices.IndexFunc(rules, func(r domain.Rule) bool { return r.Credential != "" })
-	if host != githubAPI || i < 0 {
+	if host != githubAPI {
 		return verdict{}, false
 	}
-	for _, g := range pol.APIGrants {
-		if g.Repo.Host != pol.Repo.Host {
+	for i, r := range rules {
+		if !slices.Contains(pol.Ungranted.Credentials, r.Credential) {
 			continue
 		}
-		if slices.ContainsFunc(domain.APIEntries(g.Repo, g.Actions), func(e domain.Entry) bool { return bind(e, "", "", method, path) }) {
-			return verdict{pass: &rules[i], bound: string(g.Repo.Path)}, true
+		for _, g := range pol.APIGrants {
+			if g.Repo.Host == pol.Repo.Host && granted(r, g, method, path) {
+				return verdict{pass: &rules[i], bound: string(g.Repo.Path)}, true
+			}
 		}
 	}
 	return verdict{}, false
+}
+
+// granted is true when both bounds open the request on g's repository: an entry of r with {repo} as that repository,
+// and the row of the table for g's actions. An entry with no {repo} that matches has passed the request already.
+// Settings narrowed narrow every grant, and no row opens what they do not.
+func granted(r domain.Rule, g domain.APIGrant, method domain.Method, path string) bool {
+	repo := string(g.Repo.Path)
+	opens := func(e domain.Entry) bool { return bind(e, repo, "", method, path) }
+	return slices.ContainsFunc(r.Allow.Entries, opens) && slices.ContainsFunc(domain.APIEntries(g.Repo, g.Actions), opens)
 }
 
 // asFetch is the path a request is judged by: for a push to a repository the task's grants give push on, the fetch of
