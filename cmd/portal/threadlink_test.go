@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/secretbox"
+	"github.com/IniZio/moor/internal/adapter/slack/slacktest"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/settings"
@@ -32,7 +33,13 @@ func newLinkRig(t *testing.T, more ...domain.Repo) *linkRig {
 	id := threadOn(t, r.app, shopTools, shopLib)
 	inThread(t, r.app, id, "T0/"+bothChan+"/1.0")
 	known := append([]domain.Repo{teamHome, shopWeb, shopTools, shopLib, uiKit}, more...)
-	return &linkRig{hookRig: r, id: id, ak: linkAsks(t, r.app, known)}
+	f := slacktest.NewForTest(t)
+	f.AddChannel(slacktest.Channel{ID: bothChan, Name: "both"})
+	r.portal.cards.poster.API = f.API()
+	r.portal.cards.poster.Token = func(context.Context) (string, error) { return slacktest.BotToken, nil }
+	ak := linkAsks(t, r.app, known)
+	ak.channels = r.portal.cards.channelRef
+	return &linkRig{hookRig: r, id: id, ak: ak}
 }
 
 // inThread keeps id as the task of the Slack thread ref, and has its agent running.
@@ -71,7 +78,7 @@ func linkAsks(t *testing.T, a *app, known []domain.Repo) asks {
 
 func (r *linkRig) saveSettings(t *testing.T, repo domain.Repo, text string) {
 	t.Helper()
-	if _, err := r.store().SaveRepoSpec(context.Background(), domain.RepoSpecWrite{Repo: repo, Text: text, By: "Mia", At: time.Now()}); err != nil {
+	if _, err := r.store().SaveRepoSpec(context.Background(), domain.RepoSpecWrite{Repo: repo, Base: r.settingsOf(t, repo).N, Text: text, By: "Mia", At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 }
