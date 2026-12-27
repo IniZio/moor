@@ -384,7 +384,7 @@ func (s *Service) awaitsReview(ctx context.Context, t domain.Task) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
-	return len(domain.MainVersions(versions)) == 1, nil
+	return s.firstWaits(ctx, t, len(domain.MainVersions(versions)))
 }
 
 // reviewOwed is true while a task that awaits its review has not been sent the prompt.

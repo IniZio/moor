@@ -187,16 +187,16 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if t.State != domain.Running {
 		return noted, nil
 	}
-	versions, fresh, err := s.turnVersions(ctx, t.ID)
+	versions, fresh, waits, err := s.turnVersions(ctx, t)
 	if err != nil {
 		return decision{}, err
 	}
-	reason, stands, err := s.firstStands(ctx, t, len(versions), r)
+	reason, stands, err := s.firstStands(ctx, t.ID, waits, r)
 	if err != nil {
 		return decision{}, err
 	}
 	var d decision
-	switch o, moves := turnMove(t, len(versions), fresh, r); {
+	switch o, moves := turnMove(waits, len(versions), fresh, r); {
 	case stands:
 		d, err = e.accept(t, versions[0], reason, turn)
 		d.rows = append(reopened, d.rows...)
@@ -213,24 +213,44 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	return d, err
 }
 
-// firstStands tells whether a turn's end leaves the first version of a running task that holds n main versions to stand
-// while it waits for its review, and why. A turn that ends with an error does, as nothing wakes a stopped agent. So does
-// any turn that ends after the review prompt went in: the prompt goes in only between turns, so that turn is the review
-// turn, and it ended with no new version.
-func (s *Service) firstStands(ctx context.Context, t domain.Task, n int, r Report) (string, bool, error) {
+// firstWaits tells whether the first version of t, which holds n main versions, waits for its review: t runs with a
+// review step on its one version and was never delivering or done. Accepting that version moves a task to one of those,
+// and so does a person's end, so a task that left the wait, as a reopened one has, never waits again.
+func (s *Service) firstWaits(ctx context.Context, t domain.Task, n int) (bool, error) {
+	if t.ReviewPrompt == "" || t.State != domain.Running || n != 1 {
+		return false, nil
+	}
+	for _, past := range []domain.State{domain.Delivering, domain.Done} {
+		match, err := json.Marshal(map[string]string{"to": past.String()})
+		if err != nil {
+			return false, fmt.Errorf("match the state rows of %s: %w", t.ID, err)
+		}
+		left, err := s.store.HasRow(ctx, t.ID, domain.KindState, match)
+		if err != nil || left {
+			return false, wrapIf("look for the state rows of "+string(t.ID), err)
+		}
+	}
+	return true, nil
+}
+
+// firstStands tells whether a turn's end leaves the first version of task id, which waits for its review when waits
+// says so, to stand, and why. A turn that ends with an error does, as nothing wakes a stopped agent. So does any turn
+// that ends after the review prompt went in: the prompt goes in only between turns, so that turn is the review turn, and
+// it ended with no new version.
+func (s *Service) firstStands(ctx context.Context, id domain.TaskID, waits bool, r Report) (string, bool, error) {
 	switch {
-	case t.ReviewPrompt == "" || n != 1:
+	case !waits:
 		return "", false, nil
 	case r.Text != "":
 		return "agent stopped after the first version: " + r.Text, true, nil
 	}
-	sent, err := s.store.HasNote(ctx, t.ID, domain.PhaseReview)
-	return domain.ReasonReviewedInSession, sent, wrapIf("look for the review note of "+string(t.ID), err)
+	sent, err := s.store.HasNote(ctx, id, domain.PhaseReview)
+	return domain.ReasonReviewedInSession, sent, wrapIf("look for the review note of "+string(id), err)
 }
 
 // turnHeardAgain is a turn's end heard once more, as the runner tells a session's last line again to each replica that
-// opens its watch. It changes nothing, unless it ends the review turn of a task still running on its first version: a
-// portal before this one noted that end without moving the task, and the replica that hears it now does.
+// opens its watch. It changes nothing, unless it ends the review turn of a task whose first version still waits for it:
+// a portal before this one noted that end without moving the task, and the replica that hears it now does.
 func (s *Service) turnHeardAgain(ctx context.Context, e env, t domain.Task, text string) (decision, error) {
 	if t.State != domain.Running || t.ReviewPrompt == "" {
 		return decision{task: t}, nil
@@ -240,8 +260,12 @@ func (s *Service) turnHeardAgain(ctx context.Context, e env, t domain.Task, text
 		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
 	versions = domain.MainVersions(versions)
+	waits, err := s.firstWaits(ctx, t, len(versions))
+	if err != nil || !waits {
+		return decision{task: t}, err
+	}
 	over, err := s.reviewTurnOver(ctx, t.ID, text)
-	if err != nil || !over || len(versions) != 1 {
+	if err != nil || !over {
 		return decision{task: t}, err
 	}
 	return e.accept(t, versions[0], domain.ReasonReviewedInSession)
@@ -271,19 +295,21 @@ func isNote(r domain.EventRow, text string) bool {
 	return json.Unmarshal(r.Data, &n) == nil && n.Text == text
 }
 
-// turnVersions loads the main versions of a task, and tells whether the task published a version of any output after its
-// previous turn ended, or at all when no turn ended before.
-func (s *Service) turnVersions(ctx context.Context, id domain.TaskID) (main []domain.ResultVersion, fresh bool, err error) {
-	all, err := s.store.Versions(ctx, id)
+// turnVersions loads the main versions of task t, and tells whether it published a version of any output after its
+// previous turn ended, or at all when no turn ended before, and whether its first version waits for its review.
+func (s *Service) turnVersions(ctx context.Context, t domain.Task) (main []domain.ResultVersion, fresh, waits bool, err error) {
+	all, err := s.store.Versions(ctx, t.ID)
 	if err != nil {
-		return nil, false, fmt.Errorf("load versions of %s: %w", id, err)
+		return nil, false, false, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
-	prev, found, err := s.store.NewestNote(ctx, id, domain.PhaseTurn)
+	prev, found, err := s.store.NewestNote(ctx, t.ID, domain.PhaseTurn)
 	if err != nil {
-		return nil, false, fmt.Errorf("look for the previous turn of %s: %w", id, err)
+		return nil, false, false, fmt.Errorf("look for the previous turn of %s: %w", t.ID, err)
 	}
 	fresh = slices.ContainsFunc(all, func(v domain.ResultVersion) bool { return !found || v.PublishedAt.After(prev.At) })
-	return domain.MainVersions(all), fresh, nil
+	main = domain.MainVersions(all)
+	waits, err = s.firstWaits(ctx, t, len(main))
+	return main, fresh, waits, err
 }
 
 // turnText is the note of the turn r ends: its number, then the agent's reason for one that failed. A run after the first,
@@ -299,13 +325,14 @@ func turnText(r Report) string {
 	return domain.NoteText(domain.PhaseTurn, detail)
 }
 
-// turnMove is what a turn end does to a running task that holds n main versions, and false when it leaves it running.
-// A turn that published only another output, which fresh says, ends with a reason that says so.
-func turnMove(t domain.Task, n int, fresh bool, r Report) (op, bool) {
+// turnMove is what a turn end does to a running task that holds n main versions, and false when it leaves it running,
+// as it does while its first version waits for its review, which waits says. A turn that published only another
+// output, which fresh says, ends with a reason that says so.
+func turnMove(waits bool, n int, fresh bool, r Report) (op, bool) {
 	switch {
 	case n == 0 && r.Text != "":
 		return op{signal: domain.SessionEnded, reason: "agent stopped: " + r.Text}, true
-	case n == 0, t.ReviewPrompt != "" && n == 1:
+	case n == 0, waits:
 		return op{}, false
 	}
 	if fresh {
