@@ -4,9 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
+
+// ClaimWait is how long after it was kept a line that answers waits while another decider claims its question, before it
+// goes to its task as a steer. A claim lasts at most 60 s (the portal's decideLease), so a claim held when the line was
+// kept is over within 60 s of it, and 15 s more is three passes of a 5 s reader to see the question answered or free.
+const ClaimWait = 75 * time.Second
+
+// errClaimWait leaves a line for the next pass, with none of its tries spent: another decider claims its question now.
+var errClaimWait = errors.New("another decider claims the question the line answers")
 
 // Answers is the portal's road to answer a task's ask, the one a person's answer in the portal takes. It runs with no
 // transaction held and takes connections of its own. The answer keeps line, the said line it comes from, so a later pass
@@ -36,10 +45,10 @@ func (a *answerFirst) Error() string {
 }
 
 // hearThread passes a line said in a task's thread to the task, by the task's asks as they stand in tx. A line that
-// answered an ask on an earlier pass finishes as that answer. A line that answers the one question the task waits on
-// of a live task ends the transaction, to be answered outside it: a task that moved on from waiting while another
-// decider's answer is half made still takes it. Any other line steers, as it does without the rule.
-func (s *Service) hearThread(ctx context.Context, tx Tx, id domain.TaskID, line domain.MessageData, ended domain.Card) (routed, error) {
+// answered an ask on an earlier pass finishes as that answer. A line that answers the one question of a task that takes
+// an answer now ends the transaction, to be answered outside it, unless steer says the answer road refused it already.
+// Any other line steers, as it does without the rule.
+func (s *Service) hearThread(ctx context.Context, tx Tx, id domain.TaskID, line domain.MessageData, ended domain.Card, steer bool) (routed, error) {
 	if s.d.Answers == nil {
 		return s.hearSaid(ctx, tx, id, line, ended)
 	}
@@ -54,25 +63,26 @@ func (s *Service) hearThread(ctx context.Context, tx Tx, id domain.TaskID, line 
 	if err != nil {
 		return routed{}, fmt.Errorf("load task %s: %w", id, err)
 	}
-	if pick, ok := domain.AnswerOfSaid(asks, line.Text); ok && t.State.Live() {
+	if pick, ok := domain.AnswerOfSaid(asks, line.Text, t, t.Flow(s.d.Config.Answerable)); ok && !steer {
 		return routed{}, &answerFirst{task: id, pick: pick, line: line}
 	}
 	return s.hearSaid(ctx, tx, id, line, ended)
 }
 
-// answered runs the road for a route that answers first, with no transaction held, and routes the line again to finish
-// it by what the road left: the answer this line gave, or a steer once the question was answered by another or the task
-// waits no more. A road that refused while the question stays open, as another decider is at work on it, runs again up
-// to raceTries times. An error that may have stored the answer leaves the line for the next pass, which finds it.
+// answered runs the road once for a route that answers first, with no transaction held, and routes the line again to
+// finish it by what the road left: the answer this line gave, or a steer when the road refused it. A refusal while
+// another decider claims the question leaves the line for the next pass, until ClaimWait after it was kept. An error that
+// may have stored the answer leaves the line for the next pass, which finds it.
 func (s *Service) answered(ctx context.Context, ev domain.InboundEvent, in domain.Inbound, pre read, first *answerFirst) (routed, error) {
-	var out routed
-	var err error = first
-	for i := 0; i < raceTries && errors.As(err, &first); i++ {
-		err = s.d.Answers.Answer(ctx, first.task, first.pick.Ask, first.pick.Words, first.line.By, first.line.ID)
-		if err != nil && !errors.Is(err, domain.ErrRefused) {
-			return routed{}, fmt.Errorf("answer ask %d of task %s: %w", first.pick.Ask, first.task, err)
-		}
-		out, err = s.saidTx(ctx, ev, in, pre)
+	err := s.d.Answers.Answer(ctx, first.task, first.pick.Ask, first.pick.Words, first.line.By, first.line.ID)
+	switch {
+	case err == nil:
+	case !errors.Is(err, domain.ErrRefused):
+		return routed{}, fmt.Errorf("answer ask %d of task %s: %w", first.pick.Ask, first.task, err)
+	case errors.Is(err, domain.ErrDecidingNow) && s.d.Clock.Now().Sub(ev.ReceivedAt) < ClaimWait:
+		return routed{}, errClaimWait
+	default:
+		pre.steer = true
 	}
-	return out, err
+	return s.saidTx(ctx, ev, in, pre)
 }

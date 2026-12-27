@@ -58,7 +58,7 @@ func (s *Service) readOne(ctx context.Context, ev domain.InboundEvent, r SaidRea
 	for i := 0; i < raceTries && errors.Is(err, errRaced); i++ {
 		err = s.routeKept(ctx, ev, r)
 	}
-	if err == nil || ctx.Err() != nil {
+	if err == nil || ctx.Err() != nil || errors.Is(err, errClaimWait) {
 		return
 	}
 	tries, terr := s.d.Said.TriedInbound(ctx, ev.Source, ev.DeliveryID)
@@ -135,11 +135,14 @@ func (s *Service) saidTx(ctx context.Context, ev domain.InboundEvent, in domain.
 }
 
 // read is what a route reads before its transaction, which holds a connection: whether the writer is a person of moor,
-// the repositories the organisation allows, and the start of the thread's task once a route asked for it.
+// the repositories the organisation allows, the start of the thread's task once a route asked for it, and whether the
+// answer road refused the line.
 type read struct {
 	known   bool
 	allowed []domain.Repo
 	start   *saidStart
+	// steer sends a thread's line to its task as a steer, never as an answer: the answer road refused it.
+	steer bool
 }
 
 // saidStart is the start of a thread's task on repo for by, read before the transaction: its number, and the task config

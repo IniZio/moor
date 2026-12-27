@@ -6,6 +6,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// waiting is a task that waits on a person's answer, which takes one.
+var waiting = domain.Task{State: domain.Waiting, Awaits: domain.AwaitsPerson}
+
 func TestAnswerOfSaid(t *testing.T) {
 	t.Parallel()
 	question := func(id int64) domain.Ask { return domain.Ask{ID: id, Kind: domain.AskQuestion, Text: "Which?"} }
@@ -38,9 +41,44 @@ func TestAnswerOfSaid(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got, ok := domain.AnswerOfSaid(c.asks, c.words)
+			got, ok := domain.AnswerOfSaid(c.asks, c.words, waiting, domain.Threaded)
 			if got != c.want || ok != c.ok {
 				t.Errorf("AnswerOfSaid = %+v, %v; want %+v, %v", got, ok, c.want, c.ok)
+			}
+		})
+	}
+}
+
+// A line answers only a task the transition table lets take an answer, in its state as it is now. Any other task hears
+// the line as a steer, as it does without the rule, so a line is never sent down a road that refuses it.
+func TestAnswerOfSaidTakesTheTaskStateFromTheTable(t *testing.T) {
+	t.Parallel()
+	question := []domain.Ask{{ID: 4, Kind: domain.AskQuestion, Text: "Which?"}}
+	cases := []struct {
+		state  domain.State
+		awaits domain.Awaits
+		ok     bool
+	}{
+		{domain.Waiting, domain.AwaitsPerson, true},
+		{domain.Running, domain.AwaitsPerson, true},
+		{domain.Waiting, domain.AwaitsParked, true},
+		{domain.Waiting, domain.AwaitsIdle, false},
+		{domain.Waiting, domain.AwaitsStarted, false},
+		{domain.Queued, domain.AwaitsPerson, false},
+		{domain.Starting, domain.AwaitsPerson, false},
+		{domain.Delivering, domain.AwaitsPerson, false},
+		{domain.Done, domain.AwaitsPerson, false},
+		{domain.Failed, domain.AwaitsPerson, false},
+		{domain.Unanswered, domain.AwaitsPerson, false},
+		{domain.Cancelled, domain.AwaitsPerson, false},
+		{domain.Superseded, domain.AwaitsPerson, false},
+	}
+	for _, c := range cases {
+		t.Run(c.state.String()+" "+string(c.awaits), func(t *testing.T) {
+			t.Parallel()
+			task := domain.Task{State: c.state, Awaits: c.awaits}
+			if _, ok := domain.AnswerOfSaid(question, "use staging", task, domain.Threaded); ok != c.ok {
+				t.Errorf("a %s task awaiting %s: answers %v, want %v", c.state, c.awaits, ok, c.ok)
 			}
 		})
 	}

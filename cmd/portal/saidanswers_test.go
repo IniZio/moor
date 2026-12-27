@@ -372,6 +372,8 @@ func (g *answerRig) race(ask domain.Ask, mode portalMode) error {
 	g.mention(slacktest.Mention{Channel: shopChan, User: slackKai, Text: "use staging", ThreadTS: g.root.TS})
 	g.waitAcks(2)
 	both(a, b)
+	// A line that met the portal's claim waits for the next pass, which the reader's ticker runs.
+	g.p.pass()
 	return portalErr //nolint:wrapcheck // the test reads the route's own error
 }
 

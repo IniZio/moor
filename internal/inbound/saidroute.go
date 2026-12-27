@@ -38,7 +38,7 @@ func (s *Service) routeSaid(ctx context.Context, tx Tx, in domain.Inbound, pre r
 			return s.reread(ctx, tx, in, pre, err)
 		}
 	}
-	return s.take(ctx, tx, route, said, opening{key: k, by: th.StartedBy, delivery: in.DeliveryID, start: pre.start}, waitingLine(th, line))
+	return s.take(ctx, tx, route, said, opening{key: k, by: th.StartedBy, delivery: in.DeliveryID, start: pre.start, steer: pre.steer}, waitingLine(th, line))
 }
 
 // reread routes a line again once another transaction opened its thread first, which OpenThread waited for.
@@ -49,13 +49,14 @@ func (s *Service) reread(ctx context.Context, tx Tx, in domain.Inbound, pre read
 	return s.routeSaid(ctx, tx, in, pre)
 }
 
-// opening is the thread a start fills: its key, the starter on whose key the task runs, the delivery that starts it, and
-// the start read before the transaction.
+// opening is the thread a start fills: its key, the starter on whose key the task runs, the delivery that starts it, the
+// start read before the transaction, and for a line of a started thread whether the answer road refused it.
 type opening struct {
 	key      domain.ThreadKey
 	by       domain.Person
 	delivery string
 	start    *saidStart
+	steer    bool
 }
 
 func (s *Service) take(ctx context.Context, tx Tx, route domain.Route, said domain.Said, o opening, line domain.MessageData) (routed, error) {
@@ -63,7 +64,7 @@ func (s *Service) take(ctx context.Context, tx Tx, route domain.Route, said doma
 	case domain.RouteRefuse:
 		return routed{outcome: refusedSaid(said, route.Why), cards: refusedNote(o.key, said, route.Why)}, nil
 	case domain.RouteHear:
-		return s.hearThread(ctx, tx, route.Task, line, noteCard(o.key, said.Who, ""))
+		return s.hearThread(ctx, tx, route.Task, line, noteCard(o.key, said.Who, ""), o.steer)
 	case domain.RouteAsk:
 		return routed{outcome: asked(route.Choices), cards: []domain.Card{askCard(o.key, said.Name, route.Choices)}}, nil
 	case domain.RouteStart, domain.RouteThread:
