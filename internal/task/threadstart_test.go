@@ -38,7 +38,7 @@ func threadStart(t *testing.T) (domain.Task, []domain.Repo) {
 	mem := tasktest.NewMemory()
 	h := &harness{t: t, mem: mem, clock: tasktest.NewClock(time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC))}
 	h.svc = task.New(mem, h.clock, c)
-	out := h.ok(h.svc.StartByPerson(h.ctx(), task.StartInput{ID: "t1", Repo: orgHome, Prompt: "Kai wrote: fix the login copy", By: "kai", RepoDefault: true, Among: []domain.Repo{shopWeb, shopAPI}}))
+	out := h.ok(h.svc.StartByPerson(h.ctx(), task.StartInput{ID: "t1", Repo: orgHome, Prompt: "Kai wrote: fix the login copy", By: "kai", RepoDefault: true, OwnsNoRepo: true, Among: []domain.Repo{shopWeb, shopAPI}}))
 	return out.Task, admitted
 }
 
