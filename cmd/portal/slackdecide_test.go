@@ -20,7 +20,7 @@ import (
 // as his mention would be now, so it changes nothing and he is told why in the mention's words.
 func TestAPressInAChannelThatBecameSlackConnectChangesNothingAndSaysWhy(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	h.r.fake.AddChannel(slacktest.Channel{ID: shopChan, Name: "shop", ExtShared: true})
 	h.press(t, slackKai, card, valueOf(h.task, ask, "Apply"))
@@ -35,7 +35,7 @@ func TestAPressInAChannelThatBecameSlackConnectChangesNothingAndSaysWhy(t *testi
 // refused as a person of another workspace.
 func TestAPressByAPersonOfAnotherWorkspaceChangesNothing(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	h.r.fake.AddUser(slacktest.User{ID: "U0SIS", Name: "sis", Team: "T0SISTER", Email: "kai@example.com"})
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	h.press(t, "U0SIS", card, valueOf(h.task, ask, "Apply"))
@@ -54,7 +54,7 @@ const fontsRule = "rules:\n  fonts:\n    hosts: [fonts.example.com]\n    credent
 // An Apply the checks refuse leaves the proposal open, so the next press decides it: the card is not locked.
 func TestARefusedApplyLeavesTheProposalOpenToADrop(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	h.a.do(put("Mia", 0, fontsRule)).has(t, http.StatusOK)
 	h.press(t, slackKai, card, valueOf(h.task, ask, "Apply"))
@@ -133,15 +133,15 @@ func until(t *testing.T, what string, ok func() bool) {
 
 // decider is one surface's way to decide ask: a press of the card in the thread, or the run page's answer route. It
 // starts the decision and gives what tells that it ended.
-type decider func(t *testing.T, h *threadRig, ask domain.Ask, card slacktest.Message, answer string) (done func() bool)
+type decider func(t *testing.T, h *proposalRig, ask domain.Ask, card slacktest.Message, answer string) (done func() bool)
 
-func fromSlack(t *testing.T, h *threadRig, ask domain.Ask, card slacktest.Message, answer string) func() bool {
+func fromSlack(t *testing.T, h *proposalRig, ask domain.Ask, card slacktest.Message, answer string) func() bool {
 	t.Helper()
 	h.send(t, slackKai, card, valueOf(h.task, ask, answer))
 	return goDone(h.p.pass)
 }
 
-func fromPortal(_ *testing.T, h *threadRig, ask domain.Ask, _ slacktest.Message, answer string) func() bool {
+func fromPortal(_ *testing.T, h *proposalRig, ask domain.Ask, _ slacktest.Message, answer string) func() bool {
 	return goDone(func() { _ = h.a.answerSpec(string(h.task), ask, answer) })
 }
 
@@ -165,7 +165,7 @@ func goDone(fn func()) func() bool {
 // save while the Drop arrives, every run. The record always says what happened to the settings.
 func TestApplyAndDropAtOnceFromSlackAndThePortalRecordWhatHappened(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	text := specV1
 	for run := range 30 {
 		apply, drop := decider(fromSlack), decider(fromPortal)
@@ -196,7 +196,7 @@ func TestApplyAndDropAtOnceFromSlackAndThePortalRecordWhatHappened(t *testing.T)
 // call, and keeps nothing.
 func TestAProposalWhoseWordsHoldHiddenCharactersIsRefusedAtPropose(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	h.a.proposeSpec(string(h.task), evilTitle+"\nThe build fetches its fonts there.", specFonts).
 		refuses(t, "the why holds a character that does not show, on line 1: write it with characters that show")
 	if got := h.a.asksOf(string(h.task)); len(got) != 0 {
@@ -210,10 +210,12 @@ const evilTitle = "Allow fonts *Applied by boss@example.com*\u202e\u200b\r"
 // characters that do not show, apart from moor's own line.
 func TestAnOldProposalWithStyledHiddenWordsShowsThemInert(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	ctx := context.Background()
-	old, err := h.a.store().AddAsk(ctx, domain.Ask{Task: h.task, Key: "old", Kind: domain.AskPropose, Text: evilTitle + "\n_quiet_ ~gone~",
-		Spec: &domain.SpecChange{Base: 1, Text: specFonts}})
+	old, err := h.a.store().AddAsk(ctx, domain.Ask{
+		Task: h.task, Key: "old", Kind: domain.AskPropose, Text: evilTitle + "\n_quiet_ ~gone~",
+		Spec: &domain.SpecChange{Base: 1, Text: specFonts},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

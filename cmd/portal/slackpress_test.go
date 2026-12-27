@@ -12,7 +12,7 @@ import (
 )
 
 // whispers are the notes only one person saw, with their timestamps dropped.
-func (h *threadRig) whispers() []slacktest.Ephemeral {
+func (h *proposalRig) whispers() []slacktest.Ephemeral {
 	got := h.r.fake.Ephemerals()
 	for i := range got {
 		got[i].TS = ""
@@ -21,7 +21,7 @@ func (h *threadRig) whispers() []slacktest.Ephemeral {
 }
 
 // unchanged fails the test unless ask is still open, the settings still v1, and the card never edited.
-func (h *threadRig) unchanged(t *testing.T, ask domain.Ask, card slacktest.Message) {
+func (h *proposalRig) unchanged(t *testing.T, ask domain.Ask, card slacktest.Message) {
 	t.Helper()
 	after, _ := h.r.fake.Message(card.Channel, card.TS)
 	if got := h.ask(t, ask.ID); got.Answered || h.specText(t) != specV1 || after.Edits != 0 {
@@ -31,7 +31,7 @@ func (h *threadRig) unchanged(t *testing.T, ask domain.Ask, card slacktest.Messa
 
 func TestAPressByAnUnmatchedSlackUserChangesNothingAndWhispers(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	h.r.fake.AddUser(slacktest.User{ID: "U0ZED", Name: "zed", DisplayName: "Zed"})
 	h.r.fake.AddUser(slacktest.User{ID: "U0LEE", Name: "lee", DisplayName: "Lee", Email: "lee@example.com"})
 	h.pt.cards.known = func(_ context.Context, p domain.Person) (bool, error) { return p == kaiPerson, nil }
@@ -50,7 +50,7 @@ func TestAPressByAnUnmatchedSlackUserChangesNothingAndWhispers(t *testing.T) {
 
 func TestAPressNamingAnotherTasksAskOrOnAnotherMessageChangesNothing(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	root := h.r.mentionAndPass(h.p, slacktest.Mention{Channel: shopChan, User: slackKai, Text: "fix the footer"})
 	th, _ := h.p.thread(t, shopChan+"/"+root.TS)
@@ -75,7 +75,7 @@ func TestAPressNamingAnotherTasksAskOrOnAnotherMessageChangesNothing(t *testing.
 
 func TestTwoPressesOnTwoReplicasAnswerOnceAndWhisperTheSecond(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	second := h.r.replica(nil)
 	second.front.reader = h.pt.cards.pressing(second.front.reader)
 	ask, card := h.propose(t, fontsWhy, specFonts)
@@ -105,7 +105,7 @@ func TestTwoPressesOnTwoReplicasAnswerOnceAndWhisperTheSecond(t *testing.T) {
 
 func TestAProposalAnsweredInThePortalLosesItsButtons(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	h.a.answerSpec(string(h.task), ask, "Apply").has(t, 200, "\"answer\":\"Apply\"")
 	h.pt.cards.wait()
@@ -118,7 +118,7 @@ func TestAProposalAnsweredInThePortalLosesItsButtons(t *testing.T) {
 
 func TestAPressOnAStaleProposalWhispersThePagesWordsAndShowsTheCardAgain(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	h.a.saveSpec(slackWeb, 1, specV1+"# moved on\n")
 	h.press(t, slackKai, card, valueOf(h.task, ask, "Apply"))

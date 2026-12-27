@@ -63,36 +63,58 @@ func actPress(user, userTeam, actionID, value string) slack.Envelope {
 
 const fromElsewhere = "a Slack Connect channel or a person from another workspace"
 
+// refusal is one kind of person the one check refuses, made so in the fake by set, with the words it refuses them in.
+// A mention carries no workspace of the person, so a refusal by workspace is held only to a press.
+type refusal struct {
+	name, user, userTeam string
+	set                  func(f *slacktest.Fake)
+	why                  string
+	pressOnly            bool
+}
+
+var refusals = []refusal{
+	{
+		name: "a member in a channel that became Slack Connect", user: kai, userTeam: slacktest.Team, why: fromElsewhere,
+		set: func(f *slacktest.Fake) { f.AddChannel(slacktest.Channel{ID: shop, Name: "shop", ExtShared: true}) },
+	},
+	{
+		name: "a guest", user: "U0G", userTeam: slacktest.Team, why: "a guest account",
+		set: func(f *slacktest.Fake) { f.AddUser(slacktest.User{ID: "U0G", Guest: true, Email: "g@example.com"}) },
+	},
+	{
+		name: "a person of another workspace of the organisation", user: "U0SIS", userTeam: "T0SISTER", why: fromElsewhere, pressOnly: true,
+		set: func(f *slacktest.Fake) {
+			f.AddUser(slacktest.User{ID: "U0SIS", Team: "T0SISTER", Email: "sis@example.com"})
+		},
+	},
+}
+
 // Every way a person acts goes through the one check of who may act in which channel, so each refuses the same people
-// in the same words. A mention carries no workspace of the person, so only a press is held to its own.
+// in the same words.
 func TestEveryEntryPointRefusesTheSamePeopleInTheSameWords(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
-		name, user, userTeam string
-		set                  func(f *slacktest.Fake)
-		why                  string
-		pressOnly            bool
-	}{
-		{name: "a member in a channel that became Slack Connect", user: kai, userTeam: slacktest.Team, why: fromElsewhere,
-			set: func(f *slacktest.Fake) { f.AddChannel(slacktest.Channel{ID: shop, Name: "shop", ExtShared: true}) }},
-		{name: "a guest", user: "U0G", userTeam: slacktest.Team, why: "a guest account",
-			set: func(f *slacktest.Fake) { f.AddUser(slacktest.User{ID: "U0G", Guest: true, Email: "g@example.com"}) }},
-		{name: "a person of another workspace of the organisation", user: "U0SIS", userTeam: "T0SISTER", why: fromElsewhere, pressOnly: true,
-			set: func(f *slacktest.Fake) { f.AddUser(slacktest.User{ID: "U0SIS", Team: "T0SISTER", Email: "sis@example.com"}) }},
-	}
-	for _, c := range cases {
+	for _, c := range refusals {
 		for name, read := range entries {
-			if c.pressOnly && (name == "a mention" || name == "a said line") {
+			if !c.heldTo(name) {
 				continue
 			}
 			f := newFake(t)
 			c.set(f)
-			got := read(t, readerOn(f, settings()), c.user, c.userTeam)
-			if want := (acted{why: c.why}); got.by != "" || name != "a pick" && got != want {
+			if got := read(t, readerOn(f, settings()), c.user, c.userTeam); !c.refuses(name, got) {
 				t.Errorf("%s, %s: read %+v, want no person and %q", c.name, name, got, c.why)
 			}
 		}
 	}
+}
+
+// heldTo tells whether the refusal holds for entry: a refusal by workspace holds only for a press.
+func (c refusal) heldTo(entry string) bool {
+	return !c.pressOnly || entry == "a pick" || entry == "a decide press"
+}
+
+// refuses tells whether what entry read is this refusal: no person, and its words where the entry says why.
+func (c refusal) refuses(entry string, got acted) bool {
+	return got.by == "" && (entry == "a pick" || got.why == c.why)
 }
 
 // A member in an ordinary channel acts through every entry point, so the one check refuses nobody it should take.

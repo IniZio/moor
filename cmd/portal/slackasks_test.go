@@ -21,9 +21,9 @@ const (
 		"```\n  hosts:\n    - download.redis.io\n+   - fonts.example.com\n```"
 )
 
-// threadRig is a task Kai started in #shop, a portal that shows its proposals in the task's thread, and the replica
+// proposalRig is a task Kai started in #shop, a portal that shows its proposals in the task's thread, and the replica
 // whose passes read the presses of their buttons.
-type threadRig struct {
+type proposalRig struct {
 	r    *slackRig
 	p    *slackReplica
 	pt   *portal
@@ -32,7 +32,7 @@ type threadRig struct {
 	root string
 }
 
-func newThreadRig(t *testing.T) *threadRig {
+func newProposalRig(t *testing.T) *proposalRig {
 	t.Helper()
 	r := cardRig(t)
 	p := linkedReplica(t, r)
@@ -58,11 +58,11 @@ func newThreadRig(t *testing.T) *threadRig {
 			t.Fatal(err)
 		}
 	}
-	return &threadRig{r: r, p: p, pt: pt, a: a, task: th.Task, root: root.TS}
+	return &proposalRig{r: r, p: p, pt: pt, a: a, task: th.Task, root: root.TS}
 }
 
 // propose has the task's agent propose the whole repository settings text, and waits for its card.
-func (h *threadRig) propose(t *testing.T, why, text string) (domain.Ask, slacktest.Message) {
+func (h *proposalRig) propose(t *testing.T, why, text string) (domain.Ask, slacktest.Message) {
 	t.Helper()
 	ask := h.a.proposedSpec(string(h.task), why, text)
 	h.pt.cards.wait()
@@ -70,7 +70,7 @@ func (h *threadRig) propose(t *testing.T, why, text string) (domain.Ask, slackte
 }
 
 // cardOf is the message the bot keeps for ask, found by its text.
-func (h *threadRig) cardOf(t *testing.T, ask domain.Ask) slacktest.Message {
+func (h *proposalRig) cardOf(t *testing.T, ask domain.Ask) slacktest.Message {
 	t.Helper()
 	title, _, _ := strings.Cut(ask.Text, "\n")
 	var found []slacktest.Message
@@ -90,14 +90,14 @@ func slackEscape(s string) string {
 }
 
 // press has user press a button of card that carries value, and the replica read it.
-func (h *threadRig) press(t *testing.T, user string, card slacktest.Message, value string) {
+func (h *proposalRig) press(t *testing.T, user string, card slacktest.Message, value string) {
 	t.Helper()
 	h.send(t, user, card, value)
 	h.p.pass()
 	h.pt.cards.wait()
 }
 
-func (h *threadRig) send(t *testing.T, user string, card slacktest.Message, value string) {
+func (h *proposalRig) send(t *testing.T, user string, card slacktest.Message, value string) {
 	t.Helper()
 	n := len(h.r.fake.Acks()) + 1
 	if _, err := h.r.fake.PressButton(slacktest.Press{User: user, Channel: card.Channel, MessageTS: card.TS, ActionID: slack.DecideAction + ":x", BlockID: "decide", Value: value}); err != nil {
@@ -115,19 +115,27 @@ func jsonInt(n int64) string {
 	return string(b)
 }
 
+// cardSection is one block of a card as Slack reads it.
+type cardSection struct {
+	Type string `json:"type"`
+	Text struct {
+		Type     string `json:"type"`
+		Text     string `json:"text"`
+		Verbatim bool   `json:"verbatim"`
+		Emoji    *bool  `json:"emoji"`
+	} `json:"text"`
+}
+
+// plain tells whether the block is plain text that reads no emoji code.
+func (b cardSection) plain() bool {
+	return b.Text.Type == "plain_text" && b.Text.Emoji != nil && !*b.Text.Emoji
+}
+
 // sectionOf is the text of the card's sections, joined by line breaks, and its buttons. moor's own sections must be
 // verbatim mrkdwn, and the agent's words, the second, plain text with no emoji code read.
 func sectionOf(t *testing.T, m slacktest.Message) (string, []button) {
 	t.Helper()
-	var blocks []struct {
-		Type string `json:"type"`
-		Text struct {
-			Type     string `json:"type"`
-			Text     string `json:"text"`
-			Verbatim bool   `json:"verbatim"`
-			Emoji    *bool  `json:"emoji"`
-		} `json:"text"`
-	}
+	var blocks []cardSection
 	if err := json.Unmarshal([]byte(m.Blocks), &blocks); err != nil || len(blocks) < 2 {
 		t.Fatalf("blocks %s (%v), want moor's section and the agent's words first", m.Blocks, err)
 	}
@@ -136,8 +144,7 @@ func sectionOf(t *testing.T, m slacktest.Message) (string, []button) {
 		if b.Type != "section" {
 			continue
 		}
-		plain := b.Text.Type == "plain_text" && b.Text.Emoji != nil && !*b.Text.Emoji
-		if (i == 1) != plain || !plain && (b.Text.Type != "mrkdwn" || !b.Text.Verbatim) {
+		if (i == 1) != b.plain() || !b.plain() && (b.Text.Type != "mrkdwn" || !b.Text.Verbatim) {
 			t.Fatalf("block %d of %s, want the agent's words alone in plain text and moor's sections verbatim", i, m.Blocks)
 		}
 		texts = append(texts, b.Text.Text)
@@ -146,7 +153,7 @@ func sectionOf(t *testing.T, m slacktest.Message) (string, []button) {
 	return strings.Join(texts, "\n"), buttons
 }
 
-func (h *threadRig) ask(t *testing.T, id int64) domain.Ask {
+func (h *proposalRig) ask(t *testing.T, id int64) domain.Ask {
 	t.Helper()
 	list, err := h.a.store().Asks(context.Background(), h.task)
 	if err != nil {
@@ -161,7 +168,7 @@ func (h *threadRig) ask(t *testing.T, id int64) domain.Ask {
 	return domain.Ask{}
 }
 
-func (h *threadRig) specText(t *testing.T) string {
+func (h *proposalRig) specText(t *testing.T) string {
 	t.Helper()
 	v, err := h.a.store().LatestRepoSpec(context.Background(), slackWeb)
 	if err != nil {
@@ -172,7 +179,7 @@ func (h *threadRig) specText(t *testing.T) string {
 
 func TestAHostsProposalPostsOneCardWithTheExactDiffAndBothButtons(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	text, buttons := sectionOf(t, card)
 	t.Logf("card as the fake Slack received it: %q buttons %+v", text, buttons)
@@ -187,7 +194,7 @@ func TestAHostsProposalPostsOneCardWithTheExactDiffAndBothButtons(t *testing.T) 
 
 func TestApplyFromTheThreadSavesTheVersionTellsTheAgentAndEditsTheCard(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	h.press(t, slackKai, card, valueOf(h.task, ask, "Apply"))
 	got := h.ask(t, ask.ID)
@@ -204,7 +211,7 @@ func TestApplyFromTheThreadSavesTheVersionTellsTheAgentAndEditsTheCard(t *testin
 
 func TestDropFromTheThreadSavesNothingTellsTheAgentAndEditsTheCard(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	h.press(t, slackKai, card, valueOf(h.task, ask, "Drop"))
 	got := h.ask(t, ask.ID)
@@ -220,7 +227,7 @@ func TestDropFromTheThreadSavesNothingTellsTheAgentAndEditsTheCard(t *testing.T)
 
 func TestAnAppliedNewSecretSaysWhereItsValueIsSet(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	const added = specV1 + "secrets:\n  quay:\n    hosts: [quay.io]\n    send: {basic_user: \"oursky+bot\"}\n    allow: [\"GET /v2/**\"]\n"
 	ask, card := h.propose(t, "Add the quay key", added)
 	h.press(t, slackKai, card, valueOf(h.task, ask, "Apply"))
@@ -234,7 +241,7 @@ func TestAnAppliedNewSecretSaysWhereItsValueIsSet(t *testing.T) {
 
 func TestADiffOverTheBoundIsALinkAndAForgedPressIsRefused(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	long := specV1
 	for i := range 120 {
 		long += "  - host-" + jsonInt(int64(i)) + ".example.com\n"
@@ -267,7 +274,7 @@ func (r refusing) Proposal(ctx context.Context, t domain.Task, c domain.SpecChan
 func TestAProposalWithARefusalOrAThirdOptionIsALink(t *testing.T) {
 	t.Parallel()
 	for _, c := range []refusing{{refusal: "This proposal cannot be applied: bad."}, {options: []string{"Apply", "Allow for prompts here", "Drop"}}} {
-		h := newThreadRig(t)
+		h := newProposalRig(t)
 		c.proposalDecider = h.pt.cards.decider
 		h.pt.cards.decider = c
 		ask, card := h.propose(t, fontsWhy, specFonts)
@@ -291,7 +298,7 @@ func (showsAll) Proposal(context.Context, domain.Task, domain.SpecChange) web.Pr
 
 func TestSettingsAndHomeProposalsAreALink(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	task, err := h.a.store().Load(context.Background(), h.task)
 	if err != nil {
 		t.Fatal(err)
@@ -309,7 +316,7 @@ func TestSettingsAndHomeProposalsAreALink(t *testing.T) {
 
 func TestAProposalsTextCannotPingForgeALinkOrCloseItsBlock(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	const evil = "<!channel> & <@U1> <https://evil.example|click> ```"
 	_, card := h.propose(t, "Ping "+evil, specV1+"# "+evil+"\n")
 	want := "*Proposal from the agent:*\nPing " + evil + "\n" +
@@ -323,7 +330,7 @@ func TestAProposalsTextCannotPingForgeALinkOrCloseItsBlock(t *testing.T) {
 
 func TestATaskWithNoThreadMakesNoSlackCall(t *testing.T) {
 	t.Parallel()
-	h := newThreadRig(t)
+	h := newProposalRig(t)
 	h.a.seed(seeded("77", 1, domain.Running, "Mia"))
 	before := len(h.r.fake.Calls())
 	h.a.proposedSpec("77", fontsWhy, specFonts)

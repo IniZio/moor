@@ -156,7 +156,9 @@ func (s *Store) Deciding(ctx context.Context, task domain.TaskID, id int64, deci
 }
 
 // DecidingKey is the name of the lock Deciding holds on ask id of task.
-func DecidingKey(task domain.TaskID, id int64) string { return fmt.Sprintf("ask decide|%s/%d", task, id) }
+func DecidingKey(task domain.TaskID, id int64) string {
+	return fmt.Sprintf("ask decide|%s/%d", task, id)
+}
 
 // DeliverAsk keeps how typing an answered ask's answer into its agent's terminal went. An ask whose answer is the
 // result of its call, that no agent takes, or that has no answer yet, is refused.
