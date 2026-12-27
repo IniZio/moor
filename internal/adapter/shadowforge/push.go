@@ -60,7 +60,8 @@ func (sh *Shadow) land(ctx context.Context, r *http.Request) ([]byte, error) {
 	}
 	defer kept.close()
 	protocol := r.Header.Get("Git-Protocol")
-	answer, moved, err := sh.take(ctx, body, protocol)
+	b := sh.bases(ctx, kept, protocol)
+	answer, moved, err := b.run(body)
 	for try := 1; err == nil && moved; try++ {
 		saved := sh.save(ctx)
 		if saved == nil {
@@ -73,7 +74,7 @@ func (sh *Shadow) land(ctx context.Context, r *http.Request) ([]byte, error) {
 			sh.reset(ctx)
 			return sh.git.receive(ctx, body, protocol, couldNotSave)
 		}
-		answer, moved, err = sh.take(ctx, body, protocol)
+		answer, moved, err = b.run(body)
 	}
 	return answer, err
 }
