@@ -228,7 +228,9 @@ type jsonPushRule struct {
 type jsonCheckout struct {
 	Ref    string `json:"ref,omitempty"`
 	Commit string `json:"commit,omitempty"`
-	Failed string `json:"failed,omitempty"`
+	// LeftOut names the public submodules the checkout left out, which the GitHub App does not cover.
+	LeftOut string `json:"left_out,omitempty"`
+	Failed  string `json:"failed,omitempty"`
 }
 
 // jsonRepositoriesOf gives each repository's grant, recorded commit, and how its work tree's checkout went, from the rows.
@@ -242,7 +244,7 @@ func jsonRepositoriesOf(t domain.Task, rows []domain.EventRow) []jsonTaskRepo {
 			out[i].PushRules = append(out[i].PushRules, jsonPushRule{Branches: p.Branches, Paths: p.Paths})
 		}
 		if c, ok := tl.checkouts[t.Layout().Dir(r.Repo)]; ok && slices.Contains(trees, r.Repo) {
-			out[i].Checkout = &jsonCheckout{Ref: c.ref, Commit: c.commit, Failed: c.failed}
+			out[i].Checkout = &jsonCheckout{Ref: c.ref, Commit: c.commit, LeftOut: c.leftOut, Failed: c.failed}
 		}
 		if t.Lock != nil {
 			out[i].Commit = string(t.Lock.CommitOf(r.Repo))
