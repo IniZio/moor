@@ -26,6 +26,7 @@ func withAdminToolsDeclared(t *testing.T) *hookRig {
 	t.Helper()
 	r := readRig(t)
 	r.declare("example-org/shop-web", shopDefault, "../ui-kit.git", "../admin-tools.git")
+	r.fake.SetPrivate(string(adminTools.Path))
 	return r
 }
 

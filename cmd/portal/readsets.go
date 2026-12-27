@@ -21,10 +21,16 @@ const headFresh = time.Minute
 // gitModulesFile is the file whose urls name a repository's submodules.
 const gitModulesFile = ".gitmodules"
 
-// forge reads a repository's default branch head and a file at a commit, as the settings' App.
+// publicFresh is how long GitHub's answer that a repository is public or private is taken as read. GitHub allows a
+// caller with no token few reads an hour, and a proxy's policy asks for the read set often.
+const publicFresh = 10 * time.Minute
+
+// forge reads a repository's default branch head and a file at a commit, as the settings' App, and tells whether it
+// serves a repository with no token.
 type forge interface {
 	DefaultCommit(ctx context.Context, repo domain.Repo) (domain.Commit, error)
 	FileAt(ctx context.Context, repo domain.Repo, commit domain.Commit, path string) ([]byte, error)
+	Public(ctx context.Context, repo domain.Repo) (bool, error)
 }
 
 // readSets works out what a task may read when its policy is served. The submodules come from .gitmodules at the
@@ -41,6 +47,13 @@ type readSets struct {
 	heads map[domain.Repo]seenHead
 	// declared holds the repositories .gitmodules names, per repository and default branch commit.
 	declared map[repoAt][]domain.Repo
+	// public holds GitHub's answer whether a repository is served with no token, and when it was read.
+	public map[domain.Repo]seenPublic
+}
+
+type seenPublic struct {
+	public bool
+	at     time.Time
 }
 
 type seenHead struct {
@@ -54,7 +67,7 @@ type repoAt struct {
 }
 
 func newReadSets(f forge, installed func(context.Context) ([]domain.Repo, error), pins func(domain.Commit) []domain.Repo) *readSets {
-	return &readSets{forge: f, installed: installed, pins: pins, now: time.Now, heads: map[domain.Repo]seenHead{}, declared: map[repoAt][]domain.Repo{}}
+	return &readSets{forge: f, installed: installed, pins: pins, now: time.Now, heads: map[domain.Repo]seenHead{}, declared: map[repoAt][]domain.Repo{}, public: map[domain.Repo]seenPublic{}}
 }
 
 // For is the read set of the repository whose settings are given, for a reader that holds no task, such as a warm
@@ -134,7 +147,8 @@ func (r *readSets) covered(ctx context.Context, own domain.Repo, reads []domain.
 }
 
 // submodules are the repositories own's default branch declares, split into those the App's installation covers and
-// those it does not. With no App in the settings nothing can read the forge, so there are none of either.
+// the private ones it does not. A public one it does not cover is in neither: no token reaches it, and git fetches it
+// as anyone may. With no App in the settings nothing can read the forge, so there are none of either.
 func (r *readSets) submodules(ctx context.Context, own domain.Repo) (in, out []domain.Repo, err error) {
 	declared, err := r.declaredBy(ctx, own)
 	switch {
@@ -152,11 +166,36 @@ func (r *readSets) submodules(ctx context.Context, own domain.Repo) (in, out []d
 	for _, d := range declared {
 		if slices.ContainsFunc(installed, func(i domain.Repo) bool { return i.Host == d.Host && strings.EqualFold(string(i.Path), string(d.Path)) }) {
 			in = append(in, d)
-		} else {
+			continue
+		}
+		public, err := r.isPublic(ctx, d)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !public {
 			out = append(out, d)
 		}
 	}
 	return in, out, nil
+}
+
+// isPublic tells whether GitHub serves repo with no token, as it said within publicFresh. A failed ask is an error,
+// never a private answer, so a GitHub that cannot be read is not reported as an App that is not installed.
+func (r *readSets) isPublic(ctx context.Context, repo domain.Repo) (bool, error) {
+	r.mu.Lock()
+	seen, ok := r.public[repo]
+	r.mu.Unlock()
+	if ok && r.now().Sub(seen.at) < publicFresh {
+		return seen.public, nil
+	}
+	public, err := r.forge.Public(ctx, repo)
+	if err != nil {
+		return false, fmt.Errorf("ask whether %s is public: %w", repo.Path, err)
+	}
+	r.mu.Lock()
+	r.public[repo] = seenPublic{public: public, at: r.now()}
+	r.mu.Unlock()
+	return public, nil
 }
 
 func (r *readSets) declaredBy(ctx context.Context, own domain.Repo) ([]domain.Repo, error) {
