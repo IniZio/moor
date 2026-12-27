@@ -36,8 +36,8 @@ type BlobInfo struct {
 	ContentType string
 }
 
-// BlobUpload is how another process stores one blob: PUT exactly the bytes to URL with Header. The store refuses a PUT
-// whose size or sha256 differs from the declared ones.
+// BlobUpload is how another process reaches one blob: PUT exactly the bytes to URL with Header, which the store refuses
+// when their size or sha256 differs from the declared ones, or, from PresignGet, GET them.
 type BlobUpload struct {
 	URL    string
 	Header map[string]string
@@ -60,6 +60,8 @@ type BlobStore interface {
 	Delete(ctx context.Context, key string) error
 	// PresignPut lets another process PUT size bytes that hash to sum under key until expiry passes.
 	PresignPut(ctx context.Context, key string, size int64, sum BlobSum, expiry time.Duration) (BlobUpload, error)
+	// PresignGet lets another process GET the blob under key, and no other, until expiry passes.
+	PresignGet(ctx context.Context, key string, expiry time.Duration) (BlobUpload, error)
 }
 
 // BlobsAtOnce bounds the blobs one call asks the store about side by side. It stays under the 10 idle connections the
@@ -85,5 +87,9 @@ func (NoBlobs) Head(context.Context, string) (BlobInfo, error) { return BlobInfo
 func (NoBlobs) Delete(context.Context, string) error { return ErrNoBlobStore }
 
 func (NoBlobs) PresignPut(context.Context, string, int64, BlobSum, time.Duration) (BlobUpload, error) {
+	return BlobUpload{}, ErrNoBlobStore
+}
+
+func (NoBlobs) PresignGet(context.Context, string, time.Duration) (BlobUpload, error) {
 	return BlobUpload{}, ErrNoBlobStore
 }

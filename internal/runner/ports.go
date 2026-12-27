@@ -199,6 +199,9 @@ type Host interface {
 	// DeskFiles lists the files below dir (~ the desk user's home) matching the glob; OpenDesk reads one, refusing escapes.
 	DeskFiles(ctx context.Context, task, dir, pattern string) ([]wire.SharedFile, error)
 	OpenDesk(ctx context.Context, task, dir, path string) (io.ReadCloser, error)
+	// PutDesk writes body to the file at path below dir on the desk, the folders between made, refusing a path that
+	// leaves dir or passes a link.
+	PutDesk(ctx context.Context, task, dir, path string, body []byte) error
 	// SignalExec sends sig to the process group exec n recorded at its start, unless the exec ended or its group is gone.
 	SignalExec(ctx context.Context, task string, box domain.BoxName, n int, sig syscall.Signal) error
 	// Shell starts a login shell in the task's running Box under a terminal of size s. Closing it ends the shell.

@@ -34,6 +34,15 @@ func SessionBlobKey(task TaskID, sum BlobSum) string {
 	return "sessions/" + string(task) + "/" + sum.String()
 }
 
+// UnresumedWords is the note detail that says agent could not pick up its saved session, for the reason why, and gets
+// the written summary instead.
+func UnresumedWords(agent, why string) string {
+	if agent == "" {
+		agent = "The agent"
+	}
+	return agent + " could not pick up its saved session: " + why + ". It gets a written summary of this conversation instead."
+}
+
 // CheckSession says, in words for the task's rows, why files are not a session moor saves.
 func CheckSession(files []SessionFile) error {
 	var size int64

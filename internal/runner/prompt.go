@@ -63,7 +63,7 @@ func (r *Runner) keepPrompt(ctx context.Context, j *job, s wire.TaskStart) error
 	text := strings.ReplaceAll(s.Prompt, "\r\n", "\n")
 	switch {
 	case s.Handover != "":
-		text = ReopenLine
+		text = LaunchPrompt(s)
 	case !pasteable(text):
 		text = PromptFileLine
 	}
@@ -95,9 +95,13 @@ func (r *Runner) keepStart(ctx context.Context, j *job, s wire.TaskStart) error 
 }
 
 // LaunchPrompt is the prompt a harness that takes it at launch gets: the task's, or for a task that starts again after
-// its containers were removed the line that sends it to the summary of its conversation.
+// its containers were removed the line that sends it to the summary of its conversation, or ResumeLine when its saved
+// session was put back.
 func LaunchPrompt(s wire.TaskStart) string {
-	if s.Handover != "" {
+	switch {
+	case s.Session != nil:
+		return ResumeLine
+	case s.Handover != "":
 		return ReopenLine
 	}
 	return s.Prompt

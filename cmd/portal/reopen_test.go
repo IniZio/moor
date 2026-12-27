@@ -47,5 +47,5 @@ func TestAMessageToADoneTaskWhoseContainersAreGoneStartsItAgainWithTheMessageAft
 	if n := m.host.launches(string(id)); n != 2 {
 		t.Errorf("%d launches, want a second one", n)
 	}
-	p.do(get("Mia", page)).has(t, http.StatusOK, "also add a test", "Reopened by Mia. claude reads the conversation so far, then this line.")
+	p.do(get("Mia", page)).has(t, http.StatusOK, "also add a test", "Reopened by Mia. claude gets a written summary of this conversation.")
 }

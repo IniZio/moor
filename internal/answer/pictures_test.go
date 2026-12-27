@@ -44,6 +44,10 @@ func (heldBlobs) PresignPut(context.Context, string, int64, domain.BlobSum, time
 	return domain.BlobUpload{}, fmt.Errorf("not uploaded here")
 }
 
+func (heldBlobs) PresignGet(context.Context, string, time.Duration) (domain.BlobUpload, error) {
+	return domain.BlobUpload{}, domain.ErrNoBlobStore
+}
+
 // pictureForge is a forge that stores pictures: it keeps what each saved task stored last, and says whether a store
 // ran while the delivery's lock was held.
 type pictureForge struct {

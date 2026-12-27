@@ -134,6 +134,21 @@ func (s *Store) PresignPut(ctx context.Context, key string, size int64, sum doma
 	return domain.BlobUpload{URL: req.URL, Header: header}, nil
 }
 
+// PresignGet signs a GET of the blob under key: the key is in the signature, so the address reads no other blob.
+func (s *Store) PresignGet(ctx context.Context, key string, expiry time.Duration) (domain.BlobUpload, error) {
+	req, err := s.presign.PresignGetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: s.key(key)}, s3.WithPresignExpires(expiry))
+	if err != nil {
+		return domain.BlobUpload{}, s.fail("presign", key, err)
+	}
+	header := map[string]string{}
+	for k, v := range req.SignedHeader {
+		if k != "Host" && len(v) > 0 {
+			header[k] = v[0]
+		}
+	}
+	return domain.BlobUpload{URL: req.URL, Header: header}, nil
+}
+
 // fail names a store error for a caller: a missing blob is ErrBlobAbsent, and nothing else leaks the bucket's name.
 func (s *Store) fail(op, key string, err error) error {
 	var re *awshttp.ResponseError

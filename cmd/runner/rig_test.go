@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -428,6 +429,10 @@ type rig struct {
 	// cloneWait, when set, bounds each forge clone, and session is the link a clone is asked on.
 	cloneWait time.Duration
 	session   *link.Session
+	// restoreWait, when set, bounds how long a saved session's files are fetched.
+	restoreWait time.Duration
+	// log, when set, is the runner's logger in place of the one that writes to the test's stderr.
+	log *slog.Logger
 }
 
 func newRig(t *testing.T) *rig { return rigWithin(t, 20*time.Second) }
@@ -454,6 +459,10 @@ func (g *rig) start(h runner.Host, connect func(context.Context, string) (io.Rea
 	cfg.HeldDir = g.heldDir
 	cfg.PromptWait = g.promptWait
 	cfg.CloneWait = g.cloneWait
+	cfg.RestoreWait = g.restoreWait
+	if g.log != nil {
+		cfg.Log = g.log
+	}
 	r := runner.New(cfg)
 	ctx, cancel := context.WithCancel(g.ctx)
 	done := make(chan error, 1)

@@ -20,8 +20,9 @@ import (
 // ProtoHandover is the first that reads TaskStart.Handover. A peer decodes strictly, so a start of a task reopened after
 // its containers were removed goes only to a runner of ProtoHandover or newer, and waits for one otherwise.
 // ProtoSession is the first that serves session.scan and session.upload; the portal asks no older runner for a session.
+// ProtoRestore is the first that reads TaskStart.Session; an older runner's start carries none and starts on the summary.
 const (
-	Proto             = ProtoSession
+	Proto             = ProtoRestore
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -38,6 +39,7 @@ const (
 	ProtoHeldLines    = ProtoBoxShellName + 1
 	ProtoHandover     = ProtoHeldLines + 1
 	ProtoSession      = ProtoHandover + 1
+	ProtoRestore      = ProtoSession + 1
 )
 
 type Kind string
@@ -267,6 +269,9 @@ type TaskStart struct {
 	// were removed. The runner writes it to the desk before the agent starts and types a line that names it in place of
 	// the prompt.
 	Handover string `json:"handover,omitempty"`
+	// Session is the agent's saved session, sent beside Handover only to a runner of ProtoRestore or newer. The runner
+	// puts it back before the agent starts, or drops it, notes why and starts on Handover alone.
+	Session *SessionRestore `json:"session,omitempty"`
 }
 
 type TaskWatch struct{}

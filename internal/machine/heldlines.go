@@ -38,6 +38,7 @@ func (h *holding) handed(ctx context.Context, t domain.Task, s *wire.TaskStart) 
 		return false
 	}
 	s.Handover = domain.Handover(t.Prompt, rows)
+	h.offerSession(ctx, t, s)
 	return true
 }
 

@@ -112,6 +112,12 @@ const (
 	PhaseReopened = "reopened"
 	// PhaseSessionNotSaved says, once per task, why the agent's session was not saved before its containers went.
 	PhaseSessionNotSaved = "session not saved"
+	// PhaseSessionResume says a reopened task's start carries the agent's saved session. Its detail is the time the
+	// session was saved, as RFC 3339.
+	PhaseSessionResume = "session resume"
+	// PhaseSessionNotResumed says the start of a reopened task put no saved session back, and why, as UnresumedWords
+	// gives it. The agent starts on the written summary.
+	PhaseSessionNotResumed = "session not resumed"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.

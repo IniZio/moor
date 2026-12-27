@@ -66,6 +66,8 @@ type Config struct {
 	PromptWait time.Duration
 	// CloneWait bounds each forge clone. Zero is defaultCloneWait.
 	CloneWait time.Duration
+	// RestoreWait bounds the fetch of all the files of a saved session together. Zero is sessionWait.
+	RestoreWait time.Duration
 	// Memory reads the host's available memory in bytes. Nil reads MemAvailable from /proc/meminfo.
 	Memory func() (uint64, error)
 	// CPUStat reads the host's /proc/stat text. Nil reads the file. CPUEvery is how often; zero is defaultCPUEvery.
