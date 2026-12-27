@@ -16,25 +16,19 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// refusedAPI is an address where nothing listens, so a call to it is refused before a byte is sent.
-func refusedAPI(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+// refusedLink is an HTTP client whose every dial is refused, so a call through it never leaves the process. Nothing can
+// answer it, as a port freed a moment ago can be taken by another test.
+func refusedLink() *http.Client {
+	refuse := func(context.Context, string, string) (net.Conn, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
 	}
-	addr := l.Addr().String()
-	if err := l.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return "http://" + addr + "/api/"
+	return &http.Client{Transport: &http.Transport{DialContext: refuse}}
 }
 
 func TestAReplyThatNeverReachedSlackIsFreeToTryAgain(t *testing.T) {
 	w := newReplyWorkspace(t, slacktest.Channel{ID: replyChan, Name: "shop"})
 	rep := w.reply("Done.")
-	dead := w.replier(nil)
-	dead.API = refusedAPI(t)
+	dead := w.replier(refusedLink())
 	_, err := dead.Reply(context.Background(), rep)
 	if errors.Is(err, domain.ErrReplyHeld) || domain.SourceReason(err) != slack.ReplyUnreached {
 		t.Fatalf("err %v, reason %q, want %q", err, domain.SourceReason(err), slack.ReplyUnreached)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"testing"
 	"time"
 
@@ -46,19 +47,21 @@ func TestASlackClaimWhoseReplicaDiedIsTakenOverOnce(t *testing.T) {
 	}
 }
 
+// refusedLink is an HTTP client whose every dial is refused, so a call through it never leaves the process. Nothing can
+// answer it, as a port freed a moment ago can be taken by another test.
+func refusedLink() *http.Client {
+	refuse := func(context.Context, string, string) (net.Conn, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	}
+	return &http.Client{Transport: &http.Transport{DialContext: refuse}}
+}
+
 // A post refused before a byte reached Slack frees the reply's claim in the database, so another replica posts it.
 func TestASlackReplyThatNeverReachedSlackIsFreeForAnotherReplica(t *testing.T) {
 	t.Parallel()
 	r := newSlackRig(t)
 	rep := kaisReply(r.mention(slacktest.Mention{Channel: shopChan, User: slackKai, Text: slackLine}))
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	_ = l.Close()
-	dead := r.slackReplier(nil)
-	dead.API = "http://" + addr + "/api/"
+	dead := r.slackReplier(refusedLink())
 	if _, err := dead.Reply(context.Background(), rep); errors.Is(err, domain.ErrReplyHeld) || domain.SourceReason(err) != slack.ReplyUnreached {
 		t.Fatalf("err %v, want %q", err, slack.ReplyUnreached)
 	}
