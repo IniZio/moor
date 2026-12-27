@@ -94,31 +94,33 @@ func initialGitHubAPI(t *testing.T) domain.Rule {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, block, ok := strings.Cut(string(text), "\n  github-api:\n")
-	if !ok {
-		t.Fatal("initial.go has no github-api rule")
-	}
+	_, block, _ := strings.Cut(string(text), "\n  github-api:\n")
+	allow, rest, _ := strings.Cut(block, "\n    ask:\n")
+	ask, _, _ := strings.Cut(rest, "\n    graphql_mutations:")
 	r := apiRule(t, "github-api", "api.github.com", "github")
-	var list *[]domain.Entry
-	for _, line := range strings.Split(block, "\n") {
-		switch trimmed := strings.TrimSpace(line); {
-		case trimmed == "allow:":
-			list = &r.Allow.Entries
-		case trimmed == "ask:":
-			list = &r.Ask
-		case strings.HasPrefix(trimmed, "- \"") && list != nil:
-			*list = append(*list, entry(t, strings.Trim(strings.TrimPrefix(trimmed, "- "), "\"")))
-		case !strings.HasPrefix(line, "      "):
-			list = nil
-		}
-		if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "    ") {
-			break
-		}
-	}
+	r.Allow.Entries, r.Ask = quotedEntries(t, allow), quotedEntries(t, ask)
 	if len(r.Allow.Entries) < 3 || len(r.Ask) == 0 {
 		t.Fatalf("read %d allow and %d ask entries from initial.go's github-api, want its list", len(r.Allow.Entries), len(r.Ask))
 	}
 	return r
+}
+
+// quotedEntries are the entries of the YAML list items in text written as - "entry".
+func quotedEntries(t *testing.T, text string) []domain.Entry {
+	t.Helper()
+	var out []domain.Entry
+	for _, line := range strings.Split(text, "\n") {
+		if item, ok := strings.CutPrefix(strings.TrimSpace(line), "- \""); ok {
+			out = append(out, entry(t, strings.TrimSuffix(item, "\"")))
+		}
+	}
+	return out
+}
+
+var ownPaths = []string{
+	"/repos/example-org/shop-web/contents/x", "/repos/example-org/shop-web/pulls", "/repos/example-org/shop-web/pulls/3",
+	"/repos/example-org/shop-web/issues/3", "/repos/example-org/shop-web/issues/3/comments", "/repos/example-org/shop-web/labels",
+	"/repos/example-org/shop-web/pulls/3/merge", "/repos/Example-Org/Shop-Web/pulls", "/graphql", "/user",
 }
 
 // TestTheOwnRepositoryIsJudgedBySettingsAloneWhateverItsGrant proves the own repository's verdicts are what they are
@@ -133,27 +135,29 @@ func TestTheOwnRepositoryIsJudgedBySettingsAloneWhateverItsGrant(t *testing.T) {
 		{domain.ForgeLabel},
 		{domain.ForgeRead, domain.ForgePush, domain.ForgePullRequest, domain.ForgeComment, domain.ForgeReview, domain.ForgeLabel},
 	}
-	paths := []string{
-		"/repos/example-org/shop-web/contents/x", "/repos/example-org/shop-web/pulls", "/repos/example-org/shop-web/pulls/3",
-		"/repos/example-org/shop-web/issues/3", "/repos/example-org/shop-web/issues/3/comments", "/repos/example-org/shop-web/labels",
-		"/repos/example-org/shop-web/pulls/3/merge", "/repos/Example-Org/Shop-Web/pulls", "/graphql", "/user",
-	}
 	settings := map[string]domain.Rule{
 		"initial":  initialGitHubAPI(t),
 		"narrowed": apiRule(t, "github-api", "api.github.com", "github", "GET /repos/{repo}/issues/**"),
 	}
 	for name, gh := range settings {
 		for _, w := range words {
-			for _, method := range []domain.Method{"GET", "POST", "PATCH", "PUT", "DELETE"} {
-				for _, path := range paths {
-					without := grantPolicy(t)
-					without.Rules[0] = gh
-					with := grantPolicy(t, domain.APIGrant{Repo: shopWeb, Actions: w}, domain.APIGrant{Repo: shopLib, Actions: w})
-					with.Rules[0] = gh
-					if got, want := verdictOf(decide(with, "api.github.com", 443, method, path)), verdictOf(decide(without, "api.github.com", 443, method, path)); got != want {
-						t.Errorf("%s Settings, grant %v: %s %s got %s, want %s as with no grant", name, w, method, path, got, want)
-					}
-				}
+			sameAsUngranted(t, name, gh, w)
+		}
+	}
+}
+
+// sameAsUngranted fails for each request on the own repository whose verdict under gh with w granted, on the own
+// repository and on shop-lib, differs from its verdict with no grant.
+func sameAsUngranted(t *testing.T, name string, gh domain.Rule, w []domain.ForgeAction) {
+	t.Helper()
+	without := grantPolicy(t)
+	without.Rules[0] = gh
+	with := grantPolicy(t, domain.APIGrant{Repo: shopWeb, Actions: w}, domain.APIGrant{Repo: shopLib, Actions: w})
+	with.Rules[0] = gh
+	for _, method := range []domain.Method{"GET", "POST", "PATCH", "PUT", "DELETE"} {
+		for _, path := range ownPaths {
+			if got, want := verdictOf(decide(with, "api.github.com", 443, method, path)), verdictOf(decide(without, "api.github.com", 443, method, path)); got != want {
+				t.Errorf("%s Settings, grant %v: %s %s got %s, want %s as with no grant", name, w, method, path, got, want)
 			}
 		}
 	}
