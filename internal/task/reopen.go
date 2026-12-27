@@ -28,6 +28,7 @@ func (s *Service) Reopen(ctx context.Context, id domain.TaskID, d domain.Message
 		if err != nil {
 			return decision{}, err
 		}
+		next.PersonWaits = true
 		reopened := row{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseReopened, d.Writer())}}
 		return decision{task: next, rows: append(rows, reopened, row{domain.KindMessage, d})}, nil
 	})

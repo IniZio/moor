@@ -149,6 +149,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: repos,
+		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(),
 	}, nil
 }
 
@@ -230,6 +231,7 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	t := domain.Task{
 		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
 		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms, Repos: slices.Clone(old.Repos),
+		PersonWaits: domain.StartedFrom{By: by}.PersonWaits(),
 	}
 	if err := s.ownKey(ctx, t); err != nil {
 		return Outcome{}, err

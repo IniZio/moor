@@ -65,7 +65,7 @@ var walkedOut = map[WaitKind]bool{WaitBehindRun: true, WaitMachineSmall: true, W
 // forSlots is the kinds of a task the walk reached that waits for slots, which a short host holds back too.
 var forSlots = map[WaitKind]bool{WaitBehindWake: true, WaitSlotsTaken: true, WaitBehindQueued: true}
 
-// Place decides what machine id does with queue, oldest first, in room. A task gets at most one verdict, and a task it
+// Place decides what machine id does with queue, in queue order, in room. A task gets at most one verdict, and a task it
 // starts gets none.
 func Place(id RunnerID, room Room, queue []PlaceTask) Placement {
 	p := Placement{Waits: map[TaskID]PlaceVerdict{}}

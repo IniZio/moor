@@ -184,7 +184,7 @@ func (s *Service) startSaved(ctx context.Context, caller domain.Task, file domai
 	}
 	occ.Event = domain.Event{Source: domain.TaskSource, Group: group, Rev: domain.Revision("task-" + string(id)), Context: from}
 	in := eventInput(id, &occ, file, prompts, "")
-	in.CancelInProgress = false
+	in.CancelInProgress, in.Parent = false, &caller
 	if caller.Measured() {
 		s.armOf(caller, &in)
 	}

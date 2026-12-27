@@ -87,6 +87,8 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"a machine's slots are 0 until a link notes them", machineSlots},
 		{"a machine counts the tasks that run and those that wait for the tasks they started", slotsHeld},
 		{"the queue gives each waiting task with its slots, in queue order", waitingQueue},
+		{"the tasks a person waits on start first", personFirst},
+		{"a started task keeps its starter's age inside its group", childrenInGroup},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })

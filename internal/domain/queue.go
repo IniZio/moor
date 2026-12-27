@@ -6,7 +6,7 @@ type QueuedTask struct {
 	Slots int
 }
 
-// CutQueue cuts a queue, oldest first, at the first task the free slots do not cover, since a task that holds more slots
+// CutQueue cuts a queue, in queue order, at the first task the free slots do not cover, since a task that holds more slots
 // never waits behind a stream of tasks that hold fewer. Fit is the head the free slots cover, left is what remains of them
 // after it, and end is the task that cut the queue, nil when none did.
 func CutQueue(q []QueuedTask, free int) (fit []QueuedTask, left int, end *QueuedTask) {

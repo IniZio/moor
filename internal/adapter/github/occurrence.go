@@ -38,6 +38,7 @@ type prEvent struct {
 		} `json:"base"`
 		User struct {
 			Login string `json:"login"`
+			Type  string `json:"type,omitempty"`
 		} `json:"user"`
 	} `json:"pull_request"`
 	Sender struct {
@@ -54,7 +55,7 @@ func prEventOf(action string, repo *github.Repository, pr *github.PullRequest, s
 	p.Number, p.Title, p.Body, p.HTMLURL = pr.GetNumber(), pr.GetTitle(), pr.GetBody(), pr.GetHTMLURL()
 	p.State, p.Draft = pr.GetState(), pr.GetDraft()
 	p.Head.SHA, p.Head.Ref = pr.GetHead().GetSHA(), pr.GetHead().GetRef()
-	p.Base.Ref, p.User.Login = pr.GetBase().GetRef(), pr.GetUser().GetLogin()
+	p.Base.Ref, p.User.Login, p.User.Type = pr.GetBase().GetRef(), pr.GetUser().GetLogin(), pr.GetUser().GetType()
 	return c
 }
 
@@ -77,6 +78,7 @@ func (c prEvent) occurrence(name domain.EventName, action string, actor string) 
 		Event:    domain.Event{Source: Source, Group: group, Rev: domain.Revision(c.PullRequest.Head.SHA), Context: raw},
 		Actor:    actor,
 		Ref:      "refs/pull/" + strconv.Itoa(c.PullRequest.Number) + "/head", Commit: domain.Commit(c.PullRequest.Head.SHA),
+		ByPerson: c.PullRequest.User.Type != "Bot",
 	}, nil
 }
 

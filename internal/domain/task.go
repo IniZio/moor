@@ -140,8 +140,11 @@ type Task struct {
 	Failure    string
 	// TokenOwner is the fallback person on a task an event started.
 	TokenOwner Person
-	CreatedAt  time.Time
-	EndedAt    time.Time
+	// PersonWaits tells that a person waits on the task, as StartedFrom.PersonWaits decided when it was made, or a message
+	// reopened it since. The queue starts the tasks a person waits on before the others.
+	PersonWaits bool
+	CreatedAt   time.Time
+	EndedAt     time.Time
 }
 
 // IdleDone is how long a free-prompt task waits, after a clean turn end with nothing published, for its agent to work

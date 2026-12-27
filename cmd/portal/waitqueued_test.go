@@ -52,10 +52,10 @@ func TestAQueuedTaskBehindOneThatHoldsMoreSlotsSaysItWaitsBehindIt(t *testing.T)
 		return reason == "behind_queued"
 	})
 	reason, text, tasks := waitingFor(t, p, later)
-	if want := "Queued behind #" + string(e) + ". It was queued first and waits for 2 free slots."; reason != "behind_queued" || text != want || len(tasks) != 1 || tasks[0] != string(e) {
+	if want := "Queued behind #" + string(e) + ". It is ahead in the queue and waits for 2 free slots."; reason != "behind_queued" || text != want || len(tasks) != 1 || tasks[0] != string(e) {
 		t.Errorf("the later task says %q, %q, %v; want behind_queued, %q and #%s", reason, text, tasks, want, e)
 	}
-	p.do(get("Mia", "/tasks/"+string(later))).has(t, http.StatusOK, "Queued behind <a", `href="/tasks/`+string(e)+`">#`+string(e)+"</a>.", "It was queued first and waits for 2 free slots.")
+	p.do(get("Mia", "/tasks/"+string(later))).has(t, http.StatusOK, "Queued behind <a", `href="/tasks/`+string(e)+`">#`+string(e)+"</a>.", "It is ahead in the queue and waits for 2 free slots.")
 	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, later); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, "Queued behind #"+string(e)+"</span>") {
 		t.Errorf("the later task's row does not say it waits behind #%s: %s", e, row)
 	}

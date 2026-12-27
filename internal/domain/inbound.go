@@ -70,6 +70,9 @@ type Occurrence struct {
 	// fork's, resolves. Both are empty for an event that names no commit: the task checks out the default branch.
 	Ref    string
 	Commit Commit
+	// ByPerson tells that the event is about a person's work, such as a pull request a person opened. It is false for a
+	// pull request a bot opened and for an event no one wrote, such as a schedule's.
+	ByPerson bool
 }
 
 // Inbound is one webhook delivery after its adapter has checked and read it. Occurrence is nil when the

@@ -417,7 +417,7 @@ func (f *Fake) pull(w http.ResponseWriter, repo string, n int) {
 	reply(w, http.StatusOK, map[string]any{
 		"number": pr.Number, "title": pr.Title, "body": pr.Body, "state": "open", "draft": pr.Draft,
 		"html_url": fmt.Sprintf("https://github.com/%s/pull/%d", pr.Repo, pr.Number),
-		"user":     map[string]any{"login": pr.Author},
+		"user":     simpleUser(pr.Author),
 		"head":     map[string]any{"sha": pr.SHA, "ref": pr.Branch, "repo": map[string]any{"full_name": cmp.Or(pr.Fork, pr.Repo)}},
 		"base":     map[string]any{"ref": "main", "repo": map[string]any{"full_name": pr.Repo, "html_url": "https://github.com/" + pr.Repo}},
 	})
