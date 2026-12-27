@@ -104,7 +104,7 @@ func TestAGitModulesFileWithMoreUncoveredSubmodulesThanTheCapAsksGitHubNothing(t
 	reads := newReadSets(f, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{eoniq}, nil }, nil)
 	err := eoniqStart(reads)
 	var refused *machine.RefusedStart
-	if !errors.As(err, &refused) || !strings.Contains(refused.Reason, fmt.Sprintf("%d of them", maxPublicChecks+1)) || asked != 0 {
+	if !errors.As(err, &refused) || refused.Reason != fmt.Sprintf("oursky/eoniq names %d submodules outside the GitHub App, and moor's limit is %d", maxPublicChecks+1, maxPublicChecks) || asked != 0 {
 		t.Fatalf("the start got %v after %d asks, want it refused with the count and no ask", err, asked)
 	}
 }

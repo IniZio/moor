@@ -22,8 +22,8 @@ const headFresh = time.Minute
 const gitModulesFile = ".gitmodules"
 
 // publicFresh is how long GitHub's answer that a repository is public or private is taken as read. GitHub allows a
-// caller with no token few reads an hour, and a proxy's policy asks for the read set often.
-const publicFresh = 10 * time.Minute
+// caller with no token 60 reads an hour: with maxPublicChecks a repository asks at most 10 x 2 = 20 an hour per replica.
+const publicFresh = 30 * time.Minute
 
 // maxPublicChecks is the most submodules of one repository the App does not cover that a start asks GitHub about, so one
 // .gitmodules cannot spend the hour's reads with no token.
@@ -113,6 +113,9 @@ func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, settings 
 		return domain.NewReadSet(own, nil, pins), uncovered{}, nil
 	}
 	subs, notSubs, left, err := r.submodules(ctx, own)
+	if refused := (*domain.RefusedError)(nil); errors.As(err, &refused) {
+		return domain.ReadSet{}, uncovered{}, refused
+	}
 	if err != nil {
 		return domain.ReadSet{}, uncovered{}, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
 	}
@@ -171,7 +174,7 @@ func (r *readSets) submodules(ctx context.Context, own domain.Repo) (in, out, le
 	}
 	in, others := splitInstalled(declared, installed)
 	if len(others) > maxPublicChecks {
-		return nil, nil, nil, fmt.Errorf("%d of them are on repositories the GitHub App is not installed on, more than the %d moor asks GitHub about", len(others), maxPublicChecks)
+		return nil, nil, nil, &domain.RefusedError{Reason: fmt.Sprintf("%s names %d submodules outside the GitHub App, and moor's limit is %d", own.Path, len(others), maxPublicChecks)}
 	}
 	for _, d := range others {
 		public, err := r.isPublic(ctx, d)
