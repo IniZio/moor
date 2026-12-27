@@ -266,14 +266,14 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 	if d.Held != "" && !b.out[d.ID] {
 		item.Note = heldNote(b.task, d.Held)
 	}
-	reopened := b.reopened
+	reopened, by := b.reopened, cmp.Or(b.writer(d), b.names.label(d.By))
 	if reopened {
-		item.Note, b.reopened = reopenedNote(cmp.Or(b.writer(d), b.names.label(d.By)), agentOr(b.task.Harness, "The agent"), time.Time{}), false
+		item.Note, b.reopened = reopenedNote(by, agentOr(b.task.Harness, "The agent"), time.Time{}), false
 	}
 	s := b.add(at, item)
 	b.typed[text] = append(b.typed[text], s)
 	if reopened {
-		b.reopen = &reopenLine{at: s, by: b.names.label(d.By)}
+		b.reopen = &reopenLine{at: s, by: by}
 	}
 	b.mention(d, s)
 }
