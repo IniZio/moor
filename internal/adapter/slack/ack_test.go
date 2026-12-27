@@ -67,8 +67,6 @@ func TestAHandlerErrorLeavesTheEnvelopeUnackedSoSlackSendsItAgain(t *testing.T) 
 	if got := f.Acks(); len(got) != 0 {
 		t.Fatalf("acked %+v after the handler failed, want the envelope left unacked", got)
 	}
-	// Slack's own resend is a clock, and a host that stalls the socket for longer than it lets several resends queue
-	// behind the first, each acked in turn. So the test sends the one resend itself, once the failure has happened.
 	if err := f.Redeliver(sent.EnvelopeID); err != nil {
 		t.Fatal(err)
 	}
