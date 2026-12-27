@@ -22,14 +22,23 @@ import (
 // of slackTimeout and this wait fit in the minute a show runs within; a longer wait is told on the task instead.
 const slackRetryMost = 20 * time.Second
 
-// statusStore keeps the message each thread has for its status: who may post it, and the timestamp of what was posted.
+// statusSettles is how long a claim on a thread's status may hold no timestamp while its post is in flight: one call of
+// slackTimeout, with the Retry-After moor waits out to spare. A claim older than that with none kept lost it.
+const statusSettles = slackTimeout + slackRetryMost
+
+// statusLooks is how often a card that found a post in flight on its thread looks whether it has settled.
+const statusLooks = 250 * time.Millisecond
+
+// statusStore keeps the message each thread has for its status as a claim, the same a reply's is: who posts it, when,
+// and the timestamp of what was posted.
 type statusStore interface {
-	// ClaimStatus takes the right to post a thread's status, once; KeepStatus stores its timestamp; ReleaseStatus gives
-	// the claim back when Slack refused the post.
+	// ClaimStatus takes the right to post a thread's status, once; KeepStatus stores its timestamp; LoseStatus keeps a
+	// post Slack may have made without saying; ReleaseStatus gives the claim back when Slack did not post.
 	ClaimStatus(ctx context.Context, k domain.ThreadKey) (bool, error)
 	KeepStatus(ctx context.Context, k domain.ThreadKey, ref string) (bool, error)
+	LoseStatus(ctx context.Context, k domain.ThreadKey) error
 	ReleaseStatus(ctx context.Context, k domain.ThreadKey) error
-	ThreadStatus(ctx context.Context, k domain.ThreadKey) (string, error)
+	StatusClaim(ctx context.Context, k domain.ThreadKey) (domain.ClaimRow, bool, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 }
 
@@ -61,12 +70,14 @@ type slackStatus struct {
 	public  string
 	notes   taskNotes
 	pause   func(ctx context.Context, d time.Duration) bool
+	// now is the clock that tells a claim in flight from a lost one.
+	now func() time.Time
 }
 
 func newSlackStatus(c statusSetup) *slackStatus {
 	return &slackStatus{
 		poster: &slack.Poster{API: c.api, HTTP: &http.Client{Timeout: slackTimeout}, Token: c.botToken}, store: c.store,
-		allowed: c.allowed, public: strings.TrimRight(c.publicURL, "/"), pause: wallClock{}.Wait,
+		allowed: c.allowed, public: strings.TrimRight(c.publicURL, "/"), pause: wallClock{}.Wait, now: time.Now,
 	}
 }
 
@@ -122,14 +133,20 @@ func (s *slackStatus) retried(ctx context.Context, call func(context.Context) er
 	return err
 }
 
-// told puts on the task why its thread does not show what lead says, when Slack did not take the call. Its claim was
-// given back, so the next mention in the thread posts the status.
+// told puts on the task why its thread does not show what lead says: Slack did not take the call, and its claim was
+// given back, so the next mention in the thread posts the status; or the thread's message was lost, so nothing does.
 func (s *slackStatus) told(ctx context.Context, id domain.TaskID, err error, lead string) {
-	o := slack.OutcomeOf("", err)
-	if s.notes == nil || id == "" || o.Sent != slack.NotPosted {
+	why := ""
+	if o := slack.OutcomeOf("", err); o.Sent == slack.NotPosted {
+		why = o.Reason + ". Mention moor in the thread to post it again."
+	}
+	if errors.Is(err, errLostStatus) {
+		why = slack.ReplyStale + ", and moor keeps one message per thread."
+	}
+	if s.notes == nil || id == "" || why == "" {
 		return
 	}
-	if _, err := s.notes.RecordNote(ctx, id, lead+o.Reason+". Mention moor in the thread to post it again."); err != nil {
+	if _, err := s.notes.RecordNote(ctx, id, lead+why); err != nil {
 		slog.WarnContext(ctx, "slack: tell the task its status was not posted", "task", id, "err", err)
 	}
 }
@@ -165,47 +182,83 @@ func (s *slackStatus) ask(ctx context.Context, c domain.Card, at slack.Place) er
 	return s.kept(ctx, c.Thread, ts, err)
 }
 
-// started turns the thread's card into the status of its task, or posts the status when no card was posted. A thread
-// whose message was posted and its timestamp lost gets nothing more.
+// started turns the thread's message into the status of its task, or posts the status when the thread has none. A
+// card of the thread in flight is waited for, so the status edits the message it posts. A thread whose message was lost
+// gets nothing more. The task is read once the claim is known, so a status shown after the task ended says its end.
 func (s *slackStatus) started(ctx context.Context, c domain.Card, at slack.Place) error {
-	ref, err := s.store.ThreadStatus(ctx, c.Thread)
-	if err != nil {
-		return err //nolint:wrapcheck // the store names the thread
+	for {
+		won, err := s.store.ClaimStatus(ctx, c.Thread)
+		if err != nil {
+			return err //nolint:wrapcheck // the store names the thread
+		}
+		claim, found := domain.Claim{State: domain.ClaimWon}, true
+		if !won {
+			if claim, found, err = s.settled(ctx, c.Thread); err != nil {
+				return err
+			}
+		}
+		if found {
+			return s.startedAs(ctx, c, at, claim)
+		}
+	}
+}
+
+// startedAs shows the status of c's task on its thread as claim finds it: posted under this card's claim, edited into
+// the thread's message, or not at all when that message was lost.
+func (s *slackStatus) startedAs(ctx context.Context, c domain.Card, at slack.Place, claim domain.Claim) error {
+	if claim.State != domain.ClaimWon && claim.State != domain.ClaimPosted {
+		return errLostStatus
 	}
 	t, err := s.store.Load(ctx, c.Task)
 	if err != nil {
-		return fmt.Errorf("load task %s: %w", c.Task, err)
+		err = fmt.Errorf("load task %s: %w", c.Task, err)
+		if claim.State == domain.ClaimWon {
+			err = errors.Join(err, s.store.ReleaseStatus(ctx, c.Thread))
+		}
+		return err
 	}
 	status := s.statusOf(t, c.Starter)
-	switch ref {
-	case "":
-		if claimed, err := s.store.ClaimStatus(ctx, c.Thread); err != nil || !claimed {
-			return err //nolint:wrapcheck // the store names the thread
-		}
-		ts, err := s.poster.PostStatus(ctx, at, status)
-		return s.kept(ctx, c.Thread, ts, err)
-	case domain.StatusPosting:
-		return errLostStatus
+	if claim.State == domain.ClaimPosted {
+		return s.poster.EditStatus(ctx, at, claim.At, status) //nolint:wrapcheck // the poster names the call
 	}
-	return s.poster.EditStatus(ctx, at, ref, status) //nolint:wrapcheck // the poster names the call
+	ts, err := s.poster.PostStatus(ctx, at, status)
+	return s.kept(ctx, c.Thread, ts, err)
 }
 
-var errLostStatus = errors.New("the thread's message was posted and its timestamp was lost, so it is not posted again")
+// settled is the claim on a thread's status once no post is in flight under it, here or on another replica, and whether
+// there is one: none when its holder gave it back. A claim with no timestamp is in flight until statusSettles has passed
+// since it was taken, and lost after.
+func (s *slackStatus) settled(ctx context.Context, k domain.ThreadKey) (domain.Claim, bool, error) {
+	for {
+		row, found, err := s.store.StatusClaim(ctx, k)
+		if err != nil || !found {
+			return domain.Claim{}, found, err //nolint:wrapcheck // the store names the thread
+		}
+		if c := row.Within(s.now(), statusSettles); c.State != domain.ClaimPosting {
+			return c, true, nil
+		}
+		if !s.pause(ctx, statusLooks) {
+			return domain.Claim{}, true, fmt.Errorf("wait for the post in flight on thread %s: %w", k.Ref, context.Cause(ctx))
+		}
+	}
+}
+
+var errLostStatus = errors.New("the thread's message may have been posted and its timestamp was lost, so it is not posted again")
 
 // kept stores the timestamp of the message a claim posted. A post Slack did not make, refused or rate limited, is given
-// back, so a later try posts it; one Slack may have made stays claimed.
+// back, so a later try posts it; one Slack may have made, or whose timestamp could not be stored, is kept as lost.
 func (s *slackStatus) kept(ctx context.Context, k domain.ThreadKey, ts string, posted error) error {
 	switch slack.OutcomeOf(ts, posted).Sent {
 	case slack.Posted:
 		if _, err := s.store.KeepStatus(ctx, k, ts); err != nil {
-			return fmt.Errorf("keep the timestamp %s of thread %s: %w", ts, k.Ref, err)
+			return errors.Join(fmt.Errorf("keep the timestamp %s of thread %s: %w", ts, k.Ref, err), s.store.LoseStatus(ctx, k))
 		}
 		return nil
 	case slack.NotPosted:
 		return errors.Join(posted, s.store.ReleaseStatus(ctx, k))
 	case slack.Unknown:
 	}
-	return posted
+	return errors.Join(posted, s.store.LoseStatus(ctx, k))
 }
 
 // note says something to one person in the thread. A refused start that lacks an agent key says where to add it.
@@ -220,15 +273,19 @@ func (s *slackStatus) note(ctx context.Context, c domain.Card, at slack.Place) e
 	return s.poster.Whisper(ctx, at, c.Who, text) //nolint:wrapcheck // the poster names the call
 }
 
-// statusOf is the status line of a task that runs: its repository, what its starter asked, whose key it runs on and what
-// it may do there.
+// statusOf is the status line of a task: its repository, what its starter asked, whose key it runs on and what it may
+// do there, or how it ended once it did.
 func (s *slackStatus) statusOf(t domain.Task, starter string) slack.Status {
 	_, own := t.KeyHolder()
 	link := ""
 	if s.public != "" {
 		link = s.public + "/tasks/" + url.PathEscape(string(t.ID))
 	}
-	return slack.Status{State: slack.StatusRunning, Repo: t.Repo, Title: titleOf(domain.PromptText(t.Prompt)), Starter: starter, OwnKey: own, Access: accessOf(t), Link: link}
+	state, ended := endStates[t.State]
+	if !ended {
+		state = slack.StatusRunning
+	}
+	return slack.Status{State: state, Repo: t.Repo, Title: titleOf(domain.PromptText(t.Prompt)), Starter: starter, OwnKey: own, Access: accessOf(t), Link: link}
 }
 
 // titleOf is the first line of what the starter asked, with a capital.

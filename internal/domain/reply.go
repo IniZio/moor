@@ -63,7 +63,7 @@ func Sentence(why string) string {
 // without saying so. It is posted no more, and the try that lost it left the row that says so.
 var ErrReplyHeld = errors.New("the reply is held by an earlier try")
 
-// ClaimState is how far the one try that claimed a reply's key got.
+// ClaimState is how far the one try that claimed a key got: a reply's, or the message a thread keeps for its status.
 type ClaimState uint8
 
 const (
@@ -81,38 +81,42 @@ const (
 	ClaimLost
 )
 
-// ClaimStaleAfter is how long a claim waits for its post to be confirmed before a later try may take it over. A live
-// holder's post ends well within it, as the surface's client times out sooner.
+// ClaimStaleAfter is how long a reply's claim waits for its post to be confirmed before a later try may take it over. A
+// live holder's post ends well within it, as the surface's client times out sooner.
 const ClaimStaleAfter = 2 * time.Minute
 
 // ClaimLostMark is what a claim's row holds for a lost post, beside empty until it is confirmed and the address once
 // posted.
 const ClaimLostMark = "lost"
 
-// ReplyClaim is the claim a try found on a reply's key, and where the reply is once posted.
-type ReplyClaim struct {
+// Claim is the claim a try found on a key, and where its message is once posted.
+type Claim struct {
 	State ClaimState
 	At    string
 }
 
-// ClaimRow is a claim as its row keeps it: At is empty until the post is confirmed, then the reply's address, or
-// ClaimLostMark for a post the surface may have taken. ClaimedAt is when its holder claimed it.
+// ClaimRow is a claim as its row keeps it: At is empty until the post is confirmed, then where the message is, or
+// ClaimLostMark for a post the surface may have taken. ClaimedAt is when its holder claimed it. An empty At means a post
+// in flight only while the claim is younger than its holder's post can take; older, its holder died.
 type ClaimRow struct {
 	At        string
 	ClaimedAt time.Time
 }
 
-// Claim is the claim another try left in r, as a try finds it at now.
-func (r ClaimRow) Claim(now time.Time) ReplyClaim {
+// Claim is the reply's claim another try left in r, as a try finds it at now.
+func (r ClaimRow) Claim(now time.Time) Claim { return r.Within(now, ClaimStaleAfter) }
+
+// Within is the claim another try left in r, as a try finds it at now, for a holder whose post ends within bound.
+func (r ClaimRow) Within(now time.Time, bound time.Duration) Claim {
 	switch {
 	case r.At == ClaimLostMark:
-		return ReplyClaim{State: ClaimLost}
+		return Claim{State: ClaimLost}
 	case r.At != "":
-		return ReplyClaim{State: ClaimPosted, At: r.At}
-	case now.Sub(r.ClaimedAt) >= ClaimStaleAfter:
-		return ReplyClaim{State: ClaimStale}
+		return Claim{State: ClaimPosted, At: r.At}
+	case now.Sub(r.ClaimedAt) >= bound:
+		return Claim{State: ClaimStale}
 	}
-	return ReplyClaim{State: ClaimPosting}
+	return Claim{State: ClaimPosting}
 }
 
 // ReplyKey names the reply to the mention whose line id is line.

@@ -61,7 +61,7 @@ var unsure = []string{"internal_error", "fatal_error", "service_unavailable", "r
 // twice.
 type Claims interface {
 	// ClaimReply claims key at now, or gives the claim another try made: one stale at now is taken over.
-	ClaimReply(ctx context.Context, key string, now time.Time) (domain.ReplyClaim, error)
+	ClaimReply(ctx context.Context, key string, now time.Time) (domain.Claim, error)
 	// PostedReply keeps where the reply of key was posted.
 	PostedReply(ctx context.Context, key, at string) error
 	// LostReply keeps that the post of key may have been taken without an answer.

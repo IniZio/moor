@@ -10,24 +10,33 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// Edit makes the thread's status say how the task ended, once its message is known.
+// Edit makes the thread's status say how the task ended. A post of it in flight is waited for and then edited; a thread
+// with no claim yet is left to its status, which reads the task once it claims.
 func (s *slackStatus) Edit(ctx context.Context, t domain.Task, th endedThread) {
-	state, ended := endStates[t.State]
-	at, err := slack.PlaceOf(th.key.Ref)
-	switch {
-	case th.status == "" || !ended:
+	if _, ended := endStates[t.State]; th.status == "" || !ended {
 		return
-	case th.status == domain.StatusPosting:
-		err = errLostStatus
-	case err == nil:
-		status := s.statusOf(t, "")
-		status.State = state
-		err = s.retried(ctx, func(ctx context.Context) error { return s.poster.EditStatus(ctx, at, th.status, status) })
+	}
+	at, err := slack.PlaceOf(th.key.Ref)
+	if err == nil {
+		err = s.ended(ctx, t, th.key, at)
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "slack: edit a status at the task's end", "task", t.ID, "thread", th.key.Ref, "err", err)
 		s.told(ctx, t.ID, err, "The Slack status does not say how the task ended, as ")
 	}
+}
+
+// ended edits the thread's message into the end of t once no post is in flight on it, and says why it cannot when the
+// message was lost.
+func (s *slackStatus) ended(ctx context.Context, t domain.Task, k domain.ThreadKey, at slack.Place) error {
+	claim, found, err := s.settled(ctx, k)
+	switch {
+	case err != nil || !found:
+		return err
+	case claim.State != domain.ClaimPosted:
+		return errLostStatus
+	}
+	return s.retried(ctx, func(ctx context.Context) error { return s.poster.EditStatus(ctx, at, claim.At, s.statusOf(t, "")) })
 }
 
 // endStates are how a task ends, and the word each says, as the task page says it: stopped for a task cancelled or

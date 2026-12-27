@@ -1,7 +1,7 @@
 package domain
 
-// StatusPosting is the status_ref of a thread whose status message is being posted, or was and its timestamp was lost: a
-// thread posts its status once, so nothing posts it again, and nothing can edit it.
+// StatusPosting is how a thread's status reads while its claim holds no timestamp: a post in flight while the claim is
+// young, one whose timestamp was lost once it is older than its post can take or kept as lost.
 const StatusPosting = "posting"
 
 // CardKind is what a chat surface shows after a route committed.
