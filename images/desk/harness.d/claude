@@ -28,6 +28,35 @@ if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
     "$MOOR_MCP_URL" "$MOOR_TASK_TOKEN" > ~/.claude/moor-mcp.json
   mcp=(--mcp-config ~/.claude/moor-mcp.json)
 fi
+tool_probe() {
+  local err out rc init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"moor-probe","version":"1"}}}'
+  err=$(mktemp)
+  if ! MOOR_BOX_ONLY=1 /usr/bin/bash -c true >/dev/null 2>"$err"; then
+    echo "the Box did not start: $(grep -m1 . "$err")"
+    return 1
+  fi
+  out=$(printf '%s\n' "$init" | MOOR_BOX_ONLY=1 timeout 10 /usr/bin/bash -c "$MOOR_TOOL_RUN" 2>"$err")
+  rc=$?
+  if printf '%s\n' "$out" | jq -R -n -e '[inputs | fromjson? | select(.id? == 1 and .result != null)] | length > 0' >/dev/null 2>&1; then
+    return 0
+  fi
+  case $rc in
+    124) echo "it gave no answer to initialize in 10 seconds" ;;
+    *) grep -m1 . "$err" || printf '%s\n' "$out" | grep -m1 . || echo "it exited with code $rc and no answer" ;;
+  esac
+  return 1
+}
+if [ -n "${MOOR_TOOL:-}" ] && [ ${#mcp[@]} -gt 0 ]; then
+  if why=$(tool_probe); then
+    jq --arg name "$MOOR_TOOL" --arg line "$MOOR_TOOL_RUN" \
+      '.mcpServers[$name] = {type: "stdio", command: "/usr/bin/bash", args: ["-c", $line], env: {MOOR_BOX_ONLY: "1"}}' \
+      ~/.claude/moor-mcp.json > ~/.claude/moor-mcp.json.new && mv ~/.claude/moor-mcp.json.new ~/.claude/moor-mcp.json
+  else
+    jq -n --arg name "$MOOR_TOOL" --arg error "$why" '{name: $name, error: $error}' |
+      curl -fsS -m 10 -o /dev/null -X POST -H "Authorization: Bearer $MOOR_TASK_TOKEN" -H 'Content-Type: application/json' \
+        --data-binary @- "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/tool-not-started" || :
+  fi
+fi
 session=/share/claude/session
 if [ -s $session ]; then
   set -- --resume "$(cat $session)"
