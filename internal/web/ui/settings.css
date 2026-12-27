@@ -31,6 +31,7 @@
   .mo-st-go > * + * { margin-inline-start: 4px; }
   .mo-st-go > * { vertical-align: middle; }
   .mo-st-warn { color: var(--moor-needs); }
+  .mo-st-conn tr[data-note-for] > td[data-part='line'] { white-space: normal; }
   .mo-st-link { color: inherit; text-underline-offset: 2px; text-decoration-color: var(--os-line-strong); }
   .mo-st-link .os-icon { inline-size: 12px; block-size: 12px; margin-inline-start: 4px; vertical-align: -1px; }
 

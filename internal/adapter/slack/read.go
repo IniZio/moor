@@ -62,6 +62,8 @@ type Reader struct {
 	Token func(ctx context.Context) (string, error)
 	Repos Repos
 	Log   *slog.Logger
+	// Held, when set, is told the scopes the bot token holds, as each lookup's answer says them.
+	Held func(ctx context.Context, scopes []string)
 	// site is the workspace's address, read once.
 	site workspace
 }
@@ -424,7 +426,7 @@ func (r *Reader) api(ctx context.Context) (lookups, error) {
 	if err != nil {
 		return lookups{}, fmt.Errorf("read the slack bot token: %w", err)
 	}
-	return lookups{apiClient{r.API, r.HTTP}, token}, nil
+	return lookups{apiClient{base: r.API, hc: r.HTTP, held: r.Held}, token}, nil
 }
 
 // account is a person as users.info shows them. Person is their email, empty when Slack shows none.
@@ -455,7 +457,7 @@ func (l lookups) account(ctx context.Context, id string) (account, error) {
 		} `json:"user"`
 	}
 	if err := l.call(ctx, l.token, "users.info", url.Values{"user": {id}}, &out); err != nil {
-		return account{}, fmt.Errorf("look up user %s: %w", id, err)
+		return account{}, lookupFailed(fmt.Errorf("look up user %s: %w", id, err))
 	}
 	u := out.User
 	return account{
@@ -480,7 +482,7 @@ func (l lookups) channel(ctx context.Context, id string) (channelInfo, error) {
 		} `json:"channel"`
 	}
 	if err := l.call(ctx, l.token, "conversations.info", url.Values{"channel": {id}}, &out); err != nil {
-		return channelInfo{}, fmt.Errorf("look up channel %s: %w", id, err)
+		return channelInfo{}, lookupFailed(fmt.Errorf("look up channel %s: %w", id, err))
 	}
 	return channelInfo{id: id, name: out.Channel.Name, shared: out.Channel.IsExtShared, private: out.Channel.IsPrivate}, nil
 }

@@ -311,6 +311,8 @@ type fakeSessions struct {
 	blocked bool
 	// prompts are the tasks' prompts, which the fake takes as a launch takes its own, with no turn of its own.
 	prompts map[string]string
+	// idles tells a task's watch that the agent's turn of that number ended and it waits for input.
+	idles map[string]chan int64
 }
 
 func (s *fakeSessions) turn(task string) chan struct{} {
@@ -350,6 +352,9 @@ func (s *fakeSessions) Watch(ctx context.Context, task string, on func(runner.Se
 		select {
 		case <-s.turn(task):
 			on(runner.SessionState{State: wire.SessionWorking, Launch: fakeLaunch})
+			continue
+		case n := <-s.idle(task):
+			on(runner.SessionState{State: wire.SessionIdle, Turn: n, Launch: fakeLaunch})
 			continue
 		case <-s.end(task):
 			on(runner.SessionState{State: wire.SessionFinished, Code: 1})
