@@ -29,6 +29,8 @@ type RepoSpec struct {
 	Slack SlackKey
 	// Prompts is what a prompt started on this repository starts with.
 	Prompts RepoPrompts
+	// Tools is the tool servers the agent of a task on this repository loads, at most MaxTools.
+	Tools []Tool
 }
 
 // SlackKey is the slack key of a repository's settings. It is written as the channel alone, by id or #name, or as a
@@ -59,6 +61,7 @@ func RepoSpecKeys() []RepoSpecKey {
 		{"secrets", "map of a name to {hosts, send, allow}, a key and the hosts it is sent to; its value is set on the repository's Keys tab, never here"},
 		{"read", "list of extra repositories to read, as host/owner/name"},
 		{"prompts", "what a prompt started on this repository starts with: permissions: {forge: {\".\": [read, push]}}, the GitHub access it gets; leave it out for read only, or write \".\": [] for none"},
+		{"tools", "list of at most one tool server for the agent, as {name, run}: run is one shell line that starts a program speaking MCP on standard input and output; it runs in the Box from the work tree at every task start"},
 		{string(NotifySlack), "the Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks that notify slack tell their results; write {channel: \"#name\", default: true} to make this repository the one a new thread in that channel starts on with no question"},
 	}
 }
@@ -93,6 +96,14 @@ func (r Repo) Key() string { return strings.ToLower(string(r.Host) + "/" + strin
 func (s RepoSpec) Validate() error {
 	if strings.ContainsAny(s.Setup, "\r\n") {
 		return fmt.Errorf("%w: setup is one line", ErrBadSettings)
+	}
+	if len(s.Tools) > MaxTools {
+		return fmt.Errorf("%w: at most %d tool", ErrBadSettings, MaxTools)
+	}
+	for _, t := range s.Tools {
+		if err := CheckTool(t); err != nil {
+			return err
+		}
 	}
 	seen := map[string]bool{}
 	for _, r := range s.Secrets {

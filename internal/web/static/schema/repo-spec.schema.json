@@ -213,6 +213,33 @@
       "type": "object",
       "description": "What a prompt started on this repository starts with. Leave out for read only."
     },
+    "tools": {
+      "items": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "description": "The tool server's name: lower-case letters, digits and hyphens, not moor."
+          },
+          "run": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "^[^\\r\\n]*$",
+            "description": "One shell line that starts the server, such as a command the setup line installed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "run"
+        ]
+      },
+      "type": "array",
+      "maxItems": 1,
+      "description": "At most one tool server the agent loads at every task start on this repository. It runs in the Box from the work tree and speaks MCP on its standard input and output. It cannot see the agent's key or the task's token."
+    },
     "slack": {
       "oneOf": [
         {

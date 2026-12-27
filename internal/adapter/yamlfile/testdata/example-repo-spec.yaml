@@ -22,4 +22,7 @@ prompts:
   permissions:
     forge:
       ".": [read, push, pull_request]
+tools:
+  - name: wiki
+    run: openwiki mcp --host claude
 slack: "#shop-web"
