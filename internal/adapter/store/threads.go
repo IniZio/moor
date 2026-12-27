@@ -98,6 +98,17 @@ func (s *Store) StartThread(ctx context.Context, k domain.ThreadKey, id domain.T
 	return tag.RowsAffected() == 1, nil
 }
 
+// takeThread gives the chat thread of w.TakesThreadOf to the task w creates, as that task's rows are written.
+func takeThread(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) error {
+	if w.TakesThreadOf == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, "UPDATE threads SET task_id = $1 WHERE task_id = $2", string(w.Task.ID), string(w.TakesThreadOf)); err != nil {
+		return fmt.Errorf("give the thread of task %s to %s: %w", w.TakesThreadOf, w.Task.ID, err)
+	}
+	return nil
+}
+
 // ClearThreadText clears the text of the line a waiting thread holds, once moor refused its start.
 func (s *Store) ClearThreadText(ctx context.Context, k domain.ThreadKey) error {
 	if _, err := s.db.Exec(ctx, "UPDATE threads SET line = line - 'text' WHERE surface = $1 AND ref = $2", k.Surface, k.Ref); err != nil {

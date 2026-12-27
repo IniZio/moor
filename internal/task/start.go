@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -254,11 +253,8 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	if more != nil {
 		arms = more
 	}
-	t := domain.Task{
-		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
-		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms, Repos: slices.Clone(old.Repos),
-		PersonWaits: domain.StartedFrom{By: by}.PersonWaits(),
-	}
+	t := old.Again(newID, by)
+	t.Harness, t.Experiments = harness, arms
 	if err := s.ownKey(ctx, t); err != nil {
 		return Outcome{}, err
 	}
@@ -271,7 +267,11 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	}
 	t.SpecVersion = 1
 	rows := []row{createdRow("retry of " + string(oldID)), {domain.KindNote, domain.NoteData{Text: "retry of " + string(oldID)}}}
-	return s.create(ctx, t, rows, &domain.TaskSpecWrite{File: domain.OwnSpecFile(newID), Text: text, By: by})
+	var takes domain.TaskID
+	if old.InThread {
+		takes = oldID
+	}
+	return s.createIn(ctx, t, rows, &domain.TaskSpecWrite{File: domain.OwnSpecFile(newID), Text: text, By: by}, takes)
 }
 
 // retrySpec is the own spec of a retry of old on harness: the newest version of old's own spec, or for a task started
@@ -294,16 +294,21 @@ func createdRow(reason string) row {
 
 // create stores a new task, and spec as its own spec when given, unless its id, or its event key, already names one.
 func (s *Service) create(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite) (Outcome, error) {
+	return s.createIn(ctx, t, rows, spec, "")
+}
+
+// createIn is create for a task that takes over the chat thread of the task takes, none when it is empty.
+func (s *Service) createIn(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite, takes domain.TaskID) (Outcome, error) {
 	var out Outcome
 	err := s.retry(fmt.Sprintf("start %s", t.ID), func() error {
 		var err error
-		out, err = s.createOnce(ctx, t, rows, spec)
+		out, err = s.createOnce(ctx, t, rows, spec, takes)
 		return err
 	}, domain.ErrExists)
 	return out, err
 }
 
-func (s *Service) createOnce(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite) (Outcome, error) {
+func (s *Service) createOnce(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite, takes domain.TaskID) (Outcome, error) {
 	existing, found, err := s.find(ctx, t)
 	if err != nil || found {
 		return Outcome{Task: existing}, err
@@ -313,7 +318,7 @@ func (s *Service) createOnce(ctx context.Context, t domain.Task, rows []row, spe
 	if spec != nil {
 		spec.At = e.now
 	}
-	return s.commit(ctx, e, decision{task: t, rows: rows, spec: spec}, true)
+	return s.commit(ctx, e, decision{task: t, rows: rows, spec: spec, takes: takes}, true)
 }
 
 func (s *Service) find(ctx context.Context, t domain.Task) (domain.Task, bool, error) {
