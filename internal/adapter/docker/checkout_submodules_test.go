@@ -85,10 +85,16 @@ func servedApp(t *testing.T, leftOut, refused []string, modules func(host string
 // own in place of /workspace and /tmp.
 func runCheckoutScript(t *testing.T, url, host string) (ws, out string, err error) {
 	t.Helper()
+	return runCheckoutScriptIn(t, url, host, os.Getenv("PATH"))
+}
+
+// runCheckoutScriptIn is runCheckoutScript with path as PATH.
+func runCheckoutScriptIn(t *testing.T, url, host, path string) (ws, out string, err error) {
+	t.Helper()
 	ws, tmp := t.TempDir(), t.TempDir()
 	script := strings.ReplaceAll(strings.ReplaceAll(checkoutScript, "/tmp/", tmp+"/"), "/workspace", ws)
 	cmd := exec.Command("sh", "-c", script, "sh", url, host, "", "", "", "0", "")
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + tmp, "HTTP_PROXY=", "HTTPS_PROXY=", "NO_PROXY=", "SSL_CERT_FILE="}
+	cmd.Env = []string{"PATH=" + path, "HOME=" + tmp, "HTTP_PROXY=", "HTTPS_PROXY=", "NO_PROXY=", "SSL_CERT_FILE="}
 	b, err := cmd.CombinedOutput()
 	return ws, string(b), err
 }
