@@ -42,6 +42,7 @@ type slackFront struct {
 	absentEvery time.Duration
 	wait        func(ctx context.Context, d time.Duration) bool
 	nudge       chan struct{}
+	notes       sync.Mutex
 	noted       *string
 }
 
@@ -64,11 +65,11 @@ type slackSetup struct {
 func newSlackFront(c slackSetup) *slackFront {
 	hc := &http.Client{Timeout: slackTimeout}
 	f := &slackFront{
-		reader: keptEnvelopes{&slack.Reader{API: c.api, HTTP: hc, Token: c.botToken, Repos: c.repos}},
 		events: c.events, links: c.links, readEvery: slackReadEvery, linkEvery: slackLinkEvery, absentEvery: slackAbsentEvery,
 		wait: wallClock{}.Wait, nudge: make(chan struct{}, 1),
 	}
 	f.sock = &slack.Socket{API: c.api, HTTP: hc, Token: c.appToken, Handle: f.keep}
+	f.reader = keptEnvelopes{&slack.Reader{API: c.api, HTTP: hc, Token: c.botToken, Repos: c.repos}, f.note}
 	return f
 }
 
@@ -113,6 +114,8 @@ func (f *slackFront) session(ctx context.Context, passes func(context.Context)) 
 }
 
 func (f *slackFront) note(ctx context.Context, reason string) {
+	f.notes.Lock()
+	defer f.notes.Unlock()
 	if f.noted != nil && *f.noted == reason {
 		return
 	}
@@ -175,15 +178,26 @@ func orgSecret(svc *settings.Service, name string) func(context.Context) (string
 	}
 }
 
-// keptEnvelopes reads a kept Slack delivery back into its envelope for the adapter.
-type keptEnvelopes struct{ r *slack.Reader }
+// keptEnvelopes reads a kept Slack delivery back into its envelope for the adapter. note keeps what Settings shows under
+// the slack-app row: a mention Slack's lookups refused for want of a scope of the Slack app says which, and a mention
+// read clears it.
+type keptEnvelopes struct {
+	r    *slack.Reader
+	note func(ctx context.Context, reason string)
+}
 
 func (k keptEnvelopes) Read(ctx context.Context, ev domain.InboundEvent) (domain.Inbound, error) {
 	var env slack.Envelope
 	if err := json.Unmarshal(ev.Body, &env); err != nil {
 		return domain.Inbound{}, fmt.Errorf("read kept delivery %s: %w", ev.DeliveryID, err)
 	}
-	return k.r.Read(ctx, env) //nolint:wrapcheck // the adapter names what it read
+	in, err := k.r.Read(ctx, env)
+	if reason, scoped := slack.ScopeFault(err); scoped {
+		k.note(ctx, "Slack mentions are not read: "+reason)
+	} else if err == nil {
+		k.note(ctx, "")
+	}
+	return in, err //nolint:wrapcheck // the adapter names what it read
 }
 
 // slackRepos answers the reader from the settings: the allowed repositories, and those whose repository settings name a

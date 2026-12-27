@@ -266,6 +266,8 @@ type apiError struct {
 	Code       string
 	Status     int
 	RetryAfter time.Duration
+	// Needed is the scopes a missing_scope answer names, comma separated, any one of which the call takes.
+	Needed string
 }
 
 func (e *apiError) Error() string {
@@ -324,15 +326,16 @@ func (c apiClient) call(ctx context.Context, token, method string, form url.Valu
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var body struct {
-		OK    bool   `json:"ok"`
-		Error string `json:"error"`
+		OK     bool   `json:"ok"`
+		Error  string `json:"error"`
+		Needed string `json:"needed"`
 	}
 	raw := json.RawMessage{}
 	_ = json.NewDecoder(resp.Body).Decode(&raw)
 	_ = json.Unmarshal(raw, &body)
 	if resp.StatusCode != http.StatusOK || !body.OK {
 		secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-		return &apiError{Method: method, Code: body.Error, Status: resp.StatusCode, RetryAfter: time.Duration(secs) * time.Second}
+		return &apiError{Method: method, Code: body.Error, Status: resp.StatusCode, RetryAfter: time.Duration(secs) * time.Second, Needed: body.Needed}
 	}
 	if out == nil {
 		return nil

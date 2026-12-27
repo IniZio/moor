@@ -455,7 +455,7 @@ func (l lookups) account(ctx context.Context, id string) (account, error) {
 		} `json:"user"`
 	}
 	if err := l.call(ctx, l.token, "users.info", url.Values{"user": {id}}, &out); err != nil {
-		return account{}, fmt.Errorf("look up user %s: %w", id, err)
+		return account{}, lookupFailed(fmt.Errorf("look up user %s: %w", id, err))
 	}
 	u := out.User
 	return account{
@@ -480,7 +480,7 @@ func (l lookups) channel(ctx context.Context, id string) (channelInfo, error) {
 		} `json:"channel"`
 	}
 	if err := l.call(ctx, l.token, "conversations.info", url.Values{"channel": {id}}, &out); err != nil {
-		return channelInfo{}, fmt.Errorf("look up channel %s: %w", id, err)
+		return channelInfo{}, lookupFailed(fmt.Errorf("look up channel %s: %w", id, err))
 	}
 	return channelInfo{id: id, name: out.Channel.Name, shared: out.Channel.IsExtShared, private: out.Channel.IsPrivate}, nil
 }

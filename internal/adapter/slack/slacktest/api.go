@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
+	"maps"
 	"mime"
 	"net/http"
 	"strconv"
@@ -12,7 +14,13 @@ import (
 )
 
 // apiError is the error code of an answer, and for missing_argument the argument it names.
-type apiError struct{ code, arg string }
+type apiError struct {
+	code, arg string
+	// scoped marks a missing_scope: needed is the scopes Slack names, any one of which the call takes, and provided what
+	// the token has, both comma separated.
+	scoped           bool
+	needed, provided string
+}
 
 func (e apiError) Error() string { return e.code }
 
@@ -101,24 +109,6 @@ func (a args) blocks() (string, error) {
 	return raw, nil
 }
 
-type handler struct {
-	scope string
-	run   func(f *Fake, a args) (map[string]any, error)
-}
-
-func (f *Fake) handlers() map[string]handler {
-	return map[string]handler{
-		"auth.test":             {"", (*Fake).authTest},
-		"chat.postMessage":      {"chat:write", (*Fake).postMessage},
-		"chat.update":           {"chat:write", (*Fake).update},
-		"chat.postEphemeral":    {"chat:write", (*Fake).postEphemeral},
-		"reactions.add":         {"reactions:write", (*Fake).addReaction},
-		"users.info":            {"users:read", (*Fake).userInfo},
-		"conversations.info":    {"", (*Fake).conversationInfo},
-		"apps.connections.open": {"connections:write", (*Fake).openConnection},
-	}
-}
-
 // parse reads a request's arguments. A JSON body must be an object, and its token is only the header's; a form's token
 // may be a field.
 func parse(r *http.Request) (args, string, error) {
@@ -168,8 +158,7 @@ func bearer(r *http.Request) string {
 }
 
 // authorize checks the token: present, known, not revoked, and of the type the method takes.
-func (f *Fake) authorize(method, token string) error {
-	app := method == "apps.connections.open"
+func (f *Fake) authorize(m handler, token string) error {
 	switch {
 	case token == "":
 		return fail("not_authed")
@@ -177,7 +166,7 @@ func (f *Fake) authorize(method, token string) error {
 		return fail("invalid_auth")
 	case f.revoked[token]:
 		return fail("token_revoked")
-	case (token == AppToken) != app:
+	case (token == AppToken) != (m.token == appLevel):
 		return fail("not_allowed_token_type")
 	}
 	return nil
@@ -205,42 +194,61 @@ func (f *Fake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(doc)
 }
 
-// answer is the status, headers and document of the answer to a request.
+// answer is the status, headers and document of the answer to a request. Slack checks the method, then the token, then
+// the scope, and only then reads the arguments. A token it knows gets its scopes back in X-OAuth-Scopes on every answer.
 func (f *Fake) answer(method string, a args, token string, parseErr error) (int, map[string]string, map[string]any) {
-	h, known := f.handlers()[method]
+	m, known := methods()[method]
 	if !known {
+		f.gap(method)
 		return http.StatusOK, nil, errDoc(fail("unknown_method"))
 	}
 	err := parseErr
 	if err == nil {
-		err = f.authorize(method, token)
+		err = f.authorize(m, token)
 	}
-	if err == nil {
-		if fl, ok := f.takeFailure(method); ok {
-			return failureAnswer(fl)
+	if err != nil {
+		return http.StatusOK, nil, errDoc(err)
+	}
+	held := f.heldBy(m)
+	header := map[string]string{"X-OAuth-Scopes": strings.Join(held, ",")}
+	if fl, ok := f.takeFailure(method); ok {
+		status, extra, doc := failureAnswer(fl)
+		return status, merged(header, extra), doc
+	}
+	if err = m.checkScope(f, a, held); err == nil {
+		var doc map[string]any
+		if doc, err = m.run(f, a); err == nil {
+			doc["ok"] = true
+			return http.StatusOK, header, doc
 		}
-		err = f.requireScope(method, h.scope)
 	}
-	if err != nil {
-		return http.StatusOK, nil, errDoc(err)
-	}
-	doc, err := h.run(f, a)
-	if err != nil {
-		return http.StatusOK, nil, errDoc(err)
-	}
-	doc["ok"] = true
-	return http.StatusOK, nil, doc
+	return http.StatusOK, header, errDoc(err)
 }
 
-func (f *Fake) requireScope(method, scope string) error {
-	held := f.scopes
-	if method == "apps.connections.open" {
-		held = f.appScopes
+func merged(a, b map[string]string) map[string]string {
+	maps.Copy(a, b)
+	return a
+}
+
+// heldBy is the scopes of the token the method takes.
+func (f *Fake) heldBy(m handler) []string {
+	if m.token == appLevel {
+		return f.appScopes
 	}
-	if scope != "" && !f.hasScope(held, scope) {
-		return fail("missing_scope")
+	return f.scopes
+}
+
+// gap is a call to a method the table has no row for. Slack answers a method it has not got with unknown_method, and so
+// does the fake. A test that reaches here has called a method the fake knows nothing of, which is a gap in the fake and
+// fails the test.
+func (f *Fake) gap(method string) {
+	msg := "slacktest: the method " + method + " has no row in the fake's method table. Add its row from https://docs.slack.dev/reference/methods/" + method
+	if f.t == nil {
+		log.Print(msg)
+		return
 	}
-	return nil
+	f.t.Helper()
+	f.t.Error(msg)
 }
 
 func (f *Fake) takeFailure(method string) (Failure, bool) {
@@ -270,6 +278,9 @@ func errDoc(err error) map[string]any {
 	doc := map[string]any{"ok": false, "error": e.code}
 	if e.arg != "" {
 		doc["arg"] = e.arg
+	}
+	if e.scoped {
+		doc["needed"], doc["provided"] = e.needed, e.provided
 	}
 	return doc
 }
