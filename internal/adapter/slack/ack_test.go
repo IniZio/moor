@@ -48,7 +48,7 @@ func TestAnEnvelopeIsAckedByItsIDOnlyOnceItsHandlerReturns(t *testing.T) {
 func TestAHandlerErrorLeavesTheEnvelopeUnackedSoSlackSendsItAgain(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
-	f.SetResendAfter(30 * time.Millisecond)
+	f.SetResendAfter(0)
 	var calls atomic.Int32
 	run(t, socketOn(f, &waits{}, func(context.Context, slack.Envelope) error {
 		if calls.Add(1) == 1 {
@@ -63,14 +63,27 @@ func TestAHandlerErrorLeavesTheEnvelopeUnackedSoSlackSendsItAgain(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the resend acked", func() bool { return len(f.Acks()) == 1 })
-	var tries []int
-	for _, d := range f.Deliveries() {
-		if d.EnvelopeID == sent.EnvelopeID {
-			tries = append(tries, d.Attempt)
-		}
+	eventually(t, "the handler to fail on the first delivery", func() bool { return calls.Load() == 1 })
+	if got := f.Acks(); len(got) != 0 {
+		t.Fatalf("acked %+v after the handler failed, want the envelope left unacked", got)
 	}
+	if err := f.Redeliver(sent.EnvelopeID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the resend acked", func() bool { return len(f.Acks()) == 1 })
+	tries := attempts(f, sent.EnvelopeID)
 	if len(tries) < 2 || calls.Load() < 2 {
 		t.Errorf("delivered %v and handled %d times, want a second delivery after the failed handler left the first unacked", tries, calls.Load())
 	}
+}
+
+// attempts lists the attempt number of each delivery of the envelope, oldest first.
+func attempts(f *slacktest.Fake, envelopeID string) []int {
+	var out []int
+	for _, d := range f.Deliveries() {
+		if d.EnvelopeID == envelopeID {
+			out = append(out, d.Attempt)
+		}
+	}
+	return out
 }
