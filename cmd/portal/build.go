@@ -128,7 +128,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	prepareOn(cfg, warms, db, tasks, specs, repoSpecs)
 	warms.Start(warmCtx)
 	closeHome = callEach(closeHome, stopWarm, warms.Wait)
-	at := portalSurfaces(hub, orgSecret(svc, string(domain.NotifySlack)), db, systemClock{}.Now)
+	at := portalSurfaces(hub, orgSecret(svc, string(domain.NotifySlack)), db)
 	keyboard, replies := &conversation.Keyboard{}, conversation.NewReplies(conversation.ReplyDeps{Tasks: db, Rows: db, Messages: tasks, Failures: tasks, Replier: replier{at}, PublicURL: cfg.publicURL})
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{reports: turnTasks{tasks, replies, hub}, keyboard: keyboard, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
 	skills, hands := newSkills(cfg, db, tasks, specs), heardHands{Hands: conversation.New(conversation.Deps{Tasks: db, Lines: terms{rn.control}}), at: at, show: hub.show}

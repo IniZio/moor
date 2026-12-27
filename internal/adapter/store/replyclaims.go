@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,9 +17,10 @@ import (
 // when the holder claimed it while the external id is empty.
 const replyClaim = "slack-reply"
 
-// ClaimReply claims the reply of key for this try at now, or gives the claim another try made. Of two tries at once, on
-// any replicas, the primary key lets one claim it. A claim found stale is taken over by one try: its update holds the
-// claimed time it read, so of two tries at once only the first finds it still stale.
+// ClaimReply claims the reply of key for this try at now, or gives the claim another try made. A zero now is the
+// database's clock, which every replica shares, so a portal whose clock is off claims and reads as the others do. Of two
+// tries at once, on any replicas, the primary key lets one claim it. A claim found stale is taken over by one try: its
+// update holds the claimed time it read, so of two tries at once only the first finds it still stale.
 func (s *Store) ClaimReply(ctx context.Context, key string, now time.Time) (domain.Claim, error) {
 	won, err := s.claim(ctx, replyClaim, key, now)
 	if err != nil {
@@ -32,7 +34,7 @@ func (s *Store) ClaimReply(ctx context.Context, key string, now time.Time) (doma
 		// Not found: the claiming try freed it after a refusal just now, so it is still being tried.
 		return domain.Claim{State: domain.ClaimPosting}, err
 	}
-	c := row.Claim(now)
+	c := row.Within(cmp.Or(now, row.ReadAt), domain.ClaimStaleAfter)
 	if c.State != domain.ClaimStale {
 		return c, nil
 	}
@@ -40,10 +42,10 @@ func (s *Store) ClaimReply(ctx context.Context, key string, now time.Time) (doma
 }
 
 // takeOver claims the stale claim of key that was claimed at claimed for this try at now, unless another try took it
-// over first.
+// over first. A zero now is the database's clock.
 func (s *Store) takeOver(ctx context.Context, key string, claimed, now time.Time) (domain.Claim, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE deliveries SET updated_at = $4 WHERE target_kind = $1 AND target_ref = $2
-		AND external_id = '' AND updated_at = $3`, replyClaim, key, claimed, now.UTC())
+	tag, err := s.db.Exec(ctx, `UPDATE deliveries SET updated_at = COALESCE($4, now()) WHERE target_kind = $1 AND target_ref = $2
+		AND external_id = '' AND updated_at = $3`, replyClaim, key, claimed, stamp(now))
 	if err != nil {
 		return domain.Claim{}, fmt.Errorf("take over the claim of reply %s: %w", key, err)
 	}
@@ -70,11 +72,21 @@ func (s *Store) ReleaseReply(ctx context.Context, key string) error {
 	return s.releaseClaim(ctx, replyClaim, key)
 }
 
-// claim claims key of kind at now, and says whether this call did: of any number at once, on any replicas, one does.
-// The claims of every kind are one row of deliveries each, which holds a domain.ClaimRow.
+// stamp is the time a claim's row is written with: now, or nil for the database's clock, which now() reads in the same
+// statement, so no portal's clock is in a claim's age.
+func stamp(now time.Time) any {
+	if now.IsZero() {
+		return nil
+	}
+	return now.UTC()
+}
+
+// claim claims key of kind at now, and says whether this call did: of any number at once, on any replicas, one does. A
+// zero now is the database's clock. The claims of every kind are one row of deliveries each, which holds a
+// domain.ClaimRow.
 func (s *Store) claim(ctx context.Context, kind, key string, now time.Time) (bool, error) {
-	tag, err := s.db.Exec(ctx, `INSERT INTO deliveries (target_kind, target_ref, external_id, updated_at) VALUES ($1, $2, '', $3)
-		ON CONFLICT (target_kind, target_ref) DO NOTHING`, kind, key, now.UTC())
+	tag, err := s.db.Exec(ctx, `INSERT INTO deliveries (target_kind, target_ref, external_id, updated_at) VALUES ($1, $2, '', COALESCE($3, now()))
+		ON CONFLICT (target_kind, target_ref) DO NOTHING`, kind, key, stamp(now))
 	if err != nil {
 		return false, fmt.Errorf("claim %s %s: %w", kind, key, err)
 	}
@@ -83,8 +95,8 @@ func (s *Store) claim(ctx context.Context, kind, key string, now time.Time) (boo
 
 func (s *Store) claimRow(ctx context.Context, kind, key string) (domain.ClaimRow, bool, error) {
 	var row domain.ClaimRow
-	err := s.db.QueryRow(ctx, "SELECT external_id, updated_at FROM deliveries WHERE target_kind = $1 AND target_ref = $2", kind, key).
-		Scan(&row.At, &row.ClaimedAt)
+	err := s.db.QueryRow(ctx, "SELECT external_id, updated_at, now() FROM deliveries WHERE target_kind = $1 AND target_ref = $2", kind, key).
+		Scan(&row.At, &row.ClaimedAt, &row.ReadAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, false, nil
 	}
@@ -97,8 +109,8 @@ func (s *Store) claimRow(ctx context.Context, kind, key string) (domain.ClaimRow
 // markClaim keeps where the post of a claim landed, or domain.ClaimLostMark, and says whether it did: only an
 // unconfirmed claim takes one, so a late or repeated mark never overwrites the first.
 func (s *Store) markClaim(ctx context.Context, kind, key, at string) (bool, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE deliveries SET external_id = $3, updated_at = $4 WHERE target_kind = $1 AND target_ref = $2
-		AND external_id = ''`, kind, key, at, time.Now().UTC())
+	tag, err := s.db.Exec(ctx, `UPDATE deliveries SET external_id = $3, updated_at = now() WHERE target_kind = $1 AND target_ref = $2
+		AND external_id = ''`, kind, key, at)
 	if err != nil {
 		return false, fmt.Errorf("keep the claim of %s %s: %w", kind, key, err)
 	}

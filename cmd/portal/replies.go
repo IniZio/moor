@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/IniZio/moor/internal/adapter/slack"
 	"github.com/IniZio/moor/internal/conversation"
@@ -34,11 +33,11 @@ func (s surfaces) of(o domain.Origin) surface {
 }
 
 // portalSurfaces are GitHub as the App the settings hold, and Slack as the bot whose token is the organisation secret
-// slack, read only when a reply or the eyes go to Slack. now is the clock that tells a stale claim.
-func portalSurfaces(g *githubApp, botToken func(context.Context) (string, error), claims slack.Claims, now func() time.Time) surfaces {
+// slack, read only when a reply or the eyes go to Slack. A claim's age is the database's clock.
+func portalSurfaces(g *githubApp, botToken func(context.Context) (string, error), claims slack.Claims) surfaces {
 	return surfaces{
 		github: githubSurface{g},
-		slack:  &slack.Replier{Client: slack.Client{API: slack.API, HTTP: &http.Client{Timeout: slackTimeout}, Token: botToken}, Claims: claims, Now: now},
+		slack:  &slack.Replier{Client: slack.Client{API: slack.API, HTTP: &http.Client{Timeout: slackTimeout}, Token: botToken}, Claims: claims},
 	}
 }
 

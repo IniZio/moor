@@ -17,10 +17,10 @@ const threadStatus = "thread-status"
 
 func statusKey(k domain.ThreadKey) string { return k.Surface + "/" + k.Ref }
 
-// ClaimStatus takes the right to post a thread's status message, claimed now until KeepStatus stores its timestamp. It
-// says whether this call took it: of any number at once, and ever after, one does.
+// ClaimStatus takes the right to post a thread's status message, claimed now by the database's clock until KeepStatus
+// stores its timestamp. It says whether this call took it: of any number at once, and ever after, one does.
 func (s *Store) ClaimStatus(ctx context.Context, k domain.ThreadKey) (bool, error) {
-	return s.claim(ctx, threadStatus, statusKey(k), time.Now())
+	return s.claim(ctx, threadStatus, statusKey(k), time.Time{})
 }
 
 // KeepStatus stores the timestamp of the message a claim posted, and says whether it did: only a claimed thread takes one.
