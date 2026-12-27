@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/elazarl/goproxy"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -293,6 +295,9 @@ const (
 	numberQuery = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { url viewerDidAuthor } } }`
 )
 
+// lookupLimit is the longest a lookup of a pull request may take. A lookup past it fails, and its request is refused.
+var lookupLimit = 10 * time.Second
+
 var errNotPull = errors.New("the node is not a pull request")
 
 // lookupTrip sends a lookup the way the request it is for goes: to the Try's copy, or to GitHub with its credential.
@@ -333,7 +338,9 @@ func (p *Proxy) ask(in passed, query string, vars map[string]any, answer any) er
 	if err != nil {
 		return fmt.Errorf("lookup body: %w", err)
 	}
-	req, err := http.NewRequestWithContext(in.r.Context(), http.MethodPost, in.r.URL.Scheme+"://"+in.r.URL.Host+graphQLPath, bytes.NewReader(body))
+	ctx, cancel := context.WithTimeout(in.r.Context(), lookupLimit)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, in.r.URL.Scheme+"://"+in.r.URL.Host+graphQLPath, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("lookup request: %w", err)
 	}

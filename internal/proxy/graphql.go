@@ -237,7 +237,7 @@ func judgeRoot(f *ast.Field, op *ast.OperationDefinition, vars map[string]json.R
 		return ""
 	case "node":
 		if _, ok := argString(f, "id", op, vars); !ok {
-			return "query node names its id by a value the judge cannot read"
+			return domain.NodeUnreadable
 		}
 		return ""
 	case "repository":

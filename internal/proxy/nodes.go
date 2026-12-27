@@ -11,9 +11,6 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// nodeOffRepos is the detail of a refused node query.
-const nodeOffRepos = "query node reads only a pull request of the task's repositories"
-
 // guardForge refuses what guardPullEdit or guardNodes refuses.
 func (p *Proxy) guardForge(in passed, gql []byte) *http.Response {
 	if refused := p.guardPullEdit(in, gql); refused != nil {
@@ -30,8 +27,8 @@ func (p *Proxy) guardNodes(in passed, gql []byte) *http.Response {
 		return nil
 	}
 	for _, id := range queryNodes(gql) {
-		if !p.readableNode(in, id) {
-			return p.refuse(in.r, in.pol, in.host, in.port, verdict{reason: domain.DenyGraphQL, detail: nodeOffRepos, rule: in.v.pass.Name})
+		if detail := p.nodeRefusal(in, id); detail != "" {
+			return p.refuse(in.r, in.pol, in.host, in.port, verdict{reason: domain.DenyGraphQL, detail: detail, rule: in.v.pass.Name})
 		}
 	}
 	return nil
@@ -57,19 +54,25 @@ func queryNodes(body []byte) []string {
 	return ids
 }
 
-// readableNode is true when id is a pull request on GitHub of a repository the task may read.
-func (p *Proxy) readableNode(in passed, id string) bool {
+// nodeRefusal says why id may not pass, empty when it is a pull request on GitHub of a repository the task may read.
+// A lookup that failed or ran out of time is refused as unasked, never passed. A pull request's repository does not
+// change, so an answer stays in pullAddress's memory for the task's life and a failure does not.
+func (p *Proxy) nodeRefusal(in passed, id string) string {
 	address, err := p.pullAddress(in, id)
-	if err != nil {
-		if !errors.Is(err, errNotPull) {
-			p.cfg.Log.Warn("node lookup", "err", err)
-		}
-		return false
+	switch {
+	case errors.Is(err, errNotPull):
+		return domain.NodeOffRepos
+	case err != nil:
+		p.cfg.Log.Warn("node lookup", "err", err)
+		return domain.NodeUnasked
 	}
 	u, err := url.Parse(address)
 	if err != nil || !strings.EqualFold(u.Host, githubWeb) {
-		return false
+		return domain.NodeOffRepos
 	}
 	segs := strings.Split(strings.Trim(u.EscapedPath(), "/"), "/")
-	return len(segs) == 4 && segs[2] == "pull" && readable(segs[0]+"/"+segs[1], in.pol)
+	if len(segs) == 4 && segs[2] == "pull" && readable(segs[0]+"/"+segs[1], in.pol) {
+		return ""
+	}
+	return domain.NodeOffRepos
 }

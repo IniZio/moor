@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
@@ -155,3 +157,90 @@ func TestANodeQueryPastTheTasksRepositoriesStaysRefused(t *testing.T) {
 }
 
 const prViewQuery = `query PullRequestByNumber($owner: String!, $repo: String!, $pr_number: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $pr_number) { id } } }`
+
+// setForge changes how the forge answers its next lookups.
+func setForge(f *pullForge, broken, hang bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.broken, f.hang = broken, hang
+}
+
+// checksCall sends gh pr checks' query of the pull request with node id and gives the answer.
+func checksCall(t *testing.T, g *forgeRig, id string) (int, string) {
+	t.Helper()
+	return g.sendTo(t, "POST", "https://api.github.com/graphql", ghChecksOf(t, id))
+}
+
+// credentialOf is what GitHub's fake sees of each query it answers: three passed queries and one lookup make four. A
+// Try's go to its shadow, which holds no credential of the proxy's.
+func credentialOf(try bool) []string {
+	if try {
+		return slices.Repeat([]string{""}, 4)
+	}
+	return slices.Repeat([]string{"token " + value}, 4)
+}
+
+func TestANodeIsLookedUpOnceWithTheTasksOwnTokenAndRemembered(t *testing.T) {
+	for run, try := range runs {
+		t.Run(run, func(t *testing.T) { wantOneLookup(t, try) })
+	}
+}
+
+func wantOneLookup(t *testing.T, try bool) {
+	t.Helper()
+	g, f, _ := ghRig(t, try)
+	for range 3 {
+		if code, text := checksCall(t, g, "PR_old"); code != http.StatusOK {
+			t.Fatalf("%d %s, want it passed", code, text)
+		}
+	}
+	lookups, _ := f.seen()
+	if want := credentialOf(try); !slices.Equal(lookups, want) {
+		t.Fatalf("GitHub was asked with %q, want %q: three passed queries and one lookup, each with the task's credential for a real run", lookups, want)
+	}
+}
+
+// wantUnasked fails unless the checks query of PR_old is refused with the unasked reason, with nothing taken and within the lookup limit.
+func wantUnasked(t *testing.T, g *forgeRig, f *pullForge) {
+	t.Helper()
+	start := time.Now()
+	code, text := checksCall(t, g, "PR_old")
+	_, taken := f.seen()
+	if code != http.StatusForbidden || !strings.Contains(text, domain.NodeUnasked) || len(taken) != 0 || time.Since(start) > 5*time.Second {
+		t.Fatalf("%d %q after %s, GitHub took %v: want a 403 that says %q, nothing taken, and no wait past the limit", code, text, time.Since(start), taken, domain.NodeUnasked)
+	}
+}
+
+func TestANodeWhoseLookupFailsOrRunsOutOfTimeIsRefusedWithAReasonAndAskedAgain(t *testing.T) {
+	was := proxy.SetLookupLimit(300 * time.Millisecond)
+	t.Cleanup(func() { proxy.SetLookupLimit(was) })
+	for run, try := range runs {
+		for name, broken := range map[string]bool{"an error": true, "no answer": false} {
+			t.Run(run+" with "+name, func(t *testing.T) {
+				g, f, _ := ghRig(t, try)
+				setForge(f, broken, !broken)
+				wantUnasked(t, g, f)
+				setForge(f, false, false)
+				if code, text := checksCall(t, g, "PR_old"); code != http.StatusOK {
+					t.Fatalf("asked again: %d %s, want it passed since a failure is not remembered", code, text)
+				}
+			})
+		}
+	}
+}
+
+func TestARefusedNodeSaysToReadThePullRequestByNumberInstead(t *testing.T) {
+	for _, c := range []struct{ name, id string }{
+		{"a pull request on another repository", "PR_elsewhere"},
+		{"an issue", "I_issue"},
+		{"an id GitHub does not know", "R_secret"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g, _, _ := ghRig(t, false)
+			_, text := checksCall(t, g, c.id)
+			if !strings.Contains(text, "("+string(domain.DenyGraphQL)+": "+domain.NodeOffRepos+")") || !strings.Contains(text, domain.ReadPullByNumber) {
+				t.Fatalf("refusal %q: want it to give %q", text, domain.NodeOffRepos)
+			}
+		})
+	}
+}

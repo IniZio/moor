@@ -19,5 +19,11 @@ func ForgeAt(p *Proxy, addr string) {
 // CopyStoreOf is the store p opens the copy of repo with: the portal's copy routes.
 func CopyStoreOf(p *Proxy, repo domain.Repo) CopyStore { return p.copies(repo) }
 
+// SetLookupLimit sets the longest a lookup of a pull request may take, and gives back the one it replaced.
+func SetLookupLimit(d time.Duration) (was time.Duration) {
+	was, lookupLimit = lookupLimit, d
+	return was
+}
+
 // SetShadowLimit sets the longest a seed of p's shadow may take, before its first request.
 func SetShadowLimit(p *Proxy, d time.Duration) { p.shadow.limit = d }
