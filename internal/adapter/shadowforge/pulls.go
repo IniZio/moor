@@ -362,7 +362,7 @@ func (f *Forge) restNote(p *pull, c note) map[string]any {
 	return m
 }
 
-func nodeID(n int) string { return "SHADOW_PR_" + strconv.Itoa(n) }
+func nodeID(n int) string { return domain.ShadowPullPrefix + strconv.Itoa(n) }
 
 func reply(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")

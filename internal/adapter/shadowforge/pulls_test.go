@@ -55,6 +55,13 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// seen is every call the real API has had, in order.
+func (a *api) seen() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]string(nil), a.calls...)
+}
+
 func (a *api) writes() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()

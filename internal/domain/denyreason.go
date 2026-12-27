@@ -45,6 +45,15 @@ func (r DenyReason) Allowable(entry string) bool {
 // the reason has no step of its own. The page words a row with it, and the 403 of the proxy ends with it.
 func (r DenyReason) NextStep() string { return nextSteps[r] }
 
+// NextStepOf is the step a refusal of reason with detail ends with. A refused node's detail says what to do instead, so
+// the step every other GraphQL refusal ends with would only mislead.
+func NextStepOf(r DenyReason, detail string) string {
+	if _, node := nodeAdvice[detail]; node && r == DenyGraphQL {
+		return ""
+	}
+	return r.NextStep()
+}
+
 var nextSteps = map[DenyReason]string{
 	DenyMerge:      "Merging is never allowed",
 	DenyPullOwn:    "A task changes only pull requests moor opened",
