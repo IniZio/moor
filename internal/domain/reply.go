@@ -21,6 +21,9 @@ type Reply struct {
 	Text  string
 	Links string
 	More  string
+	// Quote opens the post, before Text, and is no part of the agent's row: the line of a person it answers, when the
+	// thread did not hear it.
+	Quote string
 }
 
 // Full is the reply as it reads whole: the words, then the links.
@@ -200,6 +203,14 @@ func mentionsOf(all []Mention, replies map[string]MessageData, typed map[string]
 // yet and the agent has not replied this turn, the newest open one, which the agent was typed before the note was kept.
 // Once the agent replied this turn, the note of each mention it was typed is kept, so an open one with no note is held.
 // Nil when none is open or every open one is held.
+//
+// The rule for a task that has a chat thread (a threads row names the task and its first line was written in Slack): each
+// turn gets at most one answer in the thread. A turn a mention began is answered under that mention, as above. A turn
+// anything else began (an ask's answer, a line typed in the portal, a line moor typed) is answered at the thread's root, with
+// the typed line quoted above the answer, under the claim ReplyKey(TurnLine(task, run, seq of the turn note before)), so a
+// retry, another replica and the turn's end post it once. A turn that ends with no reply call has its last agent message
+// posted under the same claim. A second reply in a turn is refused. A task with no thread, and a thread on GitHub, whose
+// pull request may be public, keep the rule above and nothing else: Target is nil there for a turn no mention began.
 func (m Mentioned) Target() *Mention {
 	if m.Typed != nil || len(m.Open) == 0 || m.Answer != nil {
 		return m.Typed

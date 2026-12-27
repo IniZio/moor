@@ -2,7 +2,6 @@ package conversation
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -29,6 +28,12 @@ type ReplyFailures interface {
 	ReplyFailed(ctx context.Context, id domain.TaskID, line, why string) (task.Outcome, error)
 }
 
+// Threads reads the chat thread a task was started on. A nil Threads leaves every task with no thread.
+type Threads interface {
+	ThreadOfTask(ctx context.Context, id domain.TaskID) (domain.ThreadKey, string, bool, error)
+	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
+}
+
 // ReplyDeps are what Replies calls. PublicURL is the portal's address, which a reply cut short links.
 type ReplyDeps struct {
 	Tasks     Tasks
@@ -36,6 +41,7 @@ type ReplyDeps struct {
 	Messages  Recorder
 	Failures  ReplyFailures
 	Replier   Replier
+	Threads   Threads
 	PublicURL string
 }
 
@@ -51,50 +57,78 @@ const NoMention = "Not posted: no GitHub comment or Slack message to answer. rep
 const replyTail = 2000
 
 // Reply posts text as the agent's answer under the newest mention typed to it since its last reply, with links to the
-// outputs published since that mention, and says how it went in a sentence for the agent. It is a Refusal when nothing
-// was posted: no mention to answer, or a post that failed, which also leaves a row on the task.
+// outputs published since that mention, and says how it went in a sentence for the agent. In a task that has a chat thread,
+// a turn no mention began is answered at the thread's root (see domain.Mentioned.Target). It is a Refusal when nothing was
+// posted: no mention to answer, a second reply in one turn of a thread, or a post that failed, which also leaves a row on
+// the task.
 func (r *Replies) Reply(ctx context.Context, id domain.TaskID, text string) (string, error) {
-	rows, err := r.rows(ctx, id)
+	t, rows, err := r.rows(ctx, id)
 	if err != nil {
 		return "", err
 	}
 	m := domain.MentionedIn(rows)
-	to := m.Target()
-	switch {
-	case to == nil && m.Answer != nil:
-		return "Already replied on " + m.Answer.Origin.Surface + ": " + m.Answer.Origin.URL + "\n", nil
-	case to == nil:
-		return "", Refusal(NoMention)
+	if to := m.Target(); to != nil {
+		at, err := r.post(ctx, id, mentionTarget(to.MessageData), text, domain.OutputLinks(domain.PublishedSince(rows, to.Seq)))
+		return told(at, err, "Posted on "+to.Origin.Surface)
 	}
-	at, err := r.post(ctx, id, to.MessageData, text, domain.OutputLinks(domain.PublishedSince(rows, to.Seq)))
+	root, found, err := r.root(ctx, id)
+	switch {
+	case err != nil:
+		return "", err
+	case found:
+		return r.replyInThread(ctx, id, t, rows, root, text)
+	case m.Answer != nil:
+		return "Already replied on " + m.Answer.Origin.Surface + ": " + m.Answer.Origin.URL + "\n", nil
+	}
+	return "", Refusal(NoMention)
+}
+
+// told says how a post went, as the reply tool tells the agent: where it landed, or why it did not.
+func told(at domain.Posted, err error, where string) (string, error) {
 	switch {
 	case errors.Is(err, domain.ErrReplyHeld):
 		return "", Refusal("Not posted: " + domain.SourceReason(err) + ".")
 	case err != nil:
 		return "", Refusal("Not posted: " + domain.SourceReason(err) + ". The task page shows it too; try again, or end your turn.")
 	}
-	said := "Posted on " + to.Origin.Surface + ": " + at.At + "\n"
+	said := where + ": " + at.At + "\n"
 	if at.Moved != "" {
 		said += domain.Sentence(at.Moved) + "\n"
 	}
 	return said, nil
 }
 
-// TurnEnded posts, under the newest mention the agent was typed and left unanswered, one line that links the outputs the turn
-// published. A turn that published nothing posts nothing. A failed post leaves a row on the task and nothing else.
+// TurnEnded posts what the turn that just ended still owes the thread, once. Under the newest mention the agent was typed
+// and left unanswered, it posts one line that links the outputs the turn published, and, in a task with a chat thread, the
+// agent's last words of the turn. In a task with a chat thread, a turn no mention began and no reply answered gets its last
+// words and those links at the thread's root. A turn that published nothing and said nothing posts nothing. A failed post
+// leaves a row on the task and nothing else.
 func (r *Replies) TurnEnded(ctx context.Context, id domain.TaskID) {
-	rows, err := r.rows(ctx, id)
+	t, rows, err := r.rows(ctx, id)
 	if err != nil {
 		slog.WarnContext(ctx, "read the rows of a turn", "task", id, "err", err)
 		return
 	}
-	to := domain.MentionedIn(rows).Typed
-	if to == nil {
+	root, found, err := r.root(ctx, id)
+	if err != nil {
+		slog.WarnContext(ctx, "find the thread of a turn", "task", id, "err", err)
+	}
+	turn := domain.ReadTurn(id, t.Run, rows, true)
+	links := domain.OutputLinks(domain.PublishedSince(rows, turn.Before))
+	last := ""
+	if found && turn.Reply == nil {
+		last = turn.Last
+	}
+	if last == "" && links == "" {
 		return
 	}
-	if links := domain.OutputLinks(domain.PublishedSince(rows, previousTurn(rows))); links != "" {
-		_, _ = r.post(ctx, id, to.MessageData, "", links)
+	tg := threadTarget(root, turn)
+	if to := domain.MentionedIn(rows).Typed; to != nil {
+		tg = mentionTarget(to.MessageData)
+	} else if !found || turn.Reply != nil {
+		return
 	}
+	_, _ = r.post(ctx, id, tg, last, links)
 }
 
 // TurnRecorded tells whether out, of the runner's report r, recorded a turn's end just now: a repeat of one recorded
@@ -103,40 +137,44 @@ func TurnRecorded(r task.Report, out task.Outcome) bool {
 	return r.Kind == task.TurnEnded && len(out.Events) > 0
 }
 
-// previousTurn is the seq of the turn note before the newest, 0 when there is none: the turn that just ended is what
-// lies after it.
-func previousTurn(rows []domain.EventRow) int64 {
-	seen := 0
-	for i := len(rows) - 1; i >= 0; i-- {
-		var n domain.NoteData
-		if rows[i].Kind != domain.KindNote || json.Unmarshal(rows[i].Data, &n) != nil {
-			continue
-		}
-		if phase, _ := domain.NotePhase(n.Text); phase == domain.PhaseTurn {
-			if seen++; seen == 2 {
-				return rows[i].Seq
-			}
-		}
-	}
-	return 0
+// target is where a post goes and what a failure of it calls it. line is the id a failed post's note names, whose
+// ReplyKey is the post's claim; quote opens the post.
+type target struct {
+	to    domain.Origin
+	line  string
+	who   string
+	quote string
 }
 
-// post posts text and the links after it under mention and keeps it as the agent's row, or gives why it failed. A failure
-// leaves a row a person reads, unless an earlier try holds the reply, which left its own. A post over an earlier try that
-// may be in the thread already leaves that row too.
-func (r *Replies) post(ctx context.Context, id domain.TaskID, mention domain.MessageData, text, links string) (domain.Posted, error) {
-	reply := domain.Reply{To: *mention.Origin, Key: domain.ReplyKey(mention.ID), Text: text, Links: links, More: r.taskURL(id)}
+func mentionTarget(m domain.MessageData) target {
+	return target{to: *m.Origin, line: m.ID, who: m.Origin.Account + " on " + m.Origin.Surface}
+}
+
+// threadTarget is the root of a thread for the answer of turn, which opens with the line a person typed to begin it.
+func threadTarget(root domain.Origin, turn domain.Turn) target {
+	tg := target{to: root, line: turn.Line, who: "the thread on " + root.Surface}
+	if turn.Typed != nil {
+		tg.quote = domain.Quote(*turn.Typed)
+	}
+	return tg
+}
+
+// post posts text and the links after it at tg and keeps it as the agent's row, or gives why it failed. A failure leaves a
+// row a person reads, unless an earlier try holds the reply, which left its own. A post over an earlier try that may be in
+// the thread already leaves that row too.
+func (r *Replies) post(ctx context.Context, id domain.TaskID, tg target, text, links string) (domain.Posted, error) {
+	reply := domain.Reply{To: tg.to, Key: domain.ReplyKey(tg.line), Text: text, Links: links, More: r.taskURL(id), Quote: tg.quote}
 	at, err := r.d.Replier.Reply(ctx, reply)
 	if errors.Is(err, domain.ErrReplyHeld) {
 		return domain.Posted{}, &domain.SourceError{Reason: domain.SourceReason(err), Err: err}
 	}
 	if at.Earlier != "" {
-		r.failed(ctx, id, mention, at.Earlier)
+		r.failed(ctx, id, tg, at.Earlier)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "post a reply", "task", id, "comment", mention.Origin.URL, "err", err)
+		slog.WarnContext(ctx, "post a reply", "task", id, "to", tg.to.URL, "err", err)
 		why := domain.SourceReason(err)
-		r.failed(ctx, id, mention, why)
+		r.failed(ctx, id, tg, why)
 		return domain.Posted{}, &domain.SourceError{Reason: why, Err: err}
 	}
 	if _, rerr := r.d.Messages.RecordMessage(context.WithoutCancel(ctx), id, domain.Replied(reply, at)); rerr != nil {
@@ -145,10 +183,10 @@ func (r *Replies) post(ctx context.Context, id domain.TaskID, mention domain.Mes
 	return at, nil
 }
 
-// failed keeps on the task why a try at the reply to mention was not posted.
-func (r *Replies) failed(ctx context.Context, id domain.TaskID, mention domain.MessageData, why string) {
-	row := "The reply to " + mention.Origin.Account + " on " + mention.Origin.Surface + " was not posted: " + why
-	if _, err := r.d.Failures.ReplyFailed(context.WithoutCancel(ctx), id, mention.ID, row); err != nil {
+// failed keeps on the task why a try at the post to tg was not posted.
+func (r *Replies) failed(ctx context.Context, id domain.TaskID, tg target, why string) {
+	row := "The reply to " + tg.who + " was not posted: " + why
+	if _, err := r.d.Failures.ReplyFailed(context.WithoutCancel(ctx), id, tg.line, row); err != nil {
 		slog.WarnContext(ctx, "keep a failed reply", "task", id, "err", err)
 	}
 }
@@ -160,15 +198,15 @@ func (r *Replies) taskURL(id domain.TaskID) string {
 	return strings.TrimRight(r.d.PublicURL, "/") + "/tasks/" + url.PathEscape(string(id))
 }
 
-// rows are the task's newest rows, enough to hold its mentions since its last reply and the turn that just ended.
-func (r *Replies) rows(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error) {
+// rows are the task and its newest rows, enough to hold its mentions since its last reply and the turn that just ended.
+func (r *Replies) rows(ctx context.Context, id domain.TaskID) (domain.Task, []domain.EventRow, error) {
 	t, err := r.d.Tasks.Load(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("load task %s: %w", id, err)
+		return t, nil, fmt.Errorf("load task %s: %w", id, err)
 	}
 	rows, err := r.d.Rows.EventsAfter(ctx, id, max(0, t.LastSeq-replyTail), replyTail)
 	if err != nil {
-		return nil, fmt.Errorf("read the rows of %s: %w", id, err)
+		return t, nil, fmt.Errorf("read the rows of %s: %w", id, err)
 	}
-	return rows, nil
+	return t, rows, nil
 }

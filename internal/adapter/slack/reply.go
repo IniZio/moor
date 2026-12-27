@@ -169,10 +169,19 @@ func logIf(err error, what, key string) {
 	}
 }
 
-// replyText is r's markdown_text: the words, then the links, the words cut to fit with a link to the rest.
+// replyText is r's markdown_text: its quote, then the words, then the links, the words cut to fit with a link to the rest.
 func replyText(r domain.Reply) string {
+	if r.Quote == "" {
+		return replyBody(r, replyMax)
+	}
+	lead := r.Quote + "\n\n"
+	return lead + replyBody(r, max(0, replyMax-utf8.RuneCountInString(lead)))
+}
+
+// replyBody is the words of r, then its links, at most limit characters: the words cut to fit with a link to the rest.
+func replyBody(r domain.Reply, limit int) string {
 	full := r.Full()
-	if utf8.RuneCountInString(full) <= replyMax {
+	if utf8.RuneCountInString(full) <= limit {
 		return full
 	}
 	tail := "… Read the rest in moor"
@@ -182,7 +191,7 @@ func replyText(r domain.Reply) string {
 	if r.Links != "" {
 		tail += "\n\n" + r.Links
 	}
-	words := cutWords(r.Text, max(0, replyMax-utf8.RuneCountInString(tail)-2))
+	words := cutWords(r.Text, max(0, limit-utf8.RuneCountInString(tail)-2))
 	return strings.TrimRight(words, " \n") + "\n\n" + tail
 }
 
