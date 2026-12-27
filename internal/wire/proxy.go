@@ -49,6 +49,16 @@ type Policy struct {
 	// OwnPulls are the URLs of the pull requests moor's tasks opened on the task's repository, which the task may close
 	// besides those it opens. A proxy of an earlier release reads none.
 	OwnPulls []string `json:"own_pulls,omitempty"`
+	// APIGrants are the repositories the task's grants open GitHub API paths on. A proxy of an earlier release reads
+	// none, and opens those paths for the task's own repository alone, as its rules say.
+	APIGrants []APIGrant `json:"api_grants,omitempty"`
+}
+
+// APIGrant is a repository whose GitHub API paths the task's grants open, and the grant words that open them.
+type APIGrant struct {
+	Host    string   `json:"host"`
+	Path    string   `json:"path"`
+	Actions []string `json:"actions"`
 }
 
 // PolicyCopy is one repository of the arm's copy, as the task's proxy is told of it. An empty Ref is the default branch and

@@ -78,7 +78,11 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 		}
 	}
 	advice, off := otherFetch(pol, rules, method, path)
-	if v, ok := allows(pol, rules, method, asFetch(pol, method, path)); ok {
+	v, ok := allows(pol, rules, method, asFetch(pol, method, path))
+	if !ok {
+		v, ok = grantAllows(pol, rules, host, method, path)
+	}
+	if ok {
 		if v.bound == "" {
 			v.advice, v.forge = advice, off
 		}
@@ -109,6 +113,25 @@ func allows(pol *domain.Policy, rules []domain.Rule, method domain.Method, path 
 			if bound, ok := matches(e, pol, method, path); ok {
 				return verdict{pass: &r, bound: bound}, true
 			}
+		}
+	}
+	return verdict{}, false
+}
+
+// grantAllows is the first rule that adds a credential, passing a request to GitHub's API that the table of the task's
+// grants opens on a repository it grants, with that repository bound so the credential is its own. Nothing opens on a
+// repository the task's grants do not name, and no table row lets a merge through.
+func grantAllows(pol *domain.Policy, rules []domain.Rule, host string, method domain.Method, path string) (verdict, bool) {
+	i := slices.IndexFunc(rules, func(r domain.Rule) bool { return r.Credential != "" })
+	if host != githubAPI || i < 0 {
+		return verdict{}, false
+	}
+	for _, g := range pol.APIGrants {
+		if g.Repo.Host != pol.Repo.Host {
+			continue
+		}
+		if slices.ContainsFunc(domain.APIEntries(g.Repo, g.Actions), func(e domain.Entry) bool { return bind(e, "", "", method, path) }) {
+			return verdict{pass: &rules[i], bound: string(g.Repo.Path)}, true
 		}
 	}
 	return verdict{}, false
