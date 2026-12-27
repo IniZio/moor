@@ -198,7 +198,7 @@ type secretField struct {
 // storedStates are what a stored document says in a secret field.
 var storedStates = []string{"set", "not set"}
 
-var settingsKeys = []string{"harness", "experiments", "held_out", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
+var settingsKeys = []string{"harness", "session_days", "experiments", "held_out", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
 
 // oldKeys are the keys of the settings before credentials and rules. A document holding one is refused by name.
 var oldKeys = map[string]string{
@@ -218,6 +218,7 @@ func (w *walker) settings(root *yaml.Node) domain.Settings {
 		}
 	}
 	s.Harness = w.harness(o)
+	s.SessionDays = w.sessionDays(o)
 	if n, ok := o.get("experiments"); ok {
 		s.Experiments = w.experiments(n)
 	}
@@ -237,6 +238,20 @@ func (w *walker) settings(root *yaml.Node) domain.Settings {
 		s.Rules = w.rules(n, s.Credentials)
 	}
 	return s
+}
+
+// sessionDays reads session_days, a whole number; its bounds are the settings' to check. Zero when it is out.
+func (w *walker) sessionDays(o *object) int {
+	n, ok := o.get("session_days")
+	if !ok {
+		return 0
+	}
+	days, err := strconv.Atoi(n.Value)
+	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!int" || err != nil {
+		w.fail(n, "session_days must be a whole number of days, such as 30")
+		return 0
+	}
+	return days
 }
 
 func (w *walker) experiments(n *yaml.Node) []domain.Experiment {

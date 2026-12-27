@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
@@ -26,9 +27,20 @@ func Start(t testing.TB) blobs.Config { return serve(t, false) }
 // StartStrict is Start with the check S3 makes: a PUT whose body does not hash to its x-amz-checksum-sha256 is a 400.
 func StartStrict(t testing.TB) blobs.Config { return serve(t, true) }
 
-func serve(t testing.TB, strict bool) blobs.Config {
+// StartStamped is Start where each blob is stamped as written at the time now gives, so a test can have a key as old as
+// it needs. Only the stamp follows now: the server checks a request's signature against the real clock.
+func StartStamped(t testing.TB, now func() time.Time) blobs.Config {
+	return serve(t, false, s3mem.WithTimeSource(stamp(now)))
+}
+
+type stamp func() time.Time
+
+func (s stamp) Now() time.Time                  { return s().In(time.UTC) }
+func (s stamp) Since(t time.Time) time.Duration { return s().Sub(t) }
+
+func serve(t testing.TB, strict bool, opts ...s3mem.Option) blobs.Config {
 	t.Helper()
-	backend := s3mem.New()
+	backend := s3mem.New(opts...)
 	if err := backend.CreateBucket(Bucket); err != nil {
 		t.Fatal(err)
 	}

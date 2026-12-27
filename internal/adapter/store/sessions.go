@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -44,4 +45,36 @@ func (s *Store) SavedSession(ctx context.Context, id domain.TaskID) (domain.Save
 	}
 	ss.SavedAt = ss.SavedAt.UTC()
 	return ss, true, nil
+}
+
+// ExpiredSessions names the tasks whose saved session was last saved before the given time, oldest first, at most limit.
+func (s *Store) ExpiredSessions(ctx context.Context, before time.Time, limit int) ([]domain.TaskID, error) {
+	rows, err := s.db.Query(ctx, "SELECT task_id FROM task_sessions WHERE saved_at < $1 ORDER BY saved_at, task_id LIMIT $2", before, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list the expired sessions: %w", err)
+	}
+	defer rows.Close()
+	var ids []domain.TaskID
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("read an expired session: %w", err)
+		}
+		ids = append(ids, domain.TaskID(id))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the expired sessions: %w", err)
+	}
+	return ids, nil
+}
+
+// DeleteExpiredSession removes the task's saved session when it was last saved before the given time, and says whether
+// this call removed it. The test and the removal are one statement, so a save that replaced the row since a listing keeps
+// it, and of two sweeps of one row exactly one says true.
+func (s *Store) DeleteExpiredSession(ctx context.Context, id domain.TaskID, before time.Time) (bool, error) {
+	tag, err := s.db.Exec(ctx, "DELETE FROM task_sessions WHERE task_id = $1 AND saved_at < $2", string(id), before)
+	if err != nil {
+		return false, fmt.Errorf("delete the expired session of %s: %w", id, err)
+	}
+	return tag.RowsAffected() == 1, nil
 }

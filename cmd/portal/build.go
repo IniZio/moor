@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -43,6 +44,8 @@ type portal struct {
 	signIn   *signin.Service
 	notifier *web.Notifier
 	heldOut  *heldOut
+	// sessions sweeps saved sessions, nil on a portal with no blob store.
+	sessions *machine.SessionSweep
 	owing    answer.Owing
 	slack    *slackFront
 	shows    *sync.WaitGroup
@@ -77,6 +80,9 @@ func build(ctx context.Context, cfg config) (http.Handler, func(), error) {
 	loops.Go(func() { p.heldOut.loop(clock, heldOutEvery) })
 	loops.Go(func() { sweepDeliveries(clock, p.answers, p.owing, deliverEvery) })
 	loops.Go(func() { p.slack.run(clock) })
+	if p.sessions != nil {
+		loops.Go(func() { sweepSessions(clock, p.sessions, cfg.sessionSweepEvery) })
+	}
 	return p.handler, func() { stop(); loops.Wait(); p.close() }, nil
 }
 
@@ -153,7 +159,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
 		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, read.list, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier,
-		heldOut: held, owing: db, shows: &hub.shows, slack: portalSlack(svc, db, repos, events),
+		heldOut: held, owing: db, shows: &hub.shows, slack: portalSlack(svc, db, repos, events), sessions: sessionSweepOf(cfg, db, svc, slog.Default()),
 		close: func() { stopNotify(); closeHome(); rn.close(); hub.shows.Wait(); db.Close() },
 	}, nil
 }

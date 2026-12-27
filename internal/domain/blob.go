@@ -58,11 +58,24 @@ type BlobStore interface {
 	Head(ctx context.Context, key string) (BlobInfo, error)
 	// Delete removes a blob. Removing one that is absent is not an error.
 	Delete(ctx context.Context, key string) error
+	// List names the blobs whose key starts with prefix and sorts after the key after (all of them when after is empty),
+	// in key order, at most limit of them and never more than MaxBlobPage. Keys come back as Put and Get take them. It
+	// reads nothing outside prefix: a caller that lists one folder cannot name a key of another.
+	List(ctx context.Context, prefix, after string, limit int) (BlobPage, error)
 	// PresignPut lets another process PUT size bytes that hash to sum under key until expiry passes.
 	PresignPut(ctx context.Context, key string, size int64, sum BlobSum, expiry time.Duration) (BlobUpload, error)
 	// PresignGet lets another process GET the blob under key, and no other, until expiry passes.
 	PresignGet(ctx context.Context, key string, expiry time.Duration) (BlobUpload, error)
 }
+
+// BlobPage is one page of a listing, in key order. More is true when keys follow it.
+type BlobPage struct {
+	Entries []BlobEntry
+	More    bool
+}
+
+// MaxBlobPage is the most keys one List call returns, the most an S3 listing gives.
+const MaxBlobPage = 1000
 
 // BlobsAtOnce bounds the blobs one call asks the store about side by side. It stays under the 10 idle connections the
 // S3 client keeps, so a connection is used again rather than dialled anew.
@@ -85,6 +98,10 @@ func (NoBlobs) Get(context.Context, string, BlobRange) (io.ReadCloser, error) {
 func (NoBlobs) Head(context.Context, string) (BlobInfo, error) { return BlobInfo{}, ErrNoBlobStore }
 
 func (NoBlobs) Delete(context.Context, string) error { return ErrNoBlobStore }
+
+func (NoBlobs) List(context.Context, string, string, int) (BlobPage, error) {
+	return BlobPage{}, ErrNoBlobStore
+}
 
 func (NoBlobs) PresignPut(context.Context, string, int64, BlobSum, time.Duration) (BlobUpload, error) {
 	return BlobUpload{}, ErrNoBlobStore

@@ -39,6 +39,8 @@ type Settings struct {
 	Harness     string
 	Experiments []Experiment
 	HeldOut     HeldOut
+	// SessionDays is how many days a task's saved agent session is kept after its last save: zero for DefaultSessionDays.
+	SessionDays int
 }
 
 // NewSecret is a secret value a seed document carried, lifted out of it before it is stored. Key names the credential
@@ -163,6 +165,9 @@ func (s Settings) Validate() error {
 	}
 	if err := s.HeldOut.validate(); err != nil {
 		return err
+	}
+	if s.SessionDays < 0 || s.SessionDays > MaxSessionDays {
+		return fmt.Errorf("%w: session_days is %d, not 1 to %d; leave it out, or write 0, for %d", ErrBadSettings, s.SessionDays, MaxSessionDays, DefaultSessionDays)
 	}
 	creds, err := s.validCredentials()
 	if err != nil {

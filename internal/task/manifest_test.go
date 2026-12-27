@@ -42,6 +42,10 @@ func (b *heldBlobs) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+func (b *heldBlobs) List(context.Context, string, string, int) (domain.BlobPage, error) {
+	return domain.BlobPage{}, errors.New("not listed here")
+}
+
 func (b *heldBlobs) PresignPut(context.Context, string, int64, domain.BlobSum, time.Duration) (domain.BlobUpload, error) {
 	return domain.BlobUpload{}, errors.New("not uploaded here")
 }

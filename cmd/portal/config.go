@@ -34,6 +34,8 @@ type config struct {
 	linkTick       time.Duration
 	// keepWindow is how long a done or failed task keeps its containers, so a person can reopen or look.
 	keepWindow time.Duration
+	// sessionSweepEvery spaces the sweeps of saved sessions, hourly when zero.
+	sessionSweepEvery time.Duration
 	// keepEnded is how many ended tasks a machine keeps the containers of; past it, those that ended earliest go.
 	keepEnded int
 	// cpuFloor is the fewest free processors a machine's host has when it takes a new task; zero holds none for processors.

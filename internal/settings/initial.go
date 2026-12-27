@@ -11,6 +11,8 @@ protected_branches:
   - staging
 # Package registries and toolchain hosts tasks may read. Leave out for all.
 # preset_hosts: [npm, pypi, debian]
+# Days a saved agent session is kept after its last save, whatever the task's state: 1 to 365. Leave out for 30.
+# session_days: 30
 # Who tasks act as on GitHub.
 credentials:
   github:
