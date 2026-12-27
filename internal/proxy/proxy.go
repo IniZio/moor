@@ -310,7 +310,7 @@ func (p *Proxy) refuse(r *http.Request, pol *domain.Policy, host string, port in
 // forgeRefused is the 403 with the four lines that name repo and the grant it lacks.
 func forgeRefused(r *http.Request, pol *domain.Policy, repo domain.Repo) *http.Response {
 	action, target := forgeCall(r)
-	text := domain.ForgeRefusal(repo, pol.Ungranted.Spec, action, target)
+	text := domain.ForgeRefusal(repo, pol.Ungranted.Spec, action, target, action == gitClone && pol.ReadListReaches(repo))
 	out := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, text)
 	out.Header.Set("X-Deny-Reason", string(domain.DenyForge))
 	return out
@@ -324,17 +324,20 @@ func boundRepo(pol *domain.Policy, bound string) domain.Repo {
 	return domain.Repo{Host: pol.Repo.Host, Path: domain.RepoPath(bound)}
 }
 
+// gitClone is how a refusal names a git fetch, the one forge call a repository settings' read list can open.
+const gitClone = "git clone"
+
 // forgeCall names a forge call as a person typed it: a git fetch as the clone of its repository, a push as its push,
 // and any other call by its method and address.
 func forgeCall(r *http.Request) (action, target string) {
 	base, path := r.URL.Scheme+"://"+r.URL.Host, r.URL.EscapedPath()
-	for suffix, action := range map[string]string{"/info/refs": "", "/git-upload-pack": "git clone", "/git-receive-pack": "git push"} {
+	for suffix, action := range map[string]string{"/info/refs": "", "/git-upload-pack": gitClone, "/git-receive-pack": "git push"} {
 		repo, ok := strings.CutSuffix(path, suffix)
 		if !ok {
 			continue
 		}
 		if action == "" {
-			action = "git clone"
+			action = gitClone
 			if r.URL.Query().Get("service") == "git-receive-pack" {
 				action = "git push"
 			}

@@ -6,6 +6,8 @@ internal/domain/forge.go forge %s: %w # labels an entry of the permissions.forge
 internal/domain/forge.go needs push in permissions.forge # names the permissions.forge key
 internal/domain/forge.go has a push rule in permissions.forge # names the permissions.forge key
 internal/domain/forge.go Narrowest line: permissions.forge # line typed to the agent, which names the permissions.forge key it may write
+internal/domain/forge.go , propose permissions.forge: { # line typed to the agent, which names the permissions.forge key that gives push
+internal/web/mcpask.go propose permissions.forge in task_spec # tool text that names the permissions.forge key that gives push
 internal/domain/ownspec.go forge: # YAML key the stored task writes
 internal/domain/ownspec.go harness: # YAML key the stored task writes
 internal/adapter/yamlfile/spec.go permissions.forge # names the YAML key

@@ -27,15 +27,15 @@ func APIEntries(repo Repo, actions []ForgeAction) []Entry {
 	return out
 }
 
-// APIGrants are the repositories besides its own that the task's grants open GitHub API paths on: each one with an
-// action granted that the organisation's allowed repositories, as installed lists them, include. Its own repository
-// goes by Settings alone. A repository with no action, or one Settings does not list, opens nothing. installed is
-// called only when another repository is granted an action, so a task that grants none never waits on GitHub.
-func (t Task) APIGrants(installed func() ([]Repo, error)) ([]APIGrant, error) {
+// APIGrants are the repositories besides its own that the task's access over reads opens GitHub API paths on: each one
+// Task.Access gives an action on that the organisation's allowed repositories, as installed lists them, include. Its
+// own repository goes by Settings alone. A repository with no action, or one Settings does not list, opens nothing.
+// installed is called only when another repository has an action, so a task that reaches none never waits on GitHub.
+func (t Task) APIGrants(reads ReadSet, installed func() ([]Repo, error)) ([]APIGrant, error) {
 	var asked []TaskRepo
-	for _, r := range t.Repos {
-		if len(r.Actions) > 0 && !sameRepo(r.Repo, t.Repo) {
-			asked = append(asked, r)
+	for _, r := range t.GrantedIn(reads) {
+		if !sameRepo(r, t.Repo) {
+			asked = append(asked, TaskRepo{Repo: r, Actions: t.Access(r, reads)})
 		}
 	}
 	if len(asked) == 0 {

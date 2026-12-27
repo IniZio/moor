@@ -90,7 +90,7 @@ func cloneOnArm(t *testing.T, p *replica, db *store.Store, id string) {
 		t.Errorf("arm %s (measured %v): forge_clone of . answered %q (error %v), want %q", id, tk.Measured(), text, isErr, want)
 	}
 	other := domain.Repo{Host: "github.com", Path: "example-org/other"}
-	lines := domain.ForgeRefusal(other, tk.SpecRef(), "forge_clone", other.String())
+	lines := domain.ForgeRefusal(other, tk.SpecRef(), "forge_clone", other.String(), tk.ReadListReaches(other))
 	if text, isErr := callBoxTool(t, p.addr, id, token, "forge_clone", map[string]any{"repo": other.String()}); !isErr || text != lines {
 		t.Errorf("arm %s: forge_clone of a repository it may not read answered %q (error %v), want %q", id, text, isErr, lines)
 	}
