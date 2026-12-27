@@ -148,12 +148,13 @@ type afterSave func(context.Context)
 func tellNothing(context.Context) {}
 
 // saveApplied saves the proposal ask of t as the version after its base, each kind to its own document, under its own
-// limit, and gives what the save tells once the answer is recorded.
-func (a asks) saveApplied(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
+// limit, and gives what the save tells once the answer is recorded and the version that holds the proposed text.
+func (a asks) saveApplied(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, saveWithin)
 	defer cancel()
 	tell, err := a.saveKind(ctx, t, ask, by, sight)
-	return tell, a.saveOutcome(ctx, t, ask, err)
+	n, err := a.saveOutcome(ctx, t, ask, err)
+	return tell, n, err
 }
 
 func (a asks) saveKind(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
@@ -167,13 +168,10 @@ func (a asks) saveKind(ctx context.Context, t domain.Task, ask domain.Ask, by do
 	return tellNothing, a.applySpec(ctx, t, ask, by)
 }
 
-// decisionLine is the sentence the agent is told of an Apply of ask on t once the version is saved: what its run
-// reaches now, or how adding the access to prompts here went.
-func (a asks) decisionLine(ctx context.Context, t domain.Task, ask domain.Ask, answer string, reach func(context.Context) domain.AppliedReach, by domain.Person) string {
-	if answer != domain.AllowPromptsAnswer {
-		return ask.Decided(answer, ask.Spec.Base+1, reach(ctx))
-	}
+// promptsLine is the sentence the agent is told of an Allow for prompts here of ask on t once version n holds its
+// text: how adding the access to prompts here went.
+func (a asks) promptsLine(ctx context.Context, t domain.Task, ask domain.Ask, n int, by domain.Person) string {
 	ctx, cancel := context.WithTimeout(ctx, promptsWithin)
 	defer cancel()
-	return a.allowPrompts(ctx, t, ask, by)
+	return a.allowPrompts(ctx, t, ask, n, by)
 }

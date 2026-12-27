@@ -168,23 +168,84 @@ func TestAnApplyOnARunningTaskAfterASavedApplyWhoseAnswerFailedIsRecorded(t *tes
 	t.Parallel()
 	a, tk := accessApp(t)
 	_, ask := a.proposesDocsAndFonts(tk)
-	saves := holdLock(t, a.dsn, "LOCK TABLE task_specs IN SHARE ROW EXCLUSIVE MODE")
+	a.applyAnswerLost("task_specs", "45", ask.ID)
+	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
+	if !a.holdsDocsAndFonts(tk) {
+		t.Errorf("task 45 %+v after the second Apply, want it on v2 with docs-site read and fonts.example.com", a.loadTask("45"))
+	}
+}
+
+// applyAnswerLost has Mia's Apply of ask on task save into table and lose its answer's write, then ends the claim on
+// the ask, as its lease running out does.
+func (a *app) applyAnswerLost(table, task string, ask int64) {
+	a.t.Helper()
+	a.answerLost(table, ask, func() reply { return a.answerAsk(task, ask, "Apply") }).has(a.t, http.StatusConflict, "the answer was not recorded")
+}
+
+// answerLost has apply, an Apply of ask, save into table and lose its answer's write, then ends the claim on the ask, as
+// its lease running out does. It gives apply's reply.
+func (a *app) answerLost(table string, ask int64, apply func() reply) reply {
+	a.t.Helper()
+	saves := holdLock(a.t, a.dsn, "LOCK TABLE "+table+" IN SHARE ROW EXCLUSIVE MODE")
 	first := make(chan reply, 1)
-	go func() { first <- a.answerAsk("45", ask.ID, "Apply") }()
+	go func() { first <- apply() }()
 	saves.waits()
-	answers := holdLock(t, a.dsn, "SELECT 1 FROM asks WHERE id = $1 FOR UPDATE", ask.ID)
+	answers := holdLock(a.t, a.dsn, "SELECT 1 FROM asks WHERE id = $1 FOR UPDATE", ask)
 	saves.release()
 	answers.waits()
 	answers.dropWaiters()
 	answers.release()
-	(<-first).has(t, http.StatusConflict, "the answer was not recorded")
-	ends := holdLock(t, a.dsn, "UPDATE asks SET deciding_until = now() - interval '1 second' WHERE id = $1 AND deciding_until IS NOT NULL", ask.ID)
+	got := <-first
+	ends := holdLock(a.t, a.dsn, "UPDATE asks SET deciding_until = now() - interval '1 second' WHERE id = $1 AND deciding_until IS NOT NULL", ask)
 	if err := ends.tx.Commit(context.Background()); err != nil {
-		t.Fatal(err)
+		a.t.Fatal(err)
 	}
 	ends.release()
+	return got
+}
+
+// The agent proposes P, docs-site read with fonts.example.com, then Q, docs-site read alone. Mia applies Q, which moves
+// the task to v2, and Ken saves P by hand as v3. Mia's Apply of P is stale: the task runs on Q, which P is not.
+func TestAnApplyOfAProposalWhoseTextTheTaskDoesNotRunOnIsStale(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	p, askP := a.proposesDocsAndFonts(tk)
+	q := withDocs(t, evidenceSpec)
+	if text, isErr := a.propose("45", map[string]any{"why": "Read the docs only", "task_spec": q}); isErr {
+		t.Fatalf("the proposal of Q was refused: %s", text)
+	}
+	i := slices.IndexFunc(a.taskSpecAsks("45"), func(s taskSpecAsk) bool { return s.TaskSpec != nil && s.TaskSpec.Text == q })
+	if i < 0 {
+		t.Fatal("no ask of Q")
+	}
+	a.answerAsk("45", a.taskSpecAsks("45")[i].ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
+	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: savedEvidence, Base: 2, Text: p, By: "Ken"}); err != nil {
+		t.Fatal(err)
+	}
+	a.answerAsk("45", askP.ID, "Apply").has(t, http.StatusConflict, "stale, saved task "+savedEvidence+" moved on to v3")
+	if got := a.storedAsk("45", askP.ID); got.Answer != domain.StaleAnswer {
+		t.Errorf("the ask of P ended %q, want it stale", got.Answer)
+	}
+	if _, fonts := hostRule(a.boxPolicy(tk, "45"), "fonts.example.com"); a.loadTask("45").SpecVersion != 2 || fonts {
+		t.Errorf("task 45 at v%d with fonts.example.com %v, want it on v2 without it", a.loadTask("45").SpecVersion, fonts)
+	}
+}
+
+// The first Apply of P lands as v2 and moves the task, its answer is lost, and Ken saves other text as v3. Mia's Apply
+// of P after it is recorded applied as v2: the task runs on P, which is what the agent asked for.
+func TestAnApplyWhoseEarlierSaveTheDocumentMovedPastIsStillRecorded(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	_, ask := a.proposesDocsAndFonts(tk)
+	a.applyAnswerLost("task_specs", "45", ask.ID)
+	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: savedEvidence, Base: 2, Text: evidenceSpec, By: "Ken"}); err != nil {
+		t.Fatal(err)
+	}
 	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
 	if !a.holdsDocsAndFonts(tk) {
 		t.Errorf("task 45 %+v after the second Apply, want it on v2 with docs-site read and fonts.example.com", a.loadTask("45"))
+	}
+	if line := a.storedAsk("45", ask.ID).AnswerLine(); !strings.Contains(line, "Applied: v2 of saved task") {
+		t.Errorf("the agent is told %q, want it told v2 holds its text", line)
 	}
 }

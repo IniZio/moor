@@ -37,8 +37,7 @@ func (a asks) promptsRefusal(t domain.Task, ask domain.Ask) error {
 // allowPrompts adds the GitHub access t holds on its own repository once the proposal ask is applied to what
 // prompts there start with: one keyed edit of the repository's settings, saved as a new version by by. It gives the
 // decision line. Settings saved since the agent proposed are left as they are, as are settings that refuse the edit.
-func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person) string {
-	n := ask.Spec.Base + 1
+func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, n int, by domain.Person) string {
 	applied, err := a.db.Load(ctx, t.ID)
 	if err != nil {
 		return domain.PromptsUnchanged(n, t.Repo, err.Error())

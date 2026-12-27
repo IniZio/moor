@@ -413,7 +413,7 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 	if err != nil {
 		return ask, err
 	}
-	tell, err := a.saveApplied(w, t, ask, by, sight)
+	tell, n, err := a.saveApplied(w, t, ask, by, sight)
 	var stale *domain.StaleSettingsError
 	switch {
 	case errors.As(err, &stale):
@@ -421,13 +421,18 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 	case err != nil:
 		return ask, err
 	}
-	line := a.decisionLine(w, t, ask, answer, reach, by)
+	var line string
+	if allow {
+		line = a.promptsLine(w, t, ask, n, by)
+	} else {
+		line = ask.Decided(answer, n, reach(w))
+	}
 	if next := domain.CloneLine(reads); next != "" {
 		line += " " + next
 	}
 	got, err := a.answerSpec(ctx, t, ask, answer, line, by)
 	if errors.As(err, new(answerWriteError)) {
-		return got, unrecorded(ctx, ask, fmt.Sprintf("saved as v%d", ask.Spec.Base+1), err)
+		return got, unrecorded(ctx, ask, fmt.Sprintf("saved as v%d", n), err)
 	}
 	after, stop := afterAnswer(ctx)
 	defer stop()
