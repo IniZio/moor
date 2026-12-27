@@ -52,7 +52,7 @@ func scopes(want ...string) func(*Fake, args) []string {
 }
 
 // kindOfChannel is conversations.info's scope: the one of the channel's kind when the bot finds the channel, and any of
-// the four when it does not, as the page lists them all.
+// the four when it does not. This is stricter than the page, which lists the four with no per-kind rule, and unsourced.
 func kindOfChannel(f *Fake, a args) []string {
 	if c, ok := f.channels[a.str("channel")]; ok && f.botSees(c) {
 		if c.Private {
@@ -63,7 +63,8 @@ func kindOfChannel(f *Fake, a args) []string {
 	return []string{"channels:read", "groups:read", "im:read", "mpim:read"}
 }
 
-// checkScope answers missing_scope as Slack does, naming the scopes the call takes and the ones the token has.
+// checkScope answers missing_scope as Slack does, naming the scopes the call takes and the ones the token has. The needed
+// and provided fields rest on Slack SDK issue reports, not on a page, which sources only the X-OAuth-Scopes header.
 func (m handler) checkScope(f *Fake, a args, held []string) error {
 	needed := m.needs(f, a)
 	if len(needed) == 0 || slices.ContainsFunc(needed, func(s string) bool { return slices.Contains(held, s) }) {
