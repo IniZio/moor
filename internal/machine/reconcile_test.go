@@ -45,6 +45,10 @@ func (s readStore) TasksOn(_ context.Context, id domain.RunnerID) ([]domain.Task
 	return on, nil
 }
 
+func (s readStore) TasksToType(ctx context.Context, id domain.RunnerID, _ time.Time, _ int) ([]domain.Task, error) {
+	return s.TasksOn(ctx, id)
+}
+
 func (readStore) NoteRoom(context.Context, domain.RunnerID, int64, *domain.Room) (bool, error) {
 	return true, nil
 }

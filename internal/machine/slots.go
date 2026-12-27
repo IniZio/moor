@@ -117,9 +117,10 @@ func (h *holding) typeWakeLine(ctx context.Context, w wakeLine) {
 const wakeTail = 50
 
 // retypeWakeLines types again the line of each running task on this machine that its wake owes still: its newest state
-// row is the wake, and no note after it says the line went out. It does the same for a slot given back.
+// row is the wake, and no note after it says the line went out. It does the same for a slot given back, and types the
+// held lines of a task with a session that no note says went in, a kept done task's too.
 func (h *holding) retypeWakeLines(ctx context.Context) {
-	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
+	on, err := h.c.cfg.Store.TasksToType(ctx, h.id, h.c.cfg.Clock.Now(), heldTail)
 	if err != nil {
 		h.log.Warn("woken tasks not read", "err", err)
 		return

@@ -54,10 +54,11 @@ func (h *holding) handStarted(ctx context.Context, t domain.Task) {
 
 const heldTail = 200
 
-// handOwed sends a task whose agent is up the lines of its run no note says went in, such as a mention a replica stored
-// and left untyped. A runner before ProtoHeldLines could not drop a line sent twice, so it gets none.
+// handOwed sends a task whose agent is up, or a done one that keeps its session, the lines of its run no note says went
+// in, such as a mention a replica that does not hold the link stored and left untyped. A runner before ProtoHeldLines
+// could not drop a line sent twice, so it gets none.
 func (h *holding) handOwed(ctx context.Context, t domain.Task) {
-	if !t.State.HasSession() || h.proto < wire.ProtoHeldLines {
+	if !t.State.HasSession() && t.State != domain.Done || h.proto < wire.ProtoHeldLines {
 		return
 	}
 	rows, err := h.c.cfg.Store.EventsAfter(ctx, t.ID, max(0, t.LastSeq-heldTail), heldTail)

@@ -270,6 +270,27 @@ func (s *Store) QueuedPrepares(ctx context.Context, id domain.RunnerID) ([]domai
 	return ids, nil
 }
 
+// keptDoneTold is a done task inside its keep window with a person's held line among its newest tail rows ($3) since it
+// ended: a line a replica that does not hold the task's link stored and could not type.
+const keptDoneTold = `state = 'done' AND (keep_until IS NULL OR keep_until > $2) AND EXISTS (SELECT 1 FROM task_events e
+	WHERE e.task_id = tasks.id AND e.seq > tasks.last_seq - $3 AND e.kind = 'message' AND e.at >= tasks.ended_at
+	AND e.data->>'held' IS NOT NULL)`
+
+// TasksToType is, in one read, the tasks on the machine and its done tasks that keep their session and were told a held
+// line since they ended, as of now: those whose lines the link's sweep types. tail bounds the rows read of each done task.
+func (s *Store) TasksToType(ctx context.Context, id domain.RunnerID, now time.Time, tail int) ([]domain.Task, error) {
+	q := selectTask + "WHERE machine_id = $1 AND (state IN " + onMachine + " OR " + keptDoneTold + ") ORDER BY created_at, id"
+	rows, err := s.db.Query(ctx, q, string(id), now, tail)
+	if err != nil {
+		return nil, fmt.Errorf("tasks to type on %s: %w", id, err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.Task, error) { return scanTask(r) })
+	if err != nil {
+		return nil, fmt.Errorf("tasks to type on %s: %w", id, err)
+	}
+	return out, nil
+}
+
 func (s *Store) TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.Task, error) {
 	rows, err := s.db.Query(ctx, selectTask+"WHERE machine_id = $1 AND state IN "+onMachine+" ORDER BY created_at, id", string(id))
 	if err != nil {

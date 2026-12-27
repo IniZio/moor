@@ -26,17 +26,17 @@ type roadRig struct {
 	pulls int
 }
 
-func newRoadRig(t *testing.T) *roadRig {
+func newRoadRig(t *testing.T, opts ...func(*config)) *roadRig {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	addr := ln.Addr().String()
-	r := newHookRig(t, defaultHome(), func(c *config) {
+	r := newHookRig(t, defaultHome(), append([]func(*config){func(c *config) {
 		c.publicURL, c.linkTick, c.keepWindow = "http://"+addr, 50*time.Millisecond, time.Hour
 		c.internalURL, c.internalSecret = "http://"+addr, peerSecret
-	})
+	}}, opts...)...)
 	r.fake.SetApp("moor-app", "Moor App")
 	r.fake.SetPermission("example-org/shop-web", "kai", "write")
 	srv := &http.Server{Handler: r.handler, ReadHeaderTimeout: 5 * time.Second}
