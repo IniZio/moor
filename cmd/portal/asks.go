@@ -351,7 +351,7 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
 	if answer == domain.DropAnswer {
-		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, nil), by)
+		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, domain.AppliedReach{}), by)
 	}
 	return a.applyDecided(ctx, t, ask, answer, by, sight)
 }
@@ -365,7 +365,7 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 			return ask, err
 		}
 	}
-	access, next := a.accessOf(ctx, t, *ask.Spec)
+	reach, next := a.reachOf(ctx, t, *ask.Spec)
 	reads, err := a.treesGained(ctx, t, next)
 	if err != nil {
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
@@ -385,7 +385,7 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 	case err != nil:
 		return ask, err
 	}
-	line := ask.Decided(answer, ask.Spec.Base+1, access)
+	line := ask.Decided(answer, ask.Spec.Base+1, reach)
 	if allow {
 		line = a.allowPrompts(ctx, t, ask, by)
 	}
@@ -397,7 +397,7 @@ func (a asks) applyDecided(ctx context.Context, t domain.Task, ask domain.Ask, a
 
 // staleSpec keeps an Apply on a spec that moved on past the proposal's base as stale, and refuses it.
 func (a asks) staleSpec(ctx context.Context, t domain.Task, ask domain.Ask, stale *domain.StaleSettingsError, by domain.Person) (domain.Ask, error) {
-	got, err := a.answerSpec(ctx, t, ask, domain.StaleAnswer, ask.Decided(domain.StaleAnswer, stale.Newest, nil), by)
+	got, err := a.answerSpec(ctx, t, ask, domain.StaleAnswer, ask.Decided(domain.StaleAnswer, stale.Newest, domain.AppliedReach{}), by)
 	if err != nil {
 		return got, err
 	}
