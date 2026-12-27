@@ -144,6 +144,8 @@ type Deps struct {
 	// Home links the files of the organisation's home on its forge. It may be left nil, and the screens then name a file
 	// without a link.
 	Home HomeFiles
+	// HomeRepo is the repository the organisation's home is fetched from, empty for a home that is no repository.
+	HomeRepo domain.Repo
 	// SignIn is the portal's own sign-in. Without it the person is read from Config.UserHeader.
 	SignIn SignIn
 	// Connect links a person's GitHub account to them. Left nil, Your keys says connecting is not set up.

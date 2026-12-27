@@ -54,7 +54,13 @@ type Service struct {
 	sealer settings.Sealer
 	portal domain.HostPattern
 	saved  func(domain.Repo)
+	// home is the organisation home, which Task.SettingsRepo reads a task's settings repository by.
+	home domain.Repo
 }
+
+// AtHome names the organisation home, by which a task's settings repository is told. Set it before the service takes
+// calls.
+func (s *Service) AtHome(home domain.Repo) { s.home = home }
 
 // OnSaved calls fn after each save of a new version of a repository's spec. Set it before the service takes calls.
 func (s *Service) OnSaved(fn func(domain.Repo)) { s.saved = fn }
@@ -281,9 +287,14 @@ func (s *Service) RemoveSecret(ctx context.Context, in domain.RepoSecretSet) err
 	return nil
 }
 
-// Merge adds the newest spec of repo to p, the org policy of its task's Box egress proxy, with each secrets block
-// that has a value stored set. It also gives the version merged.
-func (s *Service) Merge(ctx context.Context, p domain.Policy, repo domain.Repo) (domain.Policy, domain.SettingsVersion, error) {
+// Merge adds the newest spec of the settings repository to p, the org policy of its task's Box egress proxy, with each
+// secrets block that has a value stored set. It also gives the version merged. With no settings repository p is as it
+// was and the version is 0.
+func (s *Service) Merge(ctx context.Context, p domain.Policy, settings domain.SettingsRepo) (domain.Policy, domain.SettingsVersion, error) {
+	repo, ok := settings.Repo()
+	if !ok {
+		return p, domain.SettingsVersion{}, nil
+	}
 	spec, v, err := s.Spec(ctx, repo)
 	if err != nil {
 		return p, v, err
@@ -300,14 +311,16 @@ func (s *Service) Merge(ctx context.Context, p domain.Policy, repo domain.Repo) 
 }
 
 // Value is the stored value of a repo spec credential, for the Box egress proxy whose org policy is p, only when the
-// merged policy gives it: the block is in the newest spec, no org rule covers its hosts, and a value is stored.
-func (s *Service) Value(ctx context.Context, p domain.Policy, repo domain.Repo, credential string) (domain.CredentialValue, error) {
+// merged policy gives it: the block is in the newest spec, no org rule covers its hosts, and a value is stored. With
+// no settings repository there is none.
+func (s *Service) Value(ctx context.Context, p domain.Policy, settings domain.SettingsRepo, credential string) (domain.CredentialValue, error) {
 	name, ok := domain.RepoSecretOf(credential)
-	merged, _, err := s.Merge(ctx, p, repo)
+	merged, _, err := s.Merge(ctx, p, settings)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	if !ok || !merged.Gives(credential) {
+	repo, has := settings.Repo()
+	if !ok || !has || !merged.Gives(credential) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q of %s: %w", credential, repo.Key(), domain.ErrNotFound)
 	}
 	sealed, err := s.store.RepoSecret(ctx, repo, name)
@@ -438,10 +451,11 @@ func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]doma
 		if err != nil {
 			return nil, domain.BlockedScope{}, err
 		}
+		own, has := t.SettingsRepo(s.home).Repo()
 		if len(rows) == 0 {
-			repo = t.Repo
+			repo = own
 		}
-		if !b.AllowsForRepo() || covered(b.Host, b.Port) != "" || t.Repo != repo {
+		if !has || !b.AllowsForRepo() || covered(b.Host, b.Port) != "" || own != repo {
 			return nil, domain.BlockedScope{}, fmt.Errorf("blocked request %s for %s: %w", b.Request(), repo.Path, domain.ErrRefused)
 		}
 		rows = append(rows, b)

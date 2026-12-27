@@ -8,10 +8,10 @@ import (
 )
 
 func (a asks) proposeRepoSpec(ctx context.Context, t domain.Task, in domain.Ask) (domain.Ask, error) {
-	switch {
-	case a.repoSpecs == nil:
+	if a.repoSpecs == nil {
 		return domain.Ask{}, fmt.Errorf("%w: this portal keeps no repository settings", domain.ErrRefused)
-	case t.OwnsNoRepo(a.homeRepo):
+	}
+	if _, ok := t.SettingsRepo(a.homeRepo).Repo(); !ok {
 		return domain.Ask{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoRepoSpecHere)
 	}
 	cur, err := a.repoSpecBase(ctx, t)
@@ -46,7 +46,16 @@ func (a asks) repoSpecBase(ctx context.Context, t domain.Task) (domain.SettingsV
 	if t.Measured() {
 		return a.armRepoSpec(ctx, t)
 	}
-	return a.repoSpecs.Current(ctx, t.Repo) //nolint:wrapcheck // the service names the spec
+	return a.newestRepoSpec(ctx, t)
+}
+
+// newestRepoSpec is the newest version of t's settings repository's spec, and a refusal for a task that has none.
+func (a asks) newestRepoSpec(ctx context.Context, t domain.Task) (domain.SettingsVersion, error) {
+	repo, ok := t.SettingsRepo(a.homeRepo).Repo()
+	if !ok {
+		return domain.SettingsVersion{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoRepoSpecHere)
+	}
+	return a.repoSpecs.Current(ctx, repo) //nolint:wrapcheck // the service names the spec
 }
 
 func (a asks) taskSpecBase(ctx context.Context, t domain.Task) (domain.StoredSpec, error) {

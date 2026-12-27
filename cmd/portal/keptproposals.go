@@ -35,13 +35,14 @@ func (a asks) keep(ctx context.Context, t domain.Task, in domain.Ask, build func
 // newest one for a task with no lock yet.
 func (a asks) armRepoSpec(ctx context.Context, t domain.Task) (domain.SettingsVersion, error) {
 	if t.Lock == nil {
-		return a.repoSpecs.Current(ctx, t.Repo) //nolint:wrapcheck // the service names the spec
+		return a.newestRepoSpec(ctx, t)
 	}
 	n := t.Lock.RepoSpecVersion()
-	if n == 0 {
+	repo, ok := t.SettingsRepo(a.homeRepo).Repo()
+	if n == 0 || !ok {
 		return domain.SettingsVersion{}, nil
 	}
-	return a.db.RepoSpecAt(ctx, t.Repo, n) //nolint:wrapcheck // the store names the version
+	return a.db.RepoSpecAt(ctx, repo, n) //nolint:wrapcheck // the store names the version
 }
 
 // armSettings is the version of the organisation settings the task started under, which is the text it runs, and the

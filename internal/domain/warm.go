@@ -212,6 +212,7 @@ const (
 	ColdNoSetup  = "this repository's settings have no setup command"
 	ColdOldBox   = "the warm state was built with an older Box image; rebuilding"
 	ColdPrepares = "this task prepares the repository for later tasks"
+	ColdNoRepo   = "this task has no repository of its own"
 )
 
 // PickWarm chooses from the repository's rows on the machine the newest ready one built with box, the content of the

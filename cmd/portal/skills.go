@@ -204,11 +204,13 @@ type skills struct {
 	db     *store.Store
 	tasks  *task.Service
 	home   skillSource
-	log    *slog.Logger
+	// orgHome is the organisation home, by which Task.SettingsRepo tells a task with no repository of its own.
+	orgHome domain.Repo
+	log     *slog.Logger
 }
 
 func newSkills(cfg config, db *store.Store, tasks *task.Service, home skillSource) skills {
-	return skills{tokens: newTokens(cfg.secretKey), db: db, tasks: tasks, home: home, log: slog.Default()}
+	return skills{tokens: newTokens(cfg.secretKey), db: db, tasks: tasks, home: home, orgHome: cfg.home.repo, log: slog.Default()}
 }
 
 func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]byte, error) {
@@ -224,12 +226,13 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, "+err.Error()))
 		return nil, fmt.Errorf("skills of task %s: %w", id, err)
 	}
-	archive, err := set.Pack.ArchiveFor(string(t.Repo.Host), string(t.Repo.Path))
+	repo, _ := t.SettingsRepo(s.orgHome).Repo()
+	archive, err := set.Pack.ArchiveFor(string(repo.Host), string(repo.Path))
 	if err != nil {
 		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, the skills could not be archived: "+err.Error()))
 		return nil, fmt.Errorf("archive the skills of task %s: %w", id, err)
 	}
-	s.record(ctx, t, placedText(set, set.Pack.PlacedFor(string(t.Repo.Host), string(t.Repo.Path))))
+	s.record(ctx, t, placedText(set, set.Pack.PlacedFor(string(repo.Host), string(repo.Path))))
 	return archive, nil
 }
 

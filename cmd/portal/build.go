@@ -147,7 +147,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Machines: rn.machines, PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: proxies, Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)},
 		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)).saving(svc), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Replies: replies, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,
-		Home: homeFiles(cfg), SignIn: webSignIn(cfg, signIn, box), Connect: newConnect(cfg, db, box), Sights: webSights(signIn), People: webPeople(signIn, db),
+		Home: homeFiles(cfg), HomeRepo: cfg.home.repo, SignIn: webSignIn(cfg, signIn, box), Connect: newConnect(cfg, db, box), Sights: webSights(signIn), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Schedules: yamlfile.Crons{}, Pauses: db, Notify: db, Announce: newAnnouncer(cfg, db, svc, tasks), Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
 	}
@@ -200,7 +200,7 @@ func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSour
 	hub.installs = repos
 	warms = newWarm(cfg, db, hub, specs, repos)
 	reads := newReadSets(hub, repos.Allowed, nil)
-	reads.specReads = repoSpecs.Reads
+	reads.specReads, reads.home = repoSpecs.Reads, cfg.home.repo
 	if h, ok := specs.(*homeRepo); ok {
 		reads.pins = h.pinnedRepos
 	}
@@ -295,7 +295,9 @@ func parsedOf(doc yamlfile.SettingsDoc, text string) (settings.Parsed, error) {
 // newRepoSpecs keeps the repository specs, checked against the org settings and the portal's host, and their secret
 // values sealed in box.
 func newRepoSpecs(cfg config, db *store.Store, svc *settings.Service, box settings.Sealer) *repospec.Service {
-	return repospec.New(db, repoSpecParser{}, systemClock{}, svc, box, portalHost(cfg.publicURL))
+	s := repospec.New(db, repoSpecParser{}, systemClock{}, svc, box, portalHost(cfg.publicURL))
+	s.AtHome(cfg.home.repo)
+	return s
 }
 
 // taskSpecParser lets the task spec service read documents through the yamlfile adapter, with a refusal as the lines a

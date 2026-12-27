@@ -10,14 +10,16 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// lockedSpec reads the repository spec version the task's lock names, the one its first start ran under, so a wake keeps
-// what the task started with. A task that started with no spec gets the empty one.
-func lockedSpec(db *store.Store) func(context.Context, domain.Task) (domain.RepoSpec, error) {
+// lockedSpec reads the version of the task's settings repository's spec that the task's lock names, the one its first
+// start ran under, so a wake keeps what the task started with. A task that started with no spec, or has no settings
+// repository, gets the empty one. home is the organisation home.
+func lockedSpec(db *store.Store, home domain.Repo) func(context.Context, domain.Task) (domain.RepoSpec, error) {
 	return func(ctx context.Context, t domain.Task) (domain.RepoSpec, error) {
-		if t.Lock == nil || t.Lock.RepoSpecVersion() == 0 {
+		repo, ok := t.SettingsRepo(home).Repo()
+		if t.Lock == nil || t.Lock.RepoSpecVersion() == 0 || !ok {
 			return domain.RepoSpec{}, nil
 		}
-		v, err := db.RepoSpecAt(ctx, t.Repo, t.Lock.RepoSpecVersion())
+		v, err := db.RepoSpecAt(ctx, repo, t.Lock.RepoSpecVersion())
 		if err != nil {
 			return domain.RepoSpec{}, fmt.Errorf("the repo spec of task %s: %w", t.ID, err)
 		}
@@ -100,6 +102,17 @@ func draftHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.H
 
 type latestRepoSpecs interface {
 	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
+}
+
+// newestOf reads the newest version of the settings repository's spec, none without one.
+func newestOf(db latestRepoSpecs) func(context.Context, domain.SettingsRepo) (domain.SettingsVersion, error) {
+	return func(ctx context.Context, settings domain.SettingsRepo) (domain.SettingsVersion, error) {
+		repo, ok := settings.Repo()
+		if !ok {
+			return domain.SettingsVersion{}, nil
+		}
+		return db.LatestRepoSpec(ctx, repo)
+	}
 }
 
 // latestSpec reads the newest spec of a repository, the empty one when it has none.

@@ -327,7 +327,7 @@ func (a asks) RepoSpec(ctx context.Context, id domain.TaskID, token string) (dom
 	if err != nil {
 		return domain.SettingsVersion{}, fmt.Errorf("the repo spec of %s: %w", id, err)
 	}
-	return a.repoSpecs.Current(ctx, t.Repo) //nolint:wrapcheck // the service names the spec
+	return a.newestRepoSpec(ctx, t)
 }
 
 func problemsLine(problems []domain.SettingsProblem) string {
@@ -435,7 +435,11 @@ func (a asks) specRefusal(ask domain.Ask, answer string) error {
 func (a asks) applySpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person) error {
 	why, _, _ := strings.Cut(strings.TrimSpace(ask.Text), "\n")
 	note := fmt.Sprintf("Applied ask #%d of task #%s: %s", ask.ID, ask.Task, why)
-	_, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: t.Repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
+	repo, ok := t.SettingsRepo(a.homeRepo).Repo()
+	if !ok {
+		return fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoRepoSpecHere)
+	}
+	_, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
 	var invalid *domain.InvalidSettingsError
 	if errors.As(err, &invalid) {
 		return fmt.Errorf("%w: the organisation settings now refuse the proposed text: %s", domain.ErrRefused, problemsLine(invalid.Problems))

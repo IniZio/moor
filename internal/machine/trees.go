@@ -23,7 +23,7 @@ func (c *Control) Treeable(ctx context.Context, t domain.Task) (func(repo string
 		if slices.ContainsFunc(readable, func(x domain.Repo) bool { return x.String() == repo }) {
 			return true
 		}
-		return repo == t.Repo.String() && c.public(ctx, t.Repo)
+		return repo == t.Repo.String() && !t.OwnsNoRepo(c.cfg.Home) && c.public(ctx, t.Repo)
 	}, nil
 }
 

@@ -15,7 +15,12 @@ import (
 
 func firstStartLock(t *testing.T, spec func(context.Context, domain.Repo) (domain.SettingsVersion, error)) domain.Lock {
 	t.Helper()
-	return firstStartLockWith(t, func(h *holding) { h.c.cfg.RepoSpec = spec })
+	return firstStartLockWith(t, func(h *holding) {
+		h.c.cfg.RepoSpec = func(ctx context.Context, s domain.SettingsRepo) (domain.SettingsVersion, error) {
+			r, _ := s.Repo()
+			return spec(ctx, r)
+		}
+	})
 }
 
 func firstStartLockWith(t *testing.T, set func(*holding)) domain.Lock {
