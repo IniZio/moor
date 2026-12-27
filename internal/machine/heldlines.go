@@ -58,7 +58,7 @@ const heldTail = 200
 // in, such as a mention a replica that does not hold the link stored and left untyped. A runner before ProtoHeldLines
 // could not drop a line sent twice, so it gets none.
 func (h *holding) handOwed(ctx context.Context, t domain.Task) {
-	if !t.State.HasSession() && t.State != domain.Done || h.proto < wire.ProtoHeldLines {
+	if !t.State.HasSession() && t.State != domain.Done || h.proto < wire.ProtoHeldLines || !h.keepsDesk(ctx, t) {
 		return
 	}
 	rows, err := h.c.cfg.Store.EventsAfter(ctx, t.ID, max(0, t.LastSeq-heldTail), heldTail)
@@ -67,6 +67,21 @@ func (h *holding) handOwed(ctx context.Context, t domain.Task) {
 		return
 	}
 	h.handHeld(ctx, t, domain.LinesOwed(rows))
+}
+
+// keepsDesk tells whether the desk of a done task is still there for a line: a newer run of its work cuts its keep to
+// EarlierRunKeep, and the runner removes the desk then, which the SQL read of its keep_until cannot see. Another task
+// has its desk while it lives.
+func (h *holding) keepsDesk(ctx context.Context, t domain.Task) bool {
+	if t.State != domain.Done {
+		return true
+	}
+	newer, err := h.c.cfg.Store.HasNewer(ctx, t)
+	if err != nil {
+		h.log.Warn("look for a newer run", "task", t.ID, "err", err)
+		return false
+	}
+	return t.Kept(h.c.cfg.Clock.Now(), newer)
 }
 
 // handHeld sends the runner the lines given, which drops one it holds or typed. A line typed at once, or sent with no id
