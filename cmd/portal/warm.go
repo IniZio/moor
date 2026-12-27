@@ -116,7 +116,7 @@ type warmDB interface {
 	warm.Store
 	warm.Machines
 	warm.Mirrors
-	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
+	LatestRepoSpec(ctx context.Context, settings domain.SettingsRepo) (domain.SettingsVersion, error)
 	RepoSpecRepos(ctx context.Context) ([]domain.Repo, error)
 }
 

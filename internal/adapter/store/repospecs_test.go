@@ -23,16 +23,16 @@ func TestRepoSpecVersionsAreKeptPerRepositoryNewestFirst(t *testing.T) {
 	ctx := context.Background()
 	s := freshStore(t)
 	shop := domain.Repo{Host: "github.com", Path: "Oursky/Shop"}
-	if _, err := s.LatestRepoSpec(ctx, shop); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := s.LatestRepoSpec(ctx, domain.RepoSettings(shop)); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("a repository with no spec: %v", err)
 	}
 	saveSpec(t, s, shop, 0, "setup: a\n")
 	saveSpec(t, s, shop, 1, "setup: b\n")
 	lower := domain.Repo{Host: "github.com", Path: "oursky/shop"}
-	if cur, err := s.LatestRepoSpec(ctx, lower); err != nil || cur.N != 2 || cur.Text != "setup: b\n" || cur.SavedBy != "mia" || !cur.SavedAt.Equal(specAt) {
+	if cur, err := s.LatestRepoSpec(ctx, domain.RepoSettings(lower)); err != nil || cur.N != 2 || cur.Text != "setup: b\n" || cur.SavedBy != "mia" || !cur.SavedAt.Equal(specAt) {
 		t.Fatalf("newest %+v, %v", cur, err)
 	}
-	if all, err := s.RepoSpecVersions(ctx, shop); err != nil || len(all) != 2 || all[0].N != 2 || all[1].N != 1 {
+	if all, err := s.RepoSpecVersions(ctx, domain.RepoSettings(shop)); err != nil || len(all) != 2 || all[0].N != 2 || all[1].N != 1 {
 		t.Fatalf("versions %+v, %v", all, err)
 	}
 	saveSpec(t, s, domain.Repo{Host: "github.com", Path: "oursky/other"}, 0, "setup: x\n")
@@ -79,11 +79,11 @@ func TestARepoSecretIsKeptApartFromTheOrgSecretsAndOtherRepositories(t *testing.
 	if _, err := s.Secret(ctx, "quay"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("the org secret quay after its delete: %v", err)
 	}
-	got, err := s.RepoSecret(ctx, shop, "quay")
+	got, err := s.RepoSecret(ctx, domain.RepoSettings(shop), "quay")
 	if err != nil || string(got.Ciphertext) != "c1" {
 		t.Fatalf("shop's quay after the org save: %q, %v", got.Ciphertext, err)
 	}
-	if _, err := s.RepoSecret(ctx, other, "quay"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := s.RepoSecret(ctx, domain.RepoSettings(other), "quay"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("another repository's quay: %v", err)
 	}
 }
@@ -94,19 +94,19 @@ func TestSettingAndRemovingARepoSecretSavesNoVersion(t *testing.T) {
 	shop := domain.Repo{Host: "github.com", Path: "oursky/shop"}
 	saveSpec(t, s, shop, 0, "secrets: {}\n")
 	setRepoSecret(t, s, shop, "quay", "c1")
-	if got, err := s.RepoSecrets(ctx, shop); err != nil || len(got) != 1 || got[0].Name != "quay" || !got[0].SetAt.Equal(specAt) {
+	if got, err := s.RepoSecrets(ctx, domain.RepoSettings(shop)); err != nil || len(got) != 1 || got[0].Name != "quay" || !got[0].SetAt.Equal(specAt) {
 		t.Fatalf("stored secrets %+v, %v", got, err)
 	}
 	if err := s.DeleteRepoSecret(ctx, shop, "quay"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.RepoSecrets(ctx, shop); err != nil || len(got) != 0 {
+	if got, err := s.RepoSecrets(ctx, domain.RepoSettings(shop)); err != nil || len(got) != 0 {
 		t.Fatalf("stored secrets after remove %+v, %v", got, err)
 	}
 	if err := s.DeleteRepoSecret(ctx, shop, "quay"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("removing a secret with no value: %v", err)
 	}
-	if vs, err := s.RepoSpecVersions(ctx, shop); err != nil || len(vs) != 1 {
+	if vs, err := s.RepoSpecVersions(ctx, domain.RepoSettings(shop)); err != nil || len(vs) != 1 {
 		t.Fatalf("versions after the secret writes: %d, %v", len(vs), err)
 	}
 }
@@ -121,7 +121,7 @@ func TestARepoSpecSaveKeepsTheValuesOfSecretsItNoLongerNames(t *testing.T) {
 	if _, err := s.SaveRepoSpec(ctx, domain.RepoSpecWrite{Repo: shop, Base: 1, Text: "b\n", By: "mia", At: specAt}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.RepoSecrets(ctx, shop)
+	got, err := s.RepoSecrets(ctx, domain.RepoSettings(shop))
 	if err != nil || len(got) != 2 {
 		t.Fatalf("stored secrets after a save that names neither: %+v, %v", got, err)
 	}
@@ -139,13 +139,13 @@ func TestDeletingARepoSpecDropsItsVersionsAndSecretsAndNoOtherRepository(t *test
 	if had, err := s.DeleteRepoSpec(ctx, domain.Repo{Host: "github.com", Path: "oursky/shop"}); err != nil || !had {
 		t.Fatalf("delete: %v, %v", had, err)
 	}
-	if _, err := s.LatestRepoSpec(ctx, shop); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := s.LatestRepoSpec(ctx, domain.RepoSettings(shop)); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("the spec is still there: %v", err)
 	}
-	if chips, err := s.RepoSecrets(ctx, shop); err != nil || len(chips) != 0 {
+	if chips, err := s.RepoSecrets(ctx, domain.RepoSettings(shop)); err != nil || len(chips) != 0 {
 		t.Errorf("secrets left: %v, %v", chips, err)
 	}
-	if _, err := s.LatestRepoSpec(ctx, other); err != nil {
+	if _, err := s.LatestRepoSpec(ctx, domain.RepoSettings(other)); err != nil {
 		t.Errorf("another repository lost its spec: %v", err)
 	}
 	if had, err := s.DeleteRepoSpec(ctx, shop); err != nil || had {

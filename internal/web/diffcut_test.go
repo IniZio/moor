@@ -233,7 +233,7 @@ func (diffedTaskSpecs) DiffFrom(ctx context.Context, _ string, base int, text st
 
 type diffedRepoSpecs struct{ RepoSpecService }
 
-func (diffedRepoSpecs) DiffFrom(ctx context.Context, _ domain.Repo, base int, text string) ([]domain.DiffLine, error) {
+func (diffedRepoSpecs) DiffFrom(ctx context.Context, _ domain.SettingsRepo, base int, text string) ([]domain.DiffLine, error) {
 	return diffedSettings{}.DiffFrom(ctx, base, text)
 }
 

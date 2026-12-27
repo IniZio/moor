@@ -403,6 +403,5 @@ func (r *slackRig) statusOf(db *store.Store, allowed func(context.Context) ([]do
 		api: r.fake.API(), botToken: func(context.Context) (string, error) { return slacktest.BotToken, nil },
 		store: statuses, allowed: allowed, publicURL: slackPublic,
 	})
-	status.home = r.home
 	return status, status
 }

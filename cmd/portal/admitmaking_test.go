@@ -36,7 +36,7 @@ func TestARepoSpecReadTheAppIsNotInstalledOnRefusesTheTaskWhenItIsMade(t *testin
 	t.Parallel()
 	missing := domain.Repo{Host: "github.com", Path: "example-org/missing"}
 	reads := submoduleRead(nil, shopWeb)
-	reads.specReads = func(context.Context, domain.Repo) ([]domain.Repo, error) { return []domain.Repo{missing}, nil }
+	reads.specReads = func(context.Context, domain.SettingsRepo) ([]domain.Repo, error) { return []domain.Repo{missing}, nil }
 	var refused *domain.StartRefusedError
 	err := makingOf(reads)
 	var atStart *machine.RefusedStart

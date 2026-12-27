@@ -115,6 +115,10 @@ type Task struct {
 	ArmRun TaskID
 	// Repos are the repositories the task reaches on its forge, with what its spec, or its starter for one run, granted.
 	Repos []TaskRepo
+	// OwnsNoRepo is set on a task a chat thread started on no repository of its own: Repo is then the organisation home,
+	// whose settings do not govern it, and it reaches only the repositories Repos name. Only the start of a RouteThread
+	// mention sets it, and it never changes.
+	OwnsNoRepo bool
 	// Experiments names each settings experiment the task is in and its arm; its lock copies them at first start.
 	Experiments map[string]string
 	State       State

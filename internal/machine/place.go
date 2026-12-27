@@ -320,7 +320,7 @@ func (h *holding) lockVersions(ctx context.Context, t domain.Task, l *domain.Loc
 		l.Settings = stamp(h.c.cfg.Settings(ctx))
 	}
 	if h.c.cfg.RepoSpec != nil {
-		l.RepoSpec = stamp(h.c.cfg.RepoSpec(ctx, t.SettingsRepo(h.c.cfg.Home)))
+		l.RepoSpec = stamp(h.c.cfg.RepoSpec(ctx, t.SettingsRepo()))
 	}
 	if h.c.cfg.TaskSpec != nil {
 		v, err := h.c.cfg.TaskSpec(ctx, t)
@@ -336,7 +336,7 @@ func (h *holding) lockVersions(ctx context.Context, t domain.Task, l *domain.Loc
 // repository gets one even with no read granted when the forge serves it with no credentials. A task with no repository
 // of its own gets none, so its start fetches nothing and forge_clone brings in each tree its work needs.
 func (h *holding) keepLock(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error) {
-	if l.Layout == domain.LayoutPerRepo && h.c.cfg.Readable != nil && !t.OwnsNoRepo(h.c.cfg.Home) {
+	if l.Layout == domain.LayoutPerRepo && h.c.cfg.Readable != nil && !t.OwnsNoRepo {
 		tree, err := h.c.Treeable(ctx, t)
 		if err != nil {
 			return nil, err
@@ -433,7 +433,7 @@ func (h *holding) pickWarm(ctx context.Context, t domain.Task) *wire.WarmState {
 	if w == nil {
 		return nil
 	}
-	repo, ok := t.SettingsRepo(h.c.cfg.Home).Repo()
+	repo, ok := t.SettingsRepo().Repo()
 	var p domain.WarmPick
 	switch {
 	case t.Prepare != nil:

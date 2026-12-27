@@ -16,7 +16,8 @@ type memStore struct {
 	saved map[string][]domain.SettingsVersion
 }
 
-func (m *memStore) LatestRepoSpec(_ context.Context, r domain.Repo) (domain.SettingsVersion, error) {
+func (m *memStore) LatestRepoSpec(_ context.Context, s domain.SettingsRepo) (domain.SettingsVersion, error) {
+	r, _ := s.Repo()
 	vs := m.saved[r.Key()]
 	if len(vs) == 0 {
 		return domain.SettingsVersion{}, domain.ErrNotFound
@@ -24,7 +25,8 @@ func (m *memStore) LatestRepoSpec(_ context.Context, r domain.Repo) (domain.Sett
 	return vs[len(vs)-1], nil
 }
 
-func (m *memStore) RepoSpecVersions(_ context.Context, r domain.Repo) ([]domain.SettingsVersion, error) {
+func (m *memStore) RepoSpecVersions(_ context.Context, s domain.SettingsRepo) ([]domain.SettingsVersion, error) {
+	r, _ := s.Repo()
 	vs := m.saved[r.Key()]
 	out := make([]domain.SettingsVersion, len(vs))
 	for i, v := range vs {
@@ -56,11 +58,11 @@ func (m *memStore) DeleteRepoSecret(context.Context, domain.Repo, string) error 
 	return errors.New("no secrets in this store")
 }
 
-func (m *memStore) RepoSecret(context.Context, domain.Repo, string) (domain.SealedSecret, error) {
+func (m *memStore) RepoSecret(context.Context, domain.SettingsRepo, string) (domain.SealedSecret, error) {
 	return domain.SealedSecret{}, domain.ErrNotFound
 }
 
-func (m *memStore) RepoSecrets(context.Context, domain.Repo) ([]domain.SecretChip, error) {
+func (m *memStore) RepoSecrets(context.Context, domain.SettingsRepo) ([]domain.SecretChip, error) {
 	return nil, nil
 }
 
@@ -107,7 +109,7 @@ func countKind(diff []domain.DiffLine, kind domain.DiffKind) int {
 }
 
 func TestARepositoryWithNoSpecShowsVersionZeroAndNoText(t *testing.T) {
-	cur, err := fixture().Current(context.Background(), repo)
+	cur, err := fixture().Current(context.Background(), domain.RepoSettings(repo))
 	if err != nil || cur.N != 0 || cur.Text != "" {
 		t.Fatalf("%+v, %v", cur, err)
 	}
@@ -125,7 +127,7 @@ func TestASaveBasedOnAnOlderVersionIsRefusedWithTheNewest(t *testing.T) {
 	if !errors.As(err, &stale) || stale.Newest != 2 {
 		t.Fatalf("got %v, want a stale refusal naming v2", err)
 	}
-	if cur, _ := s.Current(context.Background(), repo); cur.Text != "setup: b" {
+	if cur, _ := s.Current(context.Background(), domain.RepoSettings(repo)); cur.Text != "setup: b" {
 		t.Fatalf("a refused save changed the spec to %q", cur.Text)
 	}
 }
@@ -154,7 +156,7 @@ func TestAnInvalidSpecIsNotSavedAndCheckListsItsProblems(t *testing.T) {
 	if got, err := s.Check(context.Background(), "setup: ok"); err != nil || len(got) != 0 {
 		t.Fatalf("check %v %v", got, err)
 	}
-	if cur, _ := s.Current(context.Background(), repo); cur.N != 0 {
+	if cur, _ := s.Current(context.Background(), domain.RepoSettings(repo)); cur.N != 0 {
 		t.Fatalf("version %d", cur.N)
 	}
 }
@@ -177,7 +179,7 @@ func TestHistoryListsNewestFirstEachAsADiffOnTheOneBefore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h, err := s.History(context.Background(), repo)
+	h, err := s.History(context.Background(), domain.RepoSettings(repo))
 	if err != nil || len(h) != 2 || h[0].N != 2 || h[1].N != 1 {
 		t.Fatalf("%+v, %v", h, err)
 	}
@@ -206,7 +208,7 @@ func TestRemoveDropsTheSpecAndSaysNotFoundForARepositoryWithNone(t *testing.T) {
 	if err := s.Remove(context.Background(), repo); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
-	if cur, err := s.Current(context.Background(), repo); err != nil || cur.N != 0 {
+	if cur, err := s.Current(context.Background(), domain.RepoSettings(repo)); err != nil || cur.N != 0 {
 		t.Errorf("the spec is still there: %+v, %v", cur, err)
 	}
 }

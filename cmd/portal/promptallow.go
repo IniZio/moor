@@ -17,7 +17,7 @@ const promptsKey = "prompts.permissions.forge"
 // promptsRefusal refuses Allow for prompts here on the proposal ask of t unless its card offers it.
 func (a asks) promptsRefusal(t domain.Task, ask domain.Ask) error {
 	refused := fmt.Errorf("ask %d of %s: %w: %s", ask.ID, ask.Task, domain.ErrRefused, domain.AllowPromptsOnly)
-	if _, ok := t.SettingsRepo(a.homeRepo).Repo(); !ok {
+	if _, ok := t.SettingsRepo().Repo(); !ok {
 		return refused
 	}
 	spec, err := a.taskSpecs.Own(ask.Spec.Text)
@@ -43,11 +43,11 @@ func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, b
 	if err != nil {
 		return domain.PromptsUnchanged(n, t.Repo, err.Error())
 	}
-	repo, ok := t.SettingsRepo(a.homeRepo).Repo()
+	repo, ok := t.SettingsRepo().Repo()
 	if !ok {
 		return domain.PromptsUnchanged(n, t.Repo, domain.NoRepoSpecHere)
 	}
-	spec, cur, err := a.repoSpecs.Spec(ctx, repo)
+	spec, cur, err := a.repoSpecs.Spec(ctx, t.SettingsRepo())
 	switch {
 	case err != nil:
 		return domain.PromptsUnchanged(n, t.Repo, err.Error())

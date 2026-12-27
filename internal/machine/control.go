@@ -33,7 +33,7 @@ type ControlConfig struct {
 	// RepoSpec, when set, reads the newest spec of a task's settings repository, which a first start locks the version
 	// of. None, a repository with no spec, or a failed read, leaves the lock without one.
 	RepoSpec func(ctx context.Context, settings domain.SettingsRepo) (domain.SettingsVersion, error)
-	// Home is the organisation home, by which Task.SettingsRepo tells a task with no repository of its own.
+	// Home is the organisation home. Nothing here reads it: a task's stored fact tells whether it owns no repository.
 	Home domain.Repo
 	// TaskSpec, when set, reads the task's own spec version, which a first start locks; none leaves the lock without one,
 	// and a failed read holds the start back.

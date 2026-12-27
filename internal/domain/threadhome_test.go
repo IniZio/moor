@@ -69,29 +69,26 @@ func TestAThreadIsToldFortyRepositoriesAndHowManyMore(t *testing.T) {
 	}
 }
 
-// Only a plain prompt on the home that holds nothing there owns no repository: a task on the home with read there, a
-// saved task's run on the home and a task on another repository each own theirs.
-func TestOnlyAPlainPromptOnTheHomeThatHoldsNothingThereOwnsNoRepository(t *testing.T) {
+// SettingsRepo answers from the fact the thread's start stored, and from nothing else: a thread has none even with read on
+// the home, and a person's task on the home with no access there has the home's, as a task on another repository has its own.
+func TestSettingsRepoAnswersFromTheStoredFactAlone(t *testing.T) {
 	t.Parallel()
-	thread := domain.Task{Repo: threadHome, Repos: []domain.TaskRepo{{Repo: threadHome}, {Repo: threadWeb, Actions: []domain.ForgeAction{domain.ForgeRead}}}}
-	reads := domain.Task{Repo: threadHome, Repos: []domain.TaskRepo{{Repo: threadHome, Actions: []domain.ForgeAction{domain.ForgeRead}}}}
-	saved := thread
-	saved.Spec, saved.Event = &domain.Spec{Name: "evidence"}, &domain.Event{Source: "github"}
+	read := []domain.ForgeAction{domain.ForgeRead}
+	thread := domain.Task{Repo: threadHome, OwnsNoRepo: true, Repos: []domain.TaskRepo{{Repo: threadHome, Actions: read}, {Repo: threadWeb, Actions: read}}}
+	bare := domain.Task{Repo: threadHome, Repos: []domain.TaskRepo{{Repo: threadHome}}}
 	other := domain.Task{Repo: threadWeb, Repos: []domain.TaskRepo{{Repo: threadWeb}}}
 	cases := map[string]struct {
 		task domain.Task
-		home domain.Repo
-		want bool
+		want domain.Repo
 	}{
-		"a thread's task":    {thread, threadHome, true},
-		"no home":            {thread, domain.Repo{}, false},
-		"read on the home":   {reads, threadHome, false},
-		"a saved task's run": {saved, threadHome, false},
-		"another repository": {other, threadHome, false},
+		"a thread with read on the home":         {thread, domain.Repo{}},
+		"a person's task on the home, no access": {bare, threadHome},
+		"a task on another repository":           {other, threadWeb},
 	}
 	for name, c := range cases {
-		if got := c.task.OwnsNoRepo(c.home); got != c.want {
-			t.Errorf("%s: %v, want %v", name, got, c.want)
+		got, ok := c.task.SettingsRepo().Repo()
+		if got != c.want || ok != c.want.Complete() {
+			t.Errorf("%s: %v %v, want %v", name, got, ok, c.want)
 		}
 	}
 }

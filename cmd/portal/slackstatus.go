@@ -70,8 +70,6 @@ type slackStatus struct {
 	public  string
 	notes   taskNotes
 	pause   func(ctx context.Context, d time.Duration) bool
-	// home is the organisation home, which a status names as no repository for a thread that owns none.
-	home domain.Repo
 	// now, when set, is the clock that tells a claim in flight from a lost one. Nil leaves it to the database's, which each
 	// replica reads beside the claim, so replicas whose clocks differ agree.
 	now func() time.Time
@@ -97,7 +95,7 @@ func withSlackCards(tasks *task.Service, svc *settings.Service, db interface {
 }, allowed func(context.Context) ([]domain.Repo, error), cfg config, show func(context.Context, func(context.Context)),
 ) (*task.Service, *slackStatus) {
 	cards := portalSlackStatus(svc, db, allowed, cfg.publicURL)
-	cards.runner, cards.notes, cards.home = show, tasks, cfg.home.repo
+	cards.runner, cards.notes = show, tasks
 	ends := slackEnds(db, cards)
 	ends.runner = show
 	tasks.NotifyMoved(ends.moved)
@@ -317,11 +315,11 @@ func (s *slackStatus) statusOf(t domain.Task, starter string) slack.Status {
 	if !ended {
 		state = slack.StatusRunning
 	}
-	repo := t.Repo
-	if t.OwnsNoRepo(s.home) {
-		repo = domain.Repo{}
+	repo, access := t.Repo, accessOf(t)
+	if t.OwnsNoRepo {
+		repo, access = domain.Repo{}, ""
 	}
-	return slack.Status{State: state, Repo: repo, Title: titleOf(domain.PromptText(t.Prompt)), Starter: starter, OwnKey: own, Access: accessOf(t), Link: link}
+	return slack.Status{State: state, Repo: repo, Title: titleOf(domain.PromptText(t.Prompt)), Starter: starter, OwnKey: own, Access: access, Link: link}
 }
 
 // titleOf is the first line of what the starter asked, with a capital.

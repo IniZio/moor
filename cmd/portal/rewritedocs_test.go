@@ -47,7 +47,7 @@ func (a *app) settingsVersions() []domain.SettingsVersion {
 
 func (a *app) specVersions() []domain.SettingsVersion {
 	a.t.Helper()
-	vs, err := a.store().RepoSpecVersions(context.Background(), shopWeb)
+	vs, err := a.store().RepoSpecVersions(context.Background(), domain.RepoSettings(shopWeb))
 	if err != nil {
 		a.t.Fatal(err)
 	}

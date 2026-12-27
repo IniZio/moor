@@ -17,16 +17,16 @@ func TestAThreadsTaskShowsNoRepositoryOfItsOwnAndTheAccessItHoldsOnEachRepositor
 	read := []domain.ForgeAction{domain.ForgeRead}
 	thread := domain.Task{ID: "9", Repo: home, Prompt: "Look around", StartedBy: "Kai", State: domain.Running, Repos: []domain.TaskRepo{
 		{Repo: home}, {Repo: web, Actions: read}, {Repo: api, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush}},
-	}}
+	}, OwnsNoRepo: true}
 	want := "no repository of its own · example-org/shop-web: read · example-org/shop-api: read, push"
-	if got := taskAccessOf(thread, nil, home).Line(); got != want {
+	if got := taskAccessOf(thread, nil).Line(); got != want {
 		t.Errorf("thread access %q, want %q", got, want)
 	}
-	if got := buildRunWith(thread, nil, time.Now(), runLinks{home: home}).Access.Line(); got != want {
+	if got := buildRunWith(thread, nil, time.Now(), runLinks{}).Access.Line(); got != want {
 		t.Errorf("thread page access %q, want %q", got, want)
 	}
 	onHome := domain.Task{ID: "10", Repo: home, Prompt: "Tidy", StartedBy: "Kai", State: domain.Running, Repos: []domain.TaskRepo{{Repo: home, Actions: read}}}
-	if got, was := taskAccessOf(onHome, nil, home).Line(), startAccessOf(domain.StartAccessOf(onHome, nil)).Line(); got != was {
+	if got, was := taskAccessOf(onHome, nil).Line(), startAccessOf(domain.StartAccessOf(onHome, nil)).Line(); got != was {
 		t.Errorf("a task on the home shows %q, want %q as before", got, was)
 	}
 }

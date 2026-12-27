@@ -200,7 +200,7 @@ func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSour
 	hub.installs = repos
 	warms = newWarm(cfg, db, hub, specs, repos)
 	reads := newReadSets(hub, repos.Allowed, nil)
-	reads.specReads, reads.home = repoSpecs.Reads, cfg.home.repo
+	reads.specReads = repoSpecs.Reads
 	if h, ok := specs.(*homeRepo); ok {
 		reads.pins = h.pinnedRepos
 	}
@@ -296,7 +296,6 @@ func parsedOf(doc yamlfile.SettingsDoc, text string) (settings.Parsed, error) {
 // values sealed in box.
 func newRepoSpecs(cfg config, db *store.Store, svc *settings.Service, box settings.Sealer) *repospec.Service {
 	s := repospec.New(db, repoSpecParser{}, systemClock{}, svc, box, portalHost(cfg.publicURL))
-	s.AtHome(cfg.home.repo)
 	return s
 }
 

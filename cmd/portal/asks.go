@@ -435,7 +435,7 @@ func (a asks) specRefusal(ask domain.Ask, answer string) error {
 func (a asks) applySpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person) error {
 	why, _, _ := strings.Cut(strings.TrimSpace(ask.Text), "\n")
 	note := fmt.Sprintf("Applied ask #%d of task #%s: %s", ask.ID, ask.Task, why)
-	repo, ok := t.SettingsRepo(a.homeRepo).Repo()
+	repo, ok := t.SettingsRepo().Repo()
 	if !ok {
 		return fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoRepoSpecHere)
 	}

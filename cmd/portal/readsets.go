@@ -34,10 +34,8 @@ type readSets struct {
 	installed func(context.Context) ([]domain.Repo, error)
 	pins      func(home domain.Commit) []domain.Repo
 	// specReads are the repositories the repo spec of a settings repository reads; nil reads none.
-	specReads func(ctx context.Context, settings domain.Repo) ([]domain.Repo, error)
-	// home is the organisation home, by which Task.SettingsRepo tells a task with no repository of its own.
-	home domain.Repo
-	now  func() time.Time
+	specReads func(ctx context.Context, settings domain.SettingsRepo) ([]domain.Repo, error)
+	now       func() time.Time
 
 	mu    sync.Mutex
 	heads map[domain.Repo]seenHead
@@ -59,18 +57,19 @@ func newReadSets(f forge, installed func(context.Context) ([]domain.Repo, error)
 	return &readSets{forge: f, installed: installed, pins: pins, now: time.Now, heads: map[domain.Repo]seenHead{}, declared: map[repoAt][]domain.Repo{}}
 }
 
-// For is the read set of a task on own that started from the home commit home, or a warm build of own with no home
-// commit. A forge it cannot reach is a refusal that says so: no set is guessed. A repository the repo spec reads joins
+// For is the read set of the repository whose settings are given, for a reader that holds no task, such as a warm
+// build, with no home commit. A reader that holds a task asks ofTask. A forge it cannot reach is a refusal that says so: no set is guessed. A repository the repo spec reads joins
 // only when the App's installation covers it; admitReads refuses a start while one is not.
-func (r *readSets) For(ctx context.Context, own domain.Repo, home domain.Commit) (domain.ReadSet, error) {
-	s, _, err := r.withUncovered(ctx, own, domain.RepoSettings(own), home)
+func (r *readSets) For(ctx context.Context, settings domain.SettingsRepo, home domain.Commit) (domain.ReadSet, error) {
+	own, _ := settings.Repo()
+	s, _, err := r.withUncovered(ctx, own, settings, home)
 	return s, err
 }
 
 // ofTask is the read set of t: For, with the read list of t's settings repository. A task with no repository of its own
 // reads no read list, and none of the submodules of the repository it was born on.
 func (r *readSets) ofTask(ctx context.Context, t domain.Task) (domain.ReadSet, error) {
-	s, _, err := r.withUncovered(ctx, t.Repo, t.SettingsRepo(r.home), t.HomeCommit)
+	s, _, err := r.withUncovered(ctx, t.Repo, t.SettingsRepo(), t.HomeCommit)
 	return s, err
 }
 
@@ -93,8 +92,7 @@ func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, settings 
 	if r.pins != nil {
 		pins = r.pins(home)
 	}
-	ruled, ok := settings.Repo()
-	if !ok {
+	if _, ok := settings.Repo(); !ok {
 		return domain.NewReadSet(own, nil, pins), uncovered{}, nil
 	}
 	subs, notSubs, err := r.submodules(ctx, own)
@@ -105,7 +103,7 @@ func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, settings 
 	if r.specReads == nil {
 		return s, uncovered{submodules: notSubs}, nil
 	}
-	reads, err := r.specReads(ctx, ruled)
+	reads, err := r.specReads(ctx, settings)
 	if err != nil {
 		return domain.ReadSet{}, uncovered{}, fmt.Errorf("the repositories the repo spec of %s reads: %w", own.Key(), err)
 	}
@@ -234,7 +232,7 @@ func readsRefusal(ctx context.Context, reads *readSets, own domain.Repo, setting
 // admitReads refuses a task's start, with why, as readsRefusal says.
 func admitReads(reads *readSets) func(context.Context, domain.Task) error {
 	return func(ctx context.Context, t domain.Task) error {
-		if reason, _ := readsRefusal(ctx, reads, t.Repo, t.SettingsRepo(reads.home), t.HomeCommit); reason != "" {
+		if reason, _ := readsRefusal(ctx, reads, t.Repo, t.SettingsRepo(), t.HomeCommit); reason != "" {
 			return &machine.RefusedStart{Reason: reason}
 		}
 		return nil

@@ -38,11 +38,10 @@ func (a asks) armRepoSpec(ctx context.Context, t domain.Task) (domain.SettingsVe
 		return a.newestRepoSpec(ctx, t)
 	}
 	n := t.Lock.RepoSpecVersion()
-	repo, ok := t.SettingsRepo(a.homeRepo).Repo()
-	if n == 0 || !ok {
+	if _, ok := t.SettingsRepo().Repo(); n == 0 || !ok {
 		return domain.SettingsVersion{}, nil
 	}
-	return a.db.RepoSpecAt(ctx, repo, n) //nolint:wrapcheck // the store names the version
+	return a.db.RepoSpecAt(ctx, t.SettingsRepo(), n) //nolint:wrapcheck // the store names the version
 }
 
 // armSettings is the version of the organisation settings the task started under, which is the text it runs, and the

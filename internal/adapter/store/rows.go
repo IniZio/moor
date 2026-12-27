@@ -55,7 +55,7 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 	if err != nil || t.Experiments == nil {
 		experiments = []byte("{}")
 	}
-	repos, err := json.Marshal(rowReposOf(t.Repos))
+	repos, err := reposColumn(t)
 	if err != nil {
 		return nil, fmt.Errorf("task %s repos: %w", t.ID, err)
 	}
@@ -144,7 +144,7 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 	if err := json.Unmarshal(experiments, &t.Experiments); err != nil || len(t.Experiments) == 0 {
 		t.Experiments = nil
 	}
-	if t.Repos, err = taskReposOf(repos); err != nil {
+	if t.Repos, t.OwnsNoRepo, err = reposOfColumn(repos); err != nil {
 		return domain.Task{}, fmt.Errorf("task %s repos: %w", t.ID, err)
 	}
 	t.CreatedAt = t.CreatedAt.UTC()

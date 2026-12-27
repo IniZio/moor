@@ -30,7 +30,7 @@ func TestEachStoredSecretKeepsWhoSetItAndWhen(t *testing.T) {
 	shop := domain.Repo{Host: "github.com", Path: "oursky/shop"}
 	saveSpec(t, s, shop, 0, "secrets: {}\n")
 	setRepoSecret(t, s, shop, "quay", "c1")
-	got, err := s.RepoSecrets(ctx, shop)
+	got, err := s.RepoSecrets(ctx, domain.RepoSettings(shop))
 	if err != nil || len(got) != 1 || got[0].Name != "quay" || got[0].SetBy != "mia" {
 		t.Fatalf("shop's secrets %+v, %v, want quay set by mia", got, err)
 	}

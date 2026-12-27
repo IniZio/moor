@@ -19,6 +19,7 @@ func TestAThreadsTaskIsRefusedARepoSpecProposalInOneSentence(t *testing.T) {
 	thread := seeded("61", 1, domain.Running, "Mia")
 	thread.Repo = teamHome
 	thread.Repos = []domain.TaskRepo{{Repo: teamHome}, {Repo: shopWeb, Actions: []domain.ForgeAction{domain.ForgeRead}}}
+	thread.OwnsNoRepo = true
 	web := seeded("62", 2, domain.Running, "Mia")
 	web.Repos = []domain.TaskRepo{{Repo: shopWeb, Actions: []domain.ForgeAction{domain.ForgeRead}}}
 	a.seed(thread, web)

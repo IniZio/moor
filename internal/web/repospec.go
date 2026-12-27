@@ -14,10 +14,10 @@ import (
 
 // RepoSpecService is what the repository spec editor needs: one versioned document per repository.
 type RepoSpecService interface {
-	Current(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
+	Current(ctx context.Context, settings domain.SettingsRepo) (domain.SettingsVersion, error)
 	Check(ctx context.Context, text string) ([]domain.SettingsProblem, error)
 	Save(ctx context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error)
-	History(ctx context.Context, repo domain.Repo) ([]domain.SettingsEntry, error)
+	History(ctx context.Context, settings domain.SettingsRepo) ([]domain.SettingsEntry, error)
 	// AllowBlocked saves one version of the spec of the requests' repository that allows them all.
 	AllowBlocked(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error)
 	// OrgRules is the name of the org rule that covers a host and port, empty when none does: a request it covers
@@ -27,12 +27,12 @@ type RepoSpecService interface {
 	// when it has no spec.
 	Remove(ctx context.Context, repo domain.Repo) error
 	// Secrets is the state of each secrets block of the newest version, with no value.
-	Secrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)
+	Secrets(ctx context.Context, settings domain.SettingsRepo) ([]domain.SecretChip, error)
 	// SetSecret stores the value of a repository's secret, and RemoveSecret drops it. Neither saves a version.
 	SetSecret(ctx context.Context, in domain.RepoSecretSet) error
 	RemoveSecret(ctx context.Context, in domain.RepoSecretSet) error
 	// DiffFrom is the change from version base of the repository's spec to text.
-	DiffFrom(ctx context.Context, repo domain.Repo, base int, text string) ([]domain.DiffLine, error)
+	DiffFrom(ctx context.Context, settings domain.SettingsRepo, base int, text string) ([]domain.DiffLine, error)
 }
 
 type docView struct {
@@ -117,7 +117,7 @@ func (s *server) repoSpecPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	cur, err := s.deps.RepoSpecs.Current(r.Context(), info.Repo)
+	cur, err := s.deps.RepoSpecs.Current(r.Context(), domain.RepoSettings(info.Repo))
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -166,7 +166,7 @@ func (s *server) repoKeysViewOf(r *http.Request, repo domain.Repo) (connectionsV
 }
 
 func (s *server) secretsView(r *http.Request, repo domain.Repo, readOnly bool) (secretsView, error) {
-	chips, err := s.deps.RepoSpecs.Secrets(r.Context(), repo)
+	chips, err := s.deps.RepoSpecs.Secrets(r.Context(), domain.RepoSettings(repo))
 	if err != nil {
 		return secretsView{}, err //nolint:wrapcheck // the service names the repository
 	}
@@ -254,7 +254,7 @@ func (s *server) getRepoSpec(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	cur, err := s.deps.RepoSpecs.Current(r.Context(), repo)
+	cur, err := s.deps.RepoSpecs.Current(r.Context(), domain.RepoSettings(repo))
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -333,7 +333,7 @@ func (s *server) repoSpecVersions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	entries, err := s.deps.RepoSpecs.History(r.Context(), repo)
+	entries, err := s.deps.RepoSpecs.History(r.Context(), domain.RepoSettings(repo))
 	if err != nil {
 		serverError(w, r, err)
 		return

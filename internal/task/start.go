@@ -27,7 +27,8 @@ type StartInput struct {
 	// prompts, or read when they give none. Forge is then not read.
 	RepoDefault bool
 	// Among are the repositories a task started on no repository of its own may reach, each with what its settings give
-	// prompts. Repo is then the organisation home, Forge and RepoDefault are not read, and the prompt lists them.
+	// prompts. Repo is then the organisation home, Forge and RepoDefault are not read, and the prompt lists them. Only the
+	// start of a RouteThread mention gives Among, and the task it makes stores that it owns no repository of its own.
 	Among []domain.Repo
 	// Said is the line written outside moor that started the task, such as a mention in Slack, nil for a start in moor.
 	// The task records it as a line that went in with the prompt, so a reply finds the mention and nothing types it again.
@@ -172,7 +173,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: repos,
-		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(),
+		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(), OwnsNoRepo: len(in.Among) > 0,
 	}, nil
 }
 

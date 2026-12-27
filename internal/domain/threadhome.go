@@ -6,13 +6,6 @@ import (
 	"strings"
 )
 
-// OwnsNoRepo is true for a task a chat thread started on no repository of its own: a plain prompt on the organisation
-// home that holds no action there. Such a task reaches only the repositories its grants name, so a person is shown no
-// repository for it.
-func (t Task) OwnsNoRepo(home Repo) bool {
-	return home.Complete() && t.Spec == nil && t.Event == nil && sameRepo(t.Repo, home) && len(t.Grant(t.Repo)) == 0
-}
-
 // NoRepoSpecHere refuses a repo_spec proposal from a task with no repository of its own, which has no settings to change.
 const NoRepoSpecHere = "This task has no repository of its own, so propose target home, settings or task_spec, and propose a repository's settings from a task on that repository."
 

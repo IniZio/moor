@@ -419,7 +419,7 @@ func TestAllowAllForTheRepositorySavesEveryListedHostInOneVersion(t *testing.T) 
 	res := inboxDecide(a, "41", a.blockedIDs("41")[0], "allow_repo", true)
 	res.has(t, http.StatusOK, "Allowed for the repository.", oobWaiting(0))
 	res.lacks(t, "data-card")
-	spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb)
+	spec, err := a.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb))
 	if err != nil || spec.N != 1 || !strings.Contains(spec.Text, "fonts.example.com") || !strings.Contains(spec.Text, "cdn.example.com") {
 		t.Fatalf("repo spec v%d (%v), want one version with both hosts:\n%s", spec.N, err, spec.Text)
 	}
