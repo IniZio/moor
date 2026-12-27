@@ -23,8 +23,9 @@ func TestASlackStartsFirstTurnSaysWhoWroteItWhereAndHowToAnswer(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		head, text, _ := strings.Cut(got.Prompt, "; answer with the reply tool:\n\n")
-		if !strings.HasPrefix(head, "Kai on Slack wrote at ") || text != slackLine || strings.Count(got.Prompt, slackLine) != 1 {
-			t.Errorf("%s: first turn %q, want who wrote it on Slack, its link, the reply tool, then the line once", name, got.Prompt)
+		at := "https://" + slacktest.Domain + ".slack.com/archives/" + channel + "/p" + strings.ReplaceAll(root.TS, ".", "")
+		if head != "Kai on Slack wrote at "+at || text != slackLine || strings.Count(got.Prompt, slackLine) != 1 {
+			t.Errorf("%s: first turn %q, want who wrote it on Slack, its link %s, the reply tool, then the line once", name, got.Prompt, at)
 		}
 	}
 	first("on the channel's repository", r.mentionAndPass(p, slacktest.Mention{Channel: shopChan, User: slackKai, Text: slackLine}), shopChan)

@@ -85,6 +85,7 @@ type handler struct {
 
 func (f *Fake) handlers() map[string]handler {
 	return map[string]handler{
+		"auth.test":             {"", (*Fake).authTest},
 		"chat.postMessage":      {"chat:write", (*Fake).postMessage},
 		"chat.update":           {"chat:write", (*Fake).update},
 		"chat.postEphemeral":    {"chat:write", (*Fake).postEphemeral},

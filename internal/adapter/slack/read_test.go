@@ -54,7 +54,7 @@ func settings() *repos {
 func readerOn(f *slacktest.Fake, r *repos) *slack.Reader {
 	return &slack.Reader{
 		API: f.API(), Token: func(context.Context) (string, error) { return slacktest.BotToken, nil },
-		Domain: slacktest.Domain, Repos: r,
+		Repos: r,
 	}
 }
 
