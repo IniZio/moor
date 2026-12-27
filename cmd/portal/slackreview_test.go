@@ -20,7 +20,7 @@ func TestReviewOneUnreadableRepositorySettingsBreakEveryChannel(t *testing.T) {
 			if repo == b {
 				return domain.RepoSpec{}, errors.New("repo spec v3: bad yaml")
 			}
-			return domain.RepoSpec{Channel: "#shop"}, nil
+			return domain.RepoSpec{Slack: domain.SlackKey{Channel: "#shop"}}, nil
 		},
 	}
 	got, err := r.InChannel(context.Background(), slack.ChannelRef{ID: "C1", Name: "shop"})

@@ -25,6 +25,8 @@ var (
 type repos struct {
 	allowed   []domain.Repo
 	byChannel map[string][]domain.Repo
+	// byDefault is the ones a channel names and marks their default.
+	byDefault map[string][]domain.Repo
 	// allowedErr and channelErr make the two questions fail.
 	allowedErr, channelErr error
 
@@ -39,6 +41,10 @@ func (r *repos) InChannel(_ context.Context, c slack.ChannelRef) ([]domain.Repo,
 	defer r.mu.Unlock()
 	r.asked = append(r.asked, c)
 	return r.byChannel[c.ID], r.channelErr
+}
+
+func (r *repos) DefaultsIn(_ context.Context, c slack.ChannelRef) ([]domain.Repo, error) {
+	return r.byDefault[c.ID], r.channelErr
 }
 
 func (r *repos) channelsAsked() []slack.ChannelRef {

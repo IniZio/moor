@@ -228,22 +228,36 @@ func newSlackRepos(allowed func(context.Context) ([]domain.Repo, error), spec fu
 func (r slackRepos) Allowed(ctx context.Context) ([]domain.Repo, error) { return r.allowed(ctx) }
 
 func (r slackRepos) InChannel(ctx context.Context, c slack.ChannelRef) ([]domain.Repo, error) {
+	in, _, err := r.channelRepos(ctx, c)
+	return in, err
+}
+
+// DefaultsIn are the repositories among the channel's whose slack key marks them its default.
+func (r slackRepos) DefaultsIn(ctx context.Context, c slack.ChannelRef) ([]domain.Repo, error) {
+	_, marked, err := r.channelRepos(ctx, c)
+	return marked, err
+}
+
+// channelRepos are the repositories whose slack key names the channel, and those of them that mark it their default.
+func (r slackRepos) channelRepos(ctx context.Context, c slack.ChannelRef) (in, marked []domain.Repo, err error) {
 	all, err := r.allowed(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var in []domain.Repo
 	for _, repo := range all {
 		s, err := r.spec(ctx, repo)
 		if err != nil {
 			r.unreadable(repo, err)
 			continue
 		}
-		if namesChannel(s.Channel, c) {
+		if namesChannel(s.Slack.Channel, c) {
 			in = append(in, repo)
+			if s.Slack.Default {
+				marked = append(marked, repo)
+			}
 		}
 	}
-	return in, nil
+	return in, marked, nil
 }
 
 func (r slackRepos) unreadable(repo domain.Repo, err error) {

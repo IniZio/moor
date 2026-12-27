@@ -214,8 +214,29 @@
       "description": "What a prompt started on this repository starts with. Leave out for read only."
     },
     "slack": {
-      "type": "string",
-      "description": "The Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Leave it out to start nothing from Slack and post nothing."
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "properties": {
+            "channel": {
+              "type": "string",
+              "description": "The channel, by id or #name."
+            },
+            "default": {
+              "type": "boolean",
+              "description": "true makes this repository the one a new thread in the channel starts on with no question, unless the line names another repository."
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "channel"
+          ]
+        }
+      ],
+      "description": "The Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Write {channel: \"#name\", default: true} to make this repository the one a new thread in that channel starts on with no question; with no default, or with two repositories marked, a channel that names several repositories asks which. Leave it out to start nothing from Slack and post nothing."
     }
   },
   "additionalProperties": false,
