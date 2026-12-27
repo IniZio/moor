@@ -18,7 +18,7 @@ func (a asks) reaching(p proxyAPI) asks {
 // hostPolicy is the policy t's Box proxy reads at its next poll, as Policy builds it, and t's blocked requests. It
 // leaves out what only GitHub's own requests are judged by, and notes nothing on the task.
 func (a proxyAPI) hostPolicy(ctx context.Context, t domain.Task) (domain.Policy, []domain.BlockedRequest, error) {
-	p, err := taskPolicy(ctx, a.svc, a.reads, domain.BoxProxy, a.portal, t)
+	p, _, err := taskPolicy(ctx, a.svc, a.reads, domain.BoxProxy, a.portal, t)
 	if err != nil {
 		return domain.Policy{}, nil, err
 	}
