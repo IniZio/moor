@@ -365,7 +365,7 @@ func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy,
 	if nested(ctx, r) {
 		return bare(r, pol, host, port), nil
 	}
-	if p.home.is(host, port) && p.home.has(path) {
+	if p.home.is(host, port) && p.home.has(r.Method, path) {
 		r.Header.Set("Authorization", "Bearer "+p.cfg.TaskToken)
 	}
 	if rule.Credential == "" || pol.Ungranted.Withholds(rule.Credential, boundRepo(pol, v.bound)) {

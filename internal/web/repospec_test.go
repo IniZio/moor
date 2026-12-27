@@ -90,6 +90,10 @@ func (m *memSpecs) DiffFrom(context.Context, domain.Repo, int, string) ([]domain
 	return nil, nil
 }
 
+func (m *memSpecs) ToolsChanged(context.Context, domain.Repo, int, string) (bool, error) {
+	return false, nil
+}
+
 func (m *memSpecs) History(context.Context, domain.Repo) ([]domain.SettingsEntry, error) {
 	var out []domain.SettingsEntry
 	for i := len(m.versions) - 1; i >= 0; i-- {

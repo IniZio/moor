@@ -1,4 +1,5 @@
 #!/usr/bin/bash.real
+[ -z "$MOOR_BOX_ONLY" ] || [ -n "$BOX_SSH" ] || { echo "moor: this line runs only in the Box, and this desk has none" >&2; exit 2; }
 [ -n "$BOX_SSH" ] || exec /usr/bin/bash.real "$@"
 orig=("$@") keep=() c=
 while [ $# -gt 0 ]; do
@@ -14,14 +15,16 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
-{ [ -n "$c" ] && [ $# -gt 0 ]; } || exec /usr/bin/bash.real "${orig[@]}"
+{ [ -n "$c" ] && [ $# -gt 0 ]; } || [ -n "$MOOR_BOX_ONLY" ] || exec /usr/bin/bash.real "${orig[@]}"
+{ [ -n "$c" ] && [ $# -gt 0 ]; } || { echo "moor: a Box-only call is bash -c LINE" >&2; exit 2; }
 line=$1
 shift
+q() { [ $# -gt 0 ] && printf '%q ' "$@"; }
+if [ -z "$MOOR_BOX_ONLY" ]; then
 case $line in
   *__CURSOR_STATE_MARKER__*) exec /usr/bin/bash.real "${orig[@]}" ;;
   "IFS= builtin read -r -d '' __cursor_command <&5"*) IFS= read -r -d '' line <&5; exec 5<&- ;;
 esac
-q() { [ $# -gt 0 ] && printf '%q ' "$@"; }
 printf '%s START %s\n' "$(date +%T)" "${line:0:2000}" >> /desk/log/wrapper.log
 if [[ $line == *publish* || $line == *box* || $line == env || $line == SNAPSHOT_FILE=* ]]; then
   mapfile -d '' -t plan < <(/usr/local/bin/box local "$line")
@@ -43,6 +46,7 @@ rc=$?
 if [ $rc -ne 200 ]; then
   printf '%s END desk-read rc=%s\n' "$(date +%T)" "$rc" >> /desk/log/wrapper.log
   exit $rc
+fi
 fi
 if ! timeout 3 /usr/bin/bash.real -c ': </dev/tcp/$0/2222' "${BOX_SSH#*@}" 2>/dev/null; then
   /usr/local/bin/box start --for "$line"

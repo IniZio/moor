@@ -95,6 +95,7 @@ func (w *walker) repoSpec(root *yaml.Node) domain.RepoSpec {
 		s.Read = w.readList(n)
 	}
 	s.Prompts = w.prompts(o)
+	s.Tools = w.tools(o)
 	if n, ok := o.get(string(domain.NotifySlack)); ok {
 		s.Slack = w.slackKey(n)
 	}

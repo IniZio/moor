@@ -118,6 +118,8 @@ const (
 	// PhaseSessionNotResumed says the start of a reopened task put no saved session back, and why, as UnresumedWords
 	// gives it. The agent starts on the written summary.
 	PhaseSessionNotResumed = "session not resumed"
+	// PhaseToolNotStarted says the tool server the repository declares did not start, and why, as ToolNotStarted words it.
+	PhaseToolNotStarted = "tool not started"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.

@@ -119,7 +119,13 @@ type repoSpecDoc struct {
 	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"Keys for this repository alone, by name, each with the hosts it is sent to. Their values are set on the repository's Keys tab, never in this text."`
 	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub App must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
 	Prompts  *promptsDoc           `json:"prompts,omitempty" jsonschema_description:"What a prompt started on this repository starts with. Leave out for read only."`
+	Tools    []toolDoc             `json:"tools,omitempty" jsonschema_description:"At most one tool server the agent loads at every task start on this repository. It runs in the Box from the work tree and speaks MCP on its standard input and output. It cannot see the agent's key or the task's token." jsonschema:"maxItems=1"`
 	Slack    slackDoc              `json:"slack,omitempty" jsonschema_description:"The Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks with notify: [slack] tell this repository's new rows to fix or check in. Write {channel: \"#name\", default: true} to make this repository the one a new thread in that channel starts on with no question; with no default, or with two repositories marked, a channel that names several repositories asks which. Leave it out to start nothing from Slack and post nothing."`
+}
+
+type toolDoc struct {
+	Name string `json:"name" jsonschema:"required,pattern=^[a-z0-9][a-z0-9-]*$,maxLength=40" jsonschema_description:"The tool server's name: lower-case letters, digits and hyphens, not moor."`
+	Run  string `json:"run" jsonschema:"required,pattern=^[^\\r\\n]*$,maxLength=1000" jsonschema_description:"One shell line that starts the server, such as a command the setup line installed."`
 }
 
 type promptsDoc struct {

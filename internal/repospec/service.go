@@ -329,19 +329,27 @@ func (s *Service) Reads(ctx context.Context, repo domain.Repo) ([]domain.Repo, e
 
 // DiffFrom is the change from version base of the repository's spec, empty before the first save, to text.
 func (s *Service) DiffFrom(ctx context.Context, repo domain.Repo, base int, text string) ([]domain.DiffLine, error) {
-	before := ""
-	if base > 0 {
-		versions, err := s.store.RepoSpecVersions(ctx, repo)
-		if err != nil {
-			return nil, fmt.Errorf("list repo spec versions: %w", err)
-		}
-		i := slices.IndexFunc(versions, func(v domain.SettingsVersion) bool { return v.N == base })
-		if i < 0 {
-			return nil, fmt.Errorf("repo spec v%d of %s: %w", base, repo.Key(), domain.ErrNotFound)
-		}
-		before = versions[i].Text
+	before, err := s.versionText(ctx, repo, base)
+	if err != nil {
+		return nil, err
 	}
 	return settings.Diff(before, text), nil
+}
+
+// versionText is the text of version base of the repository's spec, empty before the first save.
+func (s *Service) versionText(ctx context.Context, repo domain.Repo, base int) (string, error) {
+	if base == 0 {
+		return "", nil
+	}
+	versions, err := s.store.RepoSpecVersions(ctx, repo)
+	if err != nil {
+		return "", fmt.Errorf("list repo spec versions: %w", err)
+	}
+	i := slices.IndexFunc(versions, func(v domain.SettingsVersion) bool { return v.N == base })
+	if i < 0 {
+		return "", fmt.Errorf("repo spec v%d of %s: %w", base, repo.Key(), domain.ErrNotFound)
+	}
+	return versions[i].Text, nil
 }
 
 // History lists every version, newest first, each with its diff against the one before.

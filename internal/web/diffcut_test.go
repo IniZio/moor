@@ -237,6 +237,10 @@ func (diffedRepoSpecs) DiffFrom(ctx context.Context, _ domain.Repo, base int, te
 	return diffedSettings{}.DiffFrom(ctx, base, text)
 }
 
+func (diffedRepoSpecs) ToolsChanged(context.Context, domain.Repo, int, string) (bool, error) {
+	return false, nil
+}
+
 func TestTheTaskPageAskDrawsTheCut(t *testing.T) {
 	s := &server{deps: Deps{Settings: diffedSettings{}, TaskSpecs: diffedTaskSpecs{}, RepoSpecs: diffedRepoSpecs{}}}
 	for _, file := range []string{domain.SettingsDoc, "nightly-check", ""} {

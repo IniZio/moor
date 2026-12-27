@@ -138,10 +138,7 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 		marks = append(marks, marker{setupStepName, time.Time{}, func() []string { return lines(live.detail) }})
 	}
 	marks = append(marks, marker{"Send the prompt", orTime(tl.notes[domain.PhasePrompt].at, tl.up), func() []string { return promptLines(t, tl.names) }})
-	// The desk fetches the skills once its session has started, so their note follows the prompt's.
-	if n, ok := tl.notes[domain.PhaseSkillsPlaced]; ok {
-		marks = append(marks, marker{"Place the skills", n.at, func() []string { return lines(n.detail) }})
-	}
+	marks = append(marks, sessionSteps(tl, failed)...)
 	steps := stepsOf(tl.queued, marks, partMark, now)
 	for i, s := range steps {
 		if failed[s.Name] {
@@ -150,6 +147,23 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 	}
 	return withCopies(tl, withGitCache(t, tl, steps))
 }
+
+// sessionSteps are the steps the desk takes once its session has started, so their notes follow the prompt's: the
+// skills it placed, and the declared tool server that did not start, which fails its step.
+func sessionSteps(tl *timeline, failed map[string]bool) []marker {
+	var marks []marker
+	if n, ok := tl.notes[domain.PhaseSkillsPlaced]; ok {
+		marks = append(marks, marker{"Place the skills", n.at, func() []string { return lines(n.detail) }})
+	}
+	if n, ok := tl.notes[domain.PhaseToolNotStarted]; ok {
+		marks = append(marks, marker{toolStepName, n.at, func() []string { return lines(n.detail) }})
+		failed[toolStepName] = true
+	}
+	return marks
+}
+
+// toolStepName is the step of the declared tool server, shown only when it did not start.
+const toolStepName = "Start the declared tool"
 
 // treeRepos are the repositories the task has a work tree of: the run repository alone before per-repository trees.
 func treeRepos(t domain.Task) []domain.Repo {
