@@ -100,11 +100,12 @@ func told(at domain.Posted, err error, where string) (string, error) {
 	return said, nil
 }
 
-// TurnEnded posts what the turn that the turn note at seq end closed still owes. Under the newest mention the agent was
-// typed and left unanswered, it posts one line that links the outputs the turn published. In a task started on a chat
-// thread, a turn with no reply call, as the agent's log tells it, also posts the agent's last words: under that mention
-// when it was written in the chat, else at the thread's root. A review turn posts no last words. A turn that published
-// nothing and said nothing posts nothing. A failed post leaves a row on the task and nothing else.
+// TurnEnded posts what the turn that the turn note at seq end closed still owes. In a task started on a chat thread, it
+// posts at the thread's root each answer of the agent's log since the turn note before the last two (see domain.Answers)
+// that is not posted yet, in the log's order, each under the claim of its own message: a note that comes late, again,
+// on another replica or over two turns posts each answer once. The last one carries the links to the outputs the turn
+// published. Under the newest mention the agent was typed and left unanswered, outside that thread, it posts only those
+// links. A failed post leaves a row on the task and nothing else.
 func (r *Replies) TurnEnded(ctx context.Context, id domain.TaskID, end int64) {
 	rows, err := r.rows(ctx, id)
 	if err != nil {
@@ -115,23 +116,22 @@ func (r *Replies) TurnEnded(ctx context.Context, id domain.TaskID, end int64) {
 	links := domain.OutputLinks(domain.PublishedSince(rows, prev))
 	root, inThread, err := r.root(ctx, id)
 	logIf(ctx, err, "find the thread of a turn", id)
-	te := domain.EndOfTurn(rows, prev, end)
-	owed := inThread && !te.Replied && !te.Review
-	last := ""
-	if owed {
-		last = te.Last
-	}
-	if to := domain.MentionedIn(rows).Typed; to != nil {
+	if to := domain.MentionedIn(rows).Typed; to != nil && (!inThread || !domain.ChatSurface(to.Origin.Surface)) {
 		tg := mentionTarget(to.MessageData)
-		r.postOwed(ctx, id, tg, r.compose(id, tg, "", last, links))
-		if domain.ChatSurface(to.Origin.Surface) {
-			return
-		}
+		r.postOwed(ctx, id, tg, r.compose(id, tg, "", "", links))
 		links = ""
 	}
-	if owed {
-		tg := target{to: root, line: endLine(id, end), who: "the thread on " + root.Surface}
-		r.postOwed(ctx, id, tg, r.compose(id, tg, "", last, links))
+	if !inThread {
+		return
+	}
+	answers := domain.Answers(rows, turnBefore(rows, prev), end)
+	for i, a := range answers {
+		tg := target{to: root, line: endLine(id, a.ID), who: "the thread on " + root.Surface}
+		withLinks := ""
+		if i == len(answers)-1 {
+			withLinks = links
+		}
+		r.postOwed(ctx, id, tg, r.compose(id, tg, "", a.Text, withLinks))
 	}
 }
 

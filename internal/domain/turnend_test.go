@@ -2,6 +2,8 @@ package domain_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,7 +11,8 @@ import (
 )
 
 // logRows builds a task's rows: "p:" a person's line the log told, "a:" the agent's words, "r" a completed reply call,
-// "f" a failed one, "T" a turn note, "R" the review note. Each row the log told is at minute at[i], 0 for no time.
+// "f" a failed one, "b" a completed call of another tool, "T" a turn note, "R" the review note. A message row's id is
+// m<seq>. Each row the log told is at minute at[i], 0 for no time.
 func logRows(t *testing.T, spec []string, at []int) []domain.EventRow {
 	t.Helper()
 	var rows []domain.EventRow
@@ -34,49 +37,63 @@ func logRowOf(s string, i int, when time.Time) (domain.EventKind, any) {
 		return domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseTurn, "n")}
 	case s == "R":
 		return domain.KindNote, domain.NoteData{Text: domain.PhaseReview}
-	case s == "r" || s == "f":
-		status := domain.ToolCompleted
+	case s == "r" || s == "f" || s == "b":
+		name, status := "mcp__moor__reply", domain.ToolCompleted
 		if s == "f" {
 			status = domain.ToolFailed
 		}
-		return domain.KindTool, domain.ToolData{ID: "toolu_" + string(rune('a'+i)), Name: "mcp__moor__reply", Status: status, Ended: when}
+		if s == "b" {
+			name = "Bash"
+		}
+		return domain.KindTool, domain.ToolData{ID: "toolu_" + string(rune('a'+i)), Name: name, Status: status, Ended: when}
 	case s[:2] == "p:":
-		return domain.KindMessage, domain.MessageData{Role: domain.RolePerson, Text: s[2:], Source: domain.SourceTranscript, At: when}
+		return domain.KindMessage, domain.MessageData{Role: domain.RolePerson, Text: s[2:], Source: domain.SourceTranscript, ID: fmt.Sprintf("m%d", i+1), At: when}
 	}
-	return domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: s[2:], Source: domain.SourceTranscript, At: when}
+	return domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: s[2:], Source: domain.SourceTranscript, ID: fmt.Sprintf("m%d", i+1), At: when}
 }
 
-func TestEndOfTurnReadsTheStretchOfItsLastWords(t *testing.T) {
+func answerTexts(got []domain.Answer) []string {
+	out := []string{}
+	for _, a := range got {
+		out = append(out, a.Text)
+	}
+	return out
+}
+
+func TestAnswersAreEachSegmentsLastWordsUnlessTheAgentRepliedLast(t *testing.T) {
 	for _, c := range []struct {
-		name    string
-		spec    []string
-		at      []int
-		prev    int64
-		end     int64
-		last    string
-		replied bool
+		name  string
+		spec  []string
+		at    []int
+		after int64
+		want  []string
 	}{
-		{"a reply, then words", []string{"p:go", "r", "a:done", "T"}, nil, 0, 4, "done", true},
-		{"words, then a reply", []string{"p:go", "a:on it", "r", "T"}, nil, 0, 4, "on it", true},
-		{"no reply", []string{"p:go", "a:done", "T"}, nil, 0, 3, "done", false},
-		{"a failed reply", []string{"p:go", "f", "a:done", "T"}, nil, 0, 4, "done", false},
-		{"the next turn's line and reply told before this note", []string{"p:one", "a:one done", "p:two", "r", "T"}, nil, 0, 5, "one done", false},
-		{"that next turn, after its own note", []string{"p:one", "a:one done", "p:two", "r", "T", "a:two done", "T"}, nil, 5, 7, "two done", false},
-		{"a reply before the line that began the turn", []string{"T", "r", "p:two", "a:two done", "T"}, nil, 1, 5, "two done", false},
-		{"rows of the turn before sent late, in the log's time", []string{"T", "p:two", "a:two done", "p:one", "r", "a:one done", "T"}, []int{0, 5, 6, 1, 2, 3, 0}, 1, 7, "two done", false},
-		{"a row on the note is no row of the turn", []string{"T", "r", "T", "a:x", "T"}, nil, 1, 3, "", true},
+		{"a reply, then tools, then words", []string{"p:why", "r", "b", "b", "a:the lint fails", "T"}, nil, 0, []string{"the lint fails"}},
+		{"a reply as the last tool call, then a closing line", []string{"p:go", "b", "r", "a:Done.", "T"}, nil, 0, nil},
+		{"words, then a reply", []string{"p:go", "a:on it", "r", "T"}, nil, 0, []string{"on it"}},
+		{"a failed reply", []string{"p:go", "f", "a:done", "T"}, nil, 0, []string{"done"}},
+		{"no words", []string{"p:go", "b", "b", "T"}, nil, 0, nil},
+		{"one note over two segments", []string{"p:one", "a:One done.", "p:two", "a:Two done.", "T"}, nil, 0, []string{"One done.", "Two done."}},
+		{"the next line and words before the note", []string{"p:one", "a:One done.", "p:two", "a:Looking at two.", "T"}, nil, 0, []string{"One done.", "Looking at two."}},
+		{"only rows above after", []string{"p:one", "a:One done.", "T", "p:two", "a:Two done.", "T"}, nil, 3, []string{"Two done."}},
+		{"a segment begun before after", []string{"p:one", "a:Let me look.", "T", "a:All green.", "T"}, nil, 3, []string{"All green."}},
+		{"a row sent again after the next line, in the log's time", []string{"p:one", "a:Let me look.", "T", "p:two", "a:Any time.", "a:All green.", "T"}, []int{1, 2, 0, 5, 6, 3, 0}, 0, []string{"All green.", "Any time."}},
+		{"no rows of a log", []string{"T"}, nil, 0, nil},
+		{"the review prompt's segment", []string{"p:go", "a:Which key?", "T", "R", "p:review", "a:Reviewed.", "T"}, nil, 0, []string{"Which key?"}},
 	} {
-		got := domain.EndOfTurn(logRows(t, c.spec, c.at), c.prev, c.end)
-		if got.Last != c.last || got.Replied != c.replied || got.Review {
-			t.Errorf("%s: got %+v, want last %q replied %v", c.name, got, c.last, c.replied)
+		rows := logRows(t, c.spec, c.at)
+		got := answerTexts(domain.Answers(rows, c.after, rows[len(rows)-1].Seq))
+		if strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
 }
 
-func TestEndOfTurnSaysTheReviewTurn(t *testing.T) {
-	rows := logRows(t, []string{"a:q?", "T", "R", "p:review", "a:ok", "T"}, nil)
-	if domain.EndOfTurn(rows, 0, 2).Review || !domain.EndOfTurn(rows, 2, 6).Review {
-		t.Error("only the turn after the review note is the review turn")
+func TestAnAnswerIsNamedByItsOwnMessageAndRowsAtOrAfterTheNoteAreNotRead(t *testing.T) {
+	rows := logRows(t, []string{"p:go", "a:x", "a:done", "T", "a:later"}, nil)
+	got := domain.Answers(rows, 0, 4)
+	if len(got) != 1 || got[0] != (domain.Answer{ID: "m3", Text: "done"}) {
+		t.Errorf("got %+v, want the last message by its own id", got)
 	}
 }
 

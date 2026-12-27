@@ -126,7 +126,7 @@ func TestTheSameReplyCallMadeAgainPostsOnceAndSaysSo(t *testing.T) {
 	}
 }
 
-// A turn with no reply call posts its last words once at the root, under the claim of its own turn note.
+// A turn with no reply call posts its last words once at the root, under the claim of their own message.
 func TestATurnWithNoReplyCallPostsItsLastWordsOnce(t *testing.T) {
 	w := newThreadWorld(t, domain.SurfaceSlack)
 	w.heard("status?")
@@ -137,8 +137,8 @@ func TestATurnWithNoReplyCallPostsItsLastWordsOnce(t *testing.T) {
 		w.replica().TurnEnded(context.Background(), "t1", end)
 	}
 	w.logPosts()
-	if len(w.posts) != 1 || w.posts[0].Full() != "All green." || w.posts[0].Key != "reply-end-t1-4" {
-		t.Errorf("posts %+v, want the last words once under the turn note's claim", w.posts)
+	if len(w.posts) != 1 || w.posts[0].Full() != "All green." || w.posts[0].Key != "reply-end-t1-a-All green." {
+		t.Errorf("posts %+v, want the last words once under their message's claim", w.posts)
 	}
 }
 
@@ -276,5 +276,22 @@ func TestATypedLineIsPostedInTheThreadOnce(t *testing.T) {
 	lone.replica().Typed(context.Background(), "t1", "mia@example.org", "try again?", "line-B")
 	if len(lone.posts) != 0 {
 		t.Errorf("posts %+v, want none for a task with no thread", lone.posts)
+	}
+}
+
+// A turn's end that never ran, as on a replica that died, is caught up by the next note: its answer is posted, then the
+// next turn's, which carries the links to the outputs published since the note before it.
+func TestTheNextNotePostsTheAnswerOfATurnWhoseEndNeverRan(t *testing.T) {
+	w := newThreadWorld(t, domain.SurfaceSlack)
+	w.heard("one?")
+	w.said("One done.")
+	w.turn("1")
+	w.heard("two?")
+	w.said("Two done.")
+	w.published("Report", 2, "https://results.example/7/report")
+	w.replica().TurnEnded(context.Background(), "t1", w.endTurn("2"))
+	w.logPosts()
+	if len(w.posts) != 2 || w.posts[0].Full() != "One done." || w.posts[1].Full() != "Two done.\n\n[Report v2](https://results.example/7/report)" {
+		t.Errorf("posts %+v, want both answers in order, the links with the last", w.posts)
 	}
 }

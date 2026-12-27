@@ -93,7 +93,7 @@ func TestAGitHubMentionAnsweredOnGitHubLeavesTheThreadAlone(t *testing.T) {
 }
 
 // The first line of turn 3 and its reply are told before the note of turn 2, as a line typed between turns can be. Turn
-// 2 still posts its last words: no answer is lost, and turn 3 may post its words beside its reply.
+// 2 still posts its last words, and turn 3's closing line after its reply is not posted: the agent said it already.
 func TestARowOfTheNextTurnBeforeTheNoteLosesNoAnswer(t *testing.T) {
 	t.Parallel()
 	g := newThreadRig(t)
@@ -106,7 +106,7 @@ func TestARowOfTheNextTurnBeforeTheNoteLosesNoAnswer(t *testing.T) {
 	g.turnEnds(2)
 	g.agentSaid("Two done, posted.")
 	g.turnEnds(3)
-	g.wantThread("Changed the copy.", "Two done.", "One done.", "Two done, posted.")
+	g.wantThread("Changed the copy.", "Two done.", "One done.")
 }
 
 // A harness whose log no reader reads, as grok's and the stand-in's, tells no rows: its turn's end posts nothing.

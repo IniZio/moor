@@ -55,9 +55,10 @@ func wordsLine(id domain.TaskID, since int64, text string) string {
 	return string(id) + "-" + strconv.FormatInt(since, 10) + "-" + hex.EncodeToString(sum[:8])
 }
 
-// endLine names what the turn that the turn note at seq end closed posts at a thread's root. Only that turn's end names it.
-func endLine(id domain.TaskID, end int64) string {
-	return "end-" + string(id) + "-" + strconv.FormatInt(end, 10)
+// endLine names the post at a thread's root of the answer whose message's row the agent's log names message. Each turn's
+// end that reads the answer names it so, and nothing else does.
+func endLine(id domain.TaskID, message string) string {
+	return "end-" + string(id) + "-" + message
 }
 
 // Typed posts a line a person typed in moor to task id in the chat thread the task was started on, at once and as its
