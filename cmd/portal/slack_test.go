@@ -31,6 +31,8 @@ const (
 	quietChan = "C0QUIET"
 	kaiPerson = domain.Person("kai@example.com")
 	slackLine = "fix the login copy"
+	// slackPublic is the address the portal says it has, which its cards link to.
+	slackPublic = "https://moor.test"
 )
 
 var (
@@ -60,6 +62,12 @@ type slackRig struct {
 	seen  inbound.Seen
 	// conns caps each replica's pool, 0 for the store's default.
 	conns int32
+	// cards makes the replicas show what a route decided, as the portal does; statusWrap stands between them and the
+	// store of statuses.
+	cards      bool
+	statusWrap func(statusStore) statusStore
+	// grants are what a prompt start is granted on its repository.
+	grants []domain.ForgeGrant
 }
 
 func newSlackRig(t *testing.T) *slackRig {
@@ -99,7 +107,7 @@ func (r *slackRig) config() task.Config {
 		if r.broken[repo] {
 			return nil, 0, errBadSettings
 		}
-		return nil, 0, nil
+		return r.grants, 0, nil
 	}
 	return c
 }
@@ -110,6 +118,9 @@ type slackReplica struct {
 	events *inbound.Service
 	front  *slackFront
 	tasks  *task.Service
+	// status and ends are the replica's cards and the watcher of its tasks' ends, nil unless the rig shows cards.
+	status *slackStatus
+	ends   *endEdits
 }
 
 // replica makes a portal replica. wrap, when given, stands between the inbound service and the store, so a test can
@@ -130,9 +141,10 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 	if r.conns > 0 {
 		cfg = readsThePool(cfg, db)
 	}
+	cards, status := r.statusOf(db, allowed)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: cfg, Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen, Threads: db,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cards: cards,
 	})
 	front := newSlackFront(slackSetup{
 		api: r.fake.API(), appToken: func(context.Context) (string, error) { return slacktest.AppToken, nil },
@@ -144,7 +156,13 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 			return domain.RepoSpec{Channel: slackChannels[repo]}, nil
 		}}, events: events, links: db,
 	})
-	return &slackReplica{db: db, events: events, front: front, tasks: task.New(db, r.clock, r.config())}
+	rep := &slackReplica{db: db, events: events, front: front, tasks: task.New(db, r.clock, r.config()), status: status}
+	if status != nil {
+		status.notes = rep.tasks
+		rep.ends = newEndEdits(db, map[string]endEditor{string(slack.Source): status})
+		rep.tasks.NotifyMoved(rep.ends.moved)
+	}
+	return rep
 }
 
 type allowedList func(context.Context) ([]domain.Repo, error)
@@ -160,7 +178,13 @@ func (p *slackReplica) linked(t *testing.T) {
 	t.Cleanup(func() { cancel(); <-done })
 }
 
-func (p *slackReplica) pass() { p.events.ReadKept(context.Background(), slack.Source, p.front.reader) }
+// pass reads the kept deliveries once, then waits for the cards it showed off the pass.
+func (p *slackReplica) pass() {
+	p.events.ReadKept(context.Background(), slack.Source, p.front.reader)
+	if p.status != nil {
+		p.status.wait()
+	}
+}
 
 func (r *slackRig) mention(m slacktest.Mention) slacktest.Sent {
 	r.t.Helper()
@@ -233,7 +257,7 @@ func TestAMentionIsKeptBeforeItsAckAndStartsATaskOnTheChannelsRepository(t *test
 		t.Fatalf("thread %+v %v, want one started by Kai with its task", th, found)
 	}
 	got, err := p.db.Load(context.Background(), th.Task)
-	if err != nil || got.Repo != slackWeb || got.StartedBy != kaiPerson || got.Prompt != slackLine {
+	if err != nil || got.Repo != slackWeb || got.StartedBy != kaiPerson || domain.PromptText(got.Prompt) != slackLine {
 		t.Fatalf("task %+v %v, want Kai's prompt start on shop-web", got, err)
 	}
 	if out := p.outcome(t, sent.EventID); out != "started task "+string(th.Task)+" on github.com/oursky/shop-web" {

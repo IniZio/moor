@@ -54,7 +54,7 @@ func settings() *repos {
 func readerOn(f *slacktest.Fake, r *repos) *slack.Reader {
 	return &slack.Reader{
 		API: f.API(), Token: func(context.Context) (string, error) { return slacktest.BotToken, nil },
-		Domain: slacktest.Domain, Repos: r,
+		Repos: r,
 	}
 }
 
@@ -101,7 +101,7 @@ func TestAMentionIsReadIntoASaidWithItsKeys(t *testing.T) {
 	in := mustRead(t, readerOn(f, r), callback("Ev1", mentionOf("oursky/shop-web fix the login copy")))
 	want := domain.Said{
 		Thread: "T0FAKE/C0SHOP/" + rootTS, Ref: "C0SHOP/" + rootTS + "/" + rootTS, By: "kai@example.com", Name: "Kai",
-		Text: "fix the login copy", Named: &shopWeb, Channel: []domain.Repo{shopWeb},
+		Who: kai, Text: "fix the login copy", Named: &shopWeb, Channel: []domain.Repo{shopWeb},
 		URL: "https://fake-workspace.slack.com/archives/C0SHOP/p1800000000000100",
 	}
 	if in.Source != slack.Source || in.DeliveryID != "Ev1" || in.Event != "app_mention" || in.Ignored != "" || in.Pick != nil {
@@ -356,7 +356,7 @@ func TestAPressOfTheRepositoryButtonIsAPickKeyedByTheThread(t *testing.T) {
 	press.MessageTS = reply.TS
 	threadPress, _ := f.PressButton(press)
 	a, b := nextOf(t, out), nextOf(t, out)
-	want := domain.Pick{Thread: "T0FAKE/C0SHOP/" + root.TS, By: "kai@example.com", Repo: shopWeb}
+	want := domain.Pick{Thread: "T0FAKE/C0SHOP/" + root.TS, By: "kai@example.com", Who: kai, Repo: shopWeb}
 	for _, in := range []domain.Inbound{a, b} {
 		if in.Source != slack.Source || in.Event != "block_actions" || in.Pick == nil || !reflect.DeepEqual(*in.Pick, want) || in.Said != nil {
 			t.Errorf("inbound %+v, want the pick %+v of the thread that began at the mention", in, want)

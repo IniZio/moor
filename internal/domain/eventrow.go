@@ -3,6 +3,7 @@ package domain
 import (
 	"cmp"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -177,12 +178,28 @@ func (d MessageData) Writer() string {
 	return string(d.By)
 }
 
-// Line is what the agent is typed: the text, after who wrote it and where when it came from outside moor.
+// lineAnswer ends what Line puts before the text of a line written outside moor.
+const lineAnswer = "; answer with the reply tool:\n\n"
+
+// Line is what the agent is typed: the text, after who wrote it and where when it came from outside moor. A line whose
+// source gave no address says who wrote it and no place.
 func (d MessageData) Line() string {
 	if d.Origin == nil {
 		return d.Text
 	}
-	return d.Writer() + " wrote at " + d.Origin.URL + "; answer with the reply tool:\n\n" + d.Text
+	where := ""
+	if d.Origin.URL != "" {
+		where = " at " + d.Origin.URL
+	}
+	return d.Writer() + " wrote" + where + lineAnswer + d.Text
+}
+
+// PromptText is the text of a prompt that Line made, without who wrote it and where: what the person asked.
+func PromptText(prompt string) string {
+	if _, text, ok := strings.Cut(prompt, lineAnswer); ok {
+		return text
+	}
+	return prompt
 }
 
 // What a held line waits for: the agent to start, or the agent to finish what is on its screen.

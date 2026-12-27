@@ -29,18 +29,18 @@ type claims struct {
 
 func newClaims() *claims { return &claims{rows: map[string]domain.ClaimRow{}} }
 
-func (c *claims) ClaimReply(_ context.Context, key string, now time.Time) (domain.ReplyClaim, error) {
+func (c *claims) ClaimReply(_ context.Context, key string, now time.Time) (domain.Claim, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	row, held := c.rows[key]
 	if !held {
 		c.rows[key] = domain.ClaimRow{ClaimedAt: now}
-		return domain.ReplyClaim{State: domain.ClaimWon}, nil
+		return domain.Claim{State: domain.ClaimWon}, nil
 	}
 	got := row.Claim(now)
 	if got.State == domain.ClaimStale {
 		c.rows[key] = domain.ClaimRow{ClaimedAt: now}
-		return domain.ReplyClaim{State: domain.ClaimTakenOver}, nil
+		return domain.Claim{State: domain.ClaimTakenOver}, nil
 	}
 	return got, nil
 }

@@ -61,11 +61,11 @@ type opening struct {
 func (s *Service) take(ctx context.Context, tx Tx, route domain.Route, said domain.Said, o opening, line domain.MessageData) (routed, error) {
 	switch route.Kind {
 	case domain.RouteRefuse:
-		return routed{outcome: refusedSaid(said, route.Why)}, nil
+		return routed{outcome: refusedSaid(said, route.Why), cards: refusedNote(o.key, said, route.Why)}, nil
 	case domain.RouteHear:
 		return s.hearSaid(ctx, tx, route.Task, line)
 	case domain.RouteAsk:
-		return routed{outcome: asked(route.Choices)}, nil
+		return routed{outcome: asked(route.Choices), cards: []domain.Card{askCard(o.key, said.Name, route.Choices)}}, nil
 	case domain.RouteStart:
 		return s.startThread(ctx, tx, o, route.Repo, line)
 	}
@@ -133,6 +133,15 @@ func waitingLine(th domain.Thread, line domain.MessageData) domain.MessageData {
 	return line
 }
 
+// refusedNote is the note to a writer who is not the starter of a thread still waiting for its pick. The refusal of a
+// guest and the like is told by the surface's reply, not here.
+func refusedNote(k domain.ThreadKey, said domain.Said, why string) []domain.Card {
+	if said.Refused != "" {
+		return nil
+	}
+	return []domain.Card{noteCard(k, said.Who, why)}
+}
+
 func refusedSaid(said domain.Said, why string) string {
 	if said.Refused != "" {
 		return "refused (" + said.Refused + "): " + domain.SaidNotMember
@@ -151,37 +160,18 @@ func asked(choices []domain.Repo) string {
 	return "asked which repository: " + strings.Join(names, ", ")
 }
 
-// routePick starts a waiting thread's task on the repository its starter picked. Anyone else's press, or a press after
-// the start, starts nothing.
-func (s *Service) routePick(ctx context.Context, tx Tx, in domain.Inbound, pre read) (routed, error) {
-	k, _ := threadKeyOf(in)
-	th, found, err := tx.Thread(ctx, k)
-	if err != nil {
-		return routed{}, fmt.Errorf("read the thread: %w", err)
-	}
-	route, by := routeOn(in, pre, threadOf(th, found))
-	if route.Kind == domain.RouteRefuse {
-		return routed{outcome: "refused: " + route.Why}, nil
-	}
-	st, err := pre.ready(route.Repo, by)
-	if err != nil {
-		return routed{}, err
-	}
-	return s.startThread(ctx, tx, opening{key: k, by: by, delivery: in.DeliveryID, start: st}, route.Repo, *th.Line)
-}
-
 // startThread starts the thread's task as its starter's prompt start, the one the web form makes, with the said line as
 // the task's first line. A start moor refuses, such as one with no agent key, leaves the thread waiting, so a new try
 // starts it. Of two starts at once the second finds the thread taken and routes again. The start was read before the
 // transaction, which holds a connection while the start's reads take one of their own.
 func (s *Service) startThread(ctx context.Context, tx Tx, o opening, repo domain.Repo, line domain.MessageData) (routed, error) {
 	st := o.start
-	out, err := task.New(tx, s.d.Clock, st.tasks).StartByPerson(ctx, task.StartInput{ID: st.id, Repo: repo, Prompt: line.Text, By: o.by, RepoDefault: true, Said: &line})
+	out, err := task.New(tx, s.d.Clock, st.tasks).StartByPerson(ctx, task.StartInput{ID: st.id, Repo: repo, Prompt: line.Line(), By: o.by, RepoDefault: true, Said: &line})
 	if why := notStarted(err); why != "" {
 		if err := tx.ClearThreadText(ctx, o.key); err != nil {
 			return routed{}, fmt.Errorf("clear the thread's text: %w", err)
 		}
-		return routed{outcome: "not started: " + why}, nil
+		return routed{outcome: "not started: " + why, refused: refused{why: why, key: lackedKey(err)}}, nil
 	}
 	if err != nil {
 		return routed{}, fmt.Errorf("start on %s: %w", repo, err)
@@ -197,7 +187,11 @@ func (s *Service) startThread(ctx context.Context, tx Tx, o opening, repo domain
 		return routed{}, fmt.Errorf("link the delivery: %w", err)
 	}
 	effects := append(out.Effects, task.Effect{Kind: task.Started, Task: out.Task.ID})
-	return routed{outcome: "started task " + string(out.Task.ID) + " on " + repo.String(), effects: effects, started: &heardLine{task: out.Task.ID, line: line}}, nil
+	started := domain.Card{Kind: domain.CardStatus, Thread: o.key, Task: out.Task.ID, Starter: domain.Thread{StartedBy: o.by, Line: &line}.Starter()}
+	return routed{
+		outcome: "started task " + string(out.Task.ID) + " on " + repo.String(), effects: effects,
+		started: &heardLine{task: out.Task.ID, line: line}, cards: []domain.Card{started},
+	}, nil
 }
 
 // notStarted is why moor refused a start, as a person reads it, empty for an error that is no refusal.

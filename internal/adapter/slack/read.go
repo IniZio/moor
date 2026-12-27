@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -54,13 +55,15 @@ type Repos interface {
 }
 
 // Reader turns what Slack sends into the domain's records. Token reads the bot token, which looks people and channels
-// up, and Domain is the workspace's address name, as in domain.slack.com, which makes a message's link.
+// up and gives the workspace's address, which makes a message's link. Log is where it warns, nil for the default.
 type Reader struct {
-	API    string
-	HTTP   *http.Client
-	Token  func(ctx context.Context) (string, error)
-	Domain string
-	Repos  Repos
+	API   string
+	HTTP  *http.Client
+	Token func(ctx context.Context) (string, error)
+	Repos Repos
+	Log   *slog.Logger
+	// site is the workspace's address, read once.
+	site workspace
 }
 
 // Read reads an envelope into an Inbound: a Said for a mention of the bot, a Pick for a press of the repository
@@ -206,11 +209,12 @@ func (r *Reader) readEvent(ctx context.Context, env Envelope) (domain.Inbound, e
 func (r *Reader) said(ctx context.Context, cb callback) (domain.Said, error) {
 	ev := cb.Event
 	root := cmpOr(ev.ThreadTS, ev.TS)
-	s := domain.Said{Thread: cb.TeamID + "/" + ev.Channel + "/" + root, Ref: ev.Channel + "/" + root + "/" + ev.TS, URL: r.link(ev, root)}
+	s := domain.Said{Thread: cb.TeamID + "/" + ev.Channel + "/" + root, Ref: ev.Channel + "/" + root + "/" + ev.TS}
 	api, err := r.api(ctx)
 	if err != nil {
 		return s, err
 	}
+	s.URL = r.link(ctx, api, cb.TeamID, ev, root)
 	who, err := api.account(ctx, ev.User)
 	if err != nil {
 		return s, err
@@ -219,7 +223,7 @@ func (r *Reader) said(ctx context.Context, cb callback) (domain.Said, error) {
 	if err != nil {
 		return s, err
 	}
-	s.Name = who.name
+	s.Name, s.Who = who.name, ev.User
 	if s.Refused = refusal(who, ch, cb.ExtShared); s.Refused != "" {
 		return s, nil
 	}
@@ -255,18 +259,6 @@ func cmpOr(a, b string) string {
 		return a
 	}
 	return b
-}
-
-// link is the address of a message: its channel and time, and its thread when it is a reply in one.
-func (r *Reader) link(ev event, root string) string {
-	if r.Domain == "" {
-		return ""
-	}
-	u := "https://" + r.Domain + ".slack.com/archives/" + ev.Channel + "/p" + strings.ReplaceAll(ev.TS, ".", "")
-	if root != ev.TS {
-		u += "?thread_ts=" + root + "&cid=" + ev.Channel
-	}
-	return u
 }
 
 // refusal is why moor takes no request from this person here, or empty when it takes it.
@@ -367,7 +359,9 @@ func (p press) team() string {
 
 func (p press) channel() string { return cmpOr(p.Channel.ID, p.Container.ChannelID) }
 
-func isPick(a action) bool { return a.ActionID == PickAction }
+// isPick tells a pick button by the start of its action id, since Slack wants each action id of a block unique and the
+// buttons of one card each add their place to it.
+func isPick(a action) bool { return strings.HasPrefix(a.ActionID, PickAction) }
 
 func (p press) ignored(id string) (domain.Inbound, bool) {
 	switch {
@@ -408,7 +402,7 @@ func (r *Reader) readPress(ctx context.Context, env Envelope) (domain.Inbound, e
 	if err != nil {
 		return domain.Inbound{}, err
 	}
-	pick := domain.Pick{Thread: p.team() + "/" + p.channel() + "/" + cmpOr(p.Message.ThreadTS, p.Container.MessageTS), Repo: repo}
+	pick := domain.Pick{Thread: p.team() + "/" + p.channel() + "/" + cmpOr(p.Message.ThreadTS, p.Container.MessageTS), Who: p.User.ID, Repo: repo}
 	if who.refused() == "" {
 		pick.By = who.person
 	}

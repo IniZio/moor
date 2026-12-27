@@ -1,6 +1,6 @@
 // Package slacktest is a Slack that speaks the few calls moor's Slack adapter makes, over Socket Mode. It serves the
-// Web API methods chat.postMessage, chat.update, chat.postEphemeral, reactions.add, users.info, conversations.info and
-// apps.connections.open, with Slack's ok and error envelope, its token and scope checks and its rate-limit answer. It
+// Web API methods auth.test, chat.postMessage, chat.update, chat.postEphemeral, reactions.add, users.info,
+// conversations.info and apps.connections.open, with Slack's ok and error envelope, its token and scope checks and its rate-limit answer. It
 // keeps what is posted, edited and reacted to, hands out the Socket Mode link, and sends envelopes down it the way Slack
 // does: one connection gets each, an envelope not acknowledged is sent again, and a person's mention, message, edit or
 // button press is an envelope the fake builds. It keeps a record of every call, so a test can say what the adapter did.
@@ -131,9 +131,12 @@ type Fake struct {
 	ephemerals []Ephemeral
 	calls      []Call
 	fails      map[string][]Failure
+	holds      map[string][]chan struct{}
 	revoked    map[string]bool
 	clock      int
 	sock       sockets
+	// site is the address auth.test gives.
+	site string
 }
 
 // New starts the fake. Close stops it.
@@ -144,8 +147,10 @@ func New() *Fake {
 		users:     map[string]User{BotUserID: {ID: BotUserID, Name: "moor", RealName: "moor"}},
 		channels:  map[string]Channel{},
 		fails:     map[string][]Failure{},
+		holds:     map[string][]chan struct{}{},
 		revoked:   map[string]bool{},
 		sock:      newSockets(),
+		site:      "https://" + Domain + ".slack.com/",
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", f.serveAPI)
