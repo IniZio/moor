@@ -46,7 +46,7 @@ func armHosts(t *testing.T, r *tryRig, id string) map[string][]string {
 	return out
 }
 
-func TestADraftTryCandidateHoldsTheBaseHostsOnlyWhenItsPermissionsAreTheBases(t *testing.T) {
+func TestADraftTryCandidateHoldsTheBaseHostsOnlyWhenItsHostsAreTheBases(t *testing.T) {
 	t.Parallel()
 	base := []string{advisoryHost + ": GET|HEAD /**"}
 	prompt := strings.Replace(depWithHosts, "Check the dependencies.", majorsFirst, 1)
@@ -63,7 +63,8 @@ func TestADraftTryCandidateHoldsTheBaseHostsOnlyWhenItsPermissionsAreTheBases(t 
 		{"a host added", strings.Replace(prompt, "    - "+advisoryHost+"\n", "    - "+advisoryHost+"\n    - other.example.org\n", 1), []string{}},
 		{"the host removed", depMajors, []string{}},
 		{"comments and key order in permissions", reordered, base},
-		{"the forge grant changed", strings.Replace(prompt, "[push, pull_request]", "[push]", 1), []string{}},
+		{"only the forge grant changed", strings.Replace(prompt, "[push, pull_request]", "[push]", 1), base},
+		{"the forge grant changed and a host added", strings.Replace(strings.Replace(prompt, "[push, pull_request]", "[push]", 1), "    - "+advisoryHost+"\n", "    - "+advisoryHost+"\n    - other.example.org\n", 1), []string{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

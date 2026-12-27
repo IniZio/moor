@@ -130,6 +130,18 @@ func defaultPushesOf(list []wire.DefaultPush) []domain.DefaultPush {
 	return out
 }
 
+func apiGrantsOf(list []wire.APIGrant) []domain.APIGrant {
+	var out []domain.APIGrant
+	for _, g := range list {
+		d := domain.APIGrant{Repo: domain.Repo{Host: domain.RepoHost(g.Host), Path: domain.RepoPath(g.Path)}}
+		for _, a := range g.Actions {
+			d.Actions = append(d.Actions, domain.ForgeAction(a))
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
 // policyOf reads the portal's answer with the settings document's own parsers.
 func policyOf(w wire.Policy) (domain.Policy, error) {
 	p := domain.Policy{
@@ -151,6 +163,7 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 	p.DefaultPush = defaultPushesOf(w.DefaultPush)
 	p.NoOwnPush = w.NoOwnPush
 	p.OwnPulls = slices.Clone(w.OwnPulls)
+	p.APIGrants = apiGrantsOf(w.APIGrants)
 	p.Copies = copiesOf(w)
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)

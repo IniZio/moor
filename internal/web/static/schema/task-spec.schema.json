@@ -242,7 +242,8 @@
             "type": "array",
             "uniqueItems": true
           },
-          "type": "object"
+          "type": "object",
+          "description": "GitHub access per repository: \".\" is the one the run started on. pull_request needs push. On another repository, comment, review and label only read it."
         },
         "push_default": {
           "additionalProperties": {

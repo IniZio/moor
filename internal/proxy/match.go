@@ -78,7 +78,11 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 		}
 	}
 	advice, off := otherFetch(pol, rules, method, path)
-	if v, ok := allows(pol, rules, method, asFetch(pol, method, path)); ok {
+	v, ok := allows(pol, rules, method, asFetch(pol, method, path))
+	if !ok {
+		v, ok = grantAllows(pol, rules, host, method, path)
+	}
+	if ok {
 		if v.bound == "" {
 			v.advice, v.forge = advice, off
 		}
@@ -112,6 +116,35 @@ func allows(pol *domain.Policy, rules []domain.Rule, method domain.Method, path 
 		}
 	}
 	return verdict{}, false
+}
+
+// grantAllows passes a request to GitHub's API on a repository the task's grants name, by a rule that adds the GitHub
+// App's credential, the one Ungranted names, with that repository bound so the token is its own. A rule of any other
+// credential carries no grant. The task's own repository gains nothing here, since what opens is within its rules.
+func grantAllows(pol *domain.Policy, rules []domain.Rule, host string, method domain.Method, path string) (verdict, bool) {
+	if host != githubAPI {
+		return verdict{}, false
+	}
+	for i, r := range rules {
+		if !slices.Contains(pol.Ungranted.Credentials, r.Credential) {
+			continue
+		}
+		for _, g := range pol.APIGrants {
+			if g.Repo.Host == pol.Repo.Host && granted(r, g, method, path) {
+				return verdict{pass: &rules[i], bound: string(g.Repo.Path)}, true
+			}
+		}
+	}
+	return verdict{}, false
+}
+
+// granted is true when both bounds open the request on g's repository: an entry of r with {repo} as that repository,
+// and the row of the table for g's actions. An entry with no {repo} that matches has passed the request already.
+// Settings narrowed narrow every grant, and no row opens what they do not.
+func granted(r domain.Rule, g domain.APIGrant, method domain.Method, path string) bool {
+	repo := string(g.Repo.Path)
+	opens := func(e domain.Entry) bool { return bind(e, repo, "", method, path) }
+	return slices.ContainsFunc(r.Allow.Entries, opens) && slices.ContainsFunc(domain.APIEntries(g.Repo, g.Actions), opens)
 }
 
 // asFetch is the path a request is judged by: for a push to a repository the task's grants give push on, the fetch of

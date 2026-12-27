@@ -57,7 +57,7 @@ func taskSpecOf(db *store.Store) func(context.Context, domain.Task) (domain.Task
 // Try's draft arm. It carries no permissions, so no caller can take reach from it.
 //
 // grantedHosts is what the task may reach: a draft gets the hosts of the saved version it is tried against only when it
-// grants the same permissions, and none otherwise.
+// lists the same hosts, and none otherwise.
 func publishSpec(db *store.Store) func(context.Context, domain.Task) (domain.TaskSpec, error) {
 	return func(ctx context.Context, t domain.Task) (domain.TaskSpec, error) {
 		spec, err := runText(db)(ctx, t)
@@ -76,8 +76,9 @@ func grantedHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain
 	return spec.Hosts, err
 }
 
-// draftHosts are the hosts of the saved version a draft's Try runs against when the draft grants what that version
-// grants, so a change to the prompt alone is measured with the network the spec has. Unsaved text grants no host.
+// draftHosts are the hosts of the saved version a draft's Try runs against when the draft lists those same hosts, so a
+// change to the prompt or to the forge grants alone is measured with the network the spec has. Unsaved text grants no
+// host, so a draft that adds, drops or loosens a host gets none.
 func draftHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.HostAllow, error) {
 	c, err := tryDraft(ctx, db, t)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -91,7 +92,7 @@ func draftHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.H
 		return nil, fmt.Errorf("the draft of task %s: %w", t.ID, err)
 	}
 	base, err := taskSpecOf(db)(ctx, domain.Task{ID: t.ID, Spec: t.Spec, SpecVersion: c.Base})
-	if err != nil || !base.SamePermissions(domain.TaskSpec(draft)) {
+	if err != nil || !base.SameHosts(domain.TaskSpec(draft)) {
 		return nil, err
 	}
 	return base.Hosts, nil

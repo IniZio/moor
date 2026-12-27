@@ -222,7 +222,21 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, 
 	p.Pushes = a.pushTargets(ctx, t)
 	p.DefaultPush = t.DefaultPushes()
 	p.NoOwnPush = !t.PushesOwn()
+	if kind == domain.BoxProxy && err == nil {
+		p.APIGrants = a.apiGrants(ctx, t)
+	}
 	return p.WithPreset(), err
+}
+
+// apiGrants are the repositories t's grants open GitHub API paths on, bounded by the repositories Settings lists,
+// which it asks GitHub for only when t grants another repository an action. A list GitHub cannot give opens none,
+// and the rest of the policy still serves; the proxy's next read asks again.
+func (a proxyAPI) apiGrants(ctx context.Context, t domain.Task) []domain.APIGrant {
+	grants, err := t.APIGrants(func() ([]domain.Repo, error) { return a.reads.listed(ctx) })
+	if err != nil {
+		a.log.Warn("no other repository's API opens: the App's installations could not be listed", "task", t.ID, "err", err)
+	}
+	return grants
 }
 
 // boxPolicy is p with what only a Box's proxy carries: the repository's own spec, the hosts t is granted, the requests

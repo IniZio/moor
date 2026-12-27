@@ -54,6 +54,10 @@ type Policy struct {
 	NoOwnPush bool
 	// DefaultPush are the task spec's push_default grants: the only way a push may update a default branch.
 	DefaultPush []DefaultPush
+	// APIGrants are the repositories besides its own that the task's grants open GitHub API paths on, which a rule
+	// that adds the GitHub App's credential passes where both its {repo} entries and the table of their actions, as
+	// APIEntries says, allow. A proxy of an earlier release reads none.
+	APIGrants []APIGrant
 	// OwnPulls are the URLs of the pull requests that moor's tasks opened on the task's repository: besides those it
 	// opens itself and those GitHub says its own account authored, the only ones the task may close.
 	OwnPulls []string

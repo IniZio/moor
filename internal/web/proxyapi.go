@@ -130,6 +130,7 @@ func policyOf(p domain.Policy) wire.Policy {
 	out.DefaultPush = defaultPushesOf(p.DefaultPush)
 	out.NoOwnPush = p.NoOwnPush
 	out.OwnPulls = p.OwnPulls
+	out.APIGrants = apiGrantsOf(p.APIGrants)
 	out.Copies = policyCopiesOf(p.Copies)
 	for i, r := range p.Rules {
 		w := wire.PolicyRule{Name: r.Name, Credential: r.Credential, Set: p.Set[r.Credential], GraphQLMutations: r.GraphQLMutations, GraphQLListed: r.GraphQLListed, Allow: entryTexts(r.Allow.Entries), Ask: entryTexts(r.Ask)}
@@ -146,6 +147,18 @@ func policyOf(p domain.Policy) wire.Policy {
 			w.Inject = &wire.Inject{BasicUser: in.User}
 		}
 		out.Rules[i] = w
+	}
+	return out
+}
+
+func apiGrantsOf(list []domain.APIGrant) []wire.APIGrant {
+	var out []wire.APIGrant
+	for _, g := range list {
+		w := wire.APIGrant{Host: string(g.Repo.Host), Path: string(g.Repo.Path)}
+		for _, a := range g.Actions {
+			w.Actions = append(w.Actions, string(a))
+		}
+		out = append(out, w)
 	}
 	return out
 }

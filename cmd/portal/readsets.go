@@ -65,6 +65,14 @@ func (r *readSets) For(ctx context.Context, own domain.Repo, home domain.Commit)
 	return s, err
 }
 
+// listed are the repositories Settings lists, the ones the App is installed on. With no list there are none.
+func (r *readSets) listed(ctx context.Context) ([]domain.Repo, error) {
+	if r.installed == nil {
+		return nil, nil
+	}
+	return r.installed(ctx)
+}
+
 // uncovered are the repositories a task would read that the App's installation does not cover: the submodules its
 // default branch declares, and the repositories its repo spec reads.
 type uncovered struct{ submodules, reads []domain.Repo }
