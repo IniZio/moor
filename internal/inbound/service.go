@@ -69,6 +69,9 @@ type Deps struct {
 	Threads Threads
 	// Cards shows a chat surface's people what a route decided; nil shows nothing.
 	Cards Cards
+	// Answers lets a line said in a thread answer the one question its task waits on, as a person does in the portal. Left
+	// nil, a said line is always a steer. Answering sets it once the portal that answers is built.
+	Answers Answers
 }
 
 type Service struct{ d Deps }

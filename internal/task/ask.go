@@ -128,7 +128,7 @@ func (s *Service) Answered(ctx context.Context, id domain.TaskID, by domain.Pers
 		if t.GaveUpSlot() {
 			return e.answeredParked(t, open), nil
 		}
-		d, err := e.run(t, op{signal: domain.Answered, settled: []domain.State{domain.Running}, reason: "answered by " + string(by)})
+		d, err := e.run(t, op{signal: domain.Answered, settled: domain.AnswerSettles, reason: "answered by " + string(by)})
 		if err != nil || open == 0 {
 			return d, err
 		}

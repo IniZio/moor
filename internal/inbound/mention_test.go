@@ -178,6 +178,8 @@ func (w *mentionWorld) ClearThreadText(_ context.Context, k domain.ThreadKey) er
 	return nil
 }
 
+func (w *mentionWorld) Asks(context.Context, domain.TaskID) ([]domain.Ask, error) { return nil, nil }
+
 // threadTask is the task the threads row of number on shop holds, empty when there is none or it holds none.
 func (w *mentionWorld) threadTask(number int) domain.TaskID {
 	c := domain.Comment{Repo: shop, Number: number}

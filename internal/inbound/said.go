@@ -1,6 +1,7 @@
 package inbound
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -57,7 +58,7 @@ func (s *Service) readOne(ctx context.Context, ev domain.InboundEvent, r SaidRea
 	for i := 0; i < raceTries && errors.Is(err, errRaced); i++ {
 		err = s.routeKept(ctx, ev, r)
 	}
-	if err == nil || ctx.Err() != nil {
+	if err == nil || ctx.Err() != nil || errors.Is(err, errClaimWait) {
 		return
 	}
 	tries, terr := s.d.Said.TriedInbound(ctx, ev.Source, ev.DeliveryID)
@@ -88,6 +89,10 @@ func (s *Service) routeKept(ctx context.Context, ev domain.InboundEvent, r SaidR
 			out, err = s.saidTx(ctx, ev, in, pre)
 		}
 	}
+	var first *answerFirst
+	if errors.As(err, &first) {
+		out, err = s.answered(ctx, ev, in, pre, first)
+	}
 	if err != nil {
 		return fmt.Errorf("route delivery %s: %w", ev.DeliveryID, err)
 	}
@@ -102,8 +107,8 @@ func (s *Service) committed(ctx context.Context, out routed) {
 	if out.heard != nil && s.d.Hands != nil {
 		s.d.Hands.HandHeld(ctx, out.heard.task, out.heard.line)
 	}
-	if out.started != nil && s.d.Seen != nil {
-		s.d.Seen.Saw(ctx, out.started.task, out.started.line)
+	if line := cmp.Or(out.started, out.answered); line != nil && s.d.Seen != nil {
+		s.d.Seen.Saw(ctx, line.task, line.line)
 	}
 	if s.d.Cards == nil {
 		return
@@ -130,11 +135,14 @@ func (s *Service) saidTx(ctx context.Context, ev domain.InboundEvent, in domain.
 }
 
 // read is what a route reads before its transaction, which holds a connection: whether the writer is a person of moor,
-// the repositories the organisation allows, and the start of the thread's task once a route asked for it.
+// the repositories the organisation allows, the start of the thread's task once a route asked for it, and whether the
+// answer road refused the line.
 type read struct {
 	known   bool
 	allowed []domain.Repo
 	start   *saidStart
+	// steer sends a thread's line to its task as a steer, never as an answer: the answer road refused it.
+	steer bool
 }
 
 // saidStart is the start of a thread's task on repo for by, read before the transaction: its number, and the task config
@@ -237,8 +245,11 @@ type routed struct {
 	effects []task.Effect
 	heard   *heardLine
 	started *heardLine
-	cards   []domain.Card
-	refused refused
+	// answered is the line that answered the question its task waited on: it gets the surface's eyes and is typed to no
+	// one, since the answer was.
+	answered *heardLine
+	cards    []domain.Card
+	refused  refused
 }
 
 func (s *Service) routeIn(ctx context.Context, tx Tx, in domain.Inbound, pre read) (routed, error) {

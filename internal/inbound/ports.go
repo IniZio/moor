@@ -33,6 +33,8 @@ type Tx interface {
 	// StartThread gives a waiting thread its task and says whether it was still waiting; of two at once, one does.
 	StartThread(ctx context.Context, k domain.ThreadKey, id domain.TaskID) (bool, error)
 	ClearThreadText(ctx context.Context, k domain.ThreadKey) error
+	// Asks lists the task's asks, answered or not, in the order they were asked.
+	Asks(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
 }
 
 // People reads the person an account is linked to, with no transaction open.

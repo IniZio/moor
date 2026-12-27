@@ -76,6 +76,8 @@ type Ask struct {
 	Undelivered string
 	// Decision is the sentence typed to the agent for a decided spec proposal, in place of its answer.
 	Decision string
+	// Line names the line said on a chat surface that gave the answer, empty for an answer given anywhere else.
+	Line string
 }
 
 // AnswerDelivery is how an ask's answer reaches its agent. AnswerInCall, the empty one, is that of an ask with nothing
