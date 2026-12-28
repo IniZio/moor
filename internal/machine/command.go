@@ -39,7 +39,7 @@ func (h *holding) tellCommands(ctx context.Context, t domain.Task) {
 		if h.typing(t.ID) {
 			return
 		}
-		send := wire.TermSend{Task: string(t.ID), Text: c.Line(), ID: c.LineID()}
+		send := wire.TermSend{Task: string(t.ID), Text: c.Line(), ID: c.LineID(), By: string(domain.TypistMoor)}
 		if err := call(ctx, h.link, wire.KindTermSend, send, &wire.TermSendReply{}); err != nil {
 			h.log.Warn("the line of a command's end not typed", "task", t.ID, "err", err)
 			return

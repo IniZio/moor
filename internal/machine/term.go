@@ -142,16 +142,21 @@ func (c *Control) TypeHeld(ctx context.Context, id domain.TaskID, text, line str
 }
 
 // typeLine sends the line to the task's runner. named says the runner got the line's name, so it notes the line by it.
+// A named line is a person's, as Type has it, and one with no name moor's own: the review prompt or an ask's answer.
 func (c *Control) typeLine(ctx context.Context, id domain.TaskID, text, line string) (domain.Task, bool, string, error) {
 	t, err := c.deskOf(ctx, id)
 	if err != nil {
 		return t, false, "", err
 	}
+	send := wire.TermSend{Task: string(id), Text: text, ID: line, By: string(domain.TypistMoor)}
+	if line != "" {
+		send.By = string(domain.TypistPerson)
+	}
 	if h, ok := c.held(t.Runner); ok && h.proto < wire.ProtoHeldLines {
-		line = ""
+		send.ID, line = "", ""
 	}
 	var out wire.TermSendReply
-	st, err := c.openOn(ctx, t, wire.KindTermSend, wire.TermSend{Task: string(id), Text: text, ID: line}, &out)
+	st, err := c.openOn(ctx, t, wire.KindTermSend, send, &out)
 	if err != nil {
 		return t, false, "", err
 	}

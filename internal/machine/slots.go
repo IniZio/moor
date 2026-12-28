@@ -104,7 +104,7 @@ func (h *holding) typeWakeLine(ctx context.Context, w wakeLine) {
 		return
 	}
 	id := domain.StartsEndedLineID(w.t.Run, w.line)
-	send := wire.TermSend{Task: string(w.t.ID), Text: w.line, ID: id}
+	send := wire.TermSend{Task: string(w.t.ID), Text: w.line, ID: id, By: string(domain.TypistMoor)}
 	if err := call(ctx, h.link, wire.KindTermSend, send, &wire.TermSendReply{}); err != nil {
 		h.log.Warn("the line of its started tasks not typed", "task", w.t.ID, "err", err)
 		return

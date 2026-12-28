@@ -30,11 +30,11 @@ func (h *holding) typeSlotBack(ctx context.Context, t domain.Task, id string) {
 	var err error
 	if h.c.cfg.AnswersDue != nil {
 		n, err = h.c.cfg.AnswersDue(ctx, t.ID, func(ask int64, text string) error {
-			return call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: text, ID: fmt.Sprintf("answer-%d-%d", t.Run, ask)}, &wire.TermSendReply{})
+			return call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: text, ID: fmt.Sprintf("answer-%d-%d", t.Run, ask), By: string(domain.TypistMoor)}, &wire.TermSendReply{})
 		})
 	}
 	if err == nil && n == 0 {
-		err = call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: domain.SlotBackLine, ID: id}, &wire.TermSendReply{})
+		err = call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: domain.SlotBackLine, ID: id, By: string(domain.TypistMoor)}, &wire.TermSendReply{})
 	}
 	if err != nil {
 		h.log.Warn("the line of a slot given back not typed", "task", t.ID, "err", err)

@@ -36,7 +36,7 @@ func TestACommandsEndIsTypedToAnIdleAgentOnce(t *testing.T) {
 	for _, l := range []wire.TaskWatchLine{execLine("t1", wire.ExecRunning, 0), execLine("t1", wire.ExecEnded, 1), execLine("t1", wire.ExecEnded, 1)} {
 		k.h.line(ctx, l)
 	}
-	want := wire.TermSend{Task: "t1", Text: "moor: exec 4 in Box main ended with exit code 1. box_exec's wait returns its output.", ID: "exec-ended@1/main/4"}
+	want := wire.TermSend{Task: "t1", Text: "moor: exec 4 in Box main ended with exit code 1. box_exec's wait returns its output.", ID: "exec-ended@1/main/4", By: string(domain.TypistMoor)}
 	if len(k.link.sends) != 1 || k.link.sends[0] != want {
 		t.Fatalf("sent %+v, want one line: %+v", k.link.sends, want)
 	}

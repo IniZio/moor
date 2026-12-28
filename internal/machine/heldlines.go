@@ -88,7 +88,7 @@ func (h *holding) keepsDesk(ctx context.Context, t domain.Task) bool {
 // to a runner before ProtoHeldLines, is noted out here, as the runner notes only the lines it held.
 func (h *holding) handHeld(ctx context.Context, t domain.Task, lines []domain.HeldLine) {
 	for _, l := range lines {
-		send := wire.TermSend{Task: string(t.ID), Text: l.Text, ID: l.ID}
+		send := wire.TermSend{Task: string(t.ID), Text: l.Text, ID: l.ID, By: string(domain.TypistPerson)}
 		if h.proto < wire.ProtoHeldLines {
 			send.ID = ""
 		}
