@@ -18,7 +18,7 @@ var taskColumns = []string{
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
 	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness", "experiments",
 	"repos", "idle_until", "prepare", "stuck_until", "awaits", "spec_version", "boxes", "arm_run", "model", "person_waits",
-	"in_thread", "session_heard",
+	"in_thread", "session_heard", "self_wake", "self_ask_end",
 }
 
 var (
@@ -70,7 +70,7 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
 		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness, experiments,
 		repos, timeOrNil(t.IdleUntil), prepare, timeOrNil(t.StuckUntil), string(t.Awaits), t.SpecVersion, t.Boxes, string(t.ArmRun), t.Model, t.PersonWaits,
-		t.InThread, t.Heard,
+		t.InThread, t.Heard, string(t.SelfWake), timeOrNil(t.SelfAskEnd),
 	}, nil
 }
 
@@ -123,13 +123,14 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		state                        string
 		deadline, keepUntil, endedAt *time.Time
 		idleUntil, stuckUntil        *time.Time
+		selfAskEnd                   *time.Time
 	)
 	dest := []any{
 		&t.ID, &t.Repo.Host, &t.Repo.Path, &t.Prompt, &t.ReviewPrompt, &t.StartedBy, &specName, &specFile, &source, &group, &rev, &context,
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
 		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness, &experiments,
 		&repos, &idleUntil, &t.Prepare, &stuckUntil, &t.Awaits, &t.SpecVersion, &t.Boxes, &t.ArmRun, &t.Model, &t.PersonWaits,
-		&t.InThread, &t.Heard,
+		&t.InThread, &t.Heard, &t.SelfWake, &selfAskEnd,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
@@ -152,6 +153,7 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 	}
 	t.CreatedAt = t.CreatedAt.UTC()
 	t.Deadline, t.KeepUntil, t.EndedAt, t.IdleUntil, t.StuckUntil = utc(deadline), utc(keepUntil), utc(endedAt), utc(idleUntil), utc(stuckUntil)
+	t.SelfAskEnd = utc(selfAskEnd)
 	return t, nil
 }
 

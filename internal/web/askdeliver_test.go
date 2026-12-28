@@ -138,7 +138,7 @@ func (openSteer) Steer(context.Context, domain.TaskID) (task.Outcome, error) {
 	return task.Outcome{}, nil
 }
 
-func (openSteer) WantSlot(context.Context, domain.TaskID) (task.Outcome, error) {
+func (openSteer) PersonWantsSlot(context.Context, domain.TaskID) (task.Outcome, error) {
 	return task.Outcome{}, nil
 }
 
@@ -148,7 +148,7 @@ type slotSteer struct {
 	wants *int
 }
 
-func (s slotSteer) WantSlot(context.Context, domain.TaskID) (task.Outcome, error) {
+func (s slotSteer) PersonWantsSlot(context.Context, domain.TaskID) (task.Outcome, error) {
 	*s.wants++
 	return task.Outcome{}, nil
 }

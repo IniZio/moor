@@ -152,7 +152,7 @@ func (seat) Steer(context.Context, domain.TaskID) (task.Outcome, error) {
 	return task.Outcome{}, nil
 }
 
-func (seat) WantSlot(context.Context, domain.TaskID) (task.Outcome, error) {
+func (seat) PersonWantsSlot(context.Context, domain.TaskID) (task.Outcome, error) {
 	return task.Outcome{}, nil
 }
 
