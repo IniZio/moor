@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // BoxAddr is the etc_hosts address that stands for the Box's own address.
@@ -61,6 +63,31 @@ func RepoSpecKeys() []RepoSpecKey {
 		{"prompts", "what a prompt started on this repository starts with: permissions: {forge: {\".\": [read, push]}}, the GitHub access it gets; leave it out for read only, or write \".\": [] for none"},
 		{string(NotifySlack), "the Slack channel, by id or #name, where a prompt to moor starts a task on this repository, and where saved tasks that notify slack tell their results; write {channel: \"#name\", default: true} to make this repository the one a new thread in that channel starts on with no question"},
 	}
+}
+
+// ChangedKeys are the keys of the settings whose value differs between s and was, in the settings' key order. A key is
+// the field whose name, written lower case with an underscore before each inner capital, is the key's name.
+func (s RepoSpec) ChangedKeys(was RepoSpec) []string {
+	now, before := reflect.ValueOf(s), reflect.ValueOf(was)
+	var out []string
+	for _, k := range RepoSpecKeys() {
+		f, _ := reflect.TypeFor[RepoSpec]().FieldByNameFunc(func(n string) bool { return snakeCase(n) == k.Name })
+		if !reflect.DeepEqual(now.FieldByIndex(f.Index).Interface(), before.FieldByIndex(f.Index).Interface()) {
+			out = append(out, k.Name)
+		}
+	}
+	return out
+}
+
+func snakeCase(s string) string {
+	var b strings.Builder
+	for i, r := range s {
+		if unicode.IsUpper(r) && i > 0 {
+			b.WriteByte('_')
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	return b.String()
 }
 
 // HostAllow is a host this repository's tasks may reach with no credential, and the requests allowed to it.
