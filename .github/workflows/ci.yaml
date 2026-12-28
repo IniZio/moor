@@ -12,7 +12,25 @@ permissions:
   contents: read
 
 jobs:
-  ci:
+  ci-static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: make setup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .tools/bin
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
+      - run: make ci-static
+
+  ci-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -40,12 +58,47 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: make setup
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - run: make ci-unit
+
+  ci-store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: moor
+          POSTGRES_DB: moor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d moor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # test-docker builds the multi-GB Box image, which does not fit in this job's time; the test-docker job runs it.
+      MOOR_SKIP_DOCKER_TESTS: "1"
+      MOOR_TEST_POSTGRES_DSN: postgres://postgres:moor@localhost:5432/moor?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: .tools/bin
-          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
-      - run: make ci
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: make ci-store
+
+  ci:
+    needs: [ci-static, ci-unit, ci-store]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PARTS_RESULT: ${{ needs.ci-static.result }} ${{ needs.ci-unit.result }} ${{ needs.ci-store.result }}
+    steps:
+      - run: test "$PARTS_RESULT" = "success success success"
 
   test-docker-shard:
     runs-on: ubuntu-latest
