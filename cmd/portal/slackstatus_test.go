@@ -391,6 +391,14 @@ func TestAMentionThatNamesTheRepositoryPostsOnlyTheStatus(t *testing.T) {
 }
 
 // statusOf is a replica's cards when the rig shows them, and nil cards when it does not.
+// lineFor is what a replica's route calls once it changed a task's line, as the portal wires it, none without cards.
+func lineFor(db *store.Store, status *slackStatus) func(context.Context, domain.Task) {
+	if status == nil {
+		return nil
+	}
+	return slackLines(db, status)
+}
+
 func (r *slackRig) statusOf(db *store.Store, allowed func(context.Context) ([]domain.Repo, error)) (inbound.Cards, *slackStatus) {
 	if !r.cards {
 		return nil, nil
