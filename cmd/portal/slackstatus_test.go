@@ -401,7 +401,7 @@ func (r *slackRig) statusOf(db *store.Store, allowed func(context.Context) ([]do
 	}
 	status := newSlackStatus(statusSetup{
 		api: r.fake.API(), botToken: func(context.Context) (string, error) { return slacktest.BotToken, nil },
-		store: statuses, allowed: allowed, publicURL: slackPublic,
+		store: statuses, allowed: allowed, publicURL: slackPublic, byEmail: !r.notByEmail,
 	})
 	return status, status
 }

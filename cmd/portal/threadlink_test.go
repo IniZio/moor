@@ -72,9 +72,12 @@ func linkAsks(t *testing.T, a *app, known []domain.Repo) asks {
 	return asks{
 		tokens: newTokens(a.key), db: db, tasks: svc, repoSpecs: repospec.New(db, repoSpecParser{}, systemClock{}, org, nil, ""),
 		taskSpecs: taskspec.New(db, taskSpecParser{}, systemClock{}), homeRepo: teamHome,
-		known: func(context.Context) ([]domain.Repo, error) { return known, nil },
+		reach: linkReach{known: func(context.Context) ([]domain.Repo, error) { return known, nil }, install: func(context.Context) string { return linkInstall }},
 	}
 }
+
+// linkInstall is the page the rig's GitHub App is installed from.
+const linkInstall = "https://github.com/apps/moor-fake/installations/new"
 
 func (r *linkRig) saveSettings(t *testing.T, repo domain.Repo, text string) {
 	t.Helper()
@@ -143,7 +146,7 @@ func TestTheProposeToolRefusesALinkItMayNotMakeInOneSentence(t *testing.T) {
 		args       map[string]any
 		want       string
 	}{
-		{"unknown", string(r.id), map[string]any{"why": "w", "repository": "example-org/nope"}, domain.LinkUnknown("example-org/nope")},
+		{"unknown", string(r.id), map[string]any{"why": "w", "repository": "example-org/nope"}, domain.LinkUnknown("example-org/nope", linkInstall)},
 		{"linked elsewhere", string(r.id), map[string]any{"why": "w", "repository": "example-org/ui-kit"}, domain.LinkElsewhere(uiKit, "#ui")},
 		{"linked here", string(r.id), map[string]any{"why": "w", "repository": "example-org/shop-lib"}, domain.LinkHere(shopLib)},
 		{"a second line as text", string(r.id), map[string]any{"why": "w", "repository": "example-org/shop-web", "text": "setup: make\n"}, domain.LinkAlone},

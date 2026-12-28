@@ -98,6 +98,11 @@ type Specs interface {
 	TaskSpecs(ctx context.Context) ([]domain.SpecFile, error)
 }
 
+// SettledRepos lists the repositories that have settings in moor, the ones its people work with.
+type SettledRepos interface {
+	RepoSpecRepos(ctx context.Context) ([]domain.Repo, error)
+}
+
 // Allowed lists the repositories the newest settings allow.
 type Allowed interface {
 	Allowed(ctx context.Context) ([]domain.Repo, error)

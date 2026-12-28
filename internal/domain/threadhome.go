@@ -45,11 +45,14 @@ func AmongText(access []StartAccess) string {
 }
 
 // NoChannelText is what a task started in a channel no repository names is told after the person's words: the channel is
-// linked to no repository and the task has no GitHub access, which repositories moor knows, and how a person links one.
+// linked to no repository and the task has no GitHub access, which repositories have settings in moor, and how a person
+// links one. With none it says so, and that any repository the person names may still be proposed.
 func NoChannelText(known []Repo) string {
 	lines := []string{"This thread has no repository of its own. This channel is linked to no repository, so you have no GitHub access."}
 	if len(known) > 0 {
-		lines = append(lines, "moor knows these repositories:")
+		lines = append(lines, "These repositories have settings in moor:")
+	} else {
+		lines = append(lines, "No repository has settings in moor yet. You may still propose any repository the person names.")
 	}
 	for i, r := range known {
 		if i == amongMax {

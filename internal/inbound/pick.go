@@ -52,12 +52,20 @@ func (s *Service) routePick(ctx context.Context, tx Tx, in domain.Inbound, pre r
 		return routed{}, err
 	}
 	out, err := s.startThread(ctx, tx, opening{key: k, by: by, delivery: in.DeliveryID, start: st}, route.Repo, *th.Line)
-	if err == nil && out.refused.why != "" {
-		note := noteCard(k, in.Pick.Who, "Not started: "+out.refused.why)
-		note.Key = out.refused.key
-		out.cards = append(out.cards, note)
+	return toldNotStarted(out, k, in.Pick.Who), err
+}
+
+// toldNotStarted adds to the cards of a start moor refused the note to who asked for it, in a note only they read: why
+// it did not start and, for a missing agent key, where to add it. A start that was made, or any other error, gets none.
+// A press and a mention take this one road.
+func toldNotStarted(out routed, k domain.ThreadKey, who string) routed {
+	if out.refused.why == "" {
+		return out
 	}
-	return out, err
+	note := noteCard(k, who, "Not started: "+out.refused.why)
+	note.Key = out.refused.key
+	out.cards = append(out.cards, note)
+	return out
 }
 
 // pickNote is what a refused press says to the presser: that only the starter picks, or that moor takes no requests from

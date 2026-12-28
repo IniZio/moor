@@ -13,9 +13,15 @@ const (
 	LinkPrompt   = "To link a repository moor knows to this channel, call propose with why and repository alone. A person applies the link in this thread."
 )
 
-// LinkUnknown refuses a link of name, which is no repository moor knows.
-func LinkUnknown(name string) string {
-	return name + " is not a repository moor knows. A person adds repositories in the portal, on the Repositories page; propose the link again once it is there."
+// LinkUnknown refuses a link of name, which is no repository moor's GitHub App is installed on. The Repositories page cannot
+// add one, so the next step is to install the App on it, at install, the page GitHub shows for that, empty while moor does
+// not know it.
+func LinkUnknown(name, install string) string {
+	step := "A GitHub owner installs the App on it from the App's page on GitHub."
+	if install != "" {
+		step = "Give the person this page to install the App on it: " + install + "."
+	}
+	return name + " is not a repository moor's GitHub App is installed on, so moor cannot link it. " + step + " Propose the link again once it is installed."
 }
 
 // LinkElsewhere refuses a link of repo, whose settings link it to channel already.

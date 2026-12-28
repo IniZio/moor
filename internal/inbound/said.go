@@ -153,7 +153,7 @@ type saidStart struct {
 	id    domain.TaskID
 	tasks task.Config
 	// thread says the start is a thread's, on no repository of its own, which may reach each of among, none for a channel no
-	// repository names, and is told names, the repositories moor knows, then.
+	// repository names, and is told names, the repositories with settings in moor, then.
 	thread bool
 	among  []domain.Repo
 	names  []domain.Repo
@@ -182,9 +182,9 @@ func (s *Service) saidStart(ctx context.Context, u unreadStart) (*saidStart, err
 		return nil, fmt.Errorf("task number: %w", err)
 	}
 	st := &saidStart{repo: u.repo, by: u.by, id: id, tasks: pinAmong(ctx, s.pinned(ctx, u.repo, u.by, id, ""), s.d.Config.PromptForge, u.among), thread: u.thread, among: u.among}
-	if u.thread && len(u.among) == 0 && s.d.Allowed != nil {
-		if st.names, err = s.d.Allowed.Allowed(ctx); err != nil {
-			return nil, fmt.Errorf("allowed repositories: %w", err)
+	if u.thread && len(u.among) == 0 && s.d.Settled != nil {
+		if st.names, err = s.d.Settled.RepoSpecRepos(ctx); err != nil {
+			return nil, fmt.Errorf("repositories with settings: %w", err)
 		}
 	}
 	return st, nil

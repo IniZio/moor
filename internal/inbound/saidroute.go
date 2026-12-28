@@ -12,7 +12,7 @@ import (
 )
 
 // notKnown is the refusal of a writer whose email no moor person has. A person is matched by email alone, never by name.
-const notKnown = "an email no moor person has"
+const notKnown = domain.RefusedNoPerson
 
 // routeSaid routes a said line by its thread. The first line of a thread opens the thread's row before it starts or asks,
 // so a second line at the same instant waits for that row and becomes a line of its task, or is refused, never a second
@@ -68,7 +68,8 @@ func (s *Service) take(ctx context.Context, tx Tx, route domain.Route, said doma
 	case domain.RouteAsk:
 		return routed{outcome: asked(route.Choices), cards: []domain.Card{askCard(o.key, said.Name, route.Choices)}}, nil
 	case domain.RouteStart, domain.RouteThread:
-		return s.startThread(ctx, tx, o, route.Repo, line)
+		out, err := s.startThread(ctx, tx, o, route.Repo, line)
+		return toldNotStarted(out, o.key, said.Who), err
 	}
 	return routed{}, fmt.Errorf("route kind %d: %w", route.Kind, errRouteKind)
 }
@@ -135,11 +136,12 @@ func waitingLine(th domain.Thread, line domain.MessageData) domain.MessageData {
 	return line
 }
 
-// refusedNote is the note to a writer who is not the starter of a thread still waiting for its pick. The refusal of a
-// guest and the like is told by the surface's reply, not here.
+// refusedNote is the note to a writer moor takes no request from, or who is not the starter of a thread still waiting for
+// its pick, in a note only they read. The first carries why moor takes none, and the surface words it with the one step
+// that exists for it.
 func refusedNote(k domain.ThreadKey, said domain.Said, why string) []domain.Card {
 	if said.Refused != "" {
-		return nil
+		return []domain.Card{{Kind: domain.CardNote, Thread: k, Who: said.Who, Refusal: said.Refused}}
 	}
 	return []domain.Card{noteCard(k, said.Who, why)}
 }

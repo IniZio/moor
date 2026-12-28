@@ -66,8 +66,8 @@ func TestALinkOfARepositoryWrittenAnotherWayOrUnknownIsRefused(t *testing.T) {
 	}
 	for _, name := range tricks {
 		text, isErr := r.propose(string(r.id), map[string]any{"why": "Link it", "repository": name})
-		if !isErr || strings.TrimSpace(text) != domain.LinkUnknown(name) {
-			t.Errorf("%q: error %v %q, want %q", name, isErr, text, domain.LinkUnknown(name))
+		if !isErr || strings.TrimSpace(text) != domain.LinkUnknown(name, linkInstall) {
+			t.Errorf("%q: error %v %q, want %q", name, isErr, text, domain.LinkUnknown(name, linkInstall))
 		}
 	}
 	if len(r.stored(t)) != 0 || r.settingsOf(t, shopWeb).N != before.N {

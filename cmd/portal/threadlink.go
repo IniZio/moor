@@ -13,9 +13,16 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// knowing gives a the repositories moor knows, which a thread's link may name.
-func (a asks) knowing(known func(context.Context) ([]domain.Repo, error)) asks {
-	a.known = known
+// linkReach is what a thread's link may name: the repositories moor knows, nil for none, and the page that installs the
+// GitHub App on one it does not, empty while moor cannot read it.
+type linkReach struct {
+	known   func(context.Context) ([]domain.Repo, error)
+	install func(context.Context) string
+}
+
+// knowing gives a what a thread's link may name.
+func (a asks) knowing(known func(context.Context) ([]domain.Repo, error), install func(context.Context) string) asks {
+	a.reach = linkReach{known, install}
 	return a
 }
 
@@ -50,7 +57,7 @@ func linkRefused(why string) error { return fmt.Errorf("%w: %s", domain.ErrRefus
 // linkTarget is the repository name names and the channel of t's thread, once t may link it there.
 func (a asks) linkTarget(ctx context.Context, t domain.Task, name string) (domain.Repo, string, error) {
 	switch {
-	case a.repoSpecs == nil || a.known == nil:
+	case a.repoSpecs == nil || a.reach.known == nil:
 		return domain.Repo{}, "", linkRefused("this portal keeps no repository settings")
 	case !t.OwnsNoRepo:
 		return domain.Repo{}, "", linkRefused(domain.LinkOwnRepo)
@@ -126,14 +133,18 @@ func (a asks) threadChannel(ctx context.Context, t domain.Task) (string, error) 
 }
 
 func (a asks) knownRepo(ctx context.Context, name string) (domain.Repo, error) {
-	all, err := a.known(ctx)
+	all, err := a.reach.known(ctx)
 	if err != nil {
 		return domain.Repo{}, fmt.Errorf("the repositories moor knows: %w", err)
 	}
 	if want, err := domain.ParseRepo(strings.TrimSpace(name)); err == nil && slices.Contains(all, want) {
 		return want, nil
 	}
-	return domain.Repo{}, linkRefused(domain.LinkUnknown(name))
+	install := ""
+	if a.reach.install != nil {
+		install = a.reach.install(ctx)
+	}
+	return domain.Repo{}, linkRefused(domain.LinkUnknown(name, install))
 }
 
 // applyLink applies the link ask of t: it saves the repository's slack line, records the answer, then gives the running

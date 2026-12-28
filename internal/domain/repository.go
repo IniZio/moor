@@ -11,6 +11,14 @@ var (
 	ErrNoMachineAlive = errors.New("no machine is online to build on")
 )
 
+// AppInstallURL is the page where the GitHub App of public name slug is installed on more repositories, empty with no slug.
+func AppInstallURL(slug string) string {
+	if slug == "" {
+		return ""
+	}
+	return "https://github.com/apps/" + slug + "/installations/new"
+}
+
 // RepositoryInfo is what the Repositories screen shows of one repository: its facts from the settings and the team's
 // home, and its warm rows on each machine.
 type RepositoryInfo struct {

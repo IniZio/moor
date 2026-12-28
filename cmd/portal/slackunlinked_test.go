@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/slack/slacktest"
 	"github.com/IniZio/moor/internal/domain"
@@ -18,10 +20,12 @@ func unlinkedRig(t *testing.T) (*slackRig, *slackReplica) {
 
 // A mention in a channel no repository names starts one task that owns no repository and holds no GitHub access: nothing
 // on the home, whose settings give prompts read and push here, and nothing on any repository. No card asks which
-// repository and no refusal is posted. The agent is told so, and which repositories moor knows.
+// repository and no refusal is posted. The agent is told so, and which repositories have settings in moor, not which ones
+// the GitHub App is installed on.
 func TestAMentionInAChannelNoRepositoryNamesStartsOneThreadWithNoGitHubAccess(t *testing.T) {
 	t.Parallel()
 	r, p := unlinkedRig(t)
+	p.hasSettings(t, slackDocs, slackWeb)
 	root := r.mentionAndPass(p, slacktest.Mention{Channel: quietChan, User: slackKai, Text: slackLine})
 	th, found := p.thread(t, quietChan+"/"+root.TS)
 	if !found || th.Task == "" {
@@ -42,7 +46,37 @@ func TestAMentionInAChannelNoRepositoryNamesStartsOneThreadWithNoGitHubAccess(t 
 		t.Errorf("posted %+v, want the one status", posted)
 	}
 	wantNoCardOrRefusal(t, r.bots())
-	wantToldNoChannel(t, got.Prompt, slackLine, "- github.com/oursky/shop-web\n- github.com/oursky/shop-api\n- github.com/oursky/shop-docs\n")
+	wantToldNoChannel(t, got.Prompt, slackLine, "These repositories have settings in moor:\n- github.com/oursky/shop-docs\n- github.com/oursky/shop-web\nIf the work needs one")
+	if strings.Contains(got.Prompt, "shop-api") {
+		t.Errorf("prompt %q names shop-api, which the App reaches and no settings name", got.Prompt)
+	}
+}
+
+// With no settings in moor yet the agent is told so in one sentence, and that it may still propose any repository the
+// person names.
+func TestAMentionInAChannelNoRepositoryNamesWithNoSettingsTellsTheAgentItMayStillProposeAny(t *testing.T) {
+	t.Parallel()
+	r, p := unlinkedRig(t)
+	root := r.mentionAndPass(p, slacktest.Mention{Channel: quietChan, User: slackKai, Text: slackLine})
+	th, _ := p.thread(t, quietChan+"/"+root.TS)
+	got, err := p.db.Load(context.Background(), th.Task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantToldNoChannel(t, got.Prompt, "No repository has settings in moor yet. You may still propose any repository the person names.")
+	if strings.Contains(got.Prompt, "- github.com/oursky/") || strings.Contains(got.Prompt, "have settings in moor:") {
+		t.Errorf("prompt %q lists repositories, want none", got.Prompt)
+	}
+}
+
+// hasSettings gives each of repos a first version of its settings, which is what lists a repository in moor.
+func (p *slackReplica) hasSettings(t *testing.T, repos ...domain.Repo) {
+	t.Helper()
+	for _, repo := range repos {
+		if _, err := p.db.SaveRepoSpec(context.Background(), domain.RepoSpecWrite{Repo: repo, Text: "# Settings\n", By: "Mia", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // With a home that is no repository a channel no repository names asks which repository, as it did.

@@ -55,6 +55,8 @@ type statusSetup struct {
 	store     statusStore
 	allowed   func(ctx context.Context) ([]domain.Repo, error)
 	publicURL string
+	// byEmail says people sign in to moor by their email, which a Slack writer moor takes no request from is told.
+	byEmail bool
 }
 
 // slackStatus shows a Slack thread's people what a route decided. Each thread keeps one message of its own: the card that
@@ -68,6 +70,7 @@ type slackStatus struct {
 	store   statusStore
 	allowed func(ctx context.Context) ([]domain.Repo, error)
 	public  string
+	byEmail bool
 	notes   taskNotes
 	pause   func(ctx context.Context, d time.Duration) bool
 	// now, when set, is the clock that tells a claim in flight from a lost one. Nil leaves it to the database's, which each
@@ -78,13 +81,13 @@ type slackStatus struct {
 func newSlackStatus(c statusSetup) *slackStatus {
 	return &slackStatus{
 		poster: &slack.Poster{API: c.api, HTTP: &http.Client{Timeout: slackTimeout}, Token: c.botToken}, store: c.store,
-		allowed: c.allowed, public: strings.TrimRight(c.publicURL, "/"), pause: wallClock{}.Wait,
+		allowed: c.allowed, public: strings.TrimRight(c.publicURL, "/"), byEmail: c.byEmail, pause: wallClock{}.Wait,
 	}
 }
 
 // portalSlackStatus is the portal's cards: the bot token is the secret slack, as the front's lookups use it.
-func portalSlackStatus(svc *settings.Service, db statusStore, allowed func(context.Context) ([]domain.Repo, error), publicURL string) *slackStatus {
-	return newSlackStatus(statusSetup{api: slack.API, botToken: orgSecret(svc, string(domain.NotifySlack)), store: db, allowed: allowed, publicURL: publicURL})
+func portalSlackStatus(svc *settings.Service, db statusStore, allowed func(context.Context) ([]domain.Repo, error), cfg config) *slackStatus {
+	return newSlackStatus(statusSetup{api: slack.API, botToken: orgSecret(svc, string(domain.NotifySlack)), store: db, allowed: allowed, publicURL: cfg.publicURL, byEmail: cfg.signIn.mode == signInOIDC})
 }
 
 // withSlackCards gives the task service the watcher that edits a status when its task ends, and gives back the cards.
@@ -94,7 +97,7 @@ func withSlackCards(tasks *task.Service, svc *settings.Service, db interface {
 	taskThreads
 }, allowed func(context.Context) ([]domain.Repo, error), cfg config, show func(context.Context, func(context.Context)),
 ) (*task.Service, *slackStatus) {
-	cards := portalSlackStatus(svc, db, allowed, cfg.publicURL)
+	cards := portalSlackStatus(svc, db, allowed, cfg)
 	cards.runner, cards.notes = show, tasks
 	ends := slackEnds(db, cards)
 	ends.runner = show
@@ -287,13 +290,16 @@ func (s *slackStatus) kept(ctx context.Context, k domain.ThreadKey, ts string, p
 	return errors.Join(posted, s.store.LoseStatus(ctx, k))
 }
 
-// note says something to one person in the thread. A refused start that lacks an agent key says where to add it, and a
-// note about a task links its page.
+// note says something to one person in the thread. A refused start that lacks an agent key says where to add it, a note
+// about a task links its page, and one to a writer moor takes no request from says why and the step that exists.
 func (s *slackStatus) note(ctx context.Context, c domain.Card, at slack.Place) error {
 	if c.Who == "" {
 		return nil
 	}
 	text := c.Text
+	if c.Refusal != "" {
+		text = domain.SaidRefusedNote(c.Refusal, s.public, s.byEmail)
+	}
 	if c.Key != "" && s.public != "" {
 		text = strings.TrimSuffix(text, ".") + ". Add it in moor: <" + s.public + "/settings/keys?set=" + url.QueryEscape(c.Key) + ">."
 	}

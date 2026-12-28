@@ -16,7 +16,8 @@ import (
 )
 
 // With the portal wired by assemble, a mention in a channel no repository names, a home set, shows no card and starts one
-// task that owns no repository of its own and holds no access, in the object form of its row, and tells its agent so.
+// task that owns no repository of its own and holds no access, in the object form of its row, and tells its agent so and
+// which repositories have settings in moor.
 func TestAsWiredAChannelNoRepositoryNamesStartsOneTaskWithNoAccessAndTheAgentIsToldSo(t *testing.T) {
 	t.Parallel()
 	p, cfg := assembledWithHome(t)
@@ -36,6 +37,7 @@ func TestAsWiredAChannelNoRepositoryNamesStartsOneTaskWithNoAccessAndTheAgentIsT
 		repos:    slackRepos{allowed: p.repos.Allowed, spec: in}, events: p.events, links: db,
 	})
 	rep := &slackReplica{db: db, events: p.events, front: front}
+	rep.hasSettings(t, shopWeb)
 	rep.linked(t)
 	if !r.fake.WaitConnections(1, 5*time.Second) {
 		t.Fatal("no link")

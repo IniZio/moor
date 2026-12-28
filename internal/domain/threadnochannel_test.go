@@ -12,7 +12,7 @@ func TestAThreadWhoseChannelNamesNoRepositoryIsToldSoAndWhichRepositoriesMoorKno
 	t.Parallel()
 	got := domain.NoChannelText([]domain.Repo{threadWeb, threadAPI})
 	want := "This thread has no repository of its own. This channel is linked to no repository, so you have no GitHub access.\n" +
-		"moor knows these repositories:\n" +
+		"These repositories have settings in moor:\n" +
 		"- github.com/oursky/shop-web\n" +
 		"- github.com/oursky/shop-api\n" +
 		"If the work needs one, ask the person in this thread which.\n" +
@@ -37,8 +37,11 @@ func TestAThreadWhoseChannelNamesNoRepositoryIsToldFortyNamesAndHowManyMore(t *t
 func TestAThreadWhoseChannelNamesNoRepositoryAndMoorKnowsNoneStillSaysHowToLinkOne(t *testing.T) {
 	t.Parallel()
 	got := domain.NoChannelText(nil)
-	if strings.Contains(got, "moor knows these") || !strings.HasSuffix(got, "\n"+domain.LinkPrompt) || !strings.Contains(got, "you have no GitHub access") {
-		t.Errorf("told %q, want no list, the no-access sentence and how to propose a link", got)
+	want := "This thread has no repository of its own. This channel is linked to no repository, so you have no GitHub access.\n" +
+		"No repository has settings in moor yet. You may still propose any repository the person names.\n" +
+		"If the work needs one, ask the person in this thread which.\n" + domain.LinkPrompt
+	if got != want {
+		t.Errorf("told\n%s\nwant\n%s", got, want)
 	}
 }
 

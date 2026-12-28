@@ -243,7 +243,7 @@ func (s *server) repositoriesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	render(w, r, http.StatusOK, repositoriesScreen(repositoriesView{
 		Page: s.settingsPageData(r), Rows: list.Rows, Stamp: stampOf(list.Rows), Note: s.repoMenu(r.Context()).Note,
-		Installed: list.Installed, AppSlug: s.appSlug(r.Context()), InstallURL: installURL(s.appSlug(r.Context())), Addable: addable,
+		Installed: list.Installed, AppSlug: s.appSlug(r.Context()), InstallURL: domain.AppInstallURL(s.appSlug(r.Context())), Addable: addable,
 	}))
 }
 
