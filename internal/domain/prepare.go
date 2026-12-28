@@ -18,6 +18,9 @@ type Prepare struct {
 	Apply int64 `json:"apply,omitempty"`
 }
 
+// SetupSource is the source of the event person that starts a Prepare nobody started by hand.
+const SetupSource EventSource = "setup"
+
 // PrepareStart is the task that prepares a repository at Commit, the default branch head its key was read at.
 type PrepareStart struct {
 	ID     TaskID

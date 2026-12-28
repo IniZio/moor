@@ -28,7 +28,7 @@ const preparePrompt = `Prepare this repository, so that later tasks start in a B
 4. Publish one short report: whether the repository is prepared, which setup command ran, how long it took, and, when it failed, the cause in one or two sentences and the command you proposed.
 `
 
-var Preparer = domain.EventPerson("setup")
+var Preparer = domain.EventPerson(domain.SetupSource)
 
 // PrepareWith has the service start a Prepare task through tasks wherever it queued a build. Call it before Start. The
 // builds queued before are still given to their machines.
