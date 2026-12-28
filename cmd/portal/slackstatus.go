@@ -40,6 +40,10 @@ type statusStore interface {
 	ReleaseStatus(ctx context.Context, k domain.ThreadKey) error
 	StatusClaim(ctx context.Context, k domain.ThreadKey) (domain.ClaimRow, bool, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
+	// WaitingQueue lists the queued tasks in the order the machines take them, and NewestNote reads a task's newest note
+	// of a phase, where its model host's usage limit is kept.
+	WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error)
+	task.Events
 }
 
 // taskNotes puts a row on a task that its page shows.
@@ -101,7 +105,7 @@ func withSlackCards(tasks *task.Service, svc *settings.Service, db interface {
 	cards.runner, cards.notes = show, tasks
 	ends := slackEnds(db, cards)
 	ends.runner = show
-	tasks.NotifyMoved(ends.moved)
+	watchTasks(tasks, ends)
 	return tasks, cards
 }
 
@@ -224,26 +228,30 @@ func (s *slackStatus) startedAs(ctx context.Context, c domain.Card, at slack.Pla
 	if claim.State == domain.ClaimPosted {
 		return s.editStatus(ctx, at, claim.At, t, c.Starter)
 	}
-	ts, err := s.poster.PostStatus(ctx, at, s.statusOf(t, c.Starter))
+	ts, err := s.poster.PostStatus(ctx, at, s.statusOf(ctx, t, c.Starter))
 	return s.kept(ctx, c.Thread, ts, err)
 }
 
-// editStatus edits the thread's message at ts to say the state of t, then reads the task again and edits once more when it
-// ended meanwhile: an edit that read the task before it ended can reach Slack after the end's edit, and the reading after
-// its own edit finds the end, so the last write to the thread is made from the newest state. It edits the one message
-// and posts nothing, and it edits at most twice, so it cannot loop.
+// editStatus edits the thread's message at ts to say the state of t, then reads the task again and edits once more when
+// it moved on and its line changed meanwhile: an edit that read the task before it moved can reach Slack after the edit of that move, and
+// the reading after its own edit finds the move, so the last write to the thread is made from the newest state. It edits
+// the one message and posts nothing, and it edits at most twice, so it cannot loop.
 func (s *slackStatus) editStatus(ctx context.Context, at slack.Place, ts string, t domain.Task, starter string) error {
-	if err := s.poster.EditStatus(ctx, at, ts, s.statusOf(t, starter)); err != nil {
+	sent := s.statusOf(ctx, t, starter)
+	if err := s.poster.EditStatus(ctx, at, ts, sent); err != nil {
 		return err //nolint:wrapcheck // the poster names the call
 	}
 	latest, err := s.store.Load(ctx, t.ID)
 	if err != nil {
 		return fmt.Errorf("load task %s after its status edit: %w", t.ID, err)
 	}
-	if _, ended := endStates[latest.State]; !ended || latest.State == t.State {
+	if latest.Version <= t.Version {
 		return nil
 	}
-	return s.poster.EditStatus(ctx, at, ts, s.statusOf(latest, starter)) //nolint:wrapcheck // the poster names the call
+	if again := s.statusOf(ctx, latest, starter); again != sent {
+		return s.poster.EditStatus(ctx, at, ts, again) //nolint:wrapcheck // the poster names the call
+	}
+	return nil
 }
 
 // settled is the claim on a thread's status once no post is in flight under it, here or on another replica, and whether
@@ -309,23 +317,22 @@ func (s *slackStatus) note(ctx context.Context, c domain.Card, at slack.Place) e
 	return s.poster.Whisper(ctx, at, c.Who, text) //nolint:wrapcheck // the poster names the call
 }
 
-// statusOf is the status line of a task: its repository, what its starter asked, whose key it runs on and what it may
-// do there, or how it ended once it did.
-func (s *slackStatus) statusOf(t domain.Task, starter string) slack.Status {
+// statusOf is the status line of a task: its repository, what its starter asked, where the task is, whose key it runs on
+// and what it may do there, or how it ended once it did. A line made with no starter's name does not say whose key.
+func (s *slackStatus) statusOf(ctx context.Context, t domain.Task, starter string) slack.Status {
 	_, own := t.KeyHolder()
 	link := ""
 	if s.public != "" {
 		link = s.public + "/tasks/" + url.PathEscape(string(t.ID))
 	}
-	state, ended := endStates[t.State]
-	if !ended {
-		state = slack.StatusRunning
-	}
 	repo, access := t.Repo, accessOf(t)
 	if t.OwnsNoRepo {
 		repo, access = domain.Repo{}, ""
 	}
-	return slack.Status{State: state, Repo: repo, Title: titleOf(domain.PromptText(t.Prompt)), Starter: starter, OwnKey: own, Access: access, Link: link}
+	return slack.Status{
+		Words: domain.ThreadLine(t, s.factsOf(ctx, t)), Ended: !t.State.Live(), Repo: repo, Title: titleOf(domain.PromptText(t.Prompt)),
+		Starter: starter, OwnKey: own && starter != "", Access: access, Link: link,
+	}
 }
 
 // titleOf is the first line of what the starter asked, with a capital.

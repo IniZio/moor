@@ -1,0 +1,163 @@
+package main
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/adapter/slack/slacktest"
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+)
+
+// linesRig is a card rig whose replicas edit a thread's status at each move of its task, as the portal does.
+func linesRig(t *testing.T) *slackRig {
+	t.Helper()
+	r := cardRig(t)
+	r.lines = true
+	return r
+}
+
+// watch has p edit its tasks' statuses at their ends alone, or as the portal does at each move.
+func (p *slackReplica) watch(lines bool) {
+	if lines {
+		watchTasks(p.tasks, p.ends)
+		return
+	}
+	p.tasks.NotifyMoved(p.ends.moved)
+}
+
+// lineOf is the thread's status as Slack shows it once the edits the replica made have landed.
+func (w *wakeRig) lineOf() string {
+	w.t.Helper()
+	w.p.ends.wait()
+	msg, ok := w.fake.Message(shopChan, w.bots()[0].TS)
+	if !ok {
+		w.t.Fatal("the thread has no status")
+	}
+	return msg.Text
+}
+
+// statusWith is the status line of a task in #shop that says words and what it may do, and no key: an edit knows the
+// starter's id and not their name.
+func statusWith(words string, id domain.TaskID) string {
+	return "*shop-web* · Fix the login copy · " + words + " · may read and push · <https://moor.test/tasks/" + string(id) + "|Open in moor>"
+}
+
+// A task that waits for a machine slot says so in its thread, with how many queued tasks go before it, and says
+// Starting then Running as it moves, in the one message the thread keeps.
+func TestAThreadsStatusSaysItWaitsForASlotAndHowManyAreAhead(t *testing.T) {
+	t.Parallel()
+	r := linesRig(t)
+	p := linkedReplica(t, r)
+	first := r.mentionAndPass(p, slacktest.Mention{Channel: shopChan, User: slackKai, Text: slackLine})
+	second := r.mentionAndPass(p, slacktest.Mention{Channel: shopChan, User: slackKai, Text: slackLine})
+	one, _ := p.thread(t, shopChan+"/"+first.TS)
+	two, _ := p.thread(t, shopChan+"/"+second.TS)
+	posted := r.bots()
+	if len(posted) != 2 {
+		t.Fatalf("posted %+v, want one status for each thread", posted)
+	}
+	t.Logf("task %s queued first: %q", one.Task, posted[0].Text)
+	t.Logf("task %s queued second: %q", two.Task, posted[1].Text)
+	if want := "*shop-web* · Fix the login copy · Waiting for a free machine slot · runs on Kai's key · may read and push · <https://moor.test/tasks/" + string(one.Task) + "|Open in moor>"; posted[0].Text != want {
+		t.Errorf("first status %q, want %q", posted[0].Text, want)
+	}
+	if want := "*shop-web* · Fix the login copy · Waiting for a free machine slot (1 ahead) · runs on Kai's key · may read and push · <https://moor.test/tasks/" + string(two.Task) + "|Open in moor>"; posted[1].Text != want {
+		t.Errorf("second status %q, want %q", posted[1].Text, want)
+	}
+	queued, err := p.db.Load(context.Background(), one.Task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rep := range []task.Report{{Kind: task.SlotTaken, Runner: "r1"}, {Kind: task.PartsUp, Run: 1, Runner: "r1"}} {
+		if _, err := p.tasks.Report(context.Background(), one.Task, rep); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.ends.wait()
+	got, _ := r.fake.Message(shopChan, posted[0].TS)
+	t.Logf("task %s taken by a machine: %q", one.Task, got.Text)
+	if want := statusWith("Running", one.Task); got.Text != want || r.posts() != 2 {
+		t.Errorf("status %q after %d posts, want %q after the two posts and edits only", got.Text, r.posts(), want)
+	}
+	staleEditIsCorrected(t, r, p, queued, posted[0].TS)
+}
+
+// An edit made from a task as it queued, which reaches Slack after the edits of its moves, leaves the line of the newest
+// state: the edit reads the task again and writes once more.
+func staleEditIsCorrected(t *testing.T, r *slackRig, p *slackReplica, queued domain.Task, ts string) {
+	t.Helper()
+	p.ends.edit(context.Background(), queued)
+	p.ends.wait()
+	got, _ := r.fake.Message(shopChan, ts)
+	if want := statusWith("Running", queued.ID); got.Text != want {
+		t.Errorf("status %q after an edit made from the task as it queued, want %q", got.Text, want)
+	}
+}
+
+// The line follows a thread's task from running to idle, to its slot given up, and back to running: each step is one edit
+// of the one message, and none is a post.
+func TestAThreadsStatusFollowsItsTaskThroughIdleAndASlotGivenUp(t *testing.T) {
+	t.Parallel()
+	w := newWakeRigOn(t, linesRig(t))
+	steps := []struct {
+		name  string
+		do    func()
+		words string
+	}{
+		{"its machine took it", func() {}, "Running"},
+		{"its agent's turn ended", func() { w.turnEnds(1) }, "Idle: reply here to continue"},
+		{"ten idle minutes", func() { w.clock.Advance(domain.ParkAfter); w.sweep() }, "Idle: its Boxes are stopped, and a reply here starts them again"},
+		{"a person's line, then its slot came back", func() {
+			w.say(0, "and the header")
+			w.report(task.Report{Kind: task.SlotBack, Run: 1, Runner: "r1"})
+		}, "Running"},
+	}
+	for _, s := range steps {
+		was := w.updates()
+		s.do()
+		line := w.lineOf()
+		t.Logf("%s: %q", s.name, line)
+		if want := statusWith(s.words, w.id); line != want || w.posts() != 1 || (s.name != steps[0].name && w.updates() == was) {
+			t.Errorf("%s: status %q after %d posts and %d edits, want %q by an edit, not a post", s.name, line, w.posts(), w.updates(), want)
+		}
+	}
+}
+
+// A task whose model host reached its usage limit says so in its thread, until when and what a person can do, and goes back
+// to running once the limit clears.
+func TestAThreadsStatusSaysTheUsageLimitAndWhenItResets(t *testing.T) {
+	t.Parallel()
+	w := newWakeRigOn(t, linesRig(t))
+	w.lineOf()
+	before := w.updates()
+	until := time.Now().Add(90 * time.Minute).Truncate(time.Second)
+	if _, err := w.p.tasks.ModelLimit(context.Background(), w.p.db, w.id, task.Limit{Host: "api.anthropic.com", Until: until}); err != nil {
+		t.Fatal(err)
+	}
+	clock := until.UTC().Format("15:04")
+	if until.UTC().Format(time.DateOnly) != time.Now().UTC().Format(time.DateOnly) {
+		clock = until.UTC().Format("2 Jan 15:04")
+	}
+	line := w.lineOf()
+	t.Logf("usage limit until %s: %q", clock, line)
+	if want := statusWith("The agent reached its usage limit until "+clock+" UTC. Reply here after that time to continue", w.id); line != want || w.updates() != before+1 {
+		t.Errorf("status %q after %d edits, want %q after %d", line, w.updates(), want, before+1)
+	}
+	if _, err := w.p.tasks.ModelLimit(context.Background(), w.p.db, w.id, task.Limit{Host: "api.anthropic.com", Until: until}); err != nil {
+		t.Fatal(err)
+	}
+	if w.lineOf(); w.updates() != before+1 {
+		t.Errorf("%d edits after the same limit heard again, want still %d", w.updates(), before+1)
+	}
+	if _, err := w.p.tasks.ModelLimit(context.Background(), w.p.db, w.id, task.Limit{Cleared: true}); err != nil {
+		t.Fatal(err)
+	}
+	line = w.lineOf()
+	t.Logf("usage limit cleared: %q", line)
+	if want := statusWith("Running", w.id); !strings.HasPrefix(line, "*shop-web*") || line != want {
+		t.Errorf("status %q after the limit cleared, want %q", line, want)
+	}
+}

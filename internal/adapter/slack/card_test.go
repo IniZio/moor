@@ -15,7 +15,7 @@ import (
 
 func running() slack.Status {
 	return slack.Status{
-		State: slack.StatusRunning, Repo: shopWeb, Title: "Fix the login copy", Starter: "Kai", OwnKey: true,
+		Repo: shopWeb, Title: "Fix the login copy", Starter: "Kai", OwnKey: true,
 		Access: "may read and push", Link: "https://moor.test/tasks/7",
 	}
 }
@@ -32,12 +32,12 @@ func TestTheStatusOfAStartIsTheDesignsLine(t *testing.T) {
 // An end says one word, and a link back to moor for the rest: why a task failed is not said in a public channel.
 func TestAnEndedTaskSaysOneWordEach(t *testing.T) {
 	t.Parallel()
-	for state, word := range map[slack.StatusState]string{slack.StatusDone: "done", slack.StatusFailed: "failed", slack.StatusStopped: "stopped", slack.StatusUnanswered: "unanswered"} {
+	for _, word := range []string{"done", "failed", "stopped", "unanswered"} {
 		s := running()
-		s.State = state
+		s.Words, s.Ended = word, true
 		want := "*shop-web* · Fix the login copy · " + word + " · <https://moor.test/tasks/7|Open in moor>"
 		if got := s.Text(); got != want {
-			t.Errorf("state %d says %q, want %q", state, got, want)
+			t.Errorf("%s says %q, want %q", word, got, want)
 		}
 	}
 }
@@ -226,7 +226,7 @@ func TestEditingAStatusChangesTheMessageItPostedAndFailsPlainly(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := running()
-	done.State = slack.StatusDone
+	done.Words, done.Ended = "done", true
 	if err := p.EditStatus(context.Background(), at, ts, done); err != nil {
 		t.Fatal(err)
 	}
