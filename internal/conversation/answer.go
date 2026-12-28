@@ -36,9 +36,11 @@ func (s *Service) Deliver(ctx context.Context, a domain.Ask, by domain.Person) (
 	if err == nil {
 		return claimed, nil
 	}
-	d, why := domain.AnswerUndelivered, err.Error()
+	d, why := domain.AnswerDue, ""
 	if seat := SeatHeld(""); errors.As(err, &seat) {
-		d, why = domain.AnswerDue, seat.queued()
+		why = seat.queued()
+	} else {
+		d, why = domain.AnswerUndelivered, plain(ctx, s.d.Tasks, a.Task, "type an answer", err)
 	}
 	got, err := s.d.Asks.Deliver(ctx, a.Task, a.ID, d, why)
 	if err != nil {
