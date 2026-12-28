@@ -9,7 +9,6 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/settings"
 )
 
 // heldRepo is the repository name names once t may change its settings: t owns none of its own, holds the repository
@@ -85,8 +84,8 @@ func (a asks) ProposeHeld(ctx context.Context, id domain.TaskID, token string, i
 	return a.proposeOver(ctx, t, cur.N, in, func() (*domain.SpecChange, error) {
 		c, err := checkedChange(ctx, "", cur, in, func(ctx context.Context, cur domain.SettingsVersion, in domain.Ask) (string, error) {
 			text, err := a.checkedRepoSpec(ctx, cur, in)
-			if err == nil && !onlyKeys(cur.Text, text, in.SpecEdits) {
-				err = linkRefused(domain.HeldMore(repo))
+			if err == nil {
+				err = heldEditRefusal(repo, cur, text, in.SpecEdits)
 			}
 			return text, err
 		})
@@ -96,45 +95,6 @@ func (a asks) ProposeHeld(ctx context.Context, id domain.TaskID, token string, i
 		c.Repo, c.Reach = repo, domain.ReachHeld
 		return c, nil
 	})
-}
-
-// onlyKeys tells whether now is was with at most the keys edits name changed, by what the settings reader makes of each:
-// a value that reaches another key, by an anchor or any form, changes that key.
-func onlyKeys(was, now string, edits []domain.SpecEdit) bool {
-	changed, err := keysChanged(settings.Diff(was, now))
-	return err == nil && !slices.ContainsFunc(changed, func(k string) bool {
-		return !slices.ContainsFunc(edits, func(e domain.SpecEdit) bool { return e.Key == k })
-	})
-}
-
-// keysChanged are the keys of a repository's settings that diff, a whole diff of them, changes in the settings' order:
-// each whose value the reader makes of the text before and after differs, and each whose lines differ.
-func keysChanged(diff []domain.DiffLine) ([]string, error) {
-	var was, now strings.Builder
-	for _, l := range diff {
-		if l.Kind != domain.DiffAdded {
-			was.WriteString(l.Text + "\n")
-		}
-		if l.Kind != domain.DiffRemoved {
-			now.WriteString(l.Text + "\n")
-		}
-	}
-	before, _, errBefore := yamlfile.ReadRepoSpec([]byte(was.String()))
-	after, _, errAfter := yamlfile.ReadRepoSpec([]byte(now.String()))
-	if err := errors.Join(errBefore, errAfter); err != nil {
-		return nil, err
-	}
-	changed := after.ChangedKeys(before)
-	for _, part := range domain.DiffByKey(diff) {
-		changed = append(changed, part.Key)
-	}
-	var out []string
-	for _, k := range domain.RepoSpecKeys() {
-		if slices.Contains(changed, k.Name) {
-			out = append(out, k.Name)
-		}
-	}
-	return out, nil
 }
 
 // applyThread applies the ask of t's thread that changes the settings of another repository: a link, or the keys of one
@@ -206,11 +166,7 @@ func (a asks) saveHeld(ctx context.Context, ask domain.Ask, by domain.Person) (i
 	if cur.N != ask.Spec.Base && cur.Text != ask.Spec.Text {
 		return 0, false, nil, linkRefused(domain.SetupStale(repo, cur.N))
 	}
-	diff, err := a.repoSpecs.DiffFrom(ctx, sr, ask.Spec.Base, ask.Spec.Text)
-	if err != nil {
-		return 0, false, nil, err //nolint:wrapcheck // the service names the spec
-	}
-	keys, err := keysChanged(diff)
+	keys, err := a.heldKeys(ctx, sr, ask)
 	if err != nil {
 		return 0, false, nil, err
 	}
@@ -230,4 +186,26 @@ func (a asks) saveHeld(ctx context.Context, ask domain.Ask, by domain.Person) (i
 		return 0, false, nil, err //nolint:wrapcheck // the service names the spec
 	}
 	return saved.Version.N, true, keys, nil
+}
+
+// heldKeys are the keys the held ask changes over its base in sr, its repository's settings, as its card shows them, in
+// the settings' order. A key with a
+// door of its own refuses the Apply, however the text that changes it was stored.
+func (a asks) heldKeys(ctx context.Context, sr domain.SettingsRepo, ask domain.Ask) ([]string, error) {
+	diff, err := a.repoSpecs.DiffFrom(ctx, sr, ask.Spec.Base, ask.Spec.Text)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the service names the spec
+	}
+	parts, err := heldChange(diffSides(diff))
+	if err != nil {
+		return nil, err
+	}
+	if why := domain.ReachHeld.KeysRefusal(ask.Spec.Repo, changedKeys(parts)); why != "" {
+		return nil, linkRefused(why)
+	}
+	keys := make([]string, len(parts))
+	for i, p := range parts {
+		keys[i] = p.Key
+	}
+	return keys, nil
 }

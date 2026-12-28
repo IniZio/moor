@@ -37,7 +37,9 @@ func (t taskScope) readHeld(ctx context.Context, s *server, name string) (*mcp.C
 	}
 	var keys strings.Builder
 	for _, k := range domain.RepoSpecKeys() {
-		fmt.Fprintf(&keys, "%s: %s\n", k.Name, k.Form)
+		if _, own := domain.OwnDoor(k.Name); !own {
+			fmt.Fprintf(&keys, "%s: %s\n", k.Name, k.Form)
+		}
 	}
 	return toolText(text + "\nTo change a key, call propose again with repository, why and " + heldEdits + ". The keys a thread changes there, each optional:\n" + keys.String() + ChannelReadsThis + "\n"), nil, nil
 }

@@ -199,10 +199,12 @@ func (c *askCards) card(ctx context.Context, t domain.Task, a domain.Ask) slack.
 	}
 	v := c.decider.Proposal(ctx, t, *a.Spec)
 	p.Diff, p.Lines = v.Diff, v.Lines
+	shown := true
 	if a.Spec.SetsUp() {
-		p.ByKey = domain.DiffByKey(v.Diff)
+		parts, err := heldChange(diffSides(v.Diff))
+		p.ByKey, shown = parts, err == nil && len(parts) > 0
 	}
-	p.Decidable = v.Read && v.Refusal == "" && len(v.Options) == 0
+	p.Decidable = shown && v.Read && v.Refusal == "" && len(v.Options) == 0
 	return p
 }
 

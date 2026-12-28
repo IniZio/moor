@@ -20,11 +20,34 @@ const (
 
 // threadKeys is the one rule of what a thread changes in the settings of a repository it owns none of: a row for each
 // reach, and the keys of the settings that row may write. A key is a whole dotted path, matched as written.
-// The held row is every key of a repository's settings, as RepoSpecKeys gives them, so a key the settings gain is one a
-// thread proposes, shown on its card.
+// The held row is every key of a repository's settings, as RepoSpecKeys gives them, but the keys with a door of their
+// own, so a key the settings gain is one a thread proposes, shown on its card.
 var threadKeys = map[ThreadReach][]string{
 	ReachLink: {string(NotifySlack)},
-	ReachHeld: repoSpecKeyNames(),
+	ReachHeld: heldKeyNames(),
+}
+
+// ownDoors are the keys of a repository's settings that change only through a door of their own, by the reach that owns
+// each: the slack key by the link, whose Apply checks the channel is the thread's own and the person's right to it, and
+// writes the line itself. A held edit is never a second door to such a key.
+var ownDoors = map[string]ThreadReach{
+	string(NotifySlack): ReachLink,
+}
+
+// doorWords are how the propose tool's text says to go through the door of each reach.
+var doorWords = map[ThreadReach]string{
+	ReachLink: "a link to this thread's channel, which you propose by giving repository with why alone",
+}
+
+// OwnDoor is the reach that owns key, a key of a repository's settings that changes only through it, and false for a
+// key with no door of its own.
+func OwnDoor(key string) (ThreadReach, bool) {
+	r, ok := ownDoors[key]
+	return r, ok
+}
+
+func heldKeyNames() []string {
+	return slices.DeleteFunc(repoSpecKeyNames(), func(k string) bool { _, own := ownDoors[k]; return own })
 }
 
 func repoSpecKeyNames() []string {
@@ -40,9 +63,13 @@ func repoSpecKeyNames() []string {
 func (r ThreadReach) KeysRefusal(repo Repo, edits []SpecEdit) string {
 	var off []string
 	for _, e := range edits {
-		if !slices.Contains(threadKeys[r], e.Key) {
-			off = append(off, strconv.Quote(e.Key))
+		if slices.Contains(threadKeys[r], e.Key) {
+			continue
 		}
+		if door, own := ownDoors[e.Key]; own && door != r {
+			return "The " + e.Key + " key of " + repo.String() + " changes only by " + doorWords[door] + ", so nothing was proposed."
+		}
+		off = append(off, strconv.Quote(e.Key))
 	}
 	if len(off) == 0 {
 		return ""
@@ -114,38 +141,9 @@ func HeldRead(repo Repo, n int, text string) string {
 	return head + " follows.\n```yaml\n" + text + "```"
 }
 
-// KeyDiff is the part of a diff of a repository's settings that holds one key: every line of it, as the whole diff marks
-// it. Key is empty for the lines before the first key.
+// KeyDiff is the change of one key of a repository's settings: the diff of its value before and after, each written the
+// one way the settings encoder writes it.
 type KeyDiff struct {
 	Key  string
 	Diff []DiffLine
-}
-
-// DiffByKey is diff, a whole diff of a repository's settings, as one part per key it changes, in the settings' key
-// order, the lines before any key first. A line that starts a key at the left margin starts that key's part.
-func DiffByKey(diff []DiffLine) []KeyDiff {
-	parts := map[string][]DiffLine{}
-	changed := map[string]bool{}
-	key := ""
-	for _, l := range diff {
-		if k, ok := topKey(l.Text); ok {
-			key = k
-		}
-		parts[key] = append(parts[key], l)
-		changed[key] = changed[key] || l.Kind != DiffSame
-	}
-	var out []KeyDiff
-	for _, k := range append([]string{""}, repoSpecKeyNames()...) {
-		if changed[k] {
-			out = append(out, KeyDiff{Key: k, Diff: parts[k]})
-		}
-	}
-	return out
-}
-
-// topKey is the key of the settings a line starts at the left margin, as name: or "name":.
-func topKey(line string) (string, bool) {
-	name, _, ok := strings.Cut(line, ":")
-	name = strings.Trim(name, "\"'")
-	return name, ok && slices.Contains(repoSpecKeyNames(), name)
 }
