@@ -154,7 +154,7 @@ func (r *Runner) termSend(st Stream) error {
 	if err := r.hasDesk(q.Task); err != nil {
 		return err
 	}
-	out, err := r.typeOrHold(q.Task, heldLine{ID: q.ID, Text: q.Text})
+	out, err := r.typeOrHold(q.Task, heldLine{ID: q.ID, Text: q.Text, By: q.By})
 	if err != nil {
 		return err
 	}
@@ -162,11 +162,12 @@ func (r *Runner) termSend(st Stream) error {
 }
 
 // heldLine is a line held for the agent. ID names a line a person typed, which is noted by it once it went in; the
-// prompt's line and a line sent with no id have none.
+// prompt's line and a line sent with no id have none. By is who wrote it, a domain.Typist, empty when the sender did not say.
 type heldLine struct {
 	ID   string   `json:"id,omitempty"`
 	Text string   `json:"text"`
 	With []string `json:"with,omitempty"`
+	By   string   `json:"by,omitempty"`
 }
 
 // ids are the ids of the people's lines l carries: its own, and those of the lines folded into it.
@@ -216,6 +217,7 @@ func (r *Runner) typeOrHold(task string, l heldLine) (wire.TermSendReply, error)
 		switch {
 		case err == nil:
 			j.markOut(l.ID)
+			r.remember(j, l)
 			return wire.TermSendReply{}, nil
 		case !holds(err):
 			return wire.TermSendReply{}, fmt.Errorf("runner: type into the session of %s: %w", task, err)
@@ -251,7 +253,7 @@ func (r *Runner) keepHeld(j *job, s wire.TaskStart) {
 	defer j.typing.Unlock()
 	for _, l := range s.Held {
 		if !j.knows(l.ID) {
-			j.held = append(j.held, heldLine{ID: l.ID, Text: l.Text})
+			j.held = append(j.held, heldLine{ID: l.ID, Text: l.Text, By: string(domain.TypistPerson)})
 		}
 	}
 	r.saveHeld(j, s.Task)
@@ -282,6 +284,7 @@ func (r *Runner) typeHeldLines(ctx context.Context, j *job, task string) []strin
 			break
 		}
 		j.held = j.held[1:]
+		r.remember(j, l)
 		for _, id := range l.ids() {
 			j.markOut(id)
 			out = append(out, id)
@@ -306,6 +309,9 @@ func (r *Runner) forgetHeld(j *job, task string) {
 	defer j.typing.Unlock()
 	j.held, j.prompt, j.out = nil, nil, nil
 	j.launch, j.listed, j.ended = "", "", false
+	r.mu.Lock()
+	j.typed = nil
+	r.mu.Unlock()
 	r.saveHeld(j, task)
 }
 
@@ -316,6 +322,7 @@ type heldFile struct {
 	Lines  []heldLine `json:"lines"`
 	Out    []string   `json:"out,omitempty"`
 	Prompt *string    `json:"prompt,omitempty"`
+	By     string     `json:"by,omitempty"`
 	Done   string     `json:"done,omitempty"`
 }
 
@@ -343,7 +350,7 @@ func (r *Runner) saveHeld(j *job, task string) {
 	r.mu.Unlock()
 	h := heldFile{Run: run, Lines: j.held, Out: slices.Sorted(maps.Keys(j.out))}
 	if j.prompt != nil {
-		h.Prompt, h.Done = &j.prompt.text, j.prompt.done
+		h.Prompt, h.By, h.Done = &j.prompt.text, j.prompt.by, j.prompt.done
 	}
 	if err := writeHeld(path, h); err != nil {
 		r.cfg.Log.Warn("keep the held lines", "task", task, "err", err)
@@ -399,6 +406,6 @@ func (r *Runner) loadHeld(j *job, f wire.Fence) {
 		}
 	}
 	if h.Prompt != nil {
-		j.prompt = &typedPrompt{text: *h.Prompt, done: h.Done}
+		j.prompt = &typedPrompt{text: *h.Prompt, by: h.By, done: h.Done}
 	}
 }

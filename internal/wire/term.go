@@ -31,6 +31,9 @@ type TermSend struct {
 	// ID names a line a person typed, so a runner that holds it notes it by the id once it typed it in. A line sent
 	// again with an id the runner holds or typed already is dropped.
 	ID string `json:"id,omitempty"`
+	// By is who wrote the line, so the runner marks the log's copy of it: moor itself, or the person whose line it
+	// carries. A portal before it sends none, and the copy is not marked.
+	By string `json:"by,omitempty"`
 }
 
 // KindTermTools says the task's MCP client listed the moor tools, so the runner types the prompt it holds.

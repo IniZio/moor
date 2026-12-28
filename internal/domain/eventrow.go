@@ -159,6 +159,8 @@ type MessageData struct {
 	Origin *Origin `json:"origin,omitempty"`
 	// Note is what a person reads under a reply posted outside moor, such as where it went when not where it was asked.
 	Note string `json:"note,omitempty"`
+	// Typed marks the log's copy of a line moor typed, with who wrote it, as the runner that typed it knows.
+	Typed *Typed `json:"typed,omitempty"`
 }
 
 // Origin is the surface, the writer's account there, the source's id of the text and its address.

@@ -129,6 +129,8 @@ type job struct {
 	tailed  string
 	asked   bool
 	told    []wire.TranscriptItem
+	// typed are the lines typed whose copy the log has yet to tell, under mu, so the copy is marked with its writer.
+	typed []typedLine
 	// turns is the count the runner adds to the session's turns, under mu.
 	turns *turnCount
 	// noted is the launch whose notes are in notes.

@@ -46,6 +46,9 @@ func (r *Runner) tailLog(ctx context.Context, j *job, f wire.Fence) bool {
 	if len(rows) == 0 {
 		return false
 	}
+	r.mu.Lock()
+	markTyped(j, rows)
+	r.mu.Unlock()
 	items := make([]wire.TranscriptItem, len(rows))
 	for i, row := range rows {
 		items[i] = wire.TranscriptItem{Kind: string(row.Kind), Data: row.Data}

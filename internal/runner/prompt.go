@@ -37,6 +37,7 @@ const (
 // after, done naming the launch that got its line last.
 type typedPrompt struct {
 	text string
+	by   string
 	done string
 }
 
@@ -60,16 +61,16 @@ func pasteable(text string) bool {
 // writes it as given to PromptFile. A prompt kept before is kept as it is. CRLF line ends are typed as LF.
 func (r *Runner) keepPrompt(ctx context.Context, j *job, s wire.TaskStart) error {
 	r.loadHeld(j, s.Fence)
-	text := strings.ReplaceAll(s.Prompt, "\r\n", "\n")
+	text, by := strings.ReplaceAll(s.Prompt, "\r\n", "\n"), domain.TypistPerson
 	switch {
 	case s.Handover != "":
-		text = LaunchPrompt(s)
+		text, by = LaunchPrompt(s), domain.TypistMoor
 	case !pasteable(text):
-		text = PromptFileLine
+		text, by = PromptFileLine, domain.TypistMoor
 	}
 	j.typing.Lock()
 	if j.prompt == nil {
-		j.prompt = &typedPrompt{text: text}
+		j.prompt = &typedPrompt{text: text, by: string(by)}
 		r.saveHeld(j, s.Task)
 	}
 	j.typing.Unlock()
@@ -121,8 +122,7 @@ func (r *Runner) keepHandover(ctx context.Context, s wire.TaskStart) error {
 
 // opening is line with the held lines after it, each after a blank line, as one prompt the agent answers in the turn it
 // starts. A held line the paste cannot carry with them stays after it, with the lines behind it.
-func opening(line string, held []heldLine) []heldLine {
-	o := heldLine{Text: line}
+func opening(o heldLine, held []heldLine) []heldLine {
 	for len(held) > 0 && pasteable(o.Text+"\n\n"+held[0].Text) {
 		o.Text += "\n\n" + held[0].Text
 		o.With = append(o.With, held[0].ids()...)
@@ -185,14 +185,14 @@ func (r *Runner) letGo(ctx context.Context, j *job, launch string, late bool) {
 		j.typing.Unlock()
 		return
 	}
-	line, note := p.text, domain.PhasePrompt
+	line, by, note := p.text, p.by, domain.PhasePrompt
 	if p.done != "" {
-		line, note = RestartLine, domain.NoteText(domain.PhasePrompt, RestartNote)
+		line, by, note = RestartLine, string(domain.TypistMoor), domain.NoteText(domain.PhasePrompt, RestartNote)
 	} else if late {
 		note = domain.NoteText(domain.PhasePrompt, ToolsLate)
 	}
 	p.done = launch
-	j.held = opening(line, j.held)
+	j.held = opening(heldLine{Text: line, By: by}, j.held)
 	r.saveHeld(j, j.task)
 	j.typing.Unlock()
 	r.typeHeld(ctx, j, j.task)
