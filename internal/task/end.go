@@ -161,8 +161,9 @@ func (e env) steerLive(t domain.Task) (decision, error) {
 
 // awaitTurn gives a thread's task that d moved to running the time by which its runner must report the agent working: a
 // line typed into an idle agent begins a turn only when the agent takes it, and a slash command or a lone key begins none.
+// A task whose agent is in a turn already waits for none: that turn's end idles it.
 func (e env) awaitTurn(d decision, err error) (decision, error) {
-	if err == nil && len(d.rows) > 0 && d.task.State == domain.Running && e.flow(d.task) == domain.Threaded {
+	if err == nil && len(d.rows) > 0 && d.task.State == domain.Running && e.flow(d.task) == domain.Threaded && !d.task.InTurn() {
 		d.task.IdleUntil = e.now.Add(domain.TurnBeginsWithin)
 	}
 	return d, err

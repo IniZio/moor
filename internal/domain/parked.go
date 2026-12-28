@@ -48,10 +48,15 @@ func (a Awaits) HoldsSlot() bool {
 const ParkAfter = 10 * time.Minute
 
 // TurnBeginsWithin is how long a thread's task that a message, or its slot coming back, ran waits for its runner to report
-// the agent working before it is idle again, as no turn began. The clock starts again when the line goes in. A typed line
-// reaches the working report in seconds: the session's watch reports on each of its events, and a watch that reopens
-// sends the session's level again after at most 5 seconds of backoff. It stays well below ParkAfter.
+// the agent working before it is idle again, as no turn began. The clock starts again when the line goes in, and on each
+// row the agent's log tells, as the agent works. A typed line reaches the working report in seconds: the session's watch
+// reports on each of its events, and a watch that reopens sends the session's level again after at most 5 seconds of
+// backoff. It stays well below ParkAfter. A task whose runner last said its agent works waits for no turn: one runs.
 const TurnBeginsWithin = 2 * time.Minute
+
+// InTurn tells a thread's task whose runner last said its agent works: a turn runs until the runner says it ended, though
+// the session began it by itself, such as on a background command's end, while the task waited.
+func (t Task) InTurn() bool { return t.Heard%2 == 1 }
 
 // HoldsNoSlot tells a waiting task that is on its machine but holds no slot there, so its Boxes stay stopped.
 func (t Task) HoldsNoSlot() bool { return t.State == Waiting && !t.Awaits.HoldsSlot() }

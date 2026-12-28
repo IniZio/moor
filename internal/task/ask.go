@@ -41,9 +41,9 @@ func (s *Service) RecordMessage(ctx context.Context, id domain.TaskID, d domain.
 
 // RecordTranscript adds the rows a harness's own log tells to the task's stream. A message or a plan is written once
 // by its source id and a tool call once for each status it reaches, so a second read of the log adds nothing. It
-// changes nothing else of the task.
+// starts again the time a thread's task waits for the turn a message began, as its agent works, and changes nothing else.
 func (s *Service) RecordTranscript(ctx context.Context, id domain.TaskID, rows []domain.TranscriptRow) (Outcome, error) {
-	return s.apply(ctx, id, func(ctx context.Context, _ env, t domain.Task) (decision, error) {
+	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		d := decision{task: t}
 		seen := map[string]bool{}
 		for _, r := range rows {
@@ -55,8 +55,17 @@ func (s *Service) RecordTranscript(ctx context.Context, id domain.TaskID, rows [
 				d.rows = append(d.rows, row{r.Kind, data})
 			}
 		}
-		return d, nil
+		return e.workSeen(d), nil
 	})
+}
+
+// workSeen starts again the time a thread's task waits for the turn a message began when d records rows of its agent's
+// log: the agent works.
+func (e env) workSeen(d decision) decision {
+	if len(d.rows) > 0 && e.awaitsTurn(d.task) {
+		d.task.IdleUntil = e.now.Add(domain.TurnBeginsWithin)
+	}
+	return d
 }
 
 // unseen is the typed data of a row from a log, and whether neither the batch nor the task holds it yet.
