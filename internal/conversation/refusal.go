@@ -11,6 +11,9 @@ import (
 // RunnerReconnecting is why a line to a running task fails while its runner's link is not there.
 const RunnerReconnecting = "The runner is reconnecting to the portal."
 
+// AgentUnreached is why a line was not typed when its fault has no words for a person, such as a closed connection.
+const AgentUnreached = "moor could not reach the agent's session."
+
 // NoLongerTyped is why a line to a task that took its last line, such as a cancelled one, fails.
 const NoLongerTyped = "This task can no longer be typed to. Re-run to continue."
 

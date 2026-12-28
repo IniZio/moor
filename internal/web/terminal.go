@@ -1,10 +1,12 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -258,15 +261,30 @@ func (s *server) pass(ctx context.Context, st io.Writer, id domain.TaskID, typ w
 		return nil
 	}
 	if !*steered && !mouseReport(b) {
-		if _, err := s.deps.Act.Steer(ctx, id); err != nil {
+		out, err := s.deps.Act.Steer(ctx, id)
+		if err != nil {
 			return nil
 		}
 		*steered = true
+		s.wokenHere(ctx, id, out)
 	}
 	if !mouseReport(b) {
 		s.deps.Keyboard.Keys(id, b)
 	}
 	return keysIn(st, b)
+}
+
+// wokenHere notes on task id that the steer out, of a key in its terminal, woke it, and who holds the keyboard: the
+// rows of a wake say a message woke it, and no message row follows a key. A steer that woke nothing notes nothing.
+func (s *server) wokenHere(ctx context.Context, id domain.TaskID, out task.Outcome) {
+	if s.deps.Notes == nil || !task.Woke(out) {
+		return
+	}
+	by, name := s.deps.Keyboard.Holder(id)
+	note := "Woken from the terminal by " + cmp.Or(name, string(by), "a person") + "."
+	if _, err := s.deps.Notes.RecordNote(context.WithoutCancel(ctx), id, note); err != nil {
+		slog.WarnContext(ctx, "note a wake from the terminal", "task", id, "err", err)
+	}
 }
 
 func resize(st io.Writer, b []byte) {
