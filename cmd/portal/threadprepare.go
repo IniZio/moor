@@ -66,8 +66,10 @@ func (p prepareEnds) ended(ctx context.Context, t domain.Task, row domain.WarmRo
 		link = strings.TrimRight(p.publicURL, "/") + "/tasks/" + url.PathEscape(string(t.ID))
 	}
 	line := domain.PrepareEndedLine(t.Repo, row, link)
-	ask, err := p.db.AddAsk(ctx, domain.Ask{Task: asked, From: warm.Preparer, Key: "prepare-ended@" + string(t.ID), Kind: domain.AskQuestion, Text: line,
-		Answered: true, Answer: "ended", By: warm.Preparer, Decision: line, Delivery: domain.AnswerDue})
+	ask, err := p.db.AddAsk(ctx, domain.Ask{
+		Task: asked, From: warm.Preparer, Key: "prepare-ended@" + string(t.ID), Kind: domain.AskQuestion, Text: line,
+		Answered: true, Answer: "ended", By: warm.Preparer, Decision: line, Delivery: domain.AnswerDue,
+	})
 	if err == nil && ask.Delivery == domain.AnswerDue {
 		_, err = p.deliver(ctx, ask, "")
 	}
