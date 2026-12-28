@@ -75,7 +75,7 @@ type slackRig struct {
 	// home is where a thread's task with no repository starts, admitted each repository Admit read.
 	home       domain.Repo
 	admitted   []domain.Repo
-	notByEmail bool // the cards speak for a deployment that signs people in by no email
+	notByEmail bool
 }
 
 func newSlackRig(t *testing.T, opts ...slacktest.Option) *slackRig {
