@@ -21,8 +21,9 @@ import (
 // its containers were removed goes only to a runner of ProtoHandover or newer, and waits for one otherwise.
 // ProtoSession is the first that serves session.scan and session.upload; the portal asks no older runner for a session.
 // ProtoRestore is the first that reads TaskStart.Session; an older runner's start carries none and starts on the summary.
+// ProtoExecWatch is the first that tells, on task.watch, each Box command that outlived its call: see ExecPart.
 const (
-	Proto             = ProtoRestore
+	Proto             = ProtoExecWatch
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -40,6 +41,7 @@ const (
 	ProtoHandover     = ProtoHeldLines + 1
 	ProtoSession      = ProtoHandover + 1
 	ProtoRestore      = ProtoSession + 1
+	ProtoExecWatch    = ProtoRestore + 1
 )
 
 type Kind string
@@ -302,6 +304,27 @@ const (
 // notes of a launch again each time a watch opens and the portal keeps each once.
 const NotePart = "note"
 
+// ExecPart is the part of a task.watch line that tells a Box command that outlived the call that started it, the one
+// Exec names. State is ExecRunning first, then one end: ExecEnded with Code its exit code, ExecKilled once a kill ended
+// it with Code the code its shell gave, or ExecGone when its Box or its files went before it wrote a code. A command
+// that ends inside its call has no line, and a line holds nothing of the command or its output. Running execs and the
+// ends no watch sent yet are levels, so a watch that opens gets them again: the portal keeps one end per exec. A
+// portal before ProtoExecWatch passes the part over.
+const ExecPart = "exec"
+
+const (
+	ExecRunning = "running"
+	ExecEnded   = "ended"
+	ExecKilled  = "killed"
+	ExecGone    = "gone"
+)
+
+// WatchExec names exec N of the launch's Box, main for the task's main Box.
+type WatchExec struct {
+	Box string `json:"box"`
+	N   int    `json:"n"`
+}
+
 type TaskWatchLine struct {
 	Fence
 	Part  string `json:"part"`
@@ -316,6 +339,8 @@ type TaskWatchLine struct {
 	// Transcript, on a line of Part TranscriptPart, is what the harness's own log told since the last such line. A
 	// portal that does not know the part passes the line over.
 	Transcript *Transcript `json:"transcript,omitempty"`
+	// Exec, on a line of Part ExecPart, is the exec the line tells.
+	Exec *WatchExec `json:"exec,omitempty"`
 }
 
 // TurnEnded says a session line tells the end of the agent's turn number Turn: done, idle, or failed with an error.
