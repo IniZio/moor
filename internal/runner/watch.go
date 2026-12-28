@@ -98,8 +98,8 @@ func (r *Runner) edges(st Stream, lines <-chan wire.TaskWatchLine, gone <-chan s
 	}
 }
 
-// levels is a line for each part the host shows and each session last heard, for one task or,
-// with task empty, for all.
+// levels is a line for each part the host shows, each exec watched and each session last heard, for one task or, with
+// task empty, for all.
 func (r *Runner) levels(task string) ([]wire.TaskWatchLine, error) {
 	held, err := r.list(r.ctx)
 	if err != nil {
@@ -113,6 +113,7 @@ func (r *Runner) levels(task string) ([]wire.TaskWatchLine, error) {
 		for _, p := range h.Parts {
 			out = append(out, wire.TaskWatchLine{Fence: h.Fence, Part: p.Name, State: p.State})
 		}
+		out = append(out, r.execLevels(h.Fence.Task)...)
 		out = append(out, r.jobLevels(h.Fence)...)
 	}
 	return out, nil

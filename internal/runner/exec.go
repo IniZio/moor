@@ -81,6 +81,7 @@ func (r *Runner) boxExecWait(st Stream) error {
 	if err != nil {
 		return err
 	}
+	r.lookedAt(s.Fence, e, look, toldRunning)
 	got, err := r.execResult(s.Task, e, look)
 	if err != nil {
 		return err
@@ -101,24 +102,34 @@ func (r *Runner) boxExecKill(st Stream) error {
 		return err
 	}
 	e := domain.Exec{Box: name, N: s.N}
-	look, err := r.awaitExec(s.Task, e, 0)
-	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
-		if err != nil || look.State != domain.ExecRunning {
-			break
-		}
-		if err = r.cfg.Host.SignalExec(r.ctx, s.Task, name, s.N, sig); err != nil {
-			return fmt.Errorf("runner: signal exec %d in Box %s of %s: %w", s.N, name, s.Task, err)
-		}
-		look, err = r.awaitExec(s.Task, e, execGrace)
-	}
+	look, err := r.killExec(s.Task, e)
 	if err != nil {
 		return err
 	}
+	r.lookedAt(s.Fence, e, look, toldStopping)
 	got, err := r.execResult(s.Task, e, look)
 	if err != nil {
 		return err
 	}
 	return reply(st, got)
+}
+
+// killExec signals a running exec until it ends or SIGKILL's grace passed, and gives how it stands then.
+func (r *Runner) killExec(task string, e domain.Exec) (ExecLook, error) {
+	look, err := r.awaitExec(task, e, 0)
+	if err == nil && look.State == domain.ExecRunning {
+		r.tellExec(task, e, seenKill, 0)
+	}
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
+		if err != nil || look.State != domain.ExecRunning {
+			break
+		}
+		if err = r.cfg.Host.SignalExec(r.ctx, task, e.Box, e.N, sig); err != nil {
+			return look, fmt.Errorf("runner: signal exec %d in Box %s of %s: %w", e.N, e.Box, task, err)
+		}
+		look, err = r.awaitExec(task, e, execGrace)
+	}
+	return look, err
 }
 
 func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (ExecLook, error) {

@@ -112,6 +112,8 @@ type fakeHost struct {
 	downGate, downBegun chan struct{}
 
 	execs map[domain.BoxName][]*fakeExec
+	// execLooks and boxLooks count the looks at one exec and at all of a Box's.
+	execLooks, boxLooks int
 	warmSaves
 }
 
