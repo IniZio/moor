@@ -74,7 +74,7 @@ func (s *server) deskBox(here func(http.ResponseWriter, *http.Request, domain.Ta
 		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": conversation.Words(r.Context(), err, "moor could not read the ask", "box ask not read", "task", id)})
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": faultWords(r.Context(), err, "moor could not read the ask", "box ask not read", "task", id)})
 			return
 		}
 		// A replica that begins to stop ends the ask, as it ends the Box waits of its MCP tools, so it answers while its
@@ -282,7 +282,7 @@ func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
 	var a execAsk
 	if err := json.NewDecoder(io.LimitReader(r.Body, maxExecAsk)).Decode(&a); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": conversation.Words(r.Context(), err, "moor could not read the exec ask", "exec ask not read", "task", id)})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": faultWords(r.Context(), err, "moor could not read the exec ask", "exec ask not read", "task", id)})
 		return
 	}
 	var out any

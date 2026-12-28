@@ -12,7 +12,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -104,7 +103,7 @@ func (s *server) startTryOf(w http.ResponseWriter, r *http.Request, in domain.Tr
 	}
 	out := map[string]any{"id": id, "url": "/tries/" + n}
 	if err != nil {
-		out["failed"] = conversation.Words(ctx, err, tryCutShort, "try start cut short", "try", id)
+		out["failed"] = faultWords(ctx, err, tryCutShort, "try start cut short", "try", id)
 	}
 	writeJSON(w, http.StatusCreated, out)
 }

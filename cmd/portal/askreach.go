@@ -59,7 +59,7 @@ func (a asks) reachOf(ctx context.Context, t domain.Task, c domain.SpecChange) (
 	only, err := a.taskSpecs.PermissionsOnly(ctx, c.File, c.Base, c.Text)
 	if err != nil {
 		why := fmt.Sprintf("moor could not read version %d of %s", c.Base, c.File)
-		return said(domain.AppliedReach{Unread: conversation.Words(ctx, err, why, "reach of a proposal not read", "task", t.ID)}), next
+		return said(domain.AppliedReach{Unread: conversation.RenderWords(ctx, err, why, "reach of a proposal not read", "task", t.ID)}), next
 	}
 	r.Later = !only
 	base, err := taskSpecOf(a.db)(ctx, t)
@@ -72,7 +72,7 @@ func (a asks) reachOf(ctx context.Context, t domain.Task, c domain.SpecChange) (
 		before, err = a.policyBy(ctx, by, t)
 	}
 	if err != nil {
-		return said(domain.AppliedReach{Unread: conversation.Words(ctx, err, "moor could not read what this run reaches now", "reach of a proposal not read", "task", t.ID)}), next
+		return said(domain.AppliedReach{Unread: conversation.RenderWords(ctx, err, "moor could not read what this run reaches now", "reach of a proposal not read", "task", t.ID)}), next
 	}
 	return func(ctx context.Context) domain.AppliedReach {
 		ctx, cancel := context.WithDeadline(ctx, by)

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -313,7 +312,7 @@ func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange)
 	hosts, err := s.deps.TaskSpecs.HostLines(ctx, c.File, c.Base, c.Text)
 	if err != nil {
 		return []string{"The hosts it changes cannot be read: " +
-			conversation.Words(ctx, err, "moor could not read the version it was proposed on", "hosts of a proposal not read", "task", t.ID)}, "", changes
+			renderWords(ctx, err, "moor could not read the version it was proposed on", "hosts of a proposal not read", "task", t.ID)}, "", changes
 	}
 	return domain.AccessLines(changes, hosts), "", changes
 }
