@@ -39,15 +39,15 @@ func (w *wakeRig) lineOf() string {
 	return msg.Text
 }
 
-// statusWith is the status line of a task in #shop that says words and what it may do, and no key: an edit knows the
-// starter's id and not their name.
+// statusWith is the status line of a live task Kai started in #shop that says words, whose key it runs on and what it
+// may do: every edit says the same facts as the first post.
 func statusWith(words string, id domain.TaskID) string {
-	return "*shop-web* · Fix the login copy · " + words + " · may read and push · <https://moor.test/tasks/" + string(id) + "|Open in moor>"
+	return "*shop-web* · Fix the login copy · " + words + " · runs on Kai's key · may read and push · <https://moor.test/tasks/" + string(id) + "|Open in moor>"
 }
 
-// A task that waits for a machine slot says so in its thread, with how many queued tasks go before it, and says
-// Starting then Running as it moves, in the one message the thread keeps.
-func TestAThreadsStatusSaysItWaitsForASlotAndHowManyAreAhead(t *testing.T) {
+// A task that waits for a machine slot says so in its thread, and says Running as it moves, in the one message the
+// thread keeps. The line gives no count of the tasks ahead, which no edit would keep true as they are taken.
+func TestAThreadsStatusSaysItWaitsForASlot(t *testing.T) {
 	t.Parallel()
 	r := linesRig(t)
 	p := linkedReplica(t, r)
@@ -64,7 +64,7 @@ func TestAThreadsStatusSaysItWaitsForASlotAndHowManyAreAhead(t *testing.T) {
 	if want := "*shop-web* · Fix the login copy · Waiting for a free machine slot · runs on Kai's key · may read and push · <https://moor.test/tasks/" + string(one.Task) + "|Open in moor>"; posted[0].Text != want {
 		t.Errorf("first status %q, want %q", posted[0].Text, want)
 	}
-	if want := "*shop-web* · Fix the login copy · Waiting for a free machine slot (1 ahead) · runs on Kai's key · may read and push · <https://moor.test/tasks/" + string(two.Task) + "|Open in moor>"; posted[1].Text != want {
+	if want := "*shop-web* · Fix the login copy · Waiting for a free machine slot · runs on Kai's key · may read and push · <https://moor.test/tasks/" + string(two.Task) + "|Open in moor>"; posted[1].Text != want {
 		t.Errorf("second status %q, want %q", posted[1].Text, want)
 	}
 	queued, err := p.db.Load(context.Background(), one.Task)
@@ -110,10 +110,8 @@ func TestAThreadsStatusFollowsItsTaskThroughIdleAndASlotGivenUp(t *testing.T) {
 		{"its machine took it", func() {}, "Running"},
 		{"its agent's turn ended", func() { w.turnEnds(1) }, "Idle: reply here to continue"},
 		{"ten idle minutes", func() { w.clock.Advance(domain.ParkAfter); w.sweep() }, "Idle: its Boxes are stopped, and a reply here starts them again"},
-		{"a person's line, then its slot came back", func() {
-			w.say(0, "and the header")
-			w.report(task.Report{Kind: task.SlotBack, Run: 1, Runner: "r1"})
-		}, "Running"},
+		{"a person's line", func() { w.say(0, "and the header") }, "Waiting for a free machine slot to carry on"},
+		{"its slot came back", func() { w.report(task.Report{Kind: task.SlotBack, Run: 1, Runner: "r1"}) }, "Running"},
 	}
 	for _, s := range steps {
 		was := w.updates()
@@ -126,8 +124,8 @@ func TestAThreadsStatusFollowsItsTaskThroughIdleAndASlotGivenUp(t *testing.T) {
 	}
 }
 
-// A task that asks a person says it needs them, and once its slot is given up that its Boxes are stopped and an answer
-// starts them again.
+// A task that asks a person says it needs them, once its slot is given up that its Boxes are stopped and an answer
+// starts them again, once answered that it waits for its slot, and Running once the slot is back.
 func TestAThreadsStatusSaysItNeedsAnAnswerAndWhenItsBoxesAreStopped(t *testing.T) {
 	t.Parallel()
 	w := newWakeRigOn(t, linesRig(t))
@@ -147,6 +145,46 @@ func TestAThreadsStatusSaysItNeedsAnAnswerAndWhenItsBoxesAreStopped(t *testing.T
 	}
 	if want := statusWith("Needs you. Its Boxes are stopped, and an answer starts them again", w.id); parked != want || w.posts() != 1 {
 		t.Errorf("parked: status %q after %d posts, want %q", parked, w.posts(), want)
+	}
+	if _, err := w.p.tasks.Answered(context.Background(), w.id, "kai@example.com", 0); err != nil {
+		t.Fatal(err)
+	}
+	answered := w.lineOf()
+	t.Logf("parked, then answered: %q", answered)
+	if want := statusWith("Waiting for a free machine slot to carry on", w.id); answered != want {
+		t.Errorf("answered: status %q, want %q", answered, want)
+	}
+	w.report(task.Report{Kind: task.SlotBack, Run: 1, Runner: "r1"})
+	back := w.lineOf()
+	t.Logf("answered, then its slot came back: %q", back)
+	if want := statusWith("Running", w.id); back != want || w.posts() != 1 {
+		t.Errorf("slot back: status %q after %d posts, want %q", back, w.posts(), want)
+	}
+}
+
+// The line says whose key the task runs on in its first post and in every edit while it lives, as an idle task after
+// one turn; its end says how it ended and no key, as before.
+func TestAThreadsStatusKeepsWhoseKeyUntilItsTaskEnds(t *testing.T) {
+	t.Parallel()
+	w := newWakeRigOn(t, linesRig(t))
+	first := w.bots()[0].Text
+	w.turnEnds(1)
+	idle := w.lineOf()
+	if _, err := w.p.tasks.End(context.Background(), w.id); err != nil {
+		t.Fatal(err)
+	}
+	ended := w.lineOf()
+	t.Logf("first post: %q", first)
+	t.Logf("one turn, idle: %q", idle)
+	t.Logf("ended: %q", ended)
+	if want := statusWith("Waiting for a free machine slot", w.id); first != want {
+		t.Errorf("first post %q, want %q", first, want)
+	}
+	if want := statusWith("Idle: reply here to continue", w.id); idle != want {
+		t.Errorf("idle %q, want %q", idle, want)
+	}
+	if want := "*shop-web* · Fix the login copy · done · <https://moor.test/tasks/" + string(w.id) + "|Open in moor>"; ended != want {
+		t.Errorf("ended %q, want %q", ended, want)
 	}
 }
 

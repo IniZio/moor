@@ -84,7 +84,7 @@ func TestEveryStateAndEveryWaitHasWordsInTheThreadLine(t *testing.T) {
 	}
 	now := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
 	for _, task := range everyPlace(waits) {
-		for _, f := range []ThreadFacts{{Now: now}, {Now: now, Ahead: 3}, {Now: now, Limited: true, LimitUntil: now.Add(time.Hour)}} {
+		for _, f := range []ThreadFacts{{Now: now}, {Now: now, Limited: true, LimitUntil: now.Add(time.Hour)}} {
 			if got := ThreadLine(task, f); got == "" {
 				t.Errorf("state %s, wait %q, facts %+v: an empty line, want words", task.State, task.Awaits, f)
 			}
@@ -110,8 +110,7 @@ func TestTheThreadLineSaysWhyNothingIsHappening(t *testing.T) {
 		f    ThreadFacts
 		want string
 	}{
-		{"queued behind two", Task{State: Queued}, ThreadFacts{Ahead: 2}, "Waiting for a free machine slot (2 ahead)"},
-		{"queued first", Task{State: Queued}, ThreadFacts{}, "Waiting for a free machine slot"},
+		{"queued", Task{State: Queued}, ThreadFacts{}, "Waiting for a free machine slot"},
 		{"idle", Task{State: Waiting, Awaits: AwaitsIdle}, ThreadFacts{}, "Idle: reply here to continue"},
 		{"idle with its slot given up", Task{State: Waiting, Awaits: AwaitsIdleParked}, ThreadFacts{}, "Idle: its Boxes are stopped, and a reply here starts them again"},
 		{"asked", Task{State: Waiting}, ThreadFacts{}, "Needs you"},
