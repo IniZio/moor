@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/machine"
@@ -93,7 +95,7 @@ func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, settings 
 	}
 	subs, left, err := r.submodules(ctx, own)
 	if err != nil {
-		return domain.ReadSet{}, nil, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
+		return domain.ReadSet{}, nil, gitHubRefused(ctx, fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub", own.Path), err)
 	}
 	s := domain.NewReadSet(own, subs, pins)
 	s.LeftOut = left
@@ -106,9 +108,19 @@ func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, settings 
 	}
 	covered, notReads, err := r.covered(ctx, own, reads)
 	if err != nil {
-		return domain.ReadSet{}, nil, &domain.RefusedError{Reason: fmt.Sprintf("the repositories the repo spec of %s reads could not be checked on GitHub: %v", own.Path, err)}
+		return domain.ReadSet{}, nil, gitHubRefused(ctx, fmt.Sprintf("the repositories the repo spec of %s reads could not be checked on GitHub", own.Path), err)
 	}
 	return s.WithSpecReads(covered), notReads, nil
+}
+
+// gitHubRefused refuses with why, and the status GitHub answered when it answered one. The fault itself, which can
+// carry a URL or an address, goes to the log alone.
+func gitHubRefused(ctx context.Context, why string, err error) *domain.RefusedError {
+	slog.WarnContext(ctx, "read set not worked out", "why", why, "err", err)
+	if status, ok := github.Answered(err); ok {
+		why += fmt.Sprintf(": GitHub answered %d", status)
+	}
+	return &domain.RefusedError{Reason: why}
 }
 
 // covered splits reads into those on own's forge that the App's installation covers and the rest.

@@ -16,6 +16,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/answer"
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/inbound"
 	"github.com/IniZio/moor/internal/settings"
@@ -44,7 +45,7 @@ type githubApp struct {
 }
 
 // errNoApp is a GitHub call made while the settings hold no App.
-var errNoApp = errors.New("the settings hold no GitHub App")
+var errNoApp = fmt.Errorf("%w", conversation.Refusal("the settings hold no GitHub App"))
 
 // adapter is the adapter of the settings' App now.
 func (g *githubApp) adapter(ctx context.Context) (*github.Adapter, error) {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/bradleyfalzon/ghinstallation/v2"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/google/go-github/v88/github"
 
@@ -42,6 +43,32 @@ func sourceError(ctx context.Context, err error) error {
 		return &domain.SourceError{Reason: "the connection to GitHub broke off", Down: true, Err: err}
 	}
 	return err
+}
+
+// Answered is the HTTP status GitHub answered a failed call with, through its API or git, when it answered one.
+func Answered(err error) (int, bool) {
+	if resp, _ := answerOf(err); resp != nil {
+		return resp.StatusCode, true
+	}
+	for status, sentinel := range map[int]error{
+		http.StatusUnauthorized: transport.ErrAuthenticationRequired,
+		http.StatusForbidden:    transport.ErrAuthorizationFailed,
+		http.StatusNotFound:     transport.ErrRepositoryNotFound,
+	} {
+		if errors.Is(err, sentinel) {
+			return status, true
+		}
+	}
+	return 0, false
+}
+
+// Unreached words a failed call to GitHub for a page or a stored row: the status GitHub answered, else that moor could
+// not reach it. It carries no URL, address or git text.
+func Unreached(err error) string {
+	if status, ok := Answered(err); ok {
+		return fmt.Sprintf("GitHub answered %d", status)
+	}
+	return "moor could not reach GitHub"
 }
 
 func answerOf(err error) (*http.Response, string) {

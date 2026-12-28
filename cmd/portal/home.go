@@ -169,7 +169,7 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 	cancel()
 	if err != nil {
 		h.mu.Lock()
-		h.failure = err.Error()
+		h.failure = gitHubWords(err)
 		h.mu.Unlock()
 		h.log.Warn("organisation home not fetched", "repo", h.repo, "err", err)
 		return err
@@ -234,7 +234,7 @@ func (h *homeRepo) pull(ctx context.Context) (githome.Snapshot, error) {
 	}
 	snap, err := h.fetch(ctx, githome.Remote{URL: h.url(h.repo), Branch: h.branch, Token: token})
 	if err != nil {
-		return githome.Snapshot{}, errors.New(strings.ReplaceAll(err.Error(), token, "***"))
+		return githome.Snapshot{}, fmt.Errorf("fetch the organisation home: %w", githome.Redact(err, token))
 	}
 	return snap, nil
 }
