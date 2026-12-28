@@ -196,7 +196,7 @@ func (l *lineTaker) Steer(context.Context, domain.TaskID) (task.Outcome, error) 
 	return task.Outcome{}, nil
 }
 
-func (l *lineTaker) WantSlot(context.Context, domain.TaskID) (task.Outcome, error) {
+func (l *lineTaker) PersonWantsSlot(context.Context, domain.TaskID) (task.Outcome, error) {
 	return task.Outcome{}, nil
 }
 

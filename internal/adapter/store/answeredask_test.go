@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -15,8 +16,10 @@ func TestAnAskAddedAnsweredIsNeverOpen(t *testing.T) {
 	createTask(t, s, "t1")
 	by := domain.ServicePerson("preparer")
 	line := "Prepare of forge.example/acme/shop ended: ready"
-	in := domain.Ask{Task: "t1", Key: "prepare-ended@p1", Kind: domain.AskQuestion, From: by, Text: line,
-		Answered: true, Answer: "ended", By: by, Decision: line, Delivery: domain.AnswerDue}
+	in := domain.Ask{
+		Task: "t1", Key: "prepare-ended@p1", Kind: domain.AskQuestion, From: by, Text: line,
+		Answered: true, Answer: "ended", By: by, Decision: line, Delivery: domain.AnswerDue,
+	}
 	got, err := s.AddAsk(ctx, in)
 	if err != nil || !got.Answered || got.Answer != "ended" || got.By != by || got.Decision != line || got.Delivery != domain.AnswerDue || got.AnsweredAt.IsZero() {
 		t.Fatalf("the stored ask %+v %v, want it answered ended by %s with the line due to be typed", got, err, by)
@@ -28,10 +31,8 @@ func TestAnAskAddedAnsweredIsNeverOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range notices {
-		if n.Ask != nil && n.Ask.Open() {
-			t.Errorf("a notice of an open ask %+v, want the ask answered", *n.Ask)
-		}
+	if i := slices.IndexFunc(notices, func(n domain.Notice) bool { return n.Ask != nil && n.Ask.Open() }); i >= 0 {
+		t.Errorf("a notice of an open ask %+v, want the ask answered", *notices[i].Ask)
 	}
 	again, err := s.AddAsk(ctx, domain.Ask{Task: "t1", Key: in.Key, Kind: domain.AskQuestion, From: by, Text: "other"})
 	if err != nil || again.ID != got.ID || !again.Answered || again.Text != line {
