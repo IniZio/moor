@@ -35,26 +35,13 @@ func PlaceOf(thread string) (Place, error) {
 	return Place{Channel: parts[1], Thread: parts[2]}, nil
 }
 
-// StatusState is where the task a thread started is, as its status line says.
-type StatusState int
-
-const (
-	// StatusRunning is the line of a start: whose key it runs on and what it may do.
-	StatusRunning StatusState = iota
-	StatusDone
-	StatusFailed
-	// StatusStopped is a task that was cancelled or superseded.
-	StatusStopped
-	// StatusUnanswered is a task whose ask nobody answered in time, which the task page calls Unanswered.
-	StatusUnanswered
-)
-
-var endWords = map[StatusState]string{StatusDone: "done", StatusFailed: "failed", StatusStopped: "stopped", StatusUnanswered: "unanswered"}
-
 // Status is the one message a thread keeps of its task. Nothing of the task's pages, files or failures goes in it, since
 // everyone in the channel reads it: an end says one word and links to moor for the rest.
 type Status struct {
-	State StatusState
+	// Words say where the task is, as domain.ThreadLine words them, and Ended tells that the task ended, so Words are its
+	// end and the line adds no key or access.
+	Words string
+	Ended bool
 	Repo  domain.Repo
 	// Title is the start of what the starter asked, which is cut to one short line.
 	Title   string
@@ -75,9 +62,10 @@ func (s Status) Text() string {
 	if title := oneLine(s.Title); title != "" {
 		parts = append(parts, escape(title))
 	}
-	if word, ended := endWords[s.State]; ended {
-		parts = append(parts, word)
-	} else {
+	if s.Words != "" {
+		parts = append(parts, escape(s.Words))
+	}
+	if !s.Ended {
 		if s.OwnKey {
 			parts = append(parts, "runs on "+escape(s.Starter)+"'s key")
 		}

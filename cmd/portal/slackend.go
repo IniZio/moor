@@ -8,12 +8,13 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/slack"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
-// Edit makes the thread's status say how the task ended. A post of it in flight is waited for and then edited; a thread
+// Edit makes the thread's status say where the task is now, or how it ended. A post of it in flight is waited for and then edited; a thread
 // with no claim yet is left to its status, which reads the task once it claims.
 func (s *slackStatus) Edit(ctx context.Context, t domain.Task, th endedThread) {
-	if _, ended := endStates[t.State]; th.status == "" || !ended {
+	if th.status == "" {
 		return
 	}
 	at, err := slack.PlaceOf(th.key.Ref)
@@ -21,13 +22,15 @@ func (s *slackStatus) Edit(ctx context.Context, t domain.Task, th endedThread) {
 		err = s.ended(ctx, t, th.key, at)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "slack: edit a status at the task's end", "task", t.ID, "thread", th.key.Ref, "err", err)
-		s.told(ctx, t.ID, err, "The Slack status does not say how the task ended, as ")
+		slog.WarnContext(ctx, "slack: edit a status at the task's move", "task", t.ID, "thread", th.key.Ref, "err", err)
+		if !t.State.Live() {
+			s.told(ctx, t.ID, err, "The Slack status does not say how the task ended, as ")
+		}
 	}
 }
 
-// ended edits the thread's message into the end of t once no post is in flight on it, and says why it cannot when the
-// message was lost.
+// ended edits the thread's message into where t is now, its end or where it waits, once no post is in flight on it, and
+// says why it cannot when the message was lost.
 func (s *slackStatus) ended(ctx context.Context, t domain.Task, k domain.ThreadKey, at slack.Place) error {
 	claim, found, err := s.settled(ctx, k)
 	switch {
@@ -36,14 +39,14 @@ func (s *slackStatus) ended(ctx context.Context, t domain.Task, k domain.ThreadK
 	case claim.State != domain.ClaimPosted:
 		return errLostStatus
 	}
-	return s.retried(ctx, func(ctx context.Context) error { return s.poster.EditStatus(ctx, at, claim.At, s.statusOf(t, "")) })
+	return s.retried(ctx, func(ctx context.Context) error { return s.editStatus(ctx, at, claim.At, t, k) })
 }
 
-// endStates are how a task ends, and the word each says, as the task page says it: stopped for a task cancelled or
-// replaced, and every other end its own name.
-var endStates = map[domain.State]slack.StatusState{
-	domain.Done: slack.StatusDone, domain.Failed: slack.StatusFailed, domain.Unanswered: slack.StatusUnanswered,
-	domain.Cancelled: slack.StatusStopped, domain.Superseded: slack.StatusStopped,
+// watchTasks has ends edit the thread's status of each task of tasks as it ends, and whenever the words of a live one
+// change, so the line says where the task is, and how it ended once it did.
+func watchTasks(tasks *task.Service, ends *endEdits) {
+	tasks.NotifyMoved(ends.moved)
+	tasks.NotifyLine(ends.line)
 }
 
 // endedThread is the thread a task that ended was started on, and the timestamp of its status message.
@@ -61,7 +64,7 @@ type taskThreads interface {
 	ThreadOfTask(ctx context.Context, id domain.TaskID) (domain.ThreadKey, string, bool, error)
 }
 
-// endEdits is the one watcher of tasks that end. It finds the thread a task was started on and hands the task to the
+// endEdits is the one watcher of tasks' lines and ends. It finds the thread a task was started on and hands the task to the
 // editor of that thread's surface, so a surface plugs in as an editor beside the others and not as a watcher.
 type endEdits struct {
 	offRead
@@ -81,9 +84,22 @@ func newEndEdits(threads taskThreads, editors map[string]endEditor) *endEdits {
 // holds a task's move. The edit needs the bot token alone, so it does not wait for the Slack link. A task that moved
 // within its end, or not into one, is left.
 func (e *endEdits) moved(ctx context.Context, t domain.Task, from domain.State) {
-	if _, ended := endStates[t.State]; from == t.State || !ended {
+	if from == t.State || t.State.Live() {
 		return
 	}
+	e.edit(ctx, t)
+}
+
+// line is the task service's callback for a live task whose line's words changed: a move between live states, a change
+// of what it waits for, or its model host's usage limit. An end is moved's.
+func (e *endEdits) line(ctx context.Context, t domain.Task) {
+	if t.State.Live() {
+		e.edit(ctx, t)
+	}
+}
+
+// edit hands the task to the editor of its thread's surface, off its caller.
+func (e *endEdits) edit(ctx context.Context, t domain.Task) {
 	edit := func(ctx context.Context) {
 		th, found, err := e.find(ctx, t)
 		if err != nil {
