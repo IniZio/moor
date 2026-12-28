@@ -269,7 +269,8 @@ func parentOf(root *yaml.Node, path []string, e domain.SpecEdit) (*yaml.Node, er
 	return m, nil
 }
 
-// valueOfEdit reads the YAML text of an edit's value as one node.
+// valueOfEdit reads the YAML text of an edit's value as one node, with no comment: a change of a key shows as its value
+// alone, so the lines written for it hold nothing else.
 func valueOfEdit(e domain.SpecEdit) (*yaml.Node, error) {
 	doc, err := load([]byte(e.Value))
 	switch {
@@ -278,17 +279,26 @@ func valueOfEdit(e domain.SpecEdit) (*yaml.Node, error) {
 	case doc == nil:
 		return nil, fmt.Errorf("%w: edit %q gives neither a value nor remove: give one", ErrInvalid, e.Key)
 	}
-	return doc.Content[0], nil
+	return uncommented(doc.Content[0]), nil
 }
 
-// setKey puts val under key in m, in place of what the key holds, which hands its comments on, or at the end.
+// uncommented is n with every comment in it dropped.
+func uncommented(n *yaml.Node) *yaml.Node {
+	n.HeadComment, n.LineComment, n.FootComment = "", "", ""
+	for _, c := range n.Content {
+		uncommented(c)
+	}
+	return n
+}
+
+// setKey puts val under key in m, in place of what the key holds, or at the end. The comments of what the key held and
+// the one on its line go with it: they spoke of a value that is gone.
 func setKey(m *yaml.Node, key string, val *yaml.Node) {
 	i := keyIndex(m, key)
 	if i < 0 {
 		m.Content = append(m.Content, str(key), val)
 		return
 	}
-	was := m.Content[i+1]
-	val.HeadComment, val.LineComment, val.FootComment = joinComments(was.HeadComment, val.HeadComment), joinComments(was.LineComment, val.LineComment), joinComments(was.FootComment, val.FootComment)
+	m.Content[i].LineComment = ""
 	m.Content[i+1] = val
 }

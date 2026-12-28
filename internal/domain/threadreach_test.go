@@ -16,8 +16,8 @@ func edits(keys ...string) []domain.SpecEdit {
 }
 
 // The two ways a thread changes a repository's settings are two rows of one rule: the link may write the slack key, a
-// held repository's edits the setup key, and nothing else is on either row, however the key is written.
-func TestEachReachOfAThreadMayWriteItsOneKeyAndNoOther(t *testing.T) {
+// held repository's edits every key of its settings, and nothing else is on either row, however the key is written.
+func TestEachReachOfAThreadMayWriteItsKeysAndNoOther(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
@@ -29,10 +29,10 @@ func TestEachReachOfAThreadMayWriteItsOneKeyAndNoOther(t *testing.T) {
 		{"link, setup", domain.ReachLink, []string{"setup"}, "setup"},
 		{"held, its line", domain.ReachHeld, []string{"setup"}, ""},
 		{"held, setup twice", domain.ReachHeld, []string{"setup", "setup"}, ""},
-		{"held, slack", domain.ReachHeld, []string{"slack"}, "slack"},
-		{"held, hosts beside setup", domain.ReachHeld, []string{"setup", "hosts"}, "hosts"},
-		{"held, secrets", domain.ReachHeld, []string{"secrets.deploy"}, "secrets.deploy"},
-		{"held, read", domain.ReachHeld, []string{"read"}, "read"},
+		{"held, hosts beside setup", domain.ReachHeld, []string{"setup", "hosts"}, ""},
+		{"held, read", domain.ReachHeld, []string{"read"}, ""},
+		{"held, below secrets", domain.ReachHeld, []string{"secrets.deploy"}, "secrets.deploy"},
+		{"held, a key off the settings", domain.ReachHeld, []string{"hosts", "permissions"}, "permissions"},
 		{"held, prompts", domain.ReachHeld, []string{"prompts.permissions"}, "prompts.permissions"},
 		{"held, another case", domain.ReachHeld, []string{"Setup"}, "Setup"},
 		{"held, below setup", domain.ReachHeld, []string{"setup.hosts"}, "setup.hosts"},
@@ -65,5 +65,30 @@ func TestAThreadHoldsOnlyTheRepositoriesItsAccessNames(t *testing.T) {
 	own := domain.Task{Repo: threadHome, Repos: thread.Repos}
 	if own.Holds(threadWeb) {
 		t.Error("a task with a repository of its own holds another through this rule")
+	}
+}
+
+// Every key of a repository's settings, as the settings reader takes them, is on the held row but a key with a door of
+// its own, so a key the settings gain is one a thread proposes with no second list to keep. A held edit of a key with
+// its own door is refused in the one sentence that names that door, and the slack key's door is the link.
+func TestTheHeldRowIsEveryKeyOfTheSettingsButTheOnesWithTheirOwnDoor(t *testing.T) {
+	t.Parallel()
+	var held []string
+	for _, k := range domain.RepoSpecKeys() {
+		door, own := domain.OwnDoor(k.Name)
+		if !own {
+			held = append(held, k.Name)
+			continue
+		}
+		got := domain.ReachHeld.KeysRefusal(threadWeb, edits("setup", k.Name))
+		if got == "" || strings.Count(got, ". ") != 0 || !strings.Contains(got, threadWeb.String()) || door.KeysRefusal(threadWeb, edits(k.Name)) != "" {
+			t.Errorf("%s, whose door is %s: held refusal %q, want one sentence naming the repository", k.Name, door, got)
+		}
+	}
+	if got := domain.ReachHeld.KeysRefusal(threadWeb, edits(held...)); got != "" || len(held) != len(domain.RepoSpecKeys())-1 {
+		t.Errorf("an edit of every held key %v: refused %q", held, got)
+	}
+	if door, own := domain.OwnDoor(string(domain.NotifySlack)); !own || door != domain.ReachLink {
+		t.Errorf("the slack key's door is %q %v, want the link", door, own)
 	}
 }
