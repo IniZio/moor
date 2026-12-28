@@ -306,26 +306,30 @@ func (s *slackStatus) startedAs(ctx context.Context, c domain.Card, at slack.Pla
 	return s.kept(ctx, c.Thread, ts, err)
 }
 
-// editStatus edits the thread's message at ts to say the state of t, then reads the task again and edits once more when
-// it moved on and its line changed meanwhile: an edit that read the task before it moved can reach Slack after the edit of that move, and
-// the reading after its own edit finds the move, so the last write to the thread is made from the newest state. It edits
-// the one message and posts nothing, and it edits at most twice, so it cannot loop.
+// editStatus edits the thread's message at ts to say the state of t, then reads the task again after each edit and edits
+// once more while it moved on and its line changed meanwhile: an edit that read the task before it moved, a correction
+// too, can reach Slack after the edit of that move, and the reading after its own edit finds the move, so the last
+// write to the thread is made from the newest state. It edits the one message and posts nothing, and each edit past the
+// first follows a newer version of the task, so it ends once the task stops moving.
 func (s *slackStatus) editStatus(ctx context.Context, at slack.Place, ts string, t domain.Task, k domain.ThreadKey) error {
 	sent := s.statusOf(ctx, t, k)
-	if err := s.poster.EditStatus(ctx, at, ts, sent); err != nil {
-		return err //nolint:wrapcheck // the poster names the call
+	for {
+		if err := s.poster.EditStatus(ctx, at, ts, sent); err != nil {
+			return err //nolint:wrapcheck // the poster names the call
+		}
+		latest, err := s.store.Load(ctx, t.ID)
+		if err != nil {
+			return fmt.Errorf("load task %s after its status edit: %w", t.ID, err)
+		}
+		if latest.Version <= t.Version {
+			return nil
+		}
+		again := s.statusOf(ctx, latest, k)
+		if again == sent {
+			return nil
+		}
+		t, sent = latest, again
 	}
-	latest, err := s.store.Load(ctx, t.ID)
-	if err != nil {
-		return fmt.Errorf("load task %s after its status edit: %w", t.ID, err)
-	}
-	if latest.Version <= t.Version {
-		return nil
-	}
-	if again := s.statusOf(ctx, latest, k); again != sent {
-		return s.poster.EditStatus(ctx, at, ts, again) //nolint:wrapcheck // the poster names the call
-	}
-	return nil
 }
 
 // settled is the claim on a thread's status once no post is in flight under it, here or on another replica, and whether
