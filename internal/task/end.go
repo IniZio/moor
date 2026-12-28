@@ -43,6 +43,8 @@ func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, err
 			return e.park(t), nil
 		case t.Idle():
 			return e.run(t, op{signal: domain.TurnEnded, settled: []domain.State{domain.Done}, reason: domain.ReasonIdleEnded})
+		case e.idlesWithCommand(t):
+			return e.commandDue(t)
 		case t.State == domain.Waiting:
 			return e.run(t, op{signal: domain.AskExpired, settled: []domain.State{domain.Unanswered}, reason: "nobody answered the ask in time"})
 		case t.State == domain.Running && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
@@ -50,6 +52,24 @@ func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, err
 		}
 		return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: "time limit reached"})
 	})
+}
+
+// idlesWithCommand tells a free prompt whose turn ended while a command of its run runs, before the run's deadline or past
+// it.
+func (e env) idlesWithCommand(t domain.Task) bool {
+	return t.State == domain.Running && e.flow(t) != domain.Threaded && !t.IdleUntil.IsZero() && (t.CommandHolds(e.now) || t.CommandOutlivesRun(e.now))
+}
+
+// commandDue leaves a free prompt whose command holds it running, and has one whose command runs on to the run's deadline
+// done as an idle one is, with the command cut and the note that says so.
+func (e env) commandDue(t domain.Task) (decision, error) {
+	if t.CommandHolds(e.now) {
+		return decision{task: t}, nil
+	}
+	t, note := e.cut(t)
+	d, err := e.run(t, op{signal: domain.TurnEnded, reason: e.idleReason(t)})
+	d.rows = append(d.rows, note)
+	return d, err
 }
 
 // MachineRevoked fails a task whose machine was revoked while it started or ran, and cancels a waiting Prepare task, which

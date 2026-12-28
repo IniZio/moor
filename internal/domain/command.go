@@ -15,8 +15,12 @@ const (
 	CommandEnded   CommandPhase = "ended"
 	CommandKilled  CommandPhase = "killed"
 	CommandGone    CommandPhase = "gone"
-	// CommandLost is a running command whose runner's link dropped: it holds nothing until its runner says it runs.
+	// CommandLost is a running command whose runner's link dropped, or whose Box moor stopped: it holds nothing until its
+	// runner says it runs.
 	CommandLost CommandPhase = "lost"
+	// CommandCut is a running command whose Box moor stopped at the run's deadline. It holds nothing and is owed to no
+	// one, and no line of the Box moor stopped moves it. It reads as killed once the task's Boxes run again.
+	CommandCut CommandPhase = "cut"
 )
 
 // commandEnds are the ends of a command its runner tells, each with the words its told line says it in.
@@ -64,7 +68,7 @@ func (c Command) Line() string {
 // next is c after its runner told heard of it: a running or lost command takes any phase its runner tells, with its
 // code and whether its end is owed, and an end stands. It is false when nothing changes.
 func (c Command) next(heard Command) (Command, bool) {
-	if c.Ended() || c.Phase == heard.Phase {
+	if c.Ended() || c.Phase == CommandCut || c.Phase == heard.Phase {
 		return c, false
 	}
 	c.Phase, c.Code, c.Owed = heard.Phase, heard.Code, heard.Owed
@@ -88,15 +92,49 @@ func (t Task) HeardCommand(c Command) (Task, bool) {
 }
 
 // CommandsLost is t with each of its running commands lost, as the link to its runner dropped, and false when none ran.
-func (t Task) CommandsLost() (Task, bool) {
-	cs, lost := slices.Clone(t.Commands), false
+func (t Task) CommandsLost() (Task, bool) { return t.commandsMoved(CommandRunning, CommandLost) }
+
+// CommandsCut is t with each of its running commands cut, as moor stops its Boxes at the run's deadline.
+func (t Task) CommandsCut() Task {
+	t, _ = t.commandsMoved(CommandRunning, CommandCut)
+	return t
+}
+
+// commandsMoved is t with each command in phase from moved to phase to, and false when none was in from.
+func (t Task) commandsMoved(from, to CommandPhase) (Task, bool) {
+	cs, moved := slices.Clone(t.Commands), false
 	for i := range cs {
-		if cs[i].Phase == CommandRunning {
-			cs[i].Phase, lost = CommandLost, true
+		if cs[i].Phase == from {
+			cs[i].Phase, moved = to, true
 		}
 	}
 	t.Commands = cs
-	return t, lost
+	return t, moved
+}
+
+// BoxesRun tells a task whose Boxes moor keeps up: one that starts, runs or delivers, and a wait that holds its slot.
+// moor stops them in every other state, so no command runs there.
+func (t Task) BoxesRun() bool {
+	switch t.State {
+	case Starting, Running, Delivering:
+		return true
+	case Waiting:
+		return t.Awaits.HoldsSlot()
+	case Queued, Done, Failed, Unanswered, Superseded, Cancelled:
+	}
+	return false
+}
+
+// CommandsSettled is t with its commands as the state it is in allows: where moor stopped its Boxes, as a park, a stop,
+// an end or a move to another machine does, a running command is lost, and where they run again a cut one was killed.
+// Every write of a task passes through it, so only a new running line from its runner runs a command again.
+func (t Task) CommandsSettled() Task {
+	if t.BoxesRun() {
+		t, _ = t.commandsMoved(CommandCut, CommandKilled)
+		return t
+	}
+	t, _ = t.commandsMoved(CommandRunning, CommandLost)
+	return t
 }
 
 // CommandRunsWords say an idle task one of whose commands runs, on its page and its thread's status line.
@@ -108,8 +146,43 @@ func (t Task) CommandRuns() bool {
 }
 
 // CommandHolds tells a task that keeps its slot and Boxes past its turn's end for a command that runs: until the run's
-// deadline, RunUntil.
-func (t Task) CommandHolds(now time.Time) bool { return t.CommandRuns() && !reached(t.RunUntil, now) }
+// deadline, RunUntil. A task with none, as one from before run deadlines has, holds nothing for a command.
+func (t Task) CommandHolds(now time.Time) bool {
+	return t.CommandRuns() && !t.RunUntil.IsZero() && now.Before(t.RunUntil)
+}
+
+// CommandOutlivesRun tells a task one of whose commands runs past the run's deadline, which moor stops it at.
+func (t Task) CommandOutlivesRun(now time.Time) bool {
+	return t.CommandRuns() && reached(t.RunUntil, now)
+}
+
+// CutWords say an idle task that gave up its slot at the run's deadline with a command still running, on its page and
+// its thread's status line.
+const CutWords = "Stopped at its time limit with a command still running"
+
+// CutAtLimit tells an idle task that gave up its slot at its run's deadline with a command of its run still running.
+func (t Task) CutAtLimit() bool {
+	return t.State == Waiting && t.Awaits == AwaitsIdleParked &&
+		slices.ContainsFunc(t.Commands, func(c Command) bool { return c.Run == t.Run && c.Phase == CommandCut })
+}
+
+// CutNote is the note of a task moor stopped at its run's deadline, limit long, with a command still running in its Box:
+// what a person, and the agent's later turn, read of it.
+func CutNote(limit time.Duration) string {
+	return "Stopped at its time limit of " + limitWords(limit) + " with a command still running in its Box."
+}
+
+// limitWords words a time limit in whole hours, or else in minutes.
+func limitWords(d time.Duration) string {
+	n, unit := int(d/time.Minute), "minute"
+	if d%time.Hour == 0 {
+		n, unit = int(d/time.Hour), "hour"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", n, unit)
+}
 
 // OwedCommands are the ends of t's run its agent is still to be told of.
 func (t Task) OwedCommands() []Command {

@@ -7,15 +7,16 @@ import (
 )
 
 // commandHeard takes what a runner told of a Box command that outlived its call. A running one keeps a waiting task's
-// slot past its turn's end, and an end starts the park clock again once no command runs. An end heard while the task
-// waits with its slot, so its agent is in no turn, is owed to the agent as one line. A repeat changes nothing, so the
-// same end heard twice, or on two replicas, is owed once.
+// slot past its turn's end, and an end starts the park clock again once no command runs. An end heard while the agent
+// is in no turn, as the task waits with its slot or idles before it is done, is owed to the agent as one line. A repeat
+// changes nothing, so the same end heard twice, or on two replicas, is owed once. A running line of a task whose Boxes
+// moor stopped is a stale one, and changes nothing.
 func (e env) commandHeard(t domain.Task, r Report) (decision, error) {
-	if t.State != domain.Running && t.State != domain.Waiting {
+	c := r.Command
+	if t.State != domain.Running && t.State != domain.Waiting || c.Phase == domain.CommandRunning && !t.BoxesRun() {
 		return decision{task: t}, nil
 	}
-	c := r.Command
-	c.Run, c.Owed = t.Run, c.Ended() && t.State == domain.Waiting && t.Awaits.HoldsSlot()
+	c.Run, c.Owed = t.Run, c.Ended() && outOfTurn(t)
 	next, changed := t.HeardCommand(c)
 	if !changed {
 		return decision{task: t}, nil
@@ -44,13 +45,31 @@ func (e env) commandTold(t domain.Task, r Report) (decision, error) {
 	return decision{task: next, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseLineOut, c.LineID())}}}}, nil
 }
 
-// parkClock is next, whose commands changed from was's, with its park clock started again once its last running command
-// ended: a task parks ParkAfter after the later of its turn's end and that end.
+// outOfTurn tells a task whose agent is in no turn: one that waits with its slot, and one that runs with its idle time
+// set, as a free prompt whose turn ended does.
+func outOfTurn(t domain.Task) bool {
+	return t.State == domain.Waiting && t.Awaits.HoldsSlot() || t.State == domain.Running && !t.IdleUntil.IsZero()
+}
+
+// parkClock is next, whose commands changed from was's, with its idle clock started again once its last running command
+// ended: a waiting task parks ParkAfter after the later of its turn's end and that end, and a free prompt is done IdleDone
+// after it.
 func (e env) parkClock(was, next domain.Task) domain.Task {
-	if was.CommandRuns() && !next.CommandRuns() && next.State == domain.Waiting && !next.IdleUntil.IsZero() {
+	if !was.CommandRuns() || next.CommandRuns() || next.IdleUntil.IsZero() {
+		return next
+	}
+	switch {
+	case next.State == domain.Waiting:
 		next.IdleUntil = later(next.IdleUntil, e.now.Add(domain.ParkAfter))
+	case next.State == domain.Running && e.flow(next) != domain.Threaded:
+		next.IdleUntil = later(next.IdleUntil, e.now.Add(domain.IdleDone))
 	}
 	return next
+}
+
+// cut is t whose run's deadline stops a command that still runs: the command is cut, with the note that says so.
+func (e env) cut(t domain.Task) (domain.Task, row) {
+	return t.CommandsCut(), row{domain.KindNote, domain.NoteData{Text: domain.CutNote(e.cfg.TimeLimit)}}
 }
 
 func later(a, b time.Time) time.Time {
@@ -60,5 +79,6 @@ func later(a, b time.Time) time.Time {
 	return b
 }
 
-// selfWakes are the reasons a task runs on a turn its agent began by itself, which leave the run's deadline as it was.
-var selfWakes = map[string]bool{domain.ReasonWorking: true, domain.ReasonBeganByItselfSlotBack: true}
+// selfWakes are the reasons a task runs again with no person's input: a turn its agent began by itself, and the end of
+// the tasks its agent started. They leave the run's deadline as it was.
+var selfWakes = map[string]bool{domain.ReasonWorking: true, domain.ReasonBeganByItselfSlotBack: true, domain.ReasonStartsEnded: true}

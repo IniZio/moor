@@ -27,6 +27,7 @@ const (
 	rowIdle
 	rowIdleParked
 	rowCommandRuns
+	rowCut
 	rowSlotBack
 	rowDone
 	rowFailed
@@ -53,6 +54,7 @@ var lineWords = map[lineRow]lineSaying{
 	rowIdle:         plain("Idle: reply here to continue"),
 	rowIdleParked:   plain("Idle: its Boxes are stopped, and a reply here starts them again"),
 	rowCommandRuns:  plain(CommandRunsWords),
+	rowCut:          plain(CutWords + ": a reply here starts its Boxes again"),
 	rowSlotBack:     plain("Waiting for a free machine slot to carry on"),
 	rowDone:         plain("done"),
 	rowFailed:       plain("failed"),
@@ -106,8 +108,11 @@ func lineRowOf(t Task, limited bool) lineRow {
 	case Delivering:
 		return rowRunning
 	case Waiting:
-		if t.Awaits == AwaitsIdle && t.CommandRuns() {
+		switch {
+		case t.Awaits == AwaitsIdle && t.CommandRuns():
 			return rowCommandRuns
+		case t.CutAtLimit():
+			return rowCut
 		}
 		return waitingRow(t.Awaits)
 	case Done:
