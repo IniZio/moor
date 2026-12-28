@@ -17,6 +17,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/skillpack"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/signin"
 	"github.com/IniZio/moor/internal/web"
@@ -364,8 +365,7 @@ func (h *homeRepo) pin(ctx context.Context, home skillpack.Pack, repo domain.Rep
 		}
 		err = errors.New(strings.ReplaceAll(err.Error(), token, "***"))
 	}
-	h.log.Warn("pinned skill not fetched", "pin", pin.String(), "err", err)
-	return pin.Refused("it could not be fetched: " + err.Error()), false
+	return pin.Refused("it could not be fetched: " + conversation.Words(ctx, err, "moor could not reach its repository", "pinned skill not fetched", "pin", pin.String())), false
 }
 
 // homeEdits edits the files of a home fetched from a repository: it reads them with the app's read token and writes

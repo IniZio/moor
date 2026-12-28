@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/machine"
 )
@@ -65,7 +66,8 @@ func fillHeads(ctx context.Context, t domain.Task, l *domain.Lock, heads func(co
 		}
 		h, err := heads(ctx, t.Repos[at].Repo)
 		if err != nil {
-			l.Unknown[domain.CommitKey(r.Repo)] = "its default branch head could not be read: " + err.Error()
+			l.Unknown[domain.CommitKey(r.Repo)] = "its default branch head could not be read: " +
+				conversation.Words(ctx, err, "moor could not reach the repository", "default branch head not read", "task", t.ID, "repo", r.Repo)
 			continue
 		}
 		l.Repos[i].Commit = domain.Commit(h.Commit)

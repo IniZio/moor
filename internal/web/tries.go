@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -103,10 +104,13 @@ func (s *server) startTryOf(w http.ResponseWriter, r *http.Request, in domain.Tr
 	}
 	out := map[string]any{"id": id, "url": "/tries/" + n}
 	if err != nil {
-		out["failed"] = err.Error()
+		out["failed"] = conversation.Words(ctx, err, tryCutShort, "try start cut short", "try", id)
 	}
 	writeJSON(w, http.StatusCreated, out)
 }
+
+// tryCutShort is why a Try kept the tasks it started and started no more, when the fault has no words of its own.
+const tryCutShort = "moor could not start the rest of its tasks"
 
 func (s *server) tryRefused(w http.ResponseWriter, r *http.Request, err error) {
 	if refuseMissingKey(w, r, err) {

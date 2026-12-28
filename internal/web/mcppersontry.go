@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -57,7 +58,7 @@ func (p personScope) tryStart(ctx context.Context, s *server, in tryStartArgs) (
 	}
 	text := s.tryStartedText(kept)
 	if err != nil {
-		text += "not every task started: " + oneLine(err.Error()) + "\n"
+		text += "not every task started: " + oneLine(conversation.Words(ctx, err, tryCutShort, "try start cut short", "try", id)) + "\n"
 	}
 	return toolText(text), nil, nil
 }
