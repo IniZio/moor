@@ -11,7 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-// Edit makes the thread's status say how the task ended. A post of it in flight is waited for and then edited; a thread
+// Edit makes the thread's status say where the task is now, or how it ended. A post of it in flight is waited for and then edited; a thread
 // with no claim yet is left to its status, which reads the task once it claims.
 func (s *slackStatus) Edit(ctx context.Context, t domain.Task, th endedThread) {
 	if th.status == "" {
@@ -39,15 +39,14 @@ func (s *slackStatus) ended(ctx context.Context, t domain.Task, k domain.ThreadK
 	case claim.State != domain.ClaimPosted:
 		return errLostStatus
 	}
-	return s.retried(ctx, func(ctx context.Context) error { return s.editStatus(ctx, at, claim.At, t, "") })
+	return s.retried(ctx, func(ctx context.Context) error { return s.editStatus(ctx, at, claim.At, t, k) })
 }
 
-// watchTasks has ends edit the thread's status of each task of tasks as it moves, and as it gives up its slot, gets it
-// back or meets its model host's usage limit, so the line says where the task is, and how it ended once it did.
+// watchTasks has ends edit the thread's status of each task of tasks as it ends, and whenever the words of a live one
+// change, so the line says where the task is, and how it ended once it did.
 func watchTasks(tasks *task.Service, ends *endEdits) {
 	tasks.NotifyMoved(ends.moved)
-	tasks.NotifyMoved(ends.lines)
-	tasks.NotifyHeld(ends.held)
+	tasks.NotifyLine(ends.line)
 }
 
 // endedThread is the thread a task that ended was started on, and the timestamp of its status message.
@@ -65,7 +64,7 @@ type taskThreads interface {
 	ThreadOfTask(ctx context.Context, id domain.TaskID) (domain.ThreadKey, string, bool, error)
 }
 
-// endEdits is the one watcher of tasks that end. It finds the thread a task was started on and hands the task to the
+// endEdits is the one watcher of tasks' lines and ends. It finds the thread a task was started on and hands the task to the
 // editor of that thread's surface, so a surface plugs in as an editor beside the others and not as a watcher.
 type endEdits struct {
 	offRead
@@ -91,18 +90,9 @@ func (e *endEdits) moved(ctx context.Context, t domain.Task, from domain.State) 
 	e.edit(ctx, t)
 }
 
-// lines is the task service's callback for a task that moved between states that are not ends: the thread's status says
-// where it is now, so a task that left the queue, went idle or got its slot back does not leave a line that says what it was.
-func (e *endEdits) lines(ctx context.Context, t domain.Task, from domain.State) {
-	if from == t.State || !t.State.Live() {
-		return
-	}
-	e.edit(ctx, t)
-}
-
-// held is the task service's callback for a task that gave up its slot, got it back, or met its model host's usage limit
-// without a move between states.
-func (e *endEdits) held(ctx context.Context, t domain.Task) {
+// line is the task service's callback for a live task whose line's words changed: a move between live states, a change
+// of what it waits for, or its model host's usage limit. An end is moved's.
+func (e *endEdits) line(ctx context.Context, t domain.Task) {
 	if t.State.Live() {
 		e.edit(ctx, t)
 	}
