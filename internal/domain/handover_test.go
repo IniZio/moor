@@ -199,8 +199,8 @@ func TestHandoverTellsALineTypedInTheTerminalOnceAndNotWhatMoorTypedItself(t *te
 		KindMessage, MessageData{Role: RolePerson, Text: "typed on the page", Source: SourceTranscript},
 		KindMessage, MessageData{Role: RolePerson, Text: "typed in the terminal", Source: SourceTranscript},
 		KindMessage, MessageData{Role: RolePerson, Text: "fix the build", Source: SourceTranscript},
-		KindMessage, MessageData{Role: RolePerson, Text: "moor answer to ask 1: the old one", Source: SourceTranscript},
-		KindMessage, MessageData{Role: RolePerson, Text: "[desk] The session restarted.", Source: SourceTranscript},
+		KindMessage, MessageData{Role: RolePerson, Text: "moor answer to ask 1: the old one", Source: SourceTranscript, Typed: &Typed{By: TypistMoor}},
+		KindMessage, MessageData{Role: RolePerson, Text: "[desk] The session restarted.", Source: SourceTranscript, Typed: &Typed{By: TypistMoor}},
 	)
 	got := Handover("fix the build", rows)
 	if n := strings.Count(got, "typed on the page"); n != 1 {
@@ -212,6 +212,25 @@ func TestHandoverTellsALineTypedInTheTerminalOnceAndNotWhatMoorTypedItself(t *te
 	for _, w := range []string{"moor answer to ask", "[desk]", "wrote\n\n> fix the build"} {
 		if strings.Contains(got, w) {
 			t.Errorf("the summary tells %q, which moor typed", w)
+		}
+	}
+}
+
+func TestHandoverLeavesOutTheLinesMoorTypedByTheirMarkAndTellsAnUnmarkedOne(t *testing.T) {
+	moor := &Typed{ID: "exec-1", By: TypistMoor}
+	rows := rowsOf(t,
+		KindMessage, MessageData{Role: RolePerson, Text: SlotBackLine, Source: SourceTranscript, Typed: moor},
+		KindMessage, MessageData{Role: RolePerson, Text: "moor: exec 1 in Box main ended with exit code 0.", Source: SourceTranscript, Typed: moor},
+		KindMessage, MessageData{Role: RolePerson, Text: "review your result", Source: SourceTranscript, Typed: &Typed{ID: "line-b", By: TypistPerson}},
+		KindMessage, MessageData{Role: RolePerson, Text: "moor answer to ask 1: an old runner's copy", Source: SourceTranscript},
+	)
+	got := Handover("fix the build", rows)
+	if strings.Contains(got, "moor: ") {
+		t.Errorf("the summary tells a line moor typed as a person's:\n%s", got)
+	}
+	for _, w := range []string{"wrote\n\n> review your result", "wrote\n\n> moor answer to ask 1: an old runner's copy"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("the summary lacks %q:\n%s", w, got)
 		}
 	}
 }

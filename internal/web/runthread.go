@@ -32,6 +32,12 @@ const (
 	itemSource = "source"
 )
 
+// inTheTerminal stands where the author of a line typed straight into the terminal would be.
+const inTheTerminal = "In the terminal"
+
+// reviewLine is the folded line moor's review prompt shows as.
+const reviewLine = "Review by moor"
+
 // namedOncePerRun is items[i] with its author left off when the line before it is another line of the same person, so a
 // run of lines by someone else carries their name above the first only.
 func namedOncePerRun(items []threadItem, i int) threadItem {

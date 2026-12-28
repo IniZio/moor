@@ -247,8 +247,8 @@ func (b *threadBuilder) message(r domain.EventRow) {
 }
 
 // person shows each line a person said once. A line typed here and the log's copy of it are one line, with the author
-// the typed row gives. A line only the log tells was typed in the terminal. The prompt and what moor itself types are
-// not lines of a person.
+// the typed row gives. A line only the log tells was typed in the terminal. The prompt is not a line of a person, and a
+// line the runner marked as moor's own shows as moor's.
 func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 	text := strings.TrimSpace(d.Line())
 	item := threadItem{Kind: itemPerson, Paras: paragraphs(d.Text)}
@@ -299,7 +299,12 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 		b.add(at, threadItem{Kind: itemSource, Line: reviewLine, Glyph: "history", Paras: paragraphs(b.reviewText)})
 		return
 	}
-	if domain.TypedByMoor(text) || b.isPrompt(text) {
+	if d.Speaker() == string(domain.TypistMoor) {
+		item.By = string(domain.TypistMoor)
+		b.add(at, item)
+		return
+	}
+	if b.isPrompt(text) {
 		return
 	}
 	if _, ok := pop(b.typed, text); ok {
@@ -308,9 +313,6 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 	item.By = inTheTerminal
 	b.terminal[text] = append(b.terminal[text], b.add(at, item))
 }
-
-// reviewLine is the folded line moor's review prompt shows as.
-const reviewLine = "Review by moor"
 
 // name puts the writer over the line, and for a comment from outside moor its address, and the id a link to the line lands on.
 func (b *threadBuilder) name(it *threadItem, d domain.MessageData) {
@@ -334,9 +336,6 @@ func (b *threadBuilder) author(p domain.Person) string {
 	}
 	return b.names.label(p)
 }
-
-// inTheTerminal stands where the author of a line typed straight into the terminal would be.
-const inTheTerminal = "In the terminal"
 
 // isPrompt says the text is the task's prompt, which the log tells once, and which the thread already opens with.
 func (b *threadBuilder) isPrompt(text string) bool {

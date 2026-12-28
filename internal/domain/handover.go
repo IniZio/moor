@@ -114,7 +114,7 @@ func (s *story) add(e entry) int {
 // moor typed itself, the prompt and the copy of a line typed here are not told.
 func (s *story) message(r EventRow) {
 	var d MessageData
-	if json.Unmarshal(r.Data, &d) != nil || d.Role != RolePerson || strings.TrimSpace(d.Text) == "" || s.held[d.ID] {
+	if json.Unmarshal(r.Data, &d) != nil || d.Speaker() != RolePerson || strings.TrimSpace(d.Text) == "" || s.held[d.ID] {
 		return
 	}
 	who, at := d.Writer()+" wrote", r.At
@@ -137,7 +137,7 @@ func (s *story) message(r EventRow) {
 // heard tells whether a line the agent's log read back is a person's own, typed in the terminal.
 func (s *story) heard(text string) bool {
 	text = strings.TrimSpace(text)
-	if TypedByMoor(text) || (s.prompt != "" && strings.HasPrefix(words(text), words(s.prompt))) {
+	if s.prompt != "" && strings.HasPrefix(words(text), words(s.prompt)) {
 		return false
 	}
 	if s.typed[text] > 0 {
