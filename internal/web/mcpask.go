@@ -36,7 +36,7 @@ type proposeArgs struct {
 	Text       *string        `json:"text,omitempty" jsonschema:"for repo_spec, task_spec or settings, only to rewrite the whole document: its whole new text; change keys with edits"`
 	Edits      []proposedEdit `json:"edits,omitempty" jsonschema:"for repo_spec, task_spec or settings: the keys to change, each set to its whole new value or removed; every other line stays as it is"`
 	Files      []proposedFile `json:"files,omitempty" jsonschema:"for home: files of the organisation home to add or replace, each whole"`
-	Repository string         `json:"repository,omitempty" jsonschema:"only in a Slack thread with no repository of its own: a repository moor knows, as owner/name, to link to this thread's channel; give it with why alone, and moor writes the slack line"`
+	Repository string         `json:"repository,omitempty" jsonschema:"only in a Slack thread with no repository of its own: a repository, as owner/name. With why alone it links a repository moor knows to this thread's channel, and moor writes the slack line. With why and edits of the setup key it changes the setup of a repository the thread holds through a link. Alone it reads that setup"`
 }
 
 // proposeCall is a call of the tool as it arrives: proposeArgs, or the arguments of the tool before target and text,
@@ -105,7 +105,7 @@ func (t taskScope) addPropose(s *server, m *mcp.Server) {
 		"Target repo_spec (this repository's settings), task_spec (the saved task this task started from, or this task's stored prompt when no saved task started it) or settings (the organisation settings): change keys with edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; give text, never with edits, only to rewrite the whole document. " +
 		"To read another repository, add it to read in repo_spec, which every task on this repository then reads; propose permissions.forge in task_spec only to push or write there. " +
 		"A rule of the settings whose name holds a dot is changed with text. " +
-		"In a Slack thread with no repository of its own, give repository with why alone to propose linking a repository moor knows to this thread's channel. " +
+		"In a Slack thread with no repository of its own, give repository with why alone to propose linking a repository moor knows to this thread's channel; once linked, give repository with why and edits of the setup key to change its setup, or repository alone to read its setup. " +
 		"Put every line one document needs, such as a refused host and a refused repository, in one proposal. " +
 		"A change's decision arrives later as a message that starts \"moor answer to ask <n>:\"; end your turn to wait for it. " +
 		"Give no arguments to read this repository's settings and the task_spec document as they stand, and target settings with no change to read the organisation settings. " +
@@ -161,17 +161,22 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	})
 }
 
-// proposeLink proposes the link of the repository the call names to this thread's channel, given with why alone.
+// proposeLink answers a call that names a repository: with why alone it proposes the link of the repository to this
+// thread's channel, with why and edits the change of the setup of a repository the thread holds through its link, and
+// with neither it reads that setup.
 func (t taskScope) proposeLink(ctx context.Context, s *server, call proposeCall) (*mcp.CallToolResult, any, error) {
 	in := call.proposeArgs
-	switch {
-	case call.RepoSpec != nil || call.TaskSpec != nil || in.Text != nil || len(in.Edits) > 0 || len(in.Files) > 0 || (in.Target != "" && in.Target != targetRepoSpec):
+	if call.RepoSpec != nil || call.TaskSpec != nil || in.Text != nil || len(in.Files) > 0 || (in.Target != "" && in.Target != targetRepoSpec) {
 		return toolRefusal(domain.LinkAlone + "\n"), nil, nil
-	case strings.TrimSpace(in.Why) == "":
-		return toolRefusal("a proposal needs its why: the title line, then the reason\n"), nil, nil
 	}
 	if task, err := s.deps.Tasks.Load(ctx, t.task); err != nil || !task.OwnsNoRepo {
 		return toolRefusal(domain.LinkOwnRepo + "\n"), nil, err
+	}
+	switch {
+	case len(in.Edits) > 0:
+		return t.proposeSetup(ctx, s, call)
+	case strings.TrimSpace(in.Why) == "":
+		return t.readSetup(ctx, s, call.Repository)
 	}
 	in.Target = targetRepoSpec
 	ask := domain.Ask{Key: proposalKey(call), Kind: domain.AskPropose, Text: in.Why, Spec: &domain.SpecChange{}}

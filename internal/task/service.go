@@ -37,6 +37,15 @@ type Service struct {
 	clock   Clock
 	cfg     Config
 	onMoved []func(context.Context, domain.Task, domain.State)
+	onLine  []func(context.Context, domain.Task)
+}
+
+// NotifyLine adds what runs once after an operation changed what a task's chat thread line says: a move between states,
+// a change of what a waiting task waits for, or a note that its model host's usage limit began, changed or cleared. It
+// runs with the task as saved. A service on a transaction runs it before its caller commits, so a caller that writes
+// in a transaction tells the line itself. Add it before the service takes calls.
+func (s *Service) NotifyLine(fn func(ctx context.Context, t domain.Task)) {
+	s.onLine = append(s.onLine, fn)
 }
 
 // NotifyMoved adds what runs once after an operation moves a task, with the task as saved and the state it left. A
@@ -91,17 +100,41 @@ type decide func(ctx context.Context, e env, t domain.Task) (decision, error)
 // apply loads the task, decides, and saves, reading again when another writer got in first.
 func (s *Service) apply(ctx context.Context, id domain.TaskID, fn decide) (Outcome, error) {
 	var out Outcome
+	var was domain.Task
 	err := s.retry(fmt.Sprintf("task %s", id), func() error {
 		var err error
-		out, err = s.attempt(ctx, id, fn)
+		out, was, err = s.attempt(ctx, id, fn)
 		return err
 	}, domain.ErrStaleVersion)
-	if from, moved := movedFrom(out); err == nil && moved {
+	if err != nil {
+		return out, err
+	}
+	if from, moved := movedFrom(out); moved {
 		for _, fn := range s.onMoved {
 			fn(ctx, out.Task, from)
 		}
 	}
-	return out, err
+	if domain.LineChanged(was, out.Task) || notesLimit(out) {
+		for _, fn := range s.onLine {
+			fn(ctx, out.Task)
+		}
+	}
+	return out, nil
+}
+
+// notesLimit reads whether an outcome's events hold a note that the task's model host's usage limit began, changed or
+// cleared, the one fact of a thread's line the task does not hold.
+func notesLimit(out Outcome) bool {
+	for _, ev := range out.Events {
+		var d domain.NoteData
+		if ev.Kind != domain.KindNote || json.Unmarshal(ev.Data, &d) != nil {
+			continue
+		}
+		if phase, _ := domain.NotePhase(d.Text); phase == domain.PhaseModelLimit {
+			return true
+		}
+	}
+	return false
 }
 
 // movedFrom reads the state an outcome's task left, when the outcome moved it.
@@ -117,20 +150,22 @@ func movedFrom(out Outcome) (domain.State, bool) {
 	return 0, false
 }
 
-func (s *Service) attempt(ctx context.Context, id domain.TaskID, fn decide) (Outcome, error) {
+// attempt decides on the task as loaded and saves what changed, and gives back the task as it was loaded.
+func (s *Service) attempt(ctx context.Context, id domain.TaskID, fn decide) (Outcome, domain.Task, error) {
 	t, err := s.store.Load(ctx, id)
 	if err != nil {
-		return Outcome{}, fmt.Errorf("load task %s: %w", id, err)
+		return Outcome{}, t, fmt.Errorf("load task %s: %w", id, err)
 	}
 	e := s.env()
 	d, err := fn(ctx, e, t)
 	if err != nil {
-		return Outcome{}, err
+		return Outcome{}, t, err
 	}
 	if len(d.rows) == 0 && !d.write {
-		return Outcome{Task: t, Effects: d.effects}, nil
+		return Outcome{Task: t, Effects: d.effects}, t, nil
 	}
-	return s.commit(ctx, e, d, false)
+	out, err := s.commit(ctx, e, d, false)
+	return out, t, err
 }
 
 func (s *Service) commit(ctx context.Context, e env, d decision, create bool) (Outcome, error) {

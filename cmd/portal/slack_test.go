@@ -66,9 +66,10 @@ type slackRig struct {
 	seen  inbound.Seen
 	// conns caps each replica's pool, 0 for the store's default.
 	conns int32
-	// cards makes the replicas show what a route decided, as the portal does; statusWrap stands between them and the
-	// store of statuses.
+	// cards makes the replicas show what a route decided, as the portal does; lines has them edit a status at each move of
+	// its task, not at its end alone; statusWrap stands between them and the store of statuses.
 	cards      bool
+	lines      bool
 	statusWrap func(statusStore) statusStore
 	// grants are what a prompt start is granted on its repository.
 	grants []domain.ForgeGrant
@@ -162,9 +163,8 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 	})
 	rep := &slackReplica{db: db, events: events, front: front, tasks: task.New(db, r.clock, r.config()), status: status}
 	if status != nil {
-		status.notes = rep.tasks
-		rep.ends = newEndEdits(db, map[string]endEditor{string(slack.Source): status})
-		rep.tasks.NotifyMoved(rep.ends.moved)
+		status.notes, rep.ends = rep.tasks, newEndEdits(db, map[string]endEditor{string(slack.Source): status})
+		rep.watch(r.lines)
 	}
 	return rep
 }

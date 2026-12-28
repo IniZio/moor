@@ -39,6 +39,11 @@ type Asks interface {
 	ProposeSettings(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
 	// ProposeLink keeps the link of the repository name names to the channel of the task's thread as the ask in.
 	ProposeLink(ctx context.Context, id domain.TaskID, token string, in domain.Ask, name string) (domain.Ask, error)
+	// ProposeSetup keeps the edits in.SpecEdits of the setup of the repository name names, which the task's thread holds
+	// through its link, as the ask in.
+	ProposeSetup(ctx context.Context, id domain.TaskID, token string, in domain.Ask, name string) (domain.Ask, error)
+	// ReadSetup is the setup section of the repository name names and nothing else of its settings, as a sentence.
+	ReadSetup(ctx context.Context, id domain.TaskID, token, name string) (string, error)
 	// ProposeTaskless keeps a person's agent's change of the saved task or the organisation settings in in.Spec.File, as
 	// an ask with no task.
 	ProposeTaskless(ctx context.Context, in domain.Ask) (domain.Ask, error)

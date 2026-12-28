@@ -139,6 +139,8 @@ type SpecChange struct {
 	// Repo is the repository whose settings a repository spec change changes when that is not its task's own: the link
 	// of a repository to the channel of a thread that owns none. It is zero for every other change.
 	Repo Repo
+	// Reach is how Repo's settings are changed: the link moor writes, or the edits of a repository the thread holds.
+	Reach ThreadReach
 }
 
 // Settings is whose repository settings c, a repository spec change, changes: the repository the proposal stored, or
@@ -151,7 +153,10 @@ func (c SpecChange) Settings(t Task) SettingsRepo {
 }
 
 // Links tells whether c is the link of a repository to the channel of a thread that owns none.
-func (c SpecChange) Links() bool { return c.Repo.Complete() }
+func (c SpecChange) Links() bool { return c.Repo.Complete() && c.Reach != ReachHeld }
+
+// SetsUp tells whether c is the edit of the setup of a repository the thread that proposed it holds through its link.
+func (c SpecChange) SetsUp() bool { return c.Repo.Complete() && c.Reach == ReachHeld }
 
 // SpecKind is the document a SpecChange proposes a version of.
 type SpecKind string
@@ -261,7 +266,7 @@ func (a Ask) DocNoun() string {
 	switch {
 	case a.Spec == nil:
 		return DocNounOf("")
-	case a.Spec.Links():
+	case a.Spec.Repo.Complete():
 		return "the settings of " + a.Spec.Repo.String()
 	}
 	return DocNounOf(a.Spec.File)
