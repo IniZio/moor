@@ -169,6 +169,7 @@ func (s *Service) attempt(ctx context.Context, id domain.TaskID, fn decide) (Out
 }
 
 func (s *Service) commit(ctx context.Context, e env, d decision, create bool) (Outcome, error) {
+	d.task = d.task.CommandsSettled()
 	events, err := eventRows(d.task, d.rows, e.now)
 	if err != nil {
 		return Outcome{}, err
