@@ -236,7 +236,7 @@ func TestTheExecToolsRefuseInPlainText(t *testing.T) {
 }
 
 func TestAnExecCallTheBoxCutShortSaysWhatToCallNext(t *testing.T) {
-	cut := "The Box did not answer: link: read frame header: EOF.\n"
+	cut := "The Box did not answer.\n"
 	cases := map[string]struct {
 		args map[string]any
 		text string
