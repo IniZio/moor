@@ -103,6 +103,9 @@ type Deps struct {
 	Act           TaskActions
 	// Messages keeps the lines people type to a task's agent as rows of its conversation. Left nil, none are kept.
 	Messages MessageRecorder
+	// Notes keeps what a person reads beside those lines: a line that was not typed, a wake from the terminal. Left nil,
+	// none are kept.
+	Notes    conversation.Noter
 	Reposts  Reposter
 	Tasks    TaskReader
 	Machines MachineService
@@ -193,7 +196,7 @@ func newServer(cfg Config, deps Deps) *server {
 	deps.Keyboard = cmp.Or(deps.Keyboard, &conversation.Keyboard{})
 	talk := conversation.New(conversation.Deps{
 		Tasks: deps.Tasks, Newer: deps.Tasks, Now: deps.Now, Act: deps.Act, Lines: deps.Terms, Peers: peers{secret: cfg.InternalSecret},
-		Asks: deps.Asks, Messages: deps.Messages, Echo: deps.Echo, Keyboard: deps.Keyboard,
+		Asks: deps.Asks, Messages: deps.Messages, Notes: deps.Notes, Echo: deps.Echo, Keyboard: deps.Keyboard,
 	})
 	return &server{cfg: cfg, deps: deps, talk: talk, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
 }

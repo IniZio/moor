@@ -28,6 +28,9 @@ func (s *Service) Deliver(ctx context.Context, a domain.Ask, by domain.Person) (
 	line := a.AnswerLine()
 	_, err = s.reach(ctx, a.Task, by, line, func() (bool, error) {
 		_, waits, err := s.typeAs(ctx, a.Task, by, line, "")
+		if u, ok := errors.AsType[untyped](err); ok && u.woke {
+			s.noteUntyped(ctx, a.Task, fmt.Sprintf("The answer to ask %d", a.ID), u)
+		}
 		return waits != "", err
 	})
 	if err == nil {

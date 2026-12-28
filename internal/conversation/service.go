@@ -62,12 +62,17 @@ type Recorder interface {
 	RecordMessage(ctx context.Context, id domain.TaskID, d domain.MessageData) (task.Outcome, error)
 }
 
+// Noter puts a note row on a task, which its page shows.
+type Noter interface {
+	RecordNote(ctx context.Context, id domain.TaskID, text string) (task.Outcome, error)
+}
+
 // Echo posts a line a person typed in moor to the chat thread its task was started on, under the line's id.
 type Echo interface {
 	Typed(ctx context.Context, id domain.TaskID, by domain.Person, text, line string)
 }
 
-// Deps are the parts the service calls. Left nil, Messages keeps no line, Echo posts no typed line, Asks has no answer to
+// Deps are the parts the service calls. Left nil, Messages keeps no line, Notes keeps no note, Echo posts no typed line, Asks has no answer to
 // type, Newer finds no newer run, and Now is the time of day.
 type Deps struct {
 	Tasks    Tasks
@@ -78,6 +83,7 @@ type Deps struct {
 	Peers    Peers
 	Asks     Asks
 	Messages Recorder
+	Notes    Noter
 	Echo     Echo
 	Keyboard *Keyboard
 }
