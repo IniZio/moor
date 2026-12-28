@@ -232,7 +232,6 @@ func TestTheLogsCopyOfThePromptIsNotShownAgain(t *testing.T) {
 
 func TestWhatMoorTypesItselfIsNotAPersonsLine(t *testing.T) {
 	s := new(script)
-	var want []string
 	for _, text := range []string{
 		domain.AnswerPrefix(3) + " Set it to 22",
 		"Applied: the repository spec is now v2.",
@@ -242,10 +241,9 @@ func TestWhatMoorTypesItselfIsNotAPersonsLine(t *testing.T) {
 		"Your task is in /share/prompt.md. Read it and do what it says.",
 	} {
 		s.add(sec(1), domain.KindMessage, domain.MessageData{Role: domain.RolePerson, Text: text, Source: domain.SourceTranscript, Typed: &domain.Typed{By: domain.TypistMoor}})
-		want = append(want, "moor:"+text)
 	}
-	if got := authors(threadOf(nil, s.rows, nil, "")); got != strings.Join(want, " | ") {
-		t.Errorf("items = %s, want each as moor's", got)
+	if th := threadOf(nil, s.rows, nil, ""); len(th.Items) != 0 {
+		t.Errorf("items = %s, want none", authors(th))
 	}
 }
 

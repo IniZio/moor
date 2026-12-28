@@ -247,8 +247,8 @@ func (b *threadBuilder) message(r domain.EventRow) {
 }
 
 // person shows each line a person said once. A line typed here and the log's copy of it are one line, with the author
-// the typed row gives. A line only the log tells was typed in the terminal. The prompt is not a line of a person, and a
-// line the runner marked as moor's own shows as moor's.
+// the typed row gives. A line only the log tells was typed in the terminal. The prompt and a line the runner marked as
+// moor's own are not lines of a person.
 func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 	text := strings.TrimSpace(d.Line())
 	item := threadItem{Kind: itemPerson, Paras: paragraphs(d.Text)}
@@ -299,12 +299,7 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 		b.add(at, threadItem{Kind: itemSource, Line: reviewLine, Glyph: "history", Paras: paragraphs(b.reviewText)})
 		return
 	}
-	if d.Speaker() == string(domain.TypistMoor) {
-		item.By = string(domain.TypistMoor)
-		b.add(at, item)
-		return
-	}
-	if b.isPrompt(text) {
+	if d.Speaker() == string(domain.TypistMoor) || b.isPrompt(text) {
 		return
 	}
 	if _, ok := pop(b.typed, text); ok {
