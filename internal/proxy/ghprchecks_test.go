@@ -273,7 +273,11 @@ func TestANodeWhoseLookupFailsOrRunsOutOfTimeIsRefusedWithAReasonAndAskedAgain(t
 			t.Run(run+" with "+name, func(t *testing.T) {
 				g, f, _ := ghRig(t, try)
 				setForge(f, broken, !broken)
+				proxy.SetLookupLimit(300 * time.Millisecond)
 				wantUnasked(t, g, f)
+				// The short limit only cuts the lookup that never answers. The lookup asked again is to pass, so it gets
+				// the real limit, or a slow runner would refuse it.
+				proxy.SetLookupLimit(was)
 				setForge(f, false, false)
 				if code, text := checksCall(t, g, "PR_old"); code != http.StatusOK {
 					t.Fatalf("asked again: %d %s, want it passed since a failure is not remembered", code, text)
