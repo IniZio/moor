@@ -189,19 +189,17 @@ func (a asks) saveHeld(ctx context.Context, ask domain.Ask, by domain.Person) (i
 }
 
 // heldKeys are the keys the held ask changes over its base in sr, its repository's settings, as its card shows them, in
-// the settings' order. A key with a
-// door of its own refuses the Apply, however the text that changes it was stored.
+// the settings' order. heldParts refuses the Apply as it refuses the propose, however the text was stored: a change of no
+// value, or of a key with a door of its own.
 func (a asks) heldKeys(ctx context.Context, sr domain.SettingsRepo, ask domain.Ask) ([]string, error) {
 	diff, err := a.repoSpecs.DiffFrom(ctx, sr, ask.Spec.Base, ask.Spec.Text)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the service names the spec
 	}
-	parts, err := heldChange(diffSides(diff))
+	was, now := diffSides(diff)
+	parts, err := heldParts(domain.AtApply, ask.Spec.Repo, ask.Spec.Base, was, now)
 	if err != nil {
 		return nil, err
-	}
-	if why := domain.ReachHeld.KeysRefusal(ask.Spec.Repo, changedKeys(parts)); why != "" {
-		return nil, linkRefused(why)
 	}
 	keys := make([]string, len(parts))
 	for i, p := range parts {

@@ -53,15 +53,32 @@ func changedKeys(parts []domain.KeyDiff) []domain.SpecEdit {
 	return out
 }
 
-// heldEditRefusal refuses text, the change of cur that edits make, when it sets every key to the value cur gives it, or
-// changes the value of a key the edits do not name.
-func heldEditRefusal(repo domain.Repo, cur domain.SettingsVersion, text string, edits []domain.SpecEdit) error {
-	parts, err := heldChange(cur.Text, text)
+// heldParts are the parts of the change from was to now of the settings of repo, held at version base, refused at step
+// at when it sets every key to the value it had or changes a key with a door of its own. Propose and Apply both check a
+// held change by it, so both refuse alike.
+func heldParts(at domain.RefusedAt, repo domain.Repo, base int, was, now string) ([]domain.KeyDiff, error) {
+	parts, err := heldChange(was, now)
 	switch {
 	case err != nil:
-		return linkRefused(domain.HeldMore(repo))
+		return nil, err
 	case len(parts) == 0:
-		return fmt.Errorf("%w: the proposed text sets every key to its value in v%d", domain.ErrRefused, cur.N)
+		return nil, fmt.Errorf("%w: the proposed text sets every key to its value in v%d", domain.ErrRefused, base)
+	}
+	if why := domain.ReachHeld.KeysRefusalAt(at, repo, changedKeys(parts)); why != "" {
+		return nil, linkRefused(why)
+	}
+	return parts, nil
+}
+
+// heldEditRefusal refuses text, the change of cur that edits make, as heldParts refuses it at propose, or when it
+// changes the value of a key the edits do not name.
+func heldEditRefusal(repo domain.Repo, cur domain.SettingsVersion, text string, edits []domain.SpecEdit) error {
+	parts, err := heldParts(domain.AtPropose, repo, cur.N, cur.Text, text)
+	switch {
+	case errors.Is(err, domain.ErrRefused):
+		return err
+	case err != nil:
+		return linkRefused(domain.HeldMore(repo))
 	}
 	for _, p := range parts {
 		if !slices.ContainsFunc(edits, func(e domain.SpecEdit) bool { return e.Key == p.Key }) {

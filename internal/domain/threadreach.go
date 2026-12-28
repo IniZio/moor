@@ -58,16 +58,38 @@ func repoSpecKeyNames() []string {
 	return names
 }
 
-// KeysRefusal says why edits may not change the settings of repo by this reach, and is empty when every key is on the
-// reach's row. It names each key off the row, so one such key refuses the whole proposal.
+// RefusedAt is the step of a thread's change of a repository's settings that a refusal stops: its propose keeps nothing,
+// and its Apply saves nothing.
+type RefusedAt string
+
+const (
+	// AtPropose is the propose of the change.
+	AtPropose RefusedAt = "propose"
+	// AtApply is the Apply of the change from its card.
+	AtApply RefusedAt = "apply"
+)
+
+// nothingDone is the one place that says what a refusal at each step left undone.
+var nothingDone = map[RefusedAt]string{
+	AtPropose: "nothing was proposed",
+	AtApply:   "nothing was saved",
+}
+
+// KeysRefusal is KeysRefusalAt for the propose of edits.
 func (r ThreadReach) KeysRefusal(repo Repo, edits []SpecEdit) string {
+	return r.KeysRefusalAt(AtPropose, repo, edits)
+}
+
+// KeysRefusalAt says why edits may not change the settings of repo by this reach, refused at step at, and is empty when
+// every key is on the reach's row. It names each key off the row, so one such key refuses the whole change.
+func (r ThreadReach) KeysRefusalAt(at RefusedAt, repo Repo, edits []SpecEdit) string {
 	var off []string
 	for _, e := range edits {
 		if slices.Contains(threadKeys[r], e.Key) {
 			continue
 		}
 		if door, own := ownDoors[e.Key]; own && door != r {
-			return "The " + e.Key + " key of " + repo.String() + " changes only by " + doorWords[door] + ", so nothing was proposed."
+			return "The " + e.Key + " key of " + repo.String() + " changes only by " + doorWords[door] + ", so " + nothingDone[at] + "."
 		}
 		off = append(off, strconv.Quote(e.Key))
 	}
@@ -75,7 +97,7 @@ func (r ThreadReach) KeysRefusal(repo Repo, edits []SpecEdit) string {
 		return ""
 	}
 	return "A thread changes only the " + keysNamed(threadKeys[r]) + " in the settings of " + repo.String() + ", and " + strings.Join(off, ", ") +
-		" is not on that list, so nothing was proposed. A person changes it on the repository's Settings page."
+		" is not on that list, so " + nothingDone[at] + ". A person changes it on the repository's Settings page."
 }
 
 // keysNamed names keys as a sentence does: the setup key, or the hosts and read keys.
