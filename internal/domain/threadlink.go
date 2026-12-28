@@ -7,7 +7,7 @@ import (
 
 // What the propose tool answers a call that names a repository to link, when it refuses it.
 const (
-	LinkAlone    = "Give repository with why alone, and target repo_spec or no target: moor writes the one slack line itself, so give no text, edits or files with it."
+	LinkAlone    = "Give repository with why alone to link it, with why and edits of the setup key to change its setup, or with nothing else to read its setup, and target repo_spec or no target: moor takes no text or files with it."
 	LinkOwnRepo  = "Only a thread with no repository of its own links a repository to its channel; propose this repository's settings with target repo_spec instead."
 	LinkNoThread = "This task has no Slack thread, so it has no channel to link a repository to."
 	LinkPrompt   = "To link a repository moor knows to this channel, call propose with why and repository alone. A person applies the link in this thread."
