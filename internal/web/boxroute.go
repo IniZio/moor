@@ -353,6 +353,8 @@ func (s *server) boxError(w http.ResponseWriter, r *http.Request, id domain.Task
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.Is(err, domain.ErrSlotGivenUp):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": slotGivenUp})
+	case errors.Is(err, domain.ErrParkedUntilReply):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": strings.TrimPrefix(domain.ErrParkedUntilReply.Error(), domain.ErrRefused.Error()+": ")})
 	case errors.Is(err, domain.ErrNoSession) || errors.Is(err, domain.ErrNotFound):
 		if _, msg := s.termProblem(r.Context(), id, err); msg == conversation.RunnerReconnecting {
 			w.Header().Set(relinkHeader, "1")

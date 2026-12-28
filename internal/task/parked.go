@@ -28,7 +28,8 @@ func (s *Service) turnHeard(ctx context.Context, e env, t domain.Task, r Report)
 }
 
 // waitingTurnEnded notes the end of a waiting task's turn, once, so the same end heard after the wait changes nothing. On
-// a task that waits for a person and holds its slot it starts the time after which the task gives the slot up.
+// a task that waits for a person and holds its slot it starts the time after which the task gives the slot up, and a
+// task's own ask for its slot outlives the turn that asked.
 func (s *Service) waitingTurnEnded(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	text := turnText(r)
 	have, err := s.store.HasNote(ctx, t.ID, text)
@@ -37,6 +38,9 @@ func (s *Service) waitingTurnEnded(ctx context.Context, e env, t domain.Task, r 
 	}
 	if t.Awaits == domain.AwaitsPerson {
 		t.IdleUntil = e.now.Add(domain.ParkAfter)
+	}
+	if t.SelfAsked() {
+		t.SelfWake = domain.SelfWakeTurnEnded
 	}
 	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: text}}}}, nil
 }
@@ -65,13 +69,45 @@ func (e env) wantSlot(t domain.Task) decision {
 }
 
 // askedByItself is a task that gave up its slot whose agent's session began a turn with no line typed, such as on a
-// background command's end: it asks for its slot as a message's wake does, with a row that says what woke it.
+// background command's end: it asks for its slot as a message's wake does, with a row that says what woke it, once per
+// person's input.
 func (e env) askedByItself(t domain.Task) decision {
-	d := e.wantSlot(t)
-	if d.write {
-		d.rows = []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseSlotAsked, domain.BeganByItself)}}}
-	}
+	d, _ := e.selfAsk(t)
 	return d
+}
+
+// selfAsk is an ask for its slot, with no person's input since the last, by a task that gave it up: its agent began a
+// turn, or called for a Box. The first such ask is the task's one slot-back by itself, with a row that says what woke it.
+// A later one leaves it parked, with one row that says so, and refused tells it. A task that asks for its slot already
+// asks still.
+func (e env) selfAsk(t domain.Task) (decision, bool) {
+	switch {
+	case t.WantsSlot() && t.SelfWake == domain.SelfWakeTurnEnded:
+		t.SelfWake = domain.SelfWakeTaken
+		return decision{task: t, write: true}, false
+	case t.WantsSlot():
+		return decision{task: t}, false
+	case t.SelfWake == domain.SelfWakeLeft:
+		d := e.wantSlot(t)
+		d.task.SelfWake, d.write = domain.SelfWakeTaken, true
+		d.rows = []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseSlotAsked, domain.BeganByItself)}}}
+		return d, false
+	case t.SelfWake == domain.SelfWakeTaken:
+		t.SelfWake = domain.SelfWakeRefused
+		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseSlotRefused, domain.StaysParked)}}}}, true
+	}
+	return decision{task: t}, true
+}
+
+// withdrawn is a task whose own ask for its slot outlived the turn that asked: it goes back to the wait it
+// left, with its one slot-back by itself not spent, and no line is owed to its agent. An idle thread's end is a day from
+// that turn's end, as any turn's end idles a thread.
+func (e env) withdrawn(t domain.Task) decision {
+	t.Awaits, t.SelfWake = t.Awaits.Withdrawn(), domain.SelfWakeLeft
+	if t.Idle() {
+		t.Deadline = e.now.Add(domain.IdleEnd)
+	}
+	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseSlotWithdrawn, domain.TurnEndedFirst)}}}}
 }
 
 // askedParked is one more ask of a task that gave up its slot. One that only waited to run waits for a person again.
@@ -86,46 +122,36 @@ func (e env) askedParked(t domain.Task) decision {
 	return decision{task: t, write: true}
 }
 
-// WantSlot has a task that gave up its slot wait to get it back, as its agent needs a Box. It changes nothing on any
-// other task.
+// WantSlot has a task that gave up its slot wait to get it back, as its agent needs a Box. It is refused with
+// domain.ErrParkedUntilReply when the task took its slot back by itself since a person's last input. It changes nothing
+// on any other task.
 func (s *Service) WantSlot(ctx context.Context, id domain.TaskID) (Outcome, error) {
-	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+	refused := false
+	out, err := s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
 		if !t.GaveUpSlot() {
 			return decision{task: t}, nil
 		}
-		return e.wantSlot(t), nil
+		var d decision
+		d, refused = e.selfAsk(t)
+		return d, nil
 	})
-}
-
-// slotBackHeard gives a task that wants its slot one again, as slotBack does, once it has read what woke it.
-func (s *Service) slotBackHeard(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
-	byItself, err := s.wokeByItself(ctx, t.ID)
-	if err != nil {
-		return decision{}, err
+	if err == nil && refused {
+		err = fmt.Errorf("task %s: %w", id, domain.ErrParkedUntilReply)
 	}
-	return e.slotBack(t, byItself)
-}
-
-// wokeByItself tells whether the agent's own turn woke the task since it last gave up its slot: the first wake after the
-// park writes the row, and any later one asks for a slot it already asks for.
-func (s *Service) wokeByItself(ctx context.Context, id domain.TaskID) (bool, error) {
-	asked, found, err := s.store.NewestNote(ctx, id, domain.PhaseSlotAsked)
-	if err != nil || !found {
-		return false, wrapIf("look for the slot ask of "+string(id), err)
-	}
-	parked, _, err := s.store.NewestNote(ctx, id, domain.PhaseParked)
-	if err != nil {
-		return false, fmt.Errorf("look for the park of %s: %w", id, err)
-	}
-	return asked.Seq > parked.Seq, nil
+	return out, err
 }
 
 // slotBack gives a task that wants its slot one again: it runs when its asks are all answered, and otherwise waits for
-// a person as before it gave the slot up. A thread runs for the reason of what woke it.
-func (e env) slotBack(t domain.Task, byItself bool) (decision, error) {
+// a person as before it gave the slot up. A thread runs for the reason of what woke it. A task's own ask whose turn
+// ended before the slot came is withdrawn instead.
+func (e env) slotBack(t domain.Task, _ Report) (decision, error) {
 	if !t.WantsSlot() {
 		return decision{}, fmt.Errorf("task %s: %w: a %s task does not wait for its slot", t.ID, domain.ErrRefused, t.State)
 	}
+	if t.SelfAsked() && t.SelfWake == domain.SelfWakeTurnEnded {
+		return e.withdrawn(t), nil
+	}
+	byItself := t.SelfAsked()
 	note := e.timed(domain.PhaseSlotBack)
 	if t.Awaits == domain.AwaitsSlotAsked {
 		t.Awaits = domain.AwaitsPerson

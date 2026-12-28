@@ -13,7 +13,7 @@ import (
 // a line into its session, and for one that is not done, failed or unanswered; and, with a *domain.KeyGoneError, when
 // the person whose agent key the task runs on has none now. A refused reopen writes nothing.
 func (s *Service) Reopen(ctx context.Context, id domain.TaskID, d domain.MessageData) (Outcome, error) {
-	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
+	return s.apply(ctx, id, byPerson(func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		newer, err := s.newerRun(ctx, t)
 		if err != nil {
 			return decision{}, err
@@ -31,7 +31,7 @@ func (s *Service) Reopen(ctx context.Context, id domain.TaskID, d domain.Message
 		next.PersonWaits = true
 		reopened := row{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseReopened, d.Writer())}}
 		return decision{task: next, rows: append(rows, reopened, row{domain.KindMessage, d})}, nil
-	})
+	}))
 }
 
 // starterKey refuses a task whose starter, whose own agent key it runs on, has no value of that key now.

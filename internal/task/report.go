@@ -63,6 +63,7 @@ var (
 		PartLost:     env.partLost,
 		BoxMoved:     env.boxMoved,
 		StartsEnded:  env.startsEnded,
+		SlotBack:     env.slotBack,
 	}
 	storeReports = map[ReportKind]func(*Service, context.Context, env, domain.Task, Report) (decision, error){
 		HarnessExited: (*Service).harnessExited,
@@ -70,7 +71,6 @@ var (
 		TurnEnded:     (*Service).turnHeard,
 		Working:       (*Service).working,
 		Blocked:       (*Service).blocked,
-		SlotBack:      (*Service).slotBackHeard,
 	}
 )
 

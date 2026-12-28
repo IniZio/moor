@@ -127,7 +127,7 @@ func wrapIf(what string, err error) error {
 // noted once: the agent starting a turn on it reopens the task, as Working says, so keys that start none, such as a
 // slash command, leave it done.
 func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) {
-	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
+	return s.apply(ctx, id, byPerson(func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		if t.State != domain.Done {
 			return e.steerLive(t)
 		}
@@ -143,7 +143,7 @@ func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) 
 			return decision{task: t}, err
 		}
 		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.PhaseInput}}}}, nil
-	})
+	}))
 }
 
 // steerLive is input into a live task's session. It wakes an idle task: one that holds its slot runs again at once, as a
