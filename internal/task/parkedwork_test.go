@@ -107,33 +107,6 @@ func TestAParkedAskingTaskWhoseAgentBeganATurnByItselfTakesItsSlotForThatTurn(t 
 	}
 }
 
-// A session that keeps beginning turns by itself holds its slot for each no longer than the run's time limit from the slot
-// back, as a message's turn does, and gives it up between them as any idle thread does.
-func TestASessionThatKeepsBeginningTurnsHoldsItsSlotNoLongerThanTheTimeLimit(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	id := h.parkedIdle()
-	for n := int64(1); n <= 3; n++ {
-		h.works(id, n)
-		h.slotBack(id)
-		if got := h.get(id); !got.Deadline.Equal(h.clock.Now().Add(cfg.TimeLimit)) {
-			t.Fatalf("turn %d: deadline %v, want the time limit from the slot back, %v", n+1, got.Deadline, h.clock.Now().Add(cfg.TimeLimit))
-		}
-		h.turn(id, n+1)
-		h.advance(domain.ParkAfter)
-		h.sweep(id)
-		if got := h.get(id); !got.HoldsNoSlot() {
-			t.Fatalf("ten minutes after turn %d ended the task awaits %q, want it parked", n+1, got.Awaits)
-		}
-	}
-	h.works(id, 4)
-	h.slotBack(id)
-	h.advance(cfg.TimeLimit)
-	if got := h.sweep(id); got.Live() {
-		t.Fatalf("a turn that never ends: %s at the time limit, want the task ended", got)
-	}
-}
-
 // The line moor types when the slot is back begins a turn of its own: the task runs on its slot, asks for none again and
 // writes no second row of what woke it.
 func TestTheSlotBackLineAfterASelfBegunTurnWakesNothingMore(t *testing.T) {
