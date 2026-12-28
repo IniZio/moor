@@ -29,7 +29,7 @@ func (s *Service) RecordAsk(ctx context.Context, id domain.TaskID, d domain.AskD
 // RecordMessage adds a line of the conversation to the task's stream. A person's line to an idle task that gave up its
 // slot wakes it to wait for the slot, which the line waits for too. It changes nothing else of the task.
 func (s *Service) RecordMessage(ctx context.Context, id domain.TaskID, d domain.MessageData) (Outcome, error) {
-	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+	fn := decide(func(_ context.Context, e env, t domain.Task) (decision, error) {
 		out := decision{task: t}
 		if d.Role == domain.RolePerson && t.LinesWaitSlot() {
 			out = e.wantSlot(t)
@@ -37,6 +37,10 @@ func (s *Service) RecordMessage(ctx context.Context, id domain.TaskID, d domain.
 		out.rows = append(out.rows, row{domain.KindMessage, d})
 		return out, nil
 	})
+	if d.Role == domain.RolePerson {
+		fn = byPerson(fn)
+	}
+	return s.apply(ctx, id, fn)
 }
 
 // RecordTranscript adds the rows a harness's own log tells to the task's stream. A message or a plan is written once
@@ -133,7 +137,7 @@ func transcribed(r domain.TranscriptRow) (any, json.RawMessage, error) {
 // Answered moves a waiting task back to running once a person answered its last open ask. While open asks stay, it
 // only refuses a task that takes no answer, and the task keeps waiting. A task that gave up its slot waits for one first.
 func (s *Service) Answered(ctx context.Context, id domain.TaskID, by domain.Person, open int) (Outcome, error) {
-	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+	return s.apply(ctx, id, byPerson(func(_ context.Context, e env, t domain.Task) (decision, error) {
 		if t.GaveUpSlot() {
 			return e.answeredParked(t, open), nil
 		}
@@ -142,5 +146,5 @@ func (s *Service) Answered(ctx context.Context, id domain.TaskID, by domain.Pers
 			return d, err
 		}
 		return decision{task: t}, nil
-	})
+	}))
 }

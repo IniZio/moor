@@ -22,8 +22,9 @@ type TaskActions interface {
 	// Steer is typing to the task. It is refused on one that cannot take it. A done task reopens once its agent starts
 	// a turn, not on the keys themselves.
 	Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error)
-	// WantSlot has a task that gave up its machine slot wait to get it back. It changes nothing on any other task.
-	WantSlot(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+	// PersonWantsSlot has a task that gave up its machine slot wait to get it back, as a person sent an answer again. It
+	// changes nothing on any other task.
+	PersonWantsSlot(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	// Reopen puts an ended task whose containers are gone back in the queue with d held for its start.
 	Reopen(ctx context.Context, id domain.TaskID, d domain.MessageData) (task.Outcome, error)
 }

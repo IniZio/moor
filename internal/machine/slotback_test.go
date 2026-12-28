@@ -121,3 +121,36 @@ func TestALineOwedForASlotGivenBackIsTypedOnALaterTick(t *testing.T) {
 		t.Fatalf("typed %q, want the line once", texts)
 	}
 }
+
+// A Box call of a task that gave up its slot takes the slot back by itself once. Once the task parks again, the next call
+// is refused with a line to reply and end the turn, and no slot comes, until a person answers.
+func TestABoxCallTakesTheSlotBackByItselfOnceUntilAPersonAnswers(t *testing.T) {
+	k := parkedRig(t)
+	ctx := context.Background()
+	if _, err := k.h.c.holder(ctx, "t1"); !errors.Is(err, domain.ErrSlotGivenUp) {
+		t.Fatalf("err = %v, want a Box refused while the slot comes", err)
+	}
+	k.placeOnce()
+	if got := k.load("t1"); got.HoldsNoSlot() {
+		t.Fatalf("t1 = %+v, want its slot back", got)
+	}
+	if _, err := k.svc.Report(ctx, "t1", task.Report{Kind: task.TurnEnded, Run: k.load("t1").Run, Turn: 2}); err != nil {
+		t.Fatal(err)
+	}
+	k.clock.Advance(domain.ParkAfter)
+	k.expire()
+	if _, err := k.h.c.holder(ctx, "t1"); !errors.Is(err, domain.ErrParkedUntilReply) {
+		t.Fatalf("err = %v, want the task parked until a person replies", err)
+	}
+	k.placeOnce()
+	if got := k.load("t1"); !got.HoldsNoSlot() || got.WantsSlot() {
+		t.Fatalf("t1 = %+v, want it parked with no slot asked", got)
+	}
+	if _, err := k.svc.Answered(ctx, "t1", "ann", 0); err != nil {
+		t.Fatal(err)
+	}
+	k.placeOnce()
+	if got := k.load("t1"); got.State != domain.Running {
+		t.Fatalf("t1 is %s after the answer, want running", got.State)
+	}
+}

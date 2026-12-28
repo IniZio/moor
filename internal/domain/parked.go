@@ -83,6 +83,18 @@ func (t Task) ParkDue(now time.Time) bool {
 	return t.State == Waiting && t.Awaits.HoldsSlot() && reached(t.IdleUntil, now)
 }
 
+// PhaseSlotAsked says a task that gave up its slot asks for it again, and its detail says what woke it, such as
+// BeganByItself.
+const PhaseSlotAsked = "slot asked"
+
+// BeganByItself is what woke a task that gave up its slot when its agent's session began a turn with no line from moor
+// or a person, such as on a background command's end.
+const BeganByItself = "its agent began a turn by itself"
+
+// ReasonBeganByItselfSlotBack is why a thread's task that gave up its slot, and whose agent began a turn by itself, runs
+// again once its machine gives it a slot.
+const ReasonBeganByItselfSlotBack = "its agent began a turn by itself, and its machine has a slot for it again"
+
 // SlotBackLine is typed to an agent whose task has its slot again when no answer is owed to it.
 const SlotBackLine = "moor: this task has its machine slot again. Its Boxes are stopped with their files kept: box_start one before a command in it."
 
