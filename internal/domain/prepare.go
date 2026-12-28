@@ -1,8 +1,7 @@
 package domain
 
 import (
-	"cmp"
-	"strings"
+	"fmt"
 	"time"
 )
 
@@ -15,6 +14,8 @@ type Prepare struct {
 	// Asked is the thread task whose Apply of a setup line queued this Prepare, empty for any other. The thread is told
 	// how the Prepare ended, once.
 	Asked TaskID `json:"asked,omitempty"`
+	// Apply is the ask of Asked whose Apply queued this Prepare, which ties together the Prepares one Apply queued.
+	Apply int64 `json:"apply,omitempty"`
 }
 
 // PrepareStart is the task that prepares a repository at Commit, the default branch head its key was read at.
@@ -73,15 +74,29 @@ func (w WarmRow) Prepared(s PrepareStep, now time.Time) (WarmRow, bool) {
 	return w, true
 }
 
-// PrepareEndedLine is the line a thread's agent is typed when the Prepare its Apply queued ended with row as its state:
-// ready, or failed with the first line of why, as the Repositories page shows it. link is the Prepare task's page.
-func PrepareEndedLine(repo Repo, row WarmRow, link string) string {
+// PrepareEnd is how the Prepares that one Apply of a thread's setup line queued ended, once the last of them did: of
+// Machines Prepares, Failed failed and the rest are ready. Task is the last to end. It holds no text a repository wrote.
+type PrepareEnd struct {
+	Thread   TaskID
+	Apply    int64
+	Repo     Repo
+	Task     TaskID
+	Machines int
+	Failed   int
+}
+
+// Line is what the thread's agent is typed, in fixed words alone, with link, the page where the reason is read as data.
+// No failure reason is in it: setup's output and the runner's error are text the repository's setup line controls.
+func (e PrepareEnd) Line(link string) string {
 	end := "ready"
-	if row.Phase != WarmReady {
-		reason := cutAtWord(strings.Join(strings.Fields(FirstLine(row.Failure)), " "), maxReason)
-		end = "failed: " + cmp.Or(reason, "no reason was given")
+	switch {
+	case e.Failed == 0:
+	case e.Machines == 1:
+		end = "failed"
+	default:
+		end = fmt.Sprintf("failed on %d of %d machines", e.Failed, e.Machines)
 	}
-	line := "Prepare of " + repo.String() + " ended: " + end
+	line := "Prepare of " + e.Repo.String() + " ended: " + end
 	if link != "" {
 		line += " (" + link + ")"
 	}

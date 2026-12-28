@@ -44,8 +44,8 @@ type Service struct {
 	// tasks reads Prepare tasks, and with prepares set starts them in place of queuing builds.
 	tasks    Tasks
 	prepares bool
-	// ended hears how a Prepare task that a thread asked for ended, as EndedWith sets it.
-	ended atomic.Pointer[func(ctx context.Context, t domain.Task, row domain.WarmRow)]
+	// ended hears how the Prepares of a thread's Apply ended, as EndedWith sets it.
+	ended atomic.Pointer[func(ctx context.Context, end domain.PrepareEnd)]
 }
 
 func New(cfg Config) *Service {
@@ -249,7 +249,7 @@ func (s *Service) newestHome(ctx context.Context, repo domain.Repo) (HomeRepo, e
 
 func (s *Service) queueRow(ctx context.Context, row domain.WarmRow, setup string) error {
 	if s.prepares {
-		_, err := s.prepare(ctx, row, setup, Preparer, "")
+		_, err := s.prepare(ctx, row, setup, Preparer, domain.Prepare{})
 		return err
 	}
 	added, err := s.cfg.Store.QueueWarm(ctx, row)

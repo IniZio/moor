@@ -126,12 +126,12 @@ func (s *Service) machineList(ctx context.Context) ([]domain.Machine, error) {
 // BuildNow queues a build of the repository's current key on every machine with a link, though a ready state with the
 // key exists. A machine already queued or building that key is left alone and named in Busy. by starts the Prepare tasks.
 func (s *Service) BuildNow(ctx context.Context, repo domain.Repo, by domain.Person) (domain.BuildQueued, error) {
-	return s.BuildNowFor(ctx, repo, by, "")
+	return s.BuildNowFor(ctx, repo, by, "", 0)
 }
 
-// BuildNowFor is BuildNow for the thread task asked, whose Apply of a setup line queued it: each Prepare task it starts
-// is marked with asked, so the thread is told how it ended. A build that is no task carries no mark.
-func (s *Service) BuildNowFor(ctx context.Context, repo domain.Repo, by domain.Person, asked domain.TaskID) (domain.BuildQueued, error) {
+// BuildNowFor is BuildNow for the thread task asked, whose Apply of ask apply queued it: each Prepare task it starts
+// is marked with both, so the thread is told once how they ended. A build that is no task carries no mark.
+func (s *Service) BuildNowFor(ctx context.Context, repo domain.Repo, by domain.Person, asked domain.TaskID, apply int64) (domain.BuildQueued, error) {
 	repo, home, linked, err := s.buildPlace(ctx, repo)
 	if err != nil {
 		return domain.BuildQueued{}, err
@@ -149,7 +149,7 @@ func (s *Service) BuildNowFor(ctx context.Context, repo domain.Repo, by domain.P
 			out.Waiting = append(out.Waiting, name)
 			continue
 		}
-		added, err := s.rebuild(ctx, domain.WarmRow{Repo: repo, Machine: m.ID, Key: on.Key(), Dir: on.Dir, Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: now}, on, by, asked)
+		added, err := s.rebuild(ctx, domain.WarmRow{Repo: repo, Machine: m.ID, Key: on.Key(), Dir: on.Dir, Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: now}, on, by, domain.Prepare{Asked: asked, Apply: apply})
 		switch {
 		case err != nil:
 			return out, err
@@ -192,7 +192,7 @@ func (s *Service) buildPlace(ctx context.Context, repo domain.Repo) (domain.Repo
 }
 
 // rebuild queues w under a rebuild key unless its key is already queued or building on the machine.
-func (s *Service) rebuild(ctx context.Context, w domain.WarmRow, in domain.WarmInputs, by domain.Person, asked domain.TaskID) (bool, error) {
+func (s *Service) rebuild(ctx context.Context, w domain.WarmRow, in domain.WarmInputs, by domain.Person, asked domain.Prepare) (bool, error) {
 	if s.prepares {
 		w.Key, w.Box = domain.RebuildKey(w.Key, w.QueuedAt), in.Box
 		return s.prepare(ctx, w, in.Setup, by, asked)

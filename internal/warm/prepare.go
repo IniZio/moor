@@ -40,9 +40,10 @@ func (s *Service) SettleWith(tasks Tasks) { s.tasks, s.prepares = tasks, false }
 // nothingToRun says the repository gets no state: it has no setup line and, for a build, no patches.
 func (s *Service) nothingToRun(h HomeRepo) bool { return h.Bare() || s.prepares && h.Setup == "" }
 
-// prepare claims the row w and starts its Prepare task, which marks the thread task asked that queued it, unless the machine has the key or a Prepare task of the
-// repository still lives there. The row is claimed first, so of two replicas one starts a task.
-func (s *Service) prepare(ctx context.Context, w domain.WarmRow, setup string, by domain.Person, asked domain.TaskID) (bool, error) {
+// prepare claims the row w and starts its Prepare task, whose mark keeps the thread and the Apply of asked that queued it,
+// unless the machine has the key or a Prepare task of the repository still lives there. The row is claimed first, so of
+// two replicas one starts a task.
+func (s *Service) prepare(ctx context.Context, w domain.WarmRow, setup string, by domain.Person, asked domain.Prepare) (bool, error) {
 	if free, err := s.free(ctx, w); err != nil || !free {
 		return false, err
 	}
@@ -56,7 +57,7 @@ func (s *Service) prepare(ctx context.Context, w domain.WarmRow, setup string, b
 	}
 	err = s.tasks.StartPrepare(ctx, domain.PrepareStart{
 		ID: id, Repo: w.Repo, Commit: w.Commit, By: by, Prompt: preparePrompt,
-		Mark: domain.Prepare{Machine: w.Machine, Key: w.Key, Setup: setup, Asked: asked},
+		Mark: domain.Prepare{Machine: w.Machine, Key: w.Key, Setup: setup, Asked: asked.Asked, Apply: asked.Apply},
 	})
 	if err != nil {
 		return false, fmt.Errorf("start the Prepare task of %s on %s: %w", w.Repo, w.Machine, err)
@@ -216,23 +217,67 @@ func (s *Service) TaskEnded(t domain.Task) {
 	})
 }
 
-// EndedWith has the service tell fn how each Prepare task marked with the thread that asked it ended, with the state it
-// made, once that state is ready or failed. fn may hear a task more than once, and says each task's end once itself.
-func (s *Service) EndedWith(fn func(ctx context.Context, t domain.Task, row domain.WarmRow)) {
+// EndedWith has the service tell fn how the Prepares one Apply of a thread's setup line queued ended, once each is ready
+// or failed. The end of each of them reads the states of all, so the last to end tells, and a deploy in between loses
+// nothing. fn may hear an Apply more than once, and says each Apply's end once itself.
+func (s *Service) EndedWith(fn func(ctx context.Context, end domain.PrepareEnd)) {
 	s.ended.Store(&fn)
 }
 
-// tellEnd tells the hook of EndedWith how the Prepare task t that a thread asked for ended.
+// tellEnd tells the hook of EndedWith how the Prepares of the Apply that queued t ended, once none is under way.
 func (s *Service) tellEnd(ctx context.Context, t domain.Task) {
 	fn := s.ended.Load()
 	if fn == nil || t.Prepare.Asked == "" {
 		return
 	}
-	row, err := s.Preparation(ctx, t)
-	if err != nil || row.Phase != domain.WarmReady && row.Phase != domain.WarmFailed {
+	end, err := s.applyEnd(ctx, t)
+	if err != nil {
+		s.cfg.Log.Warn("the end of an Apply's Prepares not read", "task", t.ID, "err", err)
 		return
 	}
-	(*fn)(ctx, t, row)
+	if end.Machines > 0 {
+		(*fn)(ctx, end)
+	}
+}
+
+// applyEnd counts the states of the repository that the Prepares of t's Apply make, and gives no machine while one of
+// them is under way.
+func (s *Service) applyEnd(ctx context.Context, t domain.Task) (domain.PrepareEnd, error) {
+	all, err := s.cfg.Store.AllWarm(ctx)
+	if err != nil {
+		return domain.PrepareEnd{}, fmt.Errorf("warm states: %w", err)
+	}
+	end := domain.PrepareEnd{Thread: t.Prepare.Asked, Apply: t.Prepare.Apply, Repo: t.Repo, Task: t.ID}
+	for _, row := range all {
+		if row.Task == "" || repoKey(row.Repo) != repoKey(t.Repo) {
+			continue
+		}
+		same, err := s.sameApply(ctx, row.Task, t)
+		switch {
+		case err != nil:
+			return end, err
+		case !same:
+			continue
+		case row.Phase != domain.WarmReady && row.Phase != domain.WarmFailed:
+			return domain.PrepareEnd{}, nil
+		case row.Phase == domain.WarmFailed:
+			end.Failed++
+		}
+		end.Machines++
+	}
+	return end, nil
+}
+
+// sameApply says whether the Prepare task id was queued by the Apply that queued t.
+func (s *Service) sameApply(ctx context.Context, id domain.TaskID, t domain.Task) (bool, error) {
+	other := t
+	if id != t.ID {
+		var err error
+		if other, err = s.tasks.Load(ctx, id); err != nil {
+			return false, fmt.Errorf("the Prepare task %s: %w", id, err)
+		}
+	}
+	return other.Prepare != nil && other.Prepare.Asked == t.Prepare.Asked && other.Prepare.Apply == t.Prepare.Apply, nil
 }
 
 // Changed prepares a repository whose settings were saved, on each machine that ran a task on it lately.

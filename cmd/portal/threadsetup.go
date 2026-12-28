@@ -135,11 +135,14 @@ func (a asks) applySetup(ctx context.Context, t domain.Task, ask domain.Ask, ans
 	if err != nil {
 		return ask, err
 	}
-	n, err := a.saveSetup(w, ask, by)
+	n, saved, err := a.saveSetup(w, ask, by)
 	if err != nil {
 		return ask, err
 	}
-	decision := ask.Decided(answer, n, domain.AppliedReach{}) + a.preparing(w, t, repo, by, sight)
+	decision := ask.Decided(answer, n, domain.AppliedReach{})
+	if saved {
+		decision += a.preparing(w, t, ask, by, sight)
+	}
 	got, err := a.answerSpec(ctx, t, ask, answer, decision, by)
 	if errors.As(err, new(answerWriteError)) {
 		return got, unrecorded(ctx, ask, fmt.Sprintf("saved as v%d", n), err)
@@ -147,22 +150,23 @@ func (a asks) applySetup(ctx context.Context, t domain.Task, ask domain.Ask, ans
 	return got, err
 }
 
-// saveSetup saves the setup edit ask holds as the version after its base, and gives the version that holds it. A base
-// gone stale whose newest text is the proposed one is the edit saved before, by a run that stopped after its save.
-func (a asks) saveSetup(ctx context.Context, ask domain.Ask, by domain.Person) (int, error) {
+// saveSetup saves the setup edit ask holds as the version after its base, and gives the version that holds it and whether
+// this call saved it. A base gone stale whose newest text is the proposed one is the edit saved before, by a run that
+// stopped after its save, which this call does not save again.
+func (a asks) saveSetup(ctx context.Context, ask domain.Ask, by domain.Person) (int, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, saveWithin)
 	defer cancel()
 	repo := ask.Spec.Repo
 	cur, err := a.repoSpecs.Current(ctx, domain.RepoSettings(repo))
 	switch {
 	case err != nil:
-		return 0, err //nolint:wrapcheck // the service names the spec
+		return 0, false, err //nolint:wrapcheck // the service names the spec
 	case cur.N != ask.Spec.Base && cur.Text == ask.Spec.Text:
-		return cur.N, nil
+		return cur.N, false, nil
 	case cur.N != ask.Spec.Base:
-		return 0, linkRefused(domain.SetupStale(repo, cur.N))
+		return 0, false, linkRefused(domain.SetupStale(repo, cur.N))
 	case !setupOnly(cur.Text, ask.Spec.Text):
-		return 0, linkRefused(domain.SetupMore(repo))
+		return 0, false, linkRefused(domain.SetupMore(repo))
 	}
 	note := fmt.Sprintf("Setup changed by ask #%d of task #%s", ask.ID, ask.Task)
 	saved, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
@@ -170,11 +174,11 @@ func (a asks) saveSetup(ctx context.Context, ask domain.Ask, by domain.Person) (
 	var invalid *domain.InvalidSettingsError
 	switch {
 	case errors.As(err, &stale):
-		return 0, linkRefused(domain.SetupStale(repo, stale.Newest))
+		return 0, false, linkRefused(domain.SetupStale(repo, stale.Newest))
 	case errors.As(err, &invalid):
-		return 0, settingsWords.refused(invalid)
+		return 0, false, settingsWords.refused(invalid)
 	case err != nil:
-		return 0, err //nolint:wrapcheck // the service names the spec
+		return 0, false, err //nolint:wrapcheck // the service names the spec
 	}
-	return saved.Version.N, nil
+	return saved.Version.N, true, nil
 }

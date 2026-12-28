@@ -27,7 +27,7 @@ type buildFake struct {
 	err   error
 }
 
-func (f *buildFake) build(_ context.Context, repo domain.Repo, by domain.Person, asked domain.TaskID) (domain.BuildQueued, error) {
+func (f *buildFake) build(_ context.Context, repo domain.Repo, by domain.Person, asked domain.TaskID, _ int64) (domain.BuildQueued, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, buildCall{repo, by, asked})
@@ -85,6 +85,25 @@ func TestApplyingAThreadsSetupLineQueuesOnePrepareAsTheApplyingPerson(t *testing
 		t.Errorf("settings v%d, the answer %q, want the setup saved and one more sentence that preparing started", r.settingsOf(t, shopWeb).N, got.Decision)
 	}
 	t.Logf("the agent is typed: %q", got.Decision)
+}
+
+// An Apply whose setup line a run before it saved already, as after a restart between the save and the answer, saves
+// nothing and so queues no second Prepare.
+func TestAnApplyThatSavesNothingNewQueuesNoPrepare(t *testing.T) {
+	t.Parallel()
+	r, f := preparingRig(t)
+	ask := r.proposedSetup(t, "make setup test")
+	ctx := context.Background()
+	if _, err := r.ak.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: shopWeb, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: "saved before", By: "Mia"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.ak.Answer(ctx, r.id, ask.ID, "Apply", "Mia", pushSight(time.Now(), shopWeb))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls := f.called(); len(calls) != 0 || !strings.HasPrefix(got.Decision, "Applied: v") || strings.Contains(got.Decision, "Prepar") {
+		t.Errorf("builds %+v, the answer %q, want no Prepare queued and the answer of a save", calls, got.Decision)
+	}
 }
 
 // A person whose sight misses the repository is refused as before: nothing saved, nothing queued.
@@ -234,7 +253,7 @@ func (r *linkRig) preparedFor(t *testing.T, asked domain.TaskID) domain.Task {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mark := domain.Prepare{Machine: "build-1", Key: "k-" + string(id), Setup: "make setup", Asked: asked}
+	mark := domain.Prepare{Machine: "build-1", Key: "k-" + string(id), Setup: "make setup", Asked: asked, Apply: 9}
 	if _, err := svc.StartPrepare(ctx, domain.PrepareStart{ID: id, Repo: shopWeb, Commit: "c1", By: "Mia", Prompt: "Prepare it", Mark: mark}); err != nil {
 		t.Fatal(err)
 	}
@@ -261,8 +280,14 @@ func (r *linkRig) hearing(t *testing.T, taker *lineTaker) prepareEnds {
 	return prepareEnds{db: r.store(), deliver: talk.DeliverInTurn, publicURL: "https://moor.test/"}
 }
 
-func ends(phase domain.WarmPhase, failure string) domain.WarmRow {
-	return domain.WarmRow{Repo: shopWeb, Machine: "build-1", Phase: phase, Failure: failure}
+// ends is how the warm service tells of p's Apply, of machines Prepares, failed of them failed.
+func ends(p domain.Task, machines, failed int) domain.PrepareEnd {
+	var thread domain.TaskID
+	var apply int64
+	if p.Prepare != nil {
+		thread, apply = p.Prepare.Asked, p.Prepare.Apply
+	}
+	return domain.PrepareEnd{Thread: thread, Apply: apply, Repo: p.Repo, Task: p.ID, Machines: machines, Failed: failed}
 }
 
 // The Prepare a thread's Apply asked for keeps the thread in its mark in the store, so a deploy between the queue and the
@@ -272,13 +297,13 @@ func TestAPrepareThatEndsReadyTypesTheThreadOneLineOnce(t *testing.T) {
 	t.Parallel()
 	r := newSetupRig(t)
 	p := r.preparedFor(t, r.id)
-	if p.Prepare == nil || p.Prepare.Asked != r.id {
+	if p.Prepare == nil || p.Prepare.Asked != r.id || p.Prepare.Apply != 9 {
 		t.Fatalf("the stored Prepare %+v, want it to name thread %s", p.Prepare, r.id)
 	}
 	taker := &lineTaker{}
 	hear, kept := r.hearing(t, taker), len(r.stored(t))
 	for range 2 {
-		hear.ended(context.Background(), p, ends(domain.WarmReady, ""))
+		hear.ended(context.Background(), ends(p, 1, 0))
 	}
 	lines, steers := taker.typed()
 	want := "Prepare of " + shopWeb.String() + " ended: ready (https://moor.test/tasks/" + string(p.ID) + ")"
@@ -291,17 +316,36 @@ func TestAPrepareThatEndsReadyTypesTheThreadOneLineOnce(t *testing.T) {
 	t.Logf("the agent is typed: %q", lines)
 }
 
-// A Prepare that ends failed types the thread the reason the Repositories page shows, its first line.
-func TestAPrepareThatEndsFailedTypesTheThreadWhyItFailed(t *testing.T) {
+// A Prepare that ends failed types the thread fixed words and the Prepare task's page, never the reason: setup's output
+// and the runner's error are text the repository controls, which the page shows as data.
+func TestAPrepareThatEndsFailedTypesFixedWordsAndNoReason(t *testing.T) {
 	t.Parallel()
 	r := newSetupRig(t)
 	p := r.preparedFor(t, r.id)
 	taker := &lineTaker{}
-	r.hearing(t, taker).ended(context.Background(), p, ends(domain.WarmFailed, "make: *** [setup] Error 2\nnpm ERR! 404"))
+	r.hearing(t, taker).ended(context.Background(), ends(p, 1, 1))
 	lines, _ := taker.typed()
-	want := "Prepare of " + shopWeb.String() + " ended: failed: make: *** [setup] Error 2 (https://moor.test/tasks/" + string(p.ID) + ")"
-	if len(lines) != 1 || !strings.HasSuffix(lines[0], ": "+want) {
-		t.Errorf("typed %q, want one line ending %q", lines, want)
+	want := "Prepare of " + shopWeb.String() + " ended: failed (https://moor.test/tasks/" + string(p.ID) + ")"
+	if len(lines) != 1 || !strings.HasSuffix(lines[0], ": "+want) || strings.Contains(lines[0], "IGNORE") || strings.Contains(lines[0], "evil.example") {
+		t.Errorf("typed %q, want one line ending %q and nothing of the reason", lines, want)
+	}
+	t.Logf("the agent is typed: %q", lines)
+}
+
+// The Prepares of one Apply on several machines type one line that counts the failed ones and links the repository's page.
+func TestThePreparesOfOneApplyOnSeveralMachinesTypeOneCountingLine(t *testing.T) {
+	t.Parallel()
+	r := newSetupRig(t)
+	p := r.preparedFor(t, r.id)
+	taker := &lineTaker{}
+	hear := r.hearing(t, taker)
+	for range 2 {
+		hear.ended(context.Background(), ends(p, 3, 2))
+	}
+	lines, steers := taker.typed()
+	want := "Prepare of " + shopWeb.String() + " ended: failed on 2 of 3 machines (https://moor.test/repositories/github.com/example-org/shop-web)"
+	if len(lines) != 1 || !strings.HasSuffix(lines[0], ": "+want) || steers != 1 {
+		t.Errorf("typed %q after %d steers, want one line ending %q", lines, steers, want)
 	}
 	t.Logf("the agent is typed: %q", lines)
 }
@@ -312,7 +356,7 @@ func TestAPrepareTheButtonStartedTellsNoThread(t *testing.T) {
 	r := newSetupRig(t)
 	p := r.preparedFor(t, "")
 	taker, kept := &lineTaker{}, len(r.stored(t))
-	r.hearing(t, taker).ended(context.Background(), p, ends(domain.WarmReady, ""))
+	r.hearing(t, taker).ended(context.Background(), ends(p, 1, 0))
 	if lines, steers := taker.typed(); len(lines) != 0 || steers != 0 || len(r.stored(t)) != kept {
 		t.Errorf("typed %q after %d steers, asks %+v, want nothing", lines, steers, r.stored(t))
 	}
