@@ -37,6 +37,14 @@ type Service struct {
 	clock   Clock
 	cfg     Config
 	onMoved []func(context.Context, domain.Task, domain.State)
+	onHeld  []func(context.Context, domain.Task)
+}
+
+// NotifyHeld adds what runs once after an operation that moves no task between states notes that a task gave up its slot, got it back, or that its model
+// host's usage limit began, changed or cleared: what a thread's line says of a task that none of its moves between states
+// tells. It runs with the task as saved. Add it before the service takes calls.
+func (s *Service) NotifyHeld(fn func(ctx context.Context, t domain.Task)) {
+	s.onHeld = append(s.onHeld, fn)
 }
 
 // NotifyMoved adds what runs once after an operation moves a task, with the task as saved and the state it left. A
@@ -96,12 +104,36 @@ func (s *Service) apply(ctx context.Context, id domain.TaskID, fn decide) (Outco
 		out, err = s.attempt(ctx, id, fn)
 		return err
 	}, domain.ErrStaleVersion)
-	if from, moved := movedFrom(out); err == nil && moved {
+	from, moved := movedFrom(out)
+	switch {
+	case err != nil:
+	case moved:
 		for _, fn := range s.onMoved {
 			fn(ctx, out.Task, from)
 		}
+	case notesHeld(out):
+		for _, fn := range s.onHeld {
+			fn(ctx, out.Task)
+		}
 	}
 	return out, err
+}
+
+// heldPhases are the phases of the notes that tell a thread's line something a move between states does not.
+var heldPhases = []string{domain.PhaseParked, domain.PhaseSlotBack, domain.PhaseModelLimit}
+
+// notesHeld reads whether an outcome's events hold a note of one of heldPhases.
+func notesHeld(out Outcome) bool {
+	for _, ev := range out.Events {
+		var d domain.NoteData
+		if ev.Kind != domain.KindNote || json.Unmarshal(ev.Data, &d) != nil {
+			continue
+		}
+		if phase, _ := domain.NotePhase(d.Text); slices.Contains(heldPhases, phase) {
+			return true
+		}
+	}
+	return false
 }
 
 // movedFrom reads the state an outcome's task left, when the outcome moved it.
