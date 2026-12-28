@@ -389,8 +389,8 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	switch {
 	case answer == domain.DropAnswer:
 		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, domain.AppliedReach{}), by)
-	case ask.Spec.Links():
-		return a.applyLink(ctx, t, ask, answer, by, sight)
+	case ask.Spec.Repo.Complete():
+		return a.applyThread(ctx, t, ask, answer, by, sight)
 	}
 	return a.applyDecided(ctx, t, ask, answer, by, sight)
 }
