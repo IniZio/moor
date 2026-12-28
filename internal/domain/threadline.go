@@ -1,16 +1,11 @@
 package domain
 
-import (
-	"fmt"
-	"time"
-)
+import "time"
 
-// ThreadFacts are what a thread's status line reads of a task besides the task: when it is, how many queued tasks go
-// before it, and whether the task's model host answered that its usage limit is reached, with when it resets.
+// ThreadFacts are what a thread's status line reads of a task besides the task: when it is, and whether the task's model
+// host answered that its usage limit is reached, with when it resets.
 type ThreadFacts struct {
 	Now time.Time
-	// Ahead is how many queued tasks go before a queued task, 0 when none does or the queue could not be read.
-	Ahead int
 	// Limited is set while the task's model host refuses for its usage limit, and LimitUntil is when it resets, zero when
 	// the host gave no time.
 	Limited    bool
@@ -46,7 +41,7 @@ func plain(words string) lineSaying { return func(ThreadFacts) string { return w
 // lineWords is the one table of what a thread's status line says of a task, by the row it is in. A row of the table with
 // no words, or a place of a task with no row, shows as an empty line, which a test of every state and every wait finds.
 var lineWords = map[lineRow]lineSaying{
-	rowQueued:       queuedWords,
+	rowQueued:       plain("Waiting for a free machine slot"),
 	rowStarting:     plain("Starting"),
 	rowRunning:      plain("Running"),
 	rowLimited:      limitedWords,
@@ -61,13 +56,6 @@ var lineWords = map[lineRow]lineSaying{
 	rowFailed:       plain("failed"),
 	rowUnanswered:   plain("unanswered"),
 	rowStopped:      plain("stopped"),
-}
-
-func queuedWords(f ThreadFacts) string {
-	if f.Ahead > 0 {
-		return fmt.Sprintf("Waiting for a free machine slot (%d ahead)", f.Ahead)
-	}
-	return "Waiting for a free machine slot"
 }
 
 func limitedWords(f ThreadFacts) string {
@@ -92,6 +80,12 @@ func ThreadLine(t Task, f ThreadFacts) string {
 		return say(f)
 	}
 	return ""
+}
+
+// LineChanged tells whether the thread's line of a task that was was says other words of it now, by the task alone: a
+// usage limit is a fact the task does not hold, which its note tells.
+func LineChanged(was, now Task) bool {
+	return lineRowOf(was, false) != lineRowOf(now, false)
 }
 
 // lineRowOf is the row of lineWords a task is in. A limit holds a running task alone: any other place of a task says

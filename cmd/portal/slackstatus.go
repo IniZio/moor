@@ -40,9 +40,9 @@ type statusStore interface {
 	ReleaseStatus(ctx context.Context, k domain.ThreadKey) error
 	StatusClaim(ctx context.Context, k domain.ThreadKey) (domain.ClaimRow, bool, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
-	// WaitingQueue lists the queued tasks in the order the machines take them, and NewestNote reads a task's newest note
-	// of a phase, where its model host's usage limit is kept.
-	WaitingQueue(ctx context.Context) ([]domain.QueuedTask, error)
+	// Thread reads the thread a task's line names its starter from, and NewestNote reads a task's newest note of a phase,
+	// where its model host's usage limit is kept.
+	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
 	task.Events
 }
 
@@ -226,9 +226,9 @@ func (s *slackStatus) startedAs(ctx context.Context, c domain.Card, at slack.Pla
 		return err
 	}
 	if claim.State == domain.ClaimPosted {
-		return s.editStatus(ctx, at, claim.At, t, c.Starter)
+		return s.editStatus(ctx, at, claim.At, t, c.Thread)
 	}
-	ts, err := s.poster.PostStatus(ctx, at, s.statusOf(ctx, t, c.Starter))
+	ts, err := s.poster.PostStatus(ctx, at, s.statusOf(ctx, t, c.Thread))
 	return s.kept(ctx, c.Thread, ts, err)
 }
 
@@ -236,8 +236,8 @@ func (s *slackStatus) startedAs(ctx context.Context, c domain.Card, at slack.Pla
 // it moved on and its line changed meanwhile: an edit that read the task before it moved can reach Slack after the edit of that move, and
 // the reading after its own edit finds the move, so the last write to the thread is made from the newest state. It edits
 // the one message and posts nothing, and it edits at most twice, so it cannot loop.
-func (s *slackStatus) editStatus(ctx context.Context, at slack.Place, ts string, t domain.Task, starter string) error {
-	sent := s.statusOf(ctx, t, starter)
+func (s *slackStatus) editStatus(ctx context.Context, at slack.Place, ts string, t domain.Task, k domain.ThreadKey) error {
+	sent := s.statusOf(ctx, t, k)
 	if err := s.poster.EditStatus(ctx, at, ts, sent); err != nil {
 		return err //nolint:wrapcheck // the poster names the call
 	}
@@ -248,7 +248,7 @@ func (s *slackStatus) editStatus(ctx context.Context, at slack.Place, ts string,
 	if latest.Version <= t.Version {
 		return nil
 	}
-	if again := s.statusOf(ctx, latest, starter); again != sent {
+	if again := s.statusOf(ctx, latest, k); again != sent {
 		return s.poster.EditStatus(ctx, at, ts, again) //nolint:wrapcheck // the poster names the call
 	}
 	return nil
@@ -317,10 +317,11 @@ func (s *slackStatus) note(ctx context.Context, c domain.Card, at slack.Place) e
 	return s.poster.Whisper(ctx, at, c.Who, text) //nolint:wrapcheck // the poster names the call
 }
 
-// statusOf is the status line of a task: its repository, what its starter asked, where the task is, whose key it runs on
-// and what it may do there, or how it ended once it did. A line made with no starter's name does not say whose key.
-func (s *slackStatus) statusOf(ctx context.Context, t domain.Task, starter string) slack.Status {
+// statusOf is the status line of a task on thread k, the first post's and every edit's: its repository, what its starter
+// asked, where the task is, whose key it runs on and what it may do there, or how it ended once it did.
+func (s *slackStatus) statusOf(ctx context.Context, t domain.Task, k domain.ThreadKey) slack.Status {
 	_, own := t.KeyHolder()
+	starter := s.starterOf(ctx, t, k)
 	link := ""
 	if s.public != "" {
 		link = s.public + "/tasks/" + url.PathEscape(string(t.ID))
