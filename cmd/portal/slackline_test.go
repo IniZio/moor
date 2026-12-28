@@ -126,6 +126,30 @@ func TestAThreadsStatusFollowsItsTaskThroughIdleAndASlotGivenUp(t *testing.T) {
 	}
 }
 
+// A task that asks a person says it needs them, and once its slot is given up that its Boxes are stopped and an answer
+// starts them again.
+func TestAThreadsStatusSaysItNeedsAnAnswerAndWhenItsBoxesAreStopped(t *testing.T) {
+	t.Parallel()
+	w := newWakeRigOn(t, linesRig(t))
+	w.lineOf()
+	if _, err := w.p.tasks.Asked(context.Background(), w.id); err != nil {
+		t.Fatal(err)
+	}
+	asked := w.lineOf()
+	w.turnEnds(1)
+	w.clock.Advance(domain.ParkAfter)
+	w.sweep()
+	parked := w.lineOf()
+	t.Logf("asked: %q", asked)
+	t.Logf("asked, then ten minutes with no answer: %q", parked)
+	if want := statusWith("Needs you", w.id); asked != want {
+		t.Errorf("asked: status %q, want %q", asked, want)
+	}
+	if want := statusWith("Needs you. Its Boxes are stopped, and an answer starts them again", w.id); parked != want || w.posts() != 1 {
+		t.Errorf("parked: status %q after %d posts, want %q", parked, w.posts(), want)
+	}
+}
+
 // A task whose model host reached its usage limit says so in its thread, until when and what a person can do, and goes back
 // to running once the limit clears.
 func TestAThreadsStatusSaysTheUsageLimitAndWhenItResets(t *testing.T) {
