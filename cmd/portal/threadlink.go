@@ -43,6 +43,9 @@ func (a asks) ProposeLink(ctx context.Context, id domain.TaskID, token string, i
 	}
 	return a.proposeOver(ctx, t, cur.N, in, func() (*domain.SpecChange, error) {
 		line := domain.Ask{Spec: &domain.SpecChange{}, SpecEdits: []domain.SpecEdit{{Key: string(domain.NotifySlack), Value: strconv.Quote(channel)}}}
+		if why := domain.ReachLink.KeysRefusal(repo, line.SpecEdits); why != "" {
+			return nil, linkRefused(why)
+		}
 		c, err := checkedChange(ctx, "", cur, line, a.checkedRepoSpec)
 		if err != nil {
 			return nil, err
@@ -193,20 +196,20 @@ func (a asks) relink(ctx context.Context, ask domain.Ask, by domain.Person, sigh
 // stillLinked refuses the repair of the link of repo, once its newest settings no longer hold the slack line that names
 // channel, by the test a propose uses.
 func (a asks) stillLinked(ctx context.Context, t domain.Task, repo domain.Repo, channel string) error {
-	linked, err := a.linkedChannel(ctx, t, repo)
-	if err != nil {
-		return err
-	}
-	here := false
-	if linked != "" {
-		if here, err = a.linksChannel(ctx, linked, channel); err != nil {
-			return err
-		}
-	}
-	if !here {
+	stands, err := a.linkStands(ctx, t, repo, channel)
+	if err == nil && !stands {
 		return linkRefused(domain.LinkRemoved(repo))
 	}
-	return nil
+	return err
+}
+
+// linkStands tells whether the newest settings of repo hold a slack line that names channel, by the test a propose uses.
+func (a asks) linkStands(ctx context.Context, t domain.Task, repo domain.Repo, channel string) (bool, error) {
+	linked, err := a.linkedChannel(ctx, t, repo)
+	if err != nil || linked == "" {
+		return false, err
+	}
+	return a.linksChannel(ctx, linked, channel)
 }
 
 // linkReads are the access a link of repo gives t's thread and the thread's channel, once the person who sees with sight

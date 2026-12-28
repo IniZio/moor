@@ -8,6 +8,9 @@ import (
 
 // linkLines are what the person reads of the link c beside its diff, none for any other change.
 func (s *server) linkLines(ctx context.Context, c domain.SpecChange) []string {
+	if c.SetsUp() {
+		return domain.SetupLines(c.Repo)
+	}
 	if !c.Links() || s.deps.PromptSettings == nil {
 		return nil
 	}
