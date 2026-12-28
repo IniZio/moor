@@ -1,7 +1,6 @@
 package conversation
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -158,27 +157,36 @@ type untyped struct {
 func (u untyped) Error() string { return u.err.Error() }
 func (u untyped) Unwrap() error { return u.err }
 
-// keepUntyped keeps a line by that woke task id and was not typed as by's message, and a note beside it of why, in words
-// a person reads. Either failing to save is logged: the caller is told the line failed all the same.
+// keepUntyped keeps a line by that woke task id and was not typed as by's message, and a note beside it of why. Failing
+// to save is logged: the caller is told the line failed all the same.
 func (s *Service) keepUntyped(ctx context.Context, id domain.TaskID, by domain.Person, text string, u untyped) {
 	ctx = context.WithoutCancel(ctx)
-	why := cmp.Or(Why(ctx, s.d.Tasks, id, u.err), u.err.Error())
 	if s.d.Messages != nil {
 		d := domain.MessageData{Role: domain.RolePerson, By: by, Text: text, Source: domain.SourceTyped}
 		if _, err := s.d.Messages.RecordMessage(ctx, id, d); err != nil {
 			slog.WarnContext(ctx, "keep a line not typed", "task", id, "err", err)
 		}
 	}
-	if s.d.Notes != nil {
-		if _, err := s.d.Notes.RecordNote(ctx, id, UntypedNote(why)); err != nil {
-			slog.WarnContext(ctx, "note a line not typed", "task", id, "err", err)
-		}
-	}
+	s.noteUntyped(ctx, id, "This line", u)
 }
 
-// UntypedNote is the note beside a line that was not typed to the agent, why being the reason in words.
-func UntypedNote(why string) string {
-	return "This line was not typed to the agent: " + strings.TrimSuffix(why, ".") + "."
+// noteUntyped notes on task id that what, which woke it, was not typed to the agent, and why in words a person reads. A
+// fault with no such words, such as a closed connection, reads as AgentUnreached and goes to the log alone, so no
+// internal address reaches a page. Failing to save the note is logged.
+func (s *Service) noteUntyped(ctx context.Context, id domain.TaskID, what string, u untyped) {
+	ctx = context.WithoutCancel(ctx)
+	why := Why(ctx, s.d.Tasks, id, u.err)
+	if why == "" {
+		slog.WarnContext(ctx, "type to a task its line woke", "task", id, "err", u.err)
+		why = AgentUnreached
+	}
+	if s.d.Notes == nil {
+		return
+	}
+	note := what + " was not typed to the agent: " + strings.TrimSuffix(why, ".") + "."
+	if _, err := s.d.Notes.RecordNote(ctx, id, note); err != nil {
+		slog.WarnContext(ctx, "note a line not typed", "task", id, "err", err)
+	}
 }
 
 // seatFree refuses by while another person holds the keyboard.
