@@ -228,7 +228,7 @@ type jsonPushRule struct {
 type jsonCheckout struct {
 	Ref    string `json:"ref,omitempty"`
 	Commit string `json:"commit,omitempty"`
-	// LeftOut names the public submodules the checkout left out, which the GitHub App does not cover.
+	// LeftOut names the submodules the checkout left out, which the task's access does not cover.
 	LeftOut string `json:"left_out,omitempty"`
 	Failed  string `json:"failed,omitempty"`
 }

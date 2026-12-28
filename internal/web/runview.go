@@ -18,7 +18,7 @@ type factsView struct {
 	Dur       string
 	Ref       string
 	Commit    string
-	// LeftOut is the line that names the public submodules the run repository's checkout left out, empty when it left none.
+	// LeftOut is the line that names the submodules the run repository's checkout left out, empty when it left none.
 	LeftOut string
 	// Failed is git's reason the run repository's checkout failed.
 	Failed string

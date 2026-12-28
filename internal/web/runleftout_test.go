@@ -10,9 +10,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const leftOutWords = "left out protobuf-c/protobuf-c, ThrowTheSwitch/Unity (public, not covered by the GitHub App)"
+const leftOutWords = "left out protobuf-c/protobuf-c, ThrowTheSwitch/Unity (not covered by the access of this task)"
 
-// leftOutRows is perRepoRows with shop-web's checkout note as the script writes it when a public submodule was left out.
+// leftOutRows is perRepoRows with shop-web's checkout note as the script writes it when a submodule was left out.
 func leftOutRows(what string) []domain.EventRow {
 	return (&script{id: "150"}).state(0, 0, domain.Queued, "started").
 		state(sec(12), domain.Starting, domain.Running, "desk and proxy up").

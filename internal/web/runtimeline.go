@@ -43,7 +43,7 @@ type note struct {
 	detail string
 }
 
-// checkout is one work tree's checkout as its latest note told it: the ref and commit and the public submodules it
+// checkout is one work tree's checkout as its latest note told it: the ref and commit and the submodules it
 // left out, or git's reason it failed.
 type checkout struct {
 	at          time.Time
@@ -78,7 +78,7 @@ func (c checkout) lines() []string {
 	return out
 }
 
-// leftOutLine says which public submodules the checkout left out, and why.
+// leftOutLine says which submodules the checkout left out, and why.
 func (c checkout) leftOutLine() string {
 	return "left out " + c.leftOut + domain.LeftOutTail
 }

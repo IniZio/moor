@@ -30,8 +30,9 @@ type ReadMember struct {
 type ReadSet struct {
 	Own     Repo
 	Members []ReadMember
-	// LeftOut are the public submodules the App's installation does not cover. They are no members, so the proxy still
-	// refuses their fetch, and it marks that refusal with LeftOutHeader so the checkout leaves them out and goes on.
+	// LeftOut are the submodules the task's access does not cover: the App's installation does not. They are no members,
+	// so the proxy still refuses their fetch, and it marks that refusal with LeftOutHeader so the checkout leaves them
+	// out and goes on.
 	LeftOut []Repo
 }
 
@@ -41,7 +42,7 @@ const LeftOutHeader = "X-Left-Out"
 // The checkout note names the submodules it left out after the commit: LeftOutLead, the names, then LeftOutTail.
 const (
 	LeftOutLead = ", left out "
-	LeftOutTail = " (public, not covered by the GitHub App)"
+	LeftOutTail = " (not covered by the access of this task)"
 )
 
 // SplitLeftOut splits a checkout note's text "<what> at <commit>" and its left-out suffix, if any, into the text
@@ -51,7 +52,8 @@ func SplitLeftOut(what string) (before, names string) {
 	if !ok {
 		return what, ""
 	}
-	return before, strings.TrimSuffix(rest, LeftOutTail)
+	names, _, _ = strings.Cut(rest, " (")
+	return before, names
 }
 
 // LeavesOut is true when the read set the policy came from left repo out.

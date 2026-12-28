@@ -49,7 +49,7 @@ const mirrorUntrusted = 3
 // as it is and say what the first run checked out. A run cut short before the marker held no work, since the session starts only after it, so the next
 // run starts afresh. The clone is blobless: all commits and trees, and a file's content only once a checkout, diff or
 // blame reads it, which git then fetches through the same proxy rules. A forge that ignores the filter sends it all.
-// A submodule whose fetch the proxy refuses with domain.LeftOutHeader, a public one the task's read set left out, stays
+// A submodule whose fetch the proxy refuses with domain.LeftOutHeader, one the task's read set left out, stays
 // an empty directory, and .git/moor-left-out beside the marker names it, so the marker's line stays "<what> at <commit>" for setup to read. Any other failed submodule fails the checkout. Each url .gitmodules gives
 // is data: one moor would not fetch, such as one that starts with "-", fails the checkout before git sees it, and the
 // mark counts only as a header of the probe's own 403, never in a url or a body.
