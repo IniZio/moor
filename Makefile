@@ -28,8 +28,7 @@ WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,w
 
 CI_STATIC := audit lint lint-selftest $(WORKFLOW_LINT) $(CHART_TESTS)
 CHECKS := $(CI_STATIC) test
-# make ci is three parts, so CI can run each on a runner of its own: ci-static, ci-unit and ci-store.
-# A check goes in one of CI_STATIC, CI_UNIT and CI_STORE, or make ci does not run it.
+# CI runs ci-static, ci-unit and ci-store on one runner each, so a check in none of the three lists does not run.
 CI_UNIT := $(if $(STORE_TESTS),test-no-portal,test)
 CI_STORE := $(STORE_TESTS) $(DOCKER_TESTS)
 
