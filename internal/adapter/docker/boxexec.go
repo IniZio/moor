@@ -78,6 +78,14 @@ if [ "$rc" = 137 ] && [ -s "$1.oom" ] && [ "$(cat "$1.oom-end" 2>/dev/null || ec
 fi
 echo "$rc $(wc -c <"$1.log")$mem"`
 
+// execsLeft prints the number of each exec in directory $1 with a command file and no rc file.
+const execsLeft = `cd "$1" 2>/dev/null || exit 0
+for f in *.cmd; do
+	n=${f%.cmd}
+	[ -e "$f" ] && [ ! -e "$n.rc" ] && echo "$n"
+done
+exit 0`
+
 const execRead = `tail -c +"$(($2 + 1))" "$1.log" | head -c "$3"`
 
 // StartExec starts command in the task's Box n, in the work tree at /workspace/<tree>, and gives its number. See
@@ -147,6 +155,30 @@ func lookOf(out string) (ExecLook, bool) {
 		look.Memory, errs[2] = strconv.ParseInt(f[2], 10, 64)
 	}
 	return look, errs == [3]error{}
+}
+
+// RunningExecs gives the numbers of the Box's execs that wrote no exit code, which may still run. See execsLeft.
+func (d *Docker) RunningExecs(ctx context.Context, t domain.TaskID, n domain.BoxName) ([]int, error) {
+	if err := checkTask(t); err != nil {
+		return nil, err
+	}
+	out, err := boxScript(ctx, d.name(t, n.Part()), execsLeft, domain.ExecDir(n))
+	if err != nil {
+		return nil, fmt.Errorf("list the execs: %w", err)
+	}
+	return execNumbers(out)
+}
+
+func execNumbers(out string) ([]int, error) {
+	var got []int
+	for _, f := range strings.Fields(out) {
+		num, err := strconv.Atoi(f)
+		if err != nil {
+			return nil, fmt.Errorf("list the execs: unreadable %q", f)
+		}
+		got = append(got, num)
+	}
+	return got, nil
 }
 
 // ReadExec gives at most size bytes of exec num's log from off.

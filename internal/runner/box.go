@@ -183,6 +183,7 @@ func (r *Runner) stopBoxes(st Stream, s wire.BoxStop, only domain.BoxName) error
 			if err := r.cfg.Host.StopBox(r.ctx, h.Fence, name); err != nil {
 				return fmt.Errorf("runner: stop Box %s of %s: %w", name, s.Task, err)
 			}
+			r.goneExecs(s.Task, name)
 		}
 	}
 	return reply(st, struct{}{})

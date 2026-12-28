@@ -152,6 +152,8 @@ type job struct {
 	stopping int
 	// flights are the checkouts beside the session, by repository.
 	flights map[wire.Repo]*flight
+	// execs are the commands that outlived their calls, under mu: see watchedExec.
+	execs map[domain.Exec]*watchedExec
 }
 
 func New(cfg Config) *Runner {
@@ -262,6 +264,7 @@ func (r *Runner) adopt(ctx context.Context) error {
 	for _, h := range held {
 		r.watch(h.Fence)
 		g.Go(func() error {
+			r.adoptExecs(h)
 			if err := r.cfg.Sessions.ClearViewers(ctx, h.Fence.Task); err != nil {
 				r.cfg.Log.Warn("clear stale viewers", "task", h.Fence.Task, "err", err)
 			}

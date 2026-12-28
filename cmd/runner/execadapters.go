@@ -40,6 +40,14 @@ func (h host) LookExec(ctx context.Context, task string, box domain.BoxName, n i
 	return runner.ExecLook(got), nil
 }
 
+func (h host) RunningExecs(ctx context.Context, task string, box domain.BoxName) ([]int, error) {
+	got, err := h.d.RunningExecs(ctx, domain.TaskID(task), boxOf(box))
+	if err != nil {
+		return nil, fmt.Errorf("in the Box: %w", err)
+	}
+	return got, nil
+}
+
 func (h host) SignalExec(ctx context.Context, task string, box domain.BoxName, n int, sig syscall.Signal) error {
 	if err := h.d.SignalExec(ctx, domain.TaskID(task), boxOf(box), n, sig); err != nil {
 		return fmt.Errorf("in the Box: %w", err)

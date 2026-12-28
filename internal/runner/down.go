@@ -37,6 +37,8 @@ func (r *Runner) takeDown(task string, ok func(Held) bool) error {
 		if err := r.cfg.Host.Down(r.ctx, h.Fence); err != nil {
 			return fmt.Errorf("runner: down %s: %w", task, err)
 		}
+		r.goneExecs(task)
+		r.forgetExecs(j)
 		for _, p := range h.Parts {
 			r.hub.emit(wire.TaskWatchLine{Fence: h.Fence, Part: p.Name, State: Removed})
 		}
