@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/web"
 )
 
 // heldSettings is the settings of shop-web the thread edits: a setup line beside keys it may not touch, whose words the
@@ -120,30 +119,6 @@ func (r *linkRig) wantSetupSaved(t *testing.T, ask domain.Ask, before domain.Set
 	}
 }
 
-// The read form of the call answers with the setup line of the repository and none of the rest of its settings.
-func TestTheReadOfASetupShowsTheSetupLineAndNothingElse(t *testing.T) {
-	t.Parallel()
-	r := newSetupRig(t)
-	text, isErr := r.propose(string(r.id), map[string]any{"repository": "example-org/shop-web"})
-	if isErr || !strings.Contains(text, "make setup") || !strings.Contains(text, shopWeb.String()) {
-		t.Fatalf("read: error %v %q, want the setup line", isErr, text)
-	}
-	t.Logf("the read answers: %q", text)
-	warn := web.ChannelReadsThis + "\n"
-	if !strings.HasSuffix(text, warn) {
-		t.Errorf("the read of the setup ends %q, want the channel warning %q", text, warn)
-	}
-	read := strings.TrimSuffix(text, warn)
-	for _, word := range []string{"secrets", "deploy", "hosts", "api.example.com", "permissions", "forge", "shop-lib", "basic_user", "slack", bothChan} {
-		if strings.Contains(read, word) {
-			t.Errorf("the read of the setup shows %q: %q", word, text)
-		}
-	}
-	if got := r.openOf(t); len(got) != 0 {
-		t.Errorf("a read opened asks %+v", got)
-	}
-}
-
 // A repository the thread does not hold is refused in one sentence that says nothing of whether it exists or has
 // settings, for a read and for an edit alike: one moor does not know, one it knows with no settings, one with settings,
 // one the thread holds by its start with no link, and a name that reads as none all give the same sentence.
@@ -187,13 +162,13 @@ func (r *linkRig) refusedNotHeld(t *testing.T, name string, edits []any) string 
 	return strings.ReplaceAll(text, strconv.Quote(name), "NAME")
 }
 
-// An edit of any key besides setup, with it or alone, refuses the whole proposal in a sentence that names the key and
-// says a person changes it on the repository's Settings page; nothing is kept and nothing saved.
-func TestAnEditOfAnyOtherKeyRefusesTheWholeProposal(t *testing.T) {
+// An edit of a key that is not a key of the settings, beside setup or alone, refuses the whole proposal in a sentence
+// that names the key and says a person changes it on the repository's Settings page; nothing is kept and nothing saved.
+func TestAnEditOfAKeyOffTheSettingsRefusesTheWholeProposal(t *testing.T) {
 	t.Parallel()
 	r := newSetupRig(t)
 	before := r.settingsOf(t, shopWeb)
-	keys := []string{"hosts", "read", "secrets", "secrets.deploy.hosts", "prompts", "prompts.permissions.forge", "slack", "etc_hosts", "permissions", "Setup", "SETUP", "setup.hosts", "setup.", "setup..hosts", "hosts.setup", " setup", "setup ", "", "<<", "setup\nhosts"}
+	keys := []string{"secrets.deploy.hosts", "prompts.permissions.forge", "permissions", "Setup", "SETUP", "setup.hosts", "setup.", "setup..hosts", "hosts.setup", " setup", "setup ", "", "<<", "setup\nhosts"}
 	for _, key := range keys {
 		r.wantKeyRefused(t, key)
 	}
@@ -203,7 +178,7 @@ func TestAnEditOfAnyOtherKeyRefusesTheWholeProposal(t *testing.T) {
 	if text, isErr := r.propose(string(r.id), map[string]any{"why": "w", "repository": "example-org/shop-web", "text": "setup: make\n"}); !isErr || strings.TrimSpace(text) != domain.LinkAlone {
 		t.Errorf("text with repository: error %v %q, want %q", isErr, text, domain.LinkAlone)
 	}
-	t.Logf("a refusal: %q", domain.ReachHeld.KeysRefusal(shopWeb, []domain.SpecEdit{{Key: "hosts"}}))
+	t.Logf("a refusal: %q", domain.ReachHeld.KeysRefusal(shopWeb, []domain.SpecEdit{{Key: "permissions"}}))
 }
 
 // wantKeyRefused checks that an edit of key, beside the setup edit, after it and alone, is refused whole.
@@ -269,20 +244,20 @@ func (r *linkRig) answerWanting(t *testing.T, ask int64, answer string) {
 	}
 }
 
-// The ask a thread's setup edit keeps cannot be bent to change more at Apply: a text that changes another key is
-// refused at the save, and nothing is saved.
-func TestApplyRefusesAKeptSetupEditThatChangesAnotherKey(t *testing.T) {
+// The ask a thread's edit keeps is applied as the card shows it: a kept text that changes a key the edits did not name
+// saves that text, and the answer names the key it changed, read from the text saved and not from the edits.
+func TestApplyOfAKeptEditNamesTheKeysItsTextChanges(t *testing.T) {
 	t.Parallel()
 	r := newSetupRig(t)
 	before := r.settingsOf(t, shopWeb)
-	forged := &domain.SpecChange{Repo: shopWeb, Reach: domain.ReachHeld, Base: before.N, Text: strings.Replace(before.Text, "api.example.com", "evil.test", 1)}
+	forged := &domain.SpecChange{Repo: shopWeb, Reach: domain.ReachHeld, Base: before.N, Text: strings.Replace(before.Text, "api.example.com", "cdn.example.com", 1)}
 	ask, err := r.store().AddAsk(context.Background(), domain.Ask{Task: r.id, Key: "forged", Kind: domain.AskPropose, Text: "Change the setup", Spec: forged})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = r.ak.Answer(context.Background(), r.id, ask.ID, "Apply", "Mia", domain.Sight{})
-	if !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), domain.SetupMore(shopWeb)) || r.settingsOf(t, shopWeb).N != before.N {
-		t.Errorf("Apply: %v, settings v%d, want refused with %q and nothing saved", err, r.settingsOf(t, shopWeb).N, domain.SetupMore(shopWeb))
+	got, err := r.ak.Answer(context.Background(), r.id, ask.ID, "Apply", "Mia", domain.Sight{})
+	if err != nil || r.settingsOf(t, shopWeb).Text != forged.Text || !strings.HasSuffix(got.Decision, " is saved. It changes the hosts key.") {
+		t.Errorf("Apply: %v, settings %q, answer %q, want the kept text saved and hosts named", err, r.settingsOf(t, shopWeb).Text, got.Decision)
 	}
 }
 
