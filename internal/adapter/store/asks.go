@@ -75,7 +75,8 @@ func (s *Store) askRows(ctx context.Context, where string, args ...any) ([]domai
 	return out, nil
 }
 
-// AddAsk stores a.Task's ask under a.Key once and returns the stored one, answered or not.
+// AddAsk stores a.Task's ask under a.Key once and returns the stored one, answered or not. One added answered is stored
+// with its answer, its By and its Decision in the same write, so no reader ever finds it open.
 func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 	if a.Options == nil {
 		a.Options = []string{}
@@ -101,11 +102,17 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 		expires = &a.Expires
 	}
 	docRepo, docHeld := docRepoKeys(a.Spec)
+	var answer *string
+	if a.Answered {
+		answer = &a.Answer
+	}
 	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change, doc, doc_base, doc_text, expires_at, delivery,
-		repo_spec_base, repo_spec_text, task_spec_file, task_spec_base, task_spec_text, proposed_by, doc_repo, doc_held_repo)
-		VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) ON CONFLICT DO NOTHING`,
+		repo_spec_base, repo_spec_text, task_spec_file, task_spec_base, task_spec_text, proposed_by, doc_repo, doc_held_repo,
+		answer, answered_by, answered_at, decision)
+		VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+		$21, $22, CASE WHEN $21::text IS NULL THEN NULL ELSE now() END, $23) ON CONFLICT DO NOTHING`,
 		string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change, doc, docBase, docText, expires, string(a.Delivery),
-		specBase, specText, taskFile, taskBase, taskText, string(a.From), docRepo, docHeld)
+		specBase, specText, taskFile, taskBase, taskText, string(a.From), docRepo, docHeld, answer, string(a.By), a.Decision)
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("add ask of %s: %w", a.Task, err)
 	}
