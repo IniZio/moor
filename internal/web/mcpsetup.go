@@ -33,7 +33,7 @@ func (t taskScope) readSetup(ctx context.Context, s *server, name string) (*mcp.
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
 	}
-	return toolText(text + "\nTo change it, call propose again with repository, why and " + setupEdits + ". It is the one key a thread changes there.\n"), nil, nil
+	return toolText(text + "\nTo change it, call propose again with repository, why and " + setupEdits + ". It is the one key a thread changes there.\n" + ChannelReadsThis + "\n"), nil, nil
 }
 
 // setupEdits is how the read of a setup says to change it.
