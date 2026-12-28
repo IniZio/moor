@@ -211,6 +211,18 @@ type TryTask struct {
 	Case string
 }
 
+// ArmStartError is why a Try started no more of its tasks: the task of Arm on Case did not start, with Err.
+type ArmStartError struct {
+	Arm  TryArm
+	Case string
+	Err  error
+}
+
+func (e *ArmStartError) Error() string {
+	return fmt.Sprintf("start %s of %s: %v", e.Arm, e.Case, e.Err)
+}
+func (e *ArmStartError) Unwrap() error { return e.Err }
+
 // TryRow is one task's line of the compare table. Usage is nil when its harness's transcript was not read, and
 // Minutes is negative while the task runs.
 type TryRow struct {

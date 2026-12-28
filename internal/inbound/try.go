@@ -78,7 +78,7 @@ func (s *Service) startArms(ctx context.Context, in domain.TryStart, by domain.P
 			out, err = s.armOnce(ctx, arm, p.Case, run, by, sight)
 		}
 		if err != nil {
-			failed = fmt.Errorf("start %s of %s: %w", p.Arm, p.Case, err)
+			failed = &domain.ArmStartError{Arm: p.Arm, Case: p.Case, Err: err}
 			break
 		}
 		p.Task = out.Task.ID

@@ -2,7 +2,6 @@ package githome
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -65,7 +64,7 @@ func Fetch(ctx context.Context, r Remote) (Snapshot, error) {
 	}
 	repo, err := git.CloneContext(ctx, memory.NewStorage(), nil, opts)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("fetch %s: %w", r.URL, redact(err, r.Token))
+		return Snapshot{}, fmt.Errorf("fetch %s: %w", r.URL, Redact(err, r.Token))
 	}
 	snap, err := read(repo)
 	if err != nil {
@@ -80,7 +79,7 @@ func Tip(ctx context.Context, r Remote) (string, error) {
 	remote := git.NewRemote(memory.NewStorage(), &config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{r.URL}})
 	refs, err := remote.ListContext(ctx, &git.ListOptions{Auth: &http.BasicAuth{Username: tokenUser, Password: r.Token}})
 	if err != nil {
-		return "", fmt.Errorf("list the refs of %s: %w", r.URL, redact(err, r.Token))
+		return "", fmt.Errorf("list the refs of %s: %w", r.URL, Redact(err, r.Token))
 	}
 	byName := make(memory.ReferenceStorage, len(refs))
 	for _, ref := range refs {
@@ -116,12 +115,23 @@ func fetchCommit(ctx context.Context, r Remote) (Snapshot, error) {
 	return snap, nil
 }
 
-func redact(err error, token string) error {
+// Redact masks token in the text of err, keeping what it wraps.
+func Redact(err error, token string) error {
 	if token == "" {
 		return err
 	}
-	return errors.New(strings.ReplaceAll(err.Error(), token, "***"))
+	return redacted{err: err, token: token}
 }
+
+// redacted is a fault whose text masks the token. It still unwraps to the fault, so a caller reads the status the host
+// answered from it.
+type redacted struct {
+	err   error
+	token string
+}
+
+func (r redacted) Error() string { return strings.ReplaceAll(r.err.Error(), r.token, "***") }
+func (r redacted) Unwrap() error { return r.err }
 
 func read(repo *git.Repository) (Snapshot, error) {
 	head, err := repo.Head()
@@ -217,7 +227,7 @@ func fetchOne(ctx context.Context, r Remote, commit, ref string) (*git.Repositor
 		Auth: &http.BasicAuth{Username: tokenUser, Password: r.Token},
 	})
 	if err != nil {
-		return nil, redact(err, r.Token)
+		return nil, Redact(err, r.Token)
 	}
 	return repo, nil
 }

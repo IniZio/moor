@@ -12,6 +12,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/skillpack"
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/task"
@@ -32,7 +33,7 @@ type skillSet struct {
 	Pins   []string
 }
 
-var errHomeNotFetched = errors.New("the organisation home has not been fetched yet")
+var errHomeNotFetched = fmt.Errorf("%w", conversation.Refusal("the organisation home has not been fetched yet"))
 
 // skillSource reads a task's skills at exactly its commit, the newest for none. Unplaced gives why pins are left out.
 type skillSource interface {
@@ -221,13 +222,13 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 	}
 	set, err := s.home.SkillsAt(ctx, homeOf(t))
 	if err != nil {
-		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, "+err.Error()))
+		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, "+conversation.Words(ctx, err, "moor could not read the organisation home's skills at the commit the task is locked to", "skills not placed", "task", t.ID)))
 		return nil, fmt.Errorf("skills of task %s: %w", id, err)
 	}
 	repo, _ := t.SettingsRepo().Repo()
 	archive, err := set.Pack.ArchiveFor(string(repo.Host), string(repo.Path))
 	if err != nil {
-		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, the skills could not be archived: "+err.Error()))
+		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, "+conversation.Words(ctx, err, "moor could not archive the skills", "skills not placed", "task", t.ID)))
 		return nil, fmt.Errorf("archive the skills of task %s: %w", id, err)
 	}
 	s.record(ctx, t, placedText(set, set.Pack.PlacedFor(string(repo.Host), string(repo.Path))))

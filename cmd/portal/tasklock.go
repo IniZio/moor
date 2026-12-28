@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
+	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/machine"
 )
@@ -45,10 +48,20 @@ func lockHome(ctx context.Context, home skillSource, t domain.Task, l *domain.Lo
 	if commit == "" && newest != nil {
 		var err error
 		if commit, err = newest(ctx); err != nil {
-			l.Unknown["home"] = "its newest commit could not be read, so this is the last one fetched: " + err.Error()
+			slog.WarnContext(ctx, "newest home commit not read", "task", t.ID, "err", err)
+			l.Unknown["home"] = "its newest commit could not be read, so this is the last one fetched: " + gitHubWords(err)
 		}
 	}
 	return home.SkillsAt(ctx, commit) //nolint:wrapcheck // taskLocks names the task
+}
+
+// gitHubWords is what a failed call to GitHub reads as on a page or a stored row: moor's own words for a refusal, else
+// what GitHub answered or that moor could not reach it, never the URL, address or git text of the fault.
+func gitHubWords(err error) string {
+	if words, ok := conversation.OwnWords(err); ok {
+		return words
+	}
+	return github.Unreached(err)
 }
 
 // fillHeads sets the commit of each repository in l other than the one t was started on and granted read to its
@@ -65,7 +78,8 @@ func fillHeads(ctx context.Context, t domain.Task, l *domain.Lock, heads func(co
 		}
 		h, err := heads(ctx, t.Repos[at].Repo)
 		if err != nil {
-			l.Unknown[domain.CommitKey(r.Repo)] = "its default branch head could not be read: " + err.Error()
+			l.Unknown[domain.CommitKey(r.Repo)] = "its default branch head could not be read: " +
+				conversation.Words(ctx, err, "moor could not reach the repository", "default branch head not read", "task", t.ID, "repo", r.Repo)
 			continue
 		}
 		l.Repos[i].Commit = domain.Commit(h.Commit)
