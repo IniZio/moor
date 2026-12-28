@@ -53,7 +53,8 @@ var errMoved = errors.New("the link moved off that replica")
 // errMovedOff is a hop target that no longer holds the link it was sent for.
 var errMovedOff = fmt.Errorf("the link moved off this replica: %w", domain.ErrLinkMoving)
 
-var errNoPeer = fmt.Errorf("another portal replica holds the link and this one cannot reach it: %w", domain.ErrNoSession)
+// errNoPeer is a link another replica holds and this one cannot reach, in words a person reads.
+var errNoPeer = fmt.Errorf("%w: %w", conversation.Refusal("another portal replica holds the link and this one cannot reach it"), domain.ErrNoSession)
 
 // internalRoutes are the hop targets another replica calls with the shared secret. They sit outside
 // the person and cross-origin checks, which the replica the browser reached already made.

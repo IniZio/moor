@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -44,7 +45,8 @@ func (p peers) SayAt(ctx context.Context, holder string, id domain.TaskID, by do
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := (&http.Client{Timeout: peerSayWait}).Do(req)
 	if err != nil {
-		return false, fmt.Errorf("%w: %w", errNoPeer, err)
+		slog.WarnContext(ctx, "type through the replica that holds the link", "task", id, "err", err)
+		return false, errNoPeer
 	}
 	defer func() { _ = resp.Body.Close() }()
 	return resp.Header.Get(heldHeader) != "", typedRefusal(resp)

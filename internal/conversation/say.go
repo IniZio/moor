@@ -175,11 +175,7 @@ func (s *Service) keepUntyped(ctx context.Context, id domain.TaskID, by domain.P
 // internal address reaches a page. Failing to save the note is logged.
 func (s *Service) noteUntyped(ctx context.Context, id domain.TaskID, what string, u untyped) {
 	ctx = context.WithoutCancel(ctx)
-	why := Why(ctx, s.d.Tasks, id, u.err)
-	if why == "" {
-		slog.WarnContext(ctx, "type to a task its line woke", "task", id, "err", u.err)
-		why = AgentUnreached
-	}
+	why := plain(ctx, s.d.Tasks, id, "type to a task its line woke", u.err)
 	if s.d.Notes == nil {
 		return
 	}
