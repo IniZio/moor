@@ -200,11 +200,11 @@ func (s *Service) inputPending(ctx context.Context, t domain.Task) (bool, error)
 // working reopens a done task whose agent started a turn inside the keep window on a teammate's input sent since the
 // task was done. A working line with no such input is the turn the person ended, heard again, and the end stands. On a
 // running task, or one that waits for a person, it stops the idle time, as the agent works again, or says the review
-// prompt was taken. An idle thread's task that holds its slot runs again, as its agent works. It changes nothing on a task
-// in any other state.
+// prompt was taken. An idle thread's task that holds its slot runs again, as its agent works, and a task that gave up its
+// slot asks for it again. It changes nothing on a task in any other state.
 func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
-	if t.State == domain.Waiting && t.Awaits == domain.AwaitsIdle {
-		return e.run(t, op{signal: domain.Steered, reason: domain.ReasonWorking})
+	if d, woke, err := e.workWakes(t); woke {
+		return d, err
 	}
 	if (t.State == domain.Running || t.State == domain.Waiting && !t.Idle()) && !t.IdleUntil.IsZero() {
 		t.IdleUntil = time.Time{}
@@ -221,6 +221,19 @@ func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (
 		return decision{task: t}, err
 	}
 	return decision{task: next, rows: rows}, nil
+}
+
+// workWakes is the working report a waiting task takes as a wake: an idle thread's task that holds its slot runs again,
+// and a task that gave up its slot asks for it again. It is false for any other task.
+func (e env) workWakes(t domain.Task) (decision, bool, error) {
+	switch {
+	case t.GaveUpSlot():
+		return e.askedByItself(t), true, nil
+	case t.State == domain.Waiting && t.Awaits == domain.AwaitsIdle:
+		d, err := e.run(t, op{signal: domain.Steered, reason: domain.ReasonWorking})
+		return d, true, err
+	}
+	return decision{}, false, nil
 }
 
 // reopenOnInput moves a done task to running when, inside its keep window, a teammate sent it input since it was done,

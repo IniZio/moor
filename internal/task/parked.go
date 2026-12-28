@@ -64,6 +64,16 @@ func (e env) wantSlot(t domain.Task) decision {
 	return decision{task: t, write: true}
 }
 
+// askedByItself is a task that gave up its slot whose agent's session began a turn with no line typed, such as on a
+// background command's end: it asks for its slot as a message's wake does, with a row that says what woke it.
+func (e env) askedByItself(t domain.Task) decision {
+	d := e.wantSlot(t)
+	if d.write {
+		d.rows = []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseSlotAsked, domain.BeganByItself)}}}
+	}
+	return d
+}
+
 // askedParked is one more ask of a task that gave up its slot. One that only waited to run waits for a person again.
 func (e env) askedParked(t domain.Task) decision {
 	if t.Awaits != domain.AwaitsSlot {
@@ -87,9 +97,32 @@ func (s *Service) WantSlot(ctx context.Context, id domain.TaskID) (Outcome, erro
 	})
 }
 
+// slotBackHeard gives a task that wants its slot one again, as slotBack does, once it has read what woke it.
+func (s *Service) slotBackHeard(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
+	byItself, err := s.wokeByItself(ctx, t.ID)
+	if err != nil {
+		return decision{}, err
+	}
+	return e.slotBack(t, byItself)
+}
+
+// wokeByItself tells whether the agent's own turn woke the task since it last gave up its slot: the first wake after the
+// park writes the row, and any later one asks for a slot it already asks for.
+func (s *Service) wokeByItself(ctx context.Context, id domain.TaskID) (bool, error) {
+	asked, found, err := s.store.NewestNote(ctx, id, domain.PhaseSlotAsked)
+	if err != nil || !found {
+		return false, wrapIf("look for the slot ask of "+string(id), err)
+	}
+	parked, _, err := s.store.NewestNote(ctx, id, domain.PhaseParked)
+	if err != nil {
+		return false, fmt.Errorf("look for the park of %s: %w", id, err)
+	}
+	return asked.Seq > parked.Seq, nil
+}
+
 // slotBack gives a task that wants its slot one again: it runs when its asks are all answered, and otherwise waits for
-// a person as before it gave the slot up.
-func (e env) slotBack(t domain.Task, _ Report) (decision, error) {
+// a person as before it gave the slot up. A thread runs for the reason of what woke it.
+func (e env) slotBack(t domain.Task, byItself bool) (decision, error) {
 	if !t.WantsSlot() {
 		return decision{}, fmt.Errorf("task %s: %w: a %s task does not wait for its slot", t.ID, domain.ErrRefused, t.State)
 	}
@@ -99,7 +132,10 @@ func (e env) slotBack(t domain.Task, _ Report) (decision, error) {
 		return decision{task: t, rows: []row{note}}, nil
 	}
 	back := op{signal: domain.Answered, reason: "answered, and its machine has a slot for it again"}
-	if t.Awaits == domain.AwaitsWoken {
+	switch {
+	case t.Awaits == domain.AwaitsWoken && byItself:
+		back = op{signal: domain.Steered, reason: domain.ReasonBeganByItselfSlotBack}
+	case t.Awaits == domain.AwaitsWoken:
 		back = op{signal: domain.Steered, reason: domain.ReasonWokenSlotBack}
 	}
 	d, err := e.awaitTurn(e.run(t, back))
