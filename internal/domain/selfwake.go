@@ -45,6 +45,10 @@ const PhaseSlotRefused = "slot refused"
 // StaysParked is the detail of the PhaseSlotRefused row.
 const StaysParked = "its agent began a turn by itself; the task stays parked until a person replies"
 
+// AnswerSentAgain is the detail of the PhaseSlotAsked row of a task that gave up its slot when a person sent an answer
+// to it again.
+const AnswerSentAgain = "a person sent an answer again"
+
 // PhaseSlotWithdrawn says a task's own ask for its slot was withdrawn, as the turn that asked ended before the slot came.
 const PhaseSlotWithdrawn = "slot ask withdrawn"
 

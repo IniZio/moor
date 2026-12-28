@@ -165,3 +165,27 @@ func TestAKeyInTheTerminalGivesTheThreadItsSelfBegunSlotBackAgain(t *testing.T) 
 		t.Fatalf("its agent's next turn by itself: %d wake rows, awaits %q; want the slot taken again with a second row", h.wakeNotes(id), h.get(id).Awaits)
 	}
 }
+
+// A thread whose agent keeps beginning turns that end before the slot comes keeps its idle end: each withdrawn ask
+// leaves the end where it was, and the thread ends there, though no slot ever comes in time.
+func TestWithdrawnSelfAsksLeaveTheThreadsIdleEnd(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := h.parkedIdle()
+	end := h.get(id).Deadline
+	for n := int64(1); n <= 300 && h.get(id).State.Live(); n++ {
+		h.works(id, n)
+		h.turn(id, n+1)
+		h.advance(domain.ParkAfter)
+		if h.get(id).WantsSlot() {
+			h.slotBack(id)
+		}
+		if got := h.get(id); got.State.Live() && !got.Deadline.Equal(end) {
+			t.Fatalf("cycle %d: the end moved to %v, want it at %v", n, got.Deadline, end)
+		}
+		h.sweep(id)
+	}
+	if got := h.get(id); got.State.Live() || got.EndedAt.After(end.Add(domain.ParkAfter)) {
+		t.Fatalf("after 300 withdrawn asks: %s, ended %v; want the thread ended at its idle end %v", got.State, got.EndedAt, end)
+	}
+}
