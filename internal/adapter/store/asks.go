@@ -19,7 +19,7 @@ const repoSpecDoc = "repo_spec"
 // askColumns read a proposal's document from doc, or from the columns a build from before doc wrote.
 const askColumns = `id, COALESCE(task_id, ''), proposed_by, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, ` +
 	`COALESCE(doc, task_spec_file, CASE WHEN repo_spec_base IS NOT NULL THEN '` + repoSpecDoc + `' END), COALESCE(doc_base, task_spec_base, repo_spec_base), ` +
-	`COALESCE(doc_text, task_spec_text, repo_spec_text), expires_at, delivery, undelivered, answered_at, decision, COALESCE(answer_line, ''), COALESCE(doc_repo, '')`
+	`COALESCE(doc_text, task_spec_text, repo_spec_text), expires_at, delivery, undelivered, answered_at, decision, COALESCE(answer_line, ''), COALESCE(doc_repo, ''), COALESCE(doc_held_repo, '')`
 
 const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
@@ -27,10 +27,10 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var a domain.Ask
 	var answer, doc, docText *string
 	var docBase *int
-	var docRepo string
+	var docRepo, docHeld string
 	var expires, answeredAt *time.Time
 	if err := row.Scan(&a.ID, &a.Task, &a.From, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
-		&doc, &docBase, &docText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &a.Decision, &a.Line, &docRepo); err != nil {
+		&doc, &docBase, &docText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &a.Decision, &a.Line, &docRepo, &docHeld); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
@@ -41,15 +41,26 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 		a.AnsweredAt = answeredAt.UTC()
 	}
 	if doc != nil && docBase != nil && docText != nil {
-		a.Spec = &domain.SpecChange{File: *doc, Base: *docBase, Text: *docText}
-		if *doc == repoSpecDoc {
-			a.Spec.File, a.Spec.Repo = "", repoOfKey(docRepo)
-		}
+		a.Spec = specOf(*doc, *docBase, *docText, docRepo, docHeld)
 	}
 	if expires != nil {
 		a.Expires = expires.UTC()
 	}
 	return a, nil
+}
+
+// specOf is the change a proposal's doc columns hold. A repository spec's names the repository it changes when that is
+// not its task's own, by doc_repo for a link and by doc_held_repo for edits of a repository the thread holds.
+func specOf(doc string, base int, text, docRepo, docHeld string) *domain.SpecChange {
+	c := &domain.SpecChange{File: doc, Base: base, Text: text}
+	if doc != repoSpecDoc {
+		return c
+	}
+	c.File, c.Repo = "", repoOfKey(docRepo)
+	if docHeld != "" {
+		c.Repo, c.Reach = repoOfKey(docHeld), domain.ReachHeld
+	}
+	return c
 }
 
 func (s *Store) askRows(ctx context.Context, where string, args ...any) ([]domain.Ask, error) {
@@ -89,16 +100,12 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 	if !a.Expires.IsZero() {
 		expires = &a.Expires
 	}
-	var docRepo *string
-	if a.Spec != nil && a.Spec.Links() {
-		key := a.Spec.Repo.String()
-		docRepo = &key
-	}
+	docRepo, docHeld := docRepoKeys(a.Spec)
 	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change, doc, doc_base, doc_text, expires_at, delivery,
-		repo_spec_base, repo_spec_text, task_spec_file, task_spec_base, task_spec_text, proposed_by, doc_repo)
-		VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) ON CONFLICT DO NOTHING`,
+		repo_spec_base, repo_spec_text, task_spec_file, task_spec_base, task_spec_text, proposed_by, doc_repo, doc_held_repo)
+		VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) ON CONFLICT DO NOTHING`,
 		string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change, doc, docBase, docText, expires, string(a.Delivery),
-		specBase, specText, taskFile, taskBase, taskText, string(a.From), docRepo)
+		specBase, specText, taskFile, taskBase, taskText, string(a.From), docRepo, docHeld)
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("add ask of %s: %w", a.Task, err)
 	}
@@ -107,6 +114,22 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 		return domain.Ask{}, errors.Join(err, domain.ErrNotFound)
 	}
 	return got[0], nil
+}
+
+// docRepoKeys are the doc_repo and the doc_held_repo of a proposal's change: the repository it changes when that is not its
+// task's own, in the column of how it changes it, nil for the other.
+func docRepoKeys(c *domain.SpecChange) (repo, held *string) {
+	if c == nil {
+		return nil, nil
+	}
+	key := c.Repo.String()
+	switch {
+	case c.Links():
+		return &key, nil
+	case c.SetsUp():
+		return nil, &key
+	}
+	return nil, nil
 }
 
 // repoOfKey is the repository a doc_repo of host/path names, zero for none.
