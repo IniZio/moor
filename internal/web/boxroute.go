@@ -346,8 +346,10 @@ func (s *server) listBoxes(w http.ResponseWriter, r *http.Request) {
 }
 
 // boxError answers a Box ask that did not come to an outcome. A name the task has no Box by is the asker's to fix. One
-// cut short, whose start may carry on, is worth asking again, which 503 says; a task with no session is not.
+// cut short, whose start may carry on, is worth asking again, which 503 says; a task with no session is not, nor one
+// the runner refused, which says why in its own words. Any other fault goes to the log alone.
 func (s *server) boxError(w http.ResponseWriter, r *http.Request, id domain.TaskID, err error) {
+	var refused *wire.Error
 	switch {
 	case errors.Is(err, domain.ErrBadBoxName):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -362,8 +364,10 @@ func (s *server) boxError(w http.ResponseWriter, r *http.Request, id domain.Task
 			return
 		}
 		s.termError(w, r, id, err)
+	case errors.As(err, &refused) && refused.Code == wire.CodeRefused:
+		writeJSON(w, http.StatusConflict, map[string]string{"error": refused.Msg})
 	default:
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "The Box did not answer: " + err.Error() + "." + askAgain})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": faultWords(r.Context(), err, "The Box did not answer.", "box did not answer", "task", id) + askAgain})
 	}
 }
 
