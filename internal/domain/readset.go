@@ -160,7 +160,6 @@ func GitModuleRepos(file []byte, own Repo) []Repo {
 		if !inModule || !ok || !strings.EqualFold(strings.TrimSpace(key), "url") {
 			continue
 		}
-		// moduleRepo gives own's host and a lower-case path, so equal repositories are equal values.
 		if r, ok := moduleRepo(strings.Trim(strings.TrimSpace(value), "\""), own); ok && !named[r] {
 			named[r] = true
 			out = append(out, r)
