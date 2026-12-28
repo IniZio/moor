@@ -13,7 +13,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -133,7 +132,7 @@ func (s *server) forgeCloneHere(w http.ResponseWriter, r *http.Request, id domai
 	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
 	var a cloneAsk
 	if err := json.NewDecoder(io.LimitReader(r.Body, maxCloneAsk)).Decode(&a); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": conversation.Words(r.Context(), err, "moor could not read the clone ask", "clone ask not read", "task", id)})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": faultWords(r.Context(), err, "moor could not read the clone ask", "clone ask not read", "task", id)})
 		return
 	}
 	out, err := s.deps.Forge.ForgeClone(r.Context(), id, a.repo(), a.Ref)
@@ -153,7 +152,9 @@ func (s *server) forgeCloneHere(w http.ResponseWriter, r *http.Request, id domai
 	case errors.Is(err, domain.ErrNoSession):
 		w.Header().Set(relinkHeader, "1")
 		s.boxError(w, r, id, err)
+	case errors.As(err, &refused) && refused.Code == wire.CodeBusy:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the clone did not start, as the task's machine is busy: " + refused.Msg})
 	default:
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": conversation.Words(r.Context(), err, "the clone did not finish", "clone did not finish", "task", id)})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": faultWords(r.Context(), err, "the clone did not finish", "clone did not finish", "task", id)})
 	}
 }
