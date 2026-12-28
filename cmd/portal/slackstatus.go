@@ -39,6 +39,8 @@ type statusStore interface {
 	LoseStatus(ctx context.Context, k domain.ThreadKey) error
 	ReleaseStatus(ctx context.Context, k domain.ThreadKey) error
 	StatusClaim(ctx context.Context, k domain.ThreadKey) (domain.ClaimRow, bool, error)
+	// TellMissingStatus takes the one note that says a task's thread shows no status, and says whether this call took it.
+	TellMissingStatus(ctx context.Context, id domain.TaskID) (bool, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	// Thread reads the thread a task's line names its starter from, and NewestNote reads a task's newest note of a phase,
 	// where its model host's usage limit is kept.
@@ -141,7 +143,7 @@ func (s *slackStatus) Show(ctx context.Context, c domain.Card) {
 			slog.WarnContext(ctx, "slack: show a card", "thread", c.Thread.Ref, "kind", c.Kind, "err", err)
 		}
 		if c.Kind == domain.CardStatus {
-			s.told(ctx, c.Task, err, "The Slack thread shows no status, as ")
+			s.toldMissing(ctx, c.Task, err)
 		}
 	})
 }
@@ -161,7 +163,7 @@ func (s *slackStatus) Refresh(ctx context.Context, k domain.ThreadKey, id domain
 		}
 		slog.WarnContext(ctx, "slack: show a status again", "thread", k.Ref, "task", id, "err", err)
 		if !s.hasStatus(ctx, k) {
-			s.told(ctx, id, err, "The Slack thread shows no status, as ")
+			s.toldMissing(ctx, id, err)
 		}
 	})
 }
@@ -183,21 +185,51 @@ func (s *slackStatus) retried(ctx context.Context, call func(context.Context) er
 	return err
 }
 
-// told puts on the task why its thread does not show what lead says: Slack did not take the call, and its claim was
-// given back, so the next mention in the thread posts the status; or the thread's message was lost, so nothing does.
-func (s *slackStatus) told(ctx context.Context, id domain.TaskID, err error, lead string) {
-	why := ""
-	if o := slack.OutcomeOf("", err); o.Sent == slack.NotPosted {
-		why = o.Reason + ". Mention moor in the thread to post it again."
-	}
+// The notes a task is told of what its thread does not show. A status Slack refused to post is posted by the next
+// mention in the thread, as its claim was given back. An end's edit Slack refused leaves the line as it was: a mention
+// reopens the task, and the line then shows where it is, never how it ended.
+const (
+	noStatus     = "The Slack thread shows no status, as "
+	postAgain    = ". Mention moor in the thread to post it again."
+	noEnd        = "The Slack status does not say how the task ended, as "
+	stillEarlier = ". It still shows the task as it was before it ended."
+)
+
+// whyNot is why the thread does not show what it should: Slack did not take the call, then then; or the thread's
+// message was lost, so nothing posts it. Empty for any other error, which tells the task nothing.
+func whyNot(err error, then string) string {
 	if errors.Is(err, errLostStatus) {
-		why = slack.ReplyStale + ", and moor keeps one message per thread."
+		return slack.ReplyStale + ", and moor keeps one message per thread."
 	}
+	if o := slack.OutcomeOf("", err); o.Sent == slack.NotPosted {
+		return o.Reason + then
+	}
+	return ""
+}
+
+// toldMissing tells the task once that its thread shows no status, and why. The note's row in the store is taken first,
+// so a later try that fails, here or on another replica, tells nothing more.
+func (s *slackStatus) toldMissing(ctx context.Context, id domain.TaskID, err error) {
+	why := whyNot(err, postAgain)
 	if s.notes == nil || id == "" || why == "" {
 		return
 	}
-	if _, err := s.notes.RecordNote(ctx, id, lead+why); err != nil {
-		slog.WarnContext(ctx, "slack: tell the task its status was not posted", "task", id, "err", err)
+	first, err := s.store.TellMissingStatus(ctx, id)
+	if err != nil {
+		slog.WarnContext(ctx, "slack: take the note of a missing status", "task", id, "err", err)
+	}
+	if first {
+		s.told(ctx, id, noStatus+why)
+	}
+}
+
+// told puts text on the task, the note of what its thread does not show.
+func (s *slackStatus) told(ctx context.Context, id domain.TaskID, text string) {
+	if s.notes == nil || id == "" {
+		return
+	}
+	if _, err := s.notes.RecordNote(ctx, id, text); err != nil {
+		slog.WarnContext(ctx, "slack: tell the task what its status does not show", "task", id, "err", err)
 	}
 }
 

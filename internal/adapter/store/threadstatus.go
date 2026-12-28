@@ -41,6 +41,16 @@ func (s *Store) ReleaseStatus(ctx context.Context, k domain.ThreadKey) error {
 	return s.releaseClaim(ctx, threadStatus, statusKey(k))
 }
 
+// statusMissingTold is the deliveries kind that keeps, one row per task, that the task was told its thread shows no
+// status.
+const statusMissingTold = "thread-status-missing-told"
+
+// TellMissingStatus takes the one note that says a task's thread shows no status, and says whether this call took it:
+// of any number at once, on any replicas, and ever after, one does.
+func (s *Store) TellMissingStatus(ctx context.Context, id domain.TaskID) (bool, error) {
+	return s.claim(ctx, statusMissingTold, string(id), time.Time{})
+}
+
 // StatusClaim reads the claim on a thread's status, and says whether there is one.
 func (s *Store) StatusClaim(ctx context.Context, k domain.ThreadKey) (domain.ClaimRow, bool, error) {
 	return s.claimRow(ctx, threadStatus, statusKey(k))

@@ -23,8 +23,8 @@ func (s *slackStatus) Edit(ctx context.Context, t domain.Task, th endedThread) {
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "slack: edit a status at the task's move", "task", t.ID, "thread", th.key.Ref, "err", err)
-		if !t.State.Live() {
-			s.told(ctx, t.ID, err, "The Slack status does not say how the task ended, as ")
+		if why := whyNot(err, stillEarlier); why != "" && !t.State.Live() {
+			s.told(ctx, t.ID, noEnd+why)
 		}
 	}
 }
