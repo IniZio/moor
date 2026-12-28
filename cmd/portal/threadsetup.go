@@ -142,6 +142,8 @@ func (a asks) applySetup(ctx context.Context, t domain.Task, ask domain.Ask, ans
 	decision := ask.Decided(answer, n, domain.AppliedReach{})
 	if saved {
 		decision += a.preparing(w, t, ask, by, sight)
+	} else {
+		decision += a.notPreparing()
 	}
 	got, err := a.answerSpec(ctx, t, ask, answer, decision, by)
 	if errors.As(err, new(answerWriteError)) {

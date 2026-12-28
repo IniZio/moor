@@ -45,6 +45,15 @@ func (a asks) preparing(ctx context.Context, t domain.Task, ask domain.Ask, by d
 	return " " + web.BuiltText(q)
 }
 
+// notPreparing is the sentence of an Apply that found its setup line saved before it, as after a restart between the
+// save and the queue, led by a space: this Apply queued no Prepare. It is empty when this portal queues none.
+func (a asks) notPreparing() string {
+	if a.build == nil {
+		return ""
+	}
+	return " Preparing was not started by this Apply: the setup line was saved before it, so use Prepare now on the repository's page."
+}
+
 // prepareEnds tells a thread how the Prepare its Apply queued ended.
 type prepareEnds struct {
 	db *store.Store

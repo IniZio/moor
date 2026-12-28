@@ -87,8 +87,8 @@ func TestApplyingAThreadsSetupLineQueuesOnePrepareAsTheApplyingPerson(t *testing
 	t.Logf("the agent is typed: %q", got.Decision)
 }
 
-// An Apply whose setup line a run before it saved already, as after a restart between the save and the answer, saves
-// nothing and so queues no second Prepare.
+// An Apply whose setup line a run before it saved already, as after a restart between the save and the queue, saves
+// nothing and so queues no second Prepare, and its answer says how to start one.
 func TestAnApplyThatSavesNothingNewQueuesNoPrepare(t *testing.T) {
 	t.Parallel()
 	r, f := preparingRig(t)
@@ -101,8 +101,8 @@ func TestAnApplyThatSavesNothingNewQueuesNoPrepare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls := f.called(); len(calls) != 0 || !strings.HasPrefix(got.Decision, "Applied: v") || strings.Contains(got.Decision, "Prepar") {
-		t.Errorf("builds %+v, the answer %q, want no Prepare queued and the answer of a save", calls, got.Decision)
+	if calls := f.called(); len(calls) != 0 || !strings.HasPrefix(got.Decision, "Applied: v") || !strings.HasSuffix(got.Decision, " Preparing was not started by this Apply: the setup line was saved before it, so use Prepare now on the repository's page.") {
+		t.Errorf("builds %+v, the answer %q, want no Prepare queued and the answer of a save that says how to start one", calls, got.Decision)
 	}
 }
 
