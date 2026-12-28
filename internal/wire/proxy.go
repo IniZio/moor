@@ -24,7 +24,7 @@ type Policy struct {
 	Version int    `json:"version"`
 	Repo    Repo   `json:"repo"`
 	Allowed []Repo `json:"allowed,omitempty"`
-	// LeftOut are the public submodules the read set leaves out. A proxy of an earlier release refuses them unmarked.
+	// LeftOut are the submodules the read set leaves out. A proxy of an earlier release refuses them unmarked.
 	LeftOut       []Repo       `json:"left_out,omitempty"`
 	Rules         []PolicyRule `json:"rules"`
 	DefaultBranch string       `json:"default_branch,omitempty"`

@@ -114,7 +114,7 @@ func TestACheckoutLeavesOutSubmodulesTheReadSetLeftOutAndSaysSo(t *testing.T) {
 			t.Errorf("%s holds %d entries (%v), want an empty directory", p, len(got), err)
 		}
 	}
-	if want := "main at "; !strings.Contains(out, want) || !strings.Contains(out, "left out protobuf-c/protobuf-c, ThrowTheSwitch/Unity (public, not covered by the GitHub App)") {
+	if want := "main at "; !strings.Contains(out, want) || !strings.Contains(out, "left out protobuf-c/protobuf-c, ThrowTheSwitch/Unity (not covered by the access of this task)") {
 		t.Errorf("checkout said %q, want what it checked out and the two submodules it left out", out)
 	}
 }

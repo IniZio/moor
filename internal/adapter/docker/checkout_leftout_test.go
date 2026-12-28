@@ -25,7 +25,7 @@ func TestAnUntouchedTreeThatLeftOutASubmoduleIsUnchangedForSetup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("checkout failed: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "left out protobuf-c/protobuf-c, ThrowTheSwitch/Unity (public, not covered by the GitHub App)") {
+	if !strings.Contains(out, "left out protobuf-c/protobuf-c, ThrowTheSwitch/Unity (not covered by the access of this task)") {
 		t.Errorf("checkout said %q, want the note to name the two submodules it left out", out)
 	}
 	if b, err := os.ReadFile(filepath.Join(ws, ".git", "moor-checkout")); err != nil || !regexp.MustCompile("^main at [0-9a-f]{12}\n$").Match(b) {

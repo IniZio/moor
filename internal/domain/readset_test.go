@@ -38,3 +38,17 @@ func TestAReadSetHoldsEachRepositoryOnceWithItsFirstReason(t *testing.T) {
 		t.Errorf("members %+v", s.Members)
 	}
 }
+
+// A checkout note keeps its left-out names whatever words ended it: the rows an earlier release stored end in other
+// words, and the page draws them with the words of this one.
+func TestACheckoutNoteSplitsOffTheNamesItLeftOutWhateverWordsEndedIt(t *testing.T) {
+	for name, c := range map[string]struct{ note, before, names string }{
+		"now":        {"main at 5f0e2b19c4d7" + domain.LeftOutLead + "a/b, c/d" + domain.LeftOutTail, "main at 5f0e2b19c4d7", "a/b, c/d"},
+		"an earlier": {"main at 5f0e2b19c4d7, left out a/b (public, not covered by the GitHub App)", "main at 5f0e2b19c4d7", "a/b"},
+		"none":       {"main at 5f0e2b19c4d7", "main at 5f0e2b19c4d7", ""},
+	} {
+		if before, names := domain.SplitLeftOut(c.note); before != c.before || names != c.names {
+			t.Errorf("%s: split %q into %q and %q, want %q and %q", name, c.note, before, names, c.before, c.names)
+		}
+	}
+}
