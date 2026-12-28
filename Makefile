@@ -26,10 +26,14 @@ CHART_DIR := deploy/chart
 ACTIONLINT_VERSION := 1.7.12
 WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,workflow-lint-skipped)
 
-CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
-CI_CHECKS := $(if $(STORE_TESTS),$(patsubst test,test-no-portal,$(CHECKS)),$(CHECKS))
+CI_STATIC := audit lint lint-selftest $(WORKFLOW_LINT) $(CHART_TESTS)
+CHECKS := $(CI_STATIC) test
+# make ci is three parts, so CI can run each on a runner of its own: ci-static, ci-unit and ci-store.
+# A check goes in one of CI_STATIC, CI_UNIT and CI_STORE, or make ci does not run it.
+CI_UNIT := $(if $(STORE_TESTS),test-no-portal,test)
+CI_STORE := $(STORE_TESTS) $(DOCKER_TESTS)
 
-.PHONY: terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -180,7 +184,23 @@ check-held: terms generate-check
 ci:
 	@$(HOST_SLOT) ci-held
 ci-held: terms generate-check
-	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_CHECKS) $(STORE_TESTS) $(DOCKER_TESTS)
+	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STATIC) $(CI_UNIT) $(CI_STORE)
+
+ci-static:
+	@$(HOST_SLOT) ci-static-held
+ci-static-held: terms generate-check
+	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STATIC)
+
+ci-unit:
+	@$(HOST_SLOT) ci-unit-held
+ci-unit-held:
+	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_UNIT)
+
+ci-store:
+	@test -n "$(CI_STORE)" || { echo "ci-store: no store or Docker test can run here, set MOOR_TEST_POSTGRES_DSN" >&2; exit 1; }
+	@$(HOST_SLOT) ci-store-held
+ci-store-held:
+	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STORE)
 
 herdr-golden:
 	go test -tags herdrgolden -run TestRecordTranscripts -count=1 ./internal/adapter/herdr/
