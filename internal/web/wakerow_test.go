@@ -46,8 +46,22 @@ func afterWake(t *testing.T, mem *tasktest.Memory) []string {
 	return out
 }
 
-// A line from the message box wakes an idle thread before it is typed. When typing it then fails, the line is still the
-// person's row, a note beside it says why it did not reach the agent, and the person is told it failed.
+// aFault is a typing fault with no words for a person: its text holds an internal address that no page may show.
+const aFault = "term.send of 7: write tcp 100.64.0.3:8443->100.64.0.9:51234: use of closed network connection"
+
+// noAddress fails t when a row shows the address of aFault.
+func noAddress(t *testing.T, rows []string) {
+	t.Helper()
+	for _, r := range rows {
+		if strings.Contains(r, "100.64.0.3") || strings.Contains(r, "8443") {
+			t.Errorf("the row %q shows an internal address", r)
+		}
+	}
+}
+
+// A line from the message box wakes an idle thread before it is typed. When typing it then fails with a fault, the line
+// is still the person's row, a note beside it says in plain words why it did not reach the agent, and the person is
+// told it failed.
 func TestALineThatWakesAnIdleThreadAndIsNotTypedLeavesTheLineAndWhy(t *testing.T) {
 	ctx := context.Background()
 	clock := tasktest.NewClock(time.Date(2026, 12, 28, 10, 2, 10, 0, time.UTC))
@@ -57,18 +71,45 @@ func TestALineThatWakesAnIdleThreadAndIsNotTypedLeavesTheLineAndWhy(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := askDeps(&questions{}, &keyboard{err: errors.New("the runner's link broke")})
+	d := askDeps(&questions{}, &keyboard{err: errors.New(aFault)})
 	d.Act, d.Messages, d.Notes, d.Tasks = svc, svc, svc, oneTask{t: idle}
 	if code := typeLine(t, askServer(t, d), "Mia", "carry on"); code == http.StatusNoContent {
 		t.Fatal("the line reads as typed")
 	}
-	want := []string{"message: carry on", "note: This line was not typed to the agent: the runner's link broke."}
-	if got := afterWake(t, mem); strings.Join(got, "\n") != strings.Join(want, "\n") {
+	want := []string{"message: carry on", "note: This line was not typed to the agent: " + conversation.AgentUnreached}
+	got := afterWake(t, mem)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("after the wake the rows are %q, want %q", got, want)
 	}
+	noAddress(t, got)
 	if got, _ := mem.Load(ctx, "7"); got.State != domain.Running {
 		t.Errorf("the task is %s, want running until a turn begins or domain.TurnBeginsWithin passes", got.State)
 	}
+}
+
+// An answer to an ask wakes an idle thread before it is typed. When typing it then fails with a fault, a note says in
+// plain words that the answer did not reach the agent, and no second row repeats the answer.
+func TestAnAnswerThatWakesAnIdleThreadAndIsNotTypedLeavesANoteOfWhy(t *testing.T) {
+	ctx := context.Background()
+	clock := tasktest.NewClock(time.Date(2026, 12, 28, 10, 2, 10, 0, time.UTC))
+	mem := tasktest.NewMemory()
+	svc := idleThread(t, mem, clock)
+	idle, err := mem.Load(ctx, "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := &questions{list: []domain.Ask{{ID: 1, Task: "7", Kind: domain.AskQuestion, Text: "Which?", Delivery: domain.AnswerDue}}}
+	d := askDeps(q, &keyboard{err: errors.New(aFault)})
+	d.Act, d.Messages, d.Notes, d.Tasks = svc, svc, svc, oneTask{t: idle}
+	if got := answerAs(t, askServer(t, d), "Mia", "answer", "yes"); got.Delivery != "failed" {
+		t.Fatalf("the answer reads as %q, want failed", got.Delivery)
+	}
+	want := []string{"note: The answer to ask 1 was not typed to the agent: " + conversation.AgentUnreached}
+	got := afterWake(t, mem)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("after the wake the rows are %q, want %q", got, want)
+	}
+	noAddress(t, got)
 }
 
 // The first key from the person at the keyboard of an idle thread wakes it, and a note says who, once and with no key.
