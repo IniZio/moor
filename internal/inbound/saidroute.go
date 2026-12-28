@@ -215,13 +215,14 @@ func notStarted(err error) string {
 // hearSaid passes a line to its thread's task, which reopens, holds or steers, as a GitHub mention is. A task that ended
 // and refuses the line shows its writer the note ended, which says what became of the task. A line that changed what the
 // thread's status says of the task, such as one that woke an idle task to wait for its slot, shows the status again
-// once the transaction commits: the task service runs no watcher inside a transaction.
+// once the transaction commits, as a GitHub mention does: the task service runs no watcher inside a transaction.
 func (s *Service) hearSaid(ctx context.Context, tx Tx, id domain.TaskID, line domain.MessageData, ended domain.Card) (routed, error) {
 	t, err := tx.Load(ctx, id)
 	if err != nil {
 		return routed{}, fmt.Errorf("load task %s: %w", id, err)
 	}
-	out, err := task.New(tx, s.d.Clock, s.d.Config).Hear(ctx, id, line)
+	var lines lineChanges
+	out, err := s.taskOn(tx, &lines).Hear(ctx, id, line)
 	if why := notHeard(t, err); why != "" {
 		return routed{outcome: why, cards: cannotContinue(t, err, ended)}, nil
 	}
@@ -232,11 +233,7 @@ func (s *Service) hearSaid(ctx context.Context, tx Tx, id domain.TaskID, line do
 	if t.Ended() && out.Task.State == domain.Queued {
 		outcome += ", which starts again"
 	}
-	var cards []domain.Card
-	if domain.LineChanged(t, out.Task) {
-		cards = []domain.Card{{Kind: domain.CardStatus, Thread: ended.Thread, Task: id}}
-	}
-	return routed{outcome: outcome, effects: out.Effects, heard: &heardLine{task: id, line: line}, cards: cards}, nil
+	return routed{outcome: outcome, effects: out.Effects, heard: &heardLine{task: id, line: line}, lines: lines.tasks}, nil
 }
 
 // cannotContinue is the note for a line its task refused because it ended for good, none for any other refusal.

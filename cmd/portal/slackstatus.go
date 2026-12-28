@@ -94,19 +94,34 @@ func portalSlackStatus(svc *settings.Service, db statusStore, allowed func(conte
 	return newSlackStatus(statusSetup{api: slack.API, botToken: orgSecret(svc, string(domain.NotifySlack)), store: db, allowed: allowed, publicURL: cfg.publicURL, byEmail: cfg.signIn.mode == signInOIDC})
 }
 
-// withSlackCards gives the task service the watcher that edits a status when its task ends, and gives back the cards.
-// Both run their calls to Slack through show, off their caller.
+// withSlackCards gives the task service the watcher that edits a status when its task ends, and gives back the cards and
+// what a route calls once it committed a change of a task's line. Each runs its calls to Slack through show, off its caller.
 func withSlackCards(tasks *task.Service, svc *settings.Service, db interface {
 	statusStore
 	taskThreads
 }, allowed func(context.Context) ([]domain.Repo, error), cfg config, show func(context.Context, func(context.Context)),
-) (*task.Service, *slackStatus) {
+) (*task.Service, *slackStatus, func(context.Context, domain.Task)) {
 	cards := portalSlackStatus(svc, db, allowed, cfg)
 	cards.runner, cards.notes = show, tasks
 	ends := slackEnds(db, cards)
 	ends.runner = show
 	watchTasks(tasks, ends)
-	return tasks, cards
+	return tasks, cards, slackLines(db, cards)
+}
+
+// slackLines shows the status of a task on the Slack thread it was started on, for a route that changed what the task's
+// line says in a transaction of its own, where the task service runs no watcher. A task of another surface is left.
+func slackLines(threads taskThreads, s *slackStatus) func(context.Context, domain.Task) {
+	return func(ctx context.Context, t domain.Task) {
+		k, _, found, err := threads.ThreadOfTask(ctx, t.ID)
+		if err != nil {
+			slog.WarnContext(ctx, "slack: find the thread of a task whose line changed", "task", t.ID, "err", err)
+			return
+		}
+		if found && k.Surface == string(slack.Source) {
+			s.Refresh(ctx, k, t.ID)
+		}
+	}
 }
 
 // slackEnds is the watcher of the tasks that end, with Slack as its one editor so far.
@@ -129,6 +144,33 @@ func (s *slackStatus) Show(ctx context.Context, c domain.Card) {
 			s.told(ctx, c.Task, err, "The Slack thread shows no status, as ")
 		}
 	})
+}
+
+// Refresh shows the status of a task on thread k again, off its caller, as its line changed. A thread with no status
+// gets one. One that has a status that could not be edited keeps the old one, which is logged and not told on the task:
+// the note says the thread shows none, and a mention of moor would not edit it.
+func (s *slackStatus) Refresh(ctx context.Context, k domain.ThreadKey, id domain.TaskID) {
+	s.run(ctx, func(ctx context.Context) {
+		at, err := slack.PlaceOf(k.Ref)
+		if err == nil {
+			c := domain.Card{Kind: domain.CardStatus, Thread: k, Task: id}
+			err = s.retried(ctx, func(ctx context.Context) error { return s.show(ctx, c, at) })
+		}
+		if err == nil {
+			return
+		}
+		slog.WarnContext(ctx, "slack: show a status again", "thread", k.Ref, "task", id, "err", err)
+		if !s.hasStatus(ctx, k) {
+			s.told(ctx, id, err, "The Slack thread shows no status, as ")
+		}
+	})
+}
+
+// hasStatus says whether the thread's message has a timestamp kept, so a status was posted there. An error reading it
+// says yes, so that a failed read tells the task nothing.
+func (s *slackStatus) hasStatus(ctx context.Context, k domain.ThreadKey) bool {
+	row, found, err := s.store.StatusClaim(ctx, k)
+	return err != nil || (found && row.At != "" && row.At != domain.ClaimLostMark)
 }
 
 // retried makes call, and once more after the Retry-After of an HTTP 429 no longer than slackRetryMost. Slack did nothing

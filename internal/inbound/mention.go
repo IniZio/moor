@@ -33,6 +33,8 @@ type mentioned struct {
 	res     domain.InboundResult
 	effects []task.Effect
 	heard   *heardLine
+	// lines are the tasks whose thread line the mention changed.
+	lines []domain.Task
 }
 
 // errUnread is a route that must start its thread's task and was not given what the start reads: the transaction ends,
@@ -60,17 +62,19 @@ func (s *Service) racedTx(ctx context.Context, in domain.Inbound, st *starting, 
 	if err != nil {
 		return domain.InboundResult{}, err //nolint:wrapcheck // the caller names the delivery
 	}
-	s.afterMention(ctx, out.effects, out.heard)
+	s.afterMention(ctx, out)
 	return out.res, nil
 }
 
-// afterMention carries out what a committed mention left: the effects of its task, and the line to hand its session.
-func (s *Service) afterMention(ctx context.Context, effects []task.Effect, heard *heardLine) {
+// afterMention carries out what a committed mention left: the effects of its task, the line to hand its session, and
+// the thread lines it changed.
+func (s *Service) afterMention(ctx context.Context, out mentioned) {
 	after := context.WithoutCancel(ctx)
-	s.d.Stop(after, effects)
-	if heard != nil && s.d.Hands != nil {
-		s.d.Hands.HandHeld(after, heard.task, heard.line)
+	s.d.Stop(after, out.effects)
+	if out.heard != nil && s.d.Hands != nil {
+		s.d.Hands.HandHeld(after, out.heard.task, out.heard.line)
 	}
+	s.showLines(after, out.lines)
 }
 
 func (s *Service) mention(ctx context.Context, tx Tx, in domain.Inbound, st *starting) (mentioned, error) {
@@ -150,7 +154,8 @@ func (s *Service) hearOn(ctx context.Context, tx Tx, in domain.Inbound, id domai
 		return mentioned{}, fmt.Errorf("load task %s: %w", id, err)
 	}
 	line := c.Heard(in.Source)
-	out, err := task.New(tx, s.d.Clock, s.d.Config).Hear(ctx, id, line)
+	var lines lineChanges
+	out, err := s.taskOn(tx, &lines).Hear(ctx, id, line)
 	if why := notPassed(t, err); why != "" {
 		return mentioned{res: domain.InboundResult{Outcome: why}}, nil
 	}
@@ -161,7 +166,7 @@ func (s *Service) hearOn(ctx context.Context, tx Tx, in domain.Inbound, id domai
 	if t.Ended() && out.Task.State == domain.Queued {
 		res.Outcome += ", which starts again"
 	}
-	return mentioned{res: res, effects: out.Effects, heard: &heardLine{task: id, line: line}}, nil
+	return mentioned{res: res, effects: out.Effects, heard: &heardLine{task: id, line: line}, lines: lines.tasks}, nil
 }
 
 // notPassed is the stored outcome when err refused the mention, empty for any other err.

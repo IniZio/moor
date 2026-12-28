@@ -121,7 +121,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warmCtx, stopWarm := context.WithCancel(ctx)
 	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs, repoSpecs)
 	taskCfg := serviceConfig(cfg, db, svc, repoSpecs, reads)
-	tasks, slackCards := withSlackCards(task.New(db, systemClock{}, taskCfg), svc, db, repos.Allowed, cfg, hub.show)
+	tasks, slackCards, slackLine := withSlackCards(task.New(db, systemClock{}, taskCfg), svc, db, repos.Allowed, cfg, hub.show)
 	hub.pushes = pushedTo(warms, hub.pushes)
 	prepareOn(cfg, warms, db, tasks, specs, repoSpecs)
 	warms.Start(warmCtx)
@@ -134,7 +134,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Settled: db, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
 		OwnKey: tasks.OwnKey, Clock: systemClock{}, Config: taskCfg,
 		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL), Hands: hands, Seen: hands,
-		Said: saidStore{db}, Known: knownBySignIn(cfg.signIn.mode), Pulls: pullHeads{hub}, People: db, Comments: comments{hub}, Threads: db, Cards: slackCards,
+		Said: saidStore{db}, Known: knownBySignIn(cfg.signIn.mode), Pulls: pullHeads{hub}, People: db, Comments: comments{hub}, Threads: db, Cards: slackCards, Line: slackLine,
 	})
 	proxies, cards := newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), newAskCards(cfg, orgSecret(svc, string(domain.NotifySlack)), db, hub.show)
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies))
