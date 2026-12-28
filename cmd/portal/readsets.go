@@ -113,12 +113,12 @@ func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, settings 
 	return s.WithSpecReads(covered), notReads, nil
 }
 
-// gitHubRefused refuses with why, and the status GitHub answered when it answered one. The fault itself, which can
-// carry a URL or an address, goes to the log alone.
+// gitHubRefused refuses with why, and what GitHub answered when it answered. The fault itself, which can carry a URL or
+// an address, goes to the log alone.
 func gitHubRefused(ctx context.Context, why string, err error) *domain.RefusedError {
 	slog.WarnContext(ctx, "read set not worked out", "why", why, "err", err)
-	if status, ok := github.Answered(err); ok {
-		why += fmt.Sprintf(": GitHub answered %d", status)
+	if said, ok := github.Said(err); ok {
+		why += ": " + said
 	}
 	return &domain.RefusedError{Reason: why}
 }
