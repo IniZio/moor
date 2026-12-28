@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -105,6 +106,11 @@ type Outcome struct {
 	Task    domain.Task
 	Events  []domain.EventRow
 	Effects []Effect
+}
+
+// Woke tells whether o moved its task's state, as a steer does when it wakes an idle task and not when the task runs.
+func Woke(o Outcome) bool {
+	return slices.ContainsFunc(o.Events, func(r domain.EventRow) bool { return r.Kind == domain.KindState })
 }
 
 func (o *Outcome) merge(other Outcome) {
