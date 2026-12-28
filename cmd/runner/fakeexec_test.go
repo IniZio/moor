@@ -99,6 +99,19 @@ func (h *fakeHost) loseExec(box domain.BoxName, n int) {
 	h.execOf(box, n).state = domain.ExecGone
 }
 
+// RunningExecs are the Box's execs that still run, as a runner that starts finds them on the share.
+func (h *fakeHost) RunningExecs(_ context.Context, _ string, box domain.BoxName) ([]int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []int
+	for i, e := range h.execs[box] {
+		if e.state == domain.ExecRunning {
+			out = append(out, i+1)
+		}
+	}
+	return out, nil
+}
+
 func (h *fakeHost) commandOf(box domain.BoxName, n int) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
