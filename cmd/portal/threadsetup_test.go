@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/web"
 )
 
 // heldSettings is the settings of shop-web the thread edits: a setup line beside keys it may not touch, whose words the
@@ -128,8 +129,13 @@ func TestTheReadOfASetupShowsTheSetupLineAndNothingElse(t *testing.T) {
 		t.Fatalf("read: error %v %q, want the setup line", isErr, text)
 	}
 	t.Logf("the read answers: %q", text)
+	warn := web.ChannelReadsThis + "\n"
+	if !strings.HasSuffix(text, warn) {
+		t.Errorf("the read of the setup ends %q, want the channel warning %q", text, warn)
+	}
+	read := strings.TrimSuffix(text, warn)
 	for _, word := range []string{"secrets", "deploy", "hosts", "api.example.com", "permissions", "forge", "shop-lib", "basic_user", "slack", bothChan} {
-		if strings.Contains(text, word) {
+		if strings.Contains(read, word) {
 			t.Errorf("the read of the setup shows %q: %q", word, text)
 		}
 	}
