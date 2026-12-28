@@ -75,5 +75,5 @@ func (s *server) inboxPrepare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.inboxSettled(w, r, func(it domain.InboxItem) bool { return it.Kind == domain.InboxPrepare && it.Task.Repo == t.Repo },
-		inboxSettle{Key: "prepare-" + string(t.ID), Line: "Preparing again", Msg: builtText(q)})
+		inboxSettle{Key: "prepare-" + string(t.ID), Line: "Preparing again", Msg: BuiltText(q)})
 }

@@ -122,11 +122,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs, repoSpecs)
 	taskCfg := serviceConfig(cfg, db, svc, repoSpecs, reads)
 	tasks, slackCards, slackLine := withSlackCards(task.New(db, systemClock{}, taskCfg), svc, db, repos.Allowed, cfg, hub.show)
-	fan := pushFan{warms}
-	if hub.pushes != nil {
-		fan = append(fan, hub.pushes)
-	}
-	hub.pushes = fan
+	hub.pushes = pushedTo(warms, hub.pushes)
 	prepareOn(cfg, warms, db, tasks, specs, repoSpecs)
 	warms.Start(warmCtx)
 	closeHome = callEach(closeHome, stopWarm, warms.Wait)
@@ -148,7 +144,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Settings: svc, Links: db, RepoSpecs: repoSpecs, PromptSettings: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, Notes: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
 		Machines: rn.machines, PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: proxies, Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)},
-		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)).saving(svc).carding(cards).knowing(repos.Allowed, func(ctx context.Context) string { return domain.AppInstallURL(hub.Slug(ctx)) }), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Replies: replies, Echo: replies, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,
+		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)).saving(svc).carding(cards).knowing(repos.Allowed, func(ctx context.Context) string { return domain.AppInstallURL(hub.Slug(ctx)) }).building(warms.BuildNowFor), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Replies: replies, Echo: replies, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,
 		Home: homeFiles(cfg), HomeRepo: cfg.home.repo, SignIn: webSignIn(cfg, signIn, box), Connect: newConnect(cfg, db, box), Sights: webSights(signIn), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Schedules: yamlfile.Crons{}, Pauses: db, Notify: db, Announce: newAnnouncer(cfg, db, svc, tasks), Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
@@ -159,10 +155,12 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		db.Close()
 		return nil, fmt.Errorf("build the web handler: %w", err)
 	}
+	decider := web.NewDecider(webConfig(ctx, cfg), deps)
+	warms.EndedWith(prepareEnds{db: db, deliver: decider.Deliver, publicURL: cfg.publicURL}.ended)
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
-		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, read.list, cfg.publicURL), events: events.Answering(saidAnswers{web.NewDecider(webConfig(ctx, cfg), deps)}), repos: repos, signIn: signIn, notifier: notifier,
-		heldOut: held, owing: db, shows: &hub.shows, slack: cards.wired(portalSlack(svc, db, repos, events), web.NewDecider(webConfig(ctx, cfg), deps)), cards: cards, sessions: sessionSweepOf(cfg, db, svc, slog.Default()),
+		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, read.list, cfg.publicURL), events: events.Answering(saidAnswers{decider}), repos: repos, signIn: signIn, notifier: notifier,
+		heldOut: held, owing: db, shows: &hub.shows, slack: cards.wired(portalSlack(svc, db, repos, events), decider), cards: cards, sessions: sessionSweepOf(cfg, db, svc, slog.Default()),
 		close: func() { stopNotify(); closeHome(); rn.close(); hub.shows.Wait(); db.Close() },
 	}, nil
 }

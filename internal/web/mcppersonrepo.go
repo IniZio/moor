@@ -114,5 +114,5 @@ func (p personScope) repositoryPrepare(ctx context.Context, s *server, in reposi
 	if err != nil {
 		return nil, nil, err
 	}
-	return toolText(builtText(q) + "\n"), nil, nil
+	return toolText(BuiltText(q) + "\n"), nil, nil
 }

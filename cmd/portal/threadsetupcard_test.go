@@ -47,7 +47,7 @@ func TestTheSlackCardOfASetupEditNamesTheRepositoryAndShowsTheSetupLine(t *testi
 		t.Fatalf("shop-web settings v%d %q %v, want v2 %q", v.N, v.Text, err, want)
 	}
 	got := h.ask(t, ask.ID)
-	if got.Answer != "Apply" || got.By != kaiPerson || got.Decision != "Applied: v2 of the settings of "+slackWeb.String()+" is saved." || got.Delivery == domain.AnswerInCall {
+	if got.Answer != "Apply" || got.By != kaiPerson || got.Decision != "Applied: v2 of the settings of "+slackWeb.String()+" is saved. Preparing did not start: No machine is online to build on." || got.Delivery == domain.AnswerInCall {
 		t.Errorf("ask %+v, want Kai's Apply and the sentence owed to the agent", got)
 	}
 	after, _ := h.r.fake.Message(quietChan, card.TS)

@@ -87,6 +87,14 @@ func (f pushFan) Pushed(repo domain.Repo, branch string) {
 	}
 }
 
+// pushedTo is warms and then rest, when there is one, told of each push.
+func pushedTo(warms *warm.Service, rest github.Pushes) github.Pushes {
+	if rest == nil {
+		return pushFan{warms}
+	}
+	return pushFan{warms, rest}
+}
+
 type prepareTasks struct {
 	*store.Store
 	tasks *task.Service

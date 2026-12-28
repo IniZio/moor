@@ -112,7 +112,8 @@ func (a asks) applyThread(ctx context.Context, t domain.Task, ask domain.Ask, an
 
 // applySetup saves the setup edit ask holds as the version after its base, once the person who sees with sight may change
 // the settings of its repository, as its Settings page asks, the thread still holds the repository through its link,
-// and the text still changes nothing but the setup line. It then records the answer.
+// and the text still changes nothing but the setup line. It then queues the repository's Prepare as the Prepare now button
+// would for that person, and records the answer, which says whether preparing started.
 func (a asks) applySetup(ctx context.Context, t domain.Task, ask domain.Ask, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
 	repo := ask.Spec.Repo
 	switch {
@@ -134,33 +135,40 @@ func (a asks) applySetup(ctx context.Context, t domain.Task, ask domain.Ask, ans
 	if err != nil {
 		return ask, err
 	}
-	n, err := a.saveSetup(w, ask, by)
+	n, saved, err := a.saveSetup(w, ask, by)
 	if err != nil {
 		return ask, err
 	}
-	got, err := a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, n, domain.AppliedReach{}), by)
+	decision := ask.Decided(answer, n, domain.AppliedReach{})
+	if saved {
+		decision += a.preparing(w, t, ask, by, sight)
+	} else {
+		decision += a.notPreparing()
+	}
+	got, err := a.answerSpec(ctx, t, ask, answer, decision, by)
 	if errors.As(err, new(answerWriteError)) {
 		return got, unrecorded(ctx, ask, fmt.Sprintf("saved as v%d", n), err)
 	}
 	return got, err
 }
 
-// saveSetup saves the setup edit ask holds as the version after its base, and gives the version that holds it. A base
-// gone stale whose newest text is the proposed one is the edit saved before, by a run that stopped after its save.
-func (a asks) saveSetup(ctx context.Context, ask domain.Ask, by domain.Person) (int, error) {
+// saveSetup saves the setup edit ask holds as the version after its base, and gives the version that holds it and whether
+// this call saved it. A base gone stale whose newest text is the proposed one is the edit saved before, by a run that
+// stopped after its save, which this call does not save again.
+func (a asks) saveSetup(ctx context.Context, ask domain.Ask, by domain.Person) (int, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, saveWithin)
 	defer cancel()
 	repo := ask.Spec.Repo
 	cur, err := a.repoSpecs.Current(ctx, domain.RepoSettings(repo))
 	switch {
 	case err != nil:
-		return 0, err //nolint:wrapcheck // the service names the spec
+		return 0, false, err //nolint:wrapcheck // the service names the spec
 	case cur.N != ask.Spec.Base && cur.Text == ask.Spec.Text:
-		return cur.N, nil
+		return cur.N, false, nil
 	case cur.N != ask.Spec.Base:
-		return 0, linkRefused(domain.SetupStale(repo, cur.N))
+		return 0, false, linkRefused(domain.SetupStale(repo, cur.N))
 	case !setupOnly(cur.Text, ask.Spec.Text):
-		return 0, linkRefused(domain.SetupMore(repo))
+		return 0, false, linkRefused(domain.SetupMore(repo))
 	}
 	note := fmt.Sprintf("Setup changed by ask #%d of task #%s", ask.ID, ask.Task)
 	saved, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
@@ -168,11 +176,11 @@ func (a asks) saveSetup(ctx context.Context, ask domain.Ask, by domain.Person) (
 	var invalid *domain.InvalidSettingsError
 	switch {
 	case errors.As(err, &stale):
-		return 0, linkRefused(domain.SetupStale(repo, stale.Newest))
+		return 0, false, linkRefused(domain.SetupStale(repo, stale.Newest))
 	case errors.As(err, &invalid):
-		return 0, settingsWords.refused(invalid)
+		return 0, false, settingsWords.refused(invalid)
 	case err != nil:
-		return 0, err //nolint:wrapcheck // the service names the spec
+		return 0, false, err //nolint:wrapcheck // the service names the spec
 	}
-	return saved.Version.N, nil
+	return saved.Version.N, true, nil
 }

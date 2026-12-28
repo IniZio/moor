@@ -26,8 +26,20 @@ type People interface {
 	ByLogin(ctx context.Context, logins []string) (map[string]domain.Person, error)
 }
 
-// names shows people on screens: a forge account by its login, a service by its name, anyone else as stored.
+// names shows people on screens: a forge account by its login, a service by its name, an event by eventName, anyone
+// else as stored.
 type personNames map[domain.Person]string
+
+// eventNames are the words for the event persons that "<source> event" would misname.
+var eventNames = map[domain.EventSource]string{domain.SetupSource: "Prepare"}
+
+// eventName is the one name a page gives the event person of source.
+func eventName(source domain.EventSource) string {
+	if name, ok := eventNames[source]; ok {
+		return name
+	}
+	return string(source) + " event"
+}
 
 func (n personNames) of(p domain.Person) string {
 	if login, ok := n[p]; ok {
@@ -35,6 +47,9 @@ func (n personNames) of(p domain.Person) string {
 	}
 	if svc, ok := p.Service(); ok {
 		return svc
+	}
+	if source, ok := p.Event(); ok {
+		return eventName(source)
 	}
 	if p.Kind() == domain.PersonNamed {
 		if who, _, ok := strings.Cut(string(p), ","); ok && strings.Contains(who, "@") {
