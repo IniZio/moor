@@ -3,6 +3,7 @@ package conversation
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -53,6 +54,20 @@ func Why(ctx context.Context, tasks Tasks, id domain.TaskID, err error) string {
 		return NoLongerTyped
 	}
 	return ""
+}
+
+// plain is why err, a failed call to the session of task id, reads to a person: a refusal's own words, else Why's, else
+// AgentUnreached. A fault with no such words, such as a closed connection, goes to the log alone as what, so no
+// internal address reaches a page.
+func plain(ctx context.Context, tasks Tasks, id domain.TaskID, what string, err error) string {
+	if r, ok := errors.AsType[Refusal](err); ok {
+		return string(r)
+	}
+	if why := Why(ctx, tasks, id, err); why != "" {
+		return why
+	}
+	slog.WarnContext(ctx, what, "task", id, "err", err)
+	return AgentUnreached
 }
 
 // noSession tells whether err means the task has no session to reach, and words the task's state and failure for
