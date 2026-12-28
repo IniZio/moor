@@ -60,9 +60,12 @@ func (c Command) Ended() bool {
 // LineID names the line that tells the agent of c's end, so its runner types it once however often it is sent.
 func (c Command) LineID() string { return fmt.Sprintf("exec-ended@%d/%s/%d", c.Run, c.Box, c.N) }
 
+// CommandEndPrefix starts the line moor types to the agent of a command's end.
+const CommandEndPrefix = "moor: exec "
+
 // Line is what moor types to the agent of c's end, in moor's fixed words alone: nothing of the command or its output.
 func (c Command) Line() string {
-	return fmt.Sprintf("moor: exec %d in Box %s %s. box_exec's wait returns its output.", c.N, c.Box, commandEnds[c.Phase](c.Code))
+	return CommandEndPrefix + fmt.Sprintf("%d in Box %s %s. box_exec's wait returns its output.", c.N, c.Box, commandEnds[c.Phase](c.Code))
 }
 
 // next is c after its runner told heard of it: a running or lost command takes any phase its runner tells, with its
