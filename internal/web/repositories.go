@@ -396,10 +396,16 @@ func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {
 
 // queueBuild has the person in ctx prepare repo on its machines, or says why not, with the status the API gives.
 func (s *server) queueBuild(ctx context.Context, repo domain.Repo) (q domain.BuildQueued, why string, status int, err error) {
-	if why := sightOf(ctx).StartRefusal(repo); why != "" {
+	return PrepareNow(ctx, s.deps.Repositories.BuildNow, repo, personOf(ctx), sightOf(ctx))
+}
+
+// PrepareNow has by, who sees with sight, prepare repo on its machines through build, or says why not, with the status the
+// API gives. The Prepare now button, the repository_prepare tool and a thread's Apply of a setup line queue through it.
+func PrepareNow(ctx context.Context, build func(context.Context, domain.Repo, domain.Person) (domain.BuildQueued, error), repo domain.Repo, by domain.Person, sight domain.Sight) (q domain.BuildQueued, why string, status int, err error) {
+	if why := sight.StartRefusal(repo); why != "" {
 		return q, why, http.StatusForbidden, nil
 	}
-	q, err = s.deps.Repositories.BuildNow(ctx, repo, personOf(ctx))
+	q, err = build(ctx, repo, by)
 	if why := buildRefusal(repo, err); why != "" {
 		return q, why, http.StatusConflict, nil
 	}
@@ -429,7 +435,8 @@ func joinNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-func builtText(q domain.BuildQueued) string {
+// BuiltText is the sentence that says where a queued build runs.
+func BuiltText(q domain.BuildQueued) string {
 	var parts []string
 	if len(q.Queued) > 0 {
 		parts = append(parts, "Preparing on "+joinNames(q.Queued)+".")
@@ -450,5 +457,5 @@ func builtReply(w http.ResponseWriter, r *http.Request, q domain.BuildQueued) {
 	}
 	w.Header().Set("HX-Reswap", "none")
 	w.Header().Set("HX-Trigger", repositoriesChanged)
-	render(w, r, http.StatusOK, toastResponse(toastOK, builtText(q)))
+	render(w, r, http.StatusOK, toastResponse(toastOK, BuiltText(q)))
 }

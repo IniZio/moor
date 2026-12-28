@@ -18,6 +18,11 @@ func (d *Decider) Answer(ctx context.Context, id domain.TaskID, ask int64, answe
 	return d.s.answer(ctx, id, ask, answer, by, sight)
 }
 
+// Deliver types the answer of a stored ask to its agent, as the run page's answer route does after it decided one.
+func (d *Decider) Deliver(ctx context.Context, ask domain.Ask, by domain.Person) (domain.Ask, error) {
+	return d.s.talk.DeliverInTurn(ctx, ask, by) //nolint:wrapcheck // the service names the ask and the task
+}
+
 // ProposalView is what the run page shows of an open spec proposal: its whole diff, what applying it reaches and how it
 // moves the task's access, why Apply would refuse it, and the options beyond Apply and Drop. Read is false when the
 // diff could not be read.

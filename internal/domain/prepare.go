@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"cmp"
+	"strings"
+	"time"
+)
 
 // Prepare marks a task whose main Box may save a warm state: the machine it is pinned to, the key of the row it fills
 // and the setup command that key was read with. Only a task on a default branch that no event started has one.
@@ -8,6 +12,9 @@ type Prepare struct {
 	Machine RunnerID `json:"machine"`
 	Key     string   `json:"key"`
 	Setup   string   `json:"setup"`
+	// Asked is the thread task whose Apply of a setup line queued this Prepare, empty for any other. The thread is told
+	// how the Prepare ended, once.
+	Asked TaskID `json:"asked,omitempty"`
 }
 
 // PrepareStart is the task that prepares a repository at Commit, the default branch head its key was read at.
@@ -64,4 +71,19 @@ func (w WarmRow) Prepared(s PrepareStep, now time.Time) (WarmRow, bool) {
 		w.EndedAt = now
 	}
 	return w, true
+}
+
+// PrepareEndedLine is the line a thread's agent is typed when the Prepare its Apply queued ended with row as its state:
+// ready, or failed with the first line of why, as the Repositories page shows it. link is the Prepare task's page.
+func PrepareEndedLine(repo Repo, row WarmRow, link string) string {
+	end := "ready"
+	if row.Phase != WarmReady {
+		reason := cutAtWord(strings.Join(strings.Fields(FirstLine(row.Failure)), " "), maxReason)
+		end = "failed: " + cmp.Or(reason, "no reason was given")
+	}
+	line := "Prepare of " + repo.String() + " ended: " + end
+	if link != "" {
+		line += " (" + link + ")"
+	}
+	return line
 }

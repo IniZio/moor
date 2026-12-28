@@ -112,7 +112,8 @@ func (a asks) applyThread(ctx context.Context, t domain.Task, ask domain.Ask, an
 
 // applySetup saves the setup edit ask holds as the version after its base, once the person who sees with sight may change
 // the settings of its repository, as its Settings page asks, the thread still holds the repository through its link,
-// and the text still changes nothing but the setup line. It then records the answer.
+// and the text still changes nothing but the setup line. It then queues the repository's Prepare as the Prepare now button
+// would for that person, and records the answer, which says whether preparing started.
 func (a asks) applySetup(ctx context.Context, t domain.Task, ask domain.Ask, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
 	repo := ask.Spec.Repo
 	switch {
@@ -138,7 +139,8 @@ func (a asks) applySetup(ctx context.Context, t domain.Task, ask domain.Ask, ans
 	if err != nil {
 		return ask, err
 	}
-	got, err := a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, n, domain.AppliedReach{}), by)
+	decision := ask.Decided(answer, n, domain.AppliedReach{}) + a.preparing(w, t, repo, by, sight)
+	got, err := a.answerSpec(ctx, t, ask, answer, decision, by)
 	if errors.As(err, new(answerWriteError)) {
 		return got, unrecorded(ctx, ask, fmt.Sprintf("saved as v%d", n), err)
 	}

@@ -40,9 +40,9 @@ func (s *Service) SettleWith(tasks Tasks) { s.tasks, s.prepares = tasks, false }
 // nothingToRun says the repository gets no state: it has no setup line and, for a build, no patches.
 func (s *Service) nothingToRun(h HomeRepo) bool { return h.Bare() || s.prepares && h.Setup == "" }
 
-// prepare claims the row w and starts its Prepare task, unless the machine has the key or a Prepare task of the
+// prepare claims the row w and starts its Prepare task, which marks the thread task asked that queued it, unless the machine has the key or a Prepare task of the
 // repository still lives there. The row is claimed first, so of two replicas one starts a task.
-func (s *Service) prepare(ctx context.Context, w domain.WarmRow, setup string, by domain.Person) (bool, error) {
+func (s *Service) prepare(ctx context.Context, w domain.WarmRow, setup string, by domain.Person, asked domain.TaskID) (bool, error) {
 	if free, err := s.free(ctx, w); err != nil || !free {
 		return false, err
 	}
@@ -56,7 +56,7 @@ func (s *Service) prepare(ctx context.Context, w domain.WarmRow, setup string, b
 	}
 	err = s.tasks.StartPrepare(ctx, domain.PrepareStart{
 		ID: id, Repo: w.Repo, Commit: w.Commit, By: by, Prompt: preparePrompt,
-		Mark: domain.Prepare{Machine: w.Machine, Key: w.Key, Setup: setup},
+		Mark: domain.Prepare{Machine: w.Machine, Key: w.Key, Setup: setup, Asked: asked},
 	})
 	if err != nil {
 		return false, fmt.Errorf("start the Prepare task of %s on %s: %w", w.Repo, w.Machine, err)
@@ -211,8 +211,28 @@ func (s *Service) TaskEnded(t domain.Task) {
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
+		s.tellEnd(ctx, t)
 		return s.queue(ctx, t.Repo, []domain.RunnerID{t.Prepare.Machine}, time.Time{})
 	})
+}
+
+// EndedWith has the service tell fn how each Prepare task marked with the thread that asked it ended, with the state it
+// made, once that state is ready or failed. fn may hear a task more than once, and says each task's end once itself.
+func (s *Service) EndedWith(fn func(ctx context.Context, t domain.Task, row domain.WarmRow)) {
+	s.ended.Store(&fn)
+}
+
+// tellEnd tells the hook of EndedWith how the Prepare task t that a thread asked for ended.
+func (s *Service) tellEnd(ctx context.Context, t domain.Task) {
+	fn := s.ended.Load()
+	if fn == nil || t.Prepare.Asked == "" {
+		return
+	}
+	row, err := s.Preparation(ctx, t)
+	if err != nil || row.Phase != domain.WarmReady && row.Phase != domain.WarmFailed {
+		return
+	}
+	(*fn)(ctx, t, row)
 }
 
 // Changed prepares a repository whose settings were saved, on each machine that ran a task on it lately.
