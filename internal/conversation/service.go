@@ -24,8 +24,9 @@ type Newer interface {
 type Steerer interface {
 	// Steer is typing to the task. It is refused on one that cannot take it.
 	Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error)
-	// WantSlot has a task that gave up its machine slot wait to get it back.
-	WantSlot(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+	// PersonWantsSlot has a task that gave up its machine slot wait to get it back, as a person sent an answer again. It
+	// is never refused by the limit on the agent's own asks.
+	PersonWantsSlot(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	// Reopen puts an ended task whose containers are gone back in the queue with d held for its start. It is refused on
 	// any other task, and with a *domain.KeyGoneError when the task's starter has no agent key now.
 	Reopen(ctx context.Context, id domain.TaskID, d domain.MessageData) (task.Outcome, error)

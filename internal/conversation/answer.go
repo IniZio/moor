@@ -57,7 +57,7 @@ func (s *Service) deliverWithSlot(ctx context.Context, a domain.Ask) (domain.Ask
 			return a, fmt.Errorf("keep ask %d due: %w", a.ID, err)
 		}
 	}
-	if _, err := s.d.Act.WantSlot(ctx, a.Task); err != nil {
+	if _, err := s.d.Act.PersonWantsSlot(ctx, a.Task); err != nil {
 		return a, fmt.Errorf("the slot of %s: %w", a.Task, err)
 	}
 	return a, nil

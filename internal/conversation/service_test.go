@@ -35,7 +35,7 @@ func (d *desk) Load(context.Context, domain.TaskID) (domain.Task, error) {
 
 func (*desk) Steer(context.Context, domain.TaskID) (task.Outcome, error) { return task.Outcome{}, nil }
 
-func (*desk) WantSlot(context.Context, domain.TaskID) (task.Outcome, error) {
+func (*desk) PersonWantsSlot(context.Context, domain.TaskID) (task.Outcome, error) {
 	return task.Outcome{}, nil
 }
 

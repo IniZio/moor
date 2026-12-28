@@ -155,9 +155,11 @@ type Task struct {
 	// reopened it since. The queue starts the tasks a person waits on before the others.
 	PersonWaits bool
 	// SelfWake is how far the task went in taking back its slot by itself since a person's last input to it.
-	SelfWake  SelfWake
-	CreatedAt time.Time
-	EndedAt   time.Time
+	SelfWake SelfWake
+	// SelfAskEnd is the end the task's own ask for its slot set aside, which a withdrawn ask puts back.
+	SelfAskEnd time.Time
+	CreatedAt  time.Time
+	EndedAt    time.Time
 }
 
 // IdleDone is how long a free-prompt task waits, after a clean turn end with nothing published, for its agent to work
