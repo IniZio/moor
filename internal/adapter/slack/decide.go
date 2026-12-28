@@ -25,13 +25,15 @@ const openInMoor = "Open in moor to read and apply"
 // Proposal is the card of a proposal of a task's agent, made from the stored ask. Title and Reason are the agent's words,
 // Diff the change as moor computes it, and Lines what applying it reaches, for a task spec. Decidable tells that the
 // proposal may be decided on a card at all; the card offers its buttons only when it shows all of that whole. Decided
-// ends the card once a person decided, and Keys names the secrets whose values are set in moor at KeysLink.
+// ends the card once a person decided, and Keys names the secrets whose values are set in moor at KeysLink. ByKey, when
+// set, is the change as one part per key it changes, which the card shows in place of Diff.
 type Proposal struct {
 	Task      domain.TaskID
 	Ask       int64
 	Title     string
 	Reason    string
 	Diff      []domain.DiffLine
+	ByKey     []domain.KeyDiff
 	Lines     []string
 	Link      string
 	Decidable bool
@@ -95,18 +97,32 @@ func shown(s string) string {
 	}, s)
 }
 
-// whole is the change: the diff in a code block and the lines it reaches.
+// whole is the change: the diff in a code block, or each key's part under its name, and the lines it reaches.
 func (p Proposal) whole() string {
 	var b strings.Builder
-	b.WriteString("```\n")
-	for _, l := range p.Diff {
-		b.WriteString(diffMark[l.Kind] + literal(l.Text) + "\n")
+	if p.ByKey == nil {
+		writeDiff(&b, p.Diff)
 	}
-	b.WriteString("```")
+	for i, part := range p.ByKey {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString("*" + escape(cmpOr(part.Key, "before the first key")) + "*\n")
+		writeDiff(&b, part.Diff)
+	}
 	for _, l := range p.Lines {
 		b.WriteString("\n" + escape(l))
 	}
 	return b.String()
+}
+
+// writeDiff writes diff in a code block, each line marked as kept, added or removed.
+func writeDiff(b *strings.Builder, diff []domain.DiffLine) {
+	b.WriteString("```\n")
+	for _, l := range diff {
+		b.WriteString(diffMark[l.Kind] + literal(l.Text) + "\n")
+	}
+	b.WriteString("```")
 }
 
 var diffMark = map[domain.DiffKind]string{domain.DiffSame: "  ", domain.DiffAdded: "+ ", domain.DiffRemoved: "- "}
