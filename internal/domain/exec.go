@@ -28,6 +28,10 @@ const (
 	ExecGone
 )
 
+// ExecCodeUnknown is the exit code of an exec whose RC holds no code: a command's own code is 0 to 255. Its wrapper
+// writes the RC whole, so one that holds no code never will.
+const ExecCodeUnknown = -1
+
 // ExecDir is where a Box's execs keep their files.
 func ExecDir(b BoxName) string { return "/share/box/" + string(b) }
 

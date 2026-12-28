@@ -305,11 +305,13 @@ const (
 const NotePart = "note"
 
 // ExecPart is the part of a task.watch line that tells a Box command that outlived the call that started it, the one
-// Exec names. State is ExecRunning first, then one end: ExecEnded with Code its exit code, ExecKilled once a kill ended
+// Exec names. State is ExecRunning first, then one end: ExecEnded with Code its exit code (-1 when its
+// record holds none), ExecKilled once a kill ended
 // it with Code the code its shell gave, or ExecGone when its Box or its files went before it wrote a code. A command
-// that ends inside its call has no line, and a line holds nothing of the command or its output. Running execs and the
-// ends no watch sent yet are levels, so a watch that opens gets them again: the portal keeps one end per exec. A
-// portal before ProtoExecWatch passes the part over.
+// that ends inside its call has no line, and a line holds nothing of the command or its output. Every exec told, with
+// its end once it ended, is a level until its task is removed, so each watch that opens gets them all again, as a
+// link may drop after the write of an end: the portal keeps one end per exec. A portal before ProtoExecWatch passes
+// the part over.
 const ExecPart = "exec"
 
 const (

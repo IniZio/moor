@@ -179,7 +179,9 @@ func TestACommandWhoseBoxRestartedOrWasRemovedIsToldGone(t *testing.T) {
 	await(t, g.ctx, lines, "exec 2 gone with its Box", execIs("web", second, wire.ExecGone))
 }
 
-func TestAWatchThatOpensGetsTheRunningCommandsAndAnEndNoWatchSent(t *testing.T) {
+// An end a watch sent may die with the link after its write, so every watch that opens gets each end again until the
+// task is removed: the portal keeps one end per exec.
+func TestAWatchThatOpensGetsTheRunningCommandsAndEveryEndAgain(t *testing.T) {
 	g, s, start, stop := namedTask(t)
 	defer stop()
 	if _, err := askNamed(g, s, start, "web", false); err != nil {
@@ -195,10 +197,11 @@ func TestAWatchThatOpensGetsTheRunningCommandsAndAnEndNoWatchSent(t *testing.T) 
 	if opened[1].Code != 3 {
 		t.Fatalf("the missed end was told %+v, want code 3", opened[1])
 	}
-	time.Sleep(100 * time.Millisecond) // the end is forgotten right after its send, which the watch above read
-	again := watch(t, g.ctx, s)
-	await(t, g.ctx, again, "exec 1 running on the next watch", execIs("web", first, wire.ExecRunning))
-	noExecLine(t, again, "an end a watch already sent", func(l wire.TaskWatchLine) bool { return l.Exec.N == second })
+	time.Sleep(100 * time.Millisecond) // the first watch's send of the end is done, as a link that drops after it
+	again := awaitExecs(t, g.ctx, watch(t, g.ctx, s), execIs("web", first, wire.ExecRunning), execIs("web", second, wire.ExecEnded))
+	if again[1].Code != 3 {
+		t.Fatalf("the end was told again as %+v, want code 3", again[1])
+	}
 }
 
 func TestARestartedRunnerWatchesTheRunningCommandsAndTellsAnEndItMissed(t *testing.T) {

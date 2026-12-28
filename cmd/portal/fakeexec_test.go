@@ -71,8 +71,8 @@ func (h *fakeHost) LookExec(_ context.Context, _ string, _ domain.BoxName, n int
 	return runner.ExecLook{State: domain.ExecRunning}, nil
 }
 
-// RunningExecs finds none: a runner that starts watches no exec of this host.
-func (h *fakeHost) RunningExecs(context.Context, string, domain.BoxName) ([]int, error) {
+// LookExecs finds none: a runner that starts watches no exec of this host.
+func (h *fakeHost) LookExecs(context.Context, string, domain.BoxName) (map[int]runner.ExecLook, error) {
 	return nil, nil
 }
 

@@ -2,11 +2,8 @@ package runner
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
-	"net/url"
-	"os"
-	"path/filepath"
+	"maps"
 	"slices"
 	"time"
 
@@ -16,7 +13,7 @@ import (
 
 // execTold is how far the runner told an exec that outlived its call: running, then one end. Every exec moves by on,
 // and a line goes out when the word the wire gives its state changes, so an exec is told running once and its end once,
-// whether a wait, a kill or its watcher saw the end first.
+// whether a wait, a kill or its Box's watcher saw the end first.
 type execTold int
 
 const (
@@ -55,8 +52,10 @@ func (s execTold) on(e execSeen) execTold {
 	return toldGone
 }
 
-// watchedExec is an exec of the launch Fence that outlived its call, as the runner last told it. One that ended stays
-// until a watch sent its end or the task is removed, and HeldDir keeps them all, so a restart tells an end it missed.
+// watchedExec is an exec of the launch Fence that outlived its call, as the runner last told it. Every one stays, its
+// end too, until the task is removed, and is a level of every watch that opens: a link can drop after the write of an
+// end, and the portal keeps one end per exec. So a task holds one of these small records per command that outlived
+// its call, for its life, and HeldDir keeps them, so a restart tells an end it missed.
 type watchedExec struct {
 	Fence wire.Fence     `json:"fence"`
 	Box   domain.BoxName `json:"box"`
@@ -71,12 +70,13 @@ func (w *watchedExec) line() wire.TaskWatchLine {
 	return wire.TaskWatchLine{Fence: w.Fence, Part: wire.ExecPart, State: toldWords[w.Told], Code: w.Code, Exec: &wire.WatchExec{Box: string(w.Box), N: w.N}}
 }
 
-// lookedAt tells what a wait or a kill found of exec e. One that still runs once its call answers outlived the call,
-// and is watched from then on; an end is told only of an exec watched.
-func (r *Runner) lookedAt(f wire.Fence, e domain.Exec, look ExecLook) {
+// lookedAt tells what a wait, a kill or a watcher found of exec e. One that still runs once its call answers outlived
+// the call, and is watched from then on, from toldStopping when a kill answers it; an end is told only of an exec
+// watched.
+func (r *Runner) lookedAt(f wire.Fence, e domain.Exec, look ExecLook, from execTold) {
 	switch look.State {
 	case domain.ExecRunning:
-		r.armExec(f, e)
+		r.armExec(f, e, from)
 	case domain.ExecEnded:
 		r.tellExec(f.Task, e, seenEnded, look.Code)
 	case domain.ExecGone, domain.ExecUnknown:
@@ -84,22 +84,40 @@ func (r *Runner) lookedAt(f wire.Fence, e domain.Exec, look ExecLook) {
 	}
 }
 
-// armExec tells exec e running and starts its watcher, unless the runner watches it already.
-func (r *Runner) armExec(f wire.Fence, e domain.Exec) {
-	j := r.job(f.Task)
+// armExec tells exec e running and watches its Box, unless the runner watches it already.
+func (r *Runner) armExec(f wire.Fence, e domain.Exec, from execTold) {
+	r.recordExec(&watchedExec{Fence: f, Box: e.Box, N: e.N, Told: from})
+}
+
+// recordExec keeps w, tells it, and watches its Box while it runs, unless the runner keeps that exec already.
+func (r *Runner) recordExec(w *watchedExec) {
+	j := r.job(w.Fence.Task)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := j.execs[e]; ok {
+	if _, ok := j.execs[w.exec()]; ok {
 		return
 	}
 	if j.execs == nil {
 		j.execs = map[domain.Exec]*watchedExec{}
 	}
-	w := &watchedExec{Fence: f, Box: e.Box, N: e.N}
-	j.execs[e] = w
+	j.execs[w.exec()] = w
 	r.saveExecs(j)
 	r.hub.emit(w.line())
-	r.wg.Go(func() { r.watchExec(f, e) })
+	if !w.Told.over() {
+		r.watchBoxLocked(j, w.Box)
+	}
+}
+
+// watchBoxLocked starts the watcher of the task's Box box under mu, unless one runs.
+func (r *Runner) watchBoxLocked(j *job, box domain.BoxName) {
+	if j.boxWatch[box] {
+		return
+	}
+	if j.boxWatch == nil {
+		j.boxWatch = map[domain.BoxName]bool{}
+	}
+	j.boxWatch[box] = true
+	r.wg.Go(func() { r.watchBox(j.task, box) })
 }
 
 // tellExec moves a watched exec by what was seen, and tells it when its word changed. It is under mu, so of a wait, a
@@ -127,25 +145,15 @@ func (r *Runner) tellExec(task string, e domain.Exec, seen execSeen, code int) {
 	}
 }
 
-// watchExec looks at exec e once a second until it ends or the runner stops watching it, as a wait or a kill told its
-// end or its task was removed. A look that fails is gone when the exec's Box no longer runs, and is tried again otherwise.
-func (r *Runner) watchExec(f wire.Fence, e domain.Exec) {
-	for r.watching(f.Task, e) {
-		look, err := r.awaitExec(f.Task, e, 0)
-		var refused *wire.Error
-		switch {
-		case r.ctx.Err() != nil:
+// watchBox looks once a second at every exec the runner watches in the task's Box, all in one look, until none there
+// runs: each ended, or was told gone as its Box stopped or its task was removed.
+func (r *Runner) watchBox(task string, box domain.BoxName) {
+	for {
+		ws := r.runningIn(task, box)
+		if len(ws) == 0 {
 			return
-		case err == nil && look.State != domain.ExecRunning:
-			r.lookedAt(f, e, look)
-			return
-		case err == nil:
-		case errors.As(err, &refused), !r.boxRuns(f.Task, e.Box):
-			r.tellExec(f.Task, e, seenGone, 0)
-			return
-		default:
-			r.cfg.Log.Warn("look at a watched exec", "task", f.Task, "box", e.Box, "exec", e.N, "err", err)
 		}
+		r.lookAtBox(task, box, ws)
 		select {
 		case <-time.After(execPoll):
 		case <-r.ctx.Done():
@@ -154,15 +162,67 @@ func (r *Runner) watchExec(f wire.Fence, e domain.Exec) {
 	}
 }
 
-func (r *Runner) watching(task string, e domain.Exec) bool {
+// runningIn gives the watched execs of the task's Box that did not end, and once none is left ends its watch, under
+// mu so an exec armed after it is watched again.
+func (r *Runner) runningIn(task string, box domain.BoxName) []watchedExec {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	j := r.jobs[task]
 	if j == nil {
-		return false
+		return nil
 	}
-	w := j.execs[e]
-	return w != nil && !w.Told.over()
+	var out []watchedExec
+	for _, w := range j.execs {
+		if w.Box == box && !w.Told.over() {
+			out = append(out, *w)
+		}
+	}
+	if len(out) == 0 {
+		delete(j.boxWatch, box)
+	}
+	return out
+}
+
+// lookAtBox looks at the Box's execs in one look and tells each of ws that no longer runs. A look that fails is gone
+// for all of them when the Box no longer runs, and is tried again otherwise; an exec the look left out is looked at
+// alone.
+func (r *Runner) lookAtBox(task string, box domain.BoxName, ws []watchedExec) {
+	looks, err := r.cfg.Host.LookExecs(r.ctx, task, box)
+	switch {
+	case r.ctx.Err() != nil:
+		return
+	case err != nil && !r.boxRuns(task, box):
+		for _, w := range ws {
+			r.tellExec(task, w.exec(), seenGone, 0)
+		}
+		return
+	case err != nil:
+		r.cfg.Log.Warn("look at the watched execs", "task", task, "box", box, "err", err)
+		return
+	}
+	for _, w := range ws {
+		look, ok := looks[w.N]
+		if !ok {
+			look, ok = r.lookAlone(task, w)
+		}
+		if ok && look.State != domain.ExecRunning {
+			r.lookedAt(w.Fence, w.exec(), look, w.Told)
+		}
+	}
+}
+
+// lookAlone looks at one watched exec: one with no command file is gone, and a look that fails is tried again.
+func (r *Runner) lookAlone(task string, w watchedExec) (ExecLook, bool) {
+	look, err := r.awaitExec(task, w.exec(), 0)
+	var refused *wire.Error
+	switch {
+	case errors.As(err, &refused):
+		return ExecLook{State: domain.ExecGone}, true
+	case err != nil:
+		r.cfg.Log.Warn("look at a watched exec", "task", task, "box", w.Box, "exec", w.N, "err", err)
+		return look, false
+	}
+	return look, true
 }
 
 // boxRuns is false only when the host shows the task's Box not running: a list that fails says nothing.
@@ -171,7 +231,7 @@ func (r *Runner) boxRuns(task string, box domain.BoxName) bool {
 	return err != nil || found && boxState(h, box) == running
 }
 
-// execLevels are the lines of the task's watched execs, by Box and number.
+// execLevels are the lines of the task's watched execs, their ends too, by Box and number.
 func (r *Runner) execLevels(task string) []wire.TaskWatchLine {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -179,13 +239,7 @@ func (r *Runner) execLevels(task string) []wire.TaskWatchLine {
 	if j == nil {
 		return nil
 	}
-	ws := slices.SortedFunc(func(yield func(*watchedExec) bool) {
-		for _, w := range j.execs {
-			if !yield(w) {
-				return
-			}
-		}
-	}, func(a, b *watchedExec) int { return cmp.Or(cmp.Compare(a.Box, b.Box), cmp.Compare(a.N, b.N)) })
+	ws := slices.SortedFunc(maps.Values(j.execs), func(a, b *watchedExec) int { return cmp.Or(cmp.Compare(a.Box, b.Box), cmp.Compare(a.N, b.N)) })
 	out := make([]wire.TaskWatchLine, 0, len(ws))
 	for _, w := range ws {
 		out = append(out, w.line())
@@ -193,26 +247,8 @@ func (r *Runner) execLevels(task string) []wire.TaskWatchLine {
 	return out
 }
 
-// execSent forgets an exec whose end a watch sent: the portal has it.
-func (r *Runner) execSent(l wire.TaskWatchLine) {
-	if l.Part != wire.ExecPart || l.Exec == nil || l.State == wire.ExecRunning {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	j := r.jobs[l.Task]
-	if j == nil {
-		return
-	}
-	e := domain.Exec{Box: domain.BoxName(l.Exec.Box), N: l.Exec.N}
-	if w := j.execs[e]; w != nil && w.Told.over() {
-		delete(j.execs, e)
-		r.saveExecs(j)
-	}
-}
-
 // goneExecs tells gone every watched exec of the task in a Box of boxes, or in any Box with none named, as its Box
-// stops or goes.
+// stops or goes. The Box's watcher ends at its next look, as none there runs.
 func (r *Runner) goneExecs(task string, boxes ...domain.BoxName) {
 	j := r.job(task)
 	r.mu.Lock()
@@ -236,93 +272,47 @@ func (r *Runner) forgetExecs(j *job) {
 	r.saveExecs(j)
 }
 
-// adoptExecs takes back the watched execs a runner before this process kept for the launch h, and watches every
-// command still running in a running Box of it: a call that waited for one was cut. An exec kept that ended while no
-// runner watched is told ended by its watcher's first look.
+// adoptExecs takes back the watched execs a runner before this process kept for the launch h, watches their Boxes, and
+// looks at every running Box of it in one look each: a command running there with no record is watched, as a call
+// that waited for it was cut. When what was kept could not be read, an exec the look shows ended or gone that has no
+// record is told so once, as it may have been told running.
 func (r *Runner) adoptExecs(h Held) {
-	for _, w := range r.takeBackExecs(h.Fence) {
-		if !w.Told.over() {
-			r.wg.Go(func() { r.watchExec(w.Fence, w.exec()) })
-		}
+	kept, lost := r.takeBackExecs(h.Fence)
+	if lost {
+		r.cfg.Log.Warn("read the watched execs: telling the ends the share shows", "task", h.Fence.Task)
 	}
-	for _, box := range boxesOf(h, "") {
-		if boxState(h, box) != running {
-			continue
-		}
-		ns, err := r.cfg.Host.RunningExecs(r.ctx, h.Fence.Task, box)
-		if err != nil {
-			r.cfg.Log.Warn("find the running execs", "task", h.Fence.Task, "box", box, "err", err)
-		}
-		for _, n := range ns {
-			r.armExec(h.Fence, domain.Exec{Box: box, N: n})
-		}
-	}
-}
-
-// takeBackExecs gives the watched execs HeldDir kept for the launch f, once a process, and watches them again.
-func (r *Runner) takeBackExecs(f wire.Fence) []watchedExec {
-	j := r.job(f.Task)
+	j := r.job(h.Fence.Task)
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if j.execs != nil {
-		return nil
-	}
-	kept := r.loadExecs(f)
-	j.execs = map[domain.Exec]*watchedExec{}
 	for _, w := range kept {
-		j.execs[w.exec()] = &w
-	}
-	return kept
-}
-
-func (r *Runner) execsPath(task string) string {
-	if r.cfg.HeldDir == "" {
-		return ""
-	}
-	return filepath.Join(r.cfg.HeldDir, url.PathEscape(task)+".execs.json")
-}
-
-// saveExecs writes the job's watched execs under mu, or removes the file once none is left.
-func (r *Runner) saveExecs(j *job) {
-	path := r.execsPath(j.task)
-	if path == "" {
-		return
-	}
-	if len(j.execs) == 0 {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			r.cfg.Log.Warn("remove the watched execs", "task", j.task, "err", err)
+		if !w.Told.over() {
+			r.watchBoxLocked(j, w.Box)
 		}
-		return
 	}
-	ws := make([]watchedExec, 0, len(j.execs))
-	for _, w := range j.execs {
-		ws = append(ws, *w)
-	}
-	b, err := json.Marshal(ws)
-	if err == nil {
-		err = os.MkdirAll(filepath.Dir(path), 0o700)
-	}
-	if err == nil {
-		err = os.WriteFile(path+".new", b, 0o600)
-	}
-	if err == nil {
-		err = os.Rename(path+".new", path)
-	}
-	if err != nil {
-		r.cfg.Log.Warn("keep the watched execs", "task", j.task, "err", err)
+	r.mu.Unlock()
+	for _, box := range boxesOf(h, "") {
+		if boxState(h, box) == running {
+			r.rescanBox(h.Fence, box, lost)
+		}
 	}
 }
 
-// loadExecs reads the watched execs kept for the launch f; those of another launch went with its Boxes.
-func (r *Runner) loadExecs(f wire.Fence) []watchedExec {
-	path := r.execsPath(f.Task)
-	if path == "" {
-		return nil
+func (r *Runner) rescanBox(f wire.Fence, box domain.BoxName, lost bool) {
+	looks, err := r.cfg.Host.LookExecs(r.ctx, f.Task, box)
+	if err != nil {
+		r.cfg.Log.Warn("look at the execs", "task", f.Task, "box", box, "err", err)
+		return
 	}
-	b, err := os.ReadFile(path)
-	var ws []watchedExec
-	if err != nil || json.Unmarshal(b, &ws) != nil {
-		return nil
+	for _, n := range slices.Sorted(maps.Keys(looks)) {
+		w := &watchedExec{Fence: f, Box: box, N: n}
+		switch look := looks[n]; {
+		case look.State == domain.ExecRunning:
+		case !lost:
+			continue
+		case look.State == domain.ExecEnded:
+			w.Told, w.Code = toldEnded, look.Code
+		default:
+			w.Told = toldGone
+		}
+		r.recordExec(w)
 	}
-	return slices.DeleteFunc(ws, func(w watchedExec) bool { return w.Fence.Run != f.Run })
 }

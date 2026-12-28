@@ -23,6 +23,8 @@ type fakeExec struct {
 	state   domain.ExecState
 	code    int
 	signals []syscall.Signal
+	// stubborn is a command a signal does not stop.
+	stubborn bool
 }
 
 func (h *fakeHost) StartExec(_ context.Context, _ string, box domain.BoxName, dir, command string) (int, error) {
@@ -45,6 +47,7 @@ func (h *fakeHost) execOf(box domain.BoxName, n int) *fakeExec {
 func (h *fakeHost) LookExec(_ context.Context, _ string, box domain.BoxName, n int) (runner.ExecLook, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.execLooks++
 	e := h.execOf(box, n)
 	if e == nil {
 		return runner.ExecLook{}, nil
@@ -72,7 +75,7 @@ func (h *fakeHost) SignalExec(_ context.Context, _ string, box domain.BoxName, n
 		return fmt.Errorf("fake host: no exec %d", n)
 	}
 	e.signals = append(e.signals, sig)
-	if e.state == domain.ExecRunning {
+	if e.state == domain.ExecRunning && !e.stubborn {
 		e.state, e.code = domain.ExecEnded, 128+int(sig)
 	}
 	return nil
@@ -99,17 +102,30 @@ func (h *fakeHost) loseExec(box domain.BoxName, n int) {
 	h.execOf(box, n).state = domain.ExecGone
 }
 
-// RunningExecs are the Box's execs that still run, as a runner that starts finds them on the share.
-func (h *fakeHost) RunningExecs(_ context.Context, _ string, box domain.BoxName) ([]int, error) {
+// LookExecs is how every exec of the Box stands, in one look, as the share's files show them.
+func (h *fakeHost) LookExecs(_ context.Context, _ string, box domain.BoxName) (map[int]runner.ExecLook, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var out []int
+	h.boxLooks++
+	out := map[int]runner.ExecLook{}
 	for i, e := range h.execs[box] {
-		if e.state == domain.ExecRunning {
-			out = append(out, i+1)
-		}
+		out[i+1] = runner.ExecLook{State: e.state, Code: e.code, Bytes: int64(len(e.out))}
 	}
 	return out, nil
+}
+
+// looks counts the looks at one exec and at a whole Box the host was asked for.
+func (h *fakeHost) looks() (execs, boxes int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.execLooks, h.boxLooks
+}
+
+// stubbornExec makes exec n of the Box one no signal stops.
+func (h *fakeHost) stubbornExec(box domain.BoxName, n int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.execOf(box, n).stubborn = true
 }
 
 func (h *fakeHost) commandOf(box domain.BoxName, n int) string {
