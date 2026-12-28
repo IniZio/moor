@@ -299,7 +299,7 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 		b.add(at, threadItem{Kind: itemSource, Line: reviewLine, Glyph: "history", Paras: paragraphs(b.reviewText)})
 		return
 	}
-	if domain.TypedByMoor(text) || b.isPrompt(text) {
+	if d.ByMoor() || b.isPrompt(text) {
 		return
 	}
 	if _, ok := pop(b.typed, text); ok {
