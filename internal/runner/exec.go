@@ -81,7 +81,7 @@ func (r *Runner) boxExecWait(st Stream) error {
 	if err != nil {
 		return err
 	}
-	r.lookedAt(s.Fence, e, look)
+	r.lookedAt(s.Fence, e, look, toldRunning)
 	got, err := r.execResult(s.Task, e, look)
 	if err != nil {
 		return err
@@ -106,7 +106,7 @@ func (r *Runner) boxExecKill(st Stream) error {
 	if err != nil {
 		return err
 	}
-	r.lookedAt(s.Fence, e, look)
+	r.lookedAt(s.Fence, e, look, toldStopping)
 	got, err := r.execResult(s.Task, e, look)
 	if err != nil {
 		return err

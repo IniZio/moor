@@ -79,7 +79,6 @@ func (r *Runner) watchOp(st Stream) error {
 		if st.Send(l) != nil {
 			return nil
 		}
-		r.execSent(l)
 	}
 	return r.edges(st, lines, gone)
 }
@@ -91,7 +90,6 @@ func (r *Runner) edges(st Stream, lines <-chan wire.TaskWatchLine, gone <-chan s
 			if !ok || st.Send(l) != nil {
 				return nil
 			}
-			r.execSent(l)
 		case <-gone:
 			return nil
 		case <-r.ctx.Done():

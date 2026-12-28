@@ -154,6 +154,8 @@ type job struct {
 	flights map[wire.Repo]*flight
 	// execs are the commands that outlived their calls, under mu: see watchedExec.
 	execs map[domain.Exec]*watchedExec
+	// boxWatch are the Boxes whose execs a watcher looks at, under mu: one per Box.
+	boxWatch map[domain.BoxName]bool
 }
 
 func New(cfg Config) *Runner {
@@ -212,6 +214,8 @@ func (r *Runner) removeAll(ctx context.Context) error {
 		if err := r.cfg.Host.Down(ctx, h.Fence); err != nil {
 			errs = append(errs, fmt.Errorf("runner: down %s: %w", h.Fence.Task, err))
 		}
+		r.goneExecs(h.Fence.Task)
+		r.forgetExecs(j)
 		j.op.Unlock()
 	}
 	return errors.Join(errs...)
