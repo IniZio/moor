@@ -223,6 +223,7 @@ func (c *Control) Serve(ctx context.Context, p Peer, l Link) error {
 	for h.tick(ctx) {
 		select {
 		case <-l.Done():
+			h.commandsLost(context.WithoutCancel(ctx))
 			return nil
 		case <-ctx.Done():
 			return nil

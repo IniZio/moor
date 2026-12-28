@@ -421,6 +421,7 @@ func checkEvents(w domain.TaskWrite, lastSeq int64) error {
 }
 
 func clone(t domain.Task) domain.Task {
+	t.Commands = slices.Clone(t.Commands)
 	if t.Spec != nil {
 		sp := *t.Spec
 		t.Spec = &sp

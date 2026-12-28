@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
 )
@@ -56,7 +58,8 @@ func (a asks) reachOf(ctx context.Context, t domain.Task, c domain.SpecChange) (
 	r := domain.AppliedReach{Grants: domain.GrantLines(changes)}
 	only, err := a.taskSpecs.PermissionsOnly(ctx, c.File, c.Base, c.Text)
 	if err != nil {
-		return said(domain.AppliedReach{Unread: err.Error()}), next
+		why := fmt.Sprintf("moor could not read version %d of %s", c.Base, c.File)
+		return said(domain.AppliedReach{Unread: conversation.RenderWords(ctx, err, why, "reach of a proposal not read", "task", t.ID)}), next
 	}
 	r.Later = !only
 	base, err := taskSpecOf(a.db)(ctx, t)
@@ -69,7 +72,7 @@ func (a asks) reachOf(ctx context.Context, t domain.Task, c domain.SpecChange) (
 		before, err = a.policyBy(ctx, by, t)
 	}
 	if err != nil {
-		return said(domain.AppliedReach{Unread: err.Error()}), next
+		return said(domain.AppliedReach{Unread: conversation.RenderWords(ctx, err, "moor could not read what this run reaches now", "reach of a proposal not read", "task", t.ID)}), next
 	}
 	return func(ctx context.Context) domain.AppliedReach {
 		ctx, cancel := context.WithDeadline(ctx, by)
@@ -91,11 +94,11 @@ func (a asks) policyBy(ctx context.Context, by time.Time, t domain.Task) (domain
 func (a asks) hostsAfter(ctx context.Context, t domain.Task, before domain.Policy, was, now []domain.HostAllow, r domain.AppliedReach) domain.AppliedReach {
 	moved, err := a.db.Load(ctx, t.ID)
 	if err != nil {
-		return domain.AppliedReach{Unread: err.Error()}
+		return domain.AppliedReach{Unread: conversation.Words(ctx, err, "moor could not read the task again", "reach after an Apply not read", "task", t.ID)}
 	}
 	after, refused, err := a.policy(ctx, moved)
 	if err != nil {
-		return domain.AppliedReach{Unread: err.Error()}
+		return domain.AppliedReach{Unread: conversation.Words(ctx, err, "moor could not read what this run reaches after the Apply", "reach after an Apply not read", "task", t.ID)}
 	}
 	judge := func(applied bool, h domain.HostPort, m domain.Method, path string) bool {
 		pol := before

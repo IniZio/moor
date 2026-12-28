@@ -18,7 +18,7 @@ var taskColumns = []string{
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
 	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness", "experiments",
 	"repos", "idle_until", "prepare", "stuck_until", "awaits", "spec_version", "boxes", "arm_run", "model", "person_waits",
-	"in_thread", "session_heard", "self_wake", "self_ask_end",
+	"in_thread", "session_heard", "self_wake", "self_ask_end", "run_until", "commands",
 }
 
 var (
@@ -64,13 +64,19 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("task %s prepare: %w", t.ID, err)
 	}
+	commands := []byte("[]")
+	if len(t.Commands) > 0 {
+		if commands, err = json.Marshal(t.Commands); err != nil {
+			return nil, fmt.Errorf("task %s commands: %w", t.ID, err)
+		}
+	}
 	return []any{
 		string(t.ID), string(t.Repo.Host), string(t.Repo.Path), t.Prompt, t.ReviewPrompt, t.StartedBy,
 		specName, specFile, source, group, rev, context,
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
 		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness, experiments,
 		repos, timeOrNil(t.IdleUntil), prepare, timeOrNil(t.StuckUntil), string(t.Awaits), t.SpecVersion, t.Boxes, string(t.ArmRun), t.Model, t.PersonWaits,
-		t.InThread, t.Heard, string(t.SelfWake), timeOrNil(t.SelfAskEnd),
+		t.InThread, t.Heard, string(t.SelfWake), timeOrNil(t.SelfAskEnd), timeOrNil(t.RunUntil), commands,
 	}, nil
 }
 
@@ -123,14 +129,15 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		state                        string
 		deadline, keepUntil, endedAt *time.Time
 		idleUntil, stuckUntil        *time.Time
-		selfAskEnd                   *time.Time
+		selfAskEnd, runUntil         *time.Time
+		commands                     []byte
 	)
 	dest := []any{
 		&t.ID, &t.Repo.Host, &t.Repo.Path, &t.Prompt, &t.ReviewPrompt, &t.StartedBy, &specName, &specFile, &source, &group, &rev, &context,
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
 		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness, &experiments,
 		&repos, &idleUntil, &t.Prepare, &stuckUntil, &t.Awaits, &t.SpecVersion, &t.Boxes, &t.ArmRun, &t.Model, &t.PersonWaits,
-		&t.InThread, &t.Heard, &t.SelfWake, &selfAskEnd,
+		&t.InThread, &t.Heard, &t.SelfWake, &selfAskEnd, &runUntil, &commands,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
@@ -153,7 +160,13 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 	}
 	t.CreatedAt = t.CreatedAt.UTC()
 	t.Deadline, t.KeepUntil, t.EndedAt, t.IdleUntil, t.StuckUntil = utc(deadline), utc(keepUntil), utc(endedAt), utc(idleUntil), utc(stuckUntil)
-	t.SelfAskEnd = utc(selfAskEnd)
+	t.SelfAskEnd, t.RunUntil = utc(selfAskEnd), utc(runUntil)
+	if err := json.Unmarshal(commands, &t.Commands); err != nil {
+		return domain.Task{}, fmt.Errorf("task %s commands: %w", t.ID, err)
+	}
+	if len(t.Commands) == 0 {
+		t.Commands = nil
+	}
 	return t, nil
 }
 

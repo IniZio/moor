@@ -6,16 +6,19 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
 // execStart takes the first free number in the Box's exec directory by making its command file with noclobber, then
 // starts the command as setupStart does: in the work tree, detached, outliving this exec. The command runs under setsid,
-// so it leads a new process group, and its wrapper prints that group's id and the leader's start time, then its own id
-// and start time, before it closes its output, which is when the substitution ends; the group file is written before
-// the number is printed. The wrapper stays out of the group, so a kill of the group leaves it to write the rc file,
-// whole, with the code wait gives, and it lives until that file is in place.
+// so it leads a new process group, and its wrapper writes the group file, whole, with that group's id and the leader's
+// start time, then its own id and start time, and prints it before it closes its output, which is when the
+// substitution ends. So the group file is written before the number is printed, by the wrapper itself a moment after
+// the command started, and a wrapper the start launched writes it even when the start is cut: see execStartGrace. The
+// wrapper stays out of the group, so a kill of the group leaves it to write the rc file, whole, with the code wait
+// gives, and it lives until that file is in place.
 const execStart = `set -u
 dir=$1 cmd=$2 tree=${3:-}
 mkdir -p "$dir"
@@ -31,7 +34,10 @@ sed -n 's/^oom_kill //p' /sys/fs/cgroup/work/memory.events >"$dir/$n.oom" 2>/dev
 cd "/workspace/$tree"
 group=$(nohup sh -c 'setsid "$4" -c "$1" >>"$2" 2>&1 </dev/null &
 pg=$!
-echo "$pg $(sed -n "s/.*) //p" "/proc/$pg/stat" | cut -d" " -f20) $$ $(sed -n "s/.*) //p" "/proc/$$/stat" | cut -d" " -f20)"
+g=${3%.rc}.group
+echo "$pg $(sed -n "s/.*) //p" "/proc/$pg/stat" | cut -d" " -f20) $$ $(sed -n "s/.*) //p" "/proc/$$/stat" | cut -d" " -f20)" >"$g.part"
+mv "$g.part" "$g"
+cat "$g"
 exec >/dev/null
 wait "$pg"
 code=$?
@@ -39,7 +45,6 @@ sed -n "s/^oom_kill //p" /sys/fs/cgroup/work/memory.events >"${3%.rc}.oom-end" 2
 echo $code >"$3.part"
 mv "$3.part" "$3"' sh "$cmd" "$dir/$n.log" "$dir/$n.rc" "$session" 2>/dev/null </dev/null &)
 [ -n "$group" ] || { echo "cannot start exec $n" >&2; exit 1; }
-printf '%s\n' "$group" >"$dir/$n.group"
 echo "$n"`
 
 // execSignal sends signal $2 to the process group exec $1 recorded, unless the exec ended or the group's leader is not
@@ -51,32 +56,64 @@ case $pg in ''|0*|*[!0-9]*) echo "exec $1 records process group '$pg', not a pos
 [ "$(sed -n 's/.*) //p' "/proc/$pg/stat" 2>/dev/null | cut -d' ' -f20)" = "$born" ] || exit 0
 kill -s "$2" -- "-$pg" 2>/dev/null || [ ! -e "/proc/$pg" ]`
 
-// execLook prints none for an exec never started, else its exit code, running or gone, then its log's size. The code is
-// read first, so the size of an ended exec is final. An exec with no rc file is gone when neither its wrapper nor its
-// leader runs as the group file recorded them, with the same start time, so a pid a Box restart gave to another process
-// never counts. Both are looked at before the rc file is read: the wrapper writes that file before it exits, so a
-// wrapper found not running either wrote it, which the read then sees, or died without it. A command that just ended
-// whose wrapper has not yet written its code is running. A group file not yet written, or one an older wrapper wrote
-// with no wrapper in it, falls back to running and to the leader alone; one whose group is not a positive integer is
-// refused, as a kill refuses it. An exec that ended 137 while the kernel stopped a process of the group work for memory,
-// as the counts its start and its wrapper read say, adds the limit of work.
-const execLook = `set -u
-[ -e "$1.cmd" ] || { echo none; exit 0; }
-alive() {
+// execStartGrace, the 60 lookFn says, is how long after its command file was written a start's wrapper has to write the group file. The
+// wrapper writes it a moment after it starts the command, and dies only with its Box, so an exec with neither group
+// file nor rc file this long after is gone: its start was cut before it started a wrapper, or its Box went.
+const execStartGrace = 60 * time.Second
+
+// lookFn defines look, which prints none for exec $1 never started, else its exit code, running or gone, then its
+// log's size. The code is read first, so the size of an ended exec is final. An exec with no rc file is gone when
+// neither its wrapper nor its leader runs as the group file recorded them, with the same start time, so a pid a Box
+// restart gave to another process never counts. Both are looked at before the rc file is read: the wrapper writes that
+// file before it exits, so a wrapper found not running either wrote it, which the read then sees, or died without it. A
+// command that just ended whose wrapper has not yet written its code is running. With no group file it is running
+// until execStartGrace passed since its command file was written, and gone after; a group file an older wrapper wrote
+// with no wrapper in it falls back to the leader alone, and one whose group is not a positive integer is refused, as a
+// kill refuses it. An rc file that holds no exit code prints unknown. An exec that ended 137 while the kernel stopped a
+// process of the group work for memory, as the counts its start and its wrapper read say, adds the limit of work.
+const lookFn = `alive() {
 	case $1 in ''|*[!0-9]*) return 1 ;; esac
 	[ "$(sed -n 's/.*) //p' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20)" = "$2" ]
 }
-lost=running
-if [ ! -e "$1.rc" ] && read -r pg born wrapper wborn _ <"$1.group" 2>/dev/null; then
-	case $pg in ''|0*|*[!0-9]*) echo "exec $1 records process group '$pg', not a positive integer" >&2; exit 1 ;; esac
-	alive "$wrapper" "$wborn" || alive "$pg" "$born" || lost=gone
-fi
-rc=$(cat "$1.rc" 2>/dev/null) || rc=$lost
-mem=
-if [ "$rc" = 137 ] && [ -s "$1.oom" ] && [ "$(cat "$1.oom-end" 2>/dev/null || echo 0)" -gt "$(cat "$1.oom")" ]; then
-	mem=" $(cat /sys/fs/cgroup/work/memory.max)"
-fi
-echo "$rc $(wc -c <"$1.log")$mem"`
+look() {
+	[ -e "$1.cmd" ] || { echo none; return 0; }
+	lost=running
+	if [ -e "$1.rc" ]; then
+		:
+	elif read -r pg born wrapper wborn _ 2>/dev/null <"$1.group"; then
+		case $pg in ''|0*|*[!0-9]*) echo "exec $1 records process group '$pg', not a positive integer" >&2; return 1 ;; esac
+		alive "$wrapper" "$wborn" || alive "$pg" "$born" || lost=gone
+	elif made=$(stat -c %Y "$1.cmd" 2>/dev/null) && [ $(($(date +%s) - made)) -gt 60 ]; then
+		lost=gone
+	fi
+	if rc=$(cat "$1.rc" 2>/dev/null); then
+		case $rc in ''|*[!0-9]*|????*) rc=unknown ;; esac
+	else
+		rc=$lost
+	fi
+	size=$(wc -c 2>/dev/null <"$1.log") || size=0
+	mem=
+	if [ "$rc" = 137 ] && [ -s "$1.oom" ] && [ "$(cat "$1.oom-end" 2>/dev/null || echo 0)" -gt "$(cat "$1.oom")" ]; then
+		mem=" $(cat /sys/fs/cgroup/work/memory.max)"
+	fi
+	echo "$rc $size$mem"
+}
+`
+
+// execLook prints how exec $1 stands, as look does.
+const execLook = "set -u\n" + lookFn + `look "$1"`
+
+// execLooks prints a line for each exec in directory $1, its number then how it stands as look prints it, or refused
+// when look refuses it. A file whose name is no exec number is passed over.
+const execLooks = "set -u\n" + lookFn + `cd "$1" 2>/dev/null || exit 0
+for f in *.cmd; do
+	n=${f%.cmd}
+	case $n in ''|0*|*[!0-9]*) continue ;; esac
+	[ -e "$f" ] || continue
+	printf '%s ' "$n"
+	look "$n" 2>/dev/null || echo refused
+done
+exit 0`
 
 const execRead = `tail -c +"$(($2 + 1))" "$1.log" | head -c "$3"`
 
@@ -139,6 +176,8 @@ func lookOf(out string) (ExecLook, bool) {
 		look.State = domain.ExecRunning
 	case "gone":
 		look.State = domain.ExecGone
+	case "unknown":
+		look.State, look.Code = domain.ExecEnded, domain.ExecCodeUnknown
 	default:
 		look.State = domain.ExecEnded
 		look.Code, errs[1] = strconv.Atoi(f[0])
@@ -147,6 +186,34 @@ func lookOf(out string) (ExecLook, bool) {
 		look.Memory, errs[2] = strconv.ParseInt(f[2], 10, 64)
 	}
 	return look, errs == [3]error{}
+}
+
+// LookExecs gives how every exec of the Box stands, by number, in one look. An exec the look refused is left out. See
+// execLooks.
+func (d *Docker) LookExecs(ctx context.Context, t domain.TaskID, n domain.BoxName) (map[int]ExecLook, error) {
+	if err := checkTask(t); err != nil {
+		return nil, err
+	}
+	out, err := boxScript(ctx, d.name(t, n.Part()), execLooks, domain.ExecDir(n))
+	if err != nil {
+		return nil, fmt.Errorf("look at the execs: %w", err)
+	}
+	return looksOf(out), nil
+}
+
+// looksOf reads what execLooks printed: a line per exec, its number then how lookOf reads it. A line that does not
+// read is left out.
+func looksOf(out string) map[int]ExecLook {
+	got := map[int]ExecLook{}
+	for line := range strings.Lines(out) {
+		num, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
+		n, err := strconv.Atoi(num)
+		look, ok := lookOf(rest)
+		if err == nil && ok {
+			got[n] = look
+		}
+	}
+	return got
 }
 
 // ReadExec gives at most size bytes of exec num's log from off.

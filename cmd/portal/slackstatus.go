@@ -39,6 +39,8 @@ type statusStore interface {
 	LoseStatus(ctx context.Context, k domain.ThreadKey) error
 	ReleaseStatus(ctx context.Context, k domain.ThreadKey) error
 	StatusClaim(ctx context.Context, k domain.ThreadKey) (domain.ClaimRow, bool, error)
+	// TellMissingStatus takes the one note that says a task's thread shows no status, and says whether this call took it.
+	TellMissingStatus(ctx context.Context, id domain.TaskID) (bool, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	// Thread reads the thread a task's line names its starter from, and NewestNote reads a task's newest note of a phase,
 	// where its model host's usage limit is kept.
@@ -141,7 +143,7 @@ func (s *slackStatus) Show(ctx context.Context, c domain.Card) {
 			slog.WarnContext(ctx, "slack: show a card", "thread", c.Thread.Ref, "kind", c.Kind, "err", err)
 		}
 		if c.Kind == domain.CardStatus {
-			s.told(ctx, c.Task, err, "The Slack thread shows no status, as ")
+			s.toldMissing(ctx, c.Task, err)
 		}
 	})
 }
@@ -161,7 +163,7 @@ func (s *slackStatus) Refresh(ctx context.Context, k domain.ThreadKey, id domain
 		}
 		slog.WarnContext(ctx, "slack: show a status again", "thread", k.Ref, "task", id, "err", err)
 		if !s.hasStatus(ctx, k) {
-			s.told(ctx, id, err, "The Slack thread shows no status, as ")
+			s.toldMissing(ctx, id, err)
 		}
 	})
 }
@@ -183,21 +185,51 @@ func (s *slackStatus) retried(ctx context.Context, call func(context.Context) er
 	return err
 }
 
-// told puts on the task why its thread does not show what lead says: Slack did not take the call, and its claim was
-// given back, so the next mention in the thread posts the status; or the thread's message was lost, so nothing does.
-func (s *slackStatus) told(ctx context.Context, id domain.TaskID, err error, lead string) {
-	why := ""
-	if o := slack.OutcomeOf("", err); o.Sent == slack.NotPosted {
-		why = o.Reason + ". Mention moor in the thread to post it again."
-	}
+// The notes a task is told of what its thread does not show. A status Slack refused to post is posted by the next
+// mention in the thread, as its claim was given back. An end's edit Slack refused leaves the line as it was: a mention
+// reopens the task, and the line then shows where it is, never how it ended.
+const (
+	noStatus     = "The Slack thread shows no status, as "
+	postAgain    = ". Mention moor in the thread to post it again."
+	noEnd        = "The Slack status does not say how the task ended, as "
+	stillEarlier = ". It still shows the task as it was before it ended."
+)
+
+// whyNot is why the thread does not show what it should: Slack did not take the call, then then; or the thread's
+// message was lost, so nothing posts it. Empty for any other error, which tells the task nothing.
+func whyNot(err error, then string) string {
 	if errors.Is(err, errLostStatus) {
-		why = slack.ReplyStale + ", and moor keeps one message per thread."
+		return slack.ReplyStale + ", and moor keeps one message per thread."
 	}
+	if o := slack.OutcomeOf("", err); o.Sent == slack.NotPosted {
+		return o.Reason + then
+	}
+	return ""
+}
+
+// toldMissing tells the task once that its thread shows no status, and why. The note's row in the store is taken first,
+// so a later try that fails, here or on another replica, tells nothing more.
+func (s *slackStatus) toldMissing(ctx context.Context, id domain.TaskID, err error) {
+	why := whyNot(err, postAgain)
 	if s.notes == nil || id == "" || why == "" {
 		return
 	}
-	if _, err := s.notes.RecordNote(ctx, id, lead+why); err != nil {
-		slog.WarnContext(ctx, "slack: tell the task its status was not posted", "task", id, "err", err)
+	first, err := s.store.TellMissingStatus(ctx, id)
+	if err != nil {
+		slog.WarnContext(ctx, "slack: take the note of a missing status", "task", id, "err", err)
+	}
+	if first {
+		s.told(ctx, id, noStatus+why)
+	}
+}
+
+// told puts text on the task, the note of what its thread does not show.
+func (s *slackStatus) told(ctx context.Context, id domain.TaskID, text string) {
+	if s.notes == nil || id == "" {
+		return
+	}
+	if _, err := s.notes.RecordNote(ctx, id, text); err != nil {
+		slog.WarnContext(ctx, "slack: tell the task what its status does not show", "task", id, "err", err)
 	}
 }
 
@@ -274,26 +306,30 @@ func (s *slackStatus) startedAs(ctx context.Context, c domain.Card, at slack.Pla
 	return s.kept(ctx, c.Thread, ts, err)
 }
 
-// editStatus edits the thread's message at ts to say the state of t, then reads the task again and edits once more when
-// it moved on and its line changed meanwhile: an edit that read the task before it moved can reach Slack after the edit of that move, and
-// the reading after its own edit finds the move, so the last write to the thread is made from the newest state. It edits
-// the one message and posts nothing, and it edits at most twice, so it cannot loop.
+// editStatus edits the thread's message at ts to say the state of t, then reads the task again after each edit and edits
+// once more while it moved on and its line changed meanwhile: an edit that read the task before it moved, a correction
+// too, can reach Slack after the edit of that move, and the reading after its own edit finds the move, so the last
+// write to the thread is made from the newest state. It edits the one message and posts nothing, and each edit past the
+// first follows a newer version of the task, so it ends once the task stops moving.
 func (s *slackStatus) editStatus(ctx context.Context, at slack.Place, ts string, t domain.Task, k domain.ThreadKey) error {
 	sent := s.statusOf(ctx, t, k)
-	if err := s.poster.EditStatus(ctx, at, ts, sent); err != nil {
-		return err //nolint:wrapcheck // the poster names the call
+	for {
+		if err := s.poster.EditStatus(ctx, at, ts, sent); err != nil {
+			return err //nolint:wrapcheck // the poster names the call
+		}
+		latest, err := s.store.Load(ctx, t.ID)
+		if err != nil {
+			return fmt.Errorf("load task %s after its status edit: %w", t.ID, err)
+		}
+		if latest.Version <= t.Version {
+			return nil
+		}
+		again := s.statusOf(ctx, latest, k)
+		if again == sent {
+			return nil
+		}
+		t, sent = latest, again
 	}
-	latest, err := s.store.Load(ctx, t.ID)
-	if err != nil {
-		return fmt.Errorf("load task %s after its status edit: %w", t.ID, err)
-	}
-	if latest.Version <= t.Version {
-		return nil
-	}
-	if again := s.statusOf(ctx, latest, k); again != sent {
-		return s.poster.EditStatus(ctx, at, ts, again) //nolint:wrapcheck // the poster names the call
-	}
-	return nil
 }
 
 // settled is the claim on a thread's status once no post is in flight under it, here or on another replica, and whether

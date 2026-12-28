@@ -75,6 +75,9 @@ func (e env) stamp(t *domain.Task, from domain.State, reason string) {
 		t.EndedAt = e.now
 	case domain.Running:
 		t.Deadline = e.after(e.cfg.TimeLimit)
+		if !selfWakes[reason] {
+			t.RunUntil = t.Deadline
+		}
 		if from == domain.Done {
 			t.EndedAt, t.KeepUntil = time.Time{}, time.Time{}
 		}

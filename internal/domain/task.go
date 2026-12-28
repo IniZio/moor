@@ -158,8 +158,13 @@ type Task struct {
 	SelfWake SelfWake
 	// SelfAskEnd is the end the task's own ask for its slot set aside, which a withdrawn ask puts back.
 	SelfAskEnd time.Time
-	CreatedAt  time.Time
-	EndedAt    time.Time
+	// RunUntil is the run's deadline: the one the task got when it last ran on a person's input or its start. A turn its
+	// agent began by itself does not move it, so a command that runs holds the slot no later than it.
+	RunUntil time.Time
+	// Commands are the Box commands of the task's run that outlived the call that started them, as its runner told them.
+	Commands  []Command
+	CreatedAt time.Time
+	EndedAt   time.Time
 }
 
 // IdleDone is how long a free-prompt task waits, after a clean turn end with nothing published, for its agent to work

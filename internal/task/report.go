@@ -38,6 +38,12 @@ const (
 	StartsEnded
 	// SlotBack says the machine of a task that gave up its slot and wants it back has given it one.
 	SlotBack
+	// CommandHeard says a Box command that outlived its call runs or ended, as Command says.
+	CommandHeard
+	// CommandsLost says the link to the task's runner dropped, so no command it told runs as far as the portal knows.
+	CommandsLost
+	// CommandTold says the line of Command's end went out to the agent.
+	CommandTold
 )
 
 // Report is one runner message. Run fences it: a report for an older run is refused, not applied.
@@ -51,6 +57,8 @@ type Report struct {
 	Turn       int64
 	Box        domain.BoxState
 	BoxName    domain.BoxName
+	// Command is the command a CommandHeard or CommandTold report tells, its Run the report's.
+	Command domain.Command
 }
 
 // reports decide on the task alone. storeReports also read what the store holds of it.
@@ -64,6 +72,9 @@ var (
 		BoxMoved:     env.boxMoved,
 		StartsEnded:  env.startsEnded,
 		SlotBack:     env.slotBack,
+		CommandHeard: env.commandHeard,
+		CommandsLost: env.commandsLost,
+		CommandTold:  env.commandTold,
 	}
 	storeReports = map[ReportKind]func(*Service, context.Context, env, domain.Task, Report) (decision, error){
 		HarnessExited: (*Service).harnessExited,
@@ -139,6 +150,11 @@ func (r Report) valid() bool {
 		return r.Turn > 0
 	case r.Kind == BoxMoved:
 		return r.Box.Valid()
+	case r.Kind == CommandHeard:
+		_, ok := domain.ParseCommandPhase(string(r.Command.Phase))
+		return ok && r.Command.N > 0 && r.Command.Box != ""
+	case r.Kind == CommandTold:
+		return r.Command.N > 0 && r.Command.Box != ""
 	}
 	return true
 }

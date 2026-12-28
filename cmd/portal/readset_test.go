@@ -134,7 +134,7 @@ func TestAForgeThatCannotBeReachedFailsTheStartWithTheReason(t *testing.T) {
 	reads := newReadSets(stubForge{fail: errors.New("dial tcp: connection refused")}, nil, nil)
 	_, err := readsFirst(reads, func(context.Context, domain.Task) (string, error) { return "make setup", nil })(context.Background(), domain.Task{ID: "t1", Repo: shopWeb})
 	var refused *machine.RefusedStart
-	if !errors.As(err, &refused) || refused.Reason != "the submodules example-org/shop-web declares on its default branch could not be read from GitHub: read the default branch head: dial tcp: connection refused" {
+	if !errors.As(err, &refused) || refused.Reason != "the submodules example-org/shop-web declares on its default branch could not be read from GitHub" {
 		t.Fatalf("the start got %v", err)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/skillpack"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/signin"
 	"github.com/IniZio/moor/internal/web"
@@ -168,7 +169,7 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 	cancel()
 	if err != nil {
 		h.mu.Lock()
-		h.failure = err.Error()
+		h.failure = gitHubWords(err)
 		h.mu.Unlock()
 		h.log.Warn("organisation home not fetched", "repo", h.repo, "err", err)
 		return err
@@ -233,7 +234,7 @@ func (h *homeRepo) pull(ctx context.Context) (githome.Snapshot, error) {
 	}
 	snap, err := h.fetch(ctx, githome.Remote{URL: h.url(h.repo), Branch: h.branch, Token: token})
 	if err != nil {
-		return githome.Snapshot{}, errors.New(strings.ReplaceAll(err.Error(), token, "***"))
+		return githome.Snapshot{}, fmt.Errorf("fetch the organisation home: %w", githome.Redact(err, token))
 	}
 	return snap, nil
 }
@@ -364,8 +365,7 @@ func (h *homeRepo) pin(ctx context.Context, home skillpack.Pack, repo domain.Rep
 		}
 		err = errors.New(strings.ReplaceAll(err.Error(), token, "***"))
 	}
-	h.log.Warn("pinned skill not fetched", "pin", pin.String(), "err", err)
-	return pin.Refused("it could not be fetched: " + err.Error()), false
+	return pin.Refused("it could not be fetched: " + conversation.Words(ctx, err, "moor could not reach its repository", "pinned skill not fetched", "pin", pin.String())), false
 }
 
 // homeEdits edits the files of a home fetched from a repository: it reads them with the app's read token and writes

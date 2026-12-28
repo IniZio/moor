@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -167,7 +168,8 @@ func TestAThreadsStatusSaysItNeedsAnAnswerAndWhenItsBoxesAreStopped(t *testing.T
 func TestAThreadsStatusKeepsWhoseKeyUntilItsTaskEnds(t *testing.T) {
 	t.Parallel()
 	w := newWakeRigOn(t, linesRig(t))
-	first := w.bots()[0].Text
+	// The text the status was posted with: the rig's machine reports edit the message off the test meanwhile.
+	first := w.fake.CallsTo("chat.postMessage")[0].Str("text")
 	w.turnEnds(1)
 	idle := w.lineOf()
 	if _, err := w.p.tasks.End(context.Background(), w.id); err != nil {
@@ -221,5 +223,55 @@ func TestAThreadsStatusSaysTheUsageLimitAndWhenItResets(t *testing.T) {
 	t.Logf("usage limit cleared: %q", line)
 	if want := statusWith("Running", w.id); !strings.HasPrefix(line, "*shop-web*") || line != want {
 		t.Errorf("status %q after the limit cleared, want %q", line, want)
+	}
+}
+
+// heldReread is a store of statuses whose next load, once armed, is read and then held until gate closes: an edit's
+// reading of its task after its own edit, made before the task moves on and answered after.
+type heldReread struct {
+	statusStore
+	armed atomic.Bool
+	read  chan struct{}
+	gate  chan struct{}
+}
+
+func (h *heldReread) Load(ctx context.Context, id domain.TaskID) (domain.Task, error) {
+	t, err := h.statusStore.Load(ctx, id)
+	if h.armed.CompareAndSwap(true, false) {
+		close(h.read)
+		<-h.gate
+	}
+	return t, err //nolint:wrapcheck // a test fake
+}
+
+// An edit made from a task as it ran reads the task after its edit and finds it idle, and the task ends before that
+// correction reaches Slack, whose edit lands first. The stale edit reads the task again after its correction, so the
+// thread says done and not idle.
+func TestAThreadsStatusCorrectedFromAReadingTheTaskMovedOnSinceSaysItsEnd(t *testing.T) {
+	t.Parallel()
+	r := linesRig(t)
+	held := &heldReread{read: make(chan struct{}), gate: make(chan struct{})}
+	r.statusWrap = func(s statusStore) statusStore { held.statusStore = s; return held }
+	w := newWakeRigOn(t, r)
+	w.lineOf()
+	running, err := w.p.db.Load(context.Background(), w.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.turnEnds(1)
+	w.lineOf()
+	held.armed.Store(true)
+	w.p.ends.edit(context.Background(), running)
+	<-held.read
+	if _, err := w.p.tasks.End(context.Background(), w.id); err != nil {
+		t.Fatal(err)
+	}
+	ended := "*shop-web* · Fix the login copy · done · <https://moor.test/tasks/" + string(w.id) + "|Open in moor>"
+	eventually(t, "the end's edit", func() bool { msg, _ := w.fake.Message(shopChan, w.bots()[0].TS); return msg.Text == ended })
+	close(held.gate)
+	line := w.lineOf()
+	t.Logf("an edit from the running task, corrected from its idle reading after the task ended: %q", line)
+	if line != ended {
+		t.Errorf("status %q, want %q", line, ended)
 	}
 }

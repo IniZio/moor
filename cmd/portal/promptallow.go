@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -41,7 +42,7 @@ func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, b
 	n := ask.Spec.Base + 1
 	applied, err := a.db.Load(ctx, t.ID)
 	if err != nil {
-		return domain.PromptsUnchanged(n, t.Repo, err.Error())
+		return domain.PromptsUnchanged(n, t.Repo, conversation.Words(ctx, err, "moor could not read the task", promptsNotSaved, "task", t.ID))
 	}
 	repo, ok := t.SettingsRepo().Repo()
 	if !ok {
@@ -50,14 +51,14 @@ func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, b
 	spec, cur, err := a.repoSpecs.Spec(ctx, t.SettingsRepo())
 	switch {
 	case err != nil:
-		return domain.PromptsUnchanged(n, t.Repo, err.Error())
+		return domain.PromptsUnchanged(n, t.Repo, conversation.Words(ctx, err, "moor could not read the repository's settings", promptsNotSaved, "task", t.ID, "repo", t.Repo))
 	case cur.SavedAt.After(ask.Created):
 		return domain.PromptsMoved(n, t.Repo, cur.N)
 	}
 	actions := spec.Prompts.With(applied.PlainGrant(t.Repo))
 	text, err := yamlfile.EditRepoSpec([]byte(cur.Text), []domain.SpecEdit{{Key: promptsKey, Value: promptsValue(actions, spec.Prompts.Rules())}})
 	if err != nil {
-		return domain.PromptsUnchanged(n, t.Repo, err.Error())
+		return domain.PromptsUnchanged(n, t.Repo, conversation.Words(ctx, err, "moor could not edit the settings text", promptsNotSaved, "task", t.ID, "repo", t.Repo))
 	}
 	note := fmt.Sprintf("Allowed for prompts here from ask #%d of task #%s", ask.ID, ask.Task)
 	saved, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: repo, SettingsSave: domain.SettingsSave{Base: cur.N, Text: string(text), Note: note, By: by}})
@@ -69,10 +70,13 @@ func (a asks) allowPrompts(ctx context.Context, t domain.Task, ask domain.Ask, b
 	case errors.As(err, &invalid):
 		return domain.PromptsUnchanged(n, t.Repo, problemsLine(invalid.Problems))
 	case err != nil:
-		return domain.PromptsUnchanged(n, t.Repo, err.Error())
+		return domain.PromptsUnchanged(n, t.Repo, conversation.Words(ctx, err, "moor could not save the settings", promptsNotSaved, "task", t.ID, "repo", t.Repo))
 	}
 	return domain.PromptsAllowed(n, t.Repo, actions, saved.Version.N)
 }
+
+// promptsNotSaved is the log line of an Allow for prompts here whose settings edit failed.
+const promptsNotSaved = "allow for prompts here not saved"
 
 // promptsValue is the YAML value of promptsKey that starts prompts with actions and the push rules they already have.
 func promptsValue(actions []domain.ForgeAction, rules []domain.PushRule) string {

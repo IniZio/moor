@@ -13,10 +13,17 @@ func (e env) timed(phase string) row {
 	return row{domain.KindNote, domain.NoteData{Text: domain.NoteText(phase, e.now.UTC().Format(time.RFC3339Nano))}}
 }
 
-// park has a task that waited long for a person give up its slot. Its ask stays open and its deadline stands.
+// park has a task that waited long for a person give up its slot. Its ask stays open and its deadline stands. A command
+// that runs past the run's deadline is cut, with the note that says so.
 func (e env) park(t domain.Task) decision {
+	rows := []row{e.timed(domain.PhaseParked)}
+	if t.CommandOutlivesRun(e.now) {
+		var note row
+		t, note = e.cut(t)
+		rows = append(rows, note)
+	}
 	t.Awaits, t.IdleUntil = t.Awaits.Parked(), time.Time{}
-	return decision{task: t, rows: []row{e.timed(domain.PhaseParked)}}
+	return decision{task: t, rows: rows}
 }
 
 // turnHeard is a turn's end, which a waiting task takes apart from every other.

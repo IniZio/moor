@@ -66,8 +66,55 @@ func plain(ctx context.Context, tasks Tasks, id domain.TaskID, what string, err 
 	if why := Why(ctx, tasks, id, err); why != "" {
 		return why
 	}
-	slog.WarnContext(ctx, what, "task", id, "err", err)
-	return AgentUnreached
+	return unworded(ctx, slog.LevelWarn, err, AgentUnreached, what, "task", id)
+}
+
+// Words is what err reads as to a person or an agent: a refusal's own words, else fallback, a sentence in moor's words
+// fitting what failed. A fault with no words for them, such as a store, network or runner failure, goes to the log
+// alone as what, with args, so no internal address, path or driver message reaches a page, a note or a tool answer.
+func Words(ctx context.Context, err error, fallback, what string, args ...any) string {
+	return wordsAt(ctx, slog.LevelWarn, err, fallback, what, args...)
+}
+
+// RenderWords is Words for a page or an answer that reads the same fault again on each render, so the fault goes to
+// the log at Debug, not as a warning per render.
+func RenderWords(ctx context.Context, err error, fallback, what string, args ...any) string {
+	return wordsAt(ctx, slog.LevelDebug, err, fallback, what, args...)
+}
+
+func wordsAt(ctx context.Context, level slog.Level, err error, fallback, what string, args ...any) string {
+	if words, ok := OwnWords(err); ok {
+		return words
+	}
+	return unworded(ctx, level, err, fallback, what, args...)
+}
+
+func unworded(ctx context.Context, level slog.Level, err error, fallback, what string, args ...any) string {
+	slog.Log(ctx, level, what, append(args, "err", err)...)
+	return fallback
+}
+
+// OwnWords are the words of err when it is a refusal moor words itself, which a person or an agent acts on.
+func OwnWords(err error) (string, bool) {
+	if r, ok := errors.AsType[Refusal](err); ok {
+		return string(r), true
+	}
+	if h, ok := errors.AsType[SeatHeld](err); ok {
+		return h.Error(), true
+	}
+	if r, ok := errors.AsType[*domain.RefusedError](err); ok {
+		return r.Reason, true
+	}
+	if r, ok := errors.AsType[*domain.StartRefusedError](err); ok {
+		return r.Error(), true
+	}
+	if s, ok := errors.AsType[*domain.SourceError](err); ok {
+		return s.Reason, true
+	}
+	if errors.Is(err, domain.ErrRefused) {
+		return err.Error(), true
+	}
+	return "", false
 }
 
 // noSession tells whether err means the task has no session to reach, and words the task's state and failure for

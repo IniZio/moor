@@ -52,6 +52,7 @@ var messages = []struct {
 	{"images", &wire.Images{Box: "registry.example.org/box:2", Desk: "registry.example.org/desk:2", Relay: "registry.example.org/relay:2", Proxy: "registry.example.org/proxy:2"}, "box desk proxy relay"},
 	{"task.watch", &wire.TaskWatch{}, ""},
 	{"task.watch line", &wire.TaskWatchLine{Fence: fence, Part: "box", State: "up", Code: 0}, "code gen part run state task"},
+	{"task.watch exec line", &wire.TaskWatchLine{Fence: fence, Part: wire.ExecPart, State: wire.ExecEnded, Code: 2, Exec: &wire.WatchExec{Box: "web", N: 3}}, "code exec gen part run state task"},
 	{"box.recreate", &wire.BoxRecreate{Fence: fence, HomeCommit: "h1", Warm: &warm}, "gen home_commit run task warm"},
 	{"task.stop", &wire.TaskStop{Fence: fence}, "gen run task"},
 	{"box.stop", &wire.BoxStop{Fence: fence}, "gen run task"},
