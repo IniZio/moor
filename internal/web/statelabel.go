@@ -19,6 +19,8 @@ func stateLabel(t domain.Task) string {
 	switch {
 	case t.State.Group() == domain.GroupCancelled:
 		return pills[domain.GroupCancelled].Word
+	case t.State == domain.Waiting && t.Awaits == domain.AwaitsIdle && t.CommandRuns():
+		return domain.CommandRunsWords
 	case t.Idle():
 		return idleWord
 	}

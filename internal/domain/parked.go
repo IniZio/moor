@@ -78,9 +78,9 @@ func (t Task) WantsSlot() bool {
 // is typed, as an answer to a task that gave up its slot does.
 func (t Task) LinesWaitSlot() bool { return t.Idle() && t.HoldsNoSlot() }
 
-// ParkDue tells whether t has waited for a person, or idled, long enough to give up its slot.
+// ParkDue tells whether t has waited for a person, or idled, long enough to give up its slot, with no command that holds it.
 func (t Task) ParkDue(now time.Time) bool {
-	return t.State == Waiting && t.Awaits.HoldsSlot() && reached(t.IdleUntil, now)
+	return t.State == Waiting && t.Awaits.HoldsSlot() && reached(t.IdleUntil, now) && !t.CommandHolds(now)
 }
 
 // PhaseSlotAsked says a task that gave up its slot asks for it again, and its detail says what woke it, such as

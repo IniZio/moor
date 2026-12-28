@@ -329,6 +329,8 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 	switch {
 	case l.Part == wire.TranscriptPart:
 		h.transcript(ctx, l)
+	case l.Part == wire.ExecPart:
+		h.command(ctx, l)
 	case l.Part == wire.NotePart:
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Noted, Run: l.Run, Text: l.Text})
 	case l.Part == wire.SessionPart && l.State == wire.SessionFinished:
