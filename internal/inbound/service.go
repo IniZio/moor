@@ -28,8 +28,11 @@ type Deps struct {
 	// TryHome refuses a Try whose home change cannot change what its arms run, nil to refuse none.
 	TryHome func(ctx context.Context, refs domain.HomeRefs) error
 	// Saved reads the saved versions a spec Try runs; nil while saved tasks are read from the home.
-	Saved    SavedSpecs
-	Allowed  Allowed
+	Saved   SavedSpecs
+	Allowed Allowed
+	// Settled lists the repositories that have settings, which a thread's task with no repository is told moor works with;
+	// nil tells it none.
+	Settled  SettledRepos
 	Link     Linker
 	Crons    Crons
 	Branches Branches

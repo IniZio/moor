@@ -274,7 +274,7 @@ func reachLine(repos []domain.Repo, slug string) (string, string) {
 	if len(owners) > 1 {
 		in = strconv.Itoa(len(owners)) + " GitHub organisations"
 	}
-	return "Reaches " + n + " in " + in + ".", installURL(slug)
+	return "Reaches " + n + " in " + in + ".", domain.AppInstallURL(slug)
 }
 
 // keysViewOf is the section's rows, without what the GitHub App reaches, which the section list's count needs none of.

@@ -73,8 +73,9 @@ type slackRig struct {
 	// grants are what a prompt start is granted on its repository.
 	grants []domain.ForgeGrant
 	// home is where a thread's task with no repository starts, admitted each repository Admit read.
-	home     domain.Repo
-	admitted []domain.Repo
+	home       domain.Repo
+	admitted   []domain.Repo
+	notByEmail bool
 }
 
 func newSlackRig(t *testing.T, opts ...slacktest.Option) *slackRig {
@@ -151,7 +152,7 @@ func (r *slackRig) replica(wrap func(inbound.SaidStore) inbound.SaidStore) *slac
 	}
 	cards, status := r.statusOf(db, allowed)
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: cfg, Allowed: allowedList(allowed), Said: said, Known: r.known, Hands: r.hands, Seen: r.seen, Threads: db,
+		Store: txStore{db}, Numbers: db, Clock: r.clock, Config: cfg, Allowed: allowedList(allowed), Settled: db, Said: said, Known: r.known, Hands: r.hands, Seen: r.seen, Threads: db,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cards: cards, HomeRepo: r.home,
 	})
 	front := newSlackFront(slackSetup{

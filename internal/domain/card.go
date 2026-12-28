@@ -31,4 +31,7 @@ type Card struct {
 	Text string
 	// Key is the agent key a refused start lacks, so the note can say where to add it.
 	Key string
+	// Refusal is why moor takes no request from the note's person, so the note tells them as SaidRefusedNote does, and Text
+	// says nothing of it.
+	Refusal string
 }

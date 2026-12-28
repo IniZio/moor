@@ -69,6 +69,26 @@ const (
 	SaidStopped = "This task was stopped and takes no messages. Open in moor to run it again."
 )
 
+// RefusedNoPerson is why a writer is refused whose email no moor person has. A person is matched by email alone, never by name.
+const RefusedNoPerson = "an email no moor person has"
+
+// SaidRefusedNote is what moor tells, to that writer alone, a said line it takes no request from: the sentence of
+// SaidNotMember, why this one came from a writer it takes none from, and the one step that exists. Only an email no moor
+// person has has a step. Where people sign in by email, which is how the portal knows them, they sign in at portal with
+// that email. Under any other sign-in no Slack account is matched to a person, and the note says so and promises nothing.
+func SaidRefusedNote(why, portal string, byEmail bool) string {
+	note := SaidNotMember + " Your request came from " + why + "."
+	switch {
+	case why != RefusedNoPerson:
+		return note
+	case !byEmail:
+		return note + " This moor does not sign people in by email, so it cannot match your Slack account to a person."
+	case portal == "":
+		return note + " Sign in to moor with the email of your Slack account, then mention moor again."
+	}
+	return note + " Sign in to moor at <" + portal + "> with the email of your Slack account, then mention moor again."
+}
+
 // SaidEnded answers, in the thread, a line its task refused because it failed, went unanswered or was stopped. It says
 // what became of the task as its page does, and the two ways on: the page's Re-run button, or a new thread.
 func SaidEnded(t Task) string {

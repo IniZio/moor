@@ -25,14 +25,6 @@ func (s *server) appSlug(ctx context.Context) string {
 	return s.deps.App.Slug(ctx)
 }
 
-// installURL is the page where the App is installed on more repositories, empty with no slug.
-func installURL(slug string) string {
-	if slug == "" {
-		return ""
-	}
-	return "https://github.com/apps/" + slug + "/installations/new"
-}
-
 // newRepoSpec is the first version of a repository's settings. Saving it is what adds the repository to the list.
 func newRepoSpec(repo domain.Repo) string { return "# Settings for " + string(repo.Path) + "\n" }
 
@@ -88,7 +80,7 @@ func (s *server) addableRepositories(w http.ResponseWriter, r *http.Request) {
 		out[i] = jsonAddable{Repository: repoPath(repo), Host: string(repo.Host), Path: string(repo.Path)}
 	}
 	slug := s.appSlug(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"repositories": out, "app": slug, "install_url": installURL(slug), "note": s.repoMenuOf(r.Context()).Note})
+	writeJSON(w, http.StatusOK, map[string]any{"repositories": out, "app": slug, "install_url": domain.AppInstallURL(slug), "note": s.repoMenuOf(r.Context()).Note})
 }
 
 // addRepository makes the repository's settings document, which lists the repository. It is not a refusal when the
