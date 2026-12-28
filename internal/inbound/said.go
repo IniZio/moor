@@ -110,6 +110,7 @@ func (s *Service) committed(ctx context.Context, out routed) {
 	if line := cmp.Or(out.started, out.answered); line != nil && s.d.Seen != nil {
 		s.d.Seen.Saw(ctx, line.task, line.line)
 	}
+	s.showLines(ctx, out.lines)
 	if s.d.Cards == nil {
 		return
 	}
@@ -249,7 +250,9 @@ type routed struct {
 	// one, since the answer was.
 	answered *heardLine
 	cards    []domain.Card
-	refused  refused
+	// lines are the tasks whose thread line the route changed.
+	lines   []domain.Task
+	refused refused
 }
 
 func (s *Service) routeIn(ctx context.Context, tx Tx, in domain.Inbound, pre read) (routed, error) {

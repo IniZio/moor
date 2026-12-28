@@ -70,6 +70,9 @@ type Deps struct {
 	// Threads reads a thread's row with no transaction open, so a route reads the start it makes before it claims the
 	// thread. Left nil, a route reads its start only once its first transaction found it needs one.
 	Threads Threads
+	// Line shows where a task's chat thread says it is, once a route that changed what that line says has committed; nil
+	// shows nothing. A task service on a transaction runs no watcher, so a route keeps the changes it made.
+	Line func(ctx context.Context, t domain.Task)
 	// Cards shows a chat surface's people what a route decided; nil shows nothing.
 	Cards Cards
 	// Answers lets a line said in a thread answer the one question its task waits on, as a person does in the portal. Left
