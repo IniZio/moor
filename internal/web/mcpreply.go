@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -21,13 +22,21 @@ type replyArgs struct {
 	Text string `json:"text" jsonschema:"your answer, in Markdown; the pull request may be public, and everyone in a Slack channel reads it"`
 }
 
-const replyDescription = "Answer the person who mentioned moor, in a GitHub comment on the pull request this task opened or in a Slack thread. " +
+// parkMinutes is domain.ParkAfter in minutes, as the agent is told it.
+const parkMinutes = int(domain.ParkAfter / time.Minute)
+
+// turnEndBoxes tells a thread's agent that its Boxes stop a while after its turn ends, so it waits on a long command first.
+var turnEndBoxes = fmt.Sprintf("When your turn ends and this task waits on a person, its Boxes stop about %d minutes later, "+
+	"so wait on a long command within the turn.", parkMinutes)
+
+var replyDescription = "Answer the person who mentioned moor, in a GitHub comment on the pull request this task opened or in a Slack thread. " +
 	"Your text is posted once, under their newest message: on GitHub in its thread for a comment on a line of code, else as a comment that links it, " +
 	"and on Slack as a reply in their thread, cut at 12000 characters with a link to the rest. " +
 	"Links to the outputs you published since follow it. Call it before you end your turn; without it, moor posts only those links. " +
 	"In a task that runs in a Slack thread, a call with no mention to answer posts in that thread, whoever began the turn: each call posts, the same words once. " +
 	"There, a turn that ends without a call gets your last message of the turn posted for you. " +
-	"In a Slack thread: Everyone in the channel reads this. Link outputs; do not paste code or secrets from a private repository."
+	"In a Slack thread: Everyone in the channel reads this. Link outputs; do not paste code or secrets from a private repository. " +
+	turnEndBoxes
 
 func (t taskScope) addReply(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "reply", Description: replyDescription},
