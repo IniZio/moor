@@ -21,20 +21,10 @@ const headFresh = time.Minute
 // gitModulesFile is the file whose urls name a repository's submodules.
 const gitModulesFile = ".gitmodules"
 
-// publicFresh is how long GitHub's answer that a repository is public or private is taken as read. GitHub allows a
-// caller with no token 60 reads an hour: with maxPublicChecks a repository asks at most 10 x 2 = 20 an hour per replica.
-const publicFresh = 30 * time.Minute
-
-// maxPublicChecks is the most submodules of one repository the App does not cover that a start asks GitHub about, so one
-// .gitmodules cannot spend the hour's reads with no token.
-const maxPublicChecks = 10
-
-// forge reads a repository's default branch head and a file at a commit, as the settings' App, and tells whether it
-// serves a repository with no token.
+// forge reads a repository's default branch head and a file at a commit, as the settings' App.
 type forge interface {
 	DefaultCommit(ctx context.Context, repo domain.Repo) (domain.Commit, error)
 	FileAt(ctx context.Context, repo domain.Repo, commit domain.Commit, path string) ([]byte, error)
-	Public(ctx context.Context, repo domain.Repo) (bool, error)
 }
 
 // readSets works out what a task may read when its policy is served. The submodules come from .gitmodules at the
@@ -51,13 +41,6 @@ type readSets struct {
 	heads map[domain.Repo]seenHead
 	// declared holds the repositories .gitmodules names, per repository and default branch commit.
 	declared map[repoAt][]domain.Repo
-	// public holds GitHub's answer whether a repository is served with no token, and when it was read.
-	public map[domain.Repo]seenPublic
-}
-
-type seenPublic struct {
-	public bool
-	at     time.Time
 }
 
 type seenHead struct {
@@ -71,7 +54,7 @@ type repoAt struct {
 }
 
 func newReadSets(f forge, installed func(context.Context) ([]domain.Repo, error), pins func(domain.Commit) []domain.Repo) *readSets {
-	return &readSets{forge: f, installed: installed, pins: pins, now: time.Now, heads: map[domain.Repo]seenHead{}, declared: map[repoAt][]domain.Repo{}, public: map[domain.Repo]seenPublic{}}
+	return &readSets{forge: f, installed: installed, pins: pins, now: time.Now, heads: map[domain.Repo]seenHead{}, declared: map[repoAt][]domain.Repo{}}
 }
 
 // For is the read set of the repository whose settings are given, for a reader that holds no task, such as a warm
@@ -98,41 +81,34 @@ func (r *readSets) listed(ctx context.Context) ([]domain.Repo, error) {
 	return r.installed(ctx)
 }
 
-// uncovered are the repositories a task would read that the App's installation does not cover: the submodules its
-// default branch declares, and the repositories its repo spec reads.
-type uncovered struct{ submodules, reads []domain.Repo }
-
-// withUncovered is For and the repositories it left out because the App's installation does not cover them. With no
+// withUncovered is For and the repositories its repo spec reads that the App's installation does not cover. With no
 // settings repository the set is own and the pins alone.
-func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, settings domain.SettingsRepo, home domain.Commit) (domain.ReadSet, uncovered, error) {
+func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, settings domain.SettingsRepo, home domain.Commit) (domain.ReadSet, []domain.Repo, error) {
 	var pins []domain.Repo
 	if r.pins != nil {
 		pins = r.pins(home)
 	}
 	if _, ok := settings.Repo(); !ok {
-		return domain.NewReadSet(own, nil, pins), uncovered{}, nil
+		return domain.NewReadSet(own, nil, pins), nil, nil
 	}
-	subs, notSubs, left, err := r.submodules(ctx, own)
-	if refused := (*domain.RefusedError)(nil); errors.As(err, &refused) {
-		return domain.ReadSet{}, uncovered{}, refused
-	}
+	subs, left, err := r.submodules(ctx, own)
 	if err != nil {
-		return domain.ReadSet{}, uncovered{}, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
+		return domain.ReadSet{}, nil, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
 	}
 	s := domain.NewReadSet(own, subs, pins)
 	s.LeftOut = left
 	if r.specReads == nil {
-		return s, uncovered{submodules: notSubs}, nil
+		return s, nil, nil
 	}
 	reads, err := r.specReads(ctx, settings)
 	if err != nil {
-		return domain.ReadSet{}, uncovered{}, fmt.Errorf("the repositories the repo spec of %s reads: %w", own.Key(), err)
+		return domain.ReadSet{}, nil, fmt.Errorf("the repositories the repo spec of %s reads: %w", own.Key(), err)
 	}
 	covered, notReads, err := r.covered(ctx, own, reads)
 	if err != nil {
-		return domain.ReadSet{}, uncovered{}, &domain.RefusedError{Reason: fmt.Sprintf("the repositories the repo spec of %s reads could not be checked on GitHub: %v", own.Path, err)}
+		return domain.ReadSet{}, nil, &domain.RefusedError{Reason: fmt.Sprintf("the repositories the repo spec of %s reads could not be checked on GitHub: %v", own.Path, err)}
 	}
-	return s.WithSpecReads(covered), uncovered{submodules: notSubs, reads: notReads}, nil
+	return s.WithSpecReads(covered), notReads, nil
 }
 
 // covered splits reads into those on own's forge that the App's installation covers and the rest.
@@ -154,71 +130,38 @@ func (r *readSets) covered(ctx context.Context, own domain.Repo, reads []domain.
 	return in, out, nil
 }
 
-// submodules are the repositories own's default branch declares, split into those the App's installation covers, the
-// private ones it does not, and the public ones it does not, which the read set leaves out: no token reaches them, the
-// proxy refuses their fetch, and the checkout leaves them empty. With no App in the settings nothing can read the forge,
-// so there are none of any. Past maxPublicChecks uncovered ones it asks GitHub nothing and gives an error that counts them.
-func (r *readSets) submodules(ctx context.Context, own domain.Repo) (in, out, left []domain.Repo, err error) {
+// submodules are the repositories own's default branch declares, split into those the App's installation covers and
+// those it does not, which the read set leaves out: no token reaches them, the proxy refuses their fetch, and the checkout
+// leaves them empty. GitHub is asked nothing about them. With no App in the settings nothing can read the forge, so there
+// are none of either.
+func (r *readSets) submodules(ctx context.Context, own domain.Repo) (in, left []domain.Repo, err error) {
 	declared, err := r.declaredBy(ctx, own)
 	switch {
 	case errors.Is(err, errNoApp):
-		return nil, nil, nil, nil
+		return nil, nil, nil
 	case err != nil:
-		return nil, nil, nil, err
+		return nil, nil, err
 	case len(declared) == 0:
-		return nil, nil, nil, nil
+		return nil, nil, nil
 	}
 	installed, err := r.installed(ctx)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-	in, others := splitInstalled(declared, installed)
-	if len(others) > maxPublicChecks {
-		return nil, nil, nil, &domain.RefusedError{Reason: fmt.Sprintf("%s names %d submodules outside the GitHub App, and moor's limit is %d", own.Path, len(others), maxPublicChecks)}
-	}
-	for _, d := range others {
-		public, err := r.isPublic(ctx, d)
-		switch {
-		case err != nil:
-			return nil, nil, nil, err
-		case public:
-			left = append(left, d)
-		default:
-			out = append(out, d)
-		}
-	}
-	return in, out, left, nil
+	in, left = splitInstalled(declared, installed)
+	return in, left, nil
 }
 
 // splitInstalled splits declared into the repositories installed names and the rest.
-func splitInstalled(declared, installed []domain.Repo) (in, others []domain.Repo) {
+func splitInstalled(declared, installed []domain.Repo) (in, left []domain.Repo) {
 	for _, d := range declared {
 		if slices.ContainsFunc(installed, func(i domain.Repo) bool { return i.Host == d.Host && strings.EqualFold(string(i.Path), string(d.Path)) }) {
 			in = append(in, d)
 		} else {
-			others = append(others, d)
+			left = append(left, d)
 		}
 	}
-	return in, others
-}
-
-// isPublic tells whether GitHub serves repo with no token, as it said within publicFresh. A failed ask is an error,
-// never a private answer, so a GitHub that cannot be read is not reported as an App that is not installed.
-func (r *readSets) isPublic(ctx context.Context, repo domain.Repo) (bool, error) {
-	r.mu.Lock()
-	seen, ok := r.public[repo]
-	r.mu.Unlock()
-	if ok && r.now().Sub(seen.at) < publicFresh {
-		return seen.public, nil
-	}
-	public, err := r.forge.Public(ctx, repo)
-	if err != nil {
-		return false, fmt.Errorf("ask whether %s is public: %w", repo.Path, err)
-	}
-	r.mu.Lock()
-	r.public[repo] = seenPublic{public: public, at: r.now()}
-	r.mu.Unlock()
-	return public, nil
+	return in, left
 }
 
 func (r *readSets) declaredBy(ctx context.Context, own domain.Repo) ([]domain.Repo, error) {
@@ -272,21 +215,18 @@ func readsFirst(reads *readSets, next func(context.Context, domain.Task) (string
 	}
 }
 
-// readsRefusal is why a task on own cannot start, empty when it can: its read set cannot be worked out, a submodule its
-// default branch declares is on a repository the App's installation does not cover, or its repo spec reads one. The
-// checkout clones every submodule, so such a task would fail there, with advice no permissions line can act on. It
-// depends on the repository alone, so the start and the making of a task decide it here and nowhere else. unread says
-// the reason is that GitHub could not be read, which asking again may mend.
+// readsRefusal is why a task on own cannot start, empty when it can: its read set cannot be worked out, or its repo spec
+// reads a repository the App's installation does not cover. A submodule outside the installation refuses nothing: the
+// read set leaves it out. It depends on the repository alone, so the start and the making of a task decide it here and
+// nowhere else. unread says the reason is that GitHub could not be read, which asking again may mend.
 func readsRefusal(ctx context.Context, reads *readSets, own domain.Repo, settings domain.SettingsRepo, home domain.Commit) (reason string, unread bool) {
-	_, notCovered, err := reads.withUncovered(ctx, own, settings, home)
+	_, notReads, err := reads.withUncovered(ctx, own, settings, home)
 	var refused *domain.RefusedError
 	switch {
 	case errors.As(err, &refused):
 		return refused.Reason, true
-	case err == nil && len(notCovered.submodules) > 0:
-		return domain.SubmodulesNotInstalled(own, notCovered.submodules), false
-	case err == nil && len(notCovered.reads) > 0:
-		return domain.NotReadable(string(notCovered.reads[0].Path)) + ": the repo spec reads it, but the forge app is not installed on it", false
+	case err == nil && len(notReads) > 0:
+		return domain.NotReadable(string(notReads[0].Path)) + ": the repo spec reads it, but the forge app is not installed on it", false
 	}
 	return "", false
 }

@@ -30,25 +30,26 @@ func withAdminToolsDeclared(t *testing.T) *hookRig {
 	return r
 }
 
-func TestAPullRequestOnARepositoryWithASubmoduleTheAppIsNotInstalledOnStartsNoTaskAndTheDeliverySaysWhy(t *testing.T) {
+func TestAPullRequestOnARepositoryWithAPrivateSubmoduleTheAppIsNotInstalledOnStartsATask(t *testing.T) {
 	t.Parallel()
 	r := withAdminToolsDeclared(t)
 	got := r.hook("d-1", "opened", "5f0e2b19c4d7")
-	why := domain.SubmodulesNotInstalled(shopWeb, []domain.Repo{adminTools})
-	if len(got.Tasks) != 0 || !strings.Contains(got.Outcome, "passed over") || !strings.Contains(got.Outcome, why) {
-		t.Fatalf("the delivery started %v with the outcome %q, want no task and %q", got.Tasks, got.Outcome, why)
+	if len(got.Tasks) == 0 || strings.Contains(got.Outcome, "passed over") {
+		t.Fatalf("the delivery started %v with the outcome %q, want its tasks started", got.Tasks, got.Outcome)
 	}
-	if err := taskOne(r); err == nil {
-		t.Error("the refused event made task 1")
+	if err := taskOne(r); err != nil {
+		t.Error(err)
 	}
 }
 
-func TestAPersonsStartOnARepositoryWithASubmoduleTheAppIsNotInstalledOnIsRefusedWithTheSentenceAndMakesNoTask(t *testing.T) {
+func TestAPersonsStartOnARepositoryWithAPrivateSubmoduleTheAppIsNotInstalledOnMakesTheTaskAndMintsNoTokenForIt(t *testing.T) {
 	t.Parallel()
 	r := withAdminToolsDeclared(t)
-	why := domain.SubmodulesNotInstalled(shopWeb, []domain.Repo{adminTools})
-	r.do(startJSON("Mia", "example-org/shop-web", "Read the code")).has(t, http.StatusUnprocessableEntity, why)
-	if err := taskOne(r); err == nil {
-		t.Error("the refused start made task 1")
+	r.do(startJSON("Mia", "example-org/shop-web", "Read the code")).has(t, http.StatusCreated)
+	if err := taskOne(r); err != nil {
+		t.Error(err)
+	}
+	if got := r.tokensFor(string(adminTools.Path)); len(got) != 0 {
+		t.Errorf("tokens were minted for the private submodule: %+v", got)
 	}
 }

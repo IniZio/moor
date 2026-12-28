@@ -16,19 +16,14 @@ func makingOf(reads *readSets) error {
 	return admitMaking(reads, makingBoundForTests)(context.Background(), shopWeb)
 }
 
-const uiKitNotInstalled = "example-org/ui-kit is a submodule of example-org/shop-web, but the GitHub App is not installed on it. " +
-	"Install the App on it, or remove the submodule. A permissions line cannot help."
-
-func TestASubmoduleTheAppIsNotInstalledOnRefusesTheTaskWhenItIsMadeWithTheSentenceOfItsStart(t *testing.T) {
+func TestASubmoduleTheAppIsNotInstalledOnRefusesNeitherTheMakingNorTheStartOfTheTask(t *testing.T) {
 	t.Parallel()
 	reads := submoduleRead([]string{"../ui-kit.git"}, shopWeb)
-	var refused *domain.StartRefusedError
-	if err := makingOf(reads); !errors.As(err, &refused) || refused.Reason != uiKitNotInstalled || refused.Case != "" {
-		t.Fatalf("making got %v, want it refused with %q", err, uiKitNotInstalled)
+	if err := makingOf(reads); err != nil {
+		t.Fatalf("making got %v, want the task made", err)
 	}
-	var atStart *machine.RefusedStart
-	if err := startOf(reads); !errors.As(err, &atStart) || atStart.Reason != uiKitNotInstalled {
-		t.Fatalf("the start got %v, want the same sentence", err)
+	if err := startOf(reads); err != nil {
+		t.Fatalf("the start got %v, want it to pass", err)
 	}
 }
 
@@ -89,7 +84,7 @@ func TestAForgeThatAnswersPastTheBoundWhenATaskIsMadeLeavesItToTheStartToDecide(
 	}
 }
 
-func TestASubmoduleAddedAfterTheTaskIsMadeIsStillRefusedAtItsStart(t *testing.T) {
+func TestASubmoduleAddedAfterTheTaskIsMadeIsLeftOutAtItsStart(t *testing.T) {
 	t.Parallel()
 	forge := stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": "", "c2": gitModules("../ui-kit.git")}}
 	reads := newReadSets(forge, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{shopWeb}, nil }, nil)
@@ -100,8 +95,11 @@ func TestASubmoduleAddedAfterTheTaskIsMadeIsStillRefusedAtItsStart(t *testing.T)
 	}
 	forge.heads[shopWeb] = "c2"
 	now = now.Add(headFresh)
-	var atStart *machine.RefusedStart
-	if err := startOf(reads); !errors.As(err, &atStart) || atStart.Reason != uiKitNotInstalled {
-		t.Fatalf("the start got %v, want it refused for the submodule added since", err)
+	if err := startOf(reads); err != nil {
+		t.Fatalf("the start got %v, want it to pass", err)
+	}
+	ui := domain.Repo{Host: "github.com", Path: "example-org/ui-kit"}
+	if s, err := reads.For(context.Background(), domain.RepoSettings(shopWeb), ""); err != nil || len(s.LeftOut) != 1 || s.LeftOut[0] != ui {
+		t.Fatalf("left out %+v, %v: want the submodule added since", s.LeftOut, err)
 	}
 }

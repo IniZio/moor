@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/machine"
 )
 
 // submoduleRead is shop-web at a default branch whose .gitmodules declares urls, with the App installed on installed.
@@ -19,30 +17,30 @@ func startOf(reads *readSets) error {
 	return admitReads(reads)(context.Background(), domain.Task{ID: "t1", Repo: shopWeb})
 }
 
-func TestASubmoduleTheAppIsNotInstalledOnFailsTheStartAndSaysSo(t *testing.T) {
+func TestASubmoduleTheAppIsNotInstalledOnStartsAndIsLeftOut(t *testing.T) {
 	t.Parallel()
 	reads := submoduleRead([]string{"../ui-kit.git"}, shopWeb)
-	err := startOf(reads)
-	var refused *machine.RefusedStart
-	want := "example-org/ui-kit is a submodule of example-org/shop-web, but the GitHub App is not installed on it. " +
-		"Install the App on it, or remove the submodule. A permissions line cannot help."
-	if !errors.As(err, &refused) || refused.Reason != want {
-		t.Fatalf("the start got %v, want it refused with %q", err, want)
+	if err := startOf(reads); err != nil {
+		t.Fatalf("the start got %v, want it to pass", err)
 	}
-	if s, err := reads.For(context.Background(), domain.RepoSettings(shopWeb), ""); err != nil || len(s.Members) != 1 {
-		t.Fatalf("a running task's read set %+v, %v: want its own repository alone", s.Members, err)
+	ui := domain.Repo{Host: "github.com", Path: "example-org/ui-kit"}
+	s, err := reads.For(context.Background(), domain.RepoSettings(shopWeb), "")
+	if err != nil || len(s.Members) != 1 || len(s.LeftOut) != 1 || s.LeftOut[0] != ui {
+		t.Fatalf("a running task's read set %+v, left out %+v, %v: want its own repository alone and ui-kit left out", s.Members, s.LeftOut, err)
 	}
 }
 
-func TestSeveralSubmodulesTheAppIsNotInstalledOnAreNamedTogether(t *testing.T) {
+func TestSeveralSubmodulesTheAppIsNotInstalledOnAreAllLeftOut(t *testing.T) {
 	t.Parallel()
 	ui := domain.Repo{Host: "github.com", Path: "example-org/ui-kit"}
-	err := startOf(submoduleRead([]string{"../ui-kit.git", "../billing.git", "../admin-tools.git"}, shopWeb, ui))
-	var refused *machine.RefusedStart
-	want := "example-org/billing and example-org/admin-tools are submodules of example-org/shop-web, but the GitHub App is not installed on them. " +
-		"Install the App on them, or remove the submodules. A permissions line cannot help."
-	if !errors.As(err, &refused) || refused.Reason != want {
-		t.Fatalf("the start got %v, want it refused with %q", err, want)
+	reads := submoduleRead([]string{"../ui-kit.git", "../billing.git", "../admin-tools.git"}, shopWeb, ui)
+	if err := startOf(reads); err != nil {
+		t.Fatalf("the start got %v, want it to pass", err)
+	}
+	s, err := reads.For(context.Background(), domain.RepoSettings(shopWeb), "")
+	billing := domain.Repo{Host: "github.com", Path: "example-org/billing"}
+	if err != nil || len(s.LeftOut) != 2 || s.LeftOut[0] != billing || s.LeftOut[1] != adminTools {
+		t.Fatalf("left out %+v, %v: want billing and admin-tools in the order .gitmodules names them", s.LeftOut, err)
 	}
 }
 
