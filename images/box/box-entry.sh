@@ -45,12 +45,11 @@ for kv in PATH=/opt/mise/shims:/opt/mise/gobin:/usr/local/bin:/usr/bin:/bin:/usr
   no_proxy=$NP \
   DISPLAY=:0 \
   AGENT_BROWSER_NO_XVFB=1 \
-  AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium \
   AGENT_BROWSER_NO_VERSION_CHECK=1 \
   AGENT_BROWSER_SCREENSHOT_DIR=/share/shots \
   AGENT_BROWSER_PROXY=$HTTPS_PROXY \
   AGENT_BROWSER_CA_CERT=/ca/ca.crt \
-  AGENT_BROWSER_ARGS=--disable-features=Translate,NetworkTimeServiceQuerying,OptimizationHints,--gaia-url=http://127.0.0.1:9/ \
+  AGENT_BROWSER_ARGS=--disable-features=Translate,OptimizationHints,--gaia-url=http://127.0.0.1:9/ \
   LANG=C.UTF-8 \
   NODE_USE_ENV_PROXY=1 \
   SSL_CERT_FILE=$SSL_CERT_FILE \
