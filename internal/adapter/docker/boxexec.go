@@ -104,12 +104,16 @@ look() {
 const execLook = "set -u\n" + lookFn + `look "$1"`
 
 // execLooks prints a line for each exec in directory $1, its number then how it stands as look prints it, or refused
-// when look refuses it. A file whose name is no exec number is passed over.
+// when look refuses it. A file whose name is no exec number is passed over. With numbers after the directory it looks at
+// those execs alone, so an exec nobody asked after costs nothing however many there are; one with no command file is
+// left out.
 const execLooks = "set -u\n" + lookFn + `cd "$1" 2>/dev/null || exit 0
-for f in *.cmd; do
+shift
+[ $# -gt 0 ] || set -- *.cmd
+for f; do
 	n=${f%.cmd}
 	case $n in ''|0*|*[!0-9]*) continue ;; esac
-	[ -e "$f" ] || continue
+	[ -e "$n.cmd" ] || continue
 	printf '%s ' "$n"
 	look "$n" 2>/dev/null || echo refused
 done
@@ -188,13 +192,17 @@ func lookOf(out string) (ExecLook, bool) {
 	return look, errs == [3]error{}
 }
 
-// LookExecs gives how every exec of the Box stands, by number, in one look. An exec the look refused is left out. See
-// execLooks.
-func (d *Docker) LookExecs(ctx context.Context, t domain.TaskID, n domain.BoxName) (map[int]ExecLook, error) {
+// LookExecs gives how the execs of the Box named in only stand, by number, in one look, or every exec with none named.
+// An exec the look refused is left out. See execLooks.
+func (d *Docker) LookExecs(ctx context.Context, t domain.TaskID, n domain.BoxName, only ...int) (map[int]ExecLook, error) {
 	if err := checkTask(t); err != nil {
 		return nil, err
 	}
-	out, err := boxScript(ctx, d.name(t, n.Part()), execLooks, domain.ExecDir(n))
+	args := []string{domain.ExecDir(n)}
+	for _, num := range only {
+		args = append(args, strconv.Itoa(num))
+	}
+	out, err := boxScript(ctx, d.name(t, n.Part()), execLooks, args...)
 	if err != nil {
 		return nil, fmt.Errorf("look at the execs: %w", err)
 	}
