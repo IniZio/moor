@@ -21,7 +21,7 @@ func stopStart(t *testing.T, d *Docker, k Key) {
 	}
 	stoppedTwice(t, d, k)
 	started, err := d.StartBox(ctx, k, domain.MainBox, specHosts, nil)
-	if err != nil || !started {
+	if err != nil || started != domain.BoxStartedFromStop {
 		t.Fatalf("start the stopped Box: %v, %v", started, err)
 	}
 	if out, err := inBox(d, k.Task, "cat /workspace/.stopped-mark && rm /workspace/.stopped-mark && docker info -f '{{.ServerVersion}}'"); err != nil {
@@ -29,7 +29,7 @@ func stopStart(t *testing.T, d *Docker, k Key) {
 	}
 	rootInBox(t, d, k.Task)
 	specHostsInBox(t, d, k.Task)
-	if started, err := d.StartBox(ctx, k, domain.MainBox, nil, nil); err != nil || started {
+	if started, err := d.StartBox(ctx, k, domain.MainBox, nil, nil); err != nil || started != domain.BoxWasRunning {
 		t.Fatalf("starting a running Box: %v, %v", started, err)
 	}
 }

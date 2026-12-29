@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -20,13 +22,14 @@ const memoryFloor = 4 << 30
 // cases timed out. A check's dev server and browser need about two.
 const DefaultCPUFloor = 2
 
-// shortOf asks the runner's host what it is short of, the zero value when it is short of nothing. A runner before
-// runner.report is asked no more on this link, and one whose report fails takes the task, as a machine did before the
-// floors. Free processors not known are no shortage.
-func (h *holding) shortOf(ctx context.Context, m domain.Machine) domain.HostShort {
-	who := cmp.Or(m.Name, string(h.id))
+// swapFloor is the least swap a host keeps free while Boxes sleep on it: other users of engine-03's swap moved by 2.3 GiB
+// in the one spike that measured a sleeping Box.
+const swapFloor = 6 << 30
+
+// hostReport asks the runner's host for its report. A runner before runner.report is asked no more on this link.
+func (h *holding) hostReport(ctx context.Context) (wire.RunnerReportReply, bool) {
 	if h.noReport.Load() {
-		return domain.HostShort{}
+		return wire.RunnerReportReply{}, false
 	}
 	var rep wire.RunnerReportReply
 	err := tickCall(ctx, h.link, wire.KindRunnerReport, wire.RunnerReport{}, &rep)
@@ -35,6 +38,19 @@ func (h *holding) shortOf(ctx context.Context, m domain.Machine) domain.HostShor
 		h.noReport.Store(true)
 	case err != nil:
 		h.log.Warn("host not read, placing as before", "err", err)
+	default:
+		return rep, true
+	}
+	return rep, false
+}
+
+// shortOf asks the runner's host what it is short of, the zero value when it is short of nothing. Free processors not
+// known are no shortage.
+func (h *holding) shortOf(ctx context.Context, m domain.Machine) domain.HostShort {
+	who := cmp.Or(m.Name, string(h.id))
+	rep, ok := h.hostReport(ctx)
+	switch {
+	case !ok:
 	case rep.MemAvailable < memoryFloor:
 		return domain.HostShort{Phase: domain.PhaseLowMemory, Detail: who + " has under " + strconv.Itoa(memoryFloor>>30) + " GiB available"}
 	case rep.CPUFree != nil && *rep.CPUFree < float64(*h.c.cfg.CPUFloor):
@@ -74,4 +90,46 @@ func (h *holding) noteShort(ctx context.Context, short domain.HostShort, wakes [
 		}
 		h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: text})
 	}
+}
+
+// sleepersOf is the listed tasks with the time each fell asleep, which is the newest asleep note of the task.
+func (h *holding) sleepersOf(ctx context.Context, asleep []wire.ListedTask) ([]domain.Sleeper, error) {
+	out := make([]domain.Sleeper, len(asleep))
+	for i, lt := range asleep {
+		out[i].Task = domain.TaskID(lt.Task)
+		row, found, err := h.c.cfg.Store.NewestNote(ctx, out[i].Task, domain.PhaseBoxAsleep)
+		if err != nil {
+			return nil, fmt.Errorf("look for the asleep note of %s: %w", lt.Task, err)
+		}
+		if found {
+			out[i].Since = row.At
+		}
+	}
+	return out, nil
+}
+
+// stopLongestAsleep stops the Boxes of the task that has slept longest while the host is under a floor, one task a tick,
+// and reads the host only while a listed Box is asleep.
+func (h *holding) stopLongestAsleep(ctx context.Context, listed []wire.ListedTask) error {
+	asleep := slices.DeleteFunc(slices.Clone(listed), func(lt wire.ListedTask) bool { return len(pausedBoxes(lt)) == 0 })
+	if len(asleep) == 0 || !h.boxOps() {
+		return nil
+	}
+	rep, ok := h.hostReport(ctx)
+	floors := domain.HostFloors{Swap: swapFloor, Memory: memoryFloor}
+	free := domain.HostFree{Swap: rep.SwapFree, Memory: rep.MemAvailable}
+	if !ok || !floors.Under(free) {
+		return nil
+	}
+	sleepers, err := h.sleepersOf(ctx, asleep)
+	if err != nil {
+		return err
+	}
+	id, evict := domain.EvictLongestAsleep(free, floors, sleepers)
+	if !evict {
+		return nil
+	}
+	lt := asleep[slices.IndexFunc(asleep, func(lt wire.ListedTask) bool { return lt.Task == string(id) })]
+	h.log.Info("stopping the Boxes that have slept longest: the host is short of swap or memory", "task", id)
+	return h.stopBoxes(ctx, lt, pausedBoxes(lt), false)
 }

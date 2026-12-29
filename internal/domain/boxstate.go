@@ -11,16 +11,21 @@ const (
 	BoxReady    BoxState = "ready"
 	BoxStopped  BoxState = "stopped"
 	BoxFailed   BoxState = "failed"
+	// BoxAsleep is a Box that is paused with its processes and memory kept, which a wake brings back as it was.
+	BoxAsleep BoxState = "asleep"
 )
 
-// Valid tells whether s is one of the four states a row can carry.
+// Valid tells whether s is one of the five states a row can carry.
 func (s BoxState) Valid() bool {
 	switch s {
-	case BoxStarting, BoxReady, BoxStopped, BoxFailed:
+	case BoxStarting, BoxReady, BoxStopped, BoxAsleep, BoxFailed:
 		return true
 	}
 	return false
 }
+
+// Made tells whether a Box in state s has run in the task before, so a start of it is a restart and not a new Box.
+func (s BoxState) Made() bool { return s == BoxReady || s == BoxStopped || s == BoxAsleep }
 
 // NamedBox is one Box of a task as its rows tell it: its last state and the detail of the row that set it.
 type NamedBox struct {

@@ -101,7 +101,7 @@ func (b displayBox) staleLockDisplay(t *testing.T) {
 	if err := d.StopBox(context.Background(), key, domain.MainBox); err != nil {
 		t.Fatal(err)
 	}
-	if started, err := d.StartBox(context.Background(), key, domain.MainBox, nil, nil); err != nil || !started {
+	if started, err := d.StartBox(context.Background(), key, domain.MainBox, nil, nil); err != nil || started != domain.BoxStartedFromStop {
 		t.Fatalf("start the stopped Box: %v, %v", started, err)
 	}
 	if v := view(t, d, key.Task); v.w != 1920 {

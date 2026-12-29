@@ -80,7 +80,7 @@ func TestNamedBoxesReachEachOtherByNameShareTheWorkTreeAndStopAlone(t *testing.T
 	if state := sh(t, "docker", "inspect", "-f", "{{.State.Running}}", d.name(key.Task, string(Box))); state != "true" {
 		t.Fatalf("stopping api left main running %s", state)
 	}
-	if started, err := d.StartBox(ctx, key, api, nil, nil); err != nil || !started {
+	if started, err := d.StartBox(ctx, key, api, nil, nil); err != nil || started != domain.BoxStartedFromStop {
 		t.Fatalf("start api again: %v, %v", started, err)
 	}
 	if addr := sh(t, "docker", "exec", apiBox, "getent", "hosts", "api"); !strings.Contains(addr, ".11 ") {

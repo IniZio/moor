@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"syscall"
@@ -104,10 +105,15 @@ func (h *fakeHost) loseExec(box domain.BoxName, n int) {
 }
 
 // LookExecs is how every exec of the Box stands, in one look, as the share's files show them.
-func (h *fakeHost) LookExecs(_ context.Context, _ string, box domain.BoxName, only ...int) (map[int]runner.ExecLook, error) {
+func (h *fakeHost) LookExecs(_ context.Context, task string, box domain.BoxName, only ...int) (map[int]runner.ExecLook, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.boxLooks++
+	for _, p := range h.tasks[task].Parts {
+		if p.Name == box.Part() && p.State == "paused" {
+			return nil, errors.New("fake host: the container is paused")
+		}
+	}
 	h.lookedFor = append(h.lookedFor, slices.Sorted(slices.Values(only)))
 	out := map[int]runner.ExecLook{}
 	for i, e := range h.execs[box] {
