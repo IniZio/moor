@@ -28,9 +28,13 @@
   .mo-box-body[hidden] { display: none; }
   .mo-box-xterm { flex: 1 1 0; min-block-size: 0; }
   .mo-screen-body { display: flex; padding: 0; }
-  .mo-screen-body[hidden] { display: none; }
+  .mo-screen-body[hidden], .mo-screen-body[data-runs='false'] { display: none; }
   .mo-screen-host { flex: 1 1 0; min-block-size: 0; display: flex; }
   .mo-screen-frame { flex: 1 1 0; border: 0; inline-size: 100%; block-size: 100%; }
+  /* The Screen pane is the shape of the Box's display, 1920x1080 (images/box/box-entry.sh), so its viewer is 16 / 9: as wide
+     as the pane allows but no taller than the room under the strip, and the pane ends where the picture ends. */
+  .mo-term[data-variant='screen'], .mo-run-pane > .mo-term[data-variant='screen'] { flex: none; block-size: auto; min-block-size: 0; inline-size: min(100%, calc((100dvh - 190px) * 16 / 9)); }
+  .mo-term[data-variant='screen'] .mo-screen-body { flex: none; aspect-ratio: 16 / 9; }
 
   /* The log variant is a repository's build output: as tall as its lines, scrolled by keyboard, its corners smaller. */
   .mo-term[data-variant='log'] { block-size: auto; min-block-size: 0; border-radius: 10px; }

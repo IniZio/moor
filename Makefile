@@ -152,8 +152,13 @@ binaries:
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/publish ./cmd/publish
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/box ./cmd/box
 
+IMAGE_CACHE_FROM ?=
+IMAGE_BUILDER ?=
+comma := ,
+IMAGE_BUILD = $(if $(IMAGE_CACHE_FROM),docker buildx build --builder $(IMAGE_BUILDER) --load -q --cache-from type=registry$(comma)ref=$(IMAGE_CACHE_FROM)$$i:$(CACHE_TAG),docker build -q --network host)
+
 images: binaries
-	@pids=; for i in $(IMAGES); do docker build -q --network host $(BUILD_FLAGS) -t $(IMAGE_PREFIX)$$i:$(IMAGE_TAG) images/$$i & pids="$$pids $$!"; done; \
+	@pids=; for i in $(IMAGES); do $(IMAGE_BUILD) $(BUILD_FLAGS) -t $(IMAGE_PREFIX)$$i:$(IMAGE_TAG) images/$$i & pids="$$pids $$!"; done; \
 	rc=0; for p in $$pids; do wait $$p || rc=1; done; exit $$rc
 	@echo "images: built $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG))"
 

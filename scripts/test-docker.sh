@@ -37,4 +37,6 @@ if [ "$passed" -eq 0 ]; then
 	echo "test-docker: no test ran; check RUN='${RUN:-}'; the full log is $log" >&2
 	exit 1
 fi
+grep -E '^(    )?--- PASS' "$log" | sed -E 's/^ *--- PASS: (.*) \(([0-9.]+)s\)$/\2 \1/' | sort -rn | head -n 12 | sed 's/^/test-docker: slowest, seconds /' || true
+grep -E '^ +phone_test.go:[0-9]+: ' "$log" | head -n 30 | sed 's/^ */test-docker: /' || true
 echo "test-docker: $passed passed, 0 skipped"
