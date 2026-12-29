@@ -62,7 +62,9 @@ func (t Task) InTurn() bool { return t.Heard%2 == 1 }
 // HoldsNoSlot tells a waiting task that is on its machine but holds no slot there, so its Boxes stay asleep or stopped.
 func (t Task) HoldsNoSlot() bool { return t.State == Waiting && !t.Awaits.HoldsSlot() }
 
-// GaveUpSlot tells a task that holds no slot because a person took long to answer it.
+// GaveUpSlot tells a task that holds no slot because a person took long to answer it or to write to it once idle. A
+// person's line to it waits for the slot to come back before it is typed, as an answer does, so its agent never begins a
+// turn with its Boxes asleep.
 func (t Task) GaveUpSlot() bool { return t.HoldsNoSlot() && t.Awaits != AwaitsStarted }
 
 // Rerunnable tells an ended task that Re-run starts again with the same input.
@@ -74,10 +76,6 @@ func (t Task) Rerunnable() bool {
 func (t Task) WantsSlot() bool {
 	return t.State == Waiting && (t.Awaits == AwaitsSlot || t.Awaits == AwaitsSlotAsked || t.Awaits == AwaitsWoken)
 }
-
-// LinesWaitSlot tells an idle task that gave up its slot: a person's line to it waits for the slot to come back before it
-// is typed, as an answer to a task that gave up its slot does.
-func (t Task) LinesWaitSlot() bool { return t.Idle() && t.HoldsNoSlot() }
 
 // ParkDue tells whether t has waited for a person, or idled, long enough to give up its slot, with no command that holds it.
 func (t Task) ParkDue(now time.Time) bool {

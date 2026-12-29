@@ -7,8 +7,8 @@ import "time"
 type LineRoad uint8
 
 const (
-	// LineHeld keeps the line for the start of a task whose agent is not up yet, or for the wake of an idle task that gave
-	// its slot up or a done one inside its keep window, which its machine types the line after.
+	// LineHeld keeps the line for the start of a task whose agent is not up yet, or for the wake of a task that gave its
+	// slot up or a done one inside its keep window, which its machine types the line after.
 	LineHeld LineRoad = iota + 1
 	// LineReopens puts an ended task whose containers are gone back in the queue, the line held for that start.
 	LineReopens
@@ -23,7 +23,7 @@ const (
 // its keep window.
 func (t Task) LineRoad(now time.Time, newer bool) LineRoad {
 	switch {
-	case t.State == Queued || t.State == Starting || t.LinesWaitSlot() || t.State == Done && t.Kept(now, newer):
+	case t.State == Queued || t.State == Starting || t.GaveUpSlot() || t.State == Done && t.Kept(now, newer):
 		return LineHeld
 	case t.ContainersGone(now, newer):
 		return LineReopens

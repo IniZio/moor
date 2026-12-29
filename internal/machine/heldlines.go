@@ -56,9 +56,9 @@ const heldTail = 200
 
 // handOwed sends a task whose agent is up, or a done one that keeps its session, the lines of its run no note says went
 // in, such as a mention a replica that does not hold the link stored and left untyped. A runner before ProtoHeldLines
-// could not drop a line sent twice, so it gets none. An idle task that gave up its slot gets its lines once the slot is back.
+// could not drop a line sent twice, so it gets none. A task that gave up its slot gets its lines once the slot is back.
 func (h *holding) handOwed(ctx context.Context, t domain.Task) {
-	if !t.State.HasSession() && t.State != domain.Done || t.LinesWaitSlot() || h.proto < wire.ProtoHeldLines || !h.keepsDesk(ctx, t) {
+	if !t.State.HasSession() && t.State != domain.Done || t.GaveUpSlot() || h.proto < wire.ProtoHeldLines || !h.keepsDesk(ctx, t) {
 		return
 	}
 	rows, err := h.c.cfg.Store.EventsAfter(ctx, t.ID, max(0, t.LastSeq-heldTail), heldTail)

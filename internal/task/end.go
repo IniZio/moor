@@ -171,7 +171,7 @@ func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) 
 // anything else, or runs, takes the input and stays as it is: the runner's reports of the session move a thread's task.
 func (e env) steerLive(t domain.Task) (decision, error) {
 	switch {
-	case t.LinesWaitSlot():
+	case t.GaveUpSlot():
 		return e.wantSlot(t), nil
 	case !t.Takes(domain.Steered):
 		return decision{task: t}, nil
