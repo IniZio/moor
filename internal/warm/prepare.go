@@ -178,7 +178,10 @@ func (s *Service) Saves(ctx context.Context, machine domain.RunnerID) ([]domain.
 		case err != nil:
 			return nil, err
 		case gone:
-			s.background(func(ctx context.Context) error { return s.queue(ctx, r.Repo, []domain.RunnerID{machine}, time.Time{}) })
+			s.background(func(ctx context.Context) error {
+				s.tellEndOf(ctx, r.Task)
+				return s.queue(ctx, r.Repo, []domain.RunnerID{machine}, time.Time{})
+			})
 		case r.Phase != domain.WarmPreparing:
 			out = append(out, r.Task)
 		}
@@ -219,9 +222,43 @@ func (s *Service) TaskEnded(t domain.Task) {
 
 // EndedWith has the service tell fn how the Prepares one Apply of a thread's setup line queued ended, once each is ready
 // or failed. The end of each of them reads the states of all, so the last to end tells, and a deploy in between loses
-// nothing. fn may hear an Apply more than once, and says each Apply's end once itself.
+// nothing. It then tells the ends a stopped portal heard and did not tell, so call it after Start. fn may hear an Apply
+// more than once, and says each Apply's end once itself.
 func (s *Service) EndedWith(fn func(ctx context.Context, end domain.PrepareEnd)) {
 	s.ended.Store(&fn)
+	s.background(s.tellUntold)
+}
+
+// tellUntold tells each ended Apply again: a portal that stopped before telling heard the move once, and no move repeats.
+func (s *Service) tellUntold(ctx context.Context) error {
+	if s.tasks == nil {
+		return nil
+	}
+	rows, err := s.cfg.Store.AllWarm(ctx)
+	if err != nil {
+		return fmt.Errorf("warm states: %w", err)
+	}
+	seen := map[domain.TaskID]bool{}
+	for _, r := range rows {
+		if r.Task != "" && !r.Phase.UnderWay() && !seen[r.Task] {
+			seen[r.Task] = true
+			s.tellEndOf(ctx, r.Task)
+		}
+	}
+	return nil
+}
+
+func (s *Service) tellEndOf(ctx context.Context, id domain.TaskID) {
+	t, err := s.tasks.Load(ctx, id)
+	if err != nil {
+		if !errors.Is(err, domain.ErrNotFound) {
+			s.cfg.Log.Warn("the end of an Apply's Prepares not read", "task", id, "err", err)
+		}
+		return
+	}
+	if t.Prepare != nil && !t.State.Live() {
+		s.tellEnd(ctx, t)
+	}
 }
 
 // tellEnd tells the hook of EndedWith how the Prepares of the Apply that queued t ended, once none is under way.
@@ -241,13 +278,14 @@ func (s *Service) tellEnd(ctx context.Context, t domain.Task) {
 }
 
 // applyEnd counts the states of the repository that the Prepares of t's Apply make, and gives no machine while one of
-// them is under way.
+// them is under way. t, which has ended, counts failed when its state is gone, as the tidy drops one: no task starts from it.
 func (s *Service) applyEnd(ctx context.Context, t domain.Task) (domain.PrepareEnd, error) {
 	all, err := s.cfg.Store.AllWarm(ctx)
 	if err != nil {
 		return domain.PrepareEnd{}, fmt.Errorf("warm states: %w", err)
 	}
 	end := domain.PrepareEnd{Thread: t.Prepare.Asked, Apply: t.Prepare.Apply, Repo: t.Repo, Task: t.ID}
+	own := false
 	for _, row := range all {
 		if row.Task == "" || repoKey(row.Repo) != repoKey(t.Repo) {
 			continue
@@ -263,7 +301,12 @@ func (s *Service) applyEnd(ctx context.Context, t domain.Task) (domain.PrepareEn
 		case row.Phase == domain.WarmFailed:
 			end.Failed++
 		}
+		own = own || row.Task == t.ID
 		end.Machines++
+	}
+	if !own {
+		end.Machines++
+		end.Failed++
 	}
 	return end, nil
 }

@@ -78,7 +78,8 @@ func (w WarmRow) Prepared(s PrepareStep, now time.Time) (WarmRow, bool) {
 }
 
 // PrepareEnd is how the Prepares that one Apply of a thread's setup line queued ended, once the last of them did: of
-// Machines Prepares, Failed failed and the rest are ready. Task is the last to end. It holds no text a repository wrote.
+// Machines Prepares, Failed failed or lost their state and the rest are ready. Task is the last to end. It holds no
+// text a repository wrote.
 type PrepareEnd struct {
 	Thread   TaskID
 	Apply    int64
