@@ -263,7 +263,7 @@ func TestTheReviewTable(t *testing.T) {
 		}
 	}
 	if out != wantReviewTable {
-		t.Errorf("the review table:\n%s", out)
+		t.Error(tableMismatch("the review table", "wantReviewTable", "REVIEW_TABLE_OUT", wantReviewTable, out))
 	}
 }
 

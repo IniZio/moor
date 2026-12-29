@@ -146,7 +146,7 @@ func TestOnlyAThreadsRowsDifferFromDevelop(t *testing.T) {
 		}
 	}
 	if out != wantThreadTable {
-		t.Errorf("the thread table:\n%s", out)
+		t.Error(tableMismatch("the thread table", "wantThreadTable", "THREAD_TABLE_OUT", wantThreadTable, out))
 	}
 	if !slices.ContainsFunc(rows, func(r threadRow) bool { return r.flow == domain.Threaded.String() && r.develop != r.now }) {
 		t.Error("no threaded row differs from develop")
