@@ -89,7 +89,7 @@ func TestBoxPhone(t *testing.T) {
 }
 
 // buildPhoneImage builds images/phone under the tag make test-docker removes when it ends, unless the host has it.
-// Only this test needs the 4.6 GB image, so make images leaves it out of the build every Docker test shard pays for.
+// Only this test needs the 4.6 GB image, so only the make test-docker run that holds it builds it beside the others.
 func buildPhoneImage(t *testing.T) {
 	t.Helper()
 	if exec.Command("docker", "image", "inspect", image("phone")).Run() == nil {

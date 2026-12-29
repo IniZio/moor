@@ -1,7 +1,8 @@
 # Task images
 
 `make images` builds the four images a task runs on, tagged `moor-fresh-{box,desk,relay,proxy}:dev`. The phone image
-is built by `make release-images` and, for TestBoxPhone, by that test when its tag is absent.
+is built by `make release-images`, by `make test-docker` beside the four when the run holds TestBoxPhone, and by that
+test when its tag is absent.
 `internal/adapter/docker` starts them. Builds use the host network, as the Box's own Docker
 needs no proxy at build time. Base images are pinned by digest and downloaded tools by version
 and checksum.

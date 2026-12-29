@@ -173,13 +173,14 @@ push-images:
 DOCKER_TEST_PKGS := ./internal/adapter/docker/... ./cmd/runner/... ./e2e/...
 TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
 HOST_SLOT := sh scripts/host-slot.sh $(MAKE)
+TEST_IMAGES = $(IMAGES) $(if $(RUN),,$(shell { [ -z '$(SHARD)' ] || sh scripts/test-shard.sh '$(SHARD)' --holds TestBoxPhone; } && echo phone))
 test-docker:
 	@$(HOST_SLOT) test-docker-held
 test-docker-held: IMAGE_TAG = $(TEST_IMAGE_TAG)
 test-docker-held: $(CSS)
 	@trap 'for i in $(RELEASE_IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
 	(go build ./cmd/portal ./cmd/runner && go test -race -count=1 -run '^$$' -exec true $(DOCKER_TEST_PKGS)) >/dev/null 2>&1 & warm=$$!; \
-	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) && { wait $$warm || :; } && \
+	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) IMAGES='$(TEST_IMAGES)' && { wait $$warm || :; } && \
 	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' SHARD='$(SHARD)' RUN='$(RUN)' sh scripts/test-docker.sh
 
 terms:
