@@ -195,6 +195,7 @@ type keepRig struct {
 	svc   *task.Service
 	link  *fakeLink
 	h     *holding
+	rv    *revivesDone
 }
 
 func newKeepRig(t *testing.T) *keepRig {

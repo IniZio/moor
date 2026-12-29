@@ -181,6 +181,13 @@ templ threadItems(v runView, items []threadItem) {
 				}
 			case itemTool:
 				@toolRow(it)
+			case itemMoor:
+				<div class="os-conversation-activity">
+					<div class="os-conversation-activity-summary">
+						@osIcon("history")
+						<span>{ it.Line }</span>
+					</div>
+				</div>
 			case itemSource:
 				<details class="os-conversation-activity" data-nested="">
 					<summary class="os-conversation-activity-summary">

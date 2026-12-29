@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -159,11 +160,12 @@ type Container struct {
 	Part Part
 	Name string
 	// Addr is the fixed address the container was created with, empty for one Docker picked.
-	Addr     string
-	Key      Key
-	State    string
-	Running  bool
-	ExitCode int
+	Addr       string
+	Key        Key
+	State      string
+	Running    bool
+	ExitCode   int
+	FinishedAt time.Time
 }
 
 // Task is what List finds on the host for one task. Key is the newest key among its containers.

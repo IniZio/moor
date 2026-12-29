@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/cenkalti/backoff/v5"
@@ -24,6 +23,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("tasks on the machine: %w", err)
 	}
+	revived := h.revivedAt(ctx, on)
 	var listed wire.TaskListReply
 	if err := tickCall(ctx, h.link, wire.KindTaskList, wire.TaskList{}, &listed); err != nil {
 		return err
@@ -37,48 +37,45 @@ func (h *holding) reconcile(ctx context.Context) error {
 			h.launch(ctx, t)
 		}
 		if t.State.HasSession() {
-			errs = append(errs, h.lost(ctx, t, listed.Tasks))
+			errs = append(errs, h.lost(ctx, t, listed.Tasks, revived))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// lost fails a task with a session whose containers are down, naming them. Nothing restarts them.
-func (h *holding) lost(ctx context.Context, t domain.Task, listed []wire.ListedTask) error {
-	reason := lostReason(t, listed)
-	if reason == "" {
+// lost revives a task with a session whose containers exited, as domain.Revive decides from the newest revive, read
+// before the list, and fails one whose containers are gone or that cannot be revived, naming them. A revive the runner
+// lists with no note, as a portal that died before its reply leaves, is noted first. Another launch is left alone.
+func (h *holding) lost(ctx context.Context, t domain.Task, listed []wire.ListedTask, revived map[domain.TaskID]time.Time) error {
+	i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(t.ID) })
+	if i < 0 {
+		return h.fail(ctx, t, "the task's containers are gone from its machine")
+	}
+	at, read := revived[t.ID]
+	if listed[i].Run != t.Run || h.revives() && !read {
 		return nil
 	}
+	if rv := listed[i].Revived; rv != nil && domain.RevivalUnnoted(at, rv.At) {
+		h.inFlight(t.ID, func() { h.noteRevived(ctx, t, rv.Summary) })
+		return nil
+	}
+	now := h.c.cfg.Clock.Now()
+	switch r := domain.Revive(t, h.partsOf(listed[i].Parts, at, now), now, h.revives()); r.Step {
+	case domain.ReviveFail:
+		return h.fail(ctx, t, r.Reason)
+	case domain.ReviveStart:
+		h.revive(ctx, t)
+	case domain.ReviveNothing:
+	}
+	return nil
+}
+
+func (h *holding) fail(ctx context.Context, t domain.Task, reason string) error {
 	if _, err := h.c.cfg.Tasks.Report(ctx, t.ID, task.Report{Kind: task.PartLost, Run: t.Run, Text: reason}); err != nil && !errors.Is(err, domain.ErrRefused) {
 		return fmt.Errorf("fail %s, %s: %w", t.ID, reason, err)
 	}
 	h.log.Info("failed a task whose containers are down", "task", t.ID, "reason", reason)
 	return nil
-}
-
-// lostReason is empty when every part runs, or when the runner lists another launch of t. Boxes are not counted: a
-// task runs without one until a command asks for it, and the next command starts one that stopped.
-func lostReason(t domain.Task, listed []wire.ListedTask) string {
-	i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(t.ID) })
-	if i < 0 {
-		return "the task's containers are gone from its machine"
-	}
-	if listed[i].Run != t.Run {
-		return ""
-	}
-	var down []string
-	for _, p := range listed[i].Parts {
-		if _, box := domain.BoxOfPart(p.Name); box {
-			continue
-		}
-		switch p.State {
-		case wire.PartMissing:
-			down = append(down, "the "+p.Name+" container is gone")
-		case "exited", "dead":
-			down = append(down, fmt.Sprintf("the %s container exited with code %d", p.Name, p.ExitCode))
-		}
-	}
-	return strings.Join(down, ", ")
 }
 
 type held struct {

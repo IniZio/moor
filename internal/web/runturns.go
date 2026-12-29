@@ -212,6 +212,8 @@ func (b *threadBuilder) note(r domain.EventRow) {
 		b.unposted[domain.ReplyKey(line)] = why
 	case domain.PhaseSessionResume, domain.PhaseSessionNotResumed:
 		b.sessionNote(phase, detail)
+	case domain.PhaseRevived:
+		b.add(r.At, threadItem{Kind: itemMoor, Line: strings.ToUpper(detail[:1]) + detail[1:]})
 	}
 }
 
