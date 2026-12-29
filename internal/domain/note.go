@@ -118,6 +118,9 @@ const (
 	// PhaseSessionNotResumed says the start of a reopened task put no saved session back, and why, as UnresumedWords
 	// gives it. The agent starts on the written summary.
 	PhaseSessionNotResumed = "session not resumed"
+	// PhaseRevived says moor started the exited containers of a task with a session again as they were, after its
+	// machine restarted. Its detail is RevivedWords, and its time is when the revive went in.
+	PhaseRevived = "revived"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.

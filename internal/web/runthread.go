@@ -30,6 +30,8 @@ const (
 	itemFold = "fold"
 	// itemSource is the saved task or event that started the task, folded to one line that opens to its prompt.
 	itemSource = "source"
+	// itemMoor is a line moor itself tells of the task, such as its machine restarting.
+	itemMoor = "moor"
 )
 
 // namedOncePerRun is items[i] with its author left off when the line before it is another line of the same person, so a

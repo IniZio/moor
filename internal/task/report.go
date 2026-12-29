@@ -44,6 +44,8 @@ const (
 	CommandsLost
 	// CommandTold says the line of Command's end went out to the agent.
 	CommandTold
+	// Revived says the runner started the exited containers of the task's launch again as they were, and its session.
+	Revived
 )
 
 // Report is one runner message. Run fences it: a report for an older run is refused, not applied.
@@ -82,6 +84,7 @@ var (
 		TurnEnded:     (*Service).turnHeard,
 		Working:       (*Service).working,
 		Blocked:       (*Service).blocked,
+		Revived:       (*Service).revived,
 	}
 )
 
