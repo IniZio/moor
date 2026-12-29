@@ -43,6 +43,8 @@ for kv in PATH=/opt/mise/shims:/opt/mise/gobin:/usr/local/bin:/usr/bin:/bin:/usr
   YARN_HTTP_PROXY=$HTTP_PROXY \
   NO_PROXY=$NP \
   no_proxy=$NP \
+  DISPLAY=:0 \
+  AGENT_BROWSER_NO_XVFB=1 \
   AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium \
   AGENT_BROWSER_NO_VERSION_CHECK=1 \
   AGENT_BROWSER_SCREENSHOT_DIR=/share/shots \
@@ -69,8 +71,14 @@ PerSourcePenalties no
 AuthorizedKeysFile $HOME/.ssh/authorized_keys
 ForceCommand $HOME/.ssh/ns-shell
 EOF
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
+(Xvfb :0 -screen 0 1920x1080x24 -nolisten tcp &)
+( (
+  for i in $(seq 1 100); do [ -S /tmp/.X11-unix/X0 ] && break; sleep 0.05; done
+  DISPLAY=:0 exec openbox --config-file /etc/xdg/openbox/moor-rc.xml
+) & )
 /usr/sbin/sshd -D -e -f $HOME/.ssh/sshd_config &
-(
+( (
   for i in $(seq 1 300); do [ -S $run/docker.sock ] && break; sleep 0.2; done
   px=${HTTPS_PROXY##*@}; px=${px%%:*}
   ns="nsenter -U -n --preserve-credentials -t $(cat $run/docker.pid)"
@@ -80,5 +88,5 @@ EOF
   done
   nsenter -U -m --preserve-credentials -t $(cat $run/docker.pid) unshare -C mount -t cgroup2 none /sys/fs/cgroup || :
   touch $run/redirect-ready
-) &
+) & )
 exec dockerd-entrypoint.sh dockerd ${BOX_DNS:+--dns $BOX_DNS} ${EXTRA_DOCKERD:-} --host=unix://$run/docker.sock --host-gateway-ip=10.0.2.2 --mtu=1280 --default-network-opt bridge=com.docker.network.driver.mtu=1280 --bip=192.168.231.1/24 --default-address-pool base=10.231.0.0/16,size=24

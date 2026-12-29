@@ -18,7 +18,7 @@ type execLink struct {
 }
 
 func (l *execLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
-	if op != wire.KindBoxExec && op != wire.KindBoxExecWait && op != wire.KindBoxExecKill {
+	if op != wire.KindBoxExec && op != wire.KindBoxExecWait && op != wire.KindBoxExecKill && op != wire.KindBoxScreen {
 		return l.namedLink.Open(ctx, op, body, out)
 	}
 	l.mu.Lock()

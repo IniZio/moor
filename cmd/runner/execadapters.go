@@ -32,6 +32,14 @@ func (h host) Shell(ctx context.Context, task string, box domain.BoxName, s wire
 	return tty{t}, nil
 }
 
+func (h host) Screen(ctx context.Context, task string, box domain.BoxName, steer bool) (io.ReadWriteCloser, error) {
+	s, err := h.d.Screen(ctx, domain.TaskID(task), boxOf(box), steer)
+	if err != nil {
+		return nil, fmt.Errorf("screen of the Box: %w", err)
+	}
+	return s, nil
+}
+
 func (h host) LookExec(ctx context.Context, task string, box domain.BoxName, n int) (runner.ExecLook, error) {
 	got, err := h.d.LookExec(ctx, domain.TaskID(task), boxOf(box), n)
 	if err != nil {
