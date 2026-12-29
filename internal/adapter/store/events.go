@@ -18,7 +18,15 @@ func (s *Store) EventsAfter(ctx context.Context, id domain.TaskID, after int64, 
 	if err != nil {
 		return nil, fmt.Errorf("events of %s after %d: %w", id, after, err)
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.EventRow, error) {
+	out, err := collectEvents(rows, id)
+	if err != nil {
+		return nil, fmt.Errorf("events of %s after %d: %w", id, after, err)
+	}
+	return out, nil
+}
+
+func collectEvents(rows pgx.Rows, id domain.TaskID) ([]domain.EventRow, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.EventRow, error) { //nolint:wrapcheck // the callers name the task
 		r := domain.EventRow{Task: id}
 		if err := row.Scan(&r.Seq, &r.At, &r.Kind, &r.Data); err != nil {
 			return r, fmt.Errorf("scan: %w", err)
@@ -26,8 +34,21 @@ func (s *Store) EventsAfter(ctx context.Context, id domain.TaskID, after int64, 
 		r.At = r.At.UTC()
 		return r, nil
 	})
+}
+
+// BoxRows lists the rows that tell where a task's Boxes are, in seq order: its Box rows and the notes that reopen it, which
+// domain.BoxStatesOf folds. It reads none of the rest of the task's history, which a status that asks only whether the
+// task has a Box has no use for.
+func (s *Store) BoxRows(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error) {
+	rows, err := s.db.Query(ctx, `SELECT seq, at, kind, data FROM task_events
+WHERE task_id = $1 AND (kind = $2 OR (kind = $3 AND (data->>'text' = $4 OR starts_with(data->>'text', $4 || ': '))))
+ORDER BY seq`, string(id), string(domain.KindBox), string(domain.KindNote), domain.PhaseReopened)
 	if err != nil {
-		return nil, fmt.Errorf("events of %s after %d: %w", id, after, err)
+		return nil, fmt.Errorf("box rows of %s: %w", id, err)
+	}
+	out, err := collectEvents(rows, id)
+	if err != nil {
+		return nil, fmt.Errorf("box rows of %s: %w", id, err)
 	}
 	return out, nil
 }

@@ -51,6 +51,23 @@ func TestNotifyLineTellsEachChangeOfTheLinesWords(t *testing.T) {
 	}
 }
 
+// A Box that starts adds the thread's Screen link without changing its words, so the line hears of it; a Box that only
+// moves on, or stops, adds nothing the line shows.
+func TestNotifyLineTellsABoxThatStarts(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Plain, domain.Running)
+	seen := h.watch()
+	h.ok(h.report(id, task.Report{Kind: task.BoxMoved, Box: domain.BoxStarting}))
+	if len(seen.line) != 1 {
+		t.Fatalf("told %d times of a Box that started, want once", len(seen.line))
+	}
+	h.ok(h.report(id, task.Report{Kind: task.BoxMoved, Box: domain.BoxReady}))
+	h.ok(h.report(id, task.Report{Kind: task.BoxMoved, Box: domain.BoxStopped}))
+	if len(seen.line) != 1 {
+		t.Errorf("told %d times after the Box was ready and stopped, want still once", len(seen.line))
+	}
+}
+
 // An answer to a parked task changes what it waits for and moves it between no states: the line hears of it, and of
 // the slot given back after, which NotifyMoved tells once.
 func TestNotifyLineTellsAnAnswerThatMovesNoState(t *testing.T) {

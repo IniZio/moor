@@ -30,6 +30,9 @@ func (s State) Live() bool {
 	return s == Queued || s == Starting || s == Running || s == Waiting || s == Delivering
 }
 
+// NotStarted is true while a task is queued or starting: it has no desk yet, so no agent or Box to reach.
+func (s State) NotStarted() bool { return s == Queued || s == Starting }
+
 // HasSession is true while the task's agent runs in its desk: running, or waiting with an answer owed and its agent
 // free to carry on.
 func (s State) HasSession() bool {
