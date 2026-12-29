@@ -184,11 +184,13 @@ type Host interface {
 	Place(ctx context.Context, p Place) (string, error)
 	Setup(ctx context.Context, s Setup, tail func(output string)) (SetupDone, error)
 	Down(ctx context.Context, f wire.Fence) error
-	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes. StartBox starts a stopped
-	// one and returns once it answers exec, true when it was stopped. Both leave a Box already so as it is.
+	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes; a Box asleep is woken first.
+	// StartBox starts a stopped one, or wakes a sleeping one, and returns once it answers exec. Both leave a Box already so as it is.
 	StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) error
 	// StartBox writes hosts into /etc/hosts, which Docker rewrites at each start, and tells note the rows of the start.
-	StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (bool, error)
+	StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (domain.BoxStart, error)
+	// SleepBox pauses the task's named running Box and pushes its memory out to swap, and gives what it still holds.
+	SleepBox(ctx context.Context, f wire.Fence, name domain.BoxName) (Slept, error)
 	// StartExec starts command in the task's running Box as the agent's shell commands run, detached, and returns at once
 	// with its number, which making its command file picks: see domain.Exec.
 	StartExec(ctx context.Context, task string, box domain.BoxName, dir, command string) (int, error)
@@ -245,6 +247,9 @@ type Host interface {
 	// Resumed records in the Box that a start of f carries on after a runner restart, and gives how many times it did.
 	Resumed(ctx context.Context, f wire.Fence) (int, error)
 }
+
+// Slept is what a sleeping Box still holds, in bytes, in memory and in swap.
+type Slept struct{ Memory, Swap uint64 }
 
 // ExecLook is how an exec stands, with Code its exit code once it ended, and Bytes the size of its log.
 type ExecLook struct {

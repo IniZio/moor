@@ -16,15 +16,49 @@ func (h *fakeHost) StopBox(_ context.Context, f wire.Fence, name domain.BoxName)
 	return err
 }
 
-func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (bool, error) {
+func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (domain.BoxStart, error) {
+	woke := h.partState(f.Task, name.Part()) == "paused"
 	started, err := h.setBox(f, name, "running")
-	if started {
+	switch {
+	case woke && started:
+		return domain.BoxWokeFromSleep, err
+	case started:
 		h.mu.Lock()
 		h.hostsAtStart = append(h.hostsAtStart, hosts)
 		h.mu.Unlock()
 		note(domain.PhaseMemory, wakeGuardOff)
+		return domain.BoxStartedFromStop, err
 	}
-	return started, err
+	return domain.BoxWasRunning, err
+}
+
+var fakeSlept = runner.Slept{Memory: 24 << 20, Swap: 333 << 20}
+
+func (h *fakeHost) SleepBox(_ context.Context, f wire.Fence, name domain.BoxName) (runner.Slept, error) {
+	if _, err := h.setBox(f, name, "paused"); err != nil {
+		return runner.Slept{}, err
+	}
+	h.mu.Lock()
+	h.sleeps = append(h.sleeps, name)
+	h.mu.Unlock()
+	return fakeSlept, nil
+}
+
+func (h *fakeHost) slept() []domain.BoxName {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.sleeps)
+}
+
+func (h *fakeHost) partState(task, part string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, p := range h.tasks[task].Parts {
+		if p.Name == part {
+			return p.State
+		}
+	}
+	return ""
 }
 
 // wakeGuardOff is the row every start of a stopped Box tells on the fake host.

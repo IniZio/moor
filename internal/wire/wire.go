@@ -25,8 +25,9 @@ import (
 // ProtoRevive is the first that reads TaskStart.Revive; an older runner would remove the exited parts and make them anew.
 // ProtoBoxScreen is the first that serves box.screen.
 // ProtoPartRevive is the first that lists each part's FinishedAt and RevivedAt.
+// ProtoBoxSleep is the first that serves box.sleep, answers BoxStartReply.Woke and tells RunnerReportReply.SwapFree.
 const (
-	Proto             = ProtoPartRevive
+	Proto             = ProtoBoxSleep
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -48,6 +49,7 @@ const (
 	ProtoRevive       = ProtoExecWatch + 1
 	ProtoBoxScreen    = ProtoRevive + 1
 	ProtoPartRevive   = ProtoBoxScreen + 1
+	ProtoBoxSleep     = ProtoPartRevive + 1
 )
 
 type Kind string
@@ -69,6 +71,8 @@ const (
 	// KindBoxStop stops a done task's Box container and keeps its filesystem, and KindBoxStart starts it again.
 	KindBoxStop  Kind = "box.stop"
 	KindBoxStart Kind = "box.start"
+	// KindBoxSleep pauses a Box and pushes its memory out to swap, keeping its processes; KindBoxStart wakes it as it was.
+	KindBoxSleep Kind = "box.sleep"
 	// KindBoxExec starts a command in a running Box, KindBoxExecWait waits a bounded time for it, KindBoxExecKill stops it.
 	KindBoxExec     Kind = "box.exec"
 	KindBoxExecWait Kind = "box.exec.wait"
@@ -418,12 +422,14 @@ type BoxSpec struct {
 	Save bool `json:"save,omitempty"`
 }
 
-// BoxStartReply says whether the Box was stopped and is now running and answering exec. False means it already ran.
+// BoxStartReply says whether the Box was stopped and is now running and answering exec. False means it already ran,
+// or woke: Woke says it was asleep and runs as it was, with Started false.
 // Created says the Box did not exist and was made from the Spec. CheckedOut is the detail of the checked-out note the
 // start wrote, Commit the whole hash checked out, and SetupFailed the tail of the setup output when setup failed, all empty
 // otherwise. PutBack names the saved files put back before a setup that worked; a failure names them in SetupFailed.
 type BoxStartReply struct {
 	Started     bool   `json:"started"`
+	Woke        bool   `json:"woke,omitempty"`
 	Created     bool   `json:"created,omitempty"`
 	CheckedOut  string `json:"checked_out,omitempty"`
 	Commit      string `json:"commit,omitempty"`

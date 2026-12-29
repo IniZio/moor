@@ -78,17 +78,20 @@ func (r *Runner) runBox(ctx context.Context, j *job, f wire.Fence, name domain.B
 		}
 		got.Created, got.Started = state != running, state != running
 	default:
-		if got.Started, err = r.cfg.Host.StartBox(ctx, f, name, b.EtcHosts, r.upNote(j, f)); err != nil {
+		started, err := r.cfg.Host.StartBox(ctx, f, name, b.EtcHosts, r.upNote(j, f))
+		if err != nil {
 			return got, fmt.Errorf("runner: start Box %s of %s: %w", name, f.Task, err)
 		}
+		got.Started, got.Woke = started == domain.BoxStartedFromStop, started == domain.BoxWokeFromSleep
 	}
 	return got, nil
 }
 
-// running and created are the states the host gives a running container and one made but never started.
+// running, created and paused are the states the host gives a running container, a made one never started, and a sleeping Box.
 const (
 	running = "running"
 	created = "created"
+	paused  = "paused"
 )
 
 // asField is the name as the port's structs carry it: empty for MainBox, as the rows and link messages do.
@@ -189,6 +192,51 @@ func (r *Runner) stopBoxes(st Stream, s wire.BoxStop, only domain.BoxName) error
 	return reply(st, struct{}{})
 }
 
+// boxSleep puts one Box of a task to sleep, or with no name every Box of it that runs, and leaves a stopped one. An older
+// fence or an unknown task is a no-op. Unlike boxStop it ends no command's record: the processes are all still there.
+func (r *Runner) boxSleep(st Stream) error {
+	var s wire.BoxSleep
+	if err := decode(st, &s); err != nil {
+		return err
+	}
+	var only domain.BoxName
+	if s.Name != "" {
+		var err error
+		if only, err = parseBox(s.Name); err != nil {
+			return err
+		}
+	}
+	j := r.job(s.Task)
+	j.op.Lock()
+	defer j.op.Unlock()
+	h, found, err := r.held(r.ctx, s.Task)
+	if err != nil {
+		return err
+	}
+	var slept wire.BoxSleepReply
+	if found && !wire.Newer(h.Fence, s.Fence) {
+		if slept.Boxes, err = r.sleepEach(h, only); err != nil {
+			return err
+		}
+	}
+	return reply(st, slept)
+}
+
+func (r *Runner) sleepEach(h Held, only domain.BoxName) ([]wire.BoxSlept, error) {
+	var out []wire.BoxSlept
+	for _, name := range boxesOf(h, only) {
+		if state := boxState(h, name); state != running && state != paused {
+			continue
+		}
+		held, err := r.cfg.Host.SleepBox(r.ctx, h.Fence, name)
+		if err != nil {
+			return nil, fmt.Errorf("runner: sleep Box %s of %s: %w", name, h.Fence.Task, err)
+		}
+		out = append(out, wire.BoxSlept{Name: name.Field(), Memory: held.Memory, Swap: held.Swap})
+	}
+	return out, nil
+}
+
 func boxesOf(h Held, only domain.BoxName) []domain.BoxName {
 	var out []domain.BoxName
 	for _, p := range h.Parts {
@@ -265,7 +313,7 @@ func (r *Runner) startStopped(ctx context.Context, j *job, v hostView, f wire.Fe
 	if err != nil {
 		return wire.BoxStartReply{}, fmt.Errorf("runner: start Box %s of %s: %w", name, f.Task, err)
 	}
-	return wire.BoxStartReply{Started: started}, nil
+	return wire.BoxStartReply{Started: started == domain.BoxStartedFromStop, Woke: started == domain.BoxWokeFromSleep}, nil
 }
 
 func (r *Runner) startSpecified(ctx context.Context, j *job, v hostView, s wire.BoxStart, name domain.BoxName) (wire.BoxStartReply, error) {

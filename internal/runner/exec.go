@@ -58,6 +58,8 @@ func (r *Runner) runningBox(f wire.Fence, field string) (domain.BoxName, error) 
 		why = wire.NoLaunch
 	case boxState(h, name) == Missing:
 		why = fmt.Sprintf("this task has no Box %s", name)
+	case boxState(h, name) == paused:
+		why = fmt.Sprintf("Box %s is asleep. A reply in its thread wakes it", name)
 	case boxState(h, name) != running:
 		why = fmt.Sprintf("Box %s is stopped", name)
 	default:

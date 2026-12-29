@@ -34,14 +34,21 @@ func (h *fakeHost) StopBox(_ context.Context, f wire.Fence, name domain.BoxName)
 	return err
 }
 
-func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, _ func(phase, detail string)) (bool, error) {
+func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, _ func(phase, detail string)) (domain.BoxStart, error) {
 	started, err := h.setBox(f.Task, name.Part(), "running")
 	if started {
 		h.mu.Lock()
 		h.hosts = append(h.hosts, hosts)
 		h.mu.Unlock()
+		return domain.BoxStartedFromStop, err
 	}
-	return started, err
+	return domain.BoxWasRunning, err
+}
+
+// SleepBox pauses the Box part, as Docker does; no portal test sleeps a Box yet.
+func (h *fakeHost) SleepBox(_ context.Context, f wire.Fence, name domain.BoxName) (runner.Slept, error) {
+	_, err := h.setBox(f.Task, name.Part(), "paused")
+	return runner.Slept{}, err
 }
 
 func (h *fakeHost) setBox(task, part, state string) (bool, error) {

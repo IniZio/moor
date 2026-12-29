@@ -378,6 +378,9 @@ func (d *Docker) Down(ctx context.Context, k Key) error {
 
 // removeContainers removes the task's containers, waiting out a removal of them already in progress.
 func (d *Docker) removeContainers(ctx context.Context, t domain.TaskID, have []Container) error {
+	if err := d.unpauseAll(ctx, have); err != nil {
+		return err
+	}
 	names := make([]string, len(have))
 	for i, c := range have {
 		names[i] = c.Name

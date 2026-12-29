@@ -12,47 +12,54 @@ import (
 )
 
 // StopBox stops the task's Box n, which ends its processes and its inner Docker and keeps its filesystem and volumes.
-// A Box that is not running, or a task the host does not have, is left as it is.
+// A Box asleep is woken first, so its processes get the stop as a running Box's do. A Box that is not running, or a task the
+// host does not have, is left as it is.
 func (d *Docker) StopBox(ctx context.Context, k Key, n domain.BoxName) error {
 	c, ok, err := d.box(ctx, k, n)
-	if err != nil || !ok || !c.Running {
+	if err != nil || !ok || !c.alive() {
+		return err
+	}
+	if err := d.unpauseAll(ctx, []Container{c}); err != nil {
 		return err
 	}
 	_, err = d.run(ctx, "stop", c.Name)
 	return err
 }
 
-// StartBox starts the stopped Box n and returns once it answers exec as Up's probe asks, true when it was stopped. Docker
-// writes /etc/hosts again at each start, so hosts are written again too. A start whose memory guard is off tells note
-// why, as Up does; note may be nil.
-func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []domain.EtcHost, note func(phase, detail string)) (bool, error) {
+// StartBox starts the stopped Box n and returns once it answers exec as Up's probe asks, and says what it did: the Box ran
+// already, was stopped, or was asleep and woke. A wake is an unpause and the swap limit put back; its processes never
+// stopped, so hosts, the uid and the probe are left alone. Docker writes /etc/hosts again at each start, so a start writes
+// hosts again too. A start whose memory guard is off tells note why, as Up does; note may be nil.
+func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []domain.EtcHost, note func(phase, detail string)) (domain.BoxStart, error) {
 	c, ok, err := d.box(ctx, k, n)
 	switch {
 	case err != nil:
-		return false, err
+		return domain.BoxWasRunning, err
 	case !ok:
-		return false, fmt.Errorf("%w: %s has no Box %s", ErrNotUp, k.Task, n)
+		return domain.BoxWasRunning, fmt.Errorf("%w: %s has no Box %s", ErrNotUp, k.Task, n)
+	case c.State == statePaused:
+		return domain.BoxWokeFromSleep, d.wake(ctx, c.Name)
 	case c.Running:
-		return false, nil
+		return domain.BoxWasRunning, nil
 	}
 	if _, err := d.run(ctx, "start", c.Name); err != nil {
-		return false, err
+		return domain.BoxWasRunning, err
 	}
 	if err := d.ownUID(ctx, c.Name); err != nil {
-		return false, err
+		return domain.BoxWasRunning, err
 	}
 	if err := d.giveToAgent(ctx, c.Name, hosts); err != nil {
-		return false, err
+		return domain.BoxWasRunning, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
 	if err := d.waitPart(ctx, c.Name, probe(Box)); err != nil {
-		return true, err
+		return domain.BoxStartedFromStop, err
 	}
 	if g := d.guardBox(ctx, c.Name); !g.On && note != nil {
 		note(domain.PhaseMemory, g.Note())
 	}
-	return true, nil
+	return domain.BoxStartedFromStop, nil
 }
 
 // ErrOldUID says a Box was made when Boxes ran as another uid: its files are that uid's, so it cannot start again.
