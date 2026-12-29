@@ -7,11 +7,37 @@ usage() { echo "usage: phone up | phone down | phone adb <adb arguments> | phone
 running() { [ "$(docker inspect -f '{{.State.Running}}' $c 2>/dev/null)" = true ]; }
 booted() { [ "$(docker exec $c adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
 started() { docker logs $c 2>&1 | sed -n 's/^moor-phone: start //p' | tail -1; }
+anr() { docker exec $c adb shell dumpsys window 2>/dev/null | sed -n 's/.*mCurrentFocus=.*Application Not Responding: \([^}]*\)}.*/\1/p' | head -1; }
+# drawn: some pixel of the phone's window on the display is lit, as the status bar of a phone that draws always is.
+drawn() {
+  w=$(docker exec $c xwininfo -root -tree 2>/dev/null | sed -n 's/^ *\(0x[0-9a-f]*\) "Android Emulator - moor:.*/\1/p' | head -1)
+  [ -n "$w" ] && info=$(docker exec $c xwininfo -id "$w" 2>/dev/null) || return 1
+  g() { echo "$info" | sed -n "s/.*$1: *//p"; }
+  ffmpeg -loglevel error -f x11grab -video_size "$(g Width)x$(g Height)" -i ":0+$(g 'Absolute upper-left X'),$(g 'Absolute upper-left Y')" \
+    -frames:v 1 -vf format=gray,scale=32:32 -f rawvideo - 2>/dev/null | od -An -v -tu1 | tr -s ' ' '\n' | awk '$1 > 24 { lit = 1 } END { exit !lit }'
+}
+loaded() { docker logs $c 2>&1 | sed -n "s/.*Successfully loaded snapshot '[^']*' using \([0-9]*\) ms.*/\1/p" | tail -1; }
 need() { running || { echo "phone: no phone is running; run phone up first" >&2; exit 1; }; }
+
+usable() {
+  t1=$(date +%s) ok=0
+  while [ $ok -lt 3 ]; do
+    hung=$(anr)
+    if [ -n "$hung" ] || [ $(($(date +%s) - t1)) -ge 60 ]; then
+      ms=$(loaded)
+      [ -n "$hung" ] && why="$hung is not responding" || why="its window on the display stayed black for 60 s"
+      docker kill $c >/dev/null 2>&1
+      echo "phone: booted in $(($(date +%s) - t0)) s but not usable: $why${ms:+; its saved state took $((ms / 1000)) s to load, 5 to 7 s when the Box has the CPU}. It is stopped unsaved, so the next phone up cold boots it with its data." >&2
+      exit 1
+    fi
+    if drawn; then ok=$((ok + 1)); else ok=0; fi
+    sleep 1
+  done
+}
 
 up() {
   t0=$(date +%s)
-  if running && booted; then echo "phone ready in 0 s: already running"; return; fi
+  if running && booted; then usable; echo "phone ready in 0 s: already running"; return; fi
   if ! running; then
     [ -c /dev/kvm ] || { echo "phone: this Box has no /dev/kvm, so the emulator cannot run" >&2; exit 1; }
     if ! docker image inspect "$image" >/dev/null 2>&1; then
@@ -34,6 +60,7 @@ up() {
     fi
     sleep 1
   done
+  usable
   kind=$(started)
   case $kind in
     first)
