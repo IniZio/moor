@@ -295,7 +295,7 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 		}
 		b.seenIDs[d.ID] = true
 	}
-	if b.review != "" && wordsOf(text) == b.review {
+	if b.review != "" && wordsOf(strings.TrimPrefix(strings.TrimSpace(text), domain.ReviewOpening)) == b.review {
 		b.add(at, threadItem{Kind: itemSource, Line: reviewLine, Glyph: "history", Paras: paragraphs(b.reviewText)})
 		return
 	}

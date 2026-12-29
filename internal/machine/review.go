@@ -87,6 +87,6 @@ func (h *holding) review(ctx context.Context, t domain.Task) error {
 func (h *holding) typeReview(ctx context.Context, t domain.Task) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, replyWait)
 	defer cancel()
-	waits, err := h.c.Type(ctx, t.ID, t.ReviewPrompt, "")
+	waits, err := h.c.Type(ctx, t.ID, domain.ReviewLine(t.ReviewPrompt), "")
 	return waits != "", err
 }
