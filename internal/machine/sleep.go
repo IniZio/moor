@@ -108,7 +108,8 @@ func heldWords(memory, swap uint64) string {
 	return domain.Size(int64(memory)) + " in memory, " + domain.Size(int64(swap)) + " in swap" //nolint:gosec // a Box holds far under 8 EiB
 }
 
-// wakeBoxes wakes the Boxes names of t that its rows do not say are ready. It is false when a Box is busy with another
+// wakeBoxes wakes the Boxes names of t that its rows do not say are ready, or that the runner's last listing shows paused,
+// as a sleep whose reply was lost leaves a ready row over a paused Box. It is false when a Box is busy with another
 // call, the link cut a wake short or the task moved on, so what follows the wake waits for a later tick.
 func (h *holding) wakeBoxes(ctx context.Context, t domain.Task, names []domain.BoxName) bool {
 	if len(names) == 0 || !h.boxOps() {
@@ -137,10 +138,18 @@ func (h *holding) wakeBox(ctx context.Context, t domain.Task, n domain.BoxName) 
 	if err != nil {
 		return err
 	}
-	if prior, _ := priorOf(boxes, n); prior != domain.BoxReady {
+	if prior, _ := priorOf(boxes, n); prior != domain.BoxReady || slices.Contains(h.listedPaused(t.ID), n) {
 		_, err = h.sendBoxStart(ctx, t, n, prior, start)
 	}
 	return err
+}
+
+func (h *holding) listedPaused(id domain.TaskID) []domain.BoxName {
+	i := slices.IndexFunc(h.listed, func(lt wire.ListedTask) bool { return lt.Task == string(id) })
+	if i < 0 {
+		return nil
+	}
+	return pausedBoxes(h.listed[i])
 }
 
 // awakeOrAsleep is the Boxes of boxes that are ready or asleep: a ready one may be falling asleep under its lock.

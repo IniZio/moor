@@ -245,6 +245,43 @@ func TestBoxStartWakesAnAsleepBoxWithNoRestart(t *testing.T) {
 	}
 }
 
+func TestATickWakesABoxTheRunnerListsPausedUnderAReadyRow(t *testing.T) {
+	k := boxRig(t, wire.ProtoBoxSleep)
+	if _, err := k.svc.Report(context.Background(), "t1", task.Report{Kind: task.BoxMoved, Run: 1, Box: domain.BoxReady}); err != nil {
+		t.Fatal(err)
+	}
+	k.link.parts["t1"][1].State = "paused"
+	k.tick()
+	if n := k.link.count(wire.KindBoxStart); n != 1 || k.link.boxState("t1") != "running" {
+		t.Fatalf("%d box.start with the Box %s, want one wake of the paused Box", n, k.link.boxState("t1"))
+	}
+	if got := k.boxStates("t1"); got[len(got)-1] != "ready:" {
+		t.Fatalf("Box rows %q, want it ready", got)
+	}
+}
+
+func TestASleepWhoseReplyWasLostIsWokenBeforeTheSlotBackLine(t *testing.T) {
+	k := sleepRig(t)
+	k.link.sleepErr = &wire.Error{Code: wire.CodeCancelled, Msg: "the link closed"}
+	k.link.sleepPaused = true
+	k.tick()
+	if got := k.boxStates("t1"); got[len(got)-1] != "ready:" || k.link.boxState("t1") != "paused" {
+		t.Fatalf("Box rows %q with the Box %s, want a ready row over a paused Box", got, k.link.boxState("t1"))
+	}
+	k.answer("t1")
+	k.tick()
+	k.placeOnce()
+	k.link.mu.Lock()
+	start, send := slices.Index(k.link.ops, wire.KindBoxStart), slices.Index(k.link.ops, wire.KindTermSend)
+	k.link.mu.Unlock()
+	if start < 0 || send < 0 || start > send || k.link.boxState("t1") != "running" {
+		t.Fatalf("box.start at %d and the line at %d of the ops with the Box %s, want the wake first", start, send, k.link.boxState("t1"))
+	}
+	if got := k.sentTexts(); !slices.Equal(got, []string{"moor: this task has its machine slot again."}) {
+		t.Fatalf("typed %q, want only that the slot is back", got)
+	}
+}
+
 // sleep pauses the task's running Box and tells it holds 24 MiB in memory and 333 MiB in swap.
 func (l *fakeLink) sleep(body, out any) (Stream, error) {
 	if l.inSleep != nil {
