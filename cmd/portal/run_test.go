@@ -175,7 +175,7 @@ func TestTheAgentPartShowsTheTerminalAreaNotConnectedWithTheInputOff(t *testing.
 	a.seedRun("7")
 	agent := a.do(get("Mia", "/tasks/7/agent"))
 	agent.has(t, http.StatusOK, "The terminal is not connected yet.", `aria-label="Message the agent"`, `placeholder="Message the agent"`, `id="keys">Connecting to the agent…</span>`,
-		`id="term"`, `hx-preserve="true"`, `data-task="7"`, `data-me="Mia"`, `data-readonly="false"`, `src="/static/term.js"`)
+		`id="term" class="mo-term-body" data-own-dom`, `data-task="7"`, `data-me="Mia"`, `data-readonly="false"`, `src="/static/term.js"`)
 	a.do(get("Mia", "/tasks/7/review")).has(t, http.StatusOK, "The task has not reached this part yet.")
 	a.do(get("Mia", "/tasks/7/nonsense")).has(t, http.StatusNotFound)
 	a.do(get("Mia", "/tasks/99/agent")).has(t, http.StatusNotFound)
