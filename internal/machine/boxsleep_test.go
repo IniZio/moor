@@ -317,3 +317,35 @@ func (l *fakeLink) boxState(task string) string {
 	}
 	return ""
 }
+
+// A person's line that is not an answer, to a task parked while it waits for a person with its Box asleep, asks for the
+// slot and waits for the wake, as an answer does: the Box is started and ready before the line is typed, and the ask
+// stays open.
+func TestALineToAParkedTaskIsTypedOnlyOnceItsBoxIsAwake(t *testing.T) {
+	k := sleepRig(t)
+	k.tick()
+	said := domain.MessageData{Role: domain.RolePerson, By: "mei", Text: "and the header", Source: domain.SourceTyped, ID: "line-header", Held: domain.HeldScreen}
+	if _, err := k.svc.Hear(context.Background(), "t1", said); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.load("t1"); got.Awaits != domain.AwaitsSlotAsked || len(k.sentTexts()) != 0 {
+		t.Fatalf("t1 awaits %q with %q typed, want its slot asked and the line held", got.Awaits, k.sentTexts())
+	}
+	k.tickOnce()
+	k.h.retypeWakeLines(context.Background())
+	k.link.mu.Lock()
+	start, send := slices.Index(k.link.ops, wire.KindBoxStart), slices.Index(k.link.ops, wire.KindTermSend)
+	k.link.mu.Unlock()
+	if start < 0 || send < 0 || start > send {
+		t.Fatalf("box.start at %d and the first line at %d of the ops, want the wake first", start, send)
+	}
+	if got := k.boxStates("t1"); got[len(got)-1] != "ready:" {
+		t.Fatalf("Box rows %q, want it ready", got)
+	}
+	if got := k.sentTexts(); !slices.Equal(got, []string{domain.SlotBackLine, "and the header"}) {
+		t.Fatalf("typed %q, want the slot-back line, then the person's line once", got)
+	}
+	if got := k.load("t1"); !got.WaitsForPerson() || got.HoldsNoSlot() {
+		t.Fatalf("t1 = %s awaits %q, want it holding its slot with its ask open", got.State, got.Awaits)
+	}
+}
