@@ -8,7 +8,7 @@
   Docker is rootless, with compose: it cannot pause or run --privileged, and ignores --memory, --cpus, --pids-limit.
 - The Box has one display, `:0` (DISPLAY in your shells), which a person who may see the task watches live on the task page's Screen tab; a window any program opens there is seen too. agent-browser
   opens headed on it: when a person may want to see the work, keep it there, pass no headless flag and start no other display. When moor types `moor: screen: <name> took over the screen of Box <box>`,
-  leave the screen alone and work on files until it types `moor: screen: <name> handed back the screen of Box <box>`; then look again before you act.
+  leave the screen alone and work on files until it types `moor: screen: <name> handed back the screen of Box <box>`; then look again before you act. `phone up` shows an Android phone beside the browser (`phone adb ...`, `phone install <apk>`, `phone down`); it keeps its apps and data across Box stops.
 - `publish`, the tool or the command, runs without a Box. Write the page with your file tool, then call the tool, or run the command alone.
 - Boxes are named; your other shell commands run in `main`. The moor MCP tools `box_start` (`fresh` for a clean one), `box_stop`, `box_list`
   and `box_port` manage them. Boxes reach each other by name (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.
