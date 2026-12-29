@@ -32,8 +32,7 @@ func TestBoxBrowserAsksForNoHostOnItsOwn(t *testing.T) {
 	box := d.name(key.Task, string(Box))
 	agent := func(script string) (string, error) { return inBox(d, key.Task, script) }
 	dockerExec := func(script string) (string, error) {
-		out, err := exec.Command("docker", "exec", "-e", "DISPLAY=:0", "-e", "AGENT_BROWSER_NO_XVFB=1",
-			"-e", "AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium", box, "sh", "-c", script).CombinedOutput()
+		out, err := exec.Command("docker", "exec", "-e", "DISPLAY=:0", "-e", "AGENT_BROWSER_NO_XVFB=1", box, "sh", "-c", script).CombinedOutput()
 		return strings.TrimSpace(string(out)), err
 	}
 	serve := "mkdir -p /tmp/page && echo '<title>local</title>ok' >/tmp/page/index.html && " +
