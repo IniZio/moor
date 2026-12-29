@@ -12,6 +12,10 @@ if [ "$1" = "--held" ]; then
 	[ -n "$mine" ]
 	exit
 fi
+case " ${GOFLAGS:-} " in
+*" -trimpath "*) ;;
+*) GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"; export GOFLAGS ;;
+esac
 run() {
 	if [ "${MOOR_HOST_NICE:-1}" != 0 ] && command -v nice >/dev/null 2>&1; then exec nice -n 19 "$@"; fi
 	exec "$@"
