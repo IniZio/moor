@@ -29,7 +29,7 @@
   .mo-box-xterm { flex: 1 1 0; min-block-size: 0; }
   .mo-screen-body { display: flex; padding: 0; }
   .mo-screen-body[hidden] { display: none; }
-  .mo-screen-host { flex: 1 1 0; min-block-size: 0; display: flex; }
+  .mo-screen-host { display: none; }
   .mo-screen-frame { flex: 1 1 0; border: 0; inline-size: 100%; block-size: 100%; }
 
   /* The log variant is a repository's build output: as tall as its lines, scrolled by keyboard, its corners smaller. */
