@@ -192,9 +192,9 @@ type Host interface {
 	// with its number, which making its command file picks: see domain.Exec.
 	StartExec(ctx context.Context, task string, box domain.BoxName, dir, command string) (int, error)
 	LookExec(ctx context.Context, task string, box domain.BoxName, n int) (ExecLook, error)
-	// LookExecs is how every exec of the Box with a command file stands, by number, in one look. One the look could
-	// not read is left out, and looked at alone with LookExec.
-	LookExecs(ctx context.Context, task string, box domain.BoxName) (map[int]ExecLook, error)
+	// LookExecs is how the execs of the Box named in only stand, by number, in one look, or every exec with a command
+	// file when none is named. One the look could not read is left out, and looked at alone with LookExec.
+	LookExecs(ctx context.Context, task string, box domain.BoxName, only ...int) (map[int]ExecLook, error)
 	// ReadExec gives at most size bytes of exec n's log from off.
 	ReadExec(ctx context.Context, task string, box domain.BoxName, n int, off, size int64) (string, error)
 	// ShareFiles lists the regular files at path on the task's desk share, as wire.ResultScan asks. A path that is not

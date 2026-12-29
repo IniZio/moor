@@ -117,6 +117,7 @@ type fakeHost struct {
 	// execLooks and boxLooks count the looks at one exec and at all of a Box's.
 	execLooks, boxLooks int
 	warmSaves
+	lookedFor [][]int
 }
 
 func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images, keep []string) ([]runner.RemovedImage, error) {

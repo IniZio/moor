@@ -285,6 +285,9 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
 	f := factsView{State: stateLabel(t), Dur: lasted(t.CreatedAt.Add(tl.idle), endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
+	if p, ok := prepareStartOf(t, tl.names); ok {
+		f.DetailURL = p.href
+	}
 	f.NoTree = t.Layout() == domain.LayoutPerRepo && !t.Lock.TreeOf(t.Repo)
 	if c, ok := tl.checkouts[t.Layout().Dir(t.Repo)]; ok {
 		f.Ref, f.Commit, f.Failed = c.ref, c.commit, c.failed
@@ -297,8 +300,30 @@ func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
 	return f
 }
 
+// prepareStart is how a page words the start of a Prepare task from its mark: who started it, the act, the page of the
+// thread an Apply came from, and the thread's source line. ok is false for any other task.
+type prepareStart struct{ by, how, href, source string }
+
+func prepareStartOf(t domain.Task, n personNames) (prepareStart, bool) {
+	if t.Prepare == nil {
+		return prepareStart{}, false
+	}
+	who := n.label(t.StartedBy)
+	switch {
+	case t.Prepare.Asked != "":
+		thread := "task #" + string(t.Prepare.Asked)
+		return prepareStart{by: who, how: "Apply in " + thread, href: "/tasks/" + string(t.Prepare.Asked), source: "Prepare · Apply by " + who + " in " + thread}, true
+	case t.StartedBy.Kind() == domain.PersonEvent:
+		return prepareStart{by: "moor", how: "no ready state for the setup line", source: "Prepare · started by moor"}, true
+	}
+	return prepareStart{by: who, how: "Prepare now", source: "Prepare · Prepare now by " + who}, true
+}
+
 // startedBy names who started the task. A task an event started says which kind.
 func startedBy(t domain.Task, n personNames) string {
+	if p, ok := prepareStartOf(t, n); ok {
+		return p.by
+	}
 	if source, ok := t.StartedBy.Event(); ok {
 		return "a " + string(source) + " event"
 	}
@@ -306,6 +331,9 @@ func startedBy(t domain.Task, n personNames) string {
 }
 
 func startedDetail(t domain.Task) string {
+	if p, ok := prepareStartOf(t, nil); ok {
+		return p.how
+	}
 	switch {
 	case t.Spec == nil:
 		return "from a prompt"

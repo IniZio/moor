@@ -48,6 +48,12 @@ var twoQuestions = scene{
 
 // slacked is a task a person started in Slack, so its page names the writer there as it names one on GitHub, and the reply
 // that went back to the thread.
+// appliedPrepare is the Prepare that Mia's Apply of a setup line in the slacked thread queued, seeded right after it.
+var appliedPrepare = scene{
+	by: "Mia", repo: "example-org/shop-web", prompt: "Prepare this repository, so that later tasks start in a Box where its setup command has already run.",
+	ago: 8 * time.Minute, applied: true, setUp: true, then: steps(published("Prepared: make setup ran in 2m 10s.")),
+}
+
 var slacked = scene{
 	by: "Mia", repo: "example-org/shop-web", prompt: "Fix the login copy", ago: 12 * time.Minute, setUp: true,
 	then: steps(

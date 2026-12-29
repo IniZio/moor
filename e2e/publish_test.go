@@ -160,7 +160,7 @@ func reviewOnce(t *testing.T, pt *portal, id, desk string, snap snapshot) {
 	if strings.Count(played, "heard Check your page") != 1 || strings.Count(played, "publish rc=0") < 2 {
 		t.Errorf("the stand-in's record:\n%s", played)
 	}
-	typed := strings.Count(screenText(t, pt, id), "standin heard: Check your page")
+	typed := strings.Count(screenText(t, pt, id), "standin heard: "+domain.ReviewOpening+"Check your page")
 	if typed != 1 {
 		t.Errorf("the review prompt shows %d times on the session's screen", typed)
 	}

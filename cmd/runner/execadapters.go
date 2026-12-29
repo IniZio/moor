@@ -40,8 +40,8 @@ func (h host) LookExec(ctx context.Context, task string, box domain.BoxName, n i
 	return runner.ExecLook(got), nil
 }
 
-func (h host) LookExecs(ctx context.Context, task string, box domain.BoxName) (map[int]runner.ExecLook, error) {
-	got, err := h.d.LookExecs(ctx, domain.TaskID(task), boxOf(box))
+func (h host) LookExecs(ctx context.Context, task string, box domain.BoxName, only ...int) (map[int]runner.ExecLook, error) {
+	got, err := h.d.LookExecs(ctx, domain.TaskID(task), boxOf(box), only...)
 	if err != nil {
 		return nil, fmt.Errorf("in the Box: %w", err)
 	}

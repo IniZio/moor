@@ -43,7 +43,7 @@ func TestAForgeThatFailsAfterAGoodListKeepsTheMenusAndSaysHowOldTheListIs(t *tes
 	r.do(get("Mia", "/tasks")).has(t, http.StatusOK, shop)
 	r.fake.FailListing(http.StatusTooManyRequests, "API rate limit exceeded")
 	r.portal.repos.Refresh(context.Background())
-	stale := "The repository list is under a minute old: GitHub could not be reached (rate limit)."
+	stale := "The repository list is under a minute old: GitHub rate-limited moor and asked it to wait 60 minutes. moor fetches the list again by itself."
 	r.do(get("Mia", "/tasks")).has(t, http.StatusOK, shop, stale)
 	r.do(get("Mia", "/repositories")).has(t, http.StatusOK, stale)
 	if got := r.hook("d-1", "opened", "5f0e2b19c4d7"); len(got.Tasks) == 0 {
@@ -55,7 +55,7 @@ func TestAForgeThatFailsFromTheStartSaysThereIsNoListAndDropsNoDelivery(t *testi
 	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.fake.FailListing(http.StatusUnauthorized, "Bad credentials")
-	none := "There is no repository list yet: GitHub could not be reached (bad credentials)."
+	none := "There is no repository list yet: GitHub refused the sign-in of the GitHub App. Check its App id and private key in Connections."
 	r.do(get("Mia", "/tasks")).has(t, http.StatusOK, none)
 	r.do(get("Mia", "/repositories")).has(t, http.StatusOK, none)
 	r.do(startJSON("Mia", "example-org/shop-web", "go")).has(t, http.StatusUnprocessableEntity, none)

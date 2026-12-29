@@ -72,7 +72,7 @@ func (h *fakeHost) LookExec(_ context.Context, _ string, _ domain.BoxName, n int
 }
 
 // LookExecs finds none: a runner that starts watches no exec of this host.
-func (h *fakeHost) LookExecs(context.Context, string, domain.BoxName) (map[int]runner.ExecLook, error) {
+func (h *fakeHost) LookExecs(context.Context, string, domain.BoxName, ...int) (map[int]runner.ExecLook, error) {
 	return nil, nil
 }
 
