@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -30,8 +31,14 @@ type BoxScreens interface {
 // the tab both ask it, so a narrower rule here narrows both.
 var watchScreen = seeTask
 
-// screenWatch is the mode of every screen address until a person may take a screen over.
-const screenWatch = "watch"
+// screenMode is what a screen address lets its viewer do: watch the display, or steer it while holding the task's
+// screen seat. Who may steer is who may steer the task, asked when the address is made.
+type screenMode string
+
+const (
+	screenWatch screenMode = "watch"
+	screenSteer screenMode = "steer"
+)
 
 // screenLife is how long a screen address lets its viewer connect. The stream it opened lives on after.
 const screenLife = 60 * time.Second
@@ -59,7 +66,7 @@ type screenPass struct {
 	Person domain.Person
 	Task   domain.TaskID
 	Box    domain.BoxName
-	Mode   string
+	Mode   screenMode
 }
 
 // screenReady opens the stream: the binary messages after it are the Box's RFB bytes.
@@ -81,14 +88,14 @@ func (s *server) servesScreens() bool { return s.deps.Screens != nil && len(s.cf
 
 func (s *server) screenSum(p screenPass, exp string) []byte {
 	mac := hmac.New(sha256.New, s.cfg.ScreenKey)
-	mac.Write([]byte("box screen\x00" + string(p.Person) + "\x00" + string(p.Task) + "\x00" + string(p.Box) + "\x00" + p.Mode + "\x00" + exp))
+	mac.Write([]byte("box screen\x00" + string(p.Person) + "\x00" + string(p.Task) + "\x00" + string(p.Box) + "\x00" + string(p.Mode) + "\x00" + exp))
 	return mac.Sum(nil)
 }
 
 // screenAddress is the path and query of the websocket that opens p's screen until expiry.
 func (s *server) screenAddress(p screenPass, expiry time.Time) string {
 	exp := strconv.FormatInt(expiry.Unix(), 10)
-	q := url.Values{"person": {string(p.Person)}, "box": {string(p.Box)}, "mode": {p.Mode}, "exp": {exp}, "sig": {base64.RawURLEncoding.EncodeToString(s.screenSum(p, exp))}}
+	q := url.Values{"person": {string(p.Person)}, "box": {string(p.Box)}, "mode": {string(p.Mode)}, "exp": {exp}, "sig": {base64.RawURLEncoding.EncodeToString(s.screenSum(p, exp))}}
 	return "/api/tasks/" + url.PathEscape(string(p.Task)) + "/box-screen?" + q.Encode()
 }
 
@@ -96,24 +103,40 @@ func (s *server) screenAddress(p screenPass, expiry time.Time) string {
 func (s *server) signedPass(r *http.Request) (screenPass, bool) {
 	q := r.URL.Query()
 	name, err := domain.ParseBoxName(q.Get("box"))
-	p := screenPass{Person: domain.Person(q.Get("person")), Task: taskID(r), Box: name, Mode: q.Get("mode")}
+	p := screenPass{Person: domain.Person(q.Get("person")), Task: taskID(r), Box: name, Mode: screenMode(q.Get("mode"))}
 	unix, errExp := strconv.ParseInt(q.Get("exp"), 10, 64)
 	sig, errSig := base64.RawURLEncoding.DecodeString(q.Get("sig"))
-	return p, err == nil && errExp == nil && errSig == nil && q.Get("box") == string(name) && p.Mode == screenWatch &&
+	return p, err == nil && errExp == nil && errSig == nil && q.Get("box") == string(name) && (p.Mode == screenWatch || p.Mode == screenSteer) &&
 		goodPerson(string(p.Person)) && s.now().Before(time.Unix(unix, 0)) && hmac.Equal(sig, s.screenSum(p, q.Get("exp")))
 }
 
-// screenAddressFor serves POST /api/tasks/{id}/box-screen/address?box= to a person who may watch the task: an address
-// of the screen of the Box named, main when none, which the tab's viewer connects with once.
+// screenAddressReply is a signed address and whether it steers, so the viewer passes the person's input on.
+type screenAddressReply struct {
+	Address string `json:"address"`
+	Steer   bool   `json:"steer,omitempty"`
+}
+
+// screenAddressFor serves POST /api/tasks/{id}/box-screen/address?box=&mode= to a person who may watch the task: an
+// address of the screen of the Box named, main when none, which the tab's viewer connects with once. Mode steer, which
+// takes the screen over, is made only for a person who may steer the task.
 func (s *server) screenAddressFor(w http.ResponseWriter, r *http.Request) {
-	name, err := domain.ParseBoxName(r.URL.Query().Get("box"))
+	q := r.URL.Query()
+	name, err := domain.ParseBoxName(q.Get("box"))
+	mode := screenMode(cmp.Or(q.Get("mode"), string(screenWatch)))
+	if err == nil && mode != screenWatch && mode != screenSteer {
+		err = errors.New("mode is watch or steer")
+	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	p := screenPass{Person: personOf(r.Context()), Task: taskID(r), Box: name, Mode: screenWatch}
+	if why := sightOf(r.Context()).Refusal(taskOf(r.Context()).Repo); mode == screenSteer && why != "" {
+		refusal(w, r, http.StatusForbidden, why)
+		return
+	}
+	p := screenPass{Person: personOf(r.Context()), Task: taskID(r), Box: name, Mode: mode}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]string{"address": s.screenAddress(p, s.now().Add(screenLife))})
+	writeJSON(w, http.StatusOK, screenAddressReply{Address: s.screenAddress(p, s.now().Add(screenLife)), Steer: mode == screenSteer})
 }
 
 // screenViewerPolicy sandboxes the viewer even outside the tab's frame, to the portal's own scripts, socket and pages.
@@ -183,10 +206,15 @@ func (s *server) localBoxScreen(w http.ResponseWriter, r *http.Request) {
 	if err == nil && nameErr != nil {
 		err = &wire.Error{Code: wire.CodeRefused, Msg: nameErr.Error()}
 	}
-	s.screen(w, r, screenPass{Person: personOf(r.Context()), Task: id, Box: name, Mode: screenWatch}, err)
+	mode := screenWatch
+	if r.URL.Query().Get("mode") == string(screenSteer) {
+		mode = screenSteer
+	}
+	s.screen(w, r, screenPass{Person: personOf(r.Context()), Task: id, Box: name, Mode: mode}, err)
 }
 
-// screen serves one viewer on the replica that holds the link and carries bytes both ways until either end goes.
+// screen serves one viewer on the replica that holds the link and carries bytes both ways until either end goes. A
+// steering viewer holds the task's screen seat while it lasts, and is closed once another person takes it.
 func (s *server) screen(w http.ResponseWriter, r *http.Request, p screenPass, routeErr error) {
 	rc := http.NewResponseController(w)
 	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
@@ -198,7 +226,7 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request, p screenPass, ro
 	c.SetReadLimit(maxMessage)
 	var st io.ReadWriteCloser
 	if routeErr == nil {
-		st, routeErr = s.deps.Screens.BoxScreen(r.Context(), p.Task, p.Box, false)
+		st, routeErr = s.deps.Screens.BoxScreen(r.Context(), p.Task, p.Box, p.Mode == screenSteer)
 	}
 	if routeErr != nil {
 		state, ok := s.stateOf(r.Context(), p.Task)
@@ -219,7 +247,20 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request, p screenPass, ro
 		}
 	}()
 	go ping(ctx, c)
-	screenIn(ctx, c, st)
+	var dropped <-chan struct{}
+	if p.Mode == screenSteer {
+		v, name := s.takeScreen(ctx, p)
+		defer s.handBack(ctx, p, v, name)
+		dropped = v.Dropped
+		go func() {
+			select {
+			case <-dropped:
+				_ = c.Close(closeSeatTaken, "another person took over the screen")
+			case <-ctx.Done():
+			}
+		}()
+	}
+	screenIn(ctx, c, st, dropped)
 }
 
 // screenOut sends the Box's bytes to the browser until either end goes. It says whether the screen ended in the Box.
@@ -236,12 +277,18 @@ func screenOut(ctx context.Context, c *websocket.Conn, st io.Reader) bool {
 	}
 }
 
-// screenIn passes the viewer's RFB messages to the Box until either end goes.
-func screenIn(ctx context.Context, c *websocket.Conn, st io.Writer) {
+// screenIn passes the viewer's RFB messages to the Box until either end goes, and none once dropped closes: a steering
+// viewer whose seat another person took passes nothing more on.
+func screenIn(ctx context.Context, c *websocket.Conn, st io.Writer, dropped <-chan struct{}) {
 	for {
 		typ, b, err := c.Read(ctx)
 		if err != nil {
 			return
+		}
+		select {
+		case <-dropped:
+			return
+		default:
 		}
 		if typ != websocket.MessageBinary {
 			continue

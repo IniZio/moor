@@ -67,8 +67,8 @@ func (k *Keyboard) Join(id domain.TaskID, person domain.Person, name string, ste
 	return v
 }
 
-// leave drops a connection, and says whether it held the seat, which nobody holds now and nobody types from.
-func (k *Keyboard) leave(id domain.TaskID, v *Viewer) bool {
+// Leave drops a connection, and says whether it held the seat, which nobody holds now and nobody types from.
+func (k *Keyboard) Leave(id domain.TaskID, v *Viewer) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	r := k.rooms[id]

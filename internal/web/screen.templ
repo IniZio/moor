@@ -8,7 +8,8 @@ import (
 
 // screenPane is the display of the task's Boxes: a tab for each in its strip, or the one Box's name, then the picked
 // Box's state as one sentence. While the tab shows, screentab.js frames the portal's viewer in the body of a picked Box
-// that runs, and drops it when the tab hides or the Box stops. Each body's data-why is its Box's sentence.
+// that runs, and drops it when the tab hides or the Box stops. Each body's data-why is its Box's sentence, and data-held
+// says who holds the screen. One who may steer the task takes the screen over, or hands it back, with the strip's button.
 templ screenPane(v runView) {
 	{{ picked, any := v.pickedBox() }}
 	{{ sentence := screenSentence(picked, any) }}
@@ -18,7 +19,7 @@ templ screenPane(v runView) {
 	if unknown := v.unknownBox(); unknown != "" {
 		{{ picked, sentence = domain.NamedBox{}, unknown }}
 	}
-	<section class="mo-term" id="screenwell" aria-label="Box screen" data-task={ v.Row.ID } data-picked={ string(picked.Name) } data-why={ sentence }>
+	<section class="mo-term" id="screenwell" aria-label="Box screen" data-task={ v.Row.ID } data-picked={ string(picked.Name) } data-why={ sentence } data-held={ v.ScreenHand.says() }>
 		<header class="mo-term-strip">
 			<span class="mo-term-head">
 				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="7.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"></rect><path d="M5 12.4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
@@ -45,6 +46,13 @@ templ screenPane(v runView) {
 				}
 			</span>
 			<span class="mo-term-keys" id="screensays" hx-preserve="true">{ sentence }</span>
+			if v.Locked == "" && any {
+				if v.ScreenHand.Yours {
+					<button type="button" class="os-button" data-variant="quiet" data-size="sm" id="screenhand" data-mode="watch">Hand back</button>
+				} else {
+					<button type="button" class="os-button" data-variant="quiet" data-size="sm" id="screenhand" data-mode="steer">Take over</button>
+				}
+			}
 		</header>
 		for _, b := range v.ShellBoxes {
 			<div class="mo-term-body mo-screen-body" data-screen-body={ string(b.Name) } data-runs={ strconv.FormatBool(noShell(b) == "") } data-why={ screenSentence(b, true) } hidden?={ b.Name != picked.Name }>

@@ -1,10 +1,12 @@
 // The Screen tab frames the portal's viewer in the body of the picked Box while the tab shows and the Box runs. The
-// frame is sandboxed with no origin, so this page answers its asks for a signed address, a fresh one each time.
+// frame is sandboxed with no origin, so this page answers its asks for a signed address, a fresh one each time, of the
+// mode the person chose: watch, or steer once they took the screen over. Hiding the tab or closing the page hands it back.
 (() => {
   const well = () => document.getElementById('screenwell');
   const asked = () => new URLSearchParams(location.search).get('box') || '';
   let picked = asked() || (well() || { dataset: {} }).dataset.picked || '';
   const frames = new Map();
+  let mode = 'watch';
 
   const bodies = () => [...document.querySelectorAll('[data-screen-body]')];
   const bodyOf = (box) => bodies().find((b) => b.dataset.screenBody === box);
@@ -18,6 +20,7 @@
       if (box !== picked || !shown || !document.body.contains(f)) {
         f.remove();
         frames.delete(box);
+        mode = 'watch';
       }
     });
     if (!w) return;
@@ -31,7 +34,9 @@
         a.removeAttribute('aria-selected');
       }
     });
-    document.getElementById('screensays').textContent = body ? body.dataset.why : w.dataset.why;
+    document.getElementById('screensays').textContent = (shown && w.dataset.held) || (body ? body.dataset.why : w.dataset.why);
+    const hand = document.getElementById('screenhand');
+    if (hand) hand.hidden = !shown;
     if (shown && !frames.has(picked)) open(body, picked);
   }
 
@@ -47,8 +52,15 @@
 
   async function addressOf(box) {
     try {
-      const r = await fetch('/api/tasks/' + well().dataset.task + '/box-screen/address?' + new URLSearchParams({ box }), { method: 'POST', headers: { Accept: 'application/json' } });
-      if (r.ok) return { address: (await r.json()).address };
+      const r = await fetch('/api/tasks/' + well().dataset.task + '/box-screen/address?' + new URLSearchParams({ box, mode }), { method: 'POST', headers: { Accept: 'application/json' } });
+      if (r.ok) {
+        const { address, steer } = await r.json();
+        return { address, steer: !!steer };
+      }
+      if (mode === 'steer') {
+        mode = 'watch';
+        return addressOf(box);
+      }
       return { ended: r.status === 403 ? (await r.text()).trim() : 'the screen cannot be reached' };
     } catch {
       return {};
@@ -57,12 +69,28 @@
 
   addEventListener('message', async (e) => {
     const entry = [...frames].find(([, f]) => f.contentWindow === e.source);
-    if (!entry || !e.data || e.data.screen !== 'address') return;
-    e.source.postMessage(await addressOf(entry[0]), '*');
+    if (!entry || !e.data) return;
+    if (e.data.screen === 'dropped') mode = 'watch';
+    if (e.data.screen === 'address') e.source.postMessage(await addressOf(entry[0]), '*');
   });
+
+  function reopen(next) {
+    mode = next;
+    const f = frames.get(picked);
+    if (f) {
+      f.remove();
+      frames.delete(picked);
+    }
+    apply();
+  }
 
   document.addEventListener('click', (e) => {
     if (!(e.target instanceof Element)) return;
+    const hand = e.target.closest('#screenhand');
+    if (hand) {
+      reopen(hand.dataset.mode === 'steer' ? 'steer' : 'watch');
+      return;
+    }
     const a = e.target.closest('#screenwell nav[aria-label=Boxes] a[data-box]');
     if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();

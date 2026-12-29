@@ -79,18 +79,16 @@ type runFeed struct {
 	part       string
 	pane       string
 	lockWith   string
-	// seat is who held the keyboard when the page was last sent, so a change of hands redraws the message box.
-	seat string
-	box  string
+	// seat is who held the keyboard when the page was last sent, so a change of hands redraws the message box, and
+	// screen who held the screen, so one redraws the Screen tab's strip.
+	seat, screen string
+	box          string
 }
 
 func (f *runFeed) step(ctx context.Context) error {
-	if f.page {
-		if _, now := f.s.deps.Keyboard.Holder(f.id); now != f.seat {
-			f.seat = now
-			if err := f.sendPage(ctx, 0); err != nil {
-				return err
-			}
+	if f.page && f.handsChanged() {
+		if err := f.sendPage(ctx, 0); err != nil {
+			return err
 		}
 	}
 	fresh, err := f.s.eventsAfter(ctx, f.id, f.seen)
@@ -106,6 +104,15 @@ func (f *runFeed) step(ctx context.Context) error {
 		return nil
 	}
 	return f.sendPage(ctx, f.seen)
+}
+
+// handsChanged notes who holds the keyboard and the screen now, and says whether either changed since the page was sent.
+func (f *runFeed) handsChanged() bool {
+	_, seat := f.s.deps.Keyboard.Holder(f.id)
+	_, screen := f.s.screenSeat.Holder(f.id)
+	changed := seat != f.seat || screen != f.screen
+	f.seat, f.screen = seat, screen
+	return changed
 }
 
 func (f *runFeed) sendRows(rows []domain.EventRow) error {
@@ -181,6 +188,7 @@ func (s *server) runEvents(w http.ResponseWriter, r *http.Request) {
 	if f.page {
 		f.seen = 0
 		_, f.seat = s.deps.Keyboard.Holder(id)
+		_, f.screen = s.screenSeat.Holder(id)
 	}
 	if err := pump(r.Context(), f.step, f.idle); err != nil {
 		log.Printf("events of task %s: %v", id, err)
