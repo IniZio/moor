@@ -1,15 +1,18 @@
 # Task images
 
-`make images` builds the four images a task runs on, tagged `moor-fresh-{box,desk,relay,proxy}:dev`.
+`make images` builds the four images a task runs on, tagged `moor-fresh-{box,desk,relay,proxy}:dev`. The phone image
+is built by `make release-images`, by `make test-docker` beside the four when the run holds TestBoxPhone, and by that
+test when its tag is absent.
 `internal/adapter/docker` starts them. Builds use the host network, as the Box's own Docker
 needs no proxy at build time. Base images are pinned by digest and downloaded tools by version
 and checksum.
 
 | Image | Runs as | What it is |
 |---|---|---|
-| box | Box | Rootless Docker in Docker on Debian trixie-slim with the project tools, including perl, which some repositories' setup scripts run, and the Noto Color Emoji font (10 MiB), which the browser needs to draw emoji. The agent can install system packages with `apt-get`. sshd on port 2222 takes the desk's commands. The agent's browser runs headed on one display, Xvfb `:0` at 1920x1080, where openbox maximises every window. `~/.agent-browser/config.json`, `DISPLAY=:0` and `AGENT_BROWSER_NO_XVFB=1` keep it there. A viewer reads the display with `socat STDIO EXEC:"x11vnc -inetd ..."` through exec, so no port listens. |
+| box | Box | Rootless Docker in Docker on Debian trixie-slim with the project tools, including perl, which some repositories' setup scripts run, and the Noto Color Emoji font (10 MiB), which the browser needs to draw emoji. The agent can install system packages with `apt-get`. sshd on port 2222 takes the desk's commands. The agent's browser runs headed on one display, Xvfb `:0` at 1920x1080, where openbox maximises every window but the phone's. The phone takes the right edge and the browser narrows beside it until the phone stops. `~/.agent-browser/config.json`, `DISPLAY=:0` and `AGENT_BROWSER_NO_XVFB=1` keep it there. A viewer reads the display with `socat STDIO EXEC:"x11vnc -inetd ..."` through exec, so no port listens. |
 | desk | desk | herdr-core, the terminal host, with the harness launcher, a shell wrapper and `publish`, cmd/publish built by make images: the command that posts the agent's result page. |
 | relay | relay | Plain HTTP relay to the Box egress proxy, and a DNS server that answers every name with one redirect address. |
+| phone | in the Box's own Docker | The Android emulator, platform-tools and an AOSP Android 36 system image with an AVD `moor` on a Pixel 6 profile, started by the Box's `phone` command. Tagged by images/phone/VERSION, not by release. |
 | proxy | Box egress proxy, desk proxy | cmd/proxy, built by make images: elazarl/goproxy with the task's live policy from the portal. |
 
 ## Why it is built this way
@@ -30,6 +33,16 @@ and checksum.
   and `/etc/resolv.conf`, which Docker makes root's. Root shows as nobody in the agent's shell, and a tool that checks who
   owns a path, such as `@swc/core` for its cache, refuses it. Each layer sets ownership as it writes. A separate `chown` layer would copy
   every file and nearly double the image. The `chown` clears setuid bits, so `su` and `passwd` do nothing. The agent needs neither.
+- **The phone is a container of the Box's own Docker.** `phone up` runs `ghcr.io/inizio/moor-phone:<VERSION>` there with
+  `/dev/kvm`, the display's socket and host networking, so it never leaves the Box. A repository asks for one in its setup
+  line, like a database, and its hosts must allow ghcr.io. The volume `moor-phone-avd` in the Box's Docker data holds
+  everything the phone remembers, so apps and sign-ins outlive a Box stop. `phone down` saves the running phone and the
+  next `phone up` resumes it in seconds. A phone killed with its Box cold boots from its data instead. So does a phone
+  whose saved state will not load. `phone up` says which start it was. Its window sets a strut on the right edge, so
+  openbox narrows the maximised browser beside it. The emulator's side toolbar docks behind the phone once the work area
+  shrinks. The phone's own buttons and `phone adb` remain.
+  The image pins the emulator, platform-tools and system image revisions. A build fails when Google serves another
+  revision, so bump the pins and VERSION together.
 - **PID 1 adopts what the entry starts.** The Box runs with `--init`, but the entry script ends by becoming the Box's
   Docker, which never reaps. So it starts the display, openbox and the redirect setup as `( cmd & )`. The subshell exits at
   once and `docker-init` adopts the command. It reaps the command when it ends, so no dead entry stays in the process table.

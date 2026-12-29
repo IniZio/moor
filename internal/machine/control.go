@@ -87,7 +87,10 @@ type ControlConfig struct {
 	// CPUFloor is the fewest free processors a host takes a new task with; nil takes DefaultCPUFloor and zero holds no
 	// task for processors.
 	CPUFloor *int
-	Log      *slog.Logger
+	// SwapFloor is the least swap, in bytes, a host keeps free while Boxes sleep on it; nil takes DefaultSwapFloor and
+	// zero stops no sleeping Box for swap.
+	SwapFloor *uint64
+	Log       *slog.Logger
 }
 
 const defaultTick = 2 * time.Second
@@ -119,6 +122,9 @@ func NewControl(cfg ControlConfig) *Control {
 	}
 	if cfg.CPUFloor == nil {
 		cfg.CPUFloor = new(DefaultCPUFloor)
+	}
+	if cfg.SwapFloor == nil {
+		cfg.SwapFloor = new(uint64(DefaultSwapFloor))
 	}
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.DiscardHandler)
