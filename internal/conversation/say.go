@@ -79,8 +79,8 @@ func (s *Service) road(ctx context.Context, t domain.Task) domain.LineRoad {
 	return t.LineRoad(now(), newer)
 }
 
-// Hold keeps a line said to a task that has not started as a held message, which the task's start carries to the
-// runner. It is refused, as a typed line is, while someone else holds the keyboard.
+// Hold keeps a line said to a task on domain.LineHeld as a held message, for its start or for its machine to type. It is
+// refused, as a typed line is, while someone else holds the keyboard.
 func (s *Service) Hold(ctx context.Context, id domain.TaskID, by domain.Person, text string) error {
 	if err := s.seatFree(id, by); err != nil {
 		return err

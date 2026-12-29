@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -128,8 +129,11 @@ func (c *Control) Type(ctx context.Context, id domain.TaskID, text, line string)
 }
 
 // TypeHeld types a person's held line as Type does, and notes it out when it went in at once or went to a runner that
-// cannot name it: the runner notes only the named lines it held.
+// cannot name it: the runner notes only the named lines it held. A line that waitsWake stays held for the sweep.
 func (c *Control) TypeHeld(ctx context.Context, id domain.TaskID, text, line string) (string, error) {
+	if c.waitsWake(ctx, id) {
+		return domain.HeldScreen, nil
+	}
 	t, named, waits, err := c.typeLine(ctx, id, text, line)
 	if err != nil || (named && waits != "") {
 		return waits, err
@@ -139,6 +143,12 @@ func (c *Control) TypeHeld(ctx context.Context, id domain.TaskID, text, line str
 		return waits, fmt.Errorf("note the held line out of %s: %w", id, err)
 	}
 	return waits, nil
+}
+
+// waitsWake tells a task whose Box sleeps, so the sweep wakes it before its lines; a failed read types them as before.
+func (c *Control) waitsWake(ctx context.Context, id domain.TaskID) bool {
+	rows, err := c.rowsOf(ctx, id)
+	return err == nil && slices.ContainsFunc(domain.BoxStatesOf(rows), func(b domain.NamedBox) bool { return b.State == domain.BoxAsleep })
 }
 
 // typeLine sends the line to the task's runner. named says the runner got the line's name, so it notes the line by it.
