@@ -33,6 +33,7 @@ var ops = map[wire.Kind]handler{
 	wire.KindRunnerReport:   (*Runner).report,
 	wire.KindTermAttach:     (*Runner).termAttach,
 	wire.KindBoxShell:       (*Runner).boxShell,
+	wire.KindBoxScreen:      (*Runner).boxScreen,
 	wire.KindTermRead:       (*Runner).termRead,
 	wire.KindTermSend:       (*Runner).termSend,
 	wire.KindTermTools:      (*Runner).termTools,
