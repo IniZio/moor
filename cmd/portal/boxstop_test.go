@@ -56,8 +56,8 @@ func TestADoneTasksBoxSleepsAndWakesAsItWasOnceAMessageRunsTheTask(t *testing.T)
 	boxAtType := make(chan string, 4)
 	m.sessions.onTyped(func(string) { boxAtType <- m.host.box(string(id)) })
 	p.do(inputAs("Mia", id, "go on")).has(t, http.StatusNoContent)
-	if got := <-boxAtType; got != "paused" {
-		t.Fatalf("the message reached the session with the Box %q, want it still asleep", got)
+	if got := <-boxAtType; got != "running" {
+		t.Fatalf("the message reached the session with the Box %q, want it awake", got)
 	}
 	p.do(get("Mia", "/api/tasks/"+string(id)+"/screen")).has(t, http.StatusOK, "go on")
 	eventually(t, "the agent starting on the message reopened the task", stateIs(t, db, id, domain.Running))

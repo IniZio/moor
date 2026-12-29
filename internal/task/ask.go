@@ -26,13 +26,20 @@ func (s *Service) RecordAsk(ctx context.Context, id domain.TaskID, d domain.AskD
 	})
 }
 
-// RecordMessage adds a line of the conversation to the task's stream. A person's line to an idle task that gave up its
-// slot wakes it to wait for the slot, which the line waits for too. It changes nothing else of the task.
+// RecordMessage adds a line of the conversation to the task's stream. A person's line to a task that gave up its slot
+// has it wait for the slot, which the line waits for too, as a held one to a done task carries it on.
 func (s *Service) RecordMessage(ctx context.Context, id domain.TaskID, d domain.MessageData) (Outcome, error) {
-	fn := decide(func(_ context.Context, e env, t domain.Task) (decision, error) {
+	fn := decide(func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		out := decision{task: t}
-		if d.Role == domain.RolePerson && t.LinesWaitSlot() {
+		var err error
+		switch {
+		case d.Role != domain.RolePerson:
+		case t.GaveUpSlot():
 			out = e.wantSlot(t)
+		case d.Held != "" && t.State == domain.Done:
+			if out, err = s.carryOn(ctx, e, t); err != nil {
+				return decision{}, err
+			}
 		}
 		out.rows = append(out.rows, row{domain.KindMessage, d})
 		return out, nil

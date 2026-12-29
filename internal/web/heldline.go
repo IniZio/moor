@@ -14,12 +14,13 @@ import (
 // that holds the link, which answers why when the task takes none.
 func (s *server) input(w http.ResponseWriter, r *http.Request) {
 	road := domain.LineTyped
-	if t, err := s.deps.Tasks.Load(r.Context(), taskID(r)); err == nil {
+	t, err := s.deps.Tasks.Load(r.Context(), taskID(r))
+	if err == nil {
 		road = s.talk.Road(r.Context(), t)
 	}
 	switch road {
 	case domain.LineHeld:
-		s.holdLine(w, r)
+		s.holdLine(w, r, t)
 	case domain.LineReopens:
 		s.reopenLine(w, r)
 	case domain.LineTyped, domain.LineRefused:
@@ -27,8 +28,8 @@ func (s *server) input(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// holdLine keeps a line typed to a task that has not started.
-func (s *server) holdLine(w http.ResponseWriter, r *http.Request) {
+// holdLine keeps a line typed to a task whose agent cannot take it now, such as one that has not started.
+func (s *server) holdLine(w http.ResponseWriter, r *http.Request, t domain.Task) {
 	text, ok := typedText(w, r)
 	if !ok {
 		return
@@ -38,9 +39,20 @@ func (s *server) holdLine(w http.ResponseWriter, r *http.Request) {
 	case refusedSeat(w, r, err):
 	case err != nil:
 		serverError(w, r, err)
+	case toastDone(w, r, t):
 	default:
 		sentQuietly(w, r, true)
 	}
+}
+
+// toastDone tells whether it answered the message box's line to a done task with the toast that it runs again.
+func toastDone(w http.ResponseWriter, r *http.Request, t domain.Task) bool {
+	if !isHTMX(r) || t.State != domain.Done {
+		return false
+	}
+	w.Header().Set("HX-Reswap", "none")
+	render(w, r, http.StatusOK, toastResponse(toastOK, sentText(false, t.State, t.ID, t.Harness)))
+	return true
 }
 
 // reopenLine starts an ended task whose containers are gone again with the line held for its start. The message box gets

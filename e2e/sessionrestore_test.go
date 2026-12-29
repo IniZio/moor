@@ -31,6 +31,7 @@ func TestAReopenedTasksAgentResumesItsSavedSessionByteForByte(t *testing.T) {
 		b, _ := json.Marshal(map[string]string{"text": text})
 		post(t, l.pt, "/api/tasks/"+string(l.id)+"/input", b)
 	}
+	promptHeard(t, desk)
 	say("also add a test")
 	standinWait(t, desk, 2*time.Minute, "the first run done on its publish", taskIs(t, l.db, l.id, domain.Done))
 	id := strings.TrimSpace(deskRead(t, desk, "/share/standin/session"))
