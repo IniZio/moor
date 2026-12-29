@@ -53,13 +53,20 @@ TAILWIND_SHA256_macos-x64 := a63702686a3ed048b3135d84a73be49ea9d47f880c9b20e54b3
 TAILWIND_SHA256_macos-arm64 := f3f4f5d1727e2b693b8f1c9a1492b5dd87008c86ea286bee1589cb458e6235fc
 TAILWIND := .tools/bin/tailwindcss-$(TAILWIND_VERSION)-$(TAILWIND_PLATFORM)
 
+# One verified binary per machine; each worktree's .tools links to it instead of downloading 109 MB again.
+TAILWIND_CACHE ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/moor/tools
+
 $(TAILWIND):
 	@test -n "$(TAILWIND_SHA256_$(TAILWIND_PLATFORM))" || { echo "tailwind: no pinned binary for $(TAILWIND_PLATFORM)" >&2; exit 1; }
-	@mkdir -p $(@D)
-	curl -fsSLo $@.tmp https://github.com/tailwindlabs/tailwindcss/releases/download/v$(TAILWIND_VERSION)/tailwindcss-$(TAILWIND_PLATFORM)
-	@got=$$( (sha256sum $@.tmp 2>/dev/null || shasum -a 256 $@.tmp) | cut -d' ' -f1); \
-	[ "$$got" = "$(TAILWIND_SHA256_$(TAILWIND_PLATFORM))" ] || { rm -f $@.tmp; echo "tailwind: checksum of the download differs from the pin" >&2; exit 1; }
-	@chmod +x $@.tmp && mv $@.tmp $@
+	@mkdir -p $(@D) $(TAILWIND_CACHE)
+	@cached=$(TAILWIND_CACHE)/$(notdir $@); \
+	[ -x "$$cached" ] || { \
+		tmp=$$cached.$$$$.tmp; \
+		curl -fsSLo $$tmp https://github.com/tailwindlabs/tailwindcss/releases/download/v$(TAILWIND_VERSION)/tailwindcss-$(TAILWIND_PLATFORM) || { rm -f $$tmp; exit 1; }; \
+		got=$$( (sha256sum $$tmp 2>/dev/null || shasum -a 256 $$tmp) | cut -d' ' -f1); \
+		[ "$$got" = "$(TAILWIND_SHA256_$(TAILWIND_PLATFORM))" ] || { rm -f $$tmp; echo "tailwind: checksum of the download differs from the pin" >&2; exit 1; }; \
+		chmod +x $$tmp && mv $$tmp $$cached; }; \
+	ln -f $$cached $@ 2>/dev/null || cp $$cached $@
 
 tailwind: $(TAILWIND)
 
