@@ -1,5 +1,6 @@
 // The Screen tab's viewer, framed in a sandbox with no origin and no session. Each time it connects it asks the task page
-// for a fresh signed address of the Box's screen, and shows the portal's sentence when the screen does not open.
+// for a fresh signed address of the Box's screen, and shows the portal's sentence when the screen does not open. A steer
+// address passes the person's mouse and keys on; once another person takes the screen, the page is told to watch again.
 import RFB from '@novnc/novnc';
 
 const screen = document.getElementById('screen');
@@ -30,20 +31,23 @@ function again() {
 
 addEventListener('message', (e) => {
   if (e.source !== parent || rfb) return;
-  const { address, ended } = e.data || {};
-  if (address) connect(String(address));
+  const { address, ended, steer } = e.data || {};
+  if (address) connect(String(address), steer === true);
   else if (ended) say(sentence('Not connected: ' + ended));
   else again();
 });
 
-function connect(path) {
+function connect(path, steer) {
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + path);
   ws.binaryType = 'arraybuffer';
+  ws.addEventListener('close', (e) => {
+    if (e.code === 4002) parent.postMessage({ screen: 'dropped' }, '*');
+  });
   let notice = null;
   ws.onmessage = (e) => {
     if (e.data instanceof ArrayBuffer) return;
     const m = JSON.parse(e.data);
-    if (m.ready) watch(ws);
+    if (m.ready) watch(ws, steer);
     else notice = m;
   };
   ws.onclose = () => {
@@ -56,10 +60,10 @@ function connect(path) {
   };
 }
 
-function watch(ws) {
+function watch(ws, steer) {
   ws.onmessage = ws.onclose = null;
   rfb = new RFB(screen, ws, { shared: true });
-  rfb.viewOnly = true;
+  rfb.viewOnly = !steer;
   rfb.scaleViewport = true;
   rfb.background = '#171411';
   rfb.addEventListener('connect', () => {

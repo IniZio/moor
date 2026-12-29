@@ -119,6 +119,8 @@ type Deps struct {
 	Shells BoxShells
 	// Screens opens a viewer on a Box's display. Left nil, the portal shows no screen.
 	Screens BoxScreens
+	// ScreenLog keeps who took over and handed back a task's screen. Left nil, none is kept; the agent is told all the same.
+	ScreenLog ScreenLog
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
 	Run     SpecRunner
 	Events  domain.EventReaders
@@ -187,9 +189,11 @@ type Deps struct {
 }
 
 type server struct {
-	cfg         Config
-	deps        Deps
-	talk        *conversation.Service
+	cfg  Config
+	deps Deps
+	talk *conversation.Service
+	// screenSeat holds, per task, the one steering viewer of its screen on this replica, which holds the task's link.
+	screenSeat  conversation.Keyboard
 	originHosts []string
 	// public is PublicURL as a policy source, empty when it is not an http or https address.
 	public string

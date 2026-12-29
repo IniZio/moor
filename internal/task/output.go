@@ -13,6 +13,14 @@ func (s *Service) RecordNote(ctx context.Context, id domain.TaskID, text string)
 	})
 }
 
+// RecordScreen adds the row of a change of hands on the task's screen, kind KindScreenTaken or KindScreenReturned. It
+// changes nothing else of the task.
+func (s *Service) RecordScreen(ctx context.Context, id domain.TaskID, kind domain.EventKind, d domain.ScreenData) (Outcome, error) {
+	return s.simple(ctx, id, func(_ env, t domain.Task) (decision, error) {
+		return decision{task: t, rows: []row{{kind, d}}}, nil
+	})
+}
+
 // ReplyFailed keeps why the reply to the line a person wrote outside moor was not posted, as a note the thread shows
 // under that line. It moves nothing: the task goes on.
 func (s *Service) ReplyFailed(ctx context.Context, id domain.TaskID, line, why string) (Outcome, error) {
