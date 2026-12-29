@@ -13,7 +13,7 @@ const (
 	listPermission   = "GitHub refused the GitHub App permission to list repositories. An organisation owner can grant it in the settings of the App on GitHub"
 	listNotInstalled = "GitHub says the GitHub App is no longer installed on an account it listed. An organisation owner can install it again"
 	listUnreached    = "moor could not reach GitHub. moor fetches the list again by itself"
-	listOther        = "GitHub did not give the list of repositories. moor fetches it again by itself"
+	listOther        = "moor could not get the list of repositories from GitHub. moor fetches it again by itself"
 	listAgain        = ". moor fetches the list again by itself"
 )
 

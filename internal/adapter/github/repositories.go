@@ -57,7 +57,7 @@ func ListFailure(err error) string {
 		!answered && (brokeOff(err) || errors.Is(err, context.DeadlineExceeded)):
 		return "moor could not reach GitHub" + again
 	}
-	return "GitHub did not give the list of repositories. moor fetches it again by itself"
+	return "moor could not get the list of repositories from GitHub. moor fetches it again by itself"
 }
 
 // installationRepositories lists the repositories one installation of the App can see.
