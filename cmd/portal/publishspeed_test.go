@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,7 +24,21 @@ type slowFront struct {
 	mu        sync.Mutex
 	sent, now map[string]int
 	peak      map[string]int
+	failed    []string
 }
+
+// frontAnswer keeps the status the server behind a front answered.
+type frontAnswer struct {
+	http.ResponseWriter
+	code int
+}
+
+func (a *frontAnswer) WriteHeader(code int) {
+	a.code = code
+	a.ResponseWriter.WriteHeader(code)
+}
+
+func (a *frontAnswer) Unwrap() http.ResponseWriter { return a.ResponseWriter }
 
 func slowly(t *testing.T, to string, delay time.Duration, kind func(*http.Request) string) *slowFront {
 	t.Helper()
@@ -38,7 +53,13 @@ func slowly(t *testing.T, to string, delay time.Duration, kind func(*http.Reques
 		f.count(k, 1)
 		time.Sleep(delay)
 		f.count(k, -1)
-		next.ServeHTTP(w, r)
+		got := &frontAnswer{ResponseWriter: w, code: http.StatusOK}
+		next.ServeHTTP(got, r)
+		if got.code >= http.StatusBadRequest {
+			f.mu.Lock()
+			f.failed = append(f.failed, fmt.Sprintf("%s %s: %d", r.Method, r.URL.Path, got.code))
+			f.mu.Unlock()
+		}
 	}))
 	t.Cleanup(srv.Close)
 	f.url = srv.URL
@@ -59,6 +80,13 @@ func (f *slowFront) took(kind string) (sent, peak int) {
 	sent, peak = f.sent[kind], f.peak[kind]
 	f.sent[kind], f.peak[kind] = 0, 0
 	return sent, peak
+}
+
+// failures lists the calls the server behind the front failed, which a delivery tries again.
+func (f *slowFront) failures() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.failed)
 }
 
 func method(r *http.Request) string { return r.Method }
@@ -100,7 +128,7 @@ func TestAFolderIsPublishedSeveralFilesAtATime(t *testing.T) {
 	several := func(f *slowFront, kind string, want, atMost int) {
 		t.Helper()
 		if sent, peak := f.took(kind); sent != want || peak < 2 || peak > atMost {
-			t.Errorf("%s: %d requests, %d at once; want %d, between 2 and %d at once", kind, sent, peak, want, atMost)
+			t.Errorf("%s: %d requests, %d at once; want %d, between 2 and %d at once; failed calls %v", kind, sent, peak, want, atMost, f.failures())
 		}
 	}
 
@@ -115,6 +143,6 @@ func TestAFolderIsPublishedSeveralFilesAtATime(t *testing.T) {
 	}
 	several(bucket, http.MethodGet, shots, 8)
 	if sent, _ := github.took("picture"); sent != 1 {
-		t.Errorf("GitHub got %d writes for %d pictures, want one push", sent, shots)
+		t.Errorf("GitHub got %d writes for %d pictures, want one push; failed calls %v", sent, shots, github.failures())
 	}
 }

@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/IniZio/moor/internal/answer"
@@ -193,4 +195,39 @@ func TestATryStoresNoPictures(t *testing.T) {
 	if len(r.forge.stored) != 0 || r.poster.creates != 0 {
 		t.Errorf("a Try stored %v and made %d comments", r.forge.stored, r.poster.creates)
 	}
+}
+
+// flakyComment is a picture forge whose first comment post fails as a source that is down, and counts its stores.
+type flakyComment struct {
+	*pictureForge
+	failed bool
+	stores int
+}
+
+func (f *flakyComment) Writer(context.Context) (answer.Writer, error) { return f, nil }
+
+func (f *flakyComment) Post(ctx context.Context, t domain.DeliveryTarget, body string) (string, error) {
+	if !f.failed {
+		f.failed = true
+		return "", &domain.SourceError{Reason: "GitHub answered 502", Down: true, Err: errors.New("POST comments: 502")}
+	}
+	return f.pictureForge.Post(ctx, t, body)
+}
+
+func (f *flakyComment) StorePictures(ctx context.Context, t domain.DeliveryTarget, spec domain.SpecName, files []domain.PictureFile) (map[string]string, error) {
+	f.stores++
+	return f.pictureForge.StorePictures(ctx, t, spec, files)
+}
+
+func TestACommentTriedAgainAfterGitHubFailedItStoresThePicturesOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newPictureRig(t)
+		f := &flakyComment{pictureForge: r.forge}
+		r.svc = answer.New(answer.Deps{Tasks: r.tasks, Reads: r.mem, Deliveries: r.rows, Posters: map[domain.EventSource]answer.Poster{"forge": f}, Clock: tasktest.NewClock(time.Now()), Blobs: r.blobs})
+		id := r.running("evidence")
+		r.publishFiles(id, "![home](shots/home.png)", map[string]string{"page.html": "p", "shots/home.png": "home"})
+		if f.stores != 1 || r.poster.creates != 1 || r.forge.lastSeen.Sections["evidence"].Pictures["shots/home.png"] == "" {
+			t.Errorf("%d stores, %d comments, section %+v: want the pictures stored once and shown in one comment", f.stores, r.poster.creates, r.forge.lastSeen.Sections["evidence"])
+		}
+	})
 }

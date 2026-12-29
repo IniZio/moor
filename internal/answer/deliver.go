@@ -54,8 +54,9 @@ func (s *Service) deliver(ctx context.Context, fx task.Effect) error {
 
 func (s *Service) outlast(ctx context.Context, fx task.Effect) error {
 	left := tries{until: time.Now().Add(tryFor), pause: firstPause}
+	var pics stored
 	for {
-		err := s.post(ctx, fx, left)
+		err := s.post(ctx, fx, left, &pics)
 		wait, again := left.next(err)
 		if !again {
 			return err
@@ -116,7 +117,7 @@ func (s *Service) Repost(ctx context.Context, id domain.TaskID) (task.Outcome, e
 		return out, fmt.Errorf("post again: %w", err)
 	}
 	for _, fx := range out.Effects {
-		if err := s.post(context.WithoutCancel(ctx), fx, tries{}); err != nil {
+		if err := s.post(context.WithoutCancel(ctx), fx, tries{}, &stored{}); err != nil {
 			return out, err
 		}
 	}
