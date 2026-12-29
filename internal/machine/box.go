@@ -38,10 +38,14 @@ func (h *holding) boxLock(k boxKey) *sync.Mutex {
 	return m
 }
 
-func runningBoxes(lt wire.ListedTask) []domain.BoxName {
+func runningBoxes(lt wire.ListedTask) []domain.BoxName { return boxesIn(lt, "running") }
+
+func pausedBoxes(lt wire.ListedTask) []domain.BoxName { return boxesIn(lt, "paused") }
+
+func boxesIn(lt wire.ListedTask, state string) []domain.BoxName {
 	var out []domain.BoxName
 	for _, p := range lt.Parts {
-		if n, ok := domain.BoxOfPart(p.Name); ok && p.State == "running" {
+		if n, ok := domain.BoxOfPart(p.Name); ok && p.State == state {
 			out = append(out, n)
 		}
 	}
@@ -51,7 +55,12 @@ func runningBoxes(lt wire.ListedTask) []domain.BoxName {
 // stopBox stops the running Boxes of a task the runner lists that is done or holds no slot, so a kept task holds no memory. The task is read
 // again under every Box's lock: a steer may have reopened it meanwhile, and a command of the reopened task starts a Box.
 func (h *holding) stopBox(ctx context.Context, lt wire.ListedTask) error {
-	names := runningBoxes(lt)
+	return h.stopBoxes(ctx, lt, runningBoxes(lt), true)
+}
+
+// stopBoxes stops the Boxes names of a task the runner lists, and moves each to stopped. gives says the task must still be
+// one whose Boxes stop when it is read again: the floor stops a sleeper whatever its task holds.
+func (h *holding) stopBoxes(ctx context.Context, lt wire.ListedTask, names []domain.BoxName, gives bool) error {
 	if !h.boxOps() || len(names) == 0 {
 		return nil
 	}
@@ -63,10 +72,14 @@ func (h *holding) stopBox(ctx context.Context, lt wire.ListedTask) error {
 		defer m.Unlock()
 	}
 	t, err := h.c.cfg.Store.Load(ctx, domain.TaskID(lt.Task))
-	if err != nil || !t.BoxesStop() || t.Run != lt.Run {
+	if err != nil || gives && !t.BoxesStop() || t.Run != lt.Run {
 		return nil //nolint:nilerr // the next tick reads it again
 	}
-	err = tickCall(ctx, h.link, wire.KindBoxStop, wire.BoxStop{Fence: fenceOf(t)}, nil)
+	return h.sendBoxStop(ctx, t, names)
+}
+
+func (h *holding) sendBoxStop(ctx context.Context, t domain.Task, names []domain.BoxName) error {
+	err := tickCall(ctx, h.link, wire.KindBoxStop, wire.BoxStop{Fence: fenceOf(t)}, nil)
 	if errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
 		h.noBox.Store(true)
 		h.log.Info("the runner does not stop Boxes, done tasks keep theirs running")
@@ -193,7 +206,7 @@ func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.Box
 	if !known && len(boxes) >= domain.MaxBoxes {
 		return start, "", &BoxOutcome{Result: BoxStartFailed, Reason: limitReason(name, boxes)}, nil
 	}
-	made := prior == domain.BoxReady || prior == domain.BoxStopped
+	made := prior.Made()
 	line, failed, err := h.firstLine(ctx, t, name, made || fresh)
 	if failed != nil || err != nil {
 		return start, prior, failed, err
@@ -411,12 +424,12 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.B
 		h.boxMoved(ctx, t, name, domain.BoxReady, "")
 	}
 	res := BoxOutcome{Result: BoxWasRunning, StateFailed: stateFailed}
-	if prior != domain.BoxReady && prior != domain.BoxStopped {
+	if !prior.Made() {
 		res.SetupFailed, res.PutBack, res.StateFailed = cmp.Or(out.SetupFailed, stateFailed), out.PutBack, ""
 	}
 	if out.Started {
-		res.Result, res.Restarted = BoxStartedNow, prior == domain.BoxReady || prior == domain.BoxStopped
-		res.setupRan = res.SetupFailed != "" || prior != domain.BoxReady && prior != domain.BoxStopped && !start.Fresh && start.Spec != nil && start.Spec.Setup != ""
+		res.Result, res.Restarted = BoxStartedNow, prior.Made()
+		res.setupRan = res.SetupFailed != "" || !prior.Made() && !start.Fresh && start.Spec != nil && start.Spec.Setup != ""
 	}
 	return res, nil
 }

@@ -65,6 +65,7 @@ type fakeLink struct {
 	parts  map[string][]wire.ListedPart
 	ops    []wire.Kind
 	rels   []string
+	stops  []string
 	starts []wire.TaskStart
 	sends  []wire.TermSend
 	// typedAtOnce answers term.send as a runner that typed the line straight in; otherwise it holds the line it knows.
@@ -76,6 +77,7 @@ type fakeLink struct {
 	// mem is the memory and cpu the free processors the runner reports, nil for not known, and reportErr, when set, answers runner.report.
 	mem       uint64
 	cpu       *float64
+	swap      *uint64
 	reportErr *wire.Error
 	// desk, when set, answers session.scan and session.upload, outside mu, as a save runs beside the tick.
 	desk *sessionDesk
@@ -131,6 +133,8 @@ func (l *fakeLink) record(body any) {
 		l.rels = append(l.rels, b.Task)
 	case wire.TermSend:
 		l.sends = append(l.sends, b)
+	case wire.BoxStop:
+		l.stops = append(l.stops, b.Task)
 	}
 }
 
@@ -140,6 +144,7 @@ func (l *fakeLink) report(out any) (Stream, error) {
 	}
 	out.(*wire.RunnerReportReply).MemAvailable = l.mem
 	out.(*wire.RunnerReportReply).CPUFree = l.cpu
+	out.(*wire.RunnerReportReply).SwapFree = l.swap
 	return nopStream{}, nil
 }
 

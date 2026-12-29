@@ -50,6 +50,8 @@ const (
 	// starting it again. Each detail is the time, so every stop and start has its own note.
 	PhaseBoxStopped  = "box stopped"
 	PhaseBoxStarting = "box starting"
+	// PhaseBoxAsleep says the Boxes of a task fell asleep with their memory kept; the newest row's time is when.
+	PhaseBoxAsleep = "box asleep"
 	// PhaseInput says a person sent input to a done task. A working line heard after it, before the task moves again,
 	// is the agent's turn on that input and reopens the task; one with no input since the task was done is the old
 	// turn's, and leaves it done.
