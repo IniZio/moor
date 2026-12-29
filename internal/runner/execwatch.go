@@ -183,11 +183,11 @@ func (r *Runner) runningIn(task string, box domain.BoxName) []watchedExec {
 	return out
 }
 
-// lookAtBox looks at the Box's execs in one look and tells each of ws that no longer runs. A look that fails is gone
-// for all of them when the Box no longer runs, and is tried again otherwise; an exec the look left out is looked at
-// alone.
+// lookAtBox looks at ws, the execs of the Box not told ended, in one look, so an end already kept is read no more,
+// and tells each of them that no longer runs. A look that fails is gone for all of them when the Box no longer runs,
+// and is tried again otherwise; an exec the look left out is looked at alone.
 func (r *Runner) lookAtBox(task string, box domain.BoxName, ws []watchedExec) {
-	looks, err := r.cfg.Host.LookExecs(r.ctx, task, box)
+	looks, err := r.cfg.Host.LookExecs(r.ctx, task, box, numbersOf(ws)...)
 	switch {
 	case r.ctx.Err() != nil:
 		return
@@ -209,6 +209,14 @@ func (r *Runner) lookAtBox(task string, box domain.BoxName, ws []watchedExec) {
 			r.lookedAt(w.Fence, w.exec(), look, w.Told)
 		}
 	}
+}
+
+func numbersOf(ws []watchedExec) []int {
+	ns := make([]int, len(ws))
+	for i, w := range ws {
+		ns[i] = w.N
+	}
+	return ns
 }
 
 // lookAlone looks at one watched exec: one with no command file is gone, and a look that fails is tried again.

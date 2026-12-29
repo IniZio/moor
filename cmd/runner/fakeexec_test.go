@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"syscall"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -103,15 +104,29 @@ func (h *fakeHost) loseExec(box domain.BoxName, n int) {
 }
 
 // LookExecs is how every exec of the Box stands, in one look, as the share's files show them.
-func (h *fakeHost) LookExecs(_ context.Context, _ string, box domain.BoxName) (map[int]runner.ExecLook, error) {
+func (h *fakeHost) LookExecs(_ context.Context, _ string, box domain.BoxName, only ...int) (map[int]runner.ExecLook, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.boxLooks++
+	h.lookedFor = append(h.lookedFor, slices.Sorted(slices.Values(only)))
 	out := map[int]runner.ExecLook{}
 	for i, e := range h.execs[box] {
 		out[i+1] = runner.ExecLook{State: e.state, Code: e.code, Bytes: int64(len(e.out))}
 	}
 	return out, nil
+}
+
+// askedAfter is the numbers each look at a Box named since forgetAsked, in order.
+func (h *fakeHost) askedAfter() [][]int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.lookedFor)
+}
+
+func (h *fakeHost) forgetAsked() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.lookedFor = nil
 }
 
 // looks counts the looks at one exec and at a whole Box the host was asked for.
