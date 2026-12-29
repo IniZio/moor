@@ -6,7 +6,8 @@ GOVULNCHECK_VERSION := 1.8.0
 STORE_TESTS := $(if $(or $(MOOR_TEST_POSTGRES_DSN),$(shell docker info >/dev/null 2>&1 && echo docker)),test-store)
 # make ci runs test-docker when a Docker daemon answers, unless MOOR_SKIP_DOCKER_TESTS is set.
 DOCKER_TESTS := $(if $(MOOR_SKIP_DOCKER_TESTS),,$(shell docker info >/dev/null 2>&1 && echo test-docker))
-IMAGES := box desk relay proxy
+IMAGES := box desk relay proxy phone
+PHONE_VERSION := $(shell cat images/phone/VERSION)
 KUBECONFORM_VERSION := 0.8.0
 YQ_VERSION := 4.54.3
 KUBECONFORM := .tools/bin/kubeconform-$(KUBECONFORM_VERSION)
@@ -158,7 +159,7 @@ release-images: binaries
 	@for i in $(IMAGES); do docker buildx build $(BUILD_FLAGS) \
 		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG) \
 		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG),mode=max,ignore-error=true \
-		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i:%) --push images/$$i || exit 1; done
+		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i:%) $$([ $$i != phone ] || echo -t $(IMAGE_PREFIX)phone:$(PHONE_VERSION)) --push images/$$i || exit 1; done
 
 # push-images pushes the images built here. PUSH_IMAGES narrows them, for a release whose task images release-images pushed.
 push-images:
