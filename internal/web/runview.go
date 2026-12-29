@@ -134,9 +134,11 @@ type runView struct {
 	// the page's address picks, empty for the default.
 	ShellBoxes []domain.NamedBox
 	AskedBox   string
-	Produced   producedView
-	Message    messageView
-	Tag        string
+	// ScreenLocked is why the person may not watch the task's screen, empty when they may.
+	ScreenLocked string
+	Produced     producedView
+	Message      messageView
+	Tag          string
 	// Asks are the agent's asks, oldest first; Lock is nil for a task that started before locks.
 	Asks []askView
 	Lock *lockView

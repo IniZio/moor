@@ -1,0 +1,55 @@
+package web
+
+import (
+	"strconv"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// screenPane is the display of the task's Boxes: a tab for each in its strip, or the one Box's name, then the picked
+// Box's state as one sentence. While the tab shows, screentab.js frames the portal's viewer in the body of a picked Box
+// that runs, and drops it when the tab hides or the Box stops. Each body's data-why is its Box's sentence.
+templ screenPane(v runView) {
+	{{ picked, any := v.pickedBox() }}
+	{{ sentence := screenSentence(picked, any) }}
+	if !any && v.NotStarted {
+		{{ sentence = "Not connected: " + boxNotYet + "." }}
+	}
+	if unknown := v.unknownBox(); unknown != "" {
+		{{ picked, sentence = domain.NamedBox{}, unknown }}
+	}
+	<section class="mo-term" id="screenwell" aria-label="Box screen" data-task={ v.Row.ID } data-picked={ string(picked.Name) } data-why={ sentence }>
+		<header class="mo-term-strip">
+			<span class="mo-term-head">
+				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="7.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"></rect><path d="M5 12.4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
+				if len(v.ShellBoxes) > 1 {
+					<nav class="os-tabs mo-box-tabs" data-size="xs" aria-label="Boxes"><div class="os-tabs-list">
+						for _, b := range v.ShellBoxes {
+							<a class="os-tabs-tab" href={ templ.URL(screenHref(v.Row.ID, b.Name)) } data-box={ string(b.Name) } data-state={ string(b.State) } { savedTabAttrs(b.Name == picked.Name)... }>
+								if g := boxGlyph(b); g != "" {
+									@osIcon(g)
+								}
+								Box { string(b.Name) }
+							</a>
+						}
+					</div></nav>
+				} else if any {
+					<span class="mo-term-title" data-state={ string(picked.State) }>
+						if g := boxGlyph(picked); g != "" {
+							@osIcon(g)
+						}
+						Box { string(picked.Name) }
+					</span>
+				} else {
+					<span class="mo-term-title">Box</span>
+				}
+			</span>
+			<span class="mo-term-keys" id="screensays" hx-preserve="true">{ sentence }</span>
+		</header>
+		for _, b := range v.ShellBoxes {
+			<div class="mo-term-body mo-screen-body" data-screen-body={ string(b.Name) } data-runs={ strconv.FormatBool(noShell(b) == "") } data-why={ screenSentence(b, true) } hidden?={ b.Name != picked.Name }>
+				<div class="mo-screen-host" id={ "screen-" + string(b.Name) } hx-preserve="true" aria-label={ "Screen of Box " + string(b.Name) }></div>
+			</div>
+		}
+	</section>
+}

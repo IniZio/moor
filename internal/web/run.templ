@@ -50,6 +50,7 @@ templ runPage(p page, v runView, part string) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<script src="/static/term.js" defer></script>
 		<script src="/static/boxterm.js" defer></script>
+		<script src="/static/screentab.js" defer></script>
 		<div id="run" class="mo-run" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>
 			@runBody(v, part)
 		</div>
@@ -77,6 +78,8 @@ templ runBody(v runView, part string) {
 							@resultPane(v)
 						case partActivity:
 							@activityPane(v, activityPart(part))
+						case partScreen:
+							@screenPane(v)
 						case partBox:
 							@boxPane(v)
 						case partTry:

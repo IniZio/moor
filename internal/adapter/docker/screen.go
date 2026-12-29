@@ -18,7 +18,7 @@ import (
 )
 
 // ErrNoScreen is a Box whose display x11vnc could not open. Its error says x11vnc's first line.
-var ErrNoScreen = errors.New("the Box has no screen")
+var ErrNoScreen = domain.ErrNoScreen
 
 // socatLine is how socat starts each line it logs itself, such as the warning that its child exited, and vncStamp the
 // time and stars x11vnc starts its own lines with.

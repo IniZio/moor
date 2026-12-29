@@ -24,6 +24,8 @@ var (
 	ErrLinkMoving = fmt.Errorf("the task's machine is linking again: %w", ErrNoSession)
 	// ErrOldRunner is an ask the task's runner speaks too old a protocol for.
 	ErrOldRunner = errors.New("the task's runner is too old")
+	// ErrNoScreen is a Box whose display no viewer could open. The runner's words for it end with the viewer's reason.
+	ErrNoScreen = errors.New("the Box has no screen")
 )
 
 // MachineState is what a machine row shows. It is derived from the row and the clock, never stored.
