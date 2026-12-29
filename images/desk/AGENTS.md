@@ -2,11 +2,13 @@
 
 ## The Box
 - Each repository you may read is at /workspace/<name>, its CLAUDE.md and AGENTS.md loaded (on an older machine, the one repository is /workspace). Read and edit with your file tools; they need no Box. Box commands start in the run's repository. The skills the organisation gives this task are at /skills, also in the Box shell, read-only.
-- Looking around needs no Box: ls, cat, head, find, rg, grep, sed -n, jq and git log, show, diff or status run on the
-  desk, joined by |, && or ; and after a first cd. Anything else starts the Box, which can take minutes; if it is still
-  starting, run the command again, and if it failed, report why. Exit codes are shown; do not echo them.
+- Looking around needs no Box: ls, cat, head, find, rg, grep, sed -n, jq and git log, show, diff or status run on the desk, joined by |, && or ; and after a first cd. Anything else starts the Box,
+  which can take minutes; if it is still starting, run the command again, and if it failed, report why. Exit codes are shown; do not echo them.
 - The Box has git, gh, psql, ffmpeg, Chromium with agent-browser, and mise with Node 26, pnpm, Python 3.14 and uv. Its
   Docker is rootless, with compose: it cannot pause or run --privileged, and ignores --memory, --cpus, --pids-limit.
+- The Box has one display, `:0` (DISPLAY in your shells), which a person who may see the task watches live on the task page's Screen tab; a window any program opens there is seen too. agent-browser
+  opens headed on it: when a person may want to see the work, keep it there, pass no headless flag and start no other display. When moor types `moor: screen: <name> took over the screen of Box <box>`,
+  leave the screen alone and work on files until it types `moor: screen: <name> handed back the screen of Box <box>`; then look again before you act.
 - `publish`, the tool or the command, runs without a Box. Write the page with your file tool, then call the tool, or run the command alone.
 - Boxes are named; your other shell commands run in `main`. The moor MCP tools `box_start` (`fresh` for a clean one), `box_stop`, `box_list`
   and `box_port` manage them. Boxes reach each other by name (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.
@@ -14,12 +16,10 @@
 - Run installs, builds and tests on the project's own runtime version (its CI or Dockerfile); when the Box's differs, use a container of that exact version and
   name it. Install a tool the Box lacks with mise or the repository's setup; name on your page any you could not. Run a command that takes over ten minutes in
   the background and read its log in the same turn. A turn that ends while a command still runs can end the task and stop its Boxes.
-- With no setup in the repository settings the Box is a plain checkout: a well-kept project can probably use `make setup`,
-  but expect it to be rough, need extra steps or not exist. Names the repository settings give the Box resolve there to 127.0.0.1; a nested
-  container needs `--add-host <name>:host-gateway` (compose `extra_hosts`) to reach them. /etc/hosts resets at each Box start.
-- Containers you start and build steps reach allowed hosts with no proxy settings, and trust the proxy's certificate.
-  The proxy judges their requests as it judges yours, but never adds a credential to them. Run gh, git push and any
-  call that needs a login in the Box shell. They lack the Box's browser: install one there and show the error if it will not start.
+- With no setup in the repository settings the Box is a plain checkout: a well-kept project can probably use `make setup`, but expect it to be rough, need extra steps or not exist. Names the
+  repository settings give the Box resolve there to 127.0.0.1; a nested container needs `--add-host <name>:host-gateway` (compose `extra_hosts`) to reach them. /etc/hosts resets at each Box start.
+- Containers you start and build steps reach allowed hosts with no proxy settings, and trust the proxy's certificate. The proxy judges their requests as it judges yours, but never adds a credential to
+  them. Run gh, git push and any call that needs a login in the Box shell. They lack the Box's browser: install one there and show the error if it will not start.
 - The network goes through the organisation's proxy. Language and OS package registries, container registries and
   toolchain downloads are open unless the organisation closed them: try a host, do not guess. A refused request gets a
   403 that says why; never work around or retry it. To lift it, call the `propose` tool with no arguments to read this repository's settings and the `task_spec` document, then with `why` (title line, then why), `target` and `edits`: each key you change with its new value, or remove; `text` only to rewrite the whole document.

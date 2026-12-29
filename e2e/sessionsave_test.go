@@ -30,7 +30,7 @@ func TestAnEndedTasksSessionIsSavedBeforeItsContainersAreReleased(t *testing.T) 
 	deskWrite(t, desk, "/desk/go", "")
 	b, _ := json.Marshal(map[string]string{"text": "also add a test"})
 	post(t, l.pt, "/api/tasks/"+string(l.id)+"/input", b)
-	eventually(t, 2*time.Minute, "the task done on its publish", taskIs(t, l.db, l.id, domain.Done))
+	standinWait(t, desk, 2*time.Minute, "the task done on its publish", taskIs(t, l.db, l.id, domain.Done))
 	id := strings.TrimSpace(deskRead(t, desk, "/share/standin/session"))
 	wrote, err := runCmd("docker", "exec", "-u", "2000000000", desk, "sh", "-c", "cat \"$HOME/.standin/sessions/$1.log\"", "sh", id)
 	if err != nil || !strings.Contains(wrote, "heard also add a test") {

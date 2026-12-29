@@ -15,7 +15,7 @@ func reopenedAfterSave(t *testing.T, r sessionRun, edit func(t *testing.T, r ses
 	t.Helper()
 	r.play(t, "wait also add a test\npublish /desk/page.html Done.\n", "<h1>Test added</h1>")
 	r.say("also add a test")
-	eventually(t, 2*time.Minute, "the first run done", taskIs(t, r.db, r.id, domain.Done))
+	standinWait(t, r.desk, 2*time.Minute, "the first run done", taskIs(t, r.db, r.id, domain.Done))
 	eventually(t, 2*time.Minute, "the first run's containers released", func() bool { return len(remaining(t, r.prefix)) == 0 })
 	saved, found, err := r.db.SavedSession(context.Background(), r.id)
 	if edit != nil && (err != nil || !found) {
