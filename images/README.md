@@ -112,6 +112,9 @@ and checksum.
   Chromium refuses to dial, and it fails inside the browser. Chromium's own Google sign-in is off as a result, and
   accounts.google.com still opens as an ordinary page. A managed
   policy file, copied into the image, drops the default search provider, whose New Tab Page loads from google.com.
+  A Chromium the agent starts on the display has none of agent-browser's flags. For it, the policy file turns off
+  network time queries (`BrowserNetworkTimeQueriesEnabled`). `/etc/chromium.d/moor` adds `--disable-component-update`,
+  as the `ComponentUpdatesEnabled` policy still sends the update check.
 - **The shell enters the Docker user namespace.** sshd's forced command runs `nsenter -U` into
   rootless Docker's namespace. `id -u` is 0 there, and files land as the Box user outside it.
   A nested container run with the caller's uid can write a bind mount.

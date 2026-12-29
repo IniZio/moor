@@ -37,6 +37,7 @@ RUN curl -fsSL -o /tmp/gh.tgz https://github.com/cli/cli/releases/download/v${GH
  && install -m 755 /tmp/gh_${GH_VERSION}_linux_amd64/bin/gh /usr/local/bin/gh && rm -rf /tmp/gh.tgz /tmp/gh_${GH_VERSION}_linux_amd64 && gh --version \
  && docker compose version && docker buildx version && psql --version && ffmpeg -version | head -1 && chromium --version && chromium-headless-shell --version
 COPY --chown=rootless:rootless chromium-policy.json /etc/chromium/policies/managed/moor.json
+COPY --chown=rootless:rootless chromium-flags /etc/chromium.d/moor
 COPY --chown=rootless:rootless openbox-rc.xml /etc/xdg/openbox/moor-rc.xml
 COPY --chown=rootless:rootless agent-browser.json /home/rootless/.agent-browser/config.json
 COPY --chown=rootless:rootless --chmod=755 box-entry.sh moor-runc publish box /usr/local/bin/

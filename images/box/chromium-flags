@@ -1,0 +1,2 @@
+# ComponentUpdatesEnabled still sends the update check, so the updater is switched off here for every launch.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-component-update"
