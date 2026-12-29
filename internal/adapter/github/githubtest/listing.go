@@ -36,8 +36,8 @@ func (f *Fake) SetApp(slug, name string) {
 	f.appSlug, f.appName = slug, name
 }
 
-// FailListing makes every request to list installations or their repositories answer with status and message. A 403
-// or 429 also says the rate limit is used up.
+// FailListing makes every request to list installations or their repositories answer with status and message. A 429,
+// or a 403 whose message names the rate limit, also says the rate limit is used up.
 func (f *Fake) FailListing(status int, message string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -74,7 +74,7 @@ func (f *Fake) failList(w http.ResponseWriter) bool {
 	if lf == nil {
 		return false
 	}
-	if lf.status == http.StatusForbidden || lf.status == http.StatusTooManyRequests {
+	if lf.status == http.StatusTooManyRequests || (lf.status == http.StatusForbidden && strings.Contains(lf.message, "rate limit")) {
 		w.Header().Set("X-RateLimit-Remaining", "0")
 		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10))
 	}

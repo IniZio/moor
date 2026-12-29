@@ -163,23 +163,23 @@ func (g *githubApp) onGitHub(ctx context.Context, repo domain.Repo) (*github.Ada
 	return g.adapter(ctx)
 }
 
-// Repositories lists the repositories the settings' App is installed on. Its error is the plain reason a person reads.
+// Repositories lists the repositories the settings' App is installed on. Its error is the plain reason a person reads;
+// the fault itself, the App's keys that would not load included, goes to the log alone.
 func (g *githubApp) Repositories(ctx context.Context) ([]domain.Repo, error) {
 	a, err := g.adapter(ctx)
 	if errors.Is(err, errNoApp) {
 		return nil, domain.ErrNotConnected
 	}
-	if err != nil {
-		return nil, err
+	if err == nil {
+		ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+		defer cancel()
+		var repos []domain.Repo
+		if repos, err = a.Repositories(ctx); err == nil {
+			return repos, nil
+		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
-	defer cancel()
-	repos, err := a.Repositories(ctx)
-	if err != nil {
-		slog.Warn("list the repositories the GitHub App is installed on", "error", err)
-		return nil, errors.New(github.ListFailure(err))
-	}
-	return repos, nil
+	slog.WarnContext(ctx, "list the repositories the GitHub App is installed on", "error", err)
+	return nil, errors.New(github.ListFailure(err))
 }
 
 // InstallsChanged fetches the list again, off the webhook's request, when GitHub says the installations changed.
