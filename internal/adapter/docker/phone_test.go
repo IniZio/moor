@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -82,6 +83,8 @@ func TestBoxPhone(t *testing.T) {
 	p.up("from its saved state")
 	p.kept("after a clean stop")
 
+	p.resumeShortOfCPU(key)
+
 	p.run("phone down >/dev/null && docker run --rm --entrypoint truncate -v moor-phone-avd:/root/.android " + phoneImage + "1 " +
 		"-s 1M /root/.android/avd/moor.avd/snapshots/default_boot/ram.bin")
 	p.up("cold start, its data kept: the saved state did not load: ")
@@ -156,6 +159,65 @@ func (p phoneBox) up(kind string) {
 	}
 	load, _ := os.ReadFile("/proc/loadavg")
 	p.t.Logf("%s: %s s, host load %s", m[2], m[1], strings.Join(strings.Fields(string(load))[:3], " "))
+	p.draws(m[2])
+}
+
+// resumeShortOfCPU restarts the Box and resumes the phone with 0.15 of a CPU, as on a busy host: phone up may refuse
+// the phone and say why, but a phone it calls ready must draw. Either way the phone ends stopped unsaved.
+func (p phoneBox) resumeShortOfCPU(key Key) {
+	p.t.Helper()
+	ctx := context.Background()
+	p.says("phone down", "phone down: its state is saved; the next phone up resumes it")
+	if err := p.d.StopBox(ctx, key, domain.MainBox); err != nil {
+		p.t.Fatal(err)
+	}
+	if _, err := p.d.StartBox(ctx, key, domain.MainBox, nil, nil); err != nil {
+		p.t.Fatal(err)
+	}
+	sh(p.t, "docker", "update", "--cpus", "0.15", p.box)
+	out, err := inBox(p.d, p.task, "phone up")
+	sh(p.t, "docker", "update", "--cpus", strconv.Itoa(runtime.NumCPU()), p.box)
+	switch m := ready.FindStringSubmatch(out); {
+	case err == nil && m != nil:
+		p.t.Logf("short of CPU: %s", out)
+		p.draws("a resume short of CPU")
+		p.run("docker kill moor-phone >/dev/null")
+	case err != nil && strings.Contains(out, "but not usable: "):
+		p.t.Logf("short of CPU: %s", out)
+	default:
+		p.t.Fatalf("phone up short of CPU said %q (%v), want a ready line or why the phone is not usable", out, err)
+	}
+	p.up("cold start, its data kept: it stopped without phone down")
+	p.kept("after a resume short of CPU")
+}
+
+// draws checks what a person watching sees: no app hangs, and the phone's window on the display is lit and changes
+// when the phone's screen does.
+func (p phoneBox) draws(when string) {
+	p.t.Helper()
+	if focus := p.run("phone adb shell dumpsys window | grep mCurrentFocus"); strings.Contains(focus, "Not Responding") {
+		p.t.Errorf("after %s the phone shows %s", when, strings.TrimSpace(focus))
+	}
+	home := p.grab()
+	if !strings.ContainsFunc(home, func(r rune) bool { return r != '0' && r != ' ' && r != '\n' }) {
+		p.t.Errorf("after %s the phone's window on the display is black", when)
+	}
+	p.run("phone adb shell am start -W -a android.settings.SETTINGS >/dev/null")
+	defer p.run("phone adb shell input keyevent HOME")
+	for deadline := time.Now().Add(10 * time.Second); p.grab() == home; time.Sleep(500 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			p.t.Errorf("after %s the phone's window on the display stayed the same for 10 s after Settings opened", when)
+			return
+		}
+	}
+}
+
+// grab is the phone's window on the display as 16x16 gray levels.
+func (p phoneBox) grab() string {
+	p.t.Helper()
+	_, w := p.phoneWindow()
+	return p.run(fmt.Sprintf("ffmpeg -loglevel error -f x11grab -video_size %dx%d -i :0+%d,%d -frames:v 1 -vf format=gray,scale=16:16 -f rawvideo - | od -An -v -tu1",
+		w.w, w.h, w.x, w.y))
 }
 
 // kept checks that the reinstalled app still runs from /data and the file written to the phone's storage is there.
