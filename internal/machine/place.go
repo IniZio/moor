@@ -64,16 +64,21 @@ func (h *holding) placed(ctx context.Context) (domain.Room, error) {
 
 // launch starts the task on the runner unless a start of it is already in flight from this link.
 func (h *holding) launch(ctx context.Context, t domain.Task) {
+	h.inFlight(t.ID, func() { h.start(ctx, t) })
+}
+
+// inFlight runs do beside the tick unless a start of the task runs already from this link.
+func (h *holding) inFlight(id domain.TaskID, do func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.starting[t.ID] {
+	if h.starting[id] {
 		return
 	}
-	h.starting[t.ID] = true
+	h.starting[id] = true
 	h.wg.Go(func() {
-		h.start(ctx, t)
+		do()
 		h.mu.Lock()
-		delete(h.starting, t.ID)
+		delete(h.starting, id)
 		h.mu.Unlock()
 	})
 }

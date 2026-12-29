@@ -122,6 +122,12 @@ type job struct {
 	ended bool
 	// reviving is set, under mu, while a revive starts a stopped desk again and has not yet started its session.
 	reviving bool
+	// revived is the newest revive of the launch revivedOf this process started the session of, under mu.
+	revived   wire.Revived
+	revivedOf wire.Fence
+	// restarted is when the newest revive of launch restartedOf that started each part began, under mu.
+	restarted   map[string]time.Time
+	restartedOf wire.Fence
 	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
 	harness string
 	// tailing serialises the reads of the harness's log, which tail is the reader of and tailed the harness it reads,

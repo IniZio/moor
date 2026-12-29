@@ -46,6 +46,8 @@ type Store interface {
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)
 	RunAhead(ctx context.Context, t domain.Task) (domain.Task, bool, error)
 	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
+	// NewestNote is the task's newest note of the phase, and false when it has none.
+	NewestNote(ctx context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error)
 }
 
 // Warm picks the warm state a task starts from and gives a machine its warm builds, as package warm does.

@@ -44,6 +44,8 @@ const (
 	CommandsLost
 	// CommandTold says the line of Command's end went out to the agent.
 	CommandTold
+	// Revived says the runner started the exited containers of the task's launch again as they were, and its session.
+	Revived
 )
 
 // Report is one runner message. Run fences it: a report for an older run is refused, not applied.
@@ -59,6 +61,8 @@ type Report struct {
 	BoxName    domain.BoxName
 	// Command is the command a CommandHeard or CommandTold report tells, its Run the report's.
 	Command domain.Command
+	// Summary, on a Revived report, is the runner's word that the agent started on the written summary.
+	Summary bool
 }
 
 // reports decide on the task alone. storeReports also read what the store holds of it.
@@ -82,6 +86,7 @@ var (
 		TurnEnded:     (*Service).turnHeard,
 		Working:       (*Service).working,
 		Blocked:       (*Service).blocked,
+		Revived:       (*Service).revived,
 	}
 )
 

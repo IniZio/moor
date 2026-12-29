@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,13 @@ type cliError struct {
 
 func (e *cliError) Error() string { return fmt.Sprintf("docker %s: %v: %s", e.args, e.err, e.stderr) }
 func (e *cliError) Unwrap() error { return e.err }
+
+// Is matches domain.ErrDockerDown when the CLI reached no daemon: a socket refused or gone, or a connection cut.
+func (e *cliError) Is(target error) bool {
+	return target == domain.ErrDockerDown && slices.ContainsFunc(notAnswering, func(s string) bool { return strings.Contains(e.stderr, s) })
+}
+
+var notAnswering = []string{"Cannot connect to the Docker daemon at ", "failed to connect to the docker API at ", "error during connect: "}
 
 // vanished says an inspect failed only because containers it was named were removed after they were listed.
 func vanished(err error) bool {
@@ -84,9 +92,10 @@ type inspected struct {
 		Env    []string
 	}
 	State struct {
-		Status   string
-		Running  bool
-		ExitCode int
+		Status     string
+		Running    bool
+		ExitCode   int
+		FinishedAt time.Time
 	}
 	IPAM struct {
 		Config []struct{ Subnet string }
@@ -141,6 +150,7 @@ func (d *Docker) containers(ctx context.Context, filters ...string) ([]Container
 		cs = append(cs, Container{
 			Part: Part(c.Config.Labels[labelPart]), Name: strings.TrimPrefix(c.Name, "/"), Addr: fixedAddr(c),
 			Key: keyOf(c.Config.Labels), State: c.State.Status, Running: c.State.Running, ExitCode: c.State.ExitCode,
+			FinishedAt: c.State.FinishedAt,
 		})
 	}
 	return cs, nil

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -33,6 +34,12 @@ func typedSites() map[string]typedSite {
 	none, _ := domain.StartsEndedLine(nil, nil)
 	some, _ := domain.StartsEndedLine([]domain.Task{{ID: "t2", State: domain.Done}}, nil)
 	answer := domain.Ask{ID: 3, Answer: "yes"}.AnswerLine()
+	revived := func(summary bool) string {
+		note := domain.NoteData{Text: domain.NoteText(domain.PhaseRevived, domain.RevivedWords(summary, true))}
+		data, _ := json.Marshal(note)
+		_, line, _ := domain.RevivedOwed(1, []domain.EventRow{{Seq: 1, Kind: domain.KindNote, Data: data}})
+		return line
+	}
 	return map[string]typedSite{
 		"machine/command.go:tellCommands":  {sends: 1, moor: []string{ended(domain.CommandEnded), ended(domain.CommandKilled), ended(domain.CommandGone)}},
 		"machine/slots.go:typeWakeLine":    {sends: 1, moor: []string{none, some}},
@@ -40,9 +47,11 @@ func typedSites() map[string]typedSite {
 		"machine/heldlines.go:handHeld":    {sends: 1, others: "a person's held line"},
 		"machine/term.go:typeLine":         {sends: 1, others: "what Type and TypeHeld are given"},
 		"machine/review.go:typeReview":     {sends: 1, moor: []string{domain.ReviewLine("check it")}},
+		"machine/revive.go:typeRevived":    {sends: 1, moor: []string{revived(false), revived(true)}},
+		"conversation/say.go:HandHeld":     {sends: 1, others: "a person's held line"},
 		"conversation/say.go:typeAs":       {sends: 1, moor: []string{answer}, others: "a person's line"},
-		"runner/term.go:typeOrHold":        {sends: 1, moor: []string{PromptFileLine, RestartLine, ReopenLine, ResumeLine}, others: "the prompt and a person's line"},
-		"runner/term.go:typeHeldLines":     {sends: 1, moor: []string{PromptFileLine, RestartLine, ReopenLine, ResumeLine}, others: "the prompt and a person's line"},
+		"runner/term.go:typeOrHold":        {sends: 1, moor: []string{PromptFileLine, RestartLine, ReopenLine, ResumeLine, RevivedLine}, others: "the prompt and a person's line"},
+		"runner/term.go:typeHeldLines":     {sends: 1, moor: []string{PromptFileLine, RestartLine, ReopenLine, ResumeLine, RevivedLine}, others: "the prompt and a person's line"},
 	}
 }
 
@@ -122,7 +131,8 @@ func countSends(t *testing.T, path string, out map[string][]string) {
 	}
 }
 
-// sendsIn gives the text of each wire.TermSend value and each Type call of three or more arguments in a function body.
+// sendsIn gives the text of each wire.TermSend value and each Type or TypeHeld call of three or more arguments in a
+// function body.
 func sendsIn(body ast.Node) []string {
 	var texts []string
 	ast.Inspect(body, func(x ast.Node) bool {
@@ -132,7 +142,7 @@ func sendsIn(body ast.Node) []string {
 				texts = append(texts, termSendText(v))
 			}
 		case *ast.CallExpr:
-			if s, ok := v.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "Type" && len(v.Args) >= 3 {
+			if typeCall(v) {
 				texts = append(texts, types.ExprString(v.Args[2]))
 			}
 		}
@@ -148,4 +158,9 @@ func termSendText(v *ast.CompositeLit) string {
 		}
 	}
 	return ""
+}
+
+func typeCall(v *ast.CallExpr) bool {
+	s, ok := v.Fun.(*ast.SelectorExpr)
+	return ok && (s.Sel.Name == "Type" || s.Sel.Name == "TypeHeld") && len(v.Args) >= 3
 }
