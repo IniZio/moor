@@ -23,8 +23,9 @@ import (
 // ProtoRestore is the first that reads TaskStart.Session; an older runner's start carries none and starts on the summary.
 // ProtoExecWatch is the first that tells, on task.watch, each Box command that outlived its call: see ExecPart.
 // ProtoRevive is the first that reads TaskStart.Revive; an older runner would remove the exited parts and make them anew.
+// ProtoBoxScreen is the first that serves box.screen.
 const (
-	Proto             = ProtoRevive
+	Proto             = ProtoBoxScreen
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -44,6 +45,7 @@ const (
 	ProtoRestore      = ProtoSession + 1
 	ProtoExecWatch    = ProtoRestore + 1
 	ProtoRevive       = ProtoExecWatch + 1
+	ProtoBoxScreen    = ProtoRevive + 1
 )
 
 type Kind string
@@ -74,6 +76,7 @@ const (
 	KindTermAttach  Kind = "term.attach"
 	// KindBoxShell opens a fresh shell in one of the launch's Boxes. After its reply the stream carries term.attach frames.
 	KindBoxShell  Kind = "box.shell"
+	KindBoxScreen Kind = "box.screen"
 	KindTermRead  Kind = "term.read"
 	KindTermSend  Kind = "term.send"
 	KindWarmBuild Kind = "warm.build"

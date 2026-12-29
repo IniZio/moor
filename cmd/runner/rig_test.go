@@ -33,6 +33,8 @@ type fakeHost struct {
 	tasks map[string]runner.Held
 	// shells are the Box shells opened, each with the Box's name as its command.
 	shells     ttys
+	screens    fakeScreens
+	failScreen string
 	transcript string
 	tail       runner.TranscriptTail
 	ups        int

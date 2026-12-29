@@ -173,6 +173,12 @@ func view(t *testing.T, d *Docker, task domain.TaskID, flags ...string) *viewer 
 	if err != nil {
 		t.Fatal(err)
 	}
+	return handshake(t, rw)
+}
+
+// handshake speaks RFB 3.8 up to the server's init on rw, a viewer's stream to one x11vnc.
+func handshake(t *testing.T, rw io.ReadWriteCloser) *viewer {
+	t.Helper()
 	v := &viewer{ReadWriteCloser: rw, t: t, r: bufio.NewReader(rw)}
 	t.Cleanup(func() { _ = v.Close() })
 	if first, err := v.r.ReadString('\n'); !strings.HasPrefix(first, "RFB 003.008") {
