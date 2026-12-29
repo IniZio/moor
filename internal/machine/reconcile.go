@@ -129,6 +129,7 @@ func (h *holding) act(ctx context.Context, hd held) error {
 	f := hd.lt.Fence
 	switch hd.v {
 	case keep:
+		h.stopRestarted(ctx, hd.t, hd.lt)
 		if hd.t.BoxesSleep() {
 			return h.sleepBox(ctx, hd.lt)
 		}
