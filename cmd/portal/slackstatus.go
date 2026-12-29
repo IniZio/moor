@@ -16,6 +16,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/web"
 )
 
 // slackRetryMost is the longest Retry-After moor waits out for its one more try of a call Slack rate limited. Two calls
@@ -45,6 +46,8 @@ type statusStore interface {
 	// Thread reads the thread a task's line names its starter from, and NewestNote reads a task's newest note of a phase,
 	// where its model host's usage limit is kept.
 	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
+	// BoxRows reads the rows that tell where a task's Boxes are, for whether its Screen tab shows.
+	BoxRows(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error)
 	task.Events
 }
 
@@ -410,8 +413,29 @@ func (s *slackStatus) statusOf(ctx context.Context, t domain.Task, k domain.Thre
 	}
 	return slack.Status{
 		Words: domain.ThreadLine(t, s.factsOf(ctx, t)), Ended: !t.State.Live(), Repo: repo, Title: titleOf(domain.PromptText(t.Prompt)),
-		Starter: starter, OwnKey: own && starter != "", Access: access, Link: link,
+		Starter: starter, OwnKey: own && starter != "", Access: access, Watch: s.watchOf(ctx, t), Link: link,
 	}
+}
+
+// watchOf is the address of t's Screen tab while the task lives and the tab shows, as the task page decides it: the task
+// has a Box, or has not started. A task that has not started needs no read; any other live one reads its Box rows, one
+// query for the status line it is about to edit. A failed read leaves the link out, since a link to a tab the page does
+// not show would lead nowhere.
+func (s *slackStatus) watchOf(ctx context.Context, t domain.Task) string {
+	if s.public == "" || !t.State.Live() {
+		return ""
+	}
+	if !t.State.NotStarted() {
+		rows, err := s.store.BoxRows(ctx, t.ID)
+		if err != nil {
+			slog.WarnContext(ctx, "slack: read the Boxes of a task for its status", "task", t.ID, "err", err)
+			return ""
+		}
+		if len(domain.BoxStatesOf(rows)) == 0 {
+			return ""
+		}
+	}
+	return s.public + web.ScreenPath(url.PathEscape(string(t.ID)))
 }
 
 // titleOf is the first line of what the starter asked, with a capital.

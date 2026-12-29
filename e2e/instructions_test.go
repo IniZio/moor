@@ -115,3 +115,21 @@ func contractWord(pin string) string {
 	}
 	return ""
 }
+
+// The Box has a display people watch: the contract tells the agent to keep its browser on it, never to pass a headless
+// flag, and what to do on the two lines moor types when a person takes the screen over and hands it back.
+func TestTheContractTellsTheAgentItsBoxHasADisplayPeopleWatchAndWhatToDoWhenOneTakesItOver(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "images", "desk", "AGENTS.md"))
+	must(t, err)
+	text := strings.ReplaceAll(string(raw), "\n  ", " ")
+	for _, want := range []string{
+		"one display, `:0`", "watches live on the task page's Screen tab", "a window any program opens there is seen too",
+		"keep it there, pass no headless flag and start no other display",
+		"`moor: screen: <name> took over the screen of Box <box>`", "leave the screen alone and work on files",
+		"`moor: screen: <name> handed back the screen of Box <box>`", "look again before you act",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the contract lacks %q", want)
+		}
+	}
+}

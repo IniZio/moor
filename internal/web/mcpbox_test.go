@@ -288,7 +288,7 @@ func TestBoxPortGivesTheAddressEveryBoxOfTheTaskReaches(t *testing.T) {
 		isErr bool
 	}{
 		"a Box of the task": {map[string]any{"name": "web", "port": 3000}, "http://web:3000\nreachable from every Box of this task. " +
-			"A person cannot open it: take a screenshot in a Box and publish it.\n", false},
+			"A person cannot open it: take a screenshot in a Box and publish it. A person watches the Box's screen on the task's Screen tab.\n", false},
 		"a name the task never made": {map[string]any{"name": "db", "port": 5432}, "this task has no Box db; box_start it\n", true},
 		"port 0":                     {map[string]any{"name": "web", "port": 0}, "0 is not a port: give 1 to 65535\n", true},
 		"port 65536":                 {map[string]any{"name": "web", "port": 65536}, "65536 is not a port: give 1 to 65535\n", true},

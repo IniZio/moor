@@ -160,7 +160,7 @@ func agentNotice(st domain.State, ok bool, err error) any {
 	switch {
 	case errors.Is(err, domain.ErrLinkMoving):
 		return termReconnecting{Reconnecting: true}
-	case ok && notStarted(st):
+	case ok && st.NotStarted():
 		return termEnded{Ended: agentNotYet}
 	case ok && (!st.Live() || st == domain.Delivering):
 		return termEnded{Ended: agentEnded}
@@ -173,9 +173,6 @@ func (s *server) stateOf(ctx context.Context, id domain.TaskID) (domain.State, b
 	t, err := s.deps.Tasks.Load(ctx, id)
 	return t.State, err == nil
 }
-
-// notStarted says a task in st has no desk yet: it is queued or starting.
-func notStarted(st domain.State) bool { return st == domain.Queued || st == domain.Starting }
 
 func writeText(ctx context.Context, c *websocket.Conn, v any) error {
 	b, err := json.Marshal(v)

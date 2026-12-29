@@ -70,7 +70,7 @@ func TestAStartPostsOneStatusInItsThreadAndKeepsItsTimestamp(t *testing.T) {
 	root := r.mentionAndPass(p, slacktest.Mention{Channel: shopChan, User: slackKai, Text: slackLine})
 	th, _ := p.thread(t, shopChan+"/"+root.TS)
 	posted := r.bots()
-	want := "*shop-web* · Fix the login copy · Waiting for a free machine slot · runs on Kai's key · may read and push · <https://moor.test/tasks/" + string(th.Task) + "|Open in moor>"
+	want := watched("*shop-web* · Fix the login copy · Waiting for a free machine slot · runs on Kai's key · may read and push · <https://moor.test/tasks/"+string(th.Task)+"|Open in moor>", th.Task)
 	if len(posted) != 1 || posted[0].ThreadTS != root.TS || posted[0].Text != want || posted[0].Channel != shopChan {
 		t.Fatalf("posted %+v, want one status in the thread saying %q", posted, want)
 	}
@@ -274,7 +274,7 @@ func TestACardOffersTheChannelsRepositoriesAndAPressStartsAndTurnsItIntoTheStatu
 	th, _ := p.thread(t, bothChan+"/"+root.TS)
 	after, _ := r.fake.Message(bothChan, card.TS)
 	_, _, anyButton := buttonsOf(t, after)
-	want := "*shop-api* · Fix the login copy · Waiting for a free machine slot · runs on Kai's key · may read and push · <https://moor.test/tasks/" + string(th.Task) + "|Open in moor>"
+	want := watched("*shop-api* · Fix the login copy · Waiting for a free machine slot · runs on Kai's key · may read and push · <https://moor.test/tasks/"+string(th.Task)+"|Open in moor>", th.Task)
 	if r.count("SELECT count(*) FROM tasks") != 1 || r.posts() != 1 || r.updates() != 1 || anyButton || after.Text != want {
 		t.Errorf("%d posts, %d edits, buttons left %v, text %q, want the one card edited into %q", r.posts(), r.updates(), anyButton, after.Text, want)
 	}

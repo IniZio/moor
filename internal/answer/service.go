@@ -170,8 +170,26 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.Publish
 
 var errNoPoster = errors.New("the event's source has nowhere to answer")
 
+// stored holds the addresses of a delivery's pictures once a try stored them, so a later try writes the comment
+// without pushing the same pictures again.
+type stored struct {
+	done  bool
+	shown map[string]string
+}
+
+func (p *stored) once(store func() (map[string]string, error)) (map[string]string, error) {
+	if !p.done {
+		shown, err := store()
+		if err != nil {
+			return nil, err
+		}
+		p.shown, p.done = shown, true
+	}
+	return p.shown, nil
+}
+
 // post posts the version once. It reads the task again at each try, so one ended meanwhile posts nothing.
-func (s *Service) post(ctx context.Context, fx task.Effect, left tries) error {
+func (s *Service) post(ctx context.Context, fx task.Effect, left tries, pics *stored) error {
 	t, err := s.d.Reads.Load(ctx, fx.Task)
 	if err != nil {
 		return fmt.Errorf("load task: %w", err)
@@ -192,7 +210,7 @@ func (s *Service) post(ctx context.Context, fx task.Effect, left tries) error {
 		return fmt.Errorf("write the delivery: %w", err)
 	}
 	v := versions[fx.Version-1]
-	shown, err := s.pictures(ctx, t, w, target, v, left)
+	shown, err := pics.once(func() (map[string]string, error) { return s.pictures(ctx, t, w, target, v, left) })
 	if err != nil {
 		return err
 	}
