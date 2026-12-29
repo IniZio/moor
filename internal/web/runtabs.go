@@ -56,10 +56,13 @@ func (v runView) paneLabel(k string) string {
 // partBox is the tab of a shell in the task's Box.
 const partBox = "box"
 
+// partScreen is the tab of the display of the task's Box.
+const partScreen = "screen"
+
 // partTry is the tab of the arm of a Try that measured the task.
 const partTry = "try"
 
-var tabNames = map[string]string{partResult: "Result", partAgent: "Agent", partBox: "Box", partActivity: "Activity", partTry: "Try"}
+var tabNames = map[string]string{partResult: "Result", partAgent: "Agent", partScreen: "Screen", partBox: "Box", partActivity: "Activity", partTry: "Try"}
 
 // failTab is the tab a failure's link opens, and names: the tab of the part that failed, or the tab the page opens on
 // when the task does not show that one, such as Agent once the containers are removed.
@@ -75,12 +78,12 @@ func failLinkPart(v runView) string {
 }
 
 // tabs lists the tabs of the stage: Agent only while the task's containers are kept, as the portal keeps nothing of
-// the agent's screen once they are removed, Box only while it may give the person a shell, Result only once there
-// is something to show on it, and Try only for a task a Try measured.
+// the agent's screen once they are removed, Screen only while the person may watch a kept Box or one yet to start, Box
+// only while it may give the person a shell, Result only once there is something to show on it, and Try only for a task a Try measured.
 func (v runView) tabs() []string {
 	out := make([]string, 0, len(allTabs))
 	for _, k := range allTabs {
-		if (k == partAgent && v.ContainersGone) || (k == partBox && !v.showsBox()) || (k == partResult && !v.showsResult()) || (k == partTry && !v.showsTry()) {
+		if (k == partAgent && v.ContainersGone) || (k == partScreen && !v.showsScreen()) || (k == partBox && !v.showsBox()) || (k == partResult && !v.showsResult()) || (k == partTry && !v.showsTry()) {
 			continue
 		}
 		out = append(out, k)
@@ -91,8 +94,14 @@ func (v runView) tabs() []string {
 // showsBox says the Box tab is worth showing: the person may steer the task and its Box is still kept.
 func (v runView) showsBox() bool { return v.Locked == "" && !v.ContainersGone }
 
+// showsScreen says the Screen tab is worth showing: the person may watch the task, its containers are kept, and it has
+// a Box or has not started yet.
+func (v runView) showsScreen() bool {
+	return v.ScreenLocked == "" && !v.ContainersGone && (len(v.ShellBoxes) > 0 || v.NotStarted)
+}
+
 // allTabs are every tab a task can show. Result is the end of the task, and Try, which is about the arm and not the task, follows it.
-var allTabs = []string{partAgent, partBox, partActivity, partResult, partTry}
+var allTabs = []string{partAgent, partScreen, partBox, partActivity, partResult, partTry}
 
 // showsTry says the Try tab is worth showing: a Try measured the task.
 func (v runView) showsTry() bool { return v.Try != nil }
@@ -133,11 +142,11 @@ func (v runView) tabOf(part string) string {
 	return partActivity
 }
 
-// missingTab is where an address of the Agent, Box or Try tab goes when the task does not show it: Box to Agent when that
+// missingTab is where an address of the Agent, Screen, Box or Try tab goes when the task does not show it: Box to Agent when that
 // shows, and any to the tab the page opens on. It is empty when the tab shows, or the part is another.
 func (v runView) missingTab(part string) string {
 	switch {
-	case part != partAgent && part != partBox && part != partTry, slices.Contains(v.tabs(), part):
+	case part != partAgent && part != partScreen && part != partBox && part != partTry, slices.Contains(v.tabs(), part):
 		return ""
 	case part == partBox && slices.Contains(v.tabs(), partAgent):
 		return partAgent

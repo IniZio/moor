@@ -45,6 +45,13 @@ func (t tokens) mint(task domain.TaskID, kind domain.ProxyKind) string {
 	return string(kind) + "." + base64.RawURLEncoding.EncodeToString(t.sum(task, kind))
 }
 
+// screenKey signs the addresses of Box screens, apart from every other token the secret key makes.
+func (t tokens) screenKey() []byte {
+	mac := hmac.New(sha256.New, t.key)
+	mac.Write([]byte("box screen addresses"))
+	return mac.Sum(nil)
+}
+
 // signFile lets anyone read the file at path of version n of task until expiry: the expiry and the MAC of the four.
 func (t tokens) signFile(task domain.TaskID, n int, path string, expiry time.Time) (exp, sig string) {
 	exp = strconv.FormatInt(expiry.Unix(), 10)
