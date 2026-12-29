@@ -40,16 +40,13 @@
     if (shown && !frames.has(picked)) open(body, picked);
   }
 
-  // The frame lies beside the host, not in it: each redraw lifts hx-preserve nodes out of the page and back, and where a
-  // browser lacks moveBefore, as Safari does, a frame lifted so reloads its viewer, which is a reconnect and a blank screen.
   function open(body, box) {
     const f = document.createElement('iframe');
     f.className = 'mo-screen-frame';
     f.setAttribute('sandbox', 'allow-scripts');
-    f.dataset.mounted = '';
     f.title = 'Screen of Box ' + box;
     f.src = '/static/screen.html';
-    body.querySelector('.mo-screen-host').after(f);
+    body.querySelector('.mo-screen-host').replaceChildren(f);
     frames.set(box, f);
   }
 

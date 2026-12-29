@@ -34,7 +34,7 @@ func TestTheScreenTabSaysOfEachBoxWhatTheBoxTabSaysAndFramesOnlyOneThatRuns(t *t
 		"unknown asks": {runView{ShellBoxes: []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady}}, AskedBox: "nope"}, "This task has no Box nope."},
 	} {
 		html := renderScreenPane(t, c.v)
-		if !strings.Contains(html, `id="screensays" hx-preserve="true">`+gohtml.EscapeString(c.says)+"<") {
+		if !strings.Contains(html, `id="screensays" data-own-dom>`+gohtml.EscapeString(c.says)+"<") {
 			t.Errorf("%s: the strip does not say %q:\n%s", name, c.says, html)
 		}
 		runs := name == "running"
@@ -53,7 +53,7 @@ func TestTheScreenTabOfSeveralBoxesHasTheBoxStripWithMainPickedFirst(t *testing.
 		`aria-label="Boxes"`, `href="/tasks/9/screen?box=api"`, `href="/tasks/9/screen?box=db"`,
 		`data-box="main" data-state="ready" aria-current="page" aria-selected="true">Box main</a>`,
 		`data-screen-body="api" data-runs="true"`, `data-screen-body="db" data-runs="false" data-why="Box db closed."`,
-		`id="screen-main" hx-preserve="true"`,
+		`id="screen-main" data-own-dom`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the strip of three Boxes lacks %s:\n%s", want, html)

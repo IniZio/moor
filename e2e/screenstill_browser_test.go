@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,6 +12,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
 // screenRecorder runs in the task page before its scripts, takes moveBefore away as Safari lacks it, and keeps a list
@@ -27,20 +33,34 @@ const screenRecorder = `(() => {
     return fetched(u, o);
   };
   document.addEventListener('htmx:afterSwap', () => rec('page swapped'));
+  const frame = (f) => (f.classList.contains('mo-result-frame') ? 'result frame' : 'frame');
+  const framesIn = (n) => (n.nodeName === 'IFRAME' ? [n] : n.querySelectorAll ? [...n.querySelectorAll('iframe')] : []);
+  document.addEventListener('load', (e) => { if (e.target.nodeName === 'IFRAME') rec(frame(e.target) + ' load'); }, true);
   const watch = () => new MutationObserver((ms) => { for (const m of ms) {
-    m.removedNodes.forEach((n) => { if (n.nodeName === 'IFRAME' || (n.querySelector && n.querySelector('iframe'))) rec('frame removed'); });
-    m.addedNodes.forEach((n) => { const f = n.nodeName === 'IFRAME' ? n : n.querySelector && n.querySelector('iframe'); if (f) { rec('frame added'); f.addEventListener('load', () => rec('frame load')); } });
+    m.removedNodes.forEach((n) => framesIn(n).forEach((f) => rec(frame(f) + ' removed')));
+    m.addedNodes.forEach((n) => framesIn(n).forEach((f) => rec(frame(f) + ' added')));
   } }).observe(document, { subtree: true, childList: true });
   if (document.documentElement) watch(); else addEventListener('DOMContentLoaded', watch);
 })();`
 
 // A person watches, in a browser without moveBefore as Safari is, a Box whose display shows one still picture for a
 // minute while the task runs on and the stream redraws its page. The viewer stays: its frame loads once, asks for no new
-// address, and one x11vnc serves it the whole minute. MOOR_E2E_SHOTS names the folder the record goes to.
+// address, and one x11vnc serves it the whole minute; the task's result frame, kept on the page, loads once too. MOOR_E2E_SHOTS names the folder the record goes to.
 func TestTheScreenTabHoldsOneViewerOverAStillMinuteWithoutMoveBefore(t *testing.T) {
 	l := newLazyTask(t, lazyOpts{})
 	if out := callTool(t, mcpEndpoint(l.pt, l.id), taskToken(t, l.id), "box_start", map[string]any{"name": "main"}); !strings.Contains(out, "ready") {
 		t.Fatalf("box_start: %q", out)
+	}
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, l.pt.dsn)
+	must(t, err)
+	_, err = conn.Exec(ctx, "UPDATE tasks SET review_prompt = 'Look it over' WHERE id = $1", string(l.id))
+	_ = conn.Close(ctx)
+	must(t, err)
+	_, err = l.svc.Publish(ctx, l.id, task.PublishInput{Line: "The page", EntryURL: "http://" + l.pt.addr + "/results/" + string(l.id) + "/1", Digest: "d1", Page: []byte("<h1>Result</h1>")})
+	must(t, err)
+	if !taskIs(t, l.db, l.id, domain.Running)() {
+		t.Fatal("the task left running on its first result, so its page would not be redrawn")
 	}
 	shots := os.Getenv("MOOR_E2E_SHOTS")
 	if shots == "" {
@@ -64,6 +84,9 @@ func TestTheScreenTabHoldsOneViewerOverAStillMinuteWithoutMoveBefore(t *testing.
 	ab("set", "viewport", "1600", "1000")
 	ab("open", page)
 	eventually(t, 30*time.Second, "one viewer in the Box", func() bool { return len(viewersIn(t, box)) == 1 })
+	eventually(t, 30*time.Second, "the result frame on the page", func() bool {
+		return ab("eval", "document.querySelectorAll('iframe.mo-result-frame').length") == "1"
+	})
 	still := recordViewer(t, ab, box, time.Minute)
 	must(t, os.WriteFile(filepath.Join(shots, "still-minute.txt"), []byte(still.report), 0o644))
 	inBox := []string{"exec", "-e", "DISPLAY=:0", "-e", "AGENT_BROWSER_NO_XVFB=1", "-e", "AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium", box}
@@ -86,6 +109,9 @@ func TestTheScreenTabHoldsOneViewerOverAStillMinuteWithoutMoveBefore(t *testing.
 	}
 	if n := still.count["frame load"] + still.count["frame removed"] + still.count["address asked"]; n > 0 || still.starts != 1 {
 		t.Errorf("over a still minute with %d redraws the viewer was torn down: %v, %d x11vnc starts", still.count["page swapped"], still.count, still.starts)
+	}
+	if n := still.count["result frame load"] + still.count["result frame removed"]; n > 0 {
+		t.Errorf("over a still minute with %d redraws the result frame was reloaded: %v", still.count["page swapped"], still.count)
 	}
 	l.cancel(t)
 }

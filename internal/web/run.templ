@@ -749,7 +749,7 @@ templ resultBox(o outputView) {
 			</div>
 		</div>
 	} else if o.Result.URL != "" {
-		<iframe class="mo-result-frame" id={ o.Frame } hx-preserve="true" title={ o.Title } src={ o.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" { lazyFrame(o)... }></iframe>
+		<iframe class="mo-result-frame" id={ o.Frame } data-own-dom title={ o.Title } src={ o.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" { lazyFrame(o)... }></iframe>
 	}
 }
 
@@ -845,13 +845,13 @@ templ agentPane(v runView) {
 				<span>{ v.Fail.Reason }</span>
 			</div>
 		}
-		<div id="term" class="mo-term-body" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil || v.Locked != "") }><span class="mo-term-dim">The terminal is not connected yet.</span></div>
+		<div id="term" class="mo-term-body" data-own-dom aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil || v.Locked != "") }><span class="mo-term-dim">The terminal is not connected yet.</span></div>
 	</section>
 }
 
 // boxPane is the terminal well of the task's Boxes: a tab for each in its strip, or the one Box's name, then the picked
 // Box's state as one sentence and the action, if there is one. boxterm.js picks among them without a page load, opens
-// a shell in a running Box the first time it is shown, and owns the hx-preserve status, which a redraw leaves alone.
+// a shell in a running Box the first time it is shown, and owns the kept status, which a redraw leaves alone.
 // Each body's data-why is its Box's sentence before a shell opens in it.
 templ boxPane(v runView) {
 	{{ picked, any := v.pickedBox() }}
@@ -889,11 +889,11 @@ templ boxPane(v runView) {
 					<span class="mo-term-title">Box</span>
 				}
 			</span>
-			<span class="mo-term-keys" id="boxkeys" hx-preserve="true"><span id="boxsays">{ sentence }</span> <button class="mo-term-act" id="boxnew" type="button" hidden>New shell</button></span>
+			<span class="mo-term-keys" id="boxkeys" data-own-dom><span id="boxsays">{ sentence }</span> <button class="mo-term-act" id="boxnew" type="button" hidden>New shell</button></span>
 		</header>
 		for _, b := range v.ShellBoxes {
 			<div class="mo-term-body mo-box-body" data-box-body={ string(b.Name) } data-runs={ strconv.FormatBool(noShell(b) == "") } data-why={ boxSentence(b, true) } hidden?={ b.Name != picked.Name }>
-				<div class="mo-box-xterm" id={ "boxterm-" + string(b.Name) } hx-preserve="true" aria-label={ "Shell in Box " + string(b.Name) } data-boxterm data-box={ string(b.Name) }></div>
+				<div class="mo-box-xterm" id={ "boxterm-" + string(b.Name) } data-own-dom aria-label={ "Shell in Box " + string(b.Name) } data-boxterm data-box={ string(b.Name) }></div>
 			</div>
 		}
 	</section>
