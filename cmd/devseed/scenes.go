@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,8 +31,10 @@ type scene struct {
 	// group, context and commit make a pull request event of a spec's task: the pull request's group, its payload, and its head.
 	group, context, commit string
 	ago                    time.Duration
-	setUp                  bool
-	then                   []func(context.Context, *staged) error
+	// applied starts the scene's task as the Prepare that an Apply in the thread of the task seeded just before queued.
+	applied bool
+	setUp   bool
+	then    []func(context.Context, *staged) error
 }
 
 // staged is a scene being played: the player that writes its rows and the clock they read.
@@ -130,6 +133,9 @@ func (sc scene) play(ctx context.Context, db *store.Store, blobs domain.BlobStor
 }
 
 func (sc scene) start(ctx context.Context, s *staged) error {
+	if sc.applied {
+		return wrap("start", sc.prepare(ctx, s))
+	}
 	if sc.spec == "" {
 		_, err := s.svc.StartByPerson(ctx, task.StartInput{ID: s.id, Repo: s.repo, Prompt: sc.prompt, By: domain.Person(sc.by)})
 		return wrap("start", err)
@@ -148,6 +154,16 @@ func (sc scene) start(ctx context.Context, s *staged) error {
 	}
 	_, err := s.svc.StartByEvent(ctx, in)
 	return wrap("start", err)
+}
+
+func (sc scene) prepare(ctx context.Context, s *staged) error {
+	n, err := strconv.Atoi(string(s.id))
+	if err != nil {
+		return fmt.Errorf("task number %s: %w", s.id, err)
+	}
+	mark := domain.Prepare{Machine: s.runner, Key: "seed-" + string(s.id), Setup: "make setup", Asked: domain.TaskID(strconv.Itoa(n - 1)), Apply: 1}
+	_, err = s.svc.StartPrepare(ctx, domain.PrepareStart{ID: s.id, Repo: s.repo, Commit: "5f0e2b1c4d", By: domain.Person(sc.by), Prompt: sc.prompt, Mark: mark})
+	return err //nolint:wrapcheck // start wraps it
 }
 
 func slug(name string) string { return strings.ReplaceAll(strings.ToLower(name), " ", "-") }

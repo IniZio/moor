@@ -110,7 +110,7 @@ func run(ctx context.Context, dsn string, blobs domain.BlobStore, now time.Time,
 	if !keepsFiles(blobs) {
 		checks = nil
 	}
-	list := slices.Concat(scenes, inboxScenes, checks, markdownScenes, []scene{conversation, twoQuestions, talking, slacked}, heldScenes)
+	list := slices.Concat(scenes, inboxScenes, checks, markdownScenes, []scene{conversation, twoQuestions, talking, slacked, appliedPrepare}, heldScenes)
 	if err := seedScenes(ctx, db, blobs, now, append(list, olderScenes(total-len(list))...)); err != nil {
 		return err
 	}
