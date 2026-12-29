@@ -1,0 +1,53 @@
+#!/bin/sh
+a=/root/.android/avd/moor.avd m=/root/.android/moor log=/tmp/emulator.log
+mkdir -p $m
+rm -f $a/*.lock
+if [ ! -f $m/booted ]; then kind=first; set -- -no-snapshot-load
+elif [ -f $m/saved ]; then kind=saved; set --
+else kind=cold; set -- -no-snapshot-load
+fi
+rm -f $m/saved
+touch $m/started
+sed -i '/^window\.[xy] /d' $a/emulator-user.ini 2>/dev/null
+printf 'window.x = 1466\nwindow.y = 0\n' >>$a/emulator-user.ini
+
+# The browser's maximised window gives the phone the screen's right edge, for as long as the phone's window is mapped.
+# The emulator shows its window first at the left and moves it to window.x later, so the strut follows where it is now.
+keep_right_edge() {
+  w=$(xwininfo -root | sed -n 's/.*Width: *//p') said=
+  while kill -0 $pid 2>/dev/null; do
+    main=$(xwininfo -root -tree 2>/dev/null | sed -n 's/^ *\(0x[0-9a-f]*\) "Android Emulator - moor:.*/\1/p' | head -1)
+    [ -n "$main" ] && info=$(xwininfo -id "$main" 2>/dev/null) && echo "$info" | grep -q IsViewable && {
+      want="0, $((w - $(echo "$info" | sed -n 's/.*Absolute upper-left X: *//p') + 1)), 0, 0"
+      xprop -id "$main" _NET_WM_STRUT 2>/dev/null | grep -qF "= $want" ||
+        xprop -id "$main" -f _NET_WM_STRUT 32c -set _NET_WM_STRUT "$want" ||
+        [ -n "$said" ] || { said=1; echo "moor-phone: the browser may cover the phone's window"; }
+    }
+    sleep 0.5
+  done
+}
+
+run() {
+  echo "moor-phone: start $kind${why:+: $why}"
+  : >$log
+  emulator -avd moor -no-audio -no-boot-anim -no-metrics -gpu swiftshader_indirect "$@" >$log 2>&1 &
+  pid=$!
+  tail -n +1 -f --pid=$pid $log &
+  keep_right_edge &
+  trap 'kill -TERM $pid' TERM INT
+  while kill -0 $pid 2>/dev/null; do wait $pid; done
+  wait $pid; rc=$?
+}
+
+run "$@"
+if [ $kind = saved ] && ! grep -q "Successfully loaded snapshot" $log; then
+  why=$(grep -E '^(ERROR|FATAL|WARNING) .*[Ss]napshot' $log | tail -1 | sed 's/^[A-Z]* *| *//')
+  why="the saved state did not load: ${why:-the emulator stopped while loading it, exit $rc}"
+  kind=cold
+  run -no-snapshot-load
+fi
+if [ -n "$(find $a/snapshots/default_boot/snapshot.pb -newer $m/started 2>/dev/null)" ]; then
+  touch $m/saved && echo "moor-phone: saved"
+else
+  echo "moor-phone: not saved, exit $rc"
+fi
