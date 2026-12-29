@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -104,26 +103,29 @@ func minutesWords(d time.Duration) string {
 	}
 }
 
-// resumesOwnSession are the launchers of images/desk/harness.d that declare a session, which a started desk resumes.
-// Any other gets the written summary when its desk starts again.
-var resumesOwnSession = map[string]bool{"claude": true, "standin": true}
-
 const (
 	revivedResumed = "its machine restarted; the agent's session was resumed"
 	revivedSummary = "its machine restarted; the agent started again from a written summary of this conversation"
 	revivedTurnCut = "; its turn was cut"
 )
 
-// RevivedWords is a PhaseRevived note's detail. It says a cut turn, so the line owed reads from the note alone.
-func RevivedWords(harness string, midTurn bool) string {
-	words := revivedSummary
-	if resumesOwnSession[cmp.Or(harness, DefaultHarness)] {
-		words = revivedResumed
+// RevivedWords is a PhaseRevived note's detail: summary is the runner's word that the agent started on the written
+// summary. It says how the agent started and a cut turn, so the line owed reads from the note alone.
+func RevivedWords(summary, midTurn bool) string {
+	words := revivedResumed
+	if summary {
+		words = revivedSummary
 	}
 	if midTurn {
 		words += revivedTurnCut
 	}
 	return words
+}
+
+// RevivalUnnoted says a revive the runner lists at revived, by its clock, has no note: the newest one, at noted, is from
+// an earlier revive, which went in at least ReviveAgainWithin before. Half of it allows for the two clocks.
+func RevivalUnnoted(noted, revived time.Time) bool {
+	return noted.Before(revived.Add(-ReviveAgainWithin / 2))
 }
 
 // RevivedMidTurn tells a task whose session a revive cuts off mid-turn.

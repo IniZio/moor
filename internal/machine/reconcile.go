@@ -44,8 +44,8 @@ func (h *holding) reconcile(ctx context.Context) error {
 }
 
 // lost revives a task with a session whose containers exited, as domain.Revive decides from the newest revive, read
-// before the list, and fails one whose containers are gone or that cannot be revived, naming them. A runner that lists
-// another launch of t is left alone.
+// before the list, and fails one whose containers are gone or that cannot be revived, naming them. A revive the runner
+// lists with no note, as a portal that died before its reply leaves, is noted first. Another launch is left alone.
 func (h *holding) lost(ctx context.Context, t domain.Task, listed []wire.ListedTask, revived map[domain.TaskID]time.Time) error {
 	i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(t.ID) })
 	if i < 0 {
@@ -53,6 +53,10 @@ func (h *holding) lost(ctx context.Context, t domain.Task, listed []wire.ListedT
 	}
 	at, read := revived[t.ID]
 	if listed[i].Run != t.Run || h.revives() && !read {
+		return nil
+	}
+	if rv := listed[i].Revived; rv != nil && domain.RevivalUnnoted(at, rv.At) {
+		h.inFlight(t.ID, func() { h.noteRevived(ctx, t, rv.Summary) })
 		return nil
 	}
 	switch r := domain.Revive(t, partsOf(listed[i].Parts), at, h.c.cfg.Clock.Now(), h.revives()); r.Step {

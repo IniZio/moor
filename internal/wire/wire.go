@@ -474,7 +474,8 @@ type ListedTask struct {
 	Fence
 	Containers []string `json:"containers"`
 	// Parts is empty from a runner before parts were listed, which says nothing of the task's containers.
-	Parts []ListedPart `json:"parts,omitempty"`
+	Parts   []ListedPart `json:"parts,omitempty"`
+	Revived *Revived     `json:"revived,omitempty"`
 }
 
 // ListedPart is a part of a listed task, such as box or box-web, with its container's state and last exit code.

@@ -9,7 +9,7 @@ import (
 func TestTheRunPageShowsWhereItsMachineRestartedAndTheAgentWasRevived(t *testing.T) {
 	s := new(script)
 	s.add(sec(1), domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: "working on it", Source: domain.SourceTranscript})
-	s.note(sec(2), domain.PhaseRevived, domain.RevivedWords("claude", true))
+	s.note(sec(2), domain.PhaseRevived, domain.RevivedWords(false, true))
 	th := threadWith(domain.Task{State: domain.Running, Harness: "claude"}, nil, s.rows, nil, "")
 	var lines []string
 	for _, it := range flat(th.Items) {

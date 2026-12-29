@@ -14,13 +14,13 @@ func TestARevivedTaskIsNotedOnceAndOneThatRestedOnItsSlotGivesItUp(t *testing.T)
 	asking := h.waitingOnAsk(domain.Plain)
 	h.ok(h.report(asking, task.Report{Kind: task.Revived}))
 	h.ok(h.report(asking, task.Report{Kind: task.Revived}))
-	rested := domain.NoteText(domain.PhaseRevived, domain.RevivedWords(h.get(asking).Harness, false))
+	rested := domain.NoteText(domain.PhaseRevived, domain.RevivedWords(false, false))
 	if got := h.get(asking); got.Awaits != domain.AwaitsParked || h.notes(asking, rested) != 1 {
 		t.Errorf("a waiting task awaits %q with %d revived notes, want its slot given up and one note", got.Awaits, h.notes(asking, rested))
 	}
 	working := h.reach(domain.Plain, domain.Running)
 	h.ok(h.report(working, task.Report{Kind: task.Revived}))
-	cut := domain.NoteText(domain.PhaseRevived, domain.RevivedWords(h.get(working).Harness, true))
+	cut := domain.NoteText(domain.PhaseRevived, domain.RevivedWords(false, true))
 	if got := h.get(working); got.State != domain.Running || h.notes(working, cut) != 1 {
 		t.Errorf("a running task is %s with %d revived notes", got.State, h.notes(working, cut))
 	}

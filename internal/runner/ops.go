@@ -452,6 +452,7 @@ func (r *Runner) listOp(st Stream) error {
 			}
 			lt.Parts = append(lt.Parts, wire.ListedPart{Name: p.Name, State: p.State, ExitCode: p.ExitCode})
 		}
+		lt.Revived = r.revivedOf(h.Fence)
 		out.Tasks = append(out.Tasks, lt)
 	}
 	return reply(st, out)

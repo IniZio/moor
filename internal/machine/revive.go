@@ -68,7 +68,8 @@ func (h *holding) sendRevive(ctx context.Context, t domain.Task) {
 		s.Prefetch, s.Repos = prefetchOf(cur)
 	}
 	var we *wire.Error
-	switch err := call(ctx, h.link, wire.KindTaskStart, s, &wire.TaskStartReply{}); {
+	var reply wire.TaskStartReply
+	switch err := call(ctx, h.link, wire.KindTaskStart, s, &reply); {
 	case err == nil:
 	case errors.As(err, &we) && we.Code == wire.CodeBusy:
 		h.log.Info("revive held back", "task", cur.ID, "reason", we.Msg)
@@ -82,12 +83,16 @@ func (h *holding) sendRevive(ctx context.Context, t domain.Task) {
 		h.log.Info("revive cut short", "task", cur.ID, "err", err)
 		return
 	}
-	out, err := h.c.cfg.Tasks.Report(ctx, cur.ID, task.Report{Kind: task.Revived, Run: cur.Run})
+	h.log.Info("revived a task whose containers exited", "task", cur.ID)
+	h.noteRevived(ctx, cur, reply.Summary)
+}
+
+func (h *holding) noteRevived(ctx context.Context, t domain.Task, summary bool) {
+	out, err := h.c.cfg.Tasks.Report(ctx, t.ID, task.Report{Kind: task.Revived, Run: t.Run, Summary: summary})
 	if err != nil {
-		h.log.Warn("revive not noted", "task", cur.ID, "err", err)
+		h.log.Warn("revive not noted", "task", t.ID, "err", err)
 		return
 	}
-	h.log.Info("revived a task whose containers exited", "task", cur.ID)
 	h.typeRevived(ctx, out.Task)
 }
 

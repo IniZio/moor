@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -35,12 +36,17 @@ func (r *Runner) revive(ctx context.Context, j *job, s wire.TaskStart) (wire.Tas
 	out.BoxImage, out.Harness = r.startedOn(ctx, s)
 	harness, _, _ := strings.Cut(out.Harness, " ")
 	r.knowHarness(j, harness)
-	if err := r.handOver(ctx, j, &s, harness, stopped); err != nil {
+	summary, err := r.handOver(ctx, j, &s, harness, stopped)
+	if err != nil {
 		return out, err
 	}
 	if err := r.cfg.Sessions.Start(ctx, s, harness); err != nil {
 		return out, fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}
+	out.Summary = summary
+	r.mu.Lock()
+	j.revived, j.revivedOf = wire.Revived{At: time.Now(), Summary: summary}, s.Fence
+	r.mu.Unlock()
 	r.watch(s.Fence)
 	return out, r.emitParts(s.Task)
 }
@@ -48,27 +54,30 @@ func (r *Runner) revive(ctx context.Context, j *job, s wire.TaskStart) (wire.Tas
 const deskPart = "desk"
 
 // handOver gives a harness that keeps no session of its own the summary of the conversation its stopped desk lost, as a
-// reopen without a saved session does, and drops the summary from s for any other revive. A desk that started again
-// still waits for its revived launch, as a runner that died after starting it finds, so a revive sent again converges.
-func (r *Runner) handOver(ctx context.Context, j *job, s *wire.TaskStart, harness string, stopped bool) error {
+// reopen without a saved session does, and drops the summary from s for any other revive. It says whether the agent
+// gets the summary. A desk that started again still waits for its revived launch, as a runner that died after starting
+// it finds, and a desk that ran on answers what this process told of the launch before, so a revive sent again converges.
+func (r *Runner) handOver(ctx context.Context, j *job, s *wire.TaskStart, harness string, stopped bool) (bool, error) {
 	if s.Handover == "" {
-		return nil
+		return false, nil
 	}
 	if !stopped && !r.awaitsRevivedLaunch(j, s.Fence) {
 		s.Handover = ""
-		return nil
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return j.revivedOf == s.Fence && j.revived.Summary, nil
 	}
 	_, err := r.declaration(ctx, s.Task, harness)
 	var none unresumed
 	switch {
 	case err == nil:
 		s.Handover = ""
-		return nil
+		return false, nil
 	case !errors.As(err, &none):
-		return fmt.Errorf("runner: read the session %s keeps: %w", harness, err)
+		return false, fmt.Errorf("runner: read the session %s keeps: %w", harness, err)
 	}
 	if err := r.keepHandover(ctx, *s); err != nil {
-		return err
+		return false, err
 	}
 	if s.TypePrompt {
 		j.typing.Lock()
@@ -76,7 +85,7 @@ func (r *Runner) handOver(ctx context.Context, j *job, s *wire.TaskStart, harnes
 		r.saveHeld(j, s.Task)
 		j.typing.Unlock()
 	}
-	return nil
+	return true, nil
 }
 
 func (r *Runner) awaitsRevivedLaunch(j *job, f wire.Fence) bool {
@@ -116,4 +125,15 @@ func (r *Runner) isReviving(j *job) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return j.reviving
+}
+
+func (r *Runner) revivedOf(f wire.Fence) *wire.Revived {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	j := r.jobs[f.Task]
+	if j == nil || j.revivedOf != f {
+		return nil
+	}
+	rv := j.revived
+	return &rv
 }

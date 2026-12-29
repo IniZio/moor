@@ -29,7 +29,7 @@ func (e env) park(t domain.Task) decision {
 // revived notes a revive once: a second report inside domain.ReviveAgainWithin, as a replica that raced the first
 // sends, writes nothing. A task that rested on its slot gives it up as a park does, since its Boxes stopped with the host;
 // one whose agent was mid-turn keeps it.
-func (s *Service) revived(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
+func (s *Service) revived(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	if !t.State.HasSession() {
 		return decision{}, fmt.Errorf("task %s: %w: a revive needs a task with a session, not one that is %s", t.ID, domain.ErrRefused, t.State)
 	}
@@ -41,7 +41,7 @@ func (s *Service) revived(ctx context.Context, e env, t domain.Task, _ Report) (
 		return decision{task: t}, nil
 	}
 	mid := t.RevivedMidTurn()
-	note := row{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseRevived, domain.RevivedWords(t.Harness, mid))}}
+	note := row{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseRevived, domain.RevivedWords(r.Summary, mid))}}
 	if mid || !t.Awaits.HoldsSlot() {
 		return decision{task: t, rows: []row{note}}, nil
 	}

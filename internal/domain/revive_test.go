@@ -77,13 +77,13 @@ func TestReviveLeavesATaskStillStartingOrPastItsDeadline(t *testing.T) {
 }
 
 func TestTheRevivedNoteSaysWhatTheAgentGotAndTheLineIsOwedUntilItGoesIn(t *testing.T) {
-	if got := RevivedWords("claude", false); got != "its machine restarted; the agent's session was resumed" {
-		t.Errorf("claude resting: %q", got)
+	if got := RevivedWords(false, false); got != "its machine restarted; the agent's session was resumed" {
+		t.Errorf("resumed, resting: %q", got)
 	}
-	if got := RevivedWords("grok", false); got != "its machine restarted; the agent started again from a written summary of this conversation" {
-		t.Errorf("grok resting: %q", got)
+	if got := RevivedWords(true, false); got != "its machine restarted; the agent started again from a written summary of this conversation" {
+		t.Errorf("on the summary, resting: %q", got)
 	}
-	note := EventRow{Seq: 7, Kind: KindNote, At: reviveNow, Data: []byte(`{"text":"` + NoteText(PhaseRevived, RevivedWords("claude", true)) + `"}`)}
+	note := EventRow{Seq: 7, Kind: KindNote, At: reviveNow, Data: []byte(`{"text":"` + NoteText(PhaseRevived, RevivedWords(false, true)) + `"}`)}
 	id, line, owed := RevivedOwed(2, []EventRow{note})
 	want := "moor: the machine restarted at 04:12 UTC and your session was resumed, which cut your turn. Every Box stopped with its files kept and its processes gone: box_start before a command, check what your last command left, then carry on."
 	if id != "revived-2-7" || line != want || !owed {
@@ -96,7 +96,7 @@ func TestTheRevivedNoteSaysWhatTheAgentGotAndTheLineIsOwedUntilItGoesIn(t *testi
 	if _, _, owed := RevivedOwed(2, []EventRow{note, out}); owed {
 		t.Error("the line is owed after its line out note")
 	}
-	resting := EventRow{Seq: 7, Kind: KindNote, At: reviveNow, Data: []byte(`{"text":"` + NoteText(PhaseRevived, RevivedWords("claude", false)) + `"}`)}
+	resting := EventRow{Seq: 7, Kind: KindNote, At: reviveNow, Data: []byte(`{"text":"` + NoteText(PhaseRevived, RevivedWords(false, false)) + `"}`)}
 	if _, _, owed := RevivedOwed(2, []EventRow{resting}); owed {
 		t.Error("a line is owed to an agent that rested")
 	}

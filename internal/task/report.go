@@ -61,6 +61,8 @@ type Report struct {
 	BoxName    domain.BoxName
 	// Command is the command a CommandHeard or CommandTold report tells, its Run the report's.
 	Command domain.Command
+	// Summary, on a Revived report, is the runner's word that the agent started on the written summary.
+	Summary bool
 }
 
 // reports decide on the task alone. storeReports also read what the store holds of it.

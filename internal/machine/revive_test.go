@@ -17,20 +17,42 @@ func (s readStore) NewestNote(ctx context.Context, id domain.TaskID, phase strin
 	return s.mem.NewestNote(ctx, id, phase) //nolint:wrapcheck // a test double
 }
 
-type reviveLink struct{ *fakeLink }
+type reviveLink struct {
+	*fakeLink
+	rv *revivesDone
+}
+
+type revivesDone struct {
+	summary bool
+	now     func() time.Time
+	listed  map[string]wire.Revived
+}
 
 func (l reviveLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
 	st, err := l.fakeLink.Open(ctx, op, body, out)
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if s, ok := body.(wire.TaskStart); ok && s.Revive && err == nil {
-		l.mu.Lock()
-		for i, p := range l.parts[s.Task] {
-			if p.State == "exited" && p.Name != "box" {
-				l.parts[s.Task][i] = wire.ListedPart{Name: p.Name, State: "running"}
+		l.revive(s.Task, out.(*wire.TaskStartReply))
+	}
+	if reply, ok := out.(*wire.TaskListReply); ok && op == wire.KindTaskList {
+		for i, lt := range reply.Tasks {
+			if rv, ok := l.rv.listed[lt.Task]; ok {
+				reply.Tasks[i].Revived = &rv
 			}
 		}
-		l.mu.Unlock()
 	}
 	return st, err
+}
+
+func (l reviveLink) revive(task string, reply *wire.TaskStartReply) {
+	for i, p := range l.parts[task] {
+		if p.State == "exited" && p.Name != "box" {
+			l.parts[task][i] = wire.ListedPart{Name: p.Name, State: "running"}
+		}
+	}
+	l.rv.listed[task] = wire.Revived{At: l.rv.now(), Summary: l.rv.summary}
+	reply.Summary = l.rv.summary
 }
 
 func reviveRig(t *testing.T, proto int) *keepRig {
@@ -38,7 +60,8 @@ func reviveRig(t *testing.T, proto int) *keepRig {
 	k := newKeepRig(t)
 	k.h.proto = proto
 	k.link.parts = map[string][]wire.ListedPart{}
-	k.h.link = reviveLink{k.link}
+	k.rv = &revivesDone{now: k.clock.Now, listed: map[string]wire.Revived{}}
+	k.h.link = reviveLink{k.link, k.rv}
 	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
 	k.h.c.links[k.h.id] = k.h
 	return k
@@ -324,5 +347,69 @@ func TestTwoReplicasThatBothReviveNoteItOnceAndTypeOneLine(t *testing.T) {
 	}
 	if len(ids) != 1 {
 		t.Errorf("lines typed under ids %v, want one id the runner types once", ids)
+	}
+}
+
+func TestTheRevivedNoteAndLineSayWhatTheRunnerDidNotWhichAgentItIs(t *testing.T) {
+	for _, c := range []struct {
+		harness string
+		summary bool
+		note    string
+		line    string
+	}{
+		{"claude", true, "its machine restarted; the agent started again from a written summary of this conversation; its turn was cut", "you started again from a written summary of this conversation"},
+		{"grok", false, "its machine restarted; the agent's session was resumed; its turn was cut", "your session was resumed"},
+	} {
+		t.Run(c.harness, func(t *testing.T) {
+			k := reviveRig(t, wire.ProtoRevive)
+			k.taskOn("t1")
+			k.runsOn("t1", c.harness)
+			k.rv.summary = c.summary
+			k.rebooted("t1")
+			k.tick()
+			if notes := k.revivedNotes("t1", domain.PhaseRevived); len(notes) != 1 || notes[0] != c.note {
+				t.Errorf("revived notes = %q, want %q", notes, c.note)
+			}
+			if lines := k.linesTo("t1", domain.RevivedOpening); len(lines) != 1 || !strings.Contains(lines[0].Text, c.line) {
+				t.Errorf("lines = %+v, want one saying %q", lines, c.line)
+			}
+		})
+	}
+}
+
+// Typed nothing, a resumed agent tells no new turn's end, and its task would stay running to its time limit.
+func TestARevivalWhosePortalDiedBeforeItsNoteIsNotedAndToldOnTheNextTick(t *testing.T) {
+	k := reviveRig(t, wire.ProtoRevive)
+	k.taskOn("t1")
+	k.clock.Advance(time.Minute)
+	k.rv.listed["t1"] = wire.Revived{At: k.clock.Now().Add(-time.Second)}
+	k.tick()
+	k.tick()
+	if notes := k.revivedNotes("t1", domain.PhaseRevived); len(notes) != 1 || notes[0] != "its machine restarted; the agent's session was resumed; its turn was cut" {
+		t.Errorf("revived notes = %q, want one of the resumed session and its cut turn", notes)
+	}
+	if n, lines := len(k.revives("t1")), k.linesTo("t1", domain.RevivedOpening); n != 0 || len(lines) != 1 {
+		t.Errorf("%d revives sent and lines %+v, want no revive and one line", n, lines)
+	}
+}
+
+func TestARevivalTheRunnerListsIsNotedOnceWhicheverWayItIsHeard(t *testing.T) {
+	k := reviveRig(t, wire.ProtoRevive)
+	k.taskOn("t1")
+	k.rebooted("t1")
+	k.tick()
+	k.clock.Advance(domain.ReviveAgainWithin + time.Hour)
+	k.tick()
+	if notes := k.revivedNotes("t1", domain.PhaseRevived); len(notes) != 1 {
+		t.Errorf("revived notes = %q, want one", notes)
+	}
+}
+
+func (k *keepRig) runsOn(id domain.TaskID, harness string) {
+	k.t.Helper()
+	cur := k.load(id)
+	cur.Harness = harness
+	if _, err := k.mem.Save(context.Background(), domain.TaskWrite{Task: cur}); err != nil {
+		k.t.Fatal(err)
 	}
 }

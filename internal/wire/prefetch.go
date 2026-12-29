@@ -7,6 +7,9 @@ type TaskStartReply struct {
 	Prefetched *Prefetched `json:"prefetched,omitempty"`
 	BoxImage   string      `json:"box_image,omitempty"`
 	Harness    string      `json:"harness,omitempty"`
+	// Summary, on a revive's reply, says the agent was started on the written summary, as its harness keeps no session
+	// of its own. Every runner that revives sets it, so a revive's reply without it resumed the agent's session.
+	Summary bool `json:"summary,omitempty"`
 }
 
 // RepoStart is one repository of a prefetch start: the ref and commit to check out, none for the default branch's tip.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/herdr"
 	"github.com/IniZio/moor/internal/adapter/herdr/herdrtest"
+	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -69,6 +70,20 @@ func reviveWithBox(t *testing.T, found string) []string {
 
 func reviveOn(t *testing.T, harness string, deskStopped bool) ([]string, map[string]string) {
 	t.Helper()
+	seen := reviveSeen(t, harness, deskStopped)
+	return seen.sent, seen.wrote
+}
+
+type seenRevive struct {
+	sent   []string
+	wrote  map[string]string
+	reply  wire.TaskStartReply
+	listed *wire.Revived
+}
+
+func reviveSeen(t *testing.T, harness string, deskStopped bool) seenRevive {
+	t.Helper()
+	var seen seenRevive
 	g := newRig(t)
 	g.promptWait = time.Hour
 	g.host.Put("/usr/local/lib/harness/fake", "#!/bin/bash.real\nexec fake\n")
@@ -99,9 +114,10 @@ func reviveOn(t *testing.T, harness string, deskStopped bool) ([]string, map[str
 	})
 	rv := revived(start)
 	rv.Handover = "# The conversation so far\n"
-	if err := call(g.ctx, s, wire.KindTaskStart, rv, nil); err != nil {
+	if err := call(g.ctx, s, wire.KindTaskStart, rv, &seen.reply); err != nil {
 		t.Fatalf("revive: %v", err)
 	}
+	seen.listed = listedRevived(t, g, s)
 	if deskStopped {
 		await(t, g.ctx, lines, "the session live again", sessionIs("t1", "live"))
 	}
@@ -115,7 +131,8 @@ func reviveOn(t *testing.T, harness string, deskStopped bool) ([]string, map[str
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	return g.desks.core("t1").Sent(sessionName)[before:], maps.Clone(wrote)
+	seen.sent, seen.wrote = g.desks.core("t1").Sent(sessionName)[before:], maps.Clone(wrote)
+	return seen
 }
 
 // A harness that keeps no session of its own lost its conversation with its stopped desk, so the revived launch is
@@ -154,4 +171,30 @@ func TestARevivedHarnessGivenASummaryTakesTheLineToItAtLaunch(t *testing.T) {
 	if got := sessionEnv(s)["TASK_PROMPT"]; !strings.Contains(got, runner.HandoverFile) {
 		t.Fatalf("a revived launch with a summary gets TASK_PROMPT %q, want the line naming %s", got, runner.HandoverFile)
 	}
+}
+
+func TestARevivesReplyAndListSayTheSummaryOnlyWhenTheAgentWasGivenIt(t *testing.T) {
+	for _, c := range []struct {
+		name, harness  string
+		stopped, given bool
+	}{{"a harness that keeps no session", "plain", true, true}, {"a harness that resumes its session", "fake", true, false}, {"a desk that ran on", "plain", false, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			seen := reviveSeen(t, c.harness, c.stopped)
+			if seen.reply.Summary != c.given {
+				t.Errorf("the reply says summary %v, want %v", seen.reply.Summary, c.given)
+			}
+			if seen.listed == nil || seen.listed.Summary != c.given || seen.listed.At.IsZero() {
+				t.Errorf("the launch is listed revived %+v, want a revive with summary %v", seen.listed, c.given)
+			}
+		})
+	}
+}
+
+func listedRevived(t *testing.T, g *rig, s *link.Session) *wire.Revived {
+	t.Helper()
+	var listed wire.TaskListReply
+	if err := call(g.ctx, s, wire.KindTaskList, wire.TaskList{}, &listed); err != nil || len(listed.Tasks) != 1 {
+		t.Fatalf("list after the revive: %+v, %v", listed, err)
+	}
+	return listed.Tasks[0].Revived
 }
