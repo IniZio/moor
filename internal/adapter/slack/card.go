@@ -50,7 +50,9 @@ type Status struct {
 	// push", empty when nothing is known of it.
 	OwnKey bool
 	Access string
-	Link   string
+	// Watch is the address of the task's Screen tab, empty when it has none to open.
+	Watch string
+	Link  string
 }
 
 // Text is the status in Slack's markup, which is also what a notification and a screen reader show.
@@ -66,17 +68,27 @@ func (s Status) Text() string {
 		parts = append(parts, escape(s.Words))
 	}
 	if !s.Ended {
-		if s.OwnKey {
-			parts = append(parts, "runs on "+escape(s.Starter)+"'s key")
-		}
-		if s.Access != "" {
-			parts = append(parts, escape(s.Access))
-		}
+		parts = append(parts, s.liveParts()...)
 	}
 	if s.Link != "" {
 		parts = append(parts, "<"+s.Link+"|Open in moor>")
 	}
 	return strings.Join(parts, " · ")
+}
+
+// liveParts are what only a live task's line says: whose key it runs on, what it may do, and the link to watch its screen.
+func (s Status) liveParts() []string {
+	var parts []string
+	if s.OwnKey {
+		parts = append(parts, "runs on "+escape(s.Starter)+"'s key")
+	}
+	if s.Access != "" {
+		parts = append(parts, escape(s.Access))
+	}
+	if s.Watch != "" {
+		parts = append(parts, "<"+s.Watch+"|Watch>")
+	}
+	return parts
 }
 
 // oneLine is the start of text on one line, cut at a word when it is long.

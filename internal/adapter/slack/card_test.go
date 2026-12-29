@@ -29,6 +29,21 @@ func TestTheStatusOfAStartIsTheDesignsLine(t *testing.T) {
 	}
 }
 
+// A live task's status links its Screen tab before the link to the task, and an ended one has no such link.
+func TestAStatusLinksTheScreenBeforeTheTaskOnlyWhileTheTaskLives(t *testing.T) {
+	t.Parallel()
+	s := running()
+	s.Watch = "https://moor.test/tasks/7/screen"
+	want := "*shop-web* · Fix the login copy · runs on Kai's key · may read and push · <https://moor.test/tasks/7/screen|Watch> · <https://moor.test/tasks/7|Open in moor>"
+	if got := s.Text(); got != want {
+		t.Errorf("live status %q, want %q", got, want)
+	}
+	s.Words, s.Ended = "done", true
+	if got := s.Text(); strings.Contains(got, "Watch") {
+		t.Errorf("ended status %q, want no Watch", got)
+	}
+}
+
 // An end says one word, and a link back to moor for the rest: why a task failed is not said in a public channel.
 func TestAnEndedTaskSaysOneWordEach(t *testing.T) {
 	t.Parallel()

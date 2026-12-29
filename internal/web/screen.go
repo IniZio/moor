@@ -50,8 +50,12 @@ func screenSentence(b domain.NamedBox, any bool) string {
 	return boxSentence(b, any)
 }
 
+// ScreenPath is the address of a task's Screen tab, which opens on its first Box. id is the task's id as an address
+// writes it.
+func ScreenPath(id string) string { return "/tasks/" + id + "/" + partScreen }
+
 func screenHref(id string, name domain.BoxName) string {
-	return "/tasks/" + id + "/" + partScreen + "?" + url.Values{"box": {string(name)}}.Encode()
+	return ScreenPath(id) + "?" + url.Values{"box": {string(name)}}.Encode()
 }
 
 // screenPass is what a signed screen address names: the person it was given to, the task, its Box and the mode.

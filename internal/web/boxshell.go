@@ -143,7 +143,7 @@ func shellNotice(st domain.State, ok bool, err error) any {
 		return termReconnecting{Reconnecting: true}
 	case errors.As(err, &we) && we.Code == wire.CodeRefused && we.Msg != wire.NoLaunch:
 		return termEnded{Ended: we.Msg}
-	case ok && notStarted(st):
+	case ok && st.NotStarted():
 		return termEnded{Ended: boxNotYet, NotYet: true}
 	}
 	return termEnded{Ended: boxUnreachable}

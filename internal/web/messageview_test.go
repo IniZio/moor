@@ -78,7 +78,7 @@ func TestEveryTabShowsTheSameReplyBoxWithTheStatesPlaceholder(t *testing.T) {
 		task := domain.Task{ID: "9", State: st}
 		want := `placeholder="` + messageOf(task, runView{}).Placeholder + `"`
 		for _, tab := range []string{partAgent, partBox, partActivity} {
-			v := runView{Message: messageOf(task, runView{}), NotStarted: notStarted(st)}
+			v := runView{Message: messageOf(task, runView{}), NotStarted: st.NotStarted()}
 			v.Row.ID = "9"
 			html := drawBody(t, v, tab)
 			if n := strings.Count(html, "os-composer-input"); n != 1 || !strings.Contains(html, want) || strings.Contains(html, `id="tin"`) {

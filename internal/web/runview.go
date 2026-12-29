@@ -269,7 +269,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Actions.Repost = unposted(t, tl)
 	v.Produced = producedOf(t, rows)
 	v.Outputs = outputViews(t, tl, links)
-	v.Live, v.NotStarted = t.State.Live(), notStarted(t.State)
+	v.Live, v.NotStarted = t.State.Live(), t.State.NotStarted()
 	v.Queued, v.AgentRuns = t.State == domain.Queued, agentRuns(t, tl, v.Thread)
 	v.Asking = t.WaitsForPerson()
 	v.Waiting = v.result() == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
