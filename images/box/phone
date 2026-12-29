@@ -19,25 +19,34 @@ drawn() {
 loaded() { docker logs $c 2>&1 | sed -n "s/.*Successfully loaded snapshot '[^']*' using \([0-9]*\) ms.*/\1/p" | tail -1; }
 need() { running || { echo "phone: no phone is running; run phone up first" >&2; exit 1; }; }
 
-usable() {
+# verdict prints why the phone is not usable, or nothing once its window is lit 3 s running within $1 s.
+verdict() {
   t1=$(date +%s) ok=0
   while [ $ok -lt 3 ]; do
     hung=$(anr)
-    if [ -n "$hung" ] || [ $(($(date +%s) - t1)) -ge 60 ]; then
-      ms=$(loaded)
-      [ -n "$hung" ] && why="$hung is not responding" || why="its window on the display stayed black for 60 s"
-      docker kill $c >/dev/null 2>&1
-      echo "phone: booted in $(($(date +%s) - t0)) s but not usable: $why${ms:+; its saved state took $((ms / 1000)) s to load, 5 to 7 s when the Box has the CPU}. It is stopped unsaved, so the next phone up cold boots it with its data." >&2
-      exit 1
-    fi
+    [ -n "$hung" ] && { echo "$hung is not responding"; return; }
+    [ $(($(date +%s) - t1)) -ge "$1" ] && { echo "its window on the display stayed black for $1 s"; return; }
     if drawn; then ok=$((ok + 1)); else ok=0; fi
     sleep 1
   done
 }
 
+usable() {
+  why=$(verdict 60)
+  [ -z "$why" ] && return
+  ms=$(loaded)
+  docker kill $c >/dev/null 2>&1
+  echo "phone: booted in $(($(date +%s) - t0)) s but not usable: $why${ms:+; its saved state took $((ms / 1000)) s to load, 5 to 7 s when the Box has the CPU}. It is stopped unsaved, so the next phone up cold boots it with its data." >&2
+  exit 1
+}
+
 up() {
   t0=$(date +%s)
-  if running && booted; then usable; echo "phone ready in 0 s: already running"; return; fi
+  if running && booted; then
+    why=$(verdict 10)
+    [ -z "$why" ] || { echo "phone: already running but not usable: $why. It is left as it is; phone down then phone up starts it again." >&2; exit 1; }
+    echo "phone ready in 0 s: already running"; return
+  fi
   if ! running; then
     [ -c /dev/kvm ] || { echo "phone: this Box has no /dev/kvm, so the emulator cannot run" >&2; exit 1; }
     if ! docker image inspect "$image" >/dev/null 2>&1; then

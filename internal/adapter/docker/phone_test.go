@@ -69,10 +69,9 @@ func TestBoxPhone(t *testing.T) {
 	p.takesBackTheRightEdge()
 	t.Logf("the phone holds %s", p.run("docker stats --no-stream --format '{{.MemUsage}}' moor-phone"))
 
-	apk := p.run("phone adb shell pm path " + keptApp + " | sed -n 's/^package://p' | head -1")
-	p.run("cd /workspace && phone adb pull " + apk + " /workspace/kept.apk >/dev/null && phone install /workspace/kept.apk")
-	p.run("phone adb shell 'echo kept >/sdcard/Download/kept.txt && sync'")
+	p.keep()
 	p.kept("after the install")
+	p.leftAsItIs()
 
 	p.run("docker kill moor-phone >/dev/null")
 	p.up("cold start, its data kept: it stopped without phone down")
@@ -191,6 +190,33 @@ func (p phoneBox) resumeShortOfCPU(key Key) {
 	p.kept("after a resume short of CPU")
 }
 
+// leftAsItIs hides the running phone's window from phone up, which finds the window by its name, so it reads black
+// without harm to the phone. phone up must say why and leave the phone and the app on its screen as they are.
+func (p phoneBox) leftAsItIs() {
+	p.t.Helper()
+	id, _ := p.phoneWindow()
+	name := p.run("docker exec moor-phone xprop -id " + id + " WM_NAME | sed -n 's/^WM_NAME([A-Z_]*) = //p'")
+	rename := func(to string) {
+		p.run("docker exec moor-phone xprop -id " + id + " -set WM_NAME " + to)
+		p.run("docker exec moor-phone xprop -id " + id + " -f _NET_WM_NAME 8u -set _NET_WM_NAME " + to)
+	}
+	p.run("phone adb shell am start -W -a android.settings.SETTINGS >/dev/null")
+	rename("hidden")
+	out, err := inBox(p.d, p.task, "phone up")
+	rename(name)
+	if err == nil || !strings.Contains(out, "already running") || !strings.Contains(out, "left as it is") {
+		p.t.Fatalf("phone up on a running phone whose window reads black said %q (%v), want it to fail and leave the phone as it is", out, err)
+	}
+	p.t.Logf("a running phone whose window reads black: %s", out)
+	p.says("docker inspect -f '{{.State.Running}}' moor-phone", "true")
+	if focus := p.run("phone adb shell dumpsys window | grep mCurrentFocus"); !strings.Contains(focus, "com.android.settings") {
+		p.t.Errorf("after phone up on a running phone whose window reads black the phone shows %s, want Settings still open", strings.TrimSpace(focus))
+	}
+	p.kept("after phone up on a running phone whose window reads black")
+	p.says("phone up", "phone ready in 0 s: already running")
+	p.run("phone adb shell input keyevent HOME")
+}
+
 // draws checks what a person watching sees: no app hangs, and the phone's window on the display is lit and changes
 // when the phone's screen does.
 func (p phoneBox) draws(when string) {
@@ -218,6 +244,14 @@ func (p phoneBox) grab() string {
 	_, w := p.phoneWindow()
 	return p.run(fmt.Sprintf("ffmpeg -loglevel error -f x11grab -video_size %dx%d -i :0+%d,%d -frames:v 1 -vf format=gray,scale=16:16 -f rawvideo - | od -An -v -tu1",
 		w.w, w.h, w.x, w.y))
+}
+
+// keep installs an app of the system image again, so it lands in /data, and writes a file to the phone's storage.
+func (p phoneBox) keep() {
+	p.t.Helper()
+	apk := p.run("phone adb shell pm path " + keptApp + " | sed -n 's/^package://p' | head -1")
+	p.run("cd /workspace && phone adb pull " + apk + " /workspace/kept.apk >/dev/null && phone install /workspace/kept.apk")
+	p.run("phone adb shell 'echo kept >/sdcard/Download/kept.txt && sync'")
 }
 
 // kept checks that the reinstalled app still runs from /data and the file written to the phone's storage is there.
