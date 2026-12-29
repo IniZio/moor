@@ -39,6 +39,7 @@ func TestBoxPhone(t *testing.T) {
 	if _, err := os.Stat("/dev/kvm"); err != nil {
 		t.Skipf("this host has no /dev/kvm (%v), and the phone's emulator runs only on KVM", err)
 	}
+	buildPhoneImage(t)
 	d, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +84,18 @@ func TestBoxPhone(t *testing.T) {
 		"-s 1M /root/.android/avd/moor.avd/snapshots/default_boot/ram.bin")
 	p.up("cold start, its data kept: the saved state did not load: ")
 	p.kept("after a saved state that did not load")
+}
+
+// buildPhoneImage builds images/phone under the tag make test-docker removes when it ends, unless the host has it.
+// Only this test needs the 4.6 GB image, so make images leaves it out of the build every Docker test shard pays for.
+func buildPhoneImage(t *testing.T) {
+	t.Helper()
+	if exec.Command("docker", "image", "inspect", image("phone")).Run() == nil {
+		return
+	}
+	start := time.Now()
+	sh(t, "docker", "build", "-q", "--network", "host", "-t", image("phone"), filepath.Join("..", "..", "..", "images", "phone"))
+	t.Logf("built %s in %s", image("phone"), time.Since(start).Round(time.Second))
 }
 
 // keptApp is an app of the system image whose own APK the test installs again, so the install lands in /data.

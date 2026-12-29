@@ -6,7 +6,8 @@ GOVULNCHECK_VERSION := 1.8.0
 STORE_TESTS := $(if $(or $(MOOR_TEST_POSTGRES_DSN),$(shell docker info >/dev/null 2>&1 && echo docker)),test-store)
 # make ci runs test-docker when a Docker daemon answers, unless MOOR_SKIP_DOCKER_TESTS is set.
 DOCKER_TESTS := $(if $(MOOR_SKIP_DOCKER_TESTS),,$(shell docker info >/dev/null 2>&1 && echo test-docker))
-IMAGES := box desk relay proxy phone
+IMAGES := box desk relay proxy
+RELEASE_IMAGES := $(IMAGES) phone
 PHONE_VERSION := $(shell cat images/phone/VERSION)
 KUBECONFORM_VERSION := 0.8.0
 YQ_VERSION := 4.54.3
@@ -156,7 +157,7 @@ images: binaries
 	@echo "images: built $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG))"
 
 release-images: binaries
-	@for i in $(IMAGES); do docker buildx build $(BUILD_FLAGS) \
+	@for i in $(RELEASE_IMAGES); do docker buildx build $(BUILD_FLAGS) \
 		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG) \
 		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG),mode=max,ignore-error=true \
 		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i:%) $$([ $$i != phone ] || echo -t $(IMAGE_PREFIX)phone:$(PHONE_VERSION)) --push images/$$i || exit 1; done
@@ -175,7 +176,7 @@ test-docker:
 	@$(HOST_SLOT) test-docker-held
 test-docker-held: IMAGE_TAG = $(TEST_IMAGE_TAG)
 test-docker-held: $(CSS)
-	@trap 'for i in $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
+	@trap 'for i in $(RELEASE_IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
 	(go build ./cmd/portal ./cmd/runner && go test -race -count=1 -run '^$$' -exec true $(DOCKER_TEST_PKGS)) >/dev/null 2>&1 & warm=$$!; \
 	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) && { wait $$warm || :; } && \
 	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' SHARD='$(SHARD)' RUN='$(RUN)' sh scripts/test-docker.sh
