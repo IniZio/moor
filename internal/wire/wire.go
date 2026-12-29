@@ -22,8 +22,9 @@ import (
 // ProtoSession is the first that serves session.scan and session.upload; the portal asks no older runner for a session.
 // ProtoRestore is the first that reads TaskStart.Session; an older runner's start carries none and starts on the summary.
 // ProtoExecWatch is the first that tells, on task.watch, each Box command that outlived its call: see ExecPart.
+// ProtoRevive is the first that reads TaskStart.Revive; an older runner would remove the exited parts and make them anew.
 const (
-	Proto             = ProtoExecWatch
+	Proto             = ProtoRevive
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -42,6 +43,7 @@ const (
 	ProtoSession      = ProtoHandover + 1
 	ProtoRestore      = ProtoSession + 1
 	ProtoExecWatch    = ProtoRestore + 1
+	ProtoRevive       = ProtoExecWatch + 1
 )
 
 type Kind string
@@ -274,6 +276,9 @@ type TaskStart struct {
 	// Session is the agent's saved session, sent beside Handover only to a runner of ProtoRestore or newer. The runner
 	// puts it back before the agent starts, or drops it, notes why and starts on Handover alone.
 	Session *SessionRestore `json:"session,omitempty"`
+	// Revive starts the exited parts of the launch the host holds again as they were, and its session in them, which
+	// resumes its own. It removes no part, makes none anew, and checks out, puts back and types nothing.
+	Revive bool `json:"revive,omitempty"`
 }
 
 type TaskWatch struct{}

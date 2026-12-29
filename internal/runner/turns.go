@@ -14,11 +14,13 @@ import (
 // counted no turn for, as Claude Code's turns that left shells running. Each such end is a turn of its own, and so is
 // the one the session counts once the agent leaves working, so no two ends share a number. Background says the last
 // state told was such an end, so one end is counted once. HeldDir keeps it, so a runner restart in the middle numbers
-// on.
+// on. Seen is the session's own count last told: a count below it is a session of a desk that started again, which
+// counts from nothing, so its turns number on after Seen.
 type turnCount struct {
 	Run        int64 `json:"run"`
 	Extra      int64 `json:"extra"`
 	Background bool  `json:"background,omitempty"`
+	Seen       int64 `json:"seen,omitempty"`
 }
 
 // numberTurn gives s the turn number the task is told: the session's count and the ends in the background before it,
@@ -30,6 +32,12 @@ func (r *Runner) numberTurn(j *job, f wire.Fence, s SessionState) SessionState {
 		j.turns = r.loadTurns(f)
 	}
 	c := *j.turns
+	if s.State != wire.SessionFinished {
+		if s.Turn < c.Seen {
+			c.Extra, c.Background = c.Extra+c.Seen, false
+		}
+		c.Seen = s.Turn
+	}
 	if s.Background && !c.Background {
 		c.Extra++
 	}

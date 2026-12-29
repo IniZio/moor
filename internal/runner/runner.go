@@ -120,6 +120,8 @@ type job struct {
 	listed string
 	// ended is set while the session has finished, so no line waits for a launch.
 	ended bool
+	// reviving is set, under mu, while a revive starts a stopped desk again and has not yet started its session.
+	reviving bool
 	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
 	harness string
 	// tailing serialises the reads of the harness's log, which tail is the reader of and tailed the harness it reads,

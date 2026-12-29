@@ -110,6 +110,8 @@ type fakeHost struct {
 	mirrorsBusy    []domain.Repo
 	// downGate, when set, holds each Down until it is closed, once it has told downBegun.
 	downGate, downBegun chan struct{}
+	// deskStarted, when set, is told the task whose stopped desk a revive started.
+	deskStarted func(task string)
 
 	execs map[domain.BoxName][]*fakeExec
 	// execLooks and boxLooks count the looks at one exec and at all of a Box's.
@@ -329,6 +331,9 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 		return errors.New("fake host: stale key")
 	}
 	h.upped = append(h.upped, b)
+	if b.Revive {
+		return h.revive(cur, b)
+	}
 	want := partNames
 	switch {
 	case b.NoBox:
@@ -381,27 +386,6 @@ func (h *fakeHost) List(context.Context) ([]runner.Held, error) {
 	}
 	slices.SortFunc(out, func(a, b runner.Held) int { return strings.Compare(a.Fence.Task, b.Fence.Task) })
 	return out, nil
-}
-
-// desks is one fake herdr-core per task, as each task's desk runs its own.
-type desks struct {
-	mu    sync.Mutex
-	cores map[string]*herdrtest.Core
-}
-
-func (d *desks) core(task string) *herdrtest.Core {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	c := d.cores[task]
-	if c == nil {
-		c = herdrtest.New()
-		d.cores[task] = c
-	}
-	return c
-}
-
-func (d *desks) connect(_ context.Context, task string) (io.ReadWriteCloser, error) {
-	return d.core(task).Connect(), nil
 }
 
 // clears records the tasks whose stale viewers the runner cleared.

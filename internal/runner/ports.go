@@ -51,6 +51,9 @@ type Box struct {
 	Note func(phase, detail string)
 	// NoBox brings up every part but the Box. An Up without it later adds the Box and leaves the rest as it is.
 	NoBox bool
+	// Revive starts each part that is not running again as it was, and makes and removes none: a part that is gone or
+	// will not start fails the Up, named in its error.
+	Revive bool
 }
 
 // Checkout is what a task's Box checks out into its work tree. URL is the repository's clone URL and Host its

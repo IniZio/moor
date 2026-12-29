@@ -72,6 +72,8 @@ type Spec struct {
 	Fresh bool
 	// EtcHosts are the names written to the Box's /etc/hosts each time it starts.
 	EtcHosts []domain.EtcHost
+	// Revive starts each exited part again as it was, in start order, and waits for every part: see Docker.Up.
+	Revive bool
 }
 
 func (s Spec) box() domain.BoxName {
