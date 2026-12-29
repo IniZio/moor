@@ -66,7 +66,11 @@ func (h *holding) handOwed(ctx context.Context, t domain.Task) {
 		h.log.Warn("read the held lines", "task", t.ID, "err", err)
 		return
 	}
-	h.handHeld(ctx, t, domain.LinesOwed(rows))
+	lines := domain.LinesOwed(rows)
+	if len(lines) > 0 && !t.BoxesSleep() && !h.woken(ctx, t) {
+		return
+	}
+	h.handHeld(ctx, t, lines)
 }
 
 // keepsDesk tells whether the desk of a done task is still there for a line: a newer run of its work cuts its keep to

@@ -23,11 +23,11 @@ func (h *holding) giveSlotBack(ctx context.Context, t domain.Task) {
 }
 
 func (h *holding) typeSlotBack(ctx context.Context, t domain.Task, id string) {
-	boxes, err := h.boxStates(ctx, t)
-	if err != nil || !h.wakeBoxes(ctx, t, awakeOrAsleep(boxes)) || h.typing(t.ID) {
+	if !h.woken(ctx, t) || h.typing(t.ID) {
 		return
 	}
-	if boxes, err = h.boxStates(ctx, t); err != nil {
+	boxes, err := h.boxStates(ctx, t)
+	if err != nil {
 		h.log.Warn("the Boxes of a slot given back not read", "task", t.ID, "err", err)
 		return
 	}

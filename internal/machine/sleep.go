@@ -133,6 +133,20 @@ func (h *holding) wakeBoxes(ctx context.Context, t domain.Task, names []domain.B
 	return true
 }
 
+// woken is wakeBoxes for every Box of t that is ready or asleep, the one wake that a line owed to t's agent waits for.
+// A Box read wrongly or cut short leaves the line owed for a later tick. A done task's Boxes sleep on until a message.
+func (h *holding) woken(ctx context.Context, t domain.Task) bool {
+	if t.State == domain.Done {
+		return true
+	}
+	boxes, err := h.boxStates(ctx, t)
+	if err != nil {
+		h.log.Warn("the Boxes of a task owed a line not read", "task", t.ID, "err", err)
+		return false
+	}
+	return h.wakeBoxes(ctx, t, awakeOrAsleep(boxes))
+}
+
 func (h *holding) wakeBox(ctx context.Context, t domain.Task, n domain.BoxName) error {
 	start, boxes, err := h.boxStartBase(ctx, t, n)
 	if err != nil {
