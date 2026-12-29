@@ -1,5 +1,5 @@
 #!/bin/sh
-# Drives host-slot.sh with stub commands: runs queue behind the holders and name them, at most MOOR_HOST_SLOTS run at once, a nested call under a slot passes through, a stale marker does not, a SIGKILLed holder frees its slot, and the command runs at the lowest priority unless MOOR_HOST_NICE=0.
+# Drives host-slot.sh with stub commands: runs queue behind the holders and name them, at most MOOR_HOST_SLOTS run at once, a nested call under a slot passes through, a stale marker does not, a SIGKILLed holder frees its slot, the command runs at the lowest priority unless MOOR_HOST_NICE=0, and it and make pass -trimpath to go once.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 dir=$(mktemp -d)
@@ -101,4 +101,11 @@ nice_log() { : >"$dir/nice.log"; env PATH="$dir/bin:$PATH" NICELOG="$dir/nice.lo
 check "a slotted command is started through nice -n 19" test "$(nice_log)" = "-n 19 true"
 check "MOOR_HOST_NICE=0 starts it without nice" test -z "$(nice_log MOOR_HOST_NICE=0)"
 check "a slotted command runs at nice 19" test "$(sh "$here/host-slot.sh" nice)" = 19
+goflags() { env "$@" sh "$here/host-slot.sh" printenv GOFLAGS; }
+check "a slotted command builds with -trimpath so worktrees share their compiled packages" test "$(goflags -u GOFLAGS)" = -trimpath
+check "a slotted command adds -trimpath after the flags already set" test "$(goflags GOFLAGS=-mod=mod)" = "-mod=mod -trimpath"
+check "a slotted command names -trimpath once" test "$(goflags GOFLAGS='-mod=mod -trimpath')" = "-mod=mod -trimpath"
+make_goflags() { printf 'show:\n\t@printf %%s "$$GOFLAGS"\n' | env "$@" make --no-print-directory -s -C "$here/.." -f Makefile -f - show; }
+check "make passes -trimpath to every go command" test "$(make_goflags -u GOFLAGS)" = -trimpath
+check "make adds -trimpath after the flags already set, once" test "$(make_goflags GOFLAGS=-mod=mod)" = "-mod=mod -trimpath" -a "$(make_goflags GOFLAGS='-mod=mod -trimpath')" = "-mod=mod -trimpath"
 exit "$fail"
