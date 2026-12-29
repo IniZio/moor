@@ -91,7 +91,7 @@ func (e *endEdits) moved(ctx context.Context, t domain.Task, from domain.State) 
 }
 
 // line is the task service's callback for a live task whose line's words changed: a move between live states, a change
-// of what it waits for, or its model host's usage limit. An end is moved's.
+// of what it waits for, its model host's usage limit, or a Box stopped under it while it holds no slot. An end is moved's.
 func (e *endEdits) line(ctx context.Context, t domain.Task) {
 	if t.State.Live() {
 		e.edit(ctx, t)

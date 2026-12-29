@@ -41,8 +41,8 @@ type Service struct {
 }
 
 // NotifyLine adds what runs once after an operation changed what a task's chat thread line says: a move between states,
-// a change of what a waiting task waits for, a note that its model host's usage limit began, changed or cleared, or a
-// Box that started. It runs with the task as saved. A service on a transaction runs it before its caller commits, so a
+// a change of what a waiting task waits for, a note that its model host's usage limit began, changed or cleared, a
+// Box that started, or a Box that stopped under a task that holds no slot. It runs with the task as saved. A service on a transaction runs it before its caller commits, so a
 // caller that writes in a transaction tells the line itself. Add it before the service takes calls.
 func (s *Service) NotifyLine(fn func(ctx context.Context, t domain.Task)) {
 	s.onLine = append(s.onLine, fn)
@@ -114,7 +114,7 @@ func (s *Service) apply(ctx context.Context, id domain.TaskID, fn decide) (Outco
 			fn(ctx, out.Task, from)
 		}
 	}
-	if domain.LineChanged(was, out.Task) || notesLimit(out) || startsBox(out) {
+	if domain.LineChanged(was, out.Task) || notesLimit(out) || startsBox(out) || stopsParkedBox(out) {
 		for _, fn := range s.onLine {
 			fn(ctx, out.Task)
 		}
@@ -143,6 +143,21 @@ func startsBox(out Outcome) bool {
 	for _, ev := range out.Events {
 		var d domain.BoxData
 		if ev.Kind == domain.KindBox && json.Unmarshal(ev.Data, &d) == nil && d.State == domain.BoxStarting {
+			return true
+		}
+	}
+	return false
+}
+
+// stopsParkedBox reads whether an outcome's events say a Box stopped under a task that holds no slot, which the line says
+// in other words once a Box of such a task is stopped, though the task moves nowhere: the floor, or a machine's restart.
+func stopsParkedBox(out Outcome) bool {
+	if !out.Task.HoldsNoSlot() {
+		return false
+	}
+	for _, ev := range out.Events {
+		var d domain.BoxData
+		if ev.Kind == domain.KindBox && json.Unmarshal(ev.Data, &d) == nil && d.State == domain.BoxStopped {
 			return true
 		}
 	}

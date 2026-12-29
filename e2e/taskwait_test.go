@@ -76,21 +76,24 @@ func (r *waitRig) run(t *testing.T) domain.TaskID {
 
 // A task that started another and waits for it holds no slot and no Box: the one slot of its machine runs the started
 // task, its Box stops, its page says which task it waits for, and once that task ends its machine types the line of
-// how it ended into its terminal and it runs again in the same run, ahead of a task queued meanwhile, starts its Box
-// again and runs a command in it.
+// how it ended into its terminal and it runs again in the same run, ahead of a task queued meanwhile. Its Box was asleep
+// all along and is awake before that line, so the agent's first command after the line, with no box_start, finds the
+// file and the server it left and no row says the Box started again.
 func TestATaskWaitsForTheTaskItStartedWithoutHoldingItsSlot(t *testing.T) {
 	r := newWaitRig(t)
 	parent := r.run(t)
 	var third domain.TaskID
 	t.Cleanup(func() { r.cancelLeft(t, parent, third) })
 	desk := r.prefix + "-" + string(parent) + "-desk"
-	got := playTools(t, desk, call("box_start", map[string]any{"name": "main"})+call("task_start", map[string]any{"name": "map"})+call("task_wait", nil)+
-		"wait "+domain.StartsEndedPrefix+"\n"+call("box_start", map[string]any{"name": "main"})+
-		call("box_exec", map[string]any{"name": "main", "command": "echo after-the-wake"})+held, 3)
-	wantText(t, "task_start", got[1], `^started task \d+ on example-org/shop-web`)
-	child := domain.TaskID(regexp.MustCompile(`^started task (\d+)`).FindStringSubmatch(got[1].text)[1])
-	wantText(t, "task_wait", got[2], `^Waiting for map #`+string(child)+` http\S+/tasks/`+string(child)+`\. End your turn now\.`)
-	t.Logf("task_start answered %q\ntask_wait answered %q", got[1].text, got[2].text)
+	run := func(cmd string) string { return call("box_exec", map[string]any{"name": "main", "command": cmd}) }
+	got := playTools(t, desk, call("box_start", map[string]any{"name": "main"})+run("echo kept-over-the-wait > ~/note")+run(counterServe)+
+		call("task_start", map[string]any{"name": "map"})+call("task_wait", nil)+
+		"wait "+domain.StartsEndedPrefix+"\n"+run("cat ~/note; "+counterAsk)+held, 5)
+	pid, count := counterReply(t, got[2])
+	wantText(t, "task_start", got[3], `^started task \d+ on example-org/shop-web`)
+	child := domain.TaskID(regexp.MustCompile(`^started task (\d+)`).FindStringSubmatch(got[3].text)[1])
+	wantText(t, "task_wait", got[4], `^Waiting for map #`+string(child)+` http\S+/tasks/`+string(child)+`\. End your turn now\.`)
+	t.Logf("task_start answered %q\ntask_wait answered %q", got[3].text, got[4].text)
 	r.waitingHoldsNoSlot(t, parent, child)
 	var err error
 	third, err = r.db.NextTaskID(context.Background())
@@ -108,12 +111,16 @@ func TestATaskWaitsForTheTaskItStartedWithoutHoldingItsSlot(t *testing.T) {
 		t.Errorf("the starter's terminal shows:\n%s\nwant %q", s, line)
 	}
 	var woke []answer
-	standinWait(t, desk, 3*time.Minute, "the woken starter's Box start and command", func() bool {
+	standinWait(t, desk, 3*time.Minute, "the woken starter's command", func() bool {
 		woke = answers(playOut(t, desk))
-		return len(woke) >= 5
+		return len(woke) >= 6
 	})
-	wantText(t, "box_start after the wake", woke[3], "^main ready")
-	wantText(t, "box_exec after the wake", woke[4], "after-the-wake")
+	wantText(t, "box_exec after the wake", woke[5], "kept-over-the-wait")
+	if pid2, count2 := counterReply(t, woke[5]); pid2 != pid || count2 != count+1 {
+		t.Errorf("the server answered pid %s count %d before the wait and pid %s count %d after the line, want the same pid and the count one up", pid, count, pid2, count2)
+	}
+	t.Logf("before the wait: %q; after the line: %q", got[2].text, woke[5].text)
+	r.wantAwakeBeforeTheLine(t, parent)
 	if st, err := r.db.Load(context.Background(), third); err != nil || st.State != domain.Queued {
 		t.Errorf("the third task is %s, %v; want queued while the starter holds the one slot", st.State, err)
 	}
@@ -123,6 +130,53 @@ func TestATaskWaitsForTheTaskItStartedWithoutHoldingItsSlot(t *testing.T) {
 		must(t, err)
 	}
 	eventually(t, 2*time.Minute, "the tasks' containers, networks and volumes removed", func() bool { return len(remaining(t, r.prefix)) == 0 })
+}
+
+// wantAwakeBeforeTheLine checks the starter's main Box rows go from asleep to ready with no start between, and that the
+// ready row came before the note that its line went in.
+func (r *waitRig) wantAwakeBeforeTheLine(t *testing.T, id domain.TaskID) {
+	t.Helper()
+	states := boxRows(t, r.db, id)
+	if i := slices.Index(states, domain.BoxAsleep); i < 0 || !slices.Equal(states[i+1:], []domain.BoxState{domain.BoxReady}) {
+		t.Errorf("Box rows %v, want it asleep, then ready with no start between", states)
+	}
+	rows, err := r.db.EventsAfter(context.Background(), id, 0, 1000)
+	must(t, err)
+	ready, line := readyAfterAsleep(rows), lineOutRow(rows)
+	if ready == 0 || line == 0 || ready > line {
+		t.Errorf("the Box was ready again at row %d and the line went in at row %d, want the Box awake before the line", ready, line)
+	}
+	t.Logf("Box rows %v; ready again at row %d, the line in at row %d", states, ready, line)
+}
+
+// readyAfterAsleep is the seq of the first main Box row of ready that follows an asleep one, or 0.
+func readyAfterAsleep(rows []domain.EventRow) int64 {
+	asleep := false
+	for _, row := range rows {
+		var b domain.BoxData
+		if row.Kind != domain.KindBox || json.Unmarshal(row.Data, &b) != nil || (b.Name != "" && b.Name != string(domain.MainBox)) {
+			continue
+		}
+		if asleep && b.State == domain.BoxReady {
+			return row.Seq
+		}
+		asleep = asleep || b.State == domain.BoxAsleep
+	}
+	return 0
+}
+
+// lineOutRow is the seq of the first note that a line went into the terminal, or 0.
+func lineOutRow(rows []domain.EventRow) int64 {
+	for _, row := range rows {
+		var n domain.NoteData
+		if row.Kind != domain.KindNote || json.Unmarshal(row.Data, &n) != nil {
+			continue
+		}
+		if phase, _ := domain.NotePhase(n.Text); phase == domain.PhaseLineOut {
+			return row.Seq
+		}
+	}
+	return 0
 }
 
 // cancelLeft cancels the tasks a test that stopped early left running, the starter's started tasks with them, so their

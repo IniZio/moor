@@ -83,3 +83,26 @@ func TestNotifyLineTellsAnAnswerThatMovesNoState(t *testing.T) {
 		t.Errorf("task %s, line told %v, moved told %v, want it running, two line tells and one move", got.State, seen.line, seen.moved)
 	}
 }
+
+// A Box of a task that gave up its slot goes from asleep to stopped while the task moves nowhere, and the line says its
+// Boxes are stopped from then on, so it hears of that stop once. A done task's line says done whatever its Box does.
+func TestNotifyLineTellsAStopOfAParkedTasksBox(t *testing.T) {
+	h := newHarness(t)
+	id := h.parked()
+	h.ok(h.report(id, task.Report{Kind: task.BoxMoved, Box: domain.BoxReady}))
+	seen := h.watch()
+	h.ok(h.report(id, task.Report{Kind: task.BoxMoved, Box: domain.BoxAsleep}))
+	if len(seen.line) != 0 {
+		t.Fatalf("told %d times of a Box that fell asleep, want none: the line says the same", len(seen.line))
+	}
+	h.ok(h.report(id, task.Report{Kind: task.BoxMoved, Box: domain.BoxStopped}))
+	if got := h.get(id); len(seen.line) != 1 || seen.line[0] != domain.Waiting || !got.HoldsNoSlot() {
+		t.Fatalf("task %s, told %v of the stop, want the one tell of the parked task", got.State, seen.line)
+	}
+	done := h.reach(domain.Plain, domain.Done)
+	before := len(seen.line)
+	h.ok(h.report(done, task.Report{Kind: task.BoxMoved, Box: domain.BoxStopped}))
+	if len(seen.line) != before {
+		t.Errorf("told %d times of a done task's Box that stopped, want none", len(seen.line)-before)
+	}
+}

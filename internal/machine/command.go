@@ -35,7 +35,11 @@ func (h *holding) tellCommands(ctx context.Context, t domain.Task) {
 	if !t.State.HasSession() || t.HoldsNoSlot() {
 		return
 	}
-	for _, c := range t.OwedCommands() {
+	owed := t.OwedCommands()
+	if len(owed) == 0 || !h.woken(ctx, t) {
+		return
+	}
+	for _, c := range owed {
 		if h.typing(t.ID) {
 			return
 		}

@@ -93,14 +93,14 @@ func (h *holding) wake(ctx context.Context, w wakeLine) {
 		h.log.Info("not woken", "task", w.t.ID, "err", err)
 		return
 	}
-	h.typeWakeLine(ctx, w)
+	h.typeWakeLine(ctx, wakeLine{t: out.Task, line: w.line})
 }
 
 // typeWakeLine types the line of a woken task under its id, so a runner that typed it drops a repeat, and notes it out
 // once the runner took it: typed, or held, which the runner keeps and types itself. A line the link did not take has no
 // note, so retypeWakeLines sends it again on the next tick.
 func (h *holding) typeWakeLine(ctx context.Context, w wakeLine) {
-	if h.typing(w.t.ID) {
+	if !h.woken(ctx, w.t) || h.typing(w.t.ID) {
 		return
 	}
 	id := domain.StartsEndedLineID(w.t.Run, w.line)
