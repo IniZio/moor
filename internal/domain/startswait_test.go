@@ -35,18 +35,18 @@ func TestATaskThatStartedNoneHasNothingToWaitFor(t *testing.T) {
 func TestAWaitForStartedTasksIsNoWaitForAPerson(t *testing.T) {
 	started := domain.Task{State: domain.Waiting, Awaits: domain.AwaitsStarted}
 	asked := domain.Task{State: domain.Waiting}
-	if !started.WaitsForStarted() || started.WaitsForPerson() || !started.BoxesStop() {
-		t.Errorf("a task waiting for its started tasks reads as %v %v %v", started.WaitsForStarted(), started.WaitsForPerson(), started.BoxesStop())
+	if !started.WaitsForStarted() || started.WaitsForPerson() || !started.BoxesSleep() {
+		t.Errorf("a task waiting for its started tasks reads as %v %v %v", started.WaitsForStarted(), started.WaitsForPerson(), started.BoxesSleep())
 	}
-	if asked.WaitsForStarted() || !asked.WaitsForPerson() || asked.BoxesStop() {
-		t.Errorf("a task waiting for a person reads as %v %v %v", asked.WaitsForStarted(), asked.WaitsForPerson(), asked.BoxesStop())
+	if asked.WaitsForStarted() || !asked.WaitsForPerson() || asked.BoxesSleep() {
+		t.Errorf("a task waiting for a person reads as %v %v %v", asked.WaitsForStarted(), asked.WaitsForPerson(), asked.BoxesSleep())
 	}
 	for _, c := range []struct {
 		awaits        domain.Awaits
 		person, wants bool
 	}{{domain.AwaitsParked, true, false}, {domain.AwaitsSlotAsked, true, true}, {domain.AwaitsSlot, false, true}} {
 		parked := domain.Task{State: domain.Waiting, Awaits: c.awaits}
-		if parked.WaitsForPerson() != c.person || parked.WantsSlot() != c.wants || !parked.BoxesStop() || !parked.HoldsNoSlot() || parked.WaitsForStarted() {
+		if parked.WaitsForPerson() != c.person || parked.WantsSlot() != c.wants || !parked.BoxesSleep() || !parked.HoldsNoSlot() || parked.WaitsForStarted() {
 			t.Errorf("%s reads as %+v", c.awaits, parked)
 		}
 	}

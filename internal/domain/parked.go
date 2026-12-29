@@ -3,12 +3,13 @@ package domain
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 )
 
 const (
-	// AwaitsParked is a task that waited for a person for ParkAfter, so it gave up its slot and its Boxes stopped with
-	// their files kept. Its desk stays, and an answer or a call for a Box moves it on.
+	// AwaitsParked is a task that waited for a person for ParkAfter, so it gave up its slot and its Boxes sleep with
+	// everything in them kept. Its desk stays, and an answer or a call for a Box moves it on.
 	AwaitsParked Awaits = "parked"
 	// AwaitsSlotAsked is a parked task that needs its slot again while an ask of it is still open.
 	AwaitsSlotAsked Awaits = "slot-asked"
@@ -18,7 +19,7 @@ const (
 	// AwaitsIdle is a threaded task whose agent's turn ended with no question open. It holds its slot and its Boxes run for
 	// ParkAfter, and a message wakes it.
 	AwaitsIdle Awaits = "idle"
-	// AwaitsIdleParked is an idle task that gave up its slot after ParkAfter, its Boxes stopped with their files kept. A
+	// AwaitsIdleParked is an idle task that gave up its slot after ParkAfter, its Boxes asleep with everything in them kept. A
 	// message has it wait for its slot, as AwaitsSlot.
 	AwaitsIdleParked Awaits = "idle-parked"
 	// AwaitsWoken is an idle task that gave up its slot and a message woke: it runs once its machine gives it a slot again,
@@ -58,7 +59,7 @@ const TurnBeginsWithin = 2 * time.Minute
 // the session began it by itself, such as on a background command's end, while the task waited.
 func (t Task) InTurn() bool { return t.Heard%2 == 1 }
 
-// HoldsNoSlot tells a waiting task that is on its machine but holds no slot there, so its Boxes stay stopped.
+// HoldsNoSlot tells a waiting task that is on its machine but holds no slot there, so its Boxes stay asleep or stopped.
 func (t Task) HoldsNoSlot() bool { return t.State == Waiting && !t.Awaits.HoldsSlot() }
 
 // GaveUpSlot tells a task that holds no slot because a person took long to answer it.
@@ -95,8 +96,18 @@ const BeganByItself = "its agent began a turn by itself"
 // again once its machine gives it a slot.
 const ReasonBeganByItselfSlotBack = "its agent began a turn by itself, and its machine has a slot for it again"
 
-// SlotBackLine is typed to an agent whose task has its slot again when no answer is owed to it.
-const SlotBackLine = "moor: this task has its machine slot again. Its Boxes are stopped with their files kept: box_start one before a command in it."
+// SlotBackLine is typed to an agent owed no answer whose task has its slot again, SlotBackStoppedLine when a Box does not run.
+const (
+	SlotBackLine        = "moor: this task has its machine slot again."
+	SlotBackStoppedLine = SlotBackLine + " Its Boxes are stopped with their files kept: box_start one before a command in it."
+)
+
+func SlotBackWords(boxes []NamedBox) string {
+	if slices.ContainsFunc(boxes, func(b NamedBox) bool { return b.State != BoxReady }) {
+		return SlotBackStoppedLine
+	}
+	return SlotBackLine
+}
 
 // ErrSlotGivenUp refuses a Box to a task that gave up its slot, which the call itself asks for again.
 var ErrSlotGivenUp = fmt.Errorf("%w: this task gave up its machine slot while it waited for a person, and now waits to get it back: end your turn, and a line arrives in your terminal when it has", ErrRefused)

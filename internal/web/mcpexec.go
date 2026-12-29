@@ -100,6 +100,12 @@ func (t taskScope) addExecKill(s *server, m *mcp.Server) {
 		})
 }
 
+// notRunning is why an exec tool refuses a Box that does not run, by its state.
+var notRunning = map[domain.BoxState]string{
+	domain.BoxStopped: "Box %s is stopped; box_start it\n",
+	domain.BoxAsleep:  "Box %s is asleep; box_start wakes it as it was\n",
+}
+
 // execCall reads an exec tool's Box and wait, and why the call is refused: its task does not run, the wait is out of
 // bounds, or the task never made the Box or stopped it.
 func (s *server) execCall(ctx context.Context, id domain.TaskID, raw string, wait *int) (domain.BoxName, int, string, error) {
@@ -114,8 +120,8 @@ func (s *server) execCall(ctx context.Context, id domain.TaskID, raw string, wai
 	if why != "" || err != nil {
 		return "", 0, why, err
 	}
-	if box.State == domain.BoxStopped {
-		return "", 0, fmt.Sprintf("Box %s is stopped; box_start it\n", name), nil
+	if why, ok := notRunning[box.State]; ok {
+		return "", 0, fmt.Sprintf(why, name), nil
 	}
 	if wait == nil {
 		return name, defaultExecWait, "", nil

@@ -22,9 +22,9 @@ const memoryFloor = 4 << 30
 // cases timed out. A check's dev server and browser need about two.
 const DefaultCPUFloor = 2
 
-// swapFloor is the least swap a host keeps free while Boxes sleep on it: other users of engine-03's swap moved by 2.3 GiB
-// in the one spike that measured a sleeping Box.
-const swapFloor = 6 << 30
+// DefaultSwapFloor is the least swap a host keeps free while Boxes sleep on it, unless the operator sets another: other
+// users of engine-03's swap moved by 2.3 GiB in the one spike that measured a sleeping Box.
+const DefaultSwapFloor = 6 << 30
 
 // hostReport asks the runner's host for its report. A runner before runner.report is asked no more on this link.
 func (h *holding) hostReport(ctx context.Context) (wire.RunnerReportReply, bool) {
@@ -116,11 +116,12 @@ func (h *holding) stopLongestAsleep(ctx context.Context, listed []wire.ListedTas
 		return nil
 	}
 	rep, ok := h.hostReport(ctx)
-	floors := domain.HostFloors{Swap: swapFloor, Memory: memoryFloor}
+	floors := domain.HostFloors{Swap: *h.c.cfg.SwapFloor, Memory: memoryFloor}
 	free := domain.HostFree{Swap: rep.SwapFree, Memory: rep.MemAvailable}
 	if !ok || !floors.Under(free) {
 		return nil
 	}
+	asleep = slices.DeleteFunc(asleep, func(lt wire.ListedTask) bool { return !h.givesUpSlot(ctx, lt) })
 	sleepers, err := h.sleepersOf(ctx, asleep)
 	if err != nil {
 		return err
@@ -131,5 +132,11 @@ func (h *holding) stopLongestAsleep(ctx context.Context, listed []wire.ListedTas
 	}
 	lt := asleep[slices.IndexFunc(asleep, func(lt wire.ListedTask) bool { return lt.Task == string(id) })]
 	h.log.Info("stopping the Boxes that have slept longest: the host is short of swap or memory", "task", id)
-	return h.stopBoxes(ctx, lt, pausedBoxes(lt), false)
+	return h.stopBoxes(ctx, lt, pausedBoxes(lt))
+}
+
+// givesUpSlot tells a listed task whose Boxes still sleep: one that has its slot back is woken, not stopped.
+func (h *holding) givesUpSlot(ctx context.Context, lt wire.ListedTask) bool {
+	t, err := h.c.cfg.Store.Load(ctx, domain.TaskID(lt.Task))
+	return err == nil && t.BoxesSleep() && t.Run == lt.Run
 }

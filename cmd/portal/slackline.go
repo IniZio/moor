@@ -3,16 +3,21 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
 )
 
-// factsOf reads what a thread's line says of t besides the task: its model host's usage limit. A fact that cannot be
-// read is left out of the line, and the line still says where the task is.
+// factsOf reads what a thread's line says of t besides the task: its model host's usage limit, and whether a Box of a
+// task that gave up its slot is stopped. A fact that cannot be read is left out of the line, and the line still says
+// where the task is.
 func (s *slackStatus) factsOf(ctx context.Context, t domain.Task) domain.ThreadFacts {
 	f := domain.ThreadFacts{Now: s.clock()}
+	if t.HoldsNoSlot() {
+		f.Stopped = s.boxStopped(ctx, t)
+	}
 	if t.State != domain.Running {
 		return f
 	}
@@ -22,6 +27,14 @@ func (s *slackStatus) factsOf(ctx context.Context, t domain.Task) domain.ThreadF
 	}
 	f.Limited, f.LimitUntil = err == nil && held, l.Until
 	return f
+}
+
+func (s *slackStatus) boxStopped(ctx context.Context, t domain.Task) bool {
+	rows, err := s.store.BoxRows(ctx, t.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "slack: read the Boxes of a task for its status", "task", t.ID, "err", err)
+	}
+	return slices.ContainsFunc(domain.BoxStatesOf(rows), func(b domain.NamedBox) bool { return b.State == domain.BoxStopped })
 }
 
 // starterOf is how thread k shows the starter of t, such as Kai: the name its first line was written under, read from

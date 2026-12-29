@@ -143,7 +143,7 @@ func TestTheReplyToolSaysBoxesStopAfterTheTurnEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("When your turn ends and this task waits on a person, its Boxes stop about %d minutes later, "+
+	want := fmt.Sprintf("When your turn ends and this task waits on a person, its Boxes fall asleep about %d minutes later, "+
 		"so wait on a long command within the turn.", int(domain.ParkAfter/time.Minute))
 	for _, tool := range tools.Tools {
 		if tool.Name == "reply" && !strings.Contains(tool.Description, want) {

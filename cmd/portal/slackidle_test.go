@@ -35,9 +35,9 @@ func (w *wakeRig) sweep() {
 func (w *wakeRig) is(step string, state domain.State, awaits domain.Awaits, parked bool) {
 	w.t.Helper()
 	got := w.task()
-	if got.State != state || got.Awaits != awaits || got.BoxesStop() != parked || got.Run != 1 || got.WaitsForPerson() {
+	if got.State != state || got.Awaits != awaits || got.BoxesSleep() != parked || got.Run != 1 || got.WaitsForPerson() {
 		w.t.Fatalf("after %s: %s awaits %q, Boxes stop %v, run %d, asks %v; want %s awaits %q, Boxes stop %v, run 1, no question",
-			step, got.State, got.Awaits, got.BoxesStop(), got.Run, got.WaitsForPerson(), state, awaits, parked)
+			step, got.State, got.Awaits, got.BoxesSleep(), got.Run, got.WaitsForPerson(), state, awaits, parked)
 	}
 }
 

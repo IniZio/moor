@@ -80,9 +80,9 @@ func (t Task) WaitsForPerson() bool {
 // message wakes it.
 func (t Task) Idle() bool { return t.State == Waiting && t.Awaits.kind() == AwaitsIdle }
 
-// BoxesStop tells a task whose machine stops its Boxes, keeping their files: a done task, kept for its keep window, and
-// one that waits and holds no slot. box_start starts one again.
-func (t Task) BoxesStop() bool { return t.State == Done || t.HoldsNoSlot() }
+// BoxesSleep tells a task whose machine puts its Boxes to sleep, keeping everything in them: a done task, kept for its
+// keep window, and one that waits and holds no slot. Getting the slot back, or box_start, wakes one.
+func (t Task) BoxesSleep() bool { return t.State == Done || t.HoldsNoSlot() }
 
 // ReasonStartsEnded is why a task that waited for the tasks it started runs again: its state row says so, and until a
 // note says its line went out, it is the stored fact that the line is still owed.

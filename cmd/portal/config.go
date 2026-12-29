@@ -41,7 +41,10 @@ type config struct {
 	// cpuFloor is the fewest free processors a machine's host has when it takes a new task; zero holds none for processors.
 	cpuFloor     int
 	cpuFloorText string
-	prepareTasks bool
+	// swapFloor is the whole GiB of swap a machine's host keeps free while Boxes sleep on it; zero stops no sleeping Box for swap.
+	swapFloor     int
+	swapFloorText string
+	prepareTasks  bool
 	// timeLimit is how long a task may run before it fails.
 	timeLimit time.Duration
 	// askExpiry is how long a task an event started waits on its agent's ask before it ends unanswered.
@@ -134,8 +137,8 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	return c, nil
 }
 
-// readHostLimits reads what the operator sets about a host's load: how many ended tasks a machine keeps, and how many
-// processors it must have free to take a new task.
+// readHostLimits reads what the operator sets about a host's load: how many ended tasks a machine keeps, how many
+// processors it must have free to take a new task, and how much swap it keeps free while Boxes sleep on it.
 func (c *config) readHostLimits(keepEnded string) error {
 	var err error
 	if c.keepEnded, err = strconv.Atoi(keepEnded); err != nil || c.keepEnded <= 0 {
@@ -144,11 +147,20 @@ func (c *config) readHostLimits(keepEnded string) error {
 	if c.cpuFloor, err = strconv.Atoi(c.cpuFloorText); err != nil || c.cpuFloor < 0 {
 		return fmt.Errorf("cpu-floor must be a whole number, zero or more, such as %d", machine.DefaultCPUFloor)
 	}
+	if c.swapFloor, err = strconv.Atoi(c.swapFloorText); err != nil || c.swapFloor < 0 {
+		return fmt.Errorf("swap-floor must be a whole number of GiB, zero or more, such as %d", machine.DefaultSwapFloor>>30)
+	}
 	return nil
+}
+
+func (c config) swapFloorBytes() *uint64 {
+	b := uint64(c.swapFloor) << 30
+	return &b
 }
 
 func (c *config) bindRunners(fs *flag.FlagSet, getenv func(string) string) {
 	fs.StringVar(&c.cpuFloorText, "cpu-floor", orDefault(getenv("PORTAL_CPU_FLOOR"), strconv.Itoa(machine.DefaultCPUFloor)), "how many processors a machine's host must have free to take a new task, a queued task waiting otherwise; 0 holds none for processors (PORTAL_CPU_FLOOR)")
+	fs.StringVar(&c.swapFloorText, "swap-floor", orDefault(getenv("PORTAL_SWAP_FLOOR"), strconv.Itoa(machine.DefaultSwapFloor>>30)), "how many GiB of swap a machine's host keeps free while Boxes sleep on it, the Boxes that slept longest stopping under it; 0 stops none for swap (PORTAL_SWAP_FLOOR)")
 	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
 	fs.StringVar(&c.runnerReleaseURL, "runner-release-url", getenv("PORTAL_RUNNER_RELEASE_URL"), "where runner releases live, such as https://github.com/example-org/moor/releases/download, each release under v<version> (PORTAL_RUNNER_RELEASE_URL); without it no runner updates itself")
 	fs.BoolVar(&c.prepareTasks, "prepare-tasks", getenv("PORTAL_PREPARE_TASKS") == "true", "prepare a repository by a task whose agent sees setup run, not by a background build (PORTAL_PREPARE_TASKS=true); every runner must serve warm.save")

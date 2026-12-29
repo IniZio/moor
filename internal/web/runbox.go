@@ -94,7 +94,7 @@ func (b *boxTimeline) row(d domain.BoxData, at time.Time) {
 
 var boxMarks = map[domain.BoxState]domain.StateGroup{
 	domain.BoxStarting: domain.GroupRunning, domain.BoxReady: domain.GroupDone,
-	domain.BoxFailed: domain.GroupFailed, domain.BoxStopped: domain.GroupCancelled,
+	domain.BoxFailed: domain.GroupFailed, domain.BoxStopped: domain.GroupCancelled, domain.BoxAsleep: domain.GroupQueued,
 }
 
 type boxView struct {
@@ -132,6 +132,9 @@ func boxSteps(state domain.BoxState, label string, b boxTimeline, partMark domai
 	if b.startedFor != "" {
 		line.Log = append([]string{"Box started for: " + b.startedFor}, line.Log...)
 	}
+	if state == domain.BoxAsleep && b.detail != "" {
+		line.Log = append(line.Log, b.detail)
+	}
 	if state == domain.BoxStarting {
 		line.Dur = lasted(b.starting, now)
 	}
@@ -160,8 +163,10 @@ func boxLine(label string, s domain.BoxState, b boxTimeline) string {
 		return label + "starting"
 	case domain.BoxFailed:
 		return label + "start failed: " + b.detail
-	case domain.BoxStopped, domain.BoxAsleep:
+	case domain.BoxStopped:
 		return label + "stopped"
+	case domain.BoxAsleep:
+		return label + "asleep: everything in it is kept"
 	case domain.BoxReady:
 	}
 	if b.starting.IsZero() {

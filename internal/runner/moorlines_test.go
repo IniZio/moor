@@ -43,7 +43,7 @@ func typedSites() map[string]typedSite {
 	return map[string]typedSite{
 		"machine/command.go:tellCommands":  {sends: 1, moor: []string{ended(domain.CommandEnded), ended(domain.CommandKilled), ended(domain.CommandGone)}},
 		"machine/slots.go:typeWakeLine":    {sends: 1, moor: []string{none, some}},
-		"machine/slotback.go:typeSlotBack": {sends: 2, moor: []string{answer, domain.SlotBackLine}},
+		"machine/slotback.go:typeSlotBack": {sends: 2, moor: []string{answer, domain.SlotBackLine, domain.SlotBackStoppedLine}},
 		"machine/heldlines.go:handHeld":    {sends: 1, others: "a person's held line"},
 		"machine/term.go:typeLine":         {sends: 1, others: "what Type and TypeHeld are given"},
 		"machine/review.go:typeReview":     {sends: 1, moor: []string{domain.ReviewLine("check it")}},

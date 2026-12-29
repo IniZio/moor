@@ -184,6 +184,8 @@ func containersLine(t domain.Task, newer bool, now time.Time, box domain.BoxStat
 		return kept
 	case box == domain.BoxStopped:
 		return "Box stopped. It starts again when you send a message. " + kept
+	case box == domain.BoxAsleep:
+		return "Box asleep with everything in it kept. A message wakes it. " + kept
 	}
 	return kept
 }

@@ -110,7 +110,7 @@ func TestAThreadsStatusFollowsItsTaskThroughIdleAndASlotGivenUp(t *testing.T) {
 	}{
 		{"its machine took it", func() {}, "Running"},
 		{"its agent's turn ended", func() { w.turnEnds(1) }, "Idle: reply here to continue"},
-		{"ten idle minutes", func() { w.clock.Advance(domain.ParkAfter); w.sweep() }, "Idle: its Boxes are stopped, and a reply here starts them again"},
+		{"ten idle minutes", func() { w.clock.Advance(domain.ParkAfter); w.sweep() }, "Idle: reply here to continue"},
 		{"a person's line", func() { w.say(0, "and the header") }, "Waiting for a free machine slot to carry on"},
 		{"its slot came back", func() { w.report(task.Report{Kind: task.SlotBack, Run: 1, Runner: "r1"}) }, "Running"},
 	}
@@ -125,8 +125,8 @@ func TestAThreadsStatusFollowsItsTaskThroughIdleAndASlotGivenUp(t *testing.T) {
 	}
 }
 
-// A task that asks a person says it needs them, once its slot is given up that its Boxes are stopped and an answer
-// starts them again, once answered that it waits for its slot, and Running once the slot is back.
+// A task that asks a person says it needs them, still once its slot is given up and its Boxes sleep, once answered that
+// it waits for its slot, and Running once the slot is back.
 func TestAThreadsStatusSaysItNeedsAnAnswerAndWhenItsBoxesAreStopped(t *testing.T) {
 	t.Parallel()
 	w := newWakeRigOn(t, linesRig(t))
@@ -144,7 +144,7 @@ func TestAThreadsStatusSaysItNeedsAnAnswerAndWhenItsBoxesAreStopped(t *testing.T
 	if want := statusWith("Needs you", w.id); asked != want {
 		t.Errorf("asked: status %q, want %q", asked, want)
 	}
-	if want := statusWith("Needs you. Its Boxes are stopped, and an answer starts them again", w.id); parked != want || w.posts() != 1 {
+	if want := statusWith("Needs you", w.id); parked != want || w.posts() != 1 {
 		t.Errorf("parked: status %q after %d posts, want %q", parked, w.posts(), want)
 	}
 	if _, err := w.p.tasks.Answered(context.Background(), w.id, "kai@example.com", 0); err != nil {

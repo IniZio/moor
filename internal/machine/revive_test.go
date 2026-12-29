@@ -266,7 +266,7 @@ func TestARestingThreadGivesUpItsSlotOnItsReviveAndIsToldNothing(t *testing.T) {
 	if len(k.link.sends) != 0 {
 		t.Errorf("typed %+v to a resting thread, want nothing", k.link.sends)
 	}
-	if line := domain.ThreadLine(got, domain.ThreadFacts{Now: k.clock.Now()}); line != "Idle: its Boxes are stopped, and a reply here starts them again" {
+	if line := domain.ThreadLine(got, domain.ThreadFacts{Now: k.clock.Now()}); line != "Idle: reply here to continue" {
 		t.Errorf("the thread line reads %q", line)
 	}
 }

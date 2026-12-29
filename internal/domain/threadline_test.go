@@ -112,9 +112,9 @@ func TestTheThreadLineSaysWhyNothingIsHappening(t *testing.T) {
 	}{
 		{"queued", Task{State: Queued}, ThreadFacts{}, "Waiting for a free machine slot"},
 		{"idle", Task{State: Waiting, Awaits: AwaitsIdle}, ThreadFacts{}, "Idle: reply here to continue"},
-		{"idle with its slot given up", Task{State: Waiting, Awaits: AwaitsIdleParked}, ThreadFacts{}, "Idle: its Boxes are stopped, and a reply here starts them again"},
+		{"idle with its slot given up", Task{State: Waiting, Awaits: AwaitsIdleParked}, ThreadFacts{Stopped: true}, "Idle: its Boxes are stopped, and a reply here starts them again"},
 		{"asked", Task{State: Waiting}, ThreadFacts{}, "Needs you"},
-		{"asked and parked", Task{State: Waiting, Awaits: AwaitsParked}, ThreadFacts{}, "Needs you. Its Boxes are stopped, and an answer starts them again"},
+		{"asked and parked", Task{State: Waiting, Awaits: AwaitsParked}, ThreadFacts{Stopped: true}, "Needs you. Its Boxes are stopped, and an answer starts them again"},
 		{
 			"limit reset today",
 			Task{State: Running},
