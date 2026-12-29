@@ -113,8 +113,8 @@ func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNam
 // sourceLabel names where a saved task's prompt came from, such as "PR evidence · run by Mia", and is empty for a prompt a
 // person typed.
 func sourceLabel(t domain.Task, names personNames) string {
-	if t.Spec == nil {
-		return ""
+	if p, ok := prepareStartOf(t, names); ok || t.Spec == nil {
+		return p.source
 	}
 	name := string(t.Spec.Name)
 	if t.Event == nil || t.RunByHand() {
