@@ -73,6 +73,19 @@ func TestSwapFloorStopsLongestAsleep(t *testing.T) {
 	}
 }
 
+// The default floor stopping a sleeper under it is TestSwapFloorStopsLongestAsleep.
+func TestAPortalToldToHoldNoSwapFreeStopsNoSleeperForSwap(t *testing.T) {
+	k := asleepRig(t)
+	k.h.c.cfg.SwapFloor = new(uint64(0))
+	k.link.swap = swapOf(1)
+	for range 3 {
+		k.reconcile()
+	}
+	if len(k.link.stops) != 0 {
+		t.Fatalf("box.stop went to %v with 1 GiB of swap free under a floor of zero", k.link.stops)
+	}
+}
+
 func TestSleepersAboveBothFloorsStayAsleep(t *testing.T) {
 	k := asleepRig(t)
 	k.link.swap = swapOf(6)

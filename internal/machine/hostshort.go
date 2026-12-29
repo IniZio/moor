@@ -22,9 +22,9 @@ const memoryFloor = 4 << 30
 // cases timed out. A check's dev server and browser need about two.
 const DefaultCPUFloor = 2
 
-// swapFloor is the least swap a host keeps free while Boxes sleep on it: other users of engine-03's swap moved by 2.3 GiB
-// in the one spike that measured a sleeping Box.
-const swapFloor = 6 << 30
+// DefaultSwapFloor is the least swap a host keeps free while Boxes sleep on it, unless the operator sets another: other
+// users of engine-03's swap moved by 2.3 GiB in the one spike that measured a sleeping Box.
+const DefaultSwapFloor = 6 << 30
 
 // hostReport asks the runner's host for its report. A runner before runner.report is asked no more on this link.
 func (h *holding) hostReport(ctx context.Context) (wire.RunnerReportReply, bool) {
@@ -116,7 +116,7 @@ func (h *holding) stopLongestAsleep(ctx context.Context, listed []wire.ListedTas
 		return nil
 	}
 	rep, ok := h.hostReport(ctx)
-	floors := domain.HostFloors{Swap: swapFloor, Memory: memoryFloor}
+	floors := domain.HostFloors{Swap: *h.c.cfg.SwapFloor, Memory: memoryFloor}
 	free := domain.HostFree{Swap: rep.SwapFree, Memory: rep.MemAvailable}
 	if !ok || !floors.Under(free) {
 		return nil
