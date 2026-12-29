@@ -63,6 +63,16 @@ func playOut(t *testing.T, desk string) string {
 	return string(out)
 }
 
+// promptHeard waits until the stand-in in desk has heard its prompt: a line said before then goes in with the prompt,
+// as one message, rather than to the running agent.
+func promptHeard(t *testing.T, desk string) {
+	t.Helper()
+	standinWait(t, desk, time.Minute, "the stand-in heard its prompt", func() bool {
+		_, err := runCmd("docker", "exec", desk, "test", "-e", "/desk/prompt.heard")
+		return err == nil
+	})
+}
+
 // cleanupTime is what a test keeps of its deadline for its cleanup when a command into a container stalls.
 const cleanupTime = 3 * time.Minute
 
