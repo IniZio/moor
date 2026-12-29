@@ -120,6 +120,12 @@ func (l *lazyTask) cancel(t *testing.T) {
 	eventually(t, time.Minute, "the cancelled task's containers, networks and volumes removed", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }
 
+// containerState is Docker's state of container: a sleeping Box is paused, not stopped.
+func containerState(t *testing.T, container string) string {
+	t.Helper()
+	return strings.TrimSpace(mustRun(t, "docker", "inspect", "-f", "{{.State.Status}}", container))
+}
+
 func exists(container string) bool {
 	out, _ := runCmd("docker", "ps", "-a", "-q", "--filter", "name=^"+container+"$")
 	return strings.TrimSpace(out) != ""

@@ -105,8 +105,16 @@ func wantText(t *testing.T, what string, a answer, pattern string) {
 
 const apiServe = `mkdir -p /tmp/api && echo api-says-hi > /tmp/api/index.html && cd /tmp/api && setsid -f python3 -m http.server 3000 >/dev/null 2>&1`
 
+// boxContainerStates are the name and Docker state of each named Box container whose name starts with box, as "name state";
+// the task's Box proxy and the main Box are not among them.
+func boxContainerStates(t *testing.T, box string) []string {
+	t.Helper()
+	out := mustRun(t, "docker", "ps", "-a", "--filter", "name=^"+box+"-", "--format", "{{.Names}} {{.State}}")
+	return strings.Split(strings.TrimSpace(out), "\n")
+}
+
 func TestNamedBoxWebLoadsAPageFromBoxAPIAndPublishesIt(t *testing.T) {
-	l := newNamedBoxTask(t, "PORTAL_KEEP_WINDOW=30s")
+	l := newNamedBoxTask(t, "PORTAL_KEEP_WINDOW=90s")
 	desk := l.name("desk")
 	deskWrite(t, desk, "/share/tmp/api.html", `<p>Box web loaded api:3000.</p><img src="api.png">`)
 	got := playTools(t, desk, call("box_start", map[string]any{"name": "api"})+
@@ -130,12 +138,18 @@ func TestNamedBoxWebLoadsAPageFromBoxAPIAndPublishesIt(t *testing.T) {
 		t.Errorf("%d published rows, want 1", n)
 	}
 	eventually(t, 2*time.Minute, "the task done", taskIs(t, l.db, l.id, domain.Done))
-	eventually(t, time.Minute, "every Box of the done task stopped", func() bool {
+	eventually(t, time.Minute, "every Box of the done task asleep", func() bool {
 		boxes := domain.BoxStatesOf(l.rows(t, domain.KindBox))
-		running := docker(t, "ps", "-q", "--filter", "label=moor.product="+l.prefix, "--filter", "name=-box")
-		return len(boxes) == 2 && len(running) == 0 && !slices.ContainsFunc(boxes, func(b domain.NamedBox) bool { return b.State != domain.BoxStopped })
+		return len(boxes) == 2 && !slices.ContainsFunc(boxes, func(b domain.NamedBox) bool { return b.State != domain.BoxAsleep })
 	})
-	eventually(t, time.Minute, "the done task released", func() bool { return len(remaining(t, l.prefix)) == 0 })
+	if states := boxContainerStates(t, l.name("box")); len(states) != 2 || slices.ContainsFunc(states, func(s string) bool { return !strings.HasSuffix(s, " paused") }) {
+		t.Errorf("the done task's Box containers %q, want both paused", states)
+	}
+	for _, s := range boxContainerStates(t, l.name("box")) {
+		name, _, _ := strings.Cut(s, " ")
+		t.Logf("%s holds %s", name, strings.TrimSpace(mustRun(t, "docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", name)))
+	}
+	eventually(t, 2*time.Minute, "the done task released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }
 
 func TestTheAgentStartsMainRunsInItAndStopsIt(t *testing.T) {
