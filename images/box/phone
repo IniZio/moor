@@ -1,0 +1,69 @@
+#!/bin/sh
+# phone up | down | adb <args> | install <apk>: the Box's Android phone, a container of the Box's Docker whose window
+# shows on the display beside the browser. The volume moor-phone-avd holds all it remembers, across Box stops.
+image=${MOOR_PHONE_IMAGE:-ghcr.io/inizio/moor-phone:1}
+c=moor-phone
+usage() { echo "usage: phone up | phone down | phone adb <adb arguments> | phone install <app.apk>" >&2; exit 2; }
+running() { [ "$(docker inspect -f '{{.State.Running}}' $c 2>/dev/null)" = true ]; }
+booted() { [ "$(docker exec $c adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+started() { docker logs $c 2>&1 | sed -n 's/^moor-phone: start //p' | tail -1; }
+need() { running || { echo "phone: no phone is running; run phone up first" >&2; exit 1; }; }
+
+up() {
+  t0=$(date +%s)
+  if running && booted; then echo "phone ready in 0 s: already running"; return; fi
+  if ! running; then
+    [ -c /dev/kvm ] || { echo "phone: this Box has no /dev/kvm, so the emulator cannot run" >&2; exit 1; }
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+      docker pull -q "$image" >/dev/null || { echo "phone: could not pull $image; the repository's hosts must allow ghcr.io" >&2; exit 1; }
+    fi
+    docker rm -f $c >/dev/null 2>&1
+    docker run -d --name $c --network host --device /dev/kvm -v /tmp/.X11-unix:/tmp/.X11-unix:ro -e DISPLAY=:0 \
+      -v moor-phone-avd:/root/.android -v /workspace:/workspace -v /share:/share "$image" >/dev/null || exit 1
+  fi
+  while ! booted; do
+    if ! running; then
+      echo "phone: the emulator stopped before the phone booted. Its last lines:" >&2
+      docker logs --tail 15 $c 2>&1 | grep -v process_memory_range >&2
+      exit 1
+    fi
+    if [ $(($(date +%s) - t0)) -ge 300 ]; then
+      echo "phone: not booted after 300 s. The emulator's last lines:" >&2
+      docker logs --tail 15 $c 2>&1 >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  kind=$(started)
+  case $kind in
+    first)
+      for s in window_animation_scale transition_animation_scale animator_duration_scale; do docker exec $c adb shell settings put global $s 0; done
+      docker exec $c touch /root/.android/moor/booted
+      said="first start" ;;
+    saved) said="from its saved state" ;;
+    cold:*) said="cold start, its data kept: ${kind#cold: }" ;;
+    *) said="cold start, its data kept: it stopped without phone down" ;;
+  esac
+  echo "phone ready in $(($(date +%s) - t0)) s: $said"
+}
+
+down() {
+  running || { echo "phone down: no phone is running"; return; }
+  docker exec $c adb emu kill >/dev/null 2>&1
+  timeout 180 docker wait $c >/dev/null || { echo "phone down: the phone did not stop in 180 s" >&2; exit 1; }
+  if docker logs $c 2>&1 | grep -q '^moor-phone: saved$'; then
+    echo "phone down: its state is saved; the next phone up resumes it"
+  else
+    echo "phone down: stopped, but its state was not saved ($(docker logs $c 2>&1 | sed -n 's/^moor-phone: not saved, //p' | tail -1)); the next phone up cold boots with its data"
+  fi
+  docker rm $c >/dev/null
+}
+
+case ${1:-} in
+  up) up ;;
+  down) down ;;
+  adb) shift; need; case $PWD in /workspace*|/share*) set -- -w "$PWD" $c adb "$@" ;; *) set -- $c adb "$@" ;; esac; exec docker exec -i "$@" ;;
+  install) [ $# -eq 2 ] || usage; [ -f "$2" ] || { echo "phone install: no file $2" >&2; exit 1; }; need
+    exec docker exec -i $c sh -c 'cat >/tmp/app.apk && adb install -r /tmp/app.apk; rc=$?; rm -f /tmp/app.apk; exit $rc' <"$2" ;;
+  *) usage ;;
+esac

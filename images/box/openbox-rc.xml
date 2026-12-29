@@ -5,5 +5,8 @@
       <decor>no</decor>
       <maximized>yes</maximized>
     </application>
+    <application class="Emulator" type="normal">
+      <maximized>no</maximized>
+    </application>
   </applications>
 </openbox_config>
