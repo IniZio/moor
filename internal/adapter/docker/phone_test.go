@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,6 +65,7 @@ func TestBoxPhone(t *testing.T) {
 		t.Errorf("window animations are %q after the first start, want 0", anim)
 	}
 	p.besideTheBrowser()
+	p.takesBackTheRightEdge()
 	t.Logf("the phone holds %s", p.run("docker stats --no-stream --format '{{.MemUsage}}' moor-phone"))
 
 	apk := p.run("phone adb shell pm path " + keptApp + " | sed -n 's/^package://p' | head -1")
@@ -195,25 +197,59 @@ type window struct{ w, h, x, y int }
 
 var windowLine = regexp.MustCompile(`(\d+)x(\d+)\+-?\d+\+-?\d+ +\+(-?\d+)\+(-?\d+)$`)
 
-// besideTheBrowser finds the phone's window on the display and checks that it and the browser are both whole and do
-// not overlap, then saves a picture of the display where MOOR_TEST_SHOT_DIR names a folder.
-func (p phoneBox) besideTheBrowser() {
+func (p phoneBox) phoneWindow() (id string, phone window) {
 	p.t.Helper()
-	var phone window
 	for l := range strings.Lines(p.run("docker exec moor-phone xwininfo -root -tree")) {
 		if m := windowLine.FindStringSubmatch(strings.TrimSpace(l)); m != nil && strings.Contains(l, `"Android Emulator - moor:`) {
-			phone = window{atoi(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4])}
+			id, phone = strings.Fields(l)[0], window{atoi(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4])}
 		}
 	}
+	return id, phone
+}
+
+// layout says what is wrong with the display, or "" when the browser is left and the phone right, both whole.
+func (p phoneBox) layout() string {
+	p.t.Helper()
+	_, phone := p.phoneWindow()
 	browser := p.browserWidth()
 	if phone.w == 0 || browser > phone.x || phone.x+phone.w > 1920 || phone.y+phone.h > 1080 || browser < 1200 {
-		p.t.Errorf("the browser is %d wide and the phone's window %+v, want the browser left and the phone right, both whole on 1920x1080", browser, phone)
+		return fmt.Sprintf("the browser is %d wide and the phone's window %+v, want the browser left and the phone right, both whole on 1920x1080", browser, phone)
+	}
+	return ""
+}
+
+// besideTheBrowser checks the layout once the phone is up, then saves a picture of the display where
+// MOOR_TEST_SHOT_DIR names a folder.
+func (p phoneBox) besideTheBrowser() {
+	p.t.Helper()
+	if bad := p.layout(); bad != "" {
+		p.t.Error(bad)
 	}
 	if dir := os.Getenv("MOOR_TEST_SHOT_DIR"); dir != "" {
 		p.run("ffmpeg -loglevel error -y -f x11grab -video_size 1920x1080 -i :0 -frames:v 1 /tmp/phone.png")
 		shot := filepath.Join(dir, "box-phone.png")
 		sh(p.t, "docker", "cp", p.box+":/tmp/phone.png", shot)
 		p.t.Logf("the display with the phone: %s", shot)
+	}
+}
+
+// takesBackTheRightEdge sets the strut the phone's window gave on a slow GitHub runner, where it was seen first at
+// x 389 before the emulator moved it right: openbox caps it at half the display, so the browser shrinks to 960.
+func (p phoneBox) takesBackTheRightEdge() {
+	p.t.Helper()
+	id, _ := p.phoneWindow()
+	p.run("docker exec moor-phone xprop -id " + id + " -f _NET_WM_STRUT 32c -set _NET_WM_STRUT 0,1532,0,0")
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		bad := p.layout()
+		if bad == "" {
+			return
+		}
+		if time.Now().After(deadline) {
+			p.t.Errorf("10 s after the phone's window gave a strut from where it was first seen, %s", bad)
+			return
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
 }
 

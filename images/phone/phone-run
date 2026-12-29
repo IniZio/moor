@@ -12,20 +12,19 @@ sed -i '/^window\.[xy] /d' $a/emulator-user.ini 2>/dev/null
 printf 'window.x = 1466\nwindow.y = 0\n' >>$a/emulator-user.ini
 
 # The browser's maximised window gives the phone the screen's right edge, for as long as the phone's window is mapped.
+# The emulator shows its window first at the left and moves it to window.x later, so the strut follows where it is now.
 keep_right_edge() {
-  for _ in $(seq 1 240); do
-    left='' n=0
+  w=$(xwininfo -root | sed -n 's/.*Width: *//p') said=
+  while kill -0 $pid 2>/dev/null; do
     main=$(xwininfo -root -tree 2>/dev/null | sed -n 's/^ *\(0x[0-9a-f]*\) "Android Emulator - moor:.*/\1/p' | head -1)
-    for id in $(xwininfo -root -tree 2>/dev/null | sed -n 's/^ *\(0x[0-9a-f]*\) "[^"]*": ("qemu-system-x86_64" "Emulator").*/\1/p'); do
-      xwininfo -id "$id" | grep -q IsViewable || continue
-      x=$(xwininfo -id "$id" | sed -n 's/.*Absolute upper-left X: *//p')
-      n=$((n + 1)); [ -n "$left" ] && [ "$left" -le "$x" ] || left=$x
-    done
-    [ -n "$main" ] && [ "$n" -ge 2 ] && break
+    [ -n "$main" ] && info=$(xwininfo -id "$main" 2>/dev/null) && echo "$info" | grep -q IsViewable && {
+      want="0, $((w - $(echo "$info" | sed -n 's/.*Absolute upper-left X: *//p') + 1)), 0, 0"
+      xprop -id "$main" _NET_WM_STRUT 2>/dev/null | grep -qF "= $want" ||
+        xprop -id "$main" -f _NET_WM_STRUT 32c -set _NET_WM_STRUT "$want" ||
+        [ -n "$said" ] || { said=1; echo "moor-phone: the browser may cover the phone's window"; }
+    }
     sleep 0.5
   done
-  w=$(xwininfo -root | sed -n 's/.*Width: *//p')
-  xprop -id "$main" -f _NET_WM_STRUT 32c -set _NET_WM_STRUT "0,$((w - left + 1)),0,0" || echo "moor-phone: the browser may cover the phone's window"
 }
 
 run() {
