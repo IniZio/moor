@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,21 +10,22 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// revive starts the parts of the launch the host holds again as they were, as a reboot or a Docker restart leaves them
+// revive starts the desk's parts the host holds again as they were, as a reboot or a Docker restart leaves them
 // exited, then the agent's session in its desk, whose launcher resumes the agent's own. Every file is where it was, so a
-// revive counts no resume and puts back, checks out and types nothing. A desk that ran on keeps its session, which the
-// start joins.
+// revive counts no resume and puts back and checks out nothing. A desk that ran on keeps its session, which the start
+// joins. Every Box is left as it was found: the agent's next Box command starts a stopped one.
 func (r *Runner) revive(ctx context.Context, j *job, s wire.TaskStart) (wire.TaskStartReply, error) {
 	var out wire.TaskStartReply
 	h, _, err := r.held(ctx, s.Task)
 	if err != nil {
 		return out, err
 	}
-	if !slices.ContainsFunc(h.Parts, func(p Part) bool { return p.Name == deskPart && p.State == "running" }) {
+	stopped := !slices.ContainsFunc(h.Parts, func(p Part) bool { return p.Name == deskPart && p.State == "running" })
+	if stopped {
 		r.newDesk(j, s.Fence)
 		defer r.setReviving(j, false)
 	}
-	box := Box{Fence: s.Fence, NoBox: s.LazyBox || s.Prefetch, EtcHosts: s.EtcHosts, Revive: true}
+	box := Box{Fence: s.Fence, NoBox: true, EtcHosts: s.EtcHosts, Revive: true}
 	if s.Images != nil {
 		box.Images = *s.Images
 	}
@@ -33,6 +35,9 @@ func (r *Runner) revive(ctx context.Context, j *job, s wire.TaskStart) (wire.Tas
 	out.BoxImage, out.Harness = r.startedOn(ctx, s)
 	harness, _, _ := strings.Cut(out.Harness, " ")
 	r.knowHarness(j, harness)
+	if err := r.handOver(ctx, j, &s, harness, stopped); err != nil {
+		return out, err
+	}
 	if err := r.cfg.Sessions.Start(ctx, s, harness); err != nil {
 		return out, fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}
@@ -41,6 +46,45 @@ func (r *Runner) revive(ctx context.Context, j *job, s wire.TaskStart) (wire.Tas
 }
 
 const deskPart = "desk"
+
+// handOver gives a harness that keeps no session of its own the summary of the conversation its stopped desk lost, as a
+// reopen without a saved session does, and drops the summary from s for any other revive. A desk that started again
+// still waits for its revived launch, as a runner that died after starting it finds, so a revive sent again converges.
+func (r *Runner) handOver(ctx context.Context, j *job, s *wire.TaskStart, harness string, stopped bool) error {
+	if s.Handover == "" {
+		return nil
+	}
+	if !stopped && !r.awaitsRevivedLaunch(j, s.Fence) {
+		s.Handover = ""
+		return nil
+	}
+	_, err := r.declaration(ctx, s.Task, harness)
+	var none unresumed
+	switch {
+	case err == nil:
+		s.Handover = ""
+		return nil
+	case !errors.As(err, &none):
+		return fmt.Errorf("runner: read the session %s keeps: %w", harness, err)
+	}
+	if err := r.keepHandover(ctx, *s); err != nil {
+		return err
+	}
+	if s.TypePrompt {
+		j.typing.Lock()
+		j.prompt = &typedPrompt{text: LaunchPrompt(*s)}
+		r.saveHeld(j, s.Task)
+		j.typing.Unlock()
+	}
+	return nil
+}
+
+func (r *Runner) awaitsRevivedLaunch(j *job, f wire.Fence) bool {
+	r.loadHeld(j, f)
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	return j.prompt != nil && j.prompt.done == revivedLaunch
+}
 
 // revivedLaunch marks a typed prompt whose desk started again: the next launch of the harness resumes the agent's
 // session, so it is given no line.
