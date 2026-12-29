@@ -16,9 +16,9 @@ import (
 func (t taskScope) addTaskWait(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "task_wait", Description: "Wait for every task this task started with task_start to end, then carry on in this run. " +
 		"It returns at once. When this task started none, or all have ended, the answer says how each ended. " +
-		"Otherwise end your turn: while this task waits it holds no machine slot and its Boxes stop with their files kept, " +
+		"Otherwise end your turn: while this task waits it holds no machine slot and its Boxes sleep with everything in them kept, " +
 		"and when the last one ends a line that starts \"" + domain.StartsEndedPrefix + "\" arrives in your terminal, " +
-		"giving each task's name, number, how it ended, its result line and its result address. Its Boxes stay stopped: box_start one before a command in it."},
+		"giving each task's name, number, how it ended, its result line and its result address. A Box may still be asleep then: box_start wakes it as it was."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 			return t.waitStarted(ctx, s)
 		})
@@ -46,7 +46,7 @@ func (t taskScope) waitStarted(ctx context.Context, s *server) (*mcp.CallToolRes
 	for i, w := range got.Live {
 		names[i] = startedName(w) + " " + s.taskURL(w.ID)
 	}
-	return toolText(fmt.Sprintf("Waiting for %s. End your turn now. This task holds no machine slot while it waits, and its Boxes stop with their files kept. "+
+	return toolText(fmt.Sprintf("Waiting for %s. End your turn now. This task holds no machine slot while it waits, and its Boxes sleep with everything in them kept. "+
 		"When the last one ends, a line that starts %q arrives in your terminal.\n", strings.Join(names, ", "), domain.StartsEndedPrefix)), nil, nil
 }
 

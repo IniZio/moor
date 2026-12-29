@@ -315,7 +315,7 @@ type askArgs struct {
 func (t taskScope) addAsk(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "ask", Description: "Ask a person when the choice is theirs. It returns at once; the answer arrives " +
 		"later as a message in your terminal that starts \"moor answer to ask <n>:\". End your turn to wait for it, or carry on with work that does not need it. " +
-		strconv.Itoa(parkMinutes) + " minutes after your turn ends with no answer, this task gives up its machine slot and its Boxes stop: files stay, processes end, and box_start starts one again."},
+		strconv.Itoa(parkMinutes) + " minutes after your turn ends with no answer, this task gives up its machine slot and its Boxes fall asleep with everything in them kept; they wake when it has its slot again."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in askArgs) (*mcp.CallToolResult, any, error) {
 			return t.ask(ctx, s, in)
 		})
