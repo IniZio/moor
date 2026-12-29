@@ -29,6 +29,24 @@ func (bs *boxTimelines) row(r domain.EventRow) {
 	if err != nil {
 		return
 	}
+	b := bs.of(name)
+	b.row(d, r.At)
+	if d.State == domain.BoxStarting || bs.latest == nil {
+		bs.latest = b
+	}
+}
+
+// hand keeps a change of hands on a Box's screen, under the Box it names.
+func (bs *boxTimelines) hand(r domain.EventRow) {
+	var d domain.ScreenData
+	if json.Unmarshal(r.Data, &d) != nil {
+		return
+	}
+	b := bs.of(d.Box)
+	b.hands = append(b.hands, screenTurn{kind: r.Kind, by: d.By, at: r.At})
+}
+
+func (bs *boxTimelines) of(name domain.BoxName) *boxTimeline {
 	if bs.byName == nil {
 		bs.byName = map[domain.BoxName]*boxTimeline{}
 	}
@@ -37,10 +55,7 @@ func (bs *boxTimelines) row(r domain.EventRow) {
 		b = &boxTimeline{notes: map[string]note{}}
 		bs.byName[name] = b
 	}
-	b.row(d, r.At)
-	if d.State == domain.BoxStarting || bs.latest == nil {
-		bs.latest = b
-	}
+	return b
 }
 
 // boxTimeline is what one Box's rows and the notes of its starts say. starting is when the latest start began and at
@@ -53,6 +68,21 @@ type boxTimeline struct {
 	startedFor string
 	notes      map[string]note
 	pulls      []pull
+	// hands are the changes of hands on the Box's screen, in order.
+	hands []screenTurn
+}
+
+// screenTurn is one change of hands on a Box's screen: who, which way and when.
+type screenTurn struct {
+	kind domain.EventKind
+	by   domain.Person
+	at   time.Time
+}
+
+// screenWords say which way the screen changed hands, between the person's name and the Box's.
+var screenWords = map[domain.EventKind]string{
+	domain.KindScreenTaken:    " took over the screen of Box ",
+	domain.KindScreenReturned: " handed back the screen of Box ",
 }
 
 func (b *boxTimeline) row(d domain.BoxData, at time.Time) {
@@ -86,7 +116,11 @@ func boxViews(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, 
 		if b == nil {
 			b = &boxTimeline{notes: map[string]note{}}
 		}
-		out = append(out, boxView{Name: string(nb.Name), Steps: boxSteps(nb.State, label, *b, partMark, now)})
+		steps := boxSteps(nb.State, label, *b, partMark, now)
+		for _, h := range b.hands {
+			steps = append(steps, stepView{Name: tl.names.label(h.by) + screenWords[h.kind] + string(nb.Name), Mark: domain.GroupDone, At: clockAt(h.at)})
+		}
+		out = append(out, boxView{Name: string(nb.Name), Steps: steps})
 	}
 	return out
 }

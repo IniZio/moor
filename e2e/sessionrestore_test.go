@@ -32,7 +32,7 @@ func TestAReopenedTasksAgentResumesItsSavedSessionByteForByte(t *testing.T) {
 		post(t, l.pt, "/api/tasks/"+string(l.id)+"/input", b)
 	}
 	say("also add a test")
-	eventually(t, 2*time.Minute, "the first run done on its publish", taskIs(t, l.db, l.id, domain.Done))
+	standinWait(t, desk, 2*time.Minute, "the first run done on its publish", taskIs(t, l.db, l.id, domain.Done))
 	id := strings.TrimSpace(deskRead(t, desk, "/share/standin/session"))
 	wrote, err := runCmd("docker", "exec", "-u", "2000000000", desk, "sh", "-c", "cat \"$HOME/.standin/sessions/$1.log\"", "sh", id)
 	if err != nil || !strings.Contains(wrote, "heard also add a test") {

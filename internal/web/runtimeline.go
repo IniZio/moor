@@ -157,6 +157,8 @@ func readTimeline(t domain.Task, rows []domain.EventRow) *timeline {
 			}
 		case domain.KindBox:
 			tl.box.row(r)
+		case domain.KindScreenTaken, domain.KindScreenReturned:
+			tl.box.hand(r)
 		case domain.KindError:
 			var d domain.ErrorData
 			if tl.current == partAnswer && json.Unmarshal(r.Data, &d) == nil {

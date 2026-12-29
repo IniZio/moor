@@ -134,6 +134,10 @@ type runView struct {
 	// the page's address picks, empty for the default.
 	ShellBoxes []domain.NamedBox
 	AskedBox   string
+	// ScreenLocked is why the person may not watch the task's screen, empty when they may.
+	ScreenLocked string
+	// ScreenHand is who holds the task's screen.
+	ScreenHand screenHand
 	Produced   producedView
 	Message    messageView
 	Tag        string

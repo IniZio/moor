@@ -191,7 +191,7 @@ func (b *threadBuilder) row(r domain.EventRow) {
 	case domain.KindNote:
 		b.note(r)
 	case domain.KindState, domain.KindBox, domain.KindHome, domain.KindPublished, domain.KindDelivered,
-		domain.KindPolicy, domain.KindError, domain.KindOutput:
+		domain.KindPolicy, domain.KindError, domain.KindOutput, domain.KindScreenTaken, domain.KindScreenReturned:
 	}
 }
 

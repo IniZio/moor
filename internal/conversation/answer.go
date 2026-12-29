@@ -80,7 +80,7 @@ func (s *Service) DeliverInTurn(ctx context.Context, a domain.Ask, by domain.Per
 
 // Leave takes v from the keyboard, and types the answers due on the task once that freed it.
 func (s *Service) Leave(ctx context.Context, id domain.TaskID, v *Viewer) {
-	if !s.d.Keyboard.leave(id, v) || s.d.Asks == nil {
+	if !s.d.Keyboard.Leave(id, v) || s.d.Asks == nil {
 		return
 	}
 	if err := s.deliverDue(context.WithoutCancel(ctx), id, ""); err != nil {

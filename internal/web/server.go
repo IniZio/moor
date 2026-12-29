@@ -42,6 +42,8 @@ type Config struct {
 	DirectSignIn bool
 	// Poll is how often a task_wait reads the task, as a stream does. Zero is 1s.
 	Poll time.Duration
+	// ScreenKey signs the addresses that open a Box's screen. Left empty, the portal shows no screen.
+	ScreenKey []byte
 	// Stopping closes when this replica begins to stop. A Box wait open then answers that it goes on. Nil never closes.
 	Stopping <-chan struct{}
 }
@@ -115,6 +117,10 @@ type Deps struct {
 	Terms       Terminals
 	// Shells opens a shell in a task's Box. Left nil, the portal serves none.
 	Shells BoxShells
+	// Screens opens a viewer on a Box's display. Left nil, the portal shows no screen.
+	Screens BoxScreens
+	// ScreenLog keeps who took over and handed back a task's screen. Left nil, none is kept; the agent is told all the same.
+	ScreenLog ScreenLog
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
 	Run     SpecRunner
 	Events  domain.EventReaders
@@ -183,9 +189,11 @@ type Deps struct {
 }
 
 type server struct {
-	cfg         Config
-	deps        Deps
-	talk        *conversation.Service
+	cfg  Config
+	deps Deps
+	talk *conversation.Service
+	// screenSeat holds, per task, the one steering viewer of its screen on this replica, which holds the task's link.
+	screenSeat  conversation.Keyboard
 	originHosts []string
 	// public is PublicURL as a policy source, empty when it is not an http or https address.
 	public string
@@ -274,6 +282,9 @@ func (s *server) taskRoutes(r chi.Router) {
 		see.Get("/api/tasks/{id}/box-shell", s.boxShell)
 	}
 	see.Get("/api/tasks/{id}/screen", s.routed("/screen", s.screenHere))
+	if s.servesScreens() {
+		r.With(s.onTask(watchScreen)).Post("/api/tasks/{id}/box-screen/address", s.screenAddressFor)
+	}
 	change.Post("/api/tasks/{id}/input", s.input)
 	change.Post("/api/tasks/{id}/stop", s.stopTask)
 	change.Post("/api/tasks/{id}/end", s.endTask)
@@ -297,6 +308,7 @@ func (s *server) openRoutes(r chi.Router, static fs.FS, guard func(http.Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	r.Get("/readyz", s.readyz)
 	r.Handle("/static/*", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
+	s.screenRoutes(r)
 }
 
 // readyz says the process serves. It asks nothing of the database or any other part.

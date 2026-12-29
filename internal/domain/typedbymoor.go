@@ -8,10 +8,11 @@ import (
 
 // movedPrefixes start the lines moor types to the agent itself, which show as their own cards or not at all: an ask's
 // answer, a proposal's decision, the desk's lines for a restart, a reopen and a prompt too long to paste, a Box
-// command's end, the end of the tasks a task started, a slot given back, the review prompt and a revive that cut a turn.
+// command's end, the end of the tasks a task started, a slot given back, the review prompt, a revive that cut a turn and
+// a change of hands on the screen.
 var movedPrefixes = []string{
 	"Dropped: a person dropped your proposal", "Not applied: ", "Applied: ", "[desk] ", "Your task is in /share/prompt.md",
-	CommandEndPrefix, StartsEndedPrefix, SlotBackLine, ReviewOpening, RevivedOpening,
+	CommandEndPrefix, StartsEndedPrefix, SlotBackLine, ReviewOpening, RevivedOpening, ScreenOpening,
 }
 
 // ReviewOpening opens the review prompt as moor types it, since the prompt itself is a saved task's own words.
