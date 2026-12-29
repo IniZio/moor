@@ -154,7 +154,12 @@ func (r *Runner) start(st Stream) error {
 		return j.failure
 	}
 	r.land(j, s.Fence)
-	started, err := r.bringUp(ctx, j, s, resumed)
+	var started wire.TaskStartReply
+	if s.Revive {
+		started, err = r.revive(ctx, j, s)
+	} else {
+		started, err = r.bringUp(ctx, j, s, resumed)
+	}
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			j.failed, j.failure = s.Fence, err

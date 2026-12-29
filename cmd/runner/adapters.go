@@ -89,7 +89,7 @@ func keyOf(f wire.Fence) docker.Key {
 func (h host) Up(ctx context.Context, b runner.Box) error {
 	spec := docker.Spec{
 		Key: keyOf(b.Fence), Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, DeskToken: b.Proxies.DeskToken, TaskToken: b.Proxies.TaskToken,
-		Images: images(b.Images), Note: b.Note, NoBox: b.NoBox, BoxName: b.Name, Fresh: b.Fresh, Save: b.Save,
+		Images: images(b.Images), Note: b.Note, NoBox: b.NoBox, BoxName: b.Name, Fresh: b.Fresh, Save: b.Save, Revive: b.Revive,
 	}
 	spec.EtcHosts = etcHosts(b.EtcHosts)
 	spec.BoxEnv = envVars(b.Env)
@@ -438,7 +438,7 @@ func sessionEnv(t wire.TaskStart) map[string]string {
 		env[v.Name] = v.Value
 	}
 	delete(env, "TASK_PROMPT")
-	if !t.TypePrompt {
+	if !t.TypePrompt && !t.Revive {
 		env["TASK_PROMPT"] = runner.LaunchPrompt(t)
 	}
 	if t.Harness != "" {

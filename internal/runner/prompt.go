@@ -185,6 +185,12 @@ func (r *Runner) letGo(ctx context.Context, j *job, launch string, late bool) {
 		j.typing.Unlock()
 		return
 	}
+	if p.done == revivedLaunch {
+		p.done = launch
+		r.saveHeld(j, j.task)
+		j.typing.Unlock()
+		return
+	}
 	line, note := p.text, domain.PhasePrompt
 	if p.done != "" {
 		line, note = RestartLine, domain.NoteText(domain.PhasePrompt, RestartNote)

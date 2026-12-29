@@ -17,10 +17,14 @@ import (
 // only what differs: a missing or stopped part is created again, and a Box of another key is
 // replaced with its volumes, keeping the desk and its volume. A key older than the host's is refused.
 // A failed Up removes the containers, networks and volumes it made, leaving what the task held before it. A removal
-// that fails is reported with the failure and not tried again.
+// that fails is reported with the failure and not tried again. With Revive, Up makes and removes nothing: it starts each
+// part that is not running as it was, and fails naming each part that is gone or will not start.
 func (d *Docker) Up(ctx context.Context, s Spec) error {
 	if err := checkTask(s.Key.Task); err != nil {
 		return err
+	}
+	if s.Revive {
+		return d.revive(ctx, s)
 	}
 	before, err := d.objectNames(ctx, s.Key.Task)
 	if err != nil {
@@ -98,6 +102,36 @@ func (d *Docker) up(ctx context.Context, s Spec) error {
 		return err
 	}
 	return d.readyBox(ctx, l)
+}
+
+func (d *Docker) revive(ctx context.Context, s Spec) error {
+	have, err := d.taskContainers(ctx, s.Key.Task)
+	if err != nil {
+		return err
+	}
+	if cur, ok := newest(have); ok && cur.Newer(s.Key) {
+		return fmt.Errorf("%w: revive %+v, the host has %+v", ErrStale, s.Key, cur)
+	}
+	var down []Container
+	var gone []string
+	for _, p := range s.parts() {
+		i := slices.IndexFunc(have, func(c Container) bool { return c.Part == p })
+		switch {
+		case i < 0:
+			gone = append(gone, "the "+string(p)+" container is gone")
+		case !have[i].Running:
+			down = append(down, have[i])
+		}
+	}
+	if len(gone) > 0 {
+		return errors.New(strings.Join(gone, ", "))
+	}
+	for _, c := range down {
+		if _, err := d.run(ctx, "start", c.Name); err != nil {
+			return fmt.Errorf("the %s container would not start: %w", c.Part, err)
+		}
+	}
+	return d.readyBox(ctx, layout{spec: s})
 }
 
 // readyBox gives the spec's Box to the agent, on every Up, as a runner restart may have cut the one that created it

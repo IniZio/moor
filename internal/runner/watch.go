@@ -172,6 +172,9 @@ func (r *Runner) watch(f wire.Fence) {
 // desk cannot be reached, until its launch is replaced or removed.
 func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 	on := func(s SessionState) {
+		if s.State == wire.SessionFinished && r.isReviving(j) {
+			return
+		}
 		r.knowHarness(j, s.Harness)
 		r.launched(j, s)
 		s = r.numberTurn(j, f, r.settle(ctx, j, f.Task, s))
