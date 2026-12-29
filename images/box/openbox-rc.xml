@@ -1,12 +1,19 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<openbox_config xmlns="http://openbox.org/3.4/rc">
-  <applications>
-    <application class="*" type="normal">
-      <decor>no</decor>
-      <maximized>yes</maximized>
-    </application>
-    <application class="Emulator" type="normal">
-      <maximized>no</maximized>
-    </application>
-  </applications>
-</openbox_config>
+<!-- The build puts these rules in Debian's stock rc.xml, which keeps the frames and mouse bindings a person drags and resizes with. -->
+<applications>
+  <application class="Chromium" type="normal">
+    <decor>no</decor>
+    <maximized>yes</maximized>
+  </application>
+  <application class="chromium" type="normal">
+    <decor>no</decor>
+    <maximized>yes</maximized>
+  </application>
+  <application class="Emulator" type="normal">
+    <decor>no</decor>
+    <maximized>no</maximized>
+  </application>
+  <application class="Emulator" type="utility">
+    <skip_taskbar>yes</skip_taskbar>
+    <skip_pager>yes</skip_pager>
+  </application>
+</applications>

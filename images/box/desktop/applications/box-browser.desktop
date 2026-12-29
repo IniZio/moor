@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Browser
+Icon=chromium
+Exec=chromium
+Terminal=false

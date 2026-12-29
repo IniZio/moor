@@ -1,0 +1,9 @@
+#!/bin/sh
+export DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+dbus-daemon --session --address=$DBUS_SESSION_BUS_ADDRESS --nofork --nopidfile &
+openbox --config-file /etc/xdg/openbox/moor-rc.xml &
+for i in $(seq 1 100); do xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q window && break; sleep 0.05; done
+xset s off s noblank
+tint2 -c /etc/xdg/tint2/moor.tint2rc &
+pcmanfm --desktop --profile default &
+wait

@@ -1,0 +1,66 @@
+rounded = 0
+border_width = 0
+background_color = #1b1f24 94
+border_color = #000000 0
+
+rounded = 4
+border_width = 0
+background_color = #3a4350 100
+border_color = #000000 0
+
+rounded = 4
+border_width = 0
+background_color = #262c33 100
+border_color = #000000 0
+
+panel_items = LTSC
+panel_size = 100% 40
+panel_position = bottom center horizontal
+panel_layer = top
+panel_background_id = 1
+panel_padding = 6 2 8
+panel_monitor = all
+strut_policy = follow_size
+autohide = 0
+panel_window_name = tint2
+disable_transparency = 1
+font_shadow = 0
+wm_menu = 0
+
+launcher_padding = 2 4 6
+launcher_icon_size = 28
+launcher_tooltip = 1
+startup_notifications = 0
+launcher_icon_theme = Adwaita
+launcher_item_app = /usr/local/share/applications/box-browser.desktop
+launcher_item_app = /usr/local/share/applications/box-terminal.desktop
+launcher_item_app = /usr/local/share/applications/box-files.desktop
+launcher_item_app = /usr/local/share/applications/box-editor.desktop
+launcher_item_app = /usr/local/share/applications/box-images.desktop
+
+taskbar_mode = single_desktop
+taskbar_padding = 6 0 6
+taskbar_background_id = 0
+taskbar_name = 0
+task_text = 1
+task_icon = 1
+task_maximum_size = 260 32
+task_padding = 8 2 6
+task_font = sans 10
+task_font_color = #e6e9ee 100
+task_background_id = 3
+task_active_background_id = 2
+task_iconified_font_color = #8a93a0 100
+task_iconified_background_id = 3
+mouse_left = toggle_iconify
+urgent_nb_of_blink = 0
+
+systray_padding = 4 2 4
+systray_icon_size = 20
+
+time1_format = %H:%M
+time2_format = %a %d %b
+time1_font = sans bold 10
+time2_font = sans 8
+clock_font_color = #e6e9ee 100
+clock_padding = 8 0

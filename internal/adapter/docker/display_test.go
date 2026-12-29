@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"os/exec"
 	"slices"
@@ -35,9 +36,13 @@ func TestBoxDisplay(t *testing.T) {
 	b := displayBox{d: d, key: key, box: box}
 
 	t.Run("the agent's shell finds the display", b.shellFindsTheDisplay)
+	t.Run("the display shows a desktop with its panel and no dialog", b.desktopShows)
+	t.Run("a click on the panel's Terminal launcher opens a terminal", b.launcherOpensTerminal)
 	t.Run("a viewer reads the whole display", b.viewerReadsTheWholeDisplay)
 	t.Run("the agent's browser fills the display, a steering viewer clicks it and a watching one does not", b.browserOnTheDisplay)
+	t.Run("the agent's browser opens maximised above the panel", b.browserAboveThePanel)
 	t.Run("an ended viewer leaves no process behind", b.endedViewerLeavesNothing)
+	t.Run("a Box put to sleep and woken keeps a desktop that answers", b.desktopWakes)
 	t.Run("a Box started on a stale display lock gets its display", b.staleLockDisplay)
 }
 
@@ -46,6 +51,113 @@ func (b displayBox) shellFindsTheDisplay(t *testing.T) {
 	if out, err := inBox(d, key.Task, "echo \"$DISPLAY $AGENT_BROWSER_NO_XVFB\""); err != nil || out != ":0 1" {
 		t.Errorf("DISPLAY and AGENT_BROWSER_NO_XVFB in the agent's shell: %v: %q, want \":0 1\"", err, out)
 	}
+}
+
+func (b displayBox) desktopShows(t *testing.T) {
+	var win []string
+	for range 40 {
+		if win = desktopWindows(t, b.box); slices.ContainsFunc(win, isPanel) && slices.ContainsFunc(win, isDesktop) {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if mean := meanGray(grab(t, b.box, "1920x1080", 0, 0)); mean < 16 {
+		t.Errorf("the display's mean grey is %d of 255: the desktop is black", mean)
+	}
+	if !slices.ContainsFunc(win, isPanel) || !slices.ContainsFunc(win, isDesktop) {
+		t.Errorf("the display's windows are %q, want the panel's dock and the desktop's window", win)
+	}
+	if i := slices.IndexFunc(win, func(w string) bool { return strings.Contains(w, "_NET_WM_WINDOW_TYPE_DIALOG") }); i >= 0 {
+		t.Errorf("a dialog is up at start: %q", win[i])
+	}
+}
+
+// The panel's second launcher, Terminal, sits here as the panel's settings place it at the display's bottom left.
+const terminalX, terminalY = 55, 1060
+
+func (b displayBox) launcherOpensTerminal(t *testing.T) {
+	v := view(t, b.d, b.key.Task)
+	v.click(terminalX, terminalY)
+	_ = v.Close()
+	defer func() { _, _ = exec.Command("docker", "exec", b.box, "pkill", "-x", "lxterminal").CombinedOutput() }()
+	b.waitTerminal(t)
+}
+
+func (b displayBox) waitTerminal(t *testing.T) {
+	t.Helper()
+	var win []string
+	for range 60 {
+		if win = desktopWindows(t, b.box); slices.ContainsFunc(win, isTerminal) {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Errorf("15 s after the click on the Terminal launcher the windows are %q, want a terminal", win)
+}
+
+func (b displayBox) browserAboveThePanel(t *testing.T) {
+	if out, err := inBox(b.d, b.key.Task, "agent-browser open 'data:text/html,above' >/dev/null"); err != nil {
+		t.Fatalf("agent-browser open: %v: %s", err, out)
+	}
+	defer func() { _, _ = inBox(b.d, b.key.Task, "agent-browser close") }()
+	got, err := inBox(b.d, b.key.Task, "agent-browser eval '[screenX, screenY, outerWidth, outerHeight].join()'")
+	if got = strings.Trim(got, `"`); err != nil || got != "0,0,1920,1040" {
+		t.Errorf("the browser's x, y, width and height are %q (%v), want 0,0,1920,1040: the whole display above the 40 px panel", got, err)
+	}
+}
+
+func (b displayBox) desktopWakes(t *testing.T) {
+	ctx := context.Background()
+	clock := func() []byte { return grab(t, b.box, "80x40", 1840, 1040) }
+	before := clock()
+	if _, err := b.d.SleepBox(ctx, b.key, domain.MainBox); err != nil {
+		t.Fatalf("sleep: %v", err)
+	}
+	if woke, err := b.d.StartBox(ctx, b.key, domain.MainBox, nil, nil); err != nil || woke != domain.BoxWokeFromSleep {
+		t.Fatalf("wake: %v, %v", woke, err)
+	}
+	moved := false
+	for range 75 {
+		if moved = !slices.Equal(clock(), before); moved {
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	if !moved {
+		t.Errorf("75 s after the wake the panel's clock shows what it showed before the sleep")
+	}
+	b.launcherOpensTerminal(t)
+}
+
+// desktopWindows lists each window the window manager manages as its WM_CLASS and _NET_WM_WINDOW_TYPE.
+func desktopWindows(t *testing.T, box string) []string {
+	t.Helper()
+	out := sh(t, "docker", "exec", "-e", "DISPLAY=:0", box, "sh", "-c",
+		`for w in $(xprop -root _NET_CLIENT_LIST | sed 's/.*# //; s/,//g'); do xprop -id $w WM_CLASS _NET_WM_WINDOW_TYPE | tr '\n' ' '; echo; done`)
+	return strings.Split(out, "\n")
+}
+
+func isPanel(w string) bool    { return strings.Contains(w, "_NET_WM_WINDOW_TYPE_DOCK") }
+func isDesktop(w string) bool  { return strings.Contains(w, "_NET_WM_WINDOW_TYPE_DESKTOP") }
+func isTerminal(w string) bool { return strings.Contains(strings.ToLower(w), "lxterminal") }
+
+// grab is a part of the display, size at x, y, in grey, one byte a pixel.
+func grab(t *testing.T, box, size string, x, y int) []byte {
+	t.Helper()
+	out, err := exec.Command("docker", "exec", box, "ffmpeg", "-loglevel", "error", "-f", "x11grab", "-video_size", size,
+		"-i", fmt.Sprintf(":0+%d,%d", x, y), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-").Output()
+	if err != nil || len(out) == 0 {
+		t.Fatalf("grab %s at %d,%d: %v", size, x, y, err)
+	}
+	return out
+}
+
+func meanGray(px []byte) int {
+	sum := 0
+	for _, p := range px {
+		sum += int(p)
+	}
+	return sum / len(px)
 }
 
 func (b displayBox) viewerReadsTheWholeDisplay(t *testing.T) {

@@ -74,7 +74,7 @@ rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
 (Xvfb :0 -screen 0 1920x1080x24 -nolisten tcp &)
 ( (
   for i in $(seq 1 100); do [ -S /tmp/.X11-unix/X0 ] && break; sleep 0.05; done
-  DISPLAY=:0 exec openbox --config-file /etc/xdg/openbox/moor-rc.xml
+  exec box-desktop
 ) & )
 /usr/sbin/sshd -D -e -f $HOME/.ssh/sshd_config &
 ( (
