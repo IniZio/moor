@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/google/go-github/v88/github"
 
@@ -36,20 +38,26 @@ func (a *Adapter) Repositories(ctx context.Context) ([]domain.Repo, error) {
 	return out, nil
 }
 
-// ListFailure words a failed Repositories for a person: why GitHub could not give the list, in a few words.
+// ListFailure words a failed Repositories for a person or an agent, in fixed words that say what to do next. GitHub's
+// own text goes to the log alone.
 func ListFailure(err error) string {
-	var limit *github.RateLimitError
-	var abuse *github.AbuseRateLimitError
-	var resp *github.ErrorResponse
-	switch {
-	case errors.As(err, &limit), errors.As(err, &abuse):
-		return "GitHub could not be reached (rate limit)"
-	case errors.As(err, &resp) && resp.Response != nil && resp.Response.StatusCode == http.StatusUnauthorized:
-		return "GitHub could not be reached (bad credentials)"
-	case errors.As(err, &resp) && resp.Response != nil:
-		return fmt.Sprintf("GitHub could not be reached (%d %s)", resp.Response.StatusCode, resp.Message)
+	const again = ". moor fetches the list again by itself"
+	if wait, ok := rateLimited(err, time.Now()); ok {
+		return limitWords(wait) + again
 	}
-	return "GitHub could not be reached (" + err.Error() + ")"
+	status, answered := statusOf(err)
+	switch {
+	case answered && status == http.StatusUnauthorized:
+		return "GitHub refused the sign-in of the GitHub App. Check its App id and private key in Connections"
+	case answered && status == http.StatusForbidden:
+		return "GitHub refused the GitHub App permission to list repositories. An organisation owner can grant it in the settings of the App on GitHub"
+	case answered && status == http.StatusNotFound:
+		return "GitHub says the GitHub App is no longer installed on an account it listed. An organisation owner can install it again"
+	case answered && slices.Contains([]int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout}, status),
+		!answered && (brokeOff(err) || errors.Is(err, context.DeadlineExceeded)):
+		return "moor could not reach GitHub" + again
+	}
+	return "moor could not get the list of repositories from GitHub. moor fetches it again by itself"
 }
 
 // installationRepositories lists the repositories one installation of the App can see.

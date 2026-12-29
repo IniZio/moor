@@ -53,16 +53,27 @@ func Said(err error) (string, bool) {
 	if resp, message := answerOf(err); resp != nil {
 		return answerWords(resp.StatusCode, message), true
 	}
+	if status, ok := statusOf(err); ok {
+		return answerWords(status, ""), true
+	}
+	return "", false
+}
+
+// statusOf is the status GitHub answered a failed call with, through its API or git, false when it answered nothing.
+func statusOf(err error) (int, bool) {
+	if resp, _ := answerOf(err); resp != nil {
+		return resp.StatusCode, true
+	}
 	for status, sentinel := range map[int]error{
 		http.StatusUnauthorized: transport.ErrAuthenticationRequired,
 		http.StatusForbidden:    transport.ErrAuthorizationFailed,
 		http.StatusNotFound:     transport.ErrRepositoryNotFound,
 	} {
 		if errors.Is(err, sentinel) {
-			return answerWords(status, ""), true
+			return status, true
 		}
 	}
-	return "", false
+	return 0, false
 }
 
 // Unreached words a failed call to GitHub for a page or a stored row: what GitHub answered, else that moor could not
