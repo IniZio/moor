@@ -81,7 +81,8 @@ func (t taskScope) addPort(s *server, m *mcp.Server) {
 			}
 			// The name is the Box's address on the task's network, which Docker's DNS answers for every Box.
 			return toolText(fmt.Sprintf("http://%s:%d\nreachable from every Box of this task. "+
-				"A person cannot open it: take a screenshot in a Box and publish it.\n", name, in.Port)), nil, nil
+				"A person cannot open it: take a screenshot in a Box and publish it. "+
+				"A person watches the Box's screen on the task's Screen tab.\n", name, in.Port)), nil, nil
 		})
 }
 
