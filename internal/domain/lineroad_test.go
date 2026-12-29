@@ -24,7 +24,7 @@ func TestALineGoesByTheRoadOfItsTasksState(t *testing.T) {
 		{"idle and parked", Task{State: Waiting, Awaits: AwaitsIdleParked, InThread: true}, LineHeld},
 		{"woken, waiting for its slot", Task{State: Waiting, Awaits: AwaitsWoken, InThread: true}, LineHeld},
 		{"answered, waiting for its slot", Task{State: Waiting, Awaits: AwaitsSlot}, LineTyped},
-		{"done and kept", Task{State: Done, EndedAt: now, KeepUntil: now.Add(time.Hour)}, LineTyped},
+		{"done and kept", Task{State: Done, EndedAt: now, KeepUntil: now.Add(time.Hour)}, LineHeld},
 		{"done, containers gone", Task{State: Done, EndedAt: now.Add(-2 * time.Hour), KeepUntil: now.Add(-time.Hour)}, LineReopens},
 		{"cancelled", Task{State: Cancelled}, LineRefused},
 	}

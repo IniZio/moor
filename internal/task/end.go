@@ -272,11 +272,23 @@ func (s *Service) reopenOnInput(ctx context.Context, e env, t domain.Task) (doma
 	if err != nil || !pending {
 		return t, nil, err
 	}
-	next, rows, err := e.move(t, domain.Steered, "someone else typed")
+	next, rows, err := e.move(t, domain.Steered, reasonSomeoneTyped)
 	if err != nil {
 		return t, nil, err
 	}
 	return next, rows, nil
+}
+
+const reasonSomeoneTyped = "someone else typed"
+
+// carryOn runs a done task inside its keep window again, before its machine wakes its Boxes and types the line.
+func (s *Service) carryOn(ctx context.Context, e env, t domain.Task) (decision, error) {
+	newer, err := s.newerRun(ctx, t)
+	if err != nil || !t.Kept(e.now, newer) {
+		return decision{task: t}, err
+	}
+	next, rows, err := e.move(t, domain.Steered, reasonSomeoneTyped)
+	return e.awaitTurn(decision{task: next, rows: rows}, err)
 }
 
 // stuck tells a running task past its time at a terminal prompt before its deadline, which fails on its own reason.

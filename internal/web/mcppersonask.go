@@ -209,7 +209,7 @@ func (p personScope) steer(ctx context.Context, s *server, in taskSteerArgs) (*m
 		return toolRefusal(fmt.Sprintf("A line holds at most %d bytes.\n", maxTyped)), nil, nil
 	}
 	_, reopened, err := s.talk.Reopen(ctx, t.ID, p.person, in.Text)
-	held := t.LinesWaitSlot()
+	held := s.talk.Road(ctx, t) == domain.LineHeld && !conversation.WaitsStart(t.State)
 	switch {
 	case err != nil || reopened:
 	case held:
@@ -230,5 +230,5 @@ func (p personScope) steer(ctx context.Context, s *server, in taskSteerArgs) (*m
 	case reopened:
 		return toolText(reopenedText(t.ID, "") + "\n"), nil, nil
 	}
-	return toolText(sentText(held, t.State, t.ID, "") + "\n"), nil, nil
+	return toolText(sentText(held && t.State != domain.Done, t.State, t.ID, "") + "\n"), nil, nil
 }
