@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"os/exec"
 	"slices"
 	"strings"
@@ -61,7 +62,7 @@ func TestARevivedTaskRunsItsOwnContainersAgainAndItsHarnessResumesItsSession(t *
 		t.Fatalf("revive: %v", err)
 	}
 	liveWithNoFinished(t, g.ctx, lines)
-	if after := running(t, prefix); !slices.Equal(before, after) {
+	if after := running(t, prefix); !slices.Equal(without(before, containerID(t, prefix+"-t1-box")), after) {
 		t.Fatalf("the revive ran other containers: %v, then %v", before, after)
 	}
 	if got := inDesk(t, prefix, "cat \"$HOME/revive-marker\""); got != "kept" {
@@ -98,6 +99,67 @@ func TestARevivedDeskTellsNoFinishedSessionBeforeTheReviveStartsIt(t *testing.T)
 		t.Fatalf("revive: %v", err)
 	}
 	liveWithNoFinished(t, g.ctx, lines)
+}
+
+// The agent's next Box command starts a stopped Box, so a revive leaves a stopped one stopped and fails on no gone one.
+func TestAReviveLeavesTheBoxStoppedOrGoneAndRunsTheRest(t *testing.T) {
+	h, prefix := realHost(t)
+	g := rigWithin(t, 4*time.Minute)
+	s, stop := g.start(h, h.connect)
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, h.start, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	revive := h.start
+	revive.Revive = true
+	stopEvery(t, prefix)
+	if err := call(g.ctx, s, wire.KindTaskStart, revive, nil); err != nil {
+		t.Fatalf("revive with the Box stopped: %v", err)
+	}
+	want := map[string]string{"box": "exited", "boxproxy": "running", "relay": "running", "deskproxy": "running", "desk": "running"}
+	if got := partStates(t, prefix); !maps.Equal(got, want) {
+		t.Fatalf("after a revive with the Box stopped the parts are %v, want %v", got, want)
+	}
+	if out, err := exec.Command("docker", "rm", prefix+"-t1-box").CombinedOutput(); err != nil {
+		t.Fatalf("docker rm the Box: %v: %s", err, out)
+	}
+	stopEvery(t, prefix)
+	if err := call(g.ctx, s, wire.KindTaskStart, revive, nil); err != nil {
+		t.Fatalf("revive with the Box gone: %v", err)
+	}
+	delete(want, "box")
+	if got := partStates(t, prefix); !maps.Equal(got, want) {
+		t.Fatalf("after a revive with the Box gone the parts are %v, want %v", got, want)
+	}
+}
+
+func partStates(t *testing.T, prefix string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	b, err := exec.Command("docker", "ps", "-a", "--filter", "label=moor.product="+prefix, "--format", "{{.Names}} {{.State}}").Output()
+	if err != nil {
+		t.Fatalf("docker ps: %v", err)
+	}
+	for _, l := range strings.Fields(strings.ReplaceAll(string(b), " ", "=")) {
+		name, state, _ := strings.Cut(l, "=")
+		out[strings.TrimPrefix(name, prefix+"-t1-")] = state
+	}
+	return out
+}
+
+func containerID(t *testing.T, name string) string {
+	t.Helper()
+	out, err := exec.Command("docker", "inspect", "-f", "{{.Id}}", name).Output()
+	if err != nil {
+		t.Fatalf("docker inspect %s: %v", name, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func without(ids []string, id string) []string {
+	return slices.DeleteFunc(slices.Clone(ids), func(x string) bool { return x == id })
 }
 
 // liveWithNoFinished reads session lines until one tells the session live, failing the test on a finished one first.

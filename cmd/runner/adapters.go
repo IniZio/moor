@@ -438,7 +438,7 @@ func sessionEnv(t wire.TaskStart) map[string]string {
 		env[v.Name] = v.Value
 	}
 	delete(env, "TASK_PROMPT")
-	if !t.TypePrompt && !t.Revive {
+	if !t.TypePrompt {
 		env["TASK_PROMPT"] = runner.LaunchPrompt(t)
 	}
 	if t.Harness != "" {

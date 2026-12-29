@@ -25,6 +25,8 @@ const (
 	// its containers were removed, and ReopenLine is typed in place of its prompt, with the line that reopened it after.
 	HandoverFile = "/share/handover.md"
 	ReopenLine   = "[desk] This task was reopened after it ended. The conversation so far is in " + HandoverFile + ". Read it first; files that were never pushed are gone."
+	// RevivedLine is typed in place of the prompt to a revived harness that keeps no session of its own.
+	RevivedLine = "[desk] The machine restarted, and your session could not be resumed. The conversation so far is in " + HandoverFile + ". Read it first; your files are as they were, and every process stopped."
 	// LaunchLabel is the session's label the desk's wrapper sets to each launch of the harness it starts.
 	LaunchLabel = "moor.launch"
 	// HarnessLabel is the session's label its start sets to the launcher's name, which outlives the runner.
@@ -96,9 +98,13 @@ func (r *Runner) keepStart(ctx context.Context, j *job, s wire.TaskStart) error 
 
 // LaunchPrompt is the prompt a harness that takes it at launch gets: the task's, or for a task that starts again after
 // its containers were removed the line that sends it to the summary of its conversation, or ResumeLine when its saved
-// session was put back.
+// session was put back. A revive gets RevivedLine when it carries a summary, and nothing otherwise.
 func LaunchPrompt(s wire.TaskStart) string {
 	switch {
+	case s.Revive && s.Handover != "":
+		return RevivedLine
+	case s.Revive:
+		return ""
 	case s.Session != nil:
 		return ResumeLine
 	case s.Handover != "":

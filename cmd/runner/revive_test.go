@@ -122,6 +122,10 @@ func allRunning(names []string) []string {
 	return out
 }
 
+func deskRunningBoxExited() []string {
+	return slices.Sorted(slices.Values(append(allRunning(deskPartNames), "box exited")))
+}
+
 // typedAndListed starts a typed task, lists its first launch's tools and waits for its prompt.
 func typedAndListed(t *testing.T, g *rig, s *link.Session, start wire.TaskStart) <-chan wire.TaskWatchLine {
 	t.Helper()
@@ -158,7 +162,7 @@ func TestAReviveStartsTheExitedPartsAndTheSessionAndRunsNoStepOfAFirstStart(t *t
 		t.Fatalf("revive: %v", err)
 	}
 	await(t, g.ctx, lines, "the session live again", sessionIs("t1", "live"))
-	if got, want := g.partStates(t, "t1"), allRunning(partNames); !slices.Equal(got, want) {
+	if got, want := g.partStates(t, "t1"), deskRunningBoxExited(); !slices.Equal(got, want) {
 		t.Fatalf("after the revive the parts are %q, want %q", got, want)
 	}
 	if n := len(g.host.asked()); n != checkouts {
@@ -214,7 +218,7 @@ func TestAReviveSentTwiceStartsOneSession(t *testing.T) {
 	if sent := core.Sent(sessionName); len(sent) != 0 {
 		t.Errorf("the revived launch was typed %q, want nothing", sent)
 	}
-	if got, want := g.partStates(t, "t1"), allRunning(partNames); !slices.Equal(got, want) {
+	if got, want := g.partStates(t, "t1"), deskRunningBoxExited(); !slices.Equal(got, want) {
 		t.Fatalf("after two revives the parts are %q, want %q", got, want)
 	}
 }
