@@ -31,7 +31,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 	h.noteUsers(listed.Tasks)
 	h.listed = listed.Tasks
 	h.forgetSaves(listed.Tasks)
-	errs := []error{h.keepOrStop(ctx, listed.Tasks)}
+	errs := []error{h.keepOrStop(ctx, listed.Tasks), h.stopLongestAsleep(ctx, listed.Tasks)}
 	for _, t := range on {
 		if t.State == domain.Starting {
 			h.launch(ctx, t)

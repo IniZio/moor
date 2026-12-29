@@ -160,7 +160,7 @@ func boxLine(label string, s domain.BoxState, b boxTimeline) string {
 		return label + "starting"
 	case domain.BoxFailed:
 		return label + "start failed: " + b.detail
-	case domain.BoxStopped:
+	case domain.BoxStopped, domain.BoxAsleep:
 		return label + "stopped"
 	case domain.BoxReady:
 	}
