@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -22,6 +23,8 @@ func (r *Runner) revive(ctx context.Context, j *job, s wire.TaskStart) (wire.Tas
 		return out, err
 	}
 	stopped := !slices.ContainsFunc(h.Parts, func(p Part) bool { return p.Name == deskPart && p.State == "running" })
+	r.restarting(j, s.Fence, h.Parts)
+	joined := !stopped && r.sessionRuns(j)
 	if stopped {
 		r.newDesk(j, s.Fence)
 		defer r.setReviving(j, false)
@@ -43,10 +46,12 @@ func (r *Runner) revive(ctx context.Context, j *job, s wire.TaskStart) (wire.Tas
 	if err := r.cfg.Sessions.Start(ctx, s, harness); err != nil {
 		return out, fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}
-	out.Summary = summary
-	r.mu.Lock()
-	j.revived, j.revivedOf = wire.Revived{At: time.Now(), Summary: summary}, s.Fence
-	r.mu.Unlock()
+	out.Summary, out.Joined = summary, joined
+	if !joined {
+		r.mu.Lock()
+		j.revived, j.revivedOf = wire.Revived{At: time.Now(), Summary: summary}, s.Fence
+		r.mu.Unlock()
+	}
 	r.watch(s.Fence)
 	return out, r.emitParts(s.Task)
 }
@@ -101,6 +106,7 @@ const revivedLaunch = "revived"
 
 // newDesk forgets what the session of a stopped desk last told. Its herdr-core keeps the session's terminal, which
 // shows finished once the desk starts again, so no finished session is told until the revive has started the session.
+// A prompt no launch was typed is still owed, to the revived launch.
 func (r *Runner) newDesk(j *job, f wire.Fence) {
 	r.loadHeld(j, f)
 	r.mu.Lock()
@@ -109,10 +115,42 @@ func (r *Runner) newDesk(j *job, f wire.Fence) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
 	j.launch, j.listed = "", ""
-	if j.prompt != nil {
+	if j.prompt != nil && j.prompt.done != "" {
 		j.prompt.done = revivedLaunch
 		r.saveHeld(j, j.task)
 	}
+}
+
+// restarting marks the down parts of f started now, before the revive starts them: one it fails to start is not again.
+func (r *Runner) restarting(j *job, f wire.Fence, parts []Part) {
+	now := time.Now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if j.restartedOf != f {
+		j.restarted, j.restartedOf = map[string]time.Time{}, f
+	}
+	for _, p := range parts {
+		if _, box := domain.BoxOfPart(p.Name); !box && p.State != "running" {
+			j.restarted[p.Name] = now
+		}
+	}
+}
+
+// sessionRuns says the session last told of j is live, as in a desk that ran on.
+func (r *Runner) sessionRuns(j *job) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return j.session != nil && j.session.State != wire.SessionFinished
+}
+
+func (r *Runner) partRevived(f wire.Fence, part string) time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	j := r.jobs[f.Task]
+	if j == nil || j.restartedOf != f {
+		return time.Time{}
+	}
+	return j.restarted[part]
 }
 
 func (r *Runner) setReviving(j *job, on bool) {

@@ -10,6 +10,8 @@ type TaskStartReply struct {
 	// Summary, on a revive's reply, says the agent was started on the written summary, as its harness keeps no session
 	// of its own. Every runner that revives sets it, so a revive's reply without it resumed the agent's session.
 	Summary bool `json:"summary,omitempty"`
+	// Joined, on a revive's reply, says the desk ran on and its session was joined, so nothing is noted or told.
+	Joined bool `json:"joined,omitempty"`
 }
 
 // RepoStart is one repository of a prefetch start: the ref and commit to check out, none for the default branch's tip.

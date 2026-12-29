@@ -23,8 +23,9 @@ import (
 // ProtoRestore is the first that reads TaskStart.Session; an older runner's start carries none and starts on the summary.
 // ProtoExecWatch is the first that tells, on task.watch, each Box command that outlived its call: see ExecPart.
 // ProtoRevive is the first that reads TaskStart.Revive; an older runner would remove the exited parts and make them anew.
+// ProtoPartRevive is the first that lists each part's FinishedAt and RevivedAt.
 const (
-	Proto             = ProtoRevive
+	Proto             = ProtoPartRevive
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -44,6 +45,7 @@ const (
 	ProtoRestore      = ProtoSession + 1
 	ProtoExecWatch    = ProtoRestore + 1
 	ProtoRevive       = ProtoExecWatch + 1
+	ProtoPartRevive   = ProtoRevive + 1
 )
 
 type Kind string
@@ -477,16 +479,6 @@ type ListedTask struct {
 	Parts   []ListedPart `json:"parts,omitempty"`
 	Revived *Revived     `json:"revived,omitempty"`
 }
-
-// ListedPart is a part of a listed task, such as box or box-web, with its container's state and last exit code.
-type ListedPart struct {
-	Name     string `json:"name"`
-	State    string `json:"state"`
-	ExitCode int    `json:"exit_code"`
-}
-
-// PartMissing is the state of a part the host has no container for.
-const PartMissing = "missing"
 
 type TermAttach struct {
 	Task    string `json:"task"`

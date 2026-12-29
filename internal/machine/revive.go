@@ -12,11 +12,16 @@ import (
 
 func (h *holding) revives() bool { return h.proto >= wire.ProtoRevive }
 
-func partsOf(listed []wire.ListedPart) []domain.ListedPart {
+// partsOf reads a task's listed parts. A runner before ProtoPartRevive tells no times, so each part is taken to exit now
+// and to have been started by the newest revive noted, at revived.
+func (h *holding) partsOf(listed []wire.ListedPart, revived, now time.Time) []domain.ListedPart {
 	states := map[string]domain.PartState{"exited": domain.PartExited, "dead": domain.PartDead, wire.PartMissing: domain.PartMissing}
 	out := make([]domain.ListedPart, len(listed))
 	for i, p := range listed {
-		out[i] = domain.ListedPart{Name: p.Name, State: states[p.State], Code: p.ExitCode}
+		out[i] = domain.ListedPart{Name: p.Name, State: states[p.State], Code: p.ExitCode, Finished: p.FinishedAt, Revived: p.RevivedAt}
+		if h.proto < wire.ProtoPartRevive {
+			out[i].Finished, out[i].Revived = now, revived
+		}
 	}
 	return out
 }
@@ -81,6 +86,10 @@ func (h *holding) sendRevive(ctx context.Context, t domain.Task) {
 		return
 	default:
 		h.log.Info("revive cut short", "task", cur.ID, "err", err)
+		return
+	}
+	if reply.Joined {
+		h.log.Info("revived the exited containers of a task whose desk ran on", "task", cur.ID)
 		return
 	}
 	h.log.Info("revived a task whose containers exited", "task", cur.ID)

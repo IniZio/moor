@@ -195,6 +195,7 @@ func (r *Runner) letGo(ctx context.Context, j *job, launch string, late bool) {
 		p.done = launch
 		r.saveHeld(j, j.task)
 		j.typing.Unlock()
+		r.typeHeld(ctx, j, j.task)
 		return
 	}
 	line, note := p.text, domain.PhasePrompt

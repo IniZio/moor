@@ -173,20 +173,26 @@ func TestARevivedHarnessGivenASummaryTakesTheLineToItAtLaunch(t *testing.T) {
 	}
 }
 
+// A desk that ran on keeps its session, which the revive joins: its reply says so and its list shows no revive.
 func TestARevivesReplyAndListSayTheSummaryOnlyWhenTheAgentWasGivenIt(t *testing.T) {
 	for _, c := range []struct {
 		name, harness  string
 		stopped, given bool
 	}{{"a harness that keeps no session", "plain", true, true}, {"a harness that resumes its session", "fake", true, false}, {"a desk that ran on", "plain", false, false}} {
-		t.Run(c.name, func(t *testing.T) {
-			seen := reviveSeen(t, c.harness, c.stopped)
-			if seen.reply.Summary != c.given {
-				t.Errorf("the reply says summary %v, want %v", seen.reply.Summary, c.given)
-			}
-			if seen.listed == nil || seen.listed.Summary != c.given || seen.listed.At.IsZero() {
-				t.Errorf("the launch is listed revived %+v, want a revive with summary %v", seen.listed, c.given)
-			}
-		})
+		t.Run(c.name, func(t *testing.T) { seenSays(t, reviveSeen(t, c.harness, c.stopped), c.stopped, c.given) })
+	}
+}
+
+func seenSays(t *testing.T, seen seenRevive, stopped, given bool) {
+	t.Helper()
+	if seen.reply.Summary != given || seen.reply.Joined == stopped {
+		t.Errorf("the reply says summary %v joined %v, want %v and %v", seen.reply.Summary, seen.reply.Joined, given, !stopped)
+	}
+	switch {
+	case !stopped && seen.listed != nil:
+		t.Errorf("a joined desk is listed revived %+v, want no revive", seen.listed)
+	case stopped && (seen.listed == nil || seen.listed.Summary != given || seen.listed.At.IsZero()):
+		t.Errorf("the launch is listed revived %+v, want a revive with summary %v", seen.listed, given)
 	}
 }
 
@@ -197,4 +203,63 @@ func listedRevived(t *testing.T, g *rig, s *link.Session) *wire.Revived {
 		t.Fatalf("list after the revive: %+v, %v", listed, err)
 	}
 	return listed.Tasks[0].Revived
+}
+
+func (g *rig) exitPart(task, name string) {
+	g.host.mu.Lock()
+	defer g.host.mu.Unlock()
+	held := g.host.tasks[task]
+	held.Parts = slices.Clone(held.Parts)
+	for i := range held.Parts {
+		if held.Parts[i].Name == name {
+			held.Parts[i].State = "exited"
+		}
+	}
+	g.host.tasks[task] = held
+}
+
+func (g *rig) listedParts(t *testing.T, s *link.Session) map[string]wire.ListedPart {
+	t.Helper()
+	var listed wire.TaskListReply
+	if err := call(g.ctx, s, wire.KindTaskList, wire.TaskList{}, &listed); err != nil || len(listed.Tasks) != 1 {
+		t.Fatalf("list: %+v, %v", listed, err)
+	}
+	out := map[string]wire.ListedPart{}
+	for _, p := range listed.Tasks[0].Parts {
+		out[p.Name] = p
+	}
+	return out
+}
+
+// Each listed part says when the newest revive that started it began; a Box no revive starts has none.
+func TestAListedPartSaysWhenTheNewestReviveThatStartedItBegan(t *testing.T) {
+	g := newRig(t)
+	start := startMsg("t1", 1, 1)
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	if p := g.listedParts(t, s)["desk"]; !p.RevivedAt.IsZero() {
+		t.Fatalf("a desk no revive started lists revived at %v", p.RevivedAt)
+	}
+	g.reboot(t, "t1")
+	if err := call(g.ctx, s, wire.KindTaskStart, revived(start), nil); err != nil {
+		t.Fatalf("revive: %v", err)
+	}
+	first := g.listedParts(t, s)
+	if first["desk"].RevivedAt.IsZero() || !first["box"].RevivedAt.IsZero() {
+		t.Fatalf("after the revive the desk lists revived at %v and the Box at %v, want the desk's start and none", first["desk"].RevivedAt, first["box"].RevivedAt)
+	}
+	g.exitPart("t1", "relay")
+	if err := call(g.ctx, s, wire.KindTaskStart, revived(start), nil); err != nil {
+		t.Fatalf("revive of the relay: %v", err)
+	}
+	second := g.listedParts(t, s)
+	if !second["desk"].RevivedAt.Equal(first["desk"].RevivedAt) || !second["relay"].RevivedAt.After(first["relay"].RevivedAt) {
+		t.Errorf("after the relay's revive desk %v relay %v, before desk %v relay %v; want the relay's later and the desk's kept",
+			second["desk"].RevivedAt, second["relay"].RevivedAt, first["desk"].RevivedAt, first["relay"].RevivedAt)
+	}
 }

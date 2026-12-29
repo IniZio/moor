@@ -148,7 +148,7 @@ func (r *Runner) start(st Stream) error {
 	}
 	resumed, err := r.admit(ctx, j, s.Fence)
 	if err != nil {
-		return err
+		return reviveWaits(s, err)
 	}
 	if j.failed == s.Fence {
 		return j.failure
@@ -161,12 +161,28 @@ func (r *Runner) start(st Stream) error {
 		started, err = r.bringUp(ctx, j, s, resumed)
 	}
 	if err != nil {
-		if !errors.Is(err, context.Canceled) {
-			j.failed, j.failure = s.Fence, err
-		}
-		return err
+		return r.startFailed(j, s, err)
 	}
 	return reply(st, started)
+}
+
+// startFailed keeps the failure of s, which a start sent again answers, unless it was cut short or waits on Docker.
+func (r *Runner) startFailed(j *job, s wire.TaskStart, err error) error {
+	if err := reviveWaits(s, err); errors.Is(err, &wire.Error{Code: wire.CodeBusy}) {
+		return err
+	}
+	if !errors.Is(err, context.Canceled) {
+		j.failed, j.failure = s.Fence, err
+	}
+	return err
+}
+
+// reviveWaits answers busy a revive Docker did not answer, as one stopping with the host, so the portal sends it again.
+func reviveWaits(s wire.TaskStart, err error) error {
+	if s.Revive && errors.Is(err, domain.ErrDockerDown) {
+		return &wire.Error{Code: wire.CodeBusy, Msg: err.Error()}
+	}
+	return err
 }
 
 func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed bool) (wire.TaskStartReply, error) {
@@ -450,7 +466,7 @@ func (r *Runner) listOp(st Stream) error {
 			if p.Container != "" {
 				lt.Containers = append(lt.Containers, p.Container)
 			}
-			lt.Parts = append(lt.Parts, wire.ListedPart{Name: p.Name, State: p.State, ExitCode: p.ExitCode})
+			lt.Parts = append(lt.Parts, wire.ListedPart{Name: p.Name, State: p.State, ExitCode: p.ExitCode, FinishedAt: p.FinishedAt, RevivedAt: r.partRevived(h.Fence, p.Name)})
 		}
 		lt.Revived = r.revivedOf(h.Fence)
 		out.Tasks = append(out.Tasks, lt)

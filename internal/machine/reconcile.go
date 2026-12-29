@@ -59,7 +59,8 @@ func (h *holding) lost(ctx context.Context, t domain.Task, listed []wire.ListedT
 		h.inFlight(t.ID, func() { h.noteRevived(ctx, t, rv.Summary) })
 		return nil
 	}
-	switch r := domain.Revive(t, partsOf(listed[i].Parts), at, h.c.cfg.Clock.Now(), h.revives()); r.Step {
+	now := h.c.cfg.Clock.Now()
+	switch r := domain.Revive(t, h.partsOf(listed[i].Parts, at, now), now, h.revives()); r.Step {
 	case domain.ReviveFail:
 		return h.fail(ctx, t, r.Reason)
 	case domain.ReviveStart:

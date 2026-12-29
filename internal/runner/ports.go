@@ -20,10 +20,11 @@ type Held struct {
 // Part is one container of a task. Name is the part, such as box or desk. State is the host's
 // word for the container, such as running or exited, or Missing when the host has no container for the part.
 type Part struct {
-	Name      string
-	Container string
-	State     string
-	ExitCode  int
+	Name       string
+	Container  string
+	State      string
+	ExitCode   int
+	FinishedAt time.Time
 }
 
 // Missing is the state of a part the host has no container for.

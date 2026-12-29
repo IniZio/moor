@@ -53,6 +53,26 @@ func (l *lazyTask) stopAsAReboot(t *testing.T) ([]part, time.Time) {
 	return stopped, time.Now()
 }
 
+// stopOneByOne docker stops each running container but the Boxes in turn, first first, the runner left up.
+func (l *lazyTask) stopOneByOne(t *testing.T, first string) []part {
+	t.Helper()
+	var stopped []part
+	for _, p := range l.parts(t) {
+		if _, box := domain.BoxOfPart(p.name); !box && p.state == "running" {
+			stopped = append(stopped, p)
+		}
+	}
+	i := slices.IndexFunc(stopped, func(p part) bool { return p.name == first })
+	if i < 0 || len(stopped) < 2 {
+		t.Fatalf("the task runs %v, want %s and more but its Box", stopped, first)
+	}
+	stopped = append([]part{stopped[i]}, slices.Delete(slices.Clone(stopped), i, i+1)...)
+	for _, p := range stopped {
+		mustRun(t, "docker", "stop", p.id)
+	}
+	return stopped
+}
+
 func (l *lazyTask) revivedNotes(t *testing.T) []domain.EventRow {
 	t.Helper()
 	return slices.DeleteFunc(l.rows(t, domain.KindNote), func(r domain.EventRow) bool {
@@ -155,6 +175,49 @@ func TestAMachineRestartMidTurnRevivesTheTaskAndTellsItsAgentOnce(t *testing.T) 
 		}
 		eventually(t, time.Minute, "the failed task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 	})
+}
+
+// docker stop on each container in turn, the runner up, revives the task once told; its desk stopped again fails it.
+func TestContainersStoppedOneAfterAnotherWithTheRunnerUpReviveTheTask(t *testing.T) {
+	for _, first := range []string{"desk", "deskproxy"} {
+		t.Run(first+" first", func(t *testing.T) { revivedOneByOne(t, first) })
+	}
+}
+
+func revivedOneByOne(t *testing.T, first string) {
+	t.Helper()
+	l := newLazyTask(t, lazyOpts{env: []string{"PORTAL_KEEP_WINDOW=12s"}})
+	startDone(t, l)
+	at := time.Now()
+	stopped := l.stopOneByOne(t, first)
+	l.revivedAfter(t, at)
+	eventually(t, reviveBound, "every stopped container running again", func() bool {
+		if got := l.load(t); got.State == domain.Failed {
+			t.Fatalf("the task failed: %s", got.Failure)
+		}
+		now := l.parts(t)
+		return !slices.ContainsFunc(stopped, func(s part) bool { return !slices.Contains(now, part{s.id, s.name, "running"}) })
+	})
+	eventually(t, time.Minute, "the agent told of the restart", func() bool { return revivedLinesHeard(screen(t, l.pt, l.id)) > 0 })
+	b, _ := json.Marshal(map[string]string{"text": "after-the-stops"})
+	post(t, l.pt, "/api/tasks/"+string(l.id)+"/input", b)
+	eventually(t, time.Minute, "the next line heard", func() bool {
+		return strings.Contains(screen(t, l.pt, l.id), "standin heard: after-the-stops")
+	})
+	if got := l.load(t); got.State != domain.Running {
+		t.Fatalf("the revived task is %s: %s, want running", got.State, got.Failure)
+	}
+	if s := screen(t, l.pt, l.id); revivedLinesHeard(s) != 1 {
+		t.Errorf("the agent heard the restart line %d times, want once:\n%s", revivedLinesHeard(s), s)
+	}
+	if n := len(l.revivedNotes(t)); n != 1 {
+		t.Errorf("%d revived notes, want one", n)
+	}
+	mustRun(t, "docker", "stop", l.name("desk"))
+	if got := l.failed(t); !againWords.MatchString(got.Failure) {
+		t.Errorf("the task failed with %q, want the desk's exit again", got.Failure)
+	}
+	eventually(t, time.Minute, "the failed task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }
 
 // A host restart while a task rests on its slot, its turn over and a person's answer owed, gives the slot up and

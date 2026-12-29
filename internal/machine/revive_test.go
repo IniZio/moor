@@ -46,13 +46,16 @@ func (l reviveLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stre
 }
 
 func (l reviveLink) revive(task string, reply *wire.TaskStartReply) {
+	reply.Joined = slices.Contains(l.parts[task], wire.ListedPart{Name: "desk", State: "running"})
 	for i, p := range l.parts[task] {
 		if p.State == "exited" && p.Name != "box" {
-			l.parts[task][i] = wire.ListedPart{Name: p.Name, State: "running"}
+			l.parts[task][i] = wire.ListedPart{Name: p.Name, State: "running", RevivedAt: l.rv.now()}
 		}
 	}
-	l.rv.listed[task] = wire.Revived{At: l.rv.now(), Summary: l.rv.summary}
 	reply.Summary = l.rv.summary
+	if !reply.Joined {
+		l.rv.listed[task] = wire.Revived{At: l.rv.now(), Summary: l.rv.summary}
+	}
 }
 
 func reviveRig(t *testing.T, proto int) *keepRig {
@@ -67,10 +70,20 @@ func reviveRig(t *testing.T, proto int) *keepRig {
 	return k
 }
 
-// rebooted lists every part of id as a reboot leaves it: exited, the desk killed with code 137.
+// rebooted lists every part of id as a reboot leaves it: exited now, the desk killed with code 137.
 func (k *keepRig) rebooted(id domain.TaskID) {
 	k.link.mu.Lock()
 	defer k.link.mu.Unlock()
+	before := k.link.parts[string(id)]
+	defer func() {
+		for i, p := range k.link.parts[string(id)] {
+			p.FinishedAt = k.clock.Now()
+			if j := slices.IndexFunc(before, func(b wire.ListedPart) bool { return b.Name == p.Name }); j >= 0 {
+				p.RevivedAt = before[j].RevivedAt
+			}
+			k.link.parts[string(id)][i] = p
+		}
+	}()
 	k.link.parts[string(id)] = []wire.ListedPart{
 		{Name: "box", State: "exited", ExitCode: 137},
 		{Name: "boxproxy", State: "exited"},
@@ -157,6 +170,25 @@ func TestATaskOnARunnerBeforeReviveFailsAsToday(t *testing.T) {
 }
 
 func TestADeskThatExitsAgainThreeMinutesAfterItsReviveFailsTheTask(t *testing.T) {
+	k := reviveRig(t, wire.Proto)
+	k.taskOn("t1")
+	k.rebooted("t1")
+	k.tick()
+	k.clock.Advance(3 * time.Minute)
+	k.rebooted("t1")
+	k.tick()
+	got := k.load("t1")
+	want := "the boxproxy container exited with code 0 again, the desk container exited with code 137 again, the deskproxy container exited with code 0 again, the relay container exited with code 0 again, 3 minutes after moor started them again"
+	if got.State != domain.Failed || got.Failure != want {
+		t.Errorf("the task is %s with %q, want failed with %q", got.State, got.Failure, want)
+	}
+	if n := len(k.revives("t1")); n != 1 {
+		t.Errorf("%d revives sent, want the first only", n)
+	}
+}
+
+// A runner before ProtoPartRevive lists no part's times, so the task is judged by its newest revived note, as before.
+func TestARunnerThatListsNoPartTimesIsJudgedByItsNewestRevive(t *testing.T) {
 	k := reviveRig(t, wire.ProtoRevive)
 	k.taskOn("t1")
 	k.rebooted("t1")
@@ -175,7 +207,7 @@ func TestADeskThatExitsAgainThreeMinutesAfterItsReviveFailsTheTask(t *testing.T)
 }
 
 func TestADeskThatExitsAgainElevenMinutesAfterItsReviveIsRevivedAgain(t *testing.T) {
-	k := reviveRig(t, wire.ProtoRevive)
+	k := reviveRig(t, wire.Proto)
 	k.taskOn("t1")
 	k.rebooted("t1")
 	k.tick()

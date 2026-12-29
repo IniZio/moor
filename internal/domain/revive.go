@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -22,11 +23,23 @@ const (
 	PartMissing
 )
 
+// ListedPart is a part as its host lists it, Finished its last exit and Revived its start by moor's newest revive of it.
 type ListedPart struct {
-	Name  string
-	State PartState
-	Code  int
+	Name     string
+	State    PartState
+	Code     int
+	Finished time.Time
+	Revived  time.Time
 }
+
+// exitedAgain says p exited within ReviveAgainWithin of the start moor's newest revive of it gave it, and how long after.
+func (p ListedPart) exitedAgain() (time.Duration, bool) {
+	since := p.Finished.Sub(p.Revived)
+	return since, !p.Revived.IsZero() && since >= 0 && since < ReviveAgainWithin
+}
+
+// ErrDockerDown says the host's Docker did not answer, as one that is stopping, rather than refusing what it was asked.
+var ErrDockerDown = errors.New("the host's Docker is not answering")
 
 type ReviveStep uint8
 
@@ -43,10 +56,10 @@ type Revival struct {
 }
 
 // Revive decides from what the runner lists of t's parts. Boxes do not count: a stopped Box starts on the next
-// command. A task whose every down part exited is started again, unless a revive went in within ReviveAgainWithin, which
-// revived names, zero for none, or t is past its deadline, which the time limit ends. A part gone or dead, or a runner
-// that cannot revive, fails the task as before revives.
-func Revive(t Task, parts []ListedPart, revived, now time.Time, runnerRevives bool) Revival {
+// command. A task whose every down part exited is started again, unless one of them exited again soon after moor
+// started it, or t is past its deadline, which the time limit ends. A part gone or dead, or a runner that cannot
+// revive, fails the task as before revives.
+func Revive(t Task, parts []ListedPart, now time.Time, runnerRevives bool) Revival {
 	if !t.State.HasSession() {
 		return Revival{}
 	}
@@ -61,12 +74,26 @@ func Revive(t Task, parts []ListedPart, revived, now time.Time, runnerRevives bo
 		return Revival{}
 	case !runnerRevives || slices.ContainsFunc(down, func(p ListedPart) bool { return p.State != PartExited }):
 		return Revival{Step: ReviveFail, Reason: lostWords(down)}
-	case !revived.IsZero() && now.Sub(revived) < ReviveAgainWithin:
-		return Revival{Step: ReviveFail, Reason: againWords(down, now.Sub(revived))}
+	}
+	switch again, since := exitedAgain(down); {
+	case len(again) > 0:
+		return Revival{Step: ReviveFail, Reason: againWords(again, since)}
 	case reached(t.Deadline, now):
 		return Revival{}
 	}
 	return Revival{Step: ReviveStart}
+}
+
+// exitedAgain is each of down that exited again, with the longest time any ran after moor started it.
+func exitedAgain(down []ListedPart) ([]ListedPart, time.Duration) {
+	var again []ListedPart
+	var since time.Duration
+	for _, p := range down {
+		if d, ok := p.exitedAgain(); ok {
+			again, since = append(again, p), max(since, d)
+		}
+	}
+	return again, since
 }
 
 func lostWords(down []ListedPart) string {
