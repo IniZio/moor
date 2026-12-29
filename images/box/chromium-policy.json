@@ -1,3 +1,4 @@
 {
-  "DefaultSearchProviderEnabled": false
+  "DefaultSearchProviderEnabled": false,
+  "BrowserNetworkTimeQueriesEnabled": false
 }

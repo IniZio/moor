@@ -104,10 +104,15 @@ and checksum.
 - **No first-launch requests from the agent CLI.** On a first interactive launch Claude Code registers its official plugin
   marketplace, asking downloads.claude.ai and then github.com, and the desk proxy blocks both. The launcher sets
   `CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1`, which the CLI's own `DISABLE_NONESSENTIAL_TRAFFIC` switch does not cover.
-- **No background requests from the browser.** A session on an allowed page leaves the task no blocked
-  request of its own. `AGENT_BROWSER_NO_VERSION_CHECK=1` stops agent-browser's fetch of Chrome's release blog.
-  The shell's `AGENT_BROWSER_ARGS` turns off Chromium's translate, network time and optimization hint
-  requests. Debian's Chromium 156 posts to accounts.google.com/ListAccounts at start and ignores the
+- **No background requests from the browser.** A browser on an allowed page leaves the task no blocked request of its
+  own. This holds for agent-browser from the agent's shell or from `docker exec`, and for a plain `chromium` on the
+  display. `AGENT_BROWSER_NO_VERSION_CHECK=1`, an image variable as well as a shell one, stops agent-browser's fetch of
+  Chrome's release blog. The managed policy turns off network time queries (`BrowserNetworkTimeQueriesEnabled`).
+  agent-browser's config file starts its Chromium through `/usr/bin/chromium`, which reads `/etc/chromium.d/moor`.
+  That file adds `--disable-background-networking` and `--disable-component-update`. Even with both, the optimization
+  guide asks update.googleapis.com for its on-device model's manifest. So `--optimization-guide-manifest-override`
+  names a file with no model. Pages lose only the built-in AI APIs.
+  The shell's `AGENT_BROWSER_ARGS` turns off Chromium's translate and optimization hint requests. Debian's Chromium 156 posts to accounts.google.com/ListAccounts at start and ignores the
   `SkipListAccountsWithoutGaiaCookies` switch. So `--gaia-url=http://127.0.0.1:9/` moves that lookup to a port
   Chromium refuses to dial, and it fails inside the browser. Chromium's own Google sign-in is off as a result, and
   accounts.google.com still opens as an ordinary page. A managed

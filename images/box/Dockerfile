@@ -37,10 +37,12 @@ RUN curl -fsSL -o /tmp/gh.tgz https://github.com/cli/cli/releases/download/v${GH
  && install -m 755 /tmp/gh_${GH_VERSION}_linux_amd64/bin/gh /usr/local/bin/gh && rm -rf /tmp/gh.tgz /tmp/gh_${GH_VERSION}_linux_amd64 && gh --version \
  && docker compose version && docker buildx version && psql --version && ffmpeg -version | head -1 && chromium --version && chromium-headless-shell --version
 COPY --chown=rootless:rootless chromium-policy.json /etc/chromium/policies/managed/moor.json
+COPY --chown=rootless:rootless chromium-flags /etc/chromium.d/moor
+COPY --chown=rootless:rootless chromium-no-model.json /etc/chromium/no-on-device-model.json
 COPY --chown=rootless:rootless openbox-rc.xml /etc/xdg/openbox/moor-rc.xml
 COPY --chown=rootless:rootless agent-browser.json /home/rootless/.agent-browser/config.json
 COPY --chown=rootless:rootless --chmod=755 box-entry.sh moor-runc publish box /usr/local/bin/
 RUN mv /usr/local/bin/runc /usr/local/libexec/runc-real && mv /usr/local/bin/moor-runc /usr/local/bin/runc && runc --version | head -1
-ENV DOCKERD_ROOTLESS_ROOTLESSKIT_MTU=1280 DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=--disable-host-loopback=false DOCKER_TLS_CERTDIR=/certs
+ENV DOCKERD_ROOTLESS_ROOTLESSKIT_MTU=1280 DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=--disable-host-loopback=false DOCKER_TLS_CERTDIR=/certs AGENT_BROWSER_NO_VERSION_CHECK=1
 VOLUME /home/rootless/.local/share/docker
 ENTRYPOINT ["/usr/local/bin/box-entry.sh"]

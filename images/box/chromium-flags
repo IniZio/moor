@@ -1,0 +1,3 @@
+# Every start of /usr/bin/chromium reads this, agent-browser's too. The manifest override names no on-device model, so
+# the optimization guide never asks the component updater for one, which the two switches before it do not stop.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-background-networking --disable-component-update --optimization-guide-manifest-override=/etc/chromium/no-on-device-model.json"
