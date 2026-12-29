@@ -191,13 +191,8 @@ func (r *Runner) lookAtBox(task string, box domain.BoxName, ws []watchedExec) {
 	switch {
 	case r.ctx.Err() != nil:
 		return
-	case err != nil && !r.boxRuns(task, box):
-		for _, w := range ws {
-			r.tellExec(task, w.exec(), seenGone, 0)
-		}
-		return
 	case err != nil:
-		r.cfg.Log.Warn("look at the watched execs", "task", task, "box", box, "err", err)
+		r.lookFailed(task, box, ws, err)
 		return
 	}
 	for _, w := range ws {
@@ -231,6 +226,21 @@ func (r *Runner) lookAlone(task string, w watchedExec) (ExecLook, bool) {
 		return look, false
 	}
 	return look, true
+}
+
+// lookFailed tells ws gone when the Box no longer runs, and leaves them be when it sleeps: a paused Box's execs cannot be
+// looked at, and are not gone.
+func (r *Runner) lookFailed(task string, box domain.BoxName, ws []watchedExec, err error) {
+	if h, found, herr := r.held(r.ctx, task); herr == nil && found && boxState(h, box) == paused {
+		return
+	}
+	if !r.boxRuns(task, box) {
+		for _, w := range ws {
+			r.tellExec(task, w.exec(), seenGone, 0)
+		}
+		return
+	}
+	r.cfg.Log.Warn("look at the watched execs", "task", task, "box", box, "err", err)
 }
 
 // boxRuns is false only when the host shows the task's Box not running: a list that fails says nothing.

@@ -83,8 +83,9 @@ type fakeHost struct {
 	removes    [][]string
 	removed    wire.WarmRemoveReply
 	failRemove string
-	// flips counts the Box stops and starts that changed its state.
-	flips int
+	// flips counts the Box stops and starts that changed its state. sleeps are the Boxes asked to sleep, in order.
+	flips  int
+	sleeps []domain.BoxName
 	// boxUps counts the Boxes Up made. readers are the checkouts asked for before a Box, in order, and failReader, when
 	// set, is why each fails.
 	boxUps int

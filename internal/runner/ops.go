@@ -22,6 +22,7 @@ var ops = map[wire.Kind]handler{
 	wire.KindTaskStart:      (*Runner).start,
 	wire.KindTaskStop:       (*Runner).stopTask,
 	wire.KindBoxStop:        (*Runner).boxStop,
+	wire.KindBoxSleep:       (*Runner).boxSleep,
 	wire.KindBoxStart:       (*Runner).boxStart,
 	wire.KindBoxExec:        (*Runner).boxExec,
 	wire.KindBoxExecWait:    (*Runner).boxExecWait,

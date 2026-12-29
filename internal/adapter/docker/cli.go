@@ -91,6 +91,9 @@ type inspected struct {
 		Labels map[string]string
 		Env    []string
 	}
+	HostConfig struct {
+		Memory, MemorySwap int64
+	}
 	State struct {
 		Status     string
 		Running    bool
