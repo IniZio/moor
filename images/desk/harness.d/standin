@@ -53,13 +53,21 @@ listen() {
   heard "${buf%$'\n'}"
   buf=
 }
-until [ -f /desk/go ]; do listen; done
+early=()
+until [ -f /desk/go ]; do listen && early+=("$line"); done
 out=/desk/standin.out
 run() {
   r=$(bash -c "$2" 2>&1)
   printf '%s rc=%s %s\n' "$1" "$?" "$r" >> "$out.tmp"
 }
-hear() { until listen && [[ $line == *"$1"* ]]; do :; done; }
+hear() {
+  while [ ${#early[@]} -gt 0 ]; do
+    line=${early[0]}
+    early=("${early[@]:1}")
+    [[ $line == *"$1"* ]] && return
+  done
+  until listen && [[ $line == *"$1"* ]]; do :; done
+}
 play() {
   while read -r -u 3 step a b; do
     case "$step" in

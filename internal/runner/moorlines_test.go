@@ -52,6 +52,7 @@ func typedSites() map[string]typedSite {
 		"conversation/say.go:typeAs":       {sends: 1, moor: []string{answer}, others: "a person's line"},
 		"runner/term.go:typeOrHold":        {sends: 1, moor: []string{PromptFileLine, RestartLine, ReopenLine, ResumeLine, RevivedLine}, others: "the prompt and a person's line"},
 		"runner/term.go:typeHeldLines":     {sends: 1, moor: []string{PromptFileLine, RestartLine, ReopenLine, ResumeLine, RevivedLine}, others: "the prompt and a person's line"},
+		"web/screenseat.go:screenHands":    {sends: 1, moor: []string{domain.ScreenLine(domain.KindScreenTaken, "Ana", domain.MainBox), domain.ScreenLine(domain.KindScreenReturned, "Ana", domain.MainBox)}},
 	}
 }
 
