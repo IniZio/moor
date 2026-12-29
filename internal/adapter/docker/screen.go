@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -31,9 +32,14 @@ const stderrCap = 8 << 10
 
 const rfbHello = "RFB "
 
+// helloWait bounds x11vnc's first bytes: a healthy one sends them in about 0.2 s, an agent's stand-in or a hung display
+// never does.
+const helloWait = 10 * time.Second
+
 // Screen opens a viewer on the display of the task's running Box n: one x11vnc -inetd, given a socket by socat since a
 // docker exec pipe is none, ignoring input unless steer. It fails with ErrNoScreen and x11vnc's first line. Closing the
-// stream, or ctx ending, ends this viewer's x11vnc and socat in the Box and leaves other viewers'.
+// stream, or ctx ending, ends this viewer's x11vnc and socat in the Box and leaves other viewers'. An x11vnc silent for
+// helloWait ends the same way, with ErrNoScreen.
 func (d *Docker) Screen(ctx context.Context, t domain.TaskID, n domain.BoxName, steer bool) (io.ReadWriteCloser, error) {
 	if err := checkTask(t); err != nil {
 		return nil, err
@@ -61,16 +67,33 @@ func (d *Docker) Screen(ctx context.Context, t domain.TaskID, n domain.BoxName, 
 	if err := s.cmd.Start(); err != nil {
 		return nil, fmt.Errorf("docker exec: %w", err)
 	}
-	stop := context.AfterFunc(ctx, func() { _ = s.Close() })
 	s.out = bufio.NewReader(out)
-	if hello, err := s.out.Peek(len(rfbHello)); err != nil || string(hello) != rfbHello {
-		stop()
-		_ = s.in.Close()
-		_ = s.cmd.Wait()
-		_ = s.Close()
-		return nil, fmt.Errorf("%w: %s", ErrNoScreen, firstOf(s.stderr.String(), string(hello)))
+	if err := s.hello(ctx); err != nil {
+		return nil, err
 	}
 	return s, nil
+}
+
+// hello waits for x11vnc's first bytes, at most helloWait and while ctx lasts, and ends the viewer when they are not RFB.
+func (s *screenExec) hello(ctx context.Context) error {
+	stop := context.AfterFunc(ctx, func() { _ = s.Close() })
+	silent := time.AfterFunc(helloWait, func() { _ = s.Close() })
+	hello, err := s.out.Peek(len(rfbHello))
+	spoke := silent.Stop()
+	if err == nil && string(hello) == rfbHello && spoke {
+		return nil
+	}
+	if !stop() || !spoke {
+		_ = s.Close()
+		if !spoke {
+			return fmt.Errorf("%w: x11vnc sent nothing in %d seconds", ErrNoScreen, helloWait/time.Second)
+		}
+		return fmt.Errorf("screen: %w", context.Cause(ctx))
+	}
+	_ = s.in.Close()
+	_ = s.cmd.Wait()
+	_ = s.Close()
+	return fmt.Errorf("%w: %s", ErrNoScreen, firstOf(s.stderr.String(), string(hello)))
 }
 
 // firstOf is x11vnc's first line with words, past socat's own, or what the viewer read instead of RFB.
