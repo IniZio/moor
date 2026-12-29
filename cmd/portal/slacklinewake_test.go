@@ -42,7 +42,7 @@ func TestAGitHubMentionThatWakesAnIdleThreadTaskMovesItsStatusLine(t *testing.T)
 	line := w.lineOf()
 	t.Logf("parked: %q", parked)
 	t.Logf("after a GitHub mention on its pull request: %q", line)
-	if want := statusWith("Idle: its Boxes are stopped, and a reply here starts them again", w.id); parked != want {
+	if want := statusWith("Idle: reply here to continue", w.id); parked != want {
 		t.Fatalf("parked status %q, want %q", parked, want)
 	}
 	if want := statusWith("Waiting for a free machine slot to carry on", w.id); line != want || w.posts() != 1 || w.updates() != before+1 {

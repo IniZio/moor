@@ -121,6 +121,7 @@ func (h *holding) stopLongestAsleep(ctx context.Context, listed []wire.ListedTas
 	if !ok || !floors.Under(free) {
 		return nil
 	}
+	asleep = slices.DeleteFunc(asleep, func(lt wire.ListedTask) bool { return !h.givesUpSlot(ctx, lt) })
 	sleepers, err := h.sleepersOf(ctx, asleep)
 	if err != nil {
 		return err
@@ -131,5 +132,11 @@ func (h *holding) stopLongestAsleep(ctx context.Context, listed []wire.ListedTas
 	}
 	lt := asleep[slices.IndexFunc(asleep, func(lt wire.ListedTask) bool { return lt.Task == string(id) })]
 	h.log.Info("stopping the Boxes that have slept longest: the host is short of swap or memory", "task", id)
-	return h.stopBoxes(ctx, lt, pausedBoxes(lt), false)
+	return h.stopBoxes(ctx, lt, pausedBoxes(lt))
+}
+
+// givesUpSlot tells a listed task whose Boxes still sleep: one that has its slot back is woken, not stopped.
+func (h *holding) givesUpSlot(ctx context.Context, lt wire.ListedTask) bool {
+	t, err := h.c.cfg.Store.Load(ctx, domain.TaskID(lt.Task))
+	return err == nil && t.BoxesSleep() && t.Run == lt.Run
 }

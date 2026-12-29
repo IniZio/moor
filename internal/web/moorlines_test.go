@@ -14,7 +14,7 @@ func TestThreadTaskReadAndHandoverTellMoorsOwnLinesAsMoors(t *testing.T) {
 	t.Parallel()
 	exec := domain.Command{Run: 1, Box: domain.MainBox, N: 1, Phase: domain.CommandEnded}.Line()
 	starts, _ := domain.StartsEndedLine(nil, nil)
-	for _, text := range []string{exec, starts, domain.SlotBackLine} {
+	for _, text := range []string{exec, starts, domain.SlotBackLine, domain.SlotBackStoppedLine} {
 		s := new(script)
 		personRow(s, sec(1), domain.SourceTranscript, "", text)
 		if got := rowText(s.rows[0]); !strings.Contains(got, "\tmessage\tmoor\n") {

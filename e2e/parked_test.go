@@ -14,7 +14,7 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-// A task that waits long for a person gives its one slot to a queued task: its Box stops with its files kept. A person
+// A task that waits long for a person gives its one slot to a queued task: its Box sleeps with everything in it kept. A person
 // answers while the other task holds the slot, so the answer is typed only once that task ends, ahead of a third one
 // queued before the answer, and the agent finds its files in the Box it starts again.
 func TestATaskThatWaitsLongForAPersonFreesItsSlotAndGetsTheAnswerWithItBack(t *testing.T) {
@@ -31,7 +31,7 @@ func TestATaskThatWaitsLongForAPersonFreesItsSlotAndGetsTheAnswerWithItBack(t *t
 	eventually(t, time.Minute, "the task waiting for a person", taskIs(t, r.db, asker, domain.Waiting))
 	r.passParkTime(t, asker)
 	eventually(t, time.Minute, "the slot given up", func() bool { return r.load(t, asker).GaveUpSlot() })
-	eventually(t, time.Minute, "its Box stopped", func() bool { return slices.Contains(notePhases(t, r.db, asker), domain.PhaseBoxStopped) })
+	eventually(t, time.Minute, "its Box asleep", func() bool { return slices.Contains(notePhases(t, r.db, asker), domain.PhaseBoxAsleep) })
 	second = r.queue(t, "Second")
 	eventually(t, 3*time.Minute, "the second task on the one slot", taskIs(t, r.db, second, domain.Running))
 	third = r.queue(t, "Third")

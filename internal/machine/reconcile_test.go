@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -74,6 +75,10 @@ type fakeLink struct {
 	flip     bool
 	boxErr   *wire.Error
 	startErr *wire.Error
+	// sleepErr answers box.sleep, after a pause when sleepPaused; inSleep runs while box.sleep is under way, outside mu.
+	sleepErr    *wire.Error
+	sleepPaused bool
+	inSleep     func()
 	// mem is the memory and cpu the free processors the runner reports, nil for not known, and reportErr, when set, answers runner.report.
 	mem       uint64
 	cpu       *float64
@@ -92,12 +97,13 @@ func (l *fakeLink) Open(ctx context.Context, op wire.Kind, body, out any) (Strea
 		l.mu.Unlock()
 		return l.desk.serve(ctx, op, body, out)
 	}
+	if op == wire.KindBoxSleep {
+		l.mu.Unlock()
+		return l.sleep(body, out)
+	}
 	defer l.mu.Unlock()
 	if op == wire.KindTaskList {
-		reply := out.(*wire.TaskListReply)
-		for _, id := range l.held {
-			reply.Tasks = append(reply.Tasks, wire.ListedTask{Fence: wire.Fence{Task: id, Run: 1}, Parts: l.parts[id]})
-		}
+		l.list(out.(*wire.TaskListReply))
 	}
 	l.record(body)
 	if s, ok := body.(wire.TaskStart); ok {
@@ -110,6 +116,12 @@ func (l *fakeLink) Open(ctx context.Context, op wire.Kind, body, out any) (Strea
 		return l.box(op, body, out)
 	}
 	return l.answer(op, out)
+}
+
+func (l *fakeLink) list(reply *wire.TaskListReply) {
+	for _, id := range l.held {
+		reply.Tasks = append(reply.Tasks, wire.ListedTask{Fence: wire.Fence{Task: id, Run: 1}, Parts: slices.Clone(l.parts[id])})
+	}
 }
 
 func (l *fakeLink) answer(op wire.Kind, out any) (Stream, error) {
@@ -161,9 +173,10 @@ func (l *fakeLink) box(op wire.Kind, body, out any) (Stream, error) {
 	}
 	for i, p := range l.parts[task] {
 		if p.Name == "box" && p.State != want && l.flip {
+			woke := p.State == "paused"
 			l.parts[task][i].State = want
 			if r, ok := out.(*wire.BoxStartReply); ok && op == wire.KindBoxStart {
-				r.Started = true
+				r.Started, r.Woke = !woke, woke
 			}
 		}
 	}

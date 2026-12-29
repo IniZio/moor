@@ -25,8 +25,8 @@ type replyArgs struct {
 // parkMinutes is domain.ParkAfter in minutes, as the agent is told it.
 const parkMinutes = int(domain.ParkAfter / time.Minute)
 
-// turnEndBoxes tells a thread's agent that its Boxes stop a while after its turn ends, so it waits on a long command first.
-var turnEndBoxes = fmt.Sprintf("When your turn ends and this task waits on a person, its Boxes stop about %d minutes later, "+
+// turnEndBoxes tells a thread's agent that its Boxes sleep a while after its turn ends, so it waits on a long command first.
+var turnEndBoxes = fmt.Sprintf("When your turn ends and this task waits on a person, its Boxes fall asleep about %d minutes later, "+
 	"so wait on a long command within the turn.", parkMinutes)
 
 // ChannelReadsThis is the warning a thread's agent gets wherever its words may reach a Slack channel with guests.

@@ -142,7 +142,7 @@ func (r *waitRig) cancelLeft(t *testing.T, parent, third domain.TaskID) {
 	waitFor(2*time.Minute, func() bool { return len(remaining(t, r.prefix)) == 0 })
 }
 
-// waitingHoldsNoSlot checks the starter waits for child with its Box stopped, while child runs on the one slot, and that
+// waitingHoldsNoSlot checks the starter waits for child with its Box asleep, while child runs on the one slot, and that
 // its page names child.
 func (r *waitRig) waitingHoldsNoSlot(t *testing.T, parent, child domain.TaskID) {
 	t.Helper()
@@ -156,7 +156,7 @@ func (r *waitRig) waitingHoldsNoSlot(t *testing.T, parent, child domain.TaskID) 
 	if must(t, err); m.Running != 1 {
 		t.Errorf("the machine holds %d slots, want 1: the started task's alone", m.Running)
 	}
-	eventually(t, time.Minute, "the starter's Box stopped", func() bool { return slices.Contains(notePhases(t, r.db, parent), domain.PhaseBoxStopped) })
+	eventually(t, time.Minute, "the starter's Box asleep", func() bool { return slices.Contains(notePhases(t, r.db, parent), domain.PhaseBoxAsleep) })
 	var snap struct {
 		Task struct {
 			WaitingFor struct {

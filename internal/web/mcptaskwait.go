@@ -106,7 +106,7 @@ func (s *server) startsWait(ctx context.Context, t domain.Task) *waitView {
 	if !t.WaitsForStarted() {
 		return nil
 	}
-	const more = "This task carries on in the same run when they end. It holds no machine slot meanwhile, and its Boxes are stopped with their files kept."
+	const more = "This task carries on in the same run when they end. It holds no machine slot meanwhile, and its Boxes sleep with everything in them kept."
 	started, err := s.deps.Tasks.StartedBy(ctx, t.ID)
 	var names, ids []string
 	for _, st := range started {

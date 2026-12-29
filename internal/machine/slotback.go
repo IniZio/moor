@@ -9,8 +9,8 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// giveSlotBack gives a task that gave up its slot one again, then types the answers it is owed, or that it has its slot
-// when it is owed none. A line not typed stays owed, and typeOwed sends it on the next tick.
+// giveSlotBack gives a task that gave up its slot one again, wakes its Boxes, then types the answers it is owed, or that
+// it has its slot when it is owed none. A line not typed stays owed, and typeOwed sends it on the next tick.
 func (h *holding) giveSlotBack(ctx context.Context, t domain.Task) {
 	out, err := h.c.cfg.Tasks.Report(ctx, t.ID, task.Report{Kind: task.SlotBack, Run: t.Run, Runner: h.id})
 	if err != nil || len(out.Events) == 0 {
@@ -23,18 +23,22 @@ func (h *holding) giveSlotBack(ctx context.Context, t domain.Task) {
 }
 
 func (h *holding) typeSlotBack(ctx context.Context, t domain.Task, id string) {
-	if h.typing(t.ID) {
+	boxes, err := h.boxStates(ctx, t)
+	if err != nil || !h.wakeBoxes(ctx, t, awakeOrAsleep(boxes)) || h.typing(t.ID) {
+		return
+	}
+	if boxes, err = h.boxStates(ctx, t); err != nil {
+		h.log.Warn("the Boxes of a slot given back not read", "task", t.ID, "err", err)
 		return
 	}
 	n := 0
-	var err error
 	if h.c.cfg.AnswersDue != nil {
 		n, err = h.c.cfg.AnswersDue(ctx, t.ID, func(ask int64, text string) error {
 			return call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: text, ID: fmt.Sprintf("answer-%d-%d", t.Run, ask)}, &wire.TermSendReply{})
 		})
 	}
 	if err == nil && n == 0 {
-		err = call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: domain.SlotBackLine, ID: id}, &wire.TermSendReply{})
+		err = call(ctx, h.link, wire.KindTermSend, wire.TermSend{Task: string(t.ID), Text: domain.SlotBackWords(boxes), ID: id}, &wire.TermSendReply{})
 	}
 	if err != nil {
 		h.log.Warn("the line of a slot given back not typed", "task", t.ID, "err", err)
