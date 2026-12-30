@@ -38,7 +38,7 @@ func TestAMentionInAChannelTwoRepositoriesNameStartsWithNoCardOnNoRepositoryOfIt
 	}
 	wantThreadTask(t, got)
 	posted := r.bots()
-	status := watched("Fix the login copy · Waiting for a free machine slot · runs on Kai's key · <https://moor.test/tasks/"+string(th.Task)+"|Open in moor>", th.Task)
+	status := watched("Fix the login copy · Waiting for a free host slot · runs on Kai's key · <https://moor.test/tasks/"+string(th.Task)+"|Open in moor>", th.Task)
 	if len(posted) != 1 || posted[0].Text != status {
 		t.Errorf("posted %+v, want the one status %q, no card and no repository", posted, status)
 	}

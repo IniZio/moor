@@ -118,7 +118,7 @@ func (u updater) admit(w wire.Update) error {
 		return errors.New("this runner runs outside a service manager, so nothing would start a new build: update it by hand")
 	}
 	if m, ok := u.rolledBack(); ok && m.Build == w.Build {
-		return fmt.Errorf("build %s was rolled back on this machine (%s); remove %s to let it try again", w.Build, m.Reason, u.markerFile())
+		return fmt.Errorf("build %s was rolled back on this host (%s); remove %s to let it try again", w.Build, m.Reason, u.markerFile())
 	}
 	return runnerrelease.Admit(u.key, w, runtime.GOOS, runtime.GOARCH) //nolint:wrapcheck // the check's own words
 }

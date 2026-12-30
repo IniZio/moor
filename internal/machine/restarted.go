@@ -60,6 +60,6 @@ func (h *holding) stopDown(ctx context.Context, t domain.Task, down []domain.Box
 		}
 	}
 	if stopped {
-		h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseBoxStopped, "its machine restarted")})
+		h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseBoxStopped, "its host restarted")})
 	}
 }

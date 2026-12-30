@@ -79,7 +79,7 @@ func TestAnOlderRunnersReopenedStartCarriesNoSessionAndANoteSaysSo(t *testing.T)
 		t.Fatalf("starts %+v, want one with the summary and no session", k.link.starts)
 	}
 	got := k.noteDetails("t1", domain.PhaseSessionNotResumed)
-	if len(got) != 1 || !strings.Contains(got[0], "its machine's runner is too old to put it back") {
+	if len(got) != 1 || !strings.Contains(got[0], "its host's runner is too old to put it back") {
 		t.Fatalf("notes %q, want one that names the old runner", got)
 	}
 	if n := len(k.noteDetails("t1", domain.PhaseSessionResume)); n != 0 {

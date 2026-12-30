@@ -153,7 +153,7 @@ func (s *server) forgeCloneHere(w http.ResponseWriter, r *http.Request, id domai
 		w.Header().Set(relinkHeader, "1")
 		s.boxError(w, r, id, err)
 	case errors.As(err, &refused) && refused.Code == wire.CodeBusy:
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the clone did not start, as the task's machine is busy: " + refused.Msg})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the clone did not start, as the task's host is busy: " + refused.Msg})
 	default:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": faultWords(r.Context(), err, "the clone did not finish", "clone did not finish", "task", id)})
 	}

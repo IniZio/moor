@@ -18,9 +18,9 @@ type gitCacheFlags struct{ unused, budgetGiB string }
 func (g *gitCacheFlags) bind(fs *flag.FlagSet, getenv func(string) string) {
 	def := domain.DefaultGitCacheLimits()
 	fs.StringVar(&g.unused, "git-cache-unused", orDefault(getenv("PORTAL_GIT_CACHE_UNUSED"), def.UnusedFor.String()),
-		"how long a machine keeps a repository's git mirror no task used, such as 720h; 0 keeps it (PORTAL_GIT_CACHE_UNUSED)")
+		"how long a host keeps a repository's git mirror no task used, such as 720h; 0 keeps it (PORTAL_GIT_CACHE_UNUSED)")
 	fs.StringVar(&g.budgetGiB, "git-cache-budget-gib", orDefault(getenv("PORTAL_GIT_CACHE_BUDGET_GIB"), strconv.FormatInt(def.Budget>>30, 10)),
-		"GiB of git mirrors a machine keeps before the least recently used go; 0 sets no budget (PORTAL_GIT_CACHE_BUDGET_GIB)")
+		"GiB of git mirrors a host keeps before the least recently used go; 0 sets no budget (PORTAL_GIT_CACHE_BUDGET_GIB)")
 }
 
 func (g gitCacheFlags) limits() (domain.GitCacheLimits, error) {

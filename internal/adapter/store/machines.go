@@ -28,21 +28,23 @@ const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubke
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsSlot + `),
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsNoSlot + `),
 	m.slots,
-	m.room
+	m.room,
+	m.can
 FROM machines m `
 
 func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var m domain.Machine
 	var heard, draining, revoked, since, joinBy *time.Time
-	var room []byte
+	var room, can []byte
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &room)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &room, &can)
 	if err != nil {
-		return domain.Machine{}, fmt.Errorf("scan machine: %w", err)
+		return domain.Machine{}, fmt.Errorf("scan host: %w", err)
 	}
 	m.HeardAt, m.DrainingSince, m.RevokedAt, m.CreatedAt = utc(heard), utc(draining), utc(revoked), m.CreatedAt.UTC()
 	m.Update.Since, m.JoinExpiresAt = utc(since), utc(joinBy)
 	m.Room = roomOf(room)
+	m.Can = canOf(can)
 	return m, nil
 }
 
@@ -50,7 +52,7 @@ func (s *Store) AddMachine(ctx context.Context, a domain.MachineAdd) error {
 	_, err := s.db.Exec(ctx, "INSERT INTO machines (id, enrolled_by, join_hash, join_expires_at, created_at) VALUES ($1, $2, $3, $4, $5)",
 		string(a.ID), string(a.EnrolledBy), a.JoinHash, a.JoinExpiresAt, a.CreatedAt)
 	if err != nil {
-		return exists(err, fmt.Sprintf("add machine %s", a.ID))
+		return exists(err, fmt.Sprintf("add host %s", a.ID))
 	}
 	return nil
 }
@@ -62,10 +64,10 @@ func (s *Store) JoinMachine(ctx context.Context, j domain.MachineJoin) error {
 WHERE id = $1 AND join_hash = $2 AND join_expires_at > $5 AND revoked_at IS NULL`,
 		string(j.ID), j.JoinHash, j.Name, j.PubKey, j.At)
 	if err != nil {
-		return exists(err, fmt.Sprintf("join machine %s as %s", j.ID, j.Name))
+		return exists(err, fmt.Sprintf("join host %s as %s", j.ID, j.Name))
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("join machine %s: %w", j.ID, domain.ErrJoinRefused)
+		return fmt.Errorf("join host %s: %w", j.ID, domain.ErrJoinRefused)
 	}
 	return nil
 }
@@ -73,11 +75,11 @@ WHERE id = $1 AND join_hash = $2 AND join_expires_at > $5 AND revoked_at IS NULL
 func (s *Store) Machines(ctx context.Context) ([]domain.Machine, error) {
 	rows, err := s.db.Query(ctx, selectMachine+"ORDER BY m.created_at, m.id")
 	if err != nil {
-		return nil, fmt.Errorf("list machines: %w", err)
+		return nil, fmt.Errorf("list hosts: %w", err)
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.Machine, error) { return scanMachine(r) })
 	if err != nil {
-		return nil, fmt.Errorf("list machines: %w", err)
+		return nil, fmt.Errorf("list hosts: %w", err)
 	}
 	return out, nil
 }
@@ -85,7 +87,7 @@ func (s *Store) Machines(ctx context.Context) ([]domain.Machine, error) {
 func (s *Store) Machine(ctx context.Context, id domain.RunnerID) (domain.Machine, error) {
 	m, err := scanMachine(s.db.QueryRow(ctx, selectMachine+"WHERE m.id = $1", string(id)))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.Machine{}, fmt.Errorf("machine %s: %w", id, domain.ErrNotFound)
+		return domain.Machine{}, fmt.Errorf("host %s: %w", id, domain.ErrNotFound)
 	}
 	return m, err
 }
@@ -96,15 +98,15 @@ func (s *Store) Linked(ctx context.Context, id domain.RunnerID, build, holder st
 WHERE id = $1 AND pubkey IS NOT NULL AND revoked_at IS NULL RETURNING link_gen`, string(id), build, holder, at).Scan(&gen)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return 0, fmt.Errorf("link machine %s: %w", id, domain.ErrUnknownRunner)
+		return 0, fmt.Errorf("link host %s: %w", id, domain.ErrUnknownRunner)
 	case err != nil:
-		return 0, fmt.Errorf("link machine %s: %w", id, err)
+		return 0, fmt.Errorf("link host %s: %w", id, err)
 	}
 	return gen, nil
 }
 
 func (s *Store) Heard(ctx context.Context, id domain.RunnerID, gen int64, at time.Time) (bool, error) {
-	n, err := s.exec(ctx, "heard machine", "UPDATE machines SET heard_at = $3 WHERE id = $1 AND link_gen = $2 AND revoked_at IS NULL", string(id), gen, at)
+	n, err := s.exec(ctx, "heard host", "UPDATE machines SET heard_at = $3 WHERE id = $1 AND link_gen = $2 AND revoked_at IS NULL", string(id), gen, at)
 	return n == 1, err
 }
 
@@ -114,38 +116,38 @@ func (s *Store) NoteUpdate(ctx context.Context, id domain.RunnerID, u domain.Mac
 	if !u.Since.IsZero() {
 		since = &u.Since
 	}
-	_, err := s.exec(ctx, "note machine update", "UPDATE machines SET update_note = $2, update_state = $3, update_build = $4, update_since = $5 WHERE id = $1",
+	_, err := s.exec(ctx, "note host update", "UPDATE machines SET update_note = $2, update_state = $3, update_build = $4, update_since = $5 WHERE id = $1",
 		string(id), u.Reason, string(u.State), u.Build, since)
 	return err
 }
 
 // NoteBox records the content the machine's runner gave for the Box image named, and says whether it changed.
 func (s *Store) NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error) {
-	n, err := s.exec(ctx, "note machine box image", "UPDATE machines SET box_image = $2, box_content = $3 WHERE id = $1 AND (box_image, box_content) <> ($2, $3)",
+	n, err := s.exec(ctx, "note host box image", "UPDATE machines SET box_image = $2, box_content = $3 WHERE id = $1 AND (box_image, box_content) <> ($2, $3)",
 		string(id), image, content)
 	return n == 1, err
 }
 
 // NoteLayout records the layout the machine's runner lays new tasks out in, and says whether it changed.
 func (s *Store) NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error) {
-	n, err := s.exec(ctx, "note machine layout", "UPDATE machines SET layout = $2 WHERE id = $1 AND layout <> $2", string(id), string(layout))
+	n, err := s.exec(ctx, "note host layout", "UPDATE machines SET layout = $2 WHERE id = $1 AND layout <> $2", string(id), string(layout))
 	return n == 1, err
 }
 
 // NoteSlots records how many slots the machine's runner has.
 func (s *Store) NoteSlots(ctx context.Context, id domain.RunnerID, slots int) error {
-	_, err := s.exec(ctx, "note machine slots", "UPDATE machines SET slots = $2 WHERE id = $1", string(id), slots)
+	_, err := s.exec(ctx, "note host slots", "UPDATE machines SET slots = $2 WHERE id = $1", string(id), slots)
 	return err
 }
 
 // NoteShort records what the machine's host is short of while it holds tasks back, the zero value for nothing.
 func (s *Store) NoteShort(ctx context.Context, id domain.RunnerID, short domain.HostShort) error {
-	_, err := s.exec(ctx, "note machine shortage", "UPDATE machines SET short_phase = $2, short_detail = $3 WHERE id = $1", string(id), short.Phase, short.Detail)
+	_, err := s.exec(ctx, "note host shortage", "UPDATE machines SET short_phase = $2, short_detail = $3 WHERE id = $1", string(id), short.Phase, short.Detail)
 	return err
 }
 
 func (s *Store) Unlinked(ctx context.Context, id domain.RunnerID, gen int64) error {
-	_, err := s.exec(ctx, "unlink machine", "UPDATE machines SET holder_addr = '' WHERE id = $1 AND link_gen = $2", string(id), gen)
+	_, err := s.exec(ctx, "unlink host", "UPDATE machines SET holder_addr = '' WHERE id = $1 AND link_gen = $2", string(id), gen)
 	return err
 }
 
@@ -167,21 +169,21 @@ func (s *Store) RevokeMachine(ctx context.Context, id domain.RunnerID, at time.T
 }
 
 func (s *Store) RemoveMachine(ctx context.Context, id domain.RunnerID) error {
-	n, err := s.exec(ctx, "remove machine", "DELETE FROM machines WHERE id = $1 AND (revoked_at IS NOT NULL OR pubkey IS NULL)", string(id))
+	n, err := s.exec(ctx, "remove host", "DELETE FROM machines WHERE id = $1 AND (revoked_at IS NOT NULL OR pubkey IS NULL)", string(id))
 	if err != nil || n == 1 {
 		return err
 	}
 	if _, err := s.Machine(ctx, id); err != nil {
 		return err
 	}
-	return fmt.Errorf("remove machine %s: %w", id, domain.ErrNotRevoked)
+	return fmt.Errorf("remove host %s: %w", id, domain.ErrNotRevoked)
 }
 
 // action runs a row action and returns domain.ErrNotFound when no machine has the id.
 func (s *Store) action(ctx context.Context, id domain.RunnerID, what, sql string, args ...any) error {
-	n, err := s.exec(ctx, what+" machine", sql, append([]any{string(id)}, args...)...)
+	n, err := s.exec(ctx, what+" host", sql, append([]any{string(id)}, args...)...)
 	if err == nil && n == 0 {
-		return fmt.Errorf("%s machine %s: %w", what, id, domain.ErrNotFound)
+		return fmt.Errorf("%s host %s: %w", what, id, domain.ErrNotFound)
 	}
 	return err
 }

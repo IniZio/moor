@@ -97,7 +97,7 @@ func TestTheStatusLineSaysWorkingOnlyOnceTheAgentRuns(t *testing.T) {
 		line string
 		pose CharacterPose
 	}{
-		{"queued", runView{Live: true, Queued: true, NotStarted: true}, "Waiting for a machine · 0s", PoseWaiting},
+		{"queued", runView{Live: true, Queued: true, NotStarted: true}, "Waiting for a host · 0s", PoseWaiting},
 		{"queued for a slot", runView{Live: true, Queued: true, NotStarted: true, WaitsFor: waitViewOf(domain.Wait{Kind: domain.WaitSlotsTaken})}, "Queued for a free slot · 0s", PoseWaiting},
 		{"starting", runView{Live: true, NotStarted: true}, "Starting claude · 0s", PoseWaiting},
 		{"up, no prompt yet", runView{Live: true}, "Starting claude · 0s", PoseWaiting},

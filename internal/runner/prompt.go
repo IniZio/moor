@@ -26,7 +26,7 @@ const (
 	HandoverFile = "/share/handover.md"
 	ReopenLine   = "[desk] This task was reopened after it ended. The conversation so far is in " + HandoverFile + ". Read it first; files that were never pushed are gone."
 	// RevivedLine is typed in place of the prompt to a revived harness that keeps no session of its own.
-	RevivedLine = "[desk] The machine restarted, and your session could not be resumed. The conversation so far is in " + HandoverFile + ". Read it first; your files are as they were, and every process stopped."
+	RevivedLine = "[desk] The host restarted, and your session could not be resumed. The conversation so far is in " + HandoverFile + ". Read it first; your files are as they were, and every process stopped."
 	// LaunchLabel is the session's label the desk's wrapper sets to each launch of the harness it starts.
 	LaunchLabel = "moor.launch"
 	// HarnessLabel is the session's label its start sets to the launcher's name, which outlives the runner.

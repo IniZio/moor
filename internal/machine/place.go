@@ -32,7 +32,7 @@ func (h *holding) place(ctx context.Context) error {
 func (h *holding) placed(ctx context.Context) (domain.Room, error) {
 	m, err := h.c.cfg.Store.Machine(ctx, h.id)
 	if err != nil {
-		return domain.Room{}, fmt.Errorf("read machine: %w", err)
+		return domain.Room{}, fmt.Errorf("read host: %w", err)
 	}
 	wakes, room, err := h.wakeable(ctx, m)
 	if err != nil {
@@ -136,7 +136,7 @@ func (h *holding) recordOf(ctx context.Context, t domain.Task) (*domain.Lock, er
 	l, err := h.lockOf(ctx, t)
 	t.Lock = l
 	if n, ok := lacks(t, h.proto); err == nil && ok {
-		return nil, &RefusedStart{Reason: fmt.Sprintf("this task %s, which machine %s's runner, of protocol %d, cannot do; it needs %d", n.what, h.id, h.proto, n.proto)}
+		return nil, &RefusedStart{Reason: fmt.Sprintf("this task %s, which host %s's runner, of protocol %d, cannot do; it needs %d", n.what, h.id, h.proto, n.proto)}
 	}
 	return l, err
 }

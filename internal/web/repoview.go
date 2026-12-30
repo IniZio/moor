@@ -190,7 +190,7 @@ func boxOf(ms []repoMachineView) repoBoxView {
 			switch {
 			case m.Kind != kind:
 			case kind == "done":
-				return repoBoxView{Kind: kind, Line: "Ready on " + plural(ready, "machine"), Age: age}
+				return repoBoxView{Kind: kind, Line: "Ready on " + plural(ready, "host"), Age: age}
 			case kind == "failed":
 				return repoBoxView{Kind: kind, Line: "Failed on " + m.Name + strings.TrimPrefix(m.Line, "Failed"), Age: m.Age}
 			default:

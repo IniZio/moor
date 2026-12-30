@@ -192,7 +192,7 @@ func failedCheckRemovesTheState(t *testing.T, r saveRig) {
 	if left, _ := exec.Command("docker", "ps", "-aq", "--filter", "label="+labelProduct+"="+r.d.cfg.Prefix+"-wb").Output(); len(left) != 0 {
 		t.Errorf("the check left containers %s", left)
 	}
-	if _, err := r.check("kept", "true"); err == nil || !strings.Contains(err.Error(), "not on this machine") {
+	if _, err := r.check("kept", "true"); err == nil || !strings.Contains(err.Error(), "not on this host") {
 		t.Errorf("a check of a removed state gave %v", err)
 	}
 }

@@ -139,7 +139,7 @@ func TestEveryRouteButTheHealthChecksNeedsAPerson(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	for _, r := range []req{
-		get("", "/"), get("", "/tasks"), get("", "/machines"), get("", "/settings"), get("", "/api/me"),
+		get("", "/"), get("", "/tasks"), get("", "/hosts"), get("", "/settings"), get("", "/api/me"),
 		get("", "/api/settings"), get("", "/api/settings/versions"), get("", "/api/settings/versions/1"),
 		{method: http.MethodPut, path: "/api/settings", json: true, body: "{}"},
 		{method: http.MethodPost, path: "/api/settings/check", json: true, body: "{}"},
@@ -174,7 +174,7 @@ func TestTabs(t *testing.T) {
 		"/settings/network":     "Network",
 		"/settings/yaml":        "As YAML",
 		"/settings/history":     "History",
-		"/machines":             "Machines",
+		"/hosts":                "Hosts",
 		"/repositories":         "Repositories",
 	} {
 		r := a.do(get("Mia", path))
@@ -190,7 +190,7 @@ func TestTabs(t *testing.T) {
 func TestPagesLoadNothingFromOutside(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	for _, path := range []string{"/tasks", "/settings", "/machines"} {
+	for _, path := range []string{"/tasks", "/settings", "/hosts"} {
 		r := a.do(get("Mia", path))
 		r.has(t, http.StatusOK)
 		r.lacks(t, "src=\"http", "href=\"http", "https://")

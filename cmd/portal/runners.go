@@ -291,9 +291,9 @@ func (rn *runners) join(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, machine.ErrBadJoin):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, domain.ErrJoinRefused):
-		http.Error(w, "the join token is unknown, used or expired: add the machine again in the portal", http.StatusForbidden)
+		http.Error(w, "the join token is unknown, used or expired: add the host again in the portal", http.StatusForbidden)
 	case errors.Is(err, domain.ErrExists):
-		http.Error(w, fmt.Sprintf("a machine named %q is already enrolled: add -name <another name> to the join line and run it again", in.Name), http.StatusConflict)
+		http.Error(w, fmt.Sprintf("a host named %q is already enrolled: add -name <another name> to the join line and run it again", in.Name), http.StatusConflict)
 	default:
 		rn.log.Error("join", "err", err)
 		http.Error(w, "the join could not be stored, try again", http.StatusInternalServerError)
@@ -320,6 +320,9 @@ func (rn *runners) link(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rn.log.Info("linked", "machine", acc.Runner, "gen", acc.Gen, "build", acc.Build)
+	if _, err := rn.db.NoteCan(rn.ctx, acc.Runner, acc.Gen, acc.Facts); err != nil {
+		rn.log.Warn("what the host can do not recorded", "machine", acc.Runner, "err", err)
+	}
 	defer context.AfterFunc(rn.stopping, func() { _ = s.GoAway() })()
 	if err := rn.control.Serve(rn.ctx, machine.Peer{ID: acc.Runner, Gen: acc.Gen, Build: acc.Build, OS: acc.OS, Arch: acc.Arch}, session{s}); err != nil {
 		rn.log.Info("link ended", "machine", acc.Runner, "err", err)
@@ -347,13 +350,13 @@ func (k keys) Lookup(ctx context.Context, id domain.RunnerID) (ed25519.PublicKey
 	m, err := k.db.Machine(ctx, id)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		return nil, fmt.Errorf("machine %s: %w", id, domain.ErrUnknownRunner)
+		return nil, fmt.Errorf("host %s: %w", id, domain.ErrUnknownRunner)
 	case err != nil:
-		return nil, fmt.Errorf("machine %s: %w", id, err)
+		return nil, fmt.Errorf("host %s: %w", id, err)
 	case len(m.PubKey) == 0:
-		return nil, fmt.Errorf("machine %s: %w", id, domain.ErrUnknownRunner)
+		return nil, fmt.Errorf("host %s: %w", id, domain.ErrUnknownRunner)
 	case !m.RevokedAt.IsZero():
-		return m.PubKey, fmt.Errorf("machine %s: %w", id, domain.ErrRevokedRunner)
+		return m.PubKey, fmt.Errorf("host %s: %w", id, domain.ErrRevokedRunner)
 	}
 	return m.PubKey, nil
 }

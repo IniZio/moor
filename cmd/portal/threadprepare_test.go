@@ -159,7 +159,7 @@ func TestAPrepareThatCannotBeQueuedLeavesTheApplyDoneAndSaysWhy(t *testing.T) {
 	now := time.Now()
 	fresh := pushSight(now, shopWeb)
 	for _, c := range []notQueued{
-		{"no machine", domain.ErrNoMachineAlive, fresh, 1, "Preparing did not start: No machine is online to build on."},
+		{"no host", domain.ErrNoMachineAlive, fresh, 1, "Preparing did not start: No host is online to build on."},
 		{"not allowed", domain.ErrNotAllowed, fresh, 1, "Preparing did not start: "},
 		{"no setup line", domain.ErrNoSetupLine, fresh, 1, "has no setup command"},
 		{"a fault", errors.New("the store is down"), fresh, 1, "Preparing did not start: moor could not queue it"},
@@ -343,7 +343,7 @@ func TestThePreparesOfOneApplyOnSeveralMachinesTypeOneCountingLine(t *testing.T)
 		hear.ended(context.Background(), ends(p, 3, 2))
 	}
 	lines, steers := taker.typed()
-	want := "Prepare of " + shopWeb.String() + " ended: failed on 2 of 3 machines (https://moor.test/repositories/github.com/example-org/shop-web)"
+	want := "Prepare of " + shopWeb.String() + " ended: failed on 2 of 3 hosts (https://moor.test/repositories/github.com/example-org/shop-web)"
 	if len(lines) != 1 || !strings.HasSuffix(lines[0], ": "+want) || steers != 1 {
 		t.Errorf("typed %q after %d steers, want one line ending %q", lines, steers, want)
 	}

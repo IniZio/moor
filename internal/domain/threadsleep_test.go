@@ -24,7 +24,7 @@ func TestThreadLineAsleep(t *testing.T) {
 
 func TestTheSlotBackLineSaysBoxesAreStoppedOnlyWhenOneIs(t *testing.T) {
 	t.Parallel()
-	const back = "moor: this task has its machine slot again."
+	const back = "moor: this task has its host slot again."
 	stopped := back + " Its Boxes are stopped with their files kept: box_start one before a command in it."
 	for name, c := range map[string]struct {
 		boxes []NamedBox

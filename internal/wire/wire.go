@@ -156,16 +156,6 @@ type Fence struct {
 	Gen  int64  `json:"gen"`
 }
 
-// Hello opens a link. OS and Arch name the runner's platform, which picks its release tarball. A runner that
-// sends none cannot update itself.
-type Hello struct {
-	Runner string `json:"runner"`
-	Proto  int    `json:"proto"`
-	Build  string `json:"build"`
-	OS     string `json:"os,omitempty"`
-	Arch   string `json:"arch,omitempty"`
-}
-
 type Challenge struct {
 	Nonce []byte `json:"nonce"`
 }

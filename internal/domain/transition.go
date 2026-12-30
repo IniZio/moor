@@ -55,7 +55,7 @@ var signalNames = map[Signal]string{
 	Steered:       "steered",
 	NewerRev:      "newer rev",
 	Cancel:        "cancel",
-	RunnerRevoked: "machine revoked",
+	RunnerRevoked: "host revoked",
 	ReviewSent:    "review sent",
 	PartLost:      "part lost",
 	TurnEnded:     "turn ended",

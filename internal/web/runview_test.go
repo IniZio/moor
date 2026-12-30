@@ -154,7 +154,7 @@ func TestSetUpStepsReadTheirLogsFromTheRows(t *testing.T) {
 		name, dur string
 		log       []string
 	}{
-		{"Wait for a machine", "6s", []string{"queued at 11:42:03", "picked by build-1 at 11:42:09"}},
+		{"Wait for a host", "6s", []string{"queued at 11:42:03", "picked by build-1 at 11:42:09"}},
 		{"Start desk and Box", "19s", []string{"desk up: build-1", "box up: box:dev", "settings applied: v4, 5 allow rules, 4 connections"}},
 		{"Check out example-org/shop-web", "3s", []string{"main", "at 5f0e2b1"}},
 		{"Send the prompt", "3s", []string{"typed by Mia", "", "Add a coupon field", "to checkout"}},
@@ -360,11 +360,11 @@ func TestAWaitingTaskSaysWhatItWaitsForInOneLine(t *testing.T) {
 		w    domain.Wait
 		line string
 	}{
-		{domain.Wait{Kind: domain.WaitNoMachine}, "Queued for a machine. No machine is linked."},
-		{domain.Wait{Kind: domain.WaitReconnecting, Machines: []domain.RunnerID{"m1"}}, "Queued for a machine. engine-03 is reconnecting."},
-		{domain.Wait{Kind: domain.WaitDraining}, "Queued for a machine. Every machine is draining and takes no new tasks."},
-		{domain.Wait{Kind: domain.WaitSlotsTaken, Holders: []domain.TaskID{"12", "13"}}, "Queued for a free slot. Every machine's slots are taken by #12, #13."},
-		{domain.Wait{Kind: domain.WaitSlotsTaken}, "Queued for a free slot. Every machine's slots are taken."},
+		{domain.Wait{Kind: domain.WaitNoMachine}, "Queued for a host. No host is linked."},
+		{domain.Wait{Kind: domain.WaitReconnecting, Machines: []domain.RunnerID{"m1"}}, "Queued for a host. engine-03 is reconnecting."},
+		{domain.Wait{Kind: domain.WaitDraining}, "Queued for a host. Every host is draining and takes no new tasks."},
+		{domain.Wait{Kind: domain.WaitSlotsTaken, Holders: []domain.TaskID{"12", "13"}}, "Queued for a free slot. Every host's slots are taken by #12, #13."},
+		{domain.Wait{Kind: domain.WaitSlotsTaken}, "Queued for a free slot. Every host's slots are taken."},
 	} {
 		v := waitViewOf(c.w, domain.Machine{ID: "m1", Name: "engine-03"})
 		if v == nil || v.Line() != c.line || v.Kind != c.w.Kind {
@@ -392,15 +392,15 @@ func TestTheRunPageLinksTheTasksHoldingTheSlots(t *testing.T) {
 func TestTheRunPageSaysWhenALiveTasksMachineIsOffline(t *testing.T) {
 	heard := start.Add(-10 * time.Minute)
 	m := domain.Machine{ID: "m-1", Name: "host-a", PubKey: []byte("k"), Holder: "replica-1", HeardAt: heard}
-	want := "Machine host-a is offline since Nov 28, 11:32. The task carries on when it returns, or fails at its time limit."
+	want := "Host host-a is offline since Nov 28, 11:32. The task carries on when it returns, or fails at its time limit."
 	if got := offlineNote(taskIn("145", domain.Running), m, start); got != want {
-		t.Errorf("running on an offline machine: %q", got)
+		t.Errorf("running on an offline host: %q", got)
 	}
 	if got := offlineNote(taskIn("145", domain.Running), m, heard.Add(time.Second)); got != "" {
-		t.Errorf("running on a linked machine: %q", got)
+		t.Errorf("running on a linked host: %q", got)
 	}
 	if got := offlineNote(taskIn("145", domain.Failed), m, start); got != "" {
-		t.Errorf("a failed task on an offline machine: %q", got)
+		t.Errorf("a failed task on an offline host: %q", got)
 	}
 }
 

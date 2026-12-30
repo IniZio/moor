@@ -44,7 +44,7 @@ func TestAServiceTokenCannotSaveSettingsOrManageMachinesOrTokens(t *testing.T) {
 	tok := r.as(ana).mint("nightly")
 	for _, q := range []req{
 		asService(http.MethodPut, "/api/settings", tok, `{"base":1,"text":"credentials: {}\n"}`),
-		asService(http.MethodPost, "/api/machines", tok, ""),
+		asService(http.MethodPost, "/api/hosts", tok, ""),
 		asService(http.MethodPost, "/api/service-tokens", tok, `{"name":"other"}`),
 		asService(http.MethodDelete, "/api/service-tokens/nightly", tok, ""),
 	} {

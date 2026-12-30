@@ -48,8 +48,8 @@ var failClasses = []failClass{
 		line:  "The task ran out of time.", next: "Re-run it with a smaller task, or split the work in two.",
 	},
 	{
-		words: []string{"machine revoked", "gone from its machine", "no machine"},
-		line:  "The machine running this task went away.", next: "Re-run it. A new run starts on a machine that is online.",
+		words: []string{"host revoked", "gone from its host", "no host", domain.ReasonMachineRevokedBefore, "gone from its machine", "no machine"},
+		line:  "The host running this task went away.", next: "Re-run it. A new run starts on a host that is online.",
 	},
 	{
 		words: []string{"out of memory", "oomkilled"}, pattern: regexp.MustCompile(`code 137\b`),

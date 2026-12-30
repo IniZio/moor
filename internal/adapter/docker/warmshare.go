@@ -89,7 +89,7 @@ func (d *Docker) sharedData(ctx context.Context, l layout) (string, error) {
 		return "", d.copyGolden(ctx, l)
 	}
 	if _, err := d.run(ctx, "volume", "inspect", "--format", "{{.Name}}", golden); err != nil {
-		return "", fmt.Errorf("docker: the saved image layers this Box reads are not on this machine: %w", err)
+		return "", fmt.Errorf("docker: the saved image layers this Box reads are not on this host: %w", err)
 	}
 	return golden, d.fill(ctx, l, golden+":"+goldenDir+":ro", shareScript, got[0].Labels[labelGoldenActive])
 }

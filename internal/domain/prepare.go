@@ -98,7 +98,7 @@ func (e PrepareEnd) Line(link string) string {
 	case e.Machines == 1:
 		end = "failed"
 	default:
-		end = fmt.Sprintf("failed on %d of %d machines", e.Failed, e.Machines)
+		end = fmt.Sprintf("failed on %d of %d hosts", e.Failed, e.Machines)
 	}
 	line := "Prepare of " + e.Repo.String() + " ended: " + end
 	if link != "" {

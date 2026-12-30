@@ -52,13 +52,14 @@ var scenes = []scene{
 	{by: "Eli", repo: "example-org/docs-site", prompt: "Refresh the install guide screenshots", ago: 3 * 24 * time.Hour, setUp: true, then: steps(published("Four screenshots replaced."), published("Seven screenshots replaced."))},
 	{spec: "PR evidence", source: "github", repo: "example-org/shop-web", ago: 50 * time.Minute, setUp: true, then: steps(cancelled)},
 	{by: "Fay", repo: "example-org/shop-web", prompt: "Upgrade the date library and check the order pages still render", ago: 40 * time.Minute, then: steps(failedIn("setup", "desk container exited with code 137 (out of memory)"))},
-	{by: "Ken", repo: "example-org/infra-config", prompt: "Where does the staging ingress get its TLS certificate?", ago: 5 * time.Hour, setUp: true, then: steps(published("cert-manager issues it from Let's Encrypt through the letsencrypt-prod ClusterIssuer."))},
+	{by: "Ken", repo: "example-org/infra-config", prompt: "Where does the staging ingress get its TLS certificate?", ago: 5 * time.Hour, setUp: true, then: steps(published("cert-manager issues it from Let's Encrypt through the letsencrypt-prod ClusterIssuer."), boxMoved(domain.MainBox, domain.BoxAsleep))},
 	{by: "Dana", repo: "example-org/shop-web", prompt: "Add a wishlist button to the product page and keep it after sign-in", ago: 30 * time.Minute, setUp: true, then: steps(blocked, produced, published("Added the wishlist button and checked it in the browser."))},
 	{by: "Ken", repo: "example-org/shop-api", prompt: "Write tests for the refund flow and fix what fails", ago: 9 * time.Minute, setUp: true, then: steps(limited)},
 	{spec: "Dependency check", source: "run", draft: true, by: "Mia", repo: "example-org/shop-api", ago: 2 * time.Minute, setUp: true},
 	{by: "Eli", repo: "example-org/docs-site", prompt: "Replace the outdated screenshots in the install guide", ago: time.Minute},
 	{spec: "PR evidence", source: "github", repo: "example-org/shop-web", ago: 20 * time.Minute, setUp: true, then: steps(blocked, published("Five of five flows passed."), commented)},
 	{spec: "Regression check", source: "github", boxes: 2, repo: "example-org/school-web", ago: 30 * time.Second},
+	{by: "Mia", repo: "example-org/shop-web", prompt: "Preview the checkout redesign next to the old page", ago: 14 * time.Minute, setUp: true, then: steps(boxMoved(domain.MainBox, domain.BoxReady), boxMoved("preview", domain.BoxReady), boxMoved("db", domain.BoxAsleep))},
 }
 
 // resultBase is where a scene's result page is, https://results.example/ unless DEVSEED_RESULT_BASE says another
@@ -84,6 +85,15 @@ func olderScenes(n int) []scene {
 		out = append(out, sc)
 	}
 	return out
+}
+
+// boxMoved is a Box of the task, named name, coming to state: its first row starts it, as a task with a second Box does.
+func boxMoved(name domain.BoxName, state domain.BoxState) func(context.Context, *staged) error {
+	return func(ctx context.Context, s *staged) error {
+		s.wait(20 * time.Second)
+		_, err := s.svc.Report(ctx, s.id, task.Report{Kind: task.BoxMoved, Run: 1, Box: state, BoxName: name})
+		return wrap("box moved", err)
+	}
 }
 
 func steps(fs ...func(context.Context, *staged) error) []func(context.Context, *staged) error {

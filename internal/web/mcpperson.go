@@ -220,7 +220,7 @@ func (p personScope) result(ctx context.Context, s *server, in resultReadArgs) (
 func noResultText(t domain.Task) string {
 	switch t.State {
 	case domain.Queued:
-		return fmt.Sprintf("task %s is queued: waiting for a machine. Read again later.\n", t.ID)
+		return fmt.Sprintf("task %s is queued: waiting for a host. Read again later.\n", t.ID)
 	case domain.Waiting:
 		if t.WaitsForStarted() {
 			return fmt.Sprintf("task %s is waiting for the tasks it started, no result yet. Read again later.\n", t.ID)
@@ -229,7 +229,7 @@ func noResultText(t domain.Task) string {
 			return fmt.Sprintf("task %s is idle: its agent's turn ended, and a message wakes it. No result yet.\n", t.ID)
 		}
 		if !t.WaitsForPerson() {
-			return fmt.Sprintf("task %s is answered and waits for a free machine slot, no result yet. Read again later.\n", t.ID)
+			return fmt.Sprintf("task %s is answered and waits for a free host slot, no result yet. Read again later.\n", t.ID)
 		}
 		return fmt.Sprintf("task %s is waiting for a person's answer, no result yet. Read again later.\n", t.ID)
 	case domain.Starting, domain.Running, domain.Delivering:

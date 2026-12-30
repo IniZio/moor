@@ -40,18 +40,18 @@ type waitView struct {
 
 // waitShort is the reason as the row tail and the tag beside the run title say it.
 var waitShort = map[domain.WaitKind]string{
-	domain.WaitNoMachine:    "queued for a machine",
-	domain.WaitReconnecting: "queued for a machine",
-	domain.WaitDraining:     "queued for a machine",
+	domain.WaitNoMachine:    "queued for a host",
+	domain.WaitReconnecting: "queued for a host",
+	domain.WaitDraining:     "queued for a host",
 	domain.WaitSlotsTaken:   "queued for a free slot",
-	domain.WaitUpdating:     "queued for machines to update",
+	domain.WaitUpdating:     "queued for hosts to update",
 	domain.WaitModelLimit:   "waiting for the usage limit",
 	domain.WaitPerson:       "needs you",
 	domain.WaitBehindRun:    "waiting for its turn",
 	domain.WaitStartedTasks: "waiting for its started tasks",
 	domain.WaitSlotBack:     "waiting for a free slot",
-	domain.WaitMachineSmall: "queued for a bigger machine",
-	domain.WaitOtherMachine: "queued for a machine",
+	domain.WaitMachineSmall: "queued for a bigger host",
+	domain.WaitOtherMachine: "queued for a host",
 	domain.WaitRunnerOld:    "queued for a newer runner",
 }
 
@@ -107,22 +107,22 @@ func (v *waitView) saying(text string) *waitView {
 func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 	switch w.Kind {
 	case domain.WaitNoMachine:
-		return waitOf(w.Kind, "Queued for a machine.", "No machine is linked.", "").changeIn("Link one in", "machines")
+		return waitOf(w.Kind, "Queued for a host.", "No host is linked.", "").changeIn("Link one in", "hosts")
 	case domain.WaitReconnecting:
-		return waitOf(w.Kind, "Queued for a machine.", reconnectingText(w, ms), "")
+		return waitOf(w.Kind, "Queued for a host.", reconnectingText(w, ms), "")
 	case domain.WaitDraining:
-		return waitOf(w.Kind, "Queued for a machine.", "Every machine is draining and takes no new tasks.", "").changeIn("Change that in", "machines")
+		return waitOf(w.Kind, "Queued for a host.", "Every host is draining and takes no new tasks.", "").changeIn("Change that in", "hosts")
 	case domain.WaitSlotsTaken:
 		if len(w.Holders) == 0 {
-			return waitOf(w.Kind, "Queued for a free slot.", "Every machine's slots are taken.", "")
+			return waitOf(w.Kind, "Queued for a free slot.", "Every host's slots are taken.", "")
 		}
-		v := waitOf(w.Kind, "Queued for a free slot.", "Every machine's slots are taken by", "")
+		v := waitOf(w.Kind, "Queued for a free slot.", "Every host's slots are taken by", "")
 		for _, id := range w.Holders {
 			v.Tasks = append(v.Tasks, string(id))
 		}
 		return v
 	case domain.WaitUpdating:
-		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms), "")
+		return waitOf(w.Kind, "Queued for a host to finish updating.", updatingText(w, ms), "")
 	case domain.WaitHostShort:
 		return shortView(w, ms)
 	case domain.WaitBehindQueued:
@@ -189,7 +189,7 @@ func smallView(w domain.Wait, ms []domain.Machine) *waitView {
 	if w.Slots == 1 {
 		slots = "1 slot"
 	}
-	return waitOf(w.Kind, "Queued for a bigger machine.", "No linked machine has "+slots+".", strings.Join(has, " "))
+	return waitOf(w.Kind, "Queued for a bigger host.", "No linked host has "+slots+".", strings.Join(has, " "))
 }
 
 // otherView says the task prepares a machine that is not linked.
@@ -204,7 +204,7 @@ func otherView(w domain.Wait, ms []domain.Machine) *waitView {
 
 // reconnectingText names the machine that was heard last and is expected to link again.
 func reconnectingText(w domain.Wait, ms []domain.Machine) string {
-	name := "A machine"
+	name := "A host"
 	if len(w.Machines) > 0 {
 		id := w.Machines[0]
 		name = displayName(domain.Machine{ID: id, Name: machineNamed(ms, id)})
@@ -259,7 +259,7 @@ func updatingText(w domain.Wait, ms []domain.Machine) string {
 	if len(w.Busy) == 0 && len(w.Machines) == 1 {
 		b.WriteString("This task starts once it restarts or keeps its build.")
 	} else {
-		b.WriteString("This task starts on the first machine free.")
+		b.WriteString("This task starts on the first host free.")
 	}
 	return b.String()
 }

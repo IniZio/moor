@@ -13,6 +13,7 @@ import (
 var movedPrefixes = []string{
 	"Dropped: a person dropped your proposal", "Not applied: ", "Applied: ", "[desk] ", "Your task is in /share/prompt.md",
 	CommandEndPrefix, StartsEndedPrefix, SlotBackLine, ReviewOpening, RevivedOpening, ScreenOpening,
+	"moor: this task has its machine slot again.", "moor: the machine restarted at ",
 }
 
 // ReviewOpening opens the review prompt as moor types it, since the prompt itself is a saved task's own words.

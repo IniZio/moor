@@ -117,6 +117,9 @@ func run(ctx context.Context, dsn string, blobs domain.BlobStore, now time.Time,
 	if err := seedQueue(ctx, db, now); err != nil {
 		return err
 	}
+	if err := seedHosts(ctx, db, now); err != nil {
+		return err
+	}
 	if err := seedSettingsProposal(ctx, db, now); err != nil {
 		return err
 	}

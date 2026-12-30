@@ -23,7 +23,7 @@ func TestAStoppedTaskSaysStoppedAndItsCause(t *testing.T) {
 		{domain.Cancelled, domain.ReasonStopped, "", "Agent stopped after 29s", "Stopped after 1m 00s.", ""},
 		{domain.Superseded, "newer rev abc", "12", "Agent stopped after 29s: replaced by", "Stopped after 1m 00s.", "abc"},
 		{domain.Superseded, "newer rev abc", "", "Agent stopped after 29s: replaced by a newer task", "Stopped after 1m 00s.", "abc"},
-		{domain.Cancelled, domain.ReasonMachineRevoked, "", "Stopped: machine revoked", "Stopped before it started. Its machine was revoked.", ""},
+		{domain.Cancelled, domain.ReasonMachineRevoked, "", "Stopped: host revoked", "Stopped before it started. Its host was revoked.", ""},
 	} {
 		task, v := stoppedRun(c.state, c.reason, c.replacedBy)
 		ledger := v.ledgerRows()

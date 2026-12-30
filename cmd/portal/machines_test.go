@@ -28,10 +28,10 @@ var joinCommand = regexp.MustCompile(`^moor-runner join -portal (\S+) -id (\S+) 
 // addMachine enrols a machine as person and returns its id and one-time token, read from the join command.
 func (a *app) addMachine(person string) (id, token string) {
 	a.t.Helper()
-	r := a.do(req{method: http.MethodPost, path: "/api/machines", person: person})
+	r := a.do(req{method: http.MethodPost, path: "/api/hosts", person: person})
 	r.has(a.t, http.StatusCreated)
 	var out struct {
-		Machine     machineRow `json:"machine"`
+		Machine     machineRow `json:"host"`
 		JoinCommand string     `json:"join_command"`
 	}
 	if err := json.Unmarshal([]byte(r.body), &out); err != nil {
@@ -39,7 +39,7 @@ func (a *app) addMachine(person string) (id, token string) {
 	}
 	m := joinCommand.FindStringSubmatch(out.JoinCommand)
 	if m == nil || m[2] != out.Machine.ID || out.Machine.State != "joining" || out.Machine.EnrolledBy != person {
-		a.t.Fatalf("add machine gave %+v", out)
+		a.t.Fatalf("add host gave %+v", out)
 	}
 	a.joinedPortal = m[1]
 	return m[2], m[3]
@@ -61,10 +61,10 @@ func joinReq(body string) req {
 
 func (a *app) machines(person string) map[string]machineRow {
 	a.t.Helper()
-	r := a.do(get(person, "/api/machines"))
+	r := a.do(get(person, "/api/hosts"))
 	r.has(a.t, http.StatusOK)
 	var out struct {
-		Machines []machineRow `json:"machines"`
+		Machines []machineRow `json:"hosts"`
 	}
 	if err := json.Unmarshal([]byte(r.body), &out); err != nil {
 		a.t.Fatal(err)
@@ -114,9 +114,9 @@ func TestOnlyTheEnrollerActsOnAMachineAndRemoveNeedsARevoke(t *testing.T) {
 	a.do(joinReq(body)).has(t, http.StatusOK)
 	act := func(person, action string) reply {
 		if action == "remove" {
-			return a.do(req{method: http.MethodDelete, path: "/api/machines/" + id, person: person})
+			return a.do(req{method: http.MethodDelete, path: "/api/hosts/" + id, person: person})
 		}
-		return a.do(req{method: http.MethodPost, path: "/api/machines/" + id + "/" + action, person: person})
+		return a.do(req{method: http.MethodPost, path: "/api/hosts/" + id + "/" + action, person: person})
 	}
 	for _, action := range []string{"drain", "disconnect", "revoke", "remove"} {
 		act("Ken", action).has(t, http.StatusForbidden)
@@ -133,10 +133,10 @@ func TestOnlyTheEnrollerActsOnAMachineAndRemoveNeedsARevoke(t *testing.T) {
 	}
 	act("Mia", "remove").has(t, http.StatusNoContent)
 	if _, ok := a.machines("Mia")[id]; ok {
-		t.Error("a removed machine is still listed")
+		t.Error("a removed host is still listed")
 	}
 	act("Mia", "drain").has(t, http.StatusNotFound)
-	a.do(req{method: http.MethodPost, path: "/api/machines/" + id + "/reboot", person: "Mia"}).has(t, http.StatusNotFound)
+	a.do(req{method: http.MethodPost, path: "/api/hosts/" + id + "/reboot", person: "Mia"}).has(t, http.StatusNotFound)
 }
 
 func TestResumeTakesADrainedMachineBackAndRefusesOneThatIsNotDraining(t *testing.T) {
@@ -144,7 +144,7 @@ func TestResumeTakesADrainedMachineBackAndRefusesOneThatIsNotDraining(t *testing
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
-	a.act("Mia", id, "resume").has(t, http.StatusConflict, "This machine is not draining.")
+	a.act("Mia", id, "resume").has(t, http.StatusConflict, "This host is not draining.")
 	a.act("Mia", id, "drain").has(t, http.StatusOK)
 	if got := a.machines("Mia")[id]; got.State != "draining" {
 		t.Fatalf("after drain: %+v", got)
@@ -153,14 +153,14 @@ func TestResumeTakesADrainedMachineBackAndRefusesOneThatIsNotDraining(t *testing
 	if got := a.machines("Mia")[id]; got.State != "offline" {
 		t.Errorf("after resume: %+v", got)
 	}
-	a.act("Mia", id, "resume").has(t, http.StatusConflict, "This machine is not draining.")
+	a.act("Mia", id, "resume").has(t, http.StatusConflict, "This host is not draining.")
 	if got := a.machines("Mia")[id]; got.State != "offline" {
-		t.Errorf("a repeated resume changed the machine: %+v", got)
+		t.Errorf("a repeated resume changed the host: %+v", got)
 	}
 	a.act("Mia", id, "drain").has(t, http.StatusOK)
 	a.act("Mia", id, "resume").has(t, http.StatusOK)
 	a.act("Mia", id, "revoke").has(t, http.StatusOK)
-	a.act("Mia", id, "resume").has(t, http.StatusConflict, "This machine is not draining.")
+	a.act("Mia", id, "resume").has(t, http.StatusConflict, "This host is not draining.")
 	a.act("Mia", "m-nope", "resume").has(t, http.StatusNotFound)
 }
 
@@ -171,14 +171,14 @@ func TestAnotherMemberCannotResumeAndAPlainCallerGetsNoContent(t *testing.T) {
 	a.join(id, token, "build-1")
 	a.act("Mia", id, "drain").has(t, http.StatusOK)
 	r := a.act("Ken", id, "resume")
-	r.has(t, http.StatusForbidden, "Only the member who added this machine can change it.", `id="notes"`)
+	r.has(t, http.StatusForbidden, "Only the member who added this host can change it.", `id="notes"`)
 	if r.header.Get("HX-Trigger") != "" {
 		t.Error("a refused resume must not refresh the rows")
 	}
 	if got := a.machines("Mia")[id]; got.State != "draining" {
-		t.Errorf("a refused member resumed the machine: %+v", got)
+		t.Errorf("a refused member resumed the host: %+v", got)
 	}
-	a.do(req{method: http.MethodPost, path: "/api/machines/" + id + "/resume", person: "Mia"}).has(t, http.StatusNoContent)
+	a.do(req{method: http.MethodPost, path: "/api/hosts/" + id + "/resume", person: "Mia"}).has(t, http.StatusNoContent)
 }
 
 func TestAResumedMachineIsOfferedTasksAgain(t *testing.T) {
@@ -188,12 +188,12 @@ func TestAResumedMachineIsOfferedTasksAgain(t *testing.T) {
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)
-	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
+	eventually(t, "the host linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
 	p.act("Mia", m.id, "drain").has(t, http.StatusOK)
 	id := p.startTask("Fix the checkout")
 	time.Sleep(500 * time.Millisecond)
 	if !stateIs(t, db, id, domain.Queued)() {
-		t.Fatal("a draining machine took a task")
+		t.Fatal("a draining host took a task")
 	}
 	p.act("Mia", m.id, "resume").has(t, http.StatusOK)
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
@@ -203,10 +203,10 @@ func TestTheMachineRoutesNeedAPerson(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, withPublicURL)
 	for _, r := range []req{
-		get("", "/api/machines"),
-		{method: http.MethodPost, path: "/api/machines"},
-		{method: http.MethodPost, path: "/api/machines/m1/drain"},
-		{method: http.MethodDelete, path: "/api/machines/m1"},
+		get("", "/api/hosts"),
+		{method: http.MethodPost, path: "/api/hosts"},
+		{method: http.MethodPost, path: "/api/hosts/m1/drain"},
+		{method: http.MethodDelete, path: "/api/hosts/m1"},
 	} {
 		a.do(r).has(t, http.StatusUnauthorized)
 	}

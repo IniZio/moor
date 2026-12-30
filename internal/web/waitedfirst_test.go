@@ -36,7 +36,7 @@ func TestAQueuedTaskThatATaskWaitsForSaysSoUnderTheTasksTakingTheSlots(t *testin
 	parent := domain.Task{ID: "1848", State: domain.Waiting, Awaits: domain.AwaitsStarted}
 	s := &server{deps: Deps{Tasks: parentTask{oneTask{t: parent}}, Machines: slotsTaken{holders: []domain.TaskID{"1837"}}}}
 	v := s.waitsFor(context.Background(), mapStartedBy("1848"))
-	if v == nil || v.Head != "Every machine's slots are taken by" || v.More != "#1848 waits for this task, so it goes ahead of older queued tasks." {
+	if v == nil || v.Head != "Every host's slots are taken by" || v.More != "#1848 waits for this task, so it goes ahead of older queued tasks." {
 		t.Fatalf("wait = %+v, want the slots taken and #1848 waiting for it", v)
 	}
 	parent.State = domain.Running

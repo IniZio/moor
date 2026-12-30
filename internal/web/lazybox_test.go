@@ -49,7 +49,7 @@ func names(steps []stepView) []string {
 
 func TestATaskWithNoBoxSetsUpTheDeskAndShowsNoBox(t *testing.T) {
 	v := buildRun(taskIn("145", domain.Running), lazyUp().rows, start.Add(min2(2, 0)))
-	want := "Wait for a machine|Start the containers|Desk ready|Check out example-org/shop-web|Send the prompt"
+	want := "Wait for a host|Start the containers|Desk ready|Check out example-org/shop-web|Send the prompt"
 	if got := strings.Join(names(partOf(t, v, "setup").Steps), "|"); got != want {
 		t.Fatalf("set up steps %q, want %q", got, want)
 	}
@@ -70,7 +70,7 @@ func TestABoxStartedByACommandLeavesSetUpAsItWas(t *testing.T) {
 	if got := strings.Join(names(partOf(t, v, "setup").Steps), "|"); strings.Contains(got, "Box") || strings.Contains(got, "setup line") {
 		t.Fatalf("set up steps %q name the Box", got)
 	}
-	if st := partOf(t, v, "setup").Steps[1]; strings.Join(st.Log, "/") != "images already on the machine" {
+	if st := partOf(t, v, "setup").Steps[1]; strings.Join(st.Log, "/") != "images already on the host" {
 		t.Errorf("the containers step shows %q, want no warm line", st.Log)
 	}
 	if v.Facts.Ref != "main" || v.Facts.Commit != "5f0e2b1" {

@@ -1804,7 +1804,7 @@ func repositoryBody(v repoRowView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 133, "</a></dd></div><div><dt>A Box is</dt><dd class=\"mo-sv-muted\">the repository checked out and set up, built once on each machine</dd></div></dl>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 133, "</a></dd></div><div><dt>A Box is</dt><dd class=\"mo-sv-muted\">the repository checked out and set up, built once on each host</dd></div></dl>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1828,12 +1828,12 @@ func repositoryBody(v repoRowView) templ.Component {
 			}
 		}
 		if len(v.Machines) == 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, "<p class=\"mo-st-foot\">No machines yet. Each machine builds the Box once it is added in <a class=\"mo-st-link\" href=\"/machines\">Machines</a>.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, "<p class=\"mo-st-foot\">No hosts yet. Each host builds the Box once it is added in <a class=\"mo-st-link\" href=\"/hosts\">Hosts</a>.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 137, "<table class=\"os-table mo-st-builds\" data-row-actions=\"always\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Boxes\"><colgroup><col width=\"244\"><col><col data-hide=\"below-1200\" width=\"148\"><col data-hide=\"below-1200\" width=\"72\"><col data-hide=\"below-1200\" width=\"72\"><col width=\"48\"><col width=\"48\"></colgroup> <thead><tr><th scope=\"col\">Machine</th><th scope=\"col\">Build</th><th scope=\"col\">Built from</th><th scope=\"col\" data-align=\"end\">Took</th><th scope=\"col\" data-align=\"end\">Image</th><th scope=\"col\" data-align=\"end\"><span class=\"os-visually-hidden\">Age</span></th><th scope=\"col\"><span class=\"os-visually-hidden\">Output</span></th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 137, "<table class=\"os-table mo-st-builds\" data-row-actions=\"always\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Boxes\"><colgroup><col width=\"244\"><col><col data-hide=\"below-1200\" width=\"148\"><col data-hide=\"below-1200\" width=\"72\"><col data-hide=\"below-1200\" width=\"72\"><col width=\"48\"><col width=\"48\"></colgroup> <thead><tr><th scope=\"col\">Host</th><th scope=\"col\">Build</th><th scope=\"col\">Built from</th><th scope=\"col\" data-align=\"end\">Took</th><th scope=\"col\" data-align=\"end\">Image</th><th scope=\"col\" data-align=\"end\"><span class=\"os-visually-hidden\">Age</span></th><th scope=\"col\"><span class=\"os-visually-hidden\">Output</span></th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

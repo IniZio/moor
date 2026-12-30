@@ -205,7 +205,7 @@ func (v runView) statusLine() string {
 	case v.Live && v.WaitsFor != nil:
 		return strings.TrimSuffix(v.WaitsFor.Waits, ".") + " · " + v.Facts.Dur
 	case v.Queued:
-		return "Waiting for a machine · " + v.Facts.Dur
+		return "Waiting for a host · " + v.Facts.Dur
 	case v.Live && !v.AgentRuns:
 		return "Starting " + strings.ToLower(who[:1]) + who[1:] + " · " + v.Facts.Dur
 	case v.Live:
@@ -213,7 +213,7 @@ func (v runView) statusLine() string {
 	case v.Row.Group == domain.GroupFailed:
 		return "Failed after " + v.Facts.Dur + "."
 	case v.Stop == stopRevoked:
-		return "Stopped before it started. Its machine was revoked."
+		return "Stopped before it started. Its host was revoked."
 	case v.Row.Group == domain.GroupCancelled:
 		return "Stopped after " + v.Facts.Dur + "."
 	}

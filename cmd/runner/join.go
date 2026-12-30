@@ -40,7 +40,7 @@ func parseJoin(args []string) (joinOptions, error) {
 	fs := flag.NewFlagSet("runner join", flag.ContinueOnError)
 	o.flags(fs, "the portal's address, such as https://portal.example.com")
 	fs.StringVar(&o.token, "token", "", "the one-time join token the portal showed")
-	fs.StringVar(&o.name, "name", host, "the machine's name in the portal")
+	fs.StringVar(&o.name, "name", host, "the host's name in the portal")
 	fs.BoolVar(&o.enrolOnly, "enrol-only", false, "join and stop there, without starting the runner")
 	fs.BoolVar(&o.foreground, "foreground", false, "run the runner in this process after joining, without a systemd service")
 	if err := fs.Parse(args); err != nil {

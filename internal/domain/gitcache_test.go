@@ -39,7 +39,7 @@ func withFirstFill(seconds float64) domain.GitCacheFacts {
 func usedCases() []lineCase {
 	filled := domain.GitCacheFacts{Branch: "main", Tip: "8d1e04f9", FillSeconds: 802, FillBytes: 81_700_000}
 	const mirror = "Git cache: hit. Reused the mirror of main at 8d1e04f, already up to date."
-	const fill = "Git cache: first fill. Made this machine's copy of the mirror of main at 8d1e04f: fetched 81.7 MB in 13 min 22 s. Later starts on this repository here reuse it."
+	const fill = "Git cache: first fill. Made this host's copy of the mirror of main at 8d1e04f: fetched 81.7 MB in 13 min 22 s. Later starts on this repository here reuse it."
 	const took = " Checkout took 2.1 s and fetched 137 KB."
 	const saved = " About 13 min saved (the first fill here took 13 min 22 s)."
 	return []lineCase{
@@ -374,7 +374,7 @@ func removalCases() []removalCase {
 			[]removal{{"a", domain.RemoveUnused}},
 		},
 		{"at the budget stays", []domain.MirrorRow{row("a", "m1", 50, 5), row("b", "m1", 50, 9)}, all("a", "b"), removalLim, nil},
-		{"budget is per machine", []domain.MirrorRow{row("a", "m1", 60, 5), row("a", "m2", 60, 5)}, all("a"), removalLim, nil},
+		{"budget is per host", []domain.MirrorRow{row("a", "m1", 60, 5), row("a", "m2", 60, 5)}, all("a"), removalLim, nil},
 		{"a never-used mirror ages from its fill", []domain.MirrorRow{never}, all("a"), removalLim, []removal{{"a", domain.RemoveUnused}}},
 		{"no limits no removals", []domain.MirrorRow{row("a", "m1", 1<<40, 900)}, all("a"), domain.GitCacheLimits{}, nil},
 	}

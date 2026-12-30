@@ -23,7 +23,7 @@ type wakeLine struct {
 func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, domain.Room, error) {
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
-		return nil, domain.Room{}, fmt.Errorf("tasks on the machine: %w", err)
+		return nil, domain.Room{}, fmt.Errorf("tasks on the host: %w", err)
 	}
 	hs := holders(on)
 	free := h.slotsFree(m, hs)

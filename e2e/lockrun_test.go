@@ -225,9 +225,9 @@ func containerImages(t *testing.T, prefix, id string) string {
 
 func machineBuild(t *testing.T, pt *portal, id string) string {
 	var rows struct {
-		Machines []struct{ ID, Build string } `json:"machines"`
+		Machines []struct{ ID, Build string } `json:"hosts"`
 	}
-	pt.call(t, "GET", "/api/machines", nil, &rows)
+	pt.call(t, "GET", "/api/hosts", nil, &rows)
 	for _, r := range rows.Machines {
 		if r.ID == id {
 			return r.Build

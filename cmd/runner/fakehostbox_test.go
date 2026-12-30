@@ -62,7 +62,7 @@ func (h *fakeHost) partState(task, part string) string {
 }
 
 // wakeGuardOff is the row every start of a stopped Box tells on the fake host.
-const wakeGuardOff = "off on this machine, as the fake host has no memory groups. A command that runs out of memory may stop the whole Box"
+const wakeGuardOff = "off on this host, as the fake host has no memory groups. A command that runs out of memory may stop the whole Box"
 
 // hostsWritten are the hosts each start of a stopped Box was given, in order.
 func (h *fakeHost) hostsWritten() [][]wire.EtcHost {

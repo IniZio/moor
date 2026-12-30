@@ -67,7 +67,7 @@ func addMachine(t *testing.T, pt *portal, dir, prefix string, args []string) (st
 	var added struct {
 		JoinCommand string `json:"join_command"`
 	}
-	pt.call(t, "POST", "/api/machines", nil, &added)
+	pt.call(t, "POST", "/api/hosts", nil, &added)
 	m := joinLine.FindStringSubmatch(added.JoinCommand)
 	if m == nil {
 		t.Fatalf("join command %q", added.JoinCommand)
@@ -119,7 +119,7 @@ func TestOneJoinLineEnrolsAndRunsTheRunnerAndARevokeRemovesTheTaskAndEndsTheRunn
 		t.Fatalf("the second join changed the containers: %v, then %v", before, after)
 	}
 
-	pt.call(t, "POST", "/api/machines/"+id+"/revoke", nil, nil)
+	pt.call(t, "POST", "/api/hosts/"+id+"/revoke", nil, nil)
 	select {
 	case err := <-second.done:
 		must(t, err)
@@ -129,7 +129,7 @@ func TestOneJoinLineEnrolsAndRunsTheRunnerAndARevokeRemovesTheTaskAndEndsTheRunn
 	if left := remaining(t, prefix); len(left) != 0 {
 		t.Fatalf("the revoked runner left %v on the host", left)
 	}
-	if got, _ := db.Load(context.Background(), tid); got.State != domain.Failed || got.Failure != "machine revoked" {
-		t.Errorf("the task on the revoked machine is %s with %q", got.State, got.Failure)
+	if got, _ := db.Load(context.Background(), tid); got.State != domain.Failed || got.Failure != "host revoked" {
+		t.Errorf("the task on the revoked host is %s with %q", got.State, got.Failure)
 	}
 }

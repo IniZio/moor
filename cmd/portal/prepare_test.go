@@ -20,7 +20,7 @@ func TestARevokeEndsThePrepareTaskThatWaitsForTheMachineAndNoOther(t *testing.T)
 			t.Fatal(err)
 		}
 	}
-	p.do(req{method: http.MethodPost, path: "/api/machines/" + m.id + "/revoke", person: "Mia"}).has(t, http.StatusNoContent)
+	p.do(req{method: http.MethodPost, path: "/api/hosts/" + m.id + "/revoke", person: "Mia"}).has(t, http.StatusNoContent)
 	for id, want := range map[domain.TaskID]domain.State{"p1": domain.Cancelled, "p2": domain.Queued} {
 		if got, err := db.Load(t.Context(), id); err != nil || got.State != want {
 			t.Errorf("%s is %s, %v, want %s", id, got.State, err, want)

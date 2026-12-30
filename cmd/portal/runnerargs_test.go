@@ -14,7 +14,7 @@ const imageArgs = "-box-image registry.example.org/box:1 -desk-image registry.ex
 func TestTheJoinCommandCarriesTheOperatorsRunnerArgsOnTheSameLine(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, withPublicURL, func(c *config) { c.runnerArgs = imageArgs })
-	r := a.do(req{method: http.MethodPost, path: "/api/machines", person: "Mia"})
+	r := a.do(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"})
 	r.has(t, http.StatusCreated)
 	var out struct {
 		JoinCommand string `json:"join_command"`

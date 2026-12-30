@@ -45,7 +45,7 @@ func (s *server) settingsPageData(r *http.Request) page {
 	}
 	if s.deps.Machines != nil {
 		if rows, err := s.machineRows(r.Context(), personOf(r.Context())); err == nil {
-			p.Notes["machines"] = machinesNote(rows)
+			p.Notes["hosts"] = machinesNote(rows)
 		}
 	}
 	return p

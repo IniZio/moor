@@ -18,7 +18,7 @@ import (
 )
 
 // machinesChanged is the event a row action or Add machine sends the page, so the rows refresh at once.
-const machinesChanged = "machines-changed"
+const machinesChanged = "hosts-changed"
 
 // menuByState is what the row menu offers for each state. Remove follows a revoke, or stands in for it on a
 // machine that never joined, which has no link and no tasks.
@@ -55,6 +55,34 @@ type machineRowView struct {
 	You    bool
 	Heard  string
 	Items  []string
+	// Can lists what the host has, the lacks that stop every task first. CanNote speaks for a host that linked and said none.
+	Can     []canLineView
+	CanNote string
+}
+
+// canLineView is one line of hostcheck as the row shows it: yes or no, then the words.
+type canLineView struct {
+	Mark, Text string
+	OK         bool
+}
+
+const runnerOlder = "This host's runner is older and does not report what it can do."
+
+// canLines are the lines of the facts with the lacks that stop every task before the rest, each group in the order of the check.
+func canLines(f domain.HostFacts) []canLineView {
+	var first, rest []canLineView
+	for _, l := range f.Lines() {
+		v := canLineView{Mark: "no", Text: l.Text, OK: l.OK}
+		if l.OK {
+			v.Mark = "yes"
+		}
+		if !l.OK && l.Stops {
+			first = append(first, v)
+		} else {
+			rest = append(rest, v)
+		}
+	}
+	return append(first, rest...)
 }
 
 // machinesView is everything the Machines screen draws. Stamp is the state of the rows the page was drawn
@@ -72,7 +100,7 @@ func (v machineRowView) online() bool {
 // machinesLead is the line after the section's name: how many machines, how many online, and how many tasks run.
 func machinesLead(rows []machineRowView) string {
 	if len(rows) == 0 {
-		return "No machines yet"
+		return "No hosts yet"
 	}
 	online, running := 0, 0
 	for _, r := range rows {
@@ -81,7 +109,7 @@ func machinesLead(rows []machineRowView) string {
 		}
 		running += r.Tasks
 	}
-	return plural(len(rows), "machine") + " · " + strconv.Itoa(online) + " online · " + plural(running, "task") + " running"
+	return plural(len(rows), "host") + " · " + strconv.Itoa(online) + " online · " + plural(running, "task") + " running"
 }
 
 // machinesNote is the Machines entry's count in the section list.
@@ -157,6 +185,12 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 	if v.You {
 		v.Items = menuByState[state]
 	}
+	switch {
+	case m.Can != nil:
+		v.Can = canLines(*m.Can)
+	case !m.HeardAt.IsZero():
+		v.CanNote = runnerOlder
+	}
 	return v
 }
 
@@ -181,7 +215,7 @@ func updateText(u domain.MachineUpdate) string {
 	case u.State == domain.UpdateUpdating:
 		return "Updating to " + u.Build + ". Its tasks keep running; it takes new ones once it restarts."
 	case u.State == domain.UpdateRefused && u.Build != "":
-		return "Not updated to " + u.Build + ": " + u.Reason + ". It is offered again when the machine next links."
+		return "Not updated to " + u.Build + ": " + u.Reason + ". It is offered again when the host next links."
 	}
 	return u.Reason
 }
@@ -213,7 +247,7 @@ func stampOf(rows any) string {
 func (s *server) machineRows(ctx context.Context, person domain.Person) ([]machineRowView, error) {
 	ms, err := s.deps.Machines.Machines(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list machines: %w", err)
+		return nil, fmt.Errorf("list hosts: %w", err)
 	}
 	return machineViews(ms, person, s.enrollers(ctx, ms), s.now()), nil
 }
@@ -235,7 +269,7 @@ func (s *server) machinesPage(w http.ResponseWriter, r *http.Request) {
 	render(w, r, http.StatusOK, machinesScreen(machinesView{Page: s.settingsPageData(r), Rows: rows, Stamp: stampOf(rows)}))
 }
 
-// machineEvents serves GET /api/machines/events. since is the stamp the page was drawn with, so a change
+// machineEvents serves GET /api/hosts/events. since is the stamp the page was drawn with, so a change
 // between drawing the page and opening the stream is told at once.
 func (s *server) machineEvents(w http.ResponseWriter, r *http.Request) {
 	sess, err := openStream(w, r)
@@ -248,7 +282,7 @@ func (s *server) machineEvents(w http.ResponseWriter, r *http.Request) {
 		rows, err := s.machineRows(ctx, person)
 		return stampOf(rows), err
 	}
-	s.newFeed(sess, "machines", r.URL.Query().Get("since"), 0, stamp).run(r.Context(), "machine events")
+	s.newFeed(sess, "hosts", r.URL.Query().Get("since"), 0, stamp).run(r.Context(), "host events")
 }
 
 // ownRow reads the row the path names for the signed-in person. A machine the person did not enrol is
@@ -297,7 +331,7 @@ func (s *server) askMachine(w http.ResponseWriter, r *http.Request) {
 var askVerbs = map[string]string{"revoke": "Revoke", "remove": "Remove"}
 
 // notOffered is what a person is told when they ask for an item that the machine's state does not offer.
-var notOffered = map[string]string{"Revoke": "This machine is already revoked.", "Remove": msgNotRevoked}
+var notOffered = map[string]string{"Revoke": "This host is already revoked.", "Remove": msgNotRevoked}
 
 // actedText says what a row action did, in the words of the Machines screen.
 func actedText(a domain.MachineAction, acted domain.MachineActed) string {
@@ -322,9 +356,9 @@ func revokedText(name string, failed int) string {
 	case 0:
 		return name + " revoked."
 	case 1:
-		return name + " revoked. Its 1 running task failed with the reason \"machine revoked\"."
+		return name + " revoked. Its 1 running task failed with the reason \"host revoked\"."
 	}
-	return fmt.Sprintf("%s revoked. Its %d running tasks failed with the reason \"machine revoked\".", name, failed)
+	return fmt.Sprintf("%s revoked. Its %d running tasks failed with the reason \"host revoked\".", name, failed)
 }
 
 // machineStrong sets a linked machine that takes tasks in the strong face; the others are muted.

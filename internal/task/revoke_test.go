@@ -11,7 +11,7 @@ func TestARevokedMachineFailsTheTasksItStartsOrRuns(t *testing.T) {
 	for _, from := range []domain.State{domain.Starting, domain.Running} {
 		id := h.reach(domain.Plain, from)
 		out := h.ok(h.svc.MachineRevoked(h.ctx(), id))
-		if got := h.get(id); got.State != domain.Failed || got.Failure != "machine revoked" || len(out.Events) == 0 {
+		if got := h.get(id); got.State != domain.Failed || got.Failure != "host revoked" || len(out.Events) == 0 {
 			t.Errorf("from %s: %s with failure %q", from, got.State, got.Failure)
 		}
 		if again := h.ok(h.svc.MachineRevoked(h.ctx(), id)); len(again.Events) != 0 {
