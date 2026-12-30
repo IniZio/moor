@@ -58,10 +58,6 @@ templ boxesRows(rows []boxRowView) {
 				</span>
 			</td>
 			<td class="mo-st-reach" data-part={ boxReachPart(v) } data-kind="muted">
-				if v.Mine {
-					<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-delete={ "/api/boxes/" + strconv.FormatInt(v.ID, 10) } hx-confirm={ "Delete Box " + v.Name + "? Its files go with it." } hx-swap="none">Delete</button>
-					{ " " }
-				}
 				if v.Enters() {
 					<a class="mo-st-link" href={ templ.SafeURL(boxHref(v.Task, v.Box)) }>Box</a>
 					{ " " }
@@ -75,6 +71,10 @@ templ boxesRows(rows []boxRowView) {
 							@osIcon("copy")
 						</button>
 					</span>
+				}
+				if v.Mine {
+					{ " " }
+					<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-delete={ "/api/boxes/" + strconv.FormatInt(v.ID, 10) } hx-confirm={ "Delete Box " + v.Name + "? Its files go with it." } hx-swap="none">Delete</button>
 				}
 			</td>
 		</tr>
