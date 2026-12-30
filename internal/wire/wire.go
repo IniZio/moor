@@ -27,8 +27,9 @@ import (
 // ProtoPartRevive is the first that lists each part's FinishedAt and RevivedAt.
 // ProtoBoxSleep is the first that serves box.sleep, answers BoxStartReply.Woke and tells RunnerReportReply.SwapFree.
 // ProtoBoxSSH is the first that serves box.ssh, and ProtoHeldBox the first that serves box.make.
+// ProtoClaim is the first that reads TaskStart.In, so a start in a held Box goes to no older runner: see TaskStart.Needs.
 const (
-	Proto             = ProtoHeldBox
+	Proto             = ProtoClaim
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -53,6 +54,7 @@ const (
 	ProtoBoxSleep     = ProtoPartRevive + 1
 	ProtoBoxSSH       = ProtoBoxSleep + 1
 	ProtoHeldBox      = ProtoBoxSSH + 1
+	ProtoClaim        = ProtoHeldBox + 1
 )
 
 type Kind string
@@ -273,6 +275,17 @@ type TaskStart struct {
 	// Revive starts the exited parts of the launch the host holds again as they were, and its session in them, which
 	// resumes its own. It removes no part, makes none anew, and checks out, puts back and types nothing.
 	Revive bool `json:"revive,omitempty"`
+	// In is the fence of the held Box the task works in: the launch brings up the desk alone, on that Box's network and
+	// work tree, and checks each repository out there at /workspace/<name>.
+	In *Fence `json:"in,omitempty"`
+}
+
+// Needs is the oldest protocol whose runner reads every field s sets, zero when any runner does.
+func (s TaskStart) Needs() int {
+	if s.In != nil {
+		return ProtoClaim
+	}
+	return 0
 }
 
 type TaskWatch struct{}

@@ -77,6 +77,17 @@ type Spec struct {
 	Revive bool
 	// Held is a Box a person holds, which leaves out the desk and its proxy as boxOnly does, and keeps its cache volume.
 	Held bool
+	// In is the key's task of a held Box this launch works in: the launch is the desk and its proxy alone, the desk on that
+	// Box's inner network with its work tree, keys, share and skills. A start without In of a launch made with it joins it.
+	In domain.TaskID
+}
+
+// boxSide is the task whose Box, inner network and shared volumes the desk of s uses.
+func (s Spec) boxSide() domain.TaskID {
+	if s.In != "" {
+		return s.In
+	}
+	return s.Key.Task
 }
 
 func (s Spec) box() domain.BoxName {
@@ -138,10 +149,11 @@ const (
 )
 
 // parts is the start order, see startAfter. deskParts are those a task
-// starts with, before it has a Box.
+// starts with, before it has a Box, and inParts those of a launch in a held Box, whose Box side is that Box's.
 var (
 	parts     = []Part{BoxProxy, Relay, Box, DeskProxy, Desk}
 	deskParts = []Part{BoxProxy, Relay, DeskProxy, Desk}
+	inParts   = []Part{DeskProxy, Desk}
 )
 
 func (s Spec) alone() bool { return s.boxOnly || s.golden != "" || s.Held }
@@ -150,6 +162,8 @@ func (s Spec) parts() []Part {
 	switch {
 	case s.alone():
 		return parts[:3]
+	case s.In != "":
+		return inParts
 	case s.NoBox:
 		return deskParts
 	}
@@ -162,8 +176,10 @@ type Container struct {
 	Part Part
 	Name string
 	// Addr is the fixed address the container was created with, empty for one Docker picked.
-	Addr       string
-	Key        Key
+	Addr string
+	Key  Key
+	// In is the held Box's task the launch of this part works in, empty for one that brings its own Box.
+	In         domain.TaskID
 	State      string
 	Running    bool
 	ExitCode   int
@@ -180,12 +196,31 @@ type Task struct {
 // its agent first needs a shell, and the next Box start makes one again.
 func (t Task) Missing() []Part {
 	var out []Part
-	for _, p := range deskParts {
+	for _, p := range (Spec{NoBox: true, In: inOf(t.Containers)}).parts() {
 		if !slices.ContainsFunc(t.Containers, func(c Container) bool { return c.Part == p }) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// inOf is the held Box's task a part of the launch on the host was made in, empty when none was.
+func inOf(cs []Container) domain.TaskID {
+	for _, c := range cs {
+		if c.In != "" {
+			return c.In
+		}
+	}
+	return ""
+}
+
+// joining is s in the held Box the launch on the host works in, for a start that names none, as a portal before a
+// deploy may send.
+func (s Spec) joining(have []Container) Spec {
+	if s.In == "" {
+		s.In = inOf(have)
+	}
+	return s
 }
 
 var (
@@ -247,6 +282,7 @@ const (
 	labelPart    = "moor.part"
 	labelBox     = "moor.box"
 	labelPass    = "moor.proxy-pass"
+	labelIn      = "moor.in"
 )
 
 func (d *Docker) name(t domain.TaskID, what string) string {

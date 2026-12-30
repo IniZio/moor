@@ -26,6 +26,16 @@ const (
 
 var taskVolumes = []string{volWorkspace, volDesk, volKeys, volBoxCA, volDeskCA, volShare, volSkills}
 
+// inVolumes are the volumes of a launch in a held Box: the desk's own. The work tree, keys, share and skills are the Box's.
+var inVolumes = []string{volDesk, volDeskCA}
+
+func (s Spec) volumes() []string {
+	if s.In != "" {
+		return inVolumes
+	}
+	return taskVolumes
+}
+
 type join struct{ net, ip string }
 
 type partPlan struct {
@@ -65,7 +75,7 @@ func (d *Docker) plan(l layout, p Part) partPlan {
 		args := append(d.proxyArgs(l, l.deskPass, l.spec.DeskToken, volDeskCA), "-e", "MOOR_TASK_TOKEN="+l.spec.TaskToken)
 		return partPlan{args: args, join: []join{{net: n(netDesk)}}}
 	case Desk:
-		return partPlan{args: d.deskArgs(l), join: []join{{net: n(netInner)}}}
+		return partPlan{args: d.deskArgs(l), join: []join{{net: d.name(l.spec.boxSide(), netInner)}}}
 	}
 	return partPlan{}
 }
@@ -172,17 +182,18 @@ func (s Spec) dockerVolume(own string) string {
 
 func (d *Docker) deskArgs(l layout) []string {
 	n := func(what string) string { return d.name(l.spec.Key.Task, what) }
+	b := func(what string) string { return d.name(l.spec.boxSide(), what) }
 	proxy := "http://x:" + l.deskPass + "@" + n(string(DeskProxy)) + ":8080"
 	return append(append(d.trustArgs(l, volDeskCA), taskArgs(l.spec)...),
 		"--hostname", n(string(Desk)), "--network", n(netDesk),
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"-e", "HTTPS_PROXY="+proxy, "-e", "HTTP_PROXY="+proxy,
-		"-e", "NO_PROXY="+n(string(Box))+","+n(string(DeskProxy))+",localhost,127.0.0.1",
-		"-e", "HARNESS_BOX_SSH=rootless@"+n(string(Box)),
+		"-e", "NO_PROXY="+b(string(Box))+","+n(string(DeskProxy))+",localhost,127.0.0.1",
+		"-e", "HARNESS_BOX_SSH=rootless@"+b(string(Box)),
 		"-e", "GIT_CONFIG_COUNT=2", "-e", "GIT_CONFIG_KEY_0=core.hooksPath", "-e", "GIT_CONFIG_VALUE_0=/dev/null",
 		"-e", "GIT_CONFIG_KEY_1=core.fsmonitor", "-e", "GIT_CONFIG_VALUE_1=false",
-		"-v", n(volWorkspace)+":/workspace", "-v", n(volDesk)+":/desk", "-v", n(volKeys)+":/keys:ro", "-v", n(volShare)+":/share",
-		"-v", n(volSkills)+":/skills",
+		"-v", b(volWorkspace)+":/workspace", "-v", n(volDesk)+":/desk", "-v", b(volKeys)+":/keys:ro", "-v", b(volShare)+":/share",
+		"-v", b(volSkills)+":/skills",
 	)
 }
 
@@ -218,6 +229,9 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 	args := append([]string{"create", "--name", name}, d.labels(l.spec.Key, string(p))...)
 	if isBox(p) {
 		args = append(args, "--label", labelBox+"="+string(l.spec.box()))
+	}
+	if l.spec.In != "" {
+		args = append(args, "--label", labelIn+"="+string(l.spec.In))
 	}
 	args = append(append(args, pl.args...), imageOf(l.spec.Images, p))
 	if _, err := d.run(ctx, args...); err != nil {
@@ -296,12 +310,20 @@ func (d *Docker) remove(ctx context.Context, kind string, names []string) error 
 	return err
 }
 
-// initScript makes the key the desk signs in to the Box with. The key lands under its final name
-// last, so a run cut short leaves no half key behind.
-const initScript = `[ -f /keys/id ] || { rm -f /keys/new /keys/new.pub && ssh-keygen -q -t ed25519 -N "" -f /keys/new ` +
-	`&& mv /keys/new.pub /keys/id.pub && mv /keys/new /keys/id; } && chown -R ` + BoxUID + `:` + BoxUID + ` /keys && chown ` + BoxUID + `:` + BoxUID + ` /workspace /desk /share /skills ` +
-	`&& chown 65534:65534 /boxca /deskca`
+// volumeInit is what the volume setup does to each volume, mounted at /<name>. The keys get the key the desk signs in to
+// the Box with, which lands under its final name last, so a run cut short leaves no half key behind.
+var volumeInit = map[string]string{
+	volKeys: `[ -f /keys/id ] || { rm -f /keys/new /keys/new.pub && ssh-keygen -q -t ed25519 -N "" -f /keys/new ` +
+		`&& mv /keys/new.pub /keys/id.pub && mv /keys/new /keys/id; } && chown -R ` + BoxUID + `:` + BoxUID + ` /keys`,
+	volWorkspace: "chown " + BoxUID + ":" + BoxUID + " /workspace",
+	volDesk:      "chown " + BoxUID + ":" + BoxUID + " /desk",
+	volShare:     "chown " + BoxUID + ":" + BoxUID + " /share",
+	volSkills:    "chown " + BoxUID + ":" + BoxUID + " /skills",
+	volBoxCA:     "chown 65534:65534 /boxca",
+	volDeskCA:    "chown 65534:65534 /deskca",
+}
 
+// initVolumes sets up the volumes s makes, and no other: a launch in a held Box leaves that Box's volumes as they are.
 func (d *Docker) initVolumes(ctx context.Context, s Spec) error {
 	k := s.Key
 	name := d.name(k.Task, "init")
@@ -309,11 +331,13 @@ func (d *Docker) initVolumes(ctx context.Context, s Spec) error {
 		return err
 	}
 	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, "init")...)
-	args = append(args, "--network", "none", "--user", "root", "--entrypoint", "sh",
-		"-v", d.name(k.Task, volKeys)+":/keys", "-v", d.name(k.Task, volWorkspace)+":/workspace",
-		"-v", d.name(k.Task, volDesk)+":/desk", "-v", d.name(k.Task, volShare)+":/share", "-v", d.name(k.Task, volSkills)+":/skills", "-v", d.name(k.Task, volBoxCA)+":/boxca", "-v", d.name(k.Task, volDeskCA)+":/deskca",
-		s.Images.Box, "-c", initScript)
-	_, err := d.run(ctx, args...)
+	args = append(args, "--network", "none", "--user", "root", "--entrypoint", "sh")
+	var script []string
+	for _, v := range s.volumes() {
+		args = append(args, "-v", d.name(k.Task, v)+":/"+v)
+		script = append(script, volumeInit[v])
+	}
+	_, err := d.run(ctx, append(args, s.Images.Box, "-c", strings.Join(script, " && "))...)
 	return err
 }
 

@@ -90,7 +90,7 @@ func (h host) Up(ctx context.Context, b runner.Box) error {
 	spec := docker.Spec{
 		Key: keyOf(b.Fence), Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, DeskToken: b.Proxies.DeskToken, TaskToken: b.Proxies.TaskToken,
 		Images: images(b.Images), Note: b.Note, NoBox: b.NoBox, BoxName: b.Name, Fresh: b.Fresh, Save: b.Save, Revive: b.Revive,
-		Held: b.Held,
+		Held: b.Held, In: domain.TaskID(b.In),
 	}
 	spec.EtcHosts = etcHosts(b.EtcHosts)
 	spec.BoxEnv = envVars(b.Env)
@@ -241,7 +241,7 @@ func (h host) Resumed(ctx context.Context, f wire.Fence) (int, error) {
 // Checkout checks the task's repository out in its Box, or for a reader checkout in a container of the Box image, then
 // through the mirror the reader names.
 func (h host) Checkout(ctx context.Context, c runner.Checkout) (runner.CheckedOut, error) {
-	in := docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit, Dir: c.Dir}
+	in := docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit, Dir: c.Dir, Guard: c.Guard}
 	if rd := c.Reader; rd != nil {
 		in.Mirror, in.MirrorBound = rd.Mirror, rd.MirrorBound
 		got, err := h.d.ReaderCheckout(ctx, keyOf(rd.Fence), images(rd.Images), in)
