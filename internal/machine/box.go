@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -334,13 +333,6 @@ func noFreeSlot(name domain.BoxName, slots, tasks, loose int, boxed []domain.Box
 		by = append(by, b.Said(string(b.Owner)))
 	}
 	return fmt.Sprintf("this host has no free slot for Box %s: its %d slots are held by %s. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\"", name, slots, andList(by))
-}
-
-func andList(parts []string) string {
-	if len(parts) < 2 {
-		return strings.Join(parts, "")
-	}
-	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 func counted(n int, one, many string) string {

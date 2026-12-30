@@ -7,7 +7,7 @@ type Room struct {
 	Slots    int // what the host runs, as EffectiveSlots says
 	Free     int // slots left after the holders and the tasks that wake now
 	Taken    int
-	Holders  []TaskID    // the tasks whose slots are taken, woken and just claimed ones included
+	Holders  []TaskID // the tasks whose slots are taken, woken and just claimed ones included
 	Boxes    []BoxHolder
 	Wake     *QueuedTask // the waking task whose slots do not fit, nil when none
 	Updating bool

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -167,6 +168,13 @@ func holders(on []domain.Task) []domain.Task {
 func slotsTaken(holders []domain.Task, listed []wire.ListedTask) int {
 	held, loose := slotParts(holders, listed)
 	return held + loose
+}
+
+func andList(parts []string) string {
+	if len(parts) < 2 {
+		return strings.Join(parts, "")
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 // slotsWith is slotsTaken with the held Boxes heldSlots names.

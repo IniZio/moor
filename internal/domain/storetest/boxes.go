@@ -40,6 +40,7 @@ func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
 		{"a made Box reads back by key, by name and in lists", boxReadsBack},
 		{"a name is one per owner and shared across owners", boxNames},
 		{"a Box keeps its state, host and task", boxMoves},
+		{"a deleted Box goes alone", boxDeletes},
 		{"a missing Box is not found", boxMissing},
 	}
 	for _, c := range cases {
@@ -129,6 +130,12 @@ func boxMoves(t *testing.T, s BoxStore) {
 	if got, _ := s.BoxByKey(ctx, b.Key); got.Task != "" {
 		t.Errorf("the task left, yet %q works in it", got.Task)
 	}
+}
+
+func boxDeletes(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := makeBox(t, s, "kai", "api")
+	other := makeBox(t, s, "ann", "db")
 	if err := s.DeleteBox(ctx, b.Key); err != nil {
 		t.Fatal(err)
 	}
@@ -146,8 +153,10 @@ func boxMissing(t *testing.T, s BoxStore) {
 	if _, err := s.BoxNamed(ctx, "kai", "api"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("by name: %v", err)
 	}
+	if _, err := s.BoxByKey(ctx, key); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("by key: %v", err)
+	}
 	for name, err := range map[string]error{
-		"by key": func() error { _, err := s.BoxByKey(ctx, key); return err }(),
 		"state":  s.SetBoxState(ctx, key, "m1", domain.HeldBoxRunning, boxAt),
 		"task":   s.SetBoxTask(ctx, key, "12", boxAt),
 		"delete": s.DeleteBox(ctx, key),
