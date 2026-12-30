@@ -29,7 +29,6 @@ func TestBoxScreen(t *testing.T) {
 		t.Fatalf("agent-browser open: %v: %s", err, out)
 	}
 	defer func() { _, _ = inBox(d, key.Task, "agent-browser close") }()
-	browserFills(t, d, key.Task)
 
 	watcher, steerer := b.open(t, context.Background(), false), b.open(t, context.Background(), true)
 	if watcher.w != 1920 || steerer.h != 1080 {

@@ -51,7 +51,7 @@ COPY --chown=rootless:rootless desktop/tint2rc /etc/xdg/tint2/moor.tint2rc
 COPY --chown=rootless:rootless desktop/applications/ /usr/local/share/applications/
 COPY --chown=rootless:rootless desktop/home/ /home/rootless/
 COPY --chown=rootless:rootless agent-browser.json /home/rootless/.agent-browser/config.json
-COPY --chown=rootless:rootless --chmod=755 box-entry.sh moor-runc publish box phone desktop/box-desktop /usr/local/bin/
+COPY --chown=rootless:rootless --chmod=755 box-entry.sh box-ready moor-runc publish box phone desktop/box-desktop /usr/local/bin/
 RUN perl -0pe 'BEGIN { local $/; open my $f, "<", "/etc/xdg/openbox/moor-apps.xml" or die; $apps = <$f> }' \
       -e 's#<number>4</number>#<number>1</number>#; s#<center>no</center>#<center>yes</center>#; s#<applications>.*</applications>\n#$apps#s' \
       /etc/xdg/openbox/rc.xml >/etc/xdg/openbox/moor-rc.xml && rm /etc/xdg/openbox/moor-apps.xml \

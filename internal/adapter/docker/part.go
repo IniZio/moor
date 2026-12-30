@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -190,7 +191,7 @@ func probe(p Part) []string {
 	case Relay:
 		return []string{"nc", "-z", "127.0.0.1", "8081"}
 	case Box:
-		return []string{"sh", "-c", "[ -f /run/user/" + BoxUID + "/redirect-ready ] && docker --host unix:///run/user/" + BoxUID + "/docker.sock version"}
+		return []string{"sh", "-c", "! command -v box-ready >/dev/null || exec box-ready; [ -f /run/user/" + BoxUID + "/redirect-ready ] && docker --host unix:///run/user/" + BoxUID + "/docker.sock version"}
 	case Desk:
 		return []string{"hc", "server", "status"}
 	}
@@ -327,6 +328,10 @@ func (d *Docker) waitReady(ctx context.Context, l layout) error {
 	return nil
 }
 
+// explainEnv is set on a wait's last probe alone, which tells the probe to say what holds it back: the explanation
+// costs more than a probe that runs four times a second should.
+const explainEnv = "BOX_READY_WHY=1"
+
 func (d *Docker) waitPart(ctx context.Context, name string, cmd []string) error {
 	for {
 		_, err := d.run(ctx, append([]string{"exec", name}, cmd...)...)
@@ -335,11 +340,22 @@ func (d *Docker) waitPart(ctx context.Context, name string, cmd []string) error 
 		}
 		select {
 		case <-ctx.Done():
-			lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer cancel()
-			logs, _ := d.run(lctx, "logs", "--tail", "20", name)
-			return fmt.Errorf("docker: %s not ready: %w; last probe: %w; logs: %s", name, ctx.Err(), err, logs)
+			return d.notReady(ctx, name, cmd, err)
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
+}
+
+// notReady is the error of a wait that ended with its last probe failing as lastErr. A wait that ran out of time probes
+// once more, asked to explain; one that was cancelled does not.
+func (d *Docker) notReady(ctx context.Context, name string, cmd []string, lastErr error) error {
+	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		if _, err := d.run(lctx, append([]string{"exec", "-e", explainEnv, name}, cmd...)...); err != nil {
+			lastErr = err
+		}
+	}
+	logs, _ := d.run(lctx, "logs", "--tail", "20", name)
+	return fmt.Errorf("docker: %s not ready: %w; last probe: %w; logs: %s", name, ctx.Err(), lastErr, logs)
 }
