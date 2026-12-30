@@ -50,10 +50,10 @@ func (c *Control) launchOf(ctx context.Context, id domain.TaskID) (domain.Runner
 	}
 	b, err := c.cfg.Boxes.BoxByKey(ctx, id)
 	if err != nil {
-		return "", wire.Fence{}, fmt.Errorf("Box %s: %w", id, err)
+		return "", wire.Fence{}, fmt.Errorf("held Box %s: %w", id, err)
 	}
 	if b.State != domain.HeldBoxRunning {
-		return "", wire.Fence{}, fmt.Errorf("Box %s is %s: %w", id, b.State, domain.ErrNoSession)
+		return "", wire.Fence{}, fmt.Errorf("held Box %s is %s: %w", id, b.State, domain.ErrNoSession)
 	}
 	return b.Host, heldFence(b.Key), nil
 }

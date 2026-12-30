@@ -123,6 +123,7 @@ func heldNotRunning(b domain.Box) string {
 		return fmt.Sprintf("Box %s is still being made, so it cannot be entered yet.", b.Name)
 	case domain.HeldBoxFailed:
 		return fmt.Sprintf("Box %s failed and cannot be entered: %s", b.Name, b.Reason)
+	case domain.HeldBoxRunning, domain.HeldBoxAsleep, domain.HeldBoxStopped, domain.HeldBoxDeleted:
 	}
 	return fmt.Sprintf("Box %s is %s and cannot be entered now.", b.Name, b.State)
 }
