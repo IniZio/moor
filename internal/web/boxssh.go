@@ -46,6 +46,9 @@ func (s *server) boxSSH(w http.ResponseWriter, r *http.Request) {
 	id, box := to.Task, to.Box
 	sight := sightOf(r.Context())
 	t, err := s.loadSeen(r.Context(), sight, id)
+	if err == nil {
+		err = s.entersTaskBox(r.Context(), personOf(r.Context()), t)
+	}
 	switch {
 	case errors.Is(err, domain.ErrNotFound) || (err == nil && sight.Refusal(t.Repo) != ""):
 		http.Error(w, noBox, http.StatusNotFound)
@@ -115,7 +118,7 @@ func (s *server) heldBoxNamed(ctx context.Context, by domain.Person, name domain
 		return domain.Box{}, fmt.Errorf("find Box %s: %w", name, err)
 	}
 	i := slices.IndexFunc(all, func(b domain.Box) bool {
-		return b.Owner == by && b.Name == name && b.State != domain.HeldBoxDeleted && b.Allows(by, domain.ActEnter, false) == nil
+		return b.Owner == by && b.Name == name && b.State != domain.HeldBoxDeleted && b.Allows(by, domain.ActEnter) == nil
 	})
 	if i < 0 {
 		return domain.Box{}, domain.ErrNotFound

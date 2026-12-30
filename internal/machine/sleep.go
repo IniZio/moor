@@ -148,7 +148,18 @@ func (h *holding) woken(ctx context.Context, t domain.Task) bool {
 }
 
 func (h *holding) wakeBox(ctx context.Context, t domain.Task, n domain.BoxName) error {
-	start, boxes, err := h.boxStartBase(ctx, t, n)
+	l, err := h.c.boxLaunchOf(ctx, t)
+	var refused *wire.Error
+	switch {
+	case errors.As(err, &refused):
+		return nil
+	case err != nil:
+		return err
+	case l.lent != nil:
+		_, err = h.startLent(ctx, t, *l.lent, n, false)
+		return err
+	}
+	start, boxes, err := h.boxStartBase(ctx, t, l.fence, n)
 	if err != nil {
 		return err
 	}

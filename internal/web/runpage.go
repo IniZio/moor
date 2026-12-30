@@ -85,6 +85,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	v.Containers, v.ContainersGone, v.BoxLine = s.containers(ctx, t, rows)
 	v.ShellBoxes = domain.BoxStatesOf(rows)
 	v.ScreenLocked = watchScreen(sightOf(ctx), t.Repo)
+	s.markInBox(ctx, &v, t)
 	v.ScreenHand = s.screenHandOf(ctx, rows)
 	v.Message = messageOf(t, v)
 	if holder, name := s.seatOf(ctx, t.ID); holder != "" {
@@ -96,6 +97,14 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	v.HeldOuts = s.heldOutsOf(ctx, t, v.Asks)
 	v.Try = s.armDetail(ctx, t)
 	return v
+}
+
+// markInBox names the held Box t works in on its page, and shuts its Box and Screen tabs to all but the Box's owner.
+func (s *server) markInBox(ctx context.Context, v *runView, t domain.Task) {
+	if b, err := s.taskBox(ctx, t); err == nil && b.Key != "" {
+		v.InBox = domain.BoxHolder{Key: b.Key, Name: b.Name, Owner: b.Owner}.Said(s.namesOf(ctx, b.Owner).label(b.Owner))
+		v.BoxShut = b.EntersTask(personOf(ctx), t) != nil
+	}
 }
 
 // replacedBy is the task that replaced t: the one of the same saved task, pull request or repository at rev. It is

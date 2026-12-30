@@ -12,7 +12,7 @@ import (
 // authorised keys, carried as raw bytes both ways. Closing the stream ends the connection. A runner before ProtoBoxSSH
 // is asked for none.
 func (c *Control) BoxSSH(ctx context.Context, id domain.TaskID, name domain.BoxName, key string) (Stream, error) {
-	host, f, err := c.launchOf(ctx, id)
+	host, f, err := c.boxesOf(ctx, id)
 	if err != nil {
 		return nil, err
 	}
