@@ -53,6 +53,14 @@ func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string)
 	return b, nil
 }
 
+// AllBoxes lists every held Box.
+func (c *Control) AllBoxes(ctx context.Context) ([]domain.Box, error) {
+	if c.cfg.Boxes == nil {
+		return nil, nil
+	}
+	return c.cfg.Boxes.AllBoxes(ctx) //nolint:wrapcheck // the store names what it read
+}
+
 // boxNameFor is name read as a Box name, or with none the first of box, box-2, box-3 and on that owner holds no Box of.
 func (c *Control) boxNameFor(ctx context.Context, owner domain.Person, name string) (domain.BoxName, error) {
 	if name != "" {
