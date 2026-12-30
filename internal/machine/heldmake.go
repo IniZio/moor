@@ -27,8 +27,11 @@ func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string)
 	if err != nil {
 		return domain.Box{}, err
 	}
-	if _, err := c.cfg.Boxes.BoxNamed(ctx, owner, n); !errors.Is(err, domain.ErrNotFound) {
-		return domain.Box{}, cmp.Or(err, fmt.Errorf("make Box %s of %s: %w", n, owner, domain.ErrExists))
+	switch _, err := c.cfg.Boxes.BoxNamed(ctx, owner, n); {
+	case err == nil:
+		return domain.Box{}, fmt.Errorf("make Box %s of %s: %w", n, owner, domain.ErrExists)
+	case !errors.Is(err, domain.ErrNotFound):
+		return domain.Box{}, fmt.Errorf("make Box %s of %s: %w", n, owner, err)
 	}
 	ms, err := c.cfg.Store.Machines(ctx)
 	if err != nil {
@@ -84,31 +87,42 @@ func (c *Control) boxNameFor(ctx context.Context, owner domain.Person, name stri
 // hostForBox is the linked host with the most free slots for Box name whose runner serves box.make, or else why none
 // takes it: the slot refusal of a host that serves it, or the old runner's when none does.
 func hostForBox(name domain.BoxName, ms []domain.Machine, boxes []domain.Box, now time.Time) (domain.RunnerID, string) {
-	refusal, best, most := "", domain.RunnerID(""), 0
+	best, most, old, full := domain.RunnerID(""), 0, "", ""
 	for _, m := range ms {
-		r := m.Room
-		if m.State(now) != domain.MachineLinked || r == nil || r.Updating || r.Draining {
-			continue
-		}
-		if r.Proto < wire.ProtoHeldBox {
-			if refusal == "" {
-				refusal = fmt.Sprintf("Box %s cannot go on %s: its runner speaks protocol %d, before %d, which carries it", name, cmp.Or(m.Name, string(m.ID)), r.Proto, wire.ProtoHeldBox)
-			}
-			continue
-		}
-		free := r.Free - unroomed(m.ID, *r, boxes)
-		if !r.Takes() || free <= 0 {
-			refusal = noFreeSlot(name, r.Slots, len(r.Holders), max(r.Taken-len(r.Holders)-len(r.Boxes), 0), r.Boxes)
-			continue
-		}
-		if free > most {
+		free, why := roomForBox(name, m, boxes, now)
+		switch {
+		case free > most:
 			best, most = m.ID, free
+		case why.old:
+			old = cmp.Or(old, why.text)
+		case why.text != "":
+			full = why.text
 		}
 	}
-	if best == "" && refusal == "" {
-		refusal = "no host is linked to make Box " + string(name) + " on"
+	if best != "" {
+		return best, ""
 	}
-	return best, refusal
+	return "", cmp.Or(full, old, "no host is linked to make Box "+string(name)+" on")
+}
+
+type roomRefusal struct {
+	text string
+	old  bool
+}
+
+// roomForBox is the slots m has free for Box name, or why it takes none; nothing for a host not linked or about to stop.
+func roomForBox(name domain.BoxName, m domain.Machine, boxes []domain.Box, now time.Time) (int, roomRefusal) {
+	r := m.Room
+	switch {
+	case m.State(now) != domain.MachineLinked || r == nil || r.Updating || r.Draining:
+		return 0, roomRefusal{}
+	case r.Proto < wire.ProtoHeldBox:
+		return 0, roomRefusal{old: true, text: fmt.Sprintf("Box %s cannot go on %s: its runner speaks protocol %d, before %d, which carries it", name, cmp.Or(m.Name, string(m.ID)), r.Proto, wire.ProtoHeldBox)}
+	}
+	if free := r.Free - unroomed(m.ID, *r, boxes); r.Takes() && free > 0 {
+		return free, roomRefusal{}
+	}
+	return 0, roomRefusal{text: noFreeSlot(name, r.Slots, len(r.Holders), max(r.Taken-len(r.Holders)-len(r.Boxes), 0), r.Boxes)}
 }
 
 // unroomed counts the held Boxes on host that take a slot and that the room's last pass did not count yet.
@@ -153,7 +167,7 @@ func (c *Control) boxOf(ctx context.Context, by domain.Person, ref string) (doma
 	}
 	n, err := domain.ParseBoxName(ref)
 	if err != nil {
-		return domain.Box{}, fmt.Errorf("Box %q: %w", ref, domain.ErrNotFound)
+		return domain.Box{}, fmt.Errorf("box %q: %w", ref, domain.ErrNotFound)
 	}
 	return c.cfg.Boxes.BoxNamed(ctx, by, n) //nolint:wrapcheck // the store names the Box
 }

@@ -142,15 +142,22 @@ func TestANameIsOncePerPersonAndMoorPicksAFreeOneWhenNoneIsGiven(t *testing.T) {
 	}
 }
 
-func TestOnlyTheOwnerDeletesABoxAndItsHostRemovesItEvenWhenOfflineAtTheTime(t *testing.T) {
-	k, l := makeRig(t, 1, wire.ProtoHeldBox)
-	ctx := context.Background()
-	b, err := k.h.c.MakeBox(ctx, "kai", "api")
+// madeBox is kai's Box api, made and listed by the runner.
+func (k *keepRig) madeBox() domain.Box {
+	k.t.Helper()
+	b, err := k.h.c.MakeBox(context.Background(), "kai", "api")
 	if err != nil {
-		t.Fatal(err)
+		k.t.Fatal(err)
 	}
 	k.settle()
 	k.link.held = append(k.link.held, string(b.Key))
+	return b
+}
+
+func TestOnlyTheOwnerDeletesABox(t *testing.T) {
+	k, _ := makeRig(t, 1, wire.ProtoHeldBox)
+	ctx := context.Background()
+	k.madeBox()
 	if err := k.h.c.DeleteBox(ctx, "ann", "1"); !errors.Is(err, domain.ErrNotBoxOwner) {
 		t.Fatalf("ann deleting kai's Box: %v, want only its owner", err)
 	}
@@ -160,6 +167,12 @@ func TestOnlyTheOwnerDeletesABoxAndItsHostRemovesItEvenWhenOfflineAtTheTime(t *t
 	if err := k.h.c.DeleteBox(ctx, "kai", "99"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("deleting a Box no one holds: %v, want not found", err)
 	}
+}
+
+func TestADeletedBoxIsRemovedWhenItsHostLinksAgain(t *testing.T) {
+	k, _ := makeRig(t, 1, wire.ProtoHeldBox)
+	ctx := context.Background()
+	b := k.madeBox()
 	for range 2 {
 		if err := k.h.c.DeleteBox(ctx, "kai", "api"); err != nil {
 			t.Fatalf("kai deleting api while its host is away: %v", err)
@@ -178,5 +191,4 @@ func TestOnlyTheOwnerDeletesABoxAndItsHostRemovesItEvenWhenOfflineAtTheTime(t *t
 	if err := k.h.c.DeleteBox(ctx, "kai", "api"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("deleting it once more: %v, want not found", err)
 	}
-	_ = l
 }
