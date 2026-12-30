@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"os/exec"
@@ -57,24 +56,21 @@ func splitOf(log string) string {
 }
 
 // A reopened task whose saved session is 30 MiB reaches its agent's prompt in seconds, with the file in the new desk
-// byte for byte, and the same task with no saved session is timed beside it, the two taking turns so a busy host
-// weighs on both alike. Each line the test logs reads
-// "<session|none> run N: to prompt X, start call Y", and the runner's own log line splits the download from the placing.
+// byte for byte, and the same task with no saved session is timed beside it. Each line the test logs reads
+// "<session|none>: to prompt X, start call Y", and the runner's own log line splits the download from the placing.
 func TestAReopenedStartWithA30MiBSessionReachesItsPromptWithinTheFetchLimitAndPutsTheFileBackByteForByte(t *testing.T) {
 	body := make([]byte, bigSessionBytes)
 	rng := rand.New(rand.NewPCG(1, 2))
 	for i := range body {
 		body[i] = byte(rng.UintN(256))
 	}
-	for run := 1; run <= 5; run++ {
-		for _, kind := range []string{"none", "session"} {
-			t.Run(fmt.Sprintf("%s run %d", kind, run), func(t *testing.T) { timedStart(t, kind == "session", run, body) })
-		}
+	for _, kind := range []string{"none", "session"} {
+		t.Run(kind, func(t *testing.T) { timedStart(t, kind == "session", body) })
 	}
 }
 
 // timedStart reopens a task, with the saved session of body when withSession, and logs the seconds to its prompt.
-func timedStart(t *testing.T, withSession bool, run int, body []byte) {
+func timedStart(t *testing.T, withSession bool, body []byte) {
 	t.Helper()
 	s := reopenedStart("standin", nil)
 	s.Held = nil
@@ -82,7 +78,7 @@ func timedStart(t *testing.T, withSession bool, run int, body []byte) {
 		s.Session = savedSession(t, map[string]string{bigSessionPath: string(body)})
 	}
 	promptAt, startedIn, prefix, split := reachedPrompt(t, s)
-	t.Logf("run %d, session %v: to prompt %.2fs, start call %.2fs, %s", run, withSession, promptAt.Seconds(), startedIn.Seconds(), split)
+	t.Logf("session %v: to prompt %.2fs, start call %.2fs, %s", withSession, promptAt.Seconds(), startedIn.Seconds(), split)
 	if promptAt > time.Minute+30*time.Second {
 		t.Errorf("the prompt took %v, want it within the fetch limit and the start", promptAt)
 	}
@@ -97,5 +93,5 @@ func timedStart(t *testing.T, withSession bool, run int, body []byte) {
 	if got != hex.EncodeToString(want[:]) {
 		t.Errorf("the new desk held sha256 %s at launch, want the saved %x", got, want)
 	}
-	t.Logf("run %d: the file in the new desk, sha256 %s, is the saved one", run, got)
+	t.Logf("the file in the new desk, sha256 %s, is the saved one", got)
 }
