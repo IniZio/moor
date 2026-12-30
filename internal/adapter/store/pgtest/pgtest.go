@@ -186,9 +186,9 @@ func migrationsHash() (string, error) {
 		}
 		body, err := fs.ReadFile(migrations.Files, path)
 		if err != nil {
-			return err
+			return fmt.Errorf("read %s: %w", path, err)
 		}
-		fmt.Fprintf(h, "%s %d\n", path, len(body))
+		h.Write(fmt.Appendf(nil, "%s %d\n", path, len(body)))
 		h.Write(body)
 		return nil
 	})
@@ -239,7 +239,7 @@ func makeTemplate(ctx context.Context, dsn, name string) error {
 func migrateAll(ctx context.Context, dsn string) error {
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
-		return err
+		return fmt.Errorf("open the template database: %w", err)
 	}
 	defer func() { _ = db.Close() }()
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
