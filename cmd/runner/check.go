@@ -1,0 +1,111 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/IniZio/moor/internal/hostcheck"
+	"github.com/IniZio/moor/internal/machine"
+	"github.com/IniZio/moor/internal/runner"
+)
+
+// hostProbe is where the check reads the host: its devices, its meminfo and its processor count. Commands come from PATH.
+type hostProbe struct {
+	dev, meminfo string
+	processors   int
+}
+
+func thisHost() hostProbe {
+	return hostProbe{dev: "/dev", meminfo: "/proc/meminfo", processors: runtime.NumCPU()}
+}
+
+// read is the host's facts against the floors the portal places tasks by.
+func (p hostProbe) read(ctx context.Context) hostcheck.Facts {
+	kvm, tun := filepath.Join(p.dev, "kvm"), filepath.Join(p.dev, "net", "tun")
+	f := hostcheck.Facts{
+		KVM: exists(kvm), KVMOpen: opens(kvm), Tun: exists(tun), TunOpen: opens(tun),
+		SwapFloor: machine.DefaultSwapFloor, Processors: p.processors, CPUFloor: machine.DefaultCPUFloor,
+	}
+	if info, err := command(ctx, "docker", "info", "--format", "{{.ServerVersion}}|{{.SecurityOptions}}"); err != nil {
+		f.Docker = err.Error()
+	} else {
+		f.Rootless = strings.Contains(info, "rootless")
+	}
+	if b, err := os.ReadFile(p.meminfo); err == nil {
+		f.SwapFree = runner.SwapFree(string(b))
+	}
+	_, err := command(ctx, "systemctl", "--user", "show-environment")
+	f.UserManager = err == nil
+	if u, err := user.Current(); err == nil {
+		out, err := command(ctx, "loginctl", "show-user", u.Username, "--property=Linger", "--value")
+		f.Linger = err == nil && out == "yes"
+	}
+	return f
+}
+
+// exists tells whether the host has the device. The runner passes it to Docker by path and never opens it, so a daemon
+// running as root hands it to a Box whether or not this user could.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// opens tells whether this user may open the device for reading and writing, which a rootless daemon, running as this user, needs.
+func opens(path string) bool {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
+}
+
+func command(ctx context.Context, name string, args ...string) (string, error) {
+	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		if first, _, _ := strings.Cut(text, "\n"); first != "" {
+			return "", errors.New(first)
+		}
+		return "", err //nolint:wrapcheck // the check shows the command's own words
+	}
+	return text, nil
+}
+
+// check prints the host's facts, one line per need, and fails when a lack stops every task. -json prints the facts
+// and leaves the verdict to the reader.
+func check(ctx context.Context, args []string, out io.Writer, p hostProbe) error {
+	fs := flag.NewFlagSet("runner check", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print the facts as JSON")
+	if err := fs.Parse(args); err != nil {
+		return fmt.Errorf("flags: %w", err)
+	}
+	f := p.read(ctx)
+	if *asJSON {
+		if err := json.NewEncoder(out).Encode(f); err != nil {
+			return fmt.Errorf("output: %w", err)
+		}
+		return nil
+	}
+	return printChecked(out, f)
+}
+
+func printChecked(out io.Writer, f hostcheck.Facts) error {
+	if err := f.Print(out); err != nil {
+		return fmt.Errorf("print the check: %w", err)
+	}
+	if stop := f.Stopping(); len(stop) > 0 {
+		return fmt.Errorf("this host cannot run a task without %s", strings.Join(stop, ", "))
+	}
+	return nil
+}

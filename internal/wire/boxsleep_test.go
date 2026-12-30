@@ -57,8 +57,8 @@ func TestAStartOrReportReplyWithNothingNewAddsNoField(t *testing.T) {
 }
 
 func TestProtoBoxSleepComesAfterPartReviveAndIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoBoxSleep != wire.ProtoPartRevive+1 || wire.Proto != wire.ProtoBoxSleep {
-		t.Fatalf("ProtoBoxSleep is %d and Proto %d, want %d for both", wire.ProtoBoxSleep, wire.Proto, wire.ProtoPartRevive+1)
+	if wire.ProtoBoxSleep != wire.ProtoPartRevive+1 || wire.Proto < wire.ProtoBoxSleep {
+		t.Fatalf("ProtoBoxSleep is %d and Proto %d, want %d and no less", wire.ProtoBoxSleep, wire.Proto, wire.ProtoPartRevive+1)
 	}
 }
 

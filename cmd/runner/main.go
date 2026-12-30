@@ -102,6 +102,9 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "join" {
 		return join(ctx, args[1:], hostEnv())
 	}
+	if len(args) > 0 && args[0] == "check" {
+		return check(ctx, args[1:], os.Stdout, thisHost())
+	}
 	if len(args) > 0 && args[0] == "version" {
 		if err := checkArgv(args[1:]); err != nil {
 			return err

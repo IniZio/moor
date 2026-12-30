@@ -1,0 +1,135 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/IniZio/moor/internal/hostcheck"
+)
+
+// checkHost is a host made of files: a folder of devices, a meminfo, and commands first on PATH.
+func checkHost(t *testing.T, devices []string, commands map[string]string) hostProbe {
+	t.Helper()
+	root := t.TempDir()
+	bin := filepath.Join(root, "bin")
+	if err := os.MkdirAll(filepath.Join(root, "dev", "net"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.MkdirAll(bin, 0o755)
+	for _, d := range devices {
+		if err := os.WriteFile(filepath.Join(root, "dev", d), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, body := range commands {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	meminfo := filepath.Join(root, "meminfo")
+	_ = os.WriteFile(meminfo, []byte("MemAvailable: 100 kB\nSwapFree:       8388608 kB\n"), 0o600)
+	return hostProbe{dev: filepath.Join(root, "dev"), meminfo: meminfo, processors: 4}
+}
+
+var everything = map[string]string{"docker": "exit 0", "systemctl": "exit 0", "loginctl": "echo yes"}
+
+func lacking(name string) map[string]string {
+	m := map[string]string{}
+	for k, v := range everything {
+		if k != name {
+			m[k] = v
+		}
+	}
+	return m
+}
+
+func checkLines(t *testing.T, p hostProbe) ([]string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	err := check(context.Background(), nil, &out, p)
+	return strings.Split(strings.TrimSpace(out.String()), "\n"), err
+}
+
+func TestCheckSaysYesToEachNeedOfAHostThatHasThemAll(t *testing.T) {
+	lines, err := checkLines(t, checkHost(t, []string{"kvm", "net/tun"}, everything))
+	if err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if len(lines) != 7 {
+		t.Fatalf("%d lines, want one per need: %q", len(lines), lines)
+	}
+	for _, l := range lines {
+		if !strings.HasPrefix(l, "yes  ") {
+			t.Errorf("line %q, want yes", l)
+		}
+	}
+	t.Logf("moor-runner check:\n%s", strings.Join(lines, "\n"))
+}
+
+func TestCheckWithoutKVMSaysWhatToDoAndFails(t *testing.T) {
+	lines, err := checkLines(t, checkHost(t, []string{"net/tun"}, everything))
+	if err == nil || !strings.Contains(err.Error(), "/dev/kvm") {
+		t.Fatalf("err = %v, want a refusal naming /dev/kvm", err)
+	}
+	if !strings.HasPrefix(lines[1], "no   /dev/kvm") || !strings.Contains(lines[1], "nested virtualisation") {
+		t.Errorf("kvm line %q", lines[1])
+	}
+	t.Logf("moor-runner check:\n%s\n%v", strings.Join(lines, "\n"), err)
+}
+
+func TestCheckWithoutDockerFails(t *testing.T) {
+	lines, err := checkLines(t, checkHost(t, []string{"kvm", "net/tun"}, lacking("docker")))
+	if err == nil || !strings.Contains(err.Error(), "Docker") {
+		t.Fatalf("err = %v, want a refusal naming Docker", err)
+	}
+	if !strings.HasPrefix(lines[0], "no   Docker does not answer") {
+		t.Errorf("docker line %q", lines[0])
+	}
+}
+
+func TestCheckShowsLackOfLingerAndManagerButPasses(t *testing.T) {
+	cmds := lacking("systemctl")
+	cmds["loginctl"] = "echo no"
+	lines, err := checkLines(t, checkHost(t, []string{"kvm", "net/tun"}, cmds))
+	if err != nil {
+		t.Fatalf("check: %v, want a pass: these only hold tasks back", err)
+	}
+	if !strings.HasPrefix(lines[5], "no   no systemd user manager") || !strings.HasPrefix(lines[6], "no   linger is off") {
+		t.Errorf("lines %q", lines[5:])
+	}
+}
+
+func TestCheckJSONIsTheFacts(t *testing.T) {
+	var out bytes.Buffer
+	if err := check(context.Background(), []string{"-json"}, &out, checkHost(t, []string{"kvm"}, everything)); err != nil {
+		t.Fatalf("check -json: %v, want the facts and no refusal, which the reader decides", err)
+	}
+	if !strings.Contains(out.String(), `"kvm":true`) || !strings.Contains(out.String(), `"tun":false`) || !strings.Contains(out.String(), `"processors":4`) {
+		t.Errorf("facts %s", out.String())
+	}
+}
+
+func TestJoinRefusesAHostThatCannotRunATask(t *testing.T) {
+	s := newStandIns()
+	url := joinPortal(t, http.StatusOK, &s.joins)
+	env := s.env()
+	env.facts = func(context.Context) hostcheck.Facts {
+		return hostcheck.Facts{Docker: "not found", KVM: true, Tun: true}
+	}
+	err := join(context.Background(), joinArgs(url, filepath.Join(t.TempDir(), "k")), env)
+	if err == nil || !strings.Contains(err.Error(), "Docker") {
+		t.Fatalf("err = %v, want a refusal naming Docker", err)
+	}
+	if len(s.joins) != 0 || len(s.svc.units) != 0 {
+		t.Errorf("%d joins and %d units, want none", len(s.joins), len(s.svc.units))
+	}
+	if !strings.Contains(s.out.String(), "no   Docker does not answer") {
+		t.Errorf("output %q, want the check printed", s.out.String())
+	}
+}
