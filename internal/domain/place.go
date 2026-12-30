@@ -7,7 +7,8 @@ type Room struct {
 	Slots    int // what the host runs, as EffectiveSlots says
 	Free     int // slots left after the holders and the tasks that wake now
 	Taken    int
-	Holders  []TaskID    // the tasks whose slots are taken, woken and just claimed ones included
+	Holders  []TaskID // the tasks whose slots are taken, woken and just claimed ones included
+	Boxes    []BoxHolder
 	Wake     *QueuedTask // the waking task whose slots do not fit, nil when none
 	Updating bool
 	Draining bool
@@ -24,7 +25,7 @@ func (r Room) Same(o Room) bool {
 	if (r.Wake == nil) != (o.Wake == nil) || r.Wake != nil && *r.Wake != *o.Wake {
 		return false
 	}
-	return r.Slots == o.Slots && r.Free == o.Free && r.Taken == o.Taken && slices.Equal(r.Holders, o.Holders) &&
+	return r.Slots == o.Slots && r.Free == o.Free && r.Taken == o.Taken && slices.Equal(r.Holders, o.Holders) && slices.Equal(r.Boxes, o.Boxes) &&
 		r.Updating == o.Updating && r.Draining == o.Draining && r.Proto == o.Proto && r.Typed == o.Typed
 }
 
@@ -49,6 +50,7 @@ type PlaceTask struct {
 type PlaceVerdict struct {
 	Kind    WaitKind
 	Tasks   []TaskID
+	Boxes   []BoxHolder
 	Slots   int
 	Machine RunnerID
 	Phase   string
@@ -103,7 +105,7 @@ func (p *Placement) walk(room Room, walk []QueuedTask) {
 	}
 	for _, t := range walk[len(fit):] {
 		if t.ID == end.ID || t.Slots > left {
-			p.Waits[t.ID] = PlaceVerdict{Kind: WaitSlotsTaken, Tasks: append(slices.Clone(room.Holders), p.Starts...)}
+			p.Waits[t.ID] = PlaceVerdict{Kind: WaitSlotsTaken, Tasks: append(slices.Clone(room.Holders), p.Starts...), Boxes: room.Boxes}
 			continue
 		}
 		p.Waits[t.ID] = PlaceVerdict{Kind: WaitBehindQueued, Tasks: []TaskID{end.ID}, Slots: end.Slots}

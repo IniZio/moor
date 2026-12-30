@@ -23,6 +23,8 @@ type Memory struct {
 	copies   map[copyID]domain.CopySaved
 	kept     map[domain.TaskID][]domain.KeptProposal
 	nextKept int64
+	boxes    []domain.Box
+	nextBox  int64
 }
 
 func NewMemory() *Memory {

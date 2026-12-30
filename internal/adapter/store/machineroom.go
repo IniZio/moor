@@ -15,11 +15,18 @@ type roomDoc struct {
 	Free     int             `json:"free"`
 	Taken    int             `json:"taken"`
 	Holders  []domain.TaskID `json:"holders"`
+	Boxes    []boxDoc        `json:"boxes,omitempty"`
 	Wake     *wakeDoc        `json:"wake"`
 	Updating bool            `json:"updating"`
 	Draining bool            `json:"draining"`
 	Proto    int             `json:"proto"`
 	Typed    bool            `json:"typed"`
+}
+
+type boxDoc struct {
+	Key   domain.TaskID  `json:"key"`
+	Name  domain.BoxName `json:"name"`
+	Owner domain.Person  `json:"owner"`
 }
 
 type wakeDoc struct {
@@ -32,6 +39,9 @@ func docOf(r domain.Room) roomDoc {
 	if r.Wake != nil {
 		d.Wake = &wakeDoc{ID: r.Wake.ID, Slots: r.Wake.Slots}
 	}
+	for _, b := range r.Boxes {
+		d.Boxes = append(d.Boxes, boxDoc(b))
+	}
 	return d
 }
 
@@ -39,6 +49,9 @@ func (d roomDoc) room() domain.Room {
 	r := domain.Room{Slots: d.Slots, Free: d.Free, Taken: d.Taken, Holders: d.Holders, Updating: d.Updating, Draining: d.Draining, Proto: d.Proto, Typed: d.Typed}
 	if d.Wake != nil {
 		r.Wake = &domain.QueuedTask{ID: d.Wake.ID, Slots: d.Wake.Slots}
+	}
+	for _, b := range d.Boxes {
+		r.Boxes = append(r.Boxes, domain.BoxHolder(b))
 	}
 	return r
 }

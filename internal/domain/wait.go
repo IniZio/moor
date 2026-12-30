@@ -52,6 +52,7 @@ type Wait struct {
 	Kind     WaitKind
 	Busy     []RunnerID
 	Holders  []TaskID
+	Boxes    []BoxHolder
 	Machines []RunnerID
 	Until    time.Time
 	First    QueuedTask

@@ -1,0 +1,127 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+const selectBoxes = `SELECT id, key, owner, name, machine_id, state, task_id, sleep_after_seconds, created_at, changed_at FROM boxes `
+
+func scanBox(row pgx.CollectableRow) (domain.Box, error) {
+	var b domain.Box
+	var host, task *string
+	var sleep int64
+	if err := row.Scan(&b.ID, &b.Key, &b.Owner, &b.Name, &host, &b.State, &task, &sleep, &b.CreatedAt, &b.ChangedAt); err != nil {
+		return domain.Box{}, fmt.Errorf("scan box: %w", err)
+	}
+	if host != nil {
+		b.Host = domain.RunnerID(*host)
+	}
+	if task != nil {
+		b.Task = domain.TaskID(*task)
+	}
+	b.SleepAfter = time.Duration(sleep) * time.Second
+	b.CreatedAt, b.ChangedAt = b.CreatedAt.UTC(), b.ChangedAt.UTC()
+	return b, nil
+}
+
+func (s *Store) boxRows(ctx context.Context, where string, args ...any) ([]domain.Box, error) {
+	rows, err := s.db.Query(ctx, selectBoxes+where, args...)
+	if err != nil {
+		return nil, fmt.Errorf("boxes: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, scanBox)
+	if err != nil {
+		return nil, fmt.Errorf("boxes: %w", err)
+	}
+	return out, nil
+}
+
+func (s *Store) oneBox(ctx context.Context, where string, args ...any) (domain.Box, error) {
+	rows, err := s.db.Query(ctx, selectBoxes+where, args...)
+	if err != nil {
+		return domain.Box{}, fmt.Errorf("box: %w", err)
+	}
+	b, err := pgx.CollectExactlyOneRow(rows, scanBox)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Box{}, fmt.Errorf("box: %w", domain.ErrNotFound)
+	}
+	if err != nil {
+		return domain.Box{}, fmt.Errorf("box: %w", err)
+	}
+	return b, nil
+}
+
+func nullText[T ~string](v T) *string {
+	if v == "" {
+		return nil
+	}
+	s := string(v)
+	return &s
+}
+
+func (s *Store) MakeBox(ctx context.Context, b domain.Box) (domain.Box, error) {
+	rows, err := s.db.Query(ctx, `INSERT INTO boxes (owner, name, machine_id, state, task_id, sleep_after_seconds, created_at, changed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, key, owner, name, machine_id, state, task_id, sleep_after_seconds, created_at, changed_at`,
+		string(b.Owner), string(b.Name), nullText(b.Host), string(b.State), nullText(b.Task), int64(b.SleepAfter/time.Second), b.CreatedAt, b.ChangedAt)
+	if err != nil {
+		return domain.Box{}, fmt.Errorf("make box: %w", err)
+	}
+	made, err := pgx.CollectExactlyOneRow(rows, scanBox)
+	if err != nil {
+		return domain.Box{}, unique(err, "make box "+string(b.Name)+" of "+string(b.Owner), domain.ErrExists)
+	}
+	return made, nil
+}
+
+func (s *Store) BoxByKey(ctx context.Context, key domain.TaskID) (domain.Box, error) {
+	return s.oneBox(ctx, "WHERE key = $1", string(key))
+}
+
+func (s *Store) BoxNamed(ctx context.Context, owner domain.Person, name domain.BoxName) (domain.Box, error) {
+	return s.oneBox(ctx, "WHERE owner = $1 AND name = $2", string(owner), string(name))
+}
+
+func (s *Store) Boxes(ctx context.Context, owner domain.Person) ([]domain.Box, error) {
+	return s.boxRows(ctx, "WHERE owner = $1 ORDER BY name", string(owner))
+}
+
+func (s *Store) BoxesOn(ctx context.Context, host domain.RunnerID) ([]domain.Box, error) {
+	return s.boxRows(ctx, "WHERE machine_id = $1 ORDER BY id", string(host))
+}
+
+func (s *Store) changeBox(ctx context.Context, what, set string, key domain.TaskID, args ...any) error {
+	n, err := s.exec(ctx, what, "UPDATE boxes SET "+set+" WHERE key = $1", append([]any{string(key)}, args...)...)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("%s %s: %w", what, key, domain.ErrNotFound)
+	}
+	return nil
+}
+
+func (s *Store) SetBoxState(ctx context.Context, key domain.TaskID, host domain.RunnerID, state domain.HeldBoxState, at time.Time) error {
+	return s.changeBox(ctx, "set box state", "machine_id = $2, state = $3, changed_at = $4", key, nullText(host), string(state), at)
+}
+
+func (s *Store) SetBoxTask(ctx context.Context, key, task domain.TaskID, at time.Time) error {
+	return s.changeBox(ctx, "set box task", "task_id = $2, changed_at = $3", key, nullText(task), at)
+}
+
+func (s *Store) DeleteBox(ctx context.Context, key domain.TaskID) error {
+	n, err := s.exec(ctx, "delete box", "DELETE FROM boxes WHERE key = $1", string(key))
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("delete box %s: %w", key, domain.ErrNotFound)
+	}
+	return nil
+}
