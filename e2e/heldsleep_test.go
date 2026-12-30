@@ -1,0 +1,85 @@
+package e2e
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// A person writes a file in their Box over ssh, puts the Box to sleep, which pauses it and frees its slot, then ssh by
+// its name wakes it and finds the file.
+func TestAnAsleepHeldBoxWakesOnSSHWithItsFiles(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}})
+	portal := headerProxy(t, l.pt.addr, "Mia")
+	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
+	must(t, err)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("make Box api: %s", resp.Status)
+	}
+	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
+	must(t, err)
+	eventually(t, time.Minute, "Box api holding a slot", func() bool { return roomHolds(t, l, b.Key) })
+	c, ok := sshSetUp(t, l, "main")
+	if !ok {
+		return
+	}
+	c.host = "api.moor"
+	if out, err := c.ssh(c.host, "echo kept > ~/note.txt").CombinedOutput(); err != nil {
+		t.Fatalf("write a file over ssh: %v %q", err, out)
+	}
+	postWant(t, portal+"/api/boxes/api/sleep", http.StatusNoContent)
+	states := heldStates(t, b.Key)
+	if !slices.ContainsFunc(states, func(s string) bool { return strings.HasSuffix(s, "-box=paused") }) {
+		t.Fatalf("the asleep Box's containers %q, want its Box paused", states)
+	}
+	eventually(t, time.Minute, "the asleep Box's slot free", func() bool { return !roomHolds(t, l, b.Key) })
+	out, err := c.ssh(c.host, "cat ~/note.txt").CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "kept" {
+		t.Fatalf("ssh api.moor to the asleep Box: %v %q, want it woken with the file", err, out)
+	}
+	if got, err := l.db.BoxByKey(context.Background(), b.Key); err != nil || got.State != domain.HeldBoxRunning {
+		t.Fatalf("after the ssh the Box reads %+v, %v, want running", got.State, err)
+	}
+	t.Logf("woken by ssh: %q, containers %q", out, heldStates(t, b.Key))
+	del, err := http.NewRequest(http.MethodDelete, portal+"/api/boxes/api", nil)
+	must(t, err)
+	resp, err = http.DefaultClient.Do(del)
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
+	l.cancel(t)
+}
+
+func postWant(t *testing.T, url string, want int) {
+	t.Helper()
+	resp, err := http.Post(url, "application/json", nil)
+	must(t, err)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		t.Fatalf("POST %s: %s, want %d", url, resp.Status, want)
+	}
+}
+
+// roomHolds says whether the room the host's last pass stored names the held Box key among what holds its slots.
+func roomHolds(t *testing.T, l *lazyTask, key domain.TaskID) bool {
+	t.Helper()
+	ms, err := l.db.Machines(context.Background())
+	must(t, err)
+	return slices.ContainsFunc(ms, func(m domain.Machine) bool {
+		return m.Room != nil && slices.ContainsFunc(m.Room.Boxes, func(h domain.BoxHolder) bool { return h.Key == key })
+	})
+}
+
+// heldStates is each container of the held Box key with its Docker state.
+func heldStates(t *testing.T, key domain.TaskID) []string {
+	t.Helper()
+	out := mustRun(t, "docker", "ps", "-a", "--filter", "label=moor.task="+string(key), "--format", "{{.Names}} {{.State}}")
+	return strings.Fields(strings.ReplaceAll(strings.TrimSpace(out), " ", "="))
+}
