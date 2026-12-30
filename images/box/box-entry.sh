@@ -17,6 +17,7 @@ w=/proc/$(cat /run/user/$(id -u)/docker.pid)/root/sys/fs/cgroup/work/cgroup.proc
 [ ! -w "$w" ] || echo $$ >"$w"
 . $HOME/.ssh/session-env
 [ $# -gt 0 ] || set -- ${SSH_ORIGINAL_COMMAND:+-c "$SSH_ORIGINAL_COMMAND"}
+[ $# -gt 0 ] || cd /workspace 2>/dev/null
 exec nsenter -U --preserve-credentials -t "$(cat /run/user/$(id -u)/docker.pid)" /bin/bash "$@"
 EOF
 chmod 755 $HOME/.ssh/ns-shell
@@ -70,6 +71,7 @@ PasswordAuthentication no
 PerSourcePenalties no
 AuthorizedKeysFile $HOME/.ssh/authorized_keys
 ForceCommand $HOME/.ssh/ns-shell
+Subsystem sftp /usr/lib/openssh/sftp-server
 EOF
 rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
 (Xvfb :0 -screen 0 1920x1080x24 -nolisten tcp >>$run/desktop.log 2>&1 &)

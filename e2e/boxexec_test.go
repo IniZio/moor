@@ -7,7 +7,7 @@ import (
 )
 
 // The desk's exec tools, called with the task's token as the desk calls them, run a command in a Box, leave one that
-// outlives its wait running with an id, and kill it.
+// outlives its wait running with an id, and kill it. A person then reaches the same Box with ssh.
 func TestTheExecToolsRunWaitOutAndKillACommandInABox(t *testing.T) {
 	l := newNamedBoxTask(t)
 	tool := func(name string, args map[string]any) string {
@@ -29,5 +29,6 @@ func TestTheExecToolsRunWaitOutAndKillACommandInABox(t *testing.T) {
 	if out := tool("box_exec_kill", map[string]any{"name": "web", "exec": n}); !regexp.MustCompile(`^exit 143 after \d+s\n$`).MatchString(out) {
 		t.Errorf("box_exec_kill of exec %d: %q", n, out)
 	}
+	sshIntoBox(t, l, "web")
 	l.cancel(t)
 }

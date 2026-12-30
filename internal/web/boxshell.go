@@ -29,10 +29,7 @@ func (s *server) boxShell(w http.ResponseWriter, r *http.Request) {
 		refusal(w, r, http.StatusForbidden, why)
 		return
 	}
-	holder, here, err := s.deps.Terms.TermHolder(r.Context(), id)
-	if err == nil {
-		err = s.runsBox(r.Context(), id, r.URL.Query().Get("box"))
-	}
+	holder, here, err := s.boxHolder(r.Context(), id, r.URL.Query().Get("box"))
 	if err == nil && !here {
 		err = s.hop(w, r, holder, "/internal/box-shell/"+string(id))
 	}
@@ -87,6 +84,16 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	}()
 	go ping(ctx, c)
 	shellIn(ctx, c, st)
+}
+
+// boxHolder says where the task's Box asked is served, here or at the holder another replica named, and refuses a Box
+// that does not run with why.
+func (s *server) boxHolder(ctx context.Context, id domain.TaskID, asked string) (string, bool, error) {
+	holder, here, err := s.deps.Terms.TermHolder(ctx, id)
+	if err == nil {
+		err = s.runsBox(ctx, id, asked)
+	}
+	return holder, here, err
 }
 
 // runsBox refuses, with why, a shell in a Box the task's rows do not tell as running. An empty name is main.
