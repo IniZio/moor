@@ -124,5 +124,7 @@ func (r *Runner) clone(ctx context.Context, j *job, s wire.ForgeClone, repo doma
 	if s.Images != nil {
 		im = *s.Images
 	}
-	return r.checkOutBeside(ctx, j, s.Fence, r.fill(ctx, s.Fence, im, s.Repo, repo))
+	b := r.fill(ctx, s.Fence, im, s.Repo, repo)
+	b.c.Guard = true
+	return r.checkOutBeside(ctx, j, s.Fence, b)
 }

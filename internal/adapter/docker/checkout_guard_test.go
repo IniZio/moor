@@ -130,3 +130,15 @@ func TestACheckoutInAHeldBoxStartsAgainAfterOneOfItsOwnWasCutShort(t *testing.T)
 		t.Fatalf("a checkout moor began and did not end gave %v: %s, want it checked out afresh", err, out)
 	}
 }
+
+func TestAGuardedCheckoutAfterAFailedOneTakesTheFilesPlacedBeforeItAsMoors(t *testing.T) {
+	t.Parallel()
+	url, ws := localRepo(t), t.TempDir()
+	script := strings.ReplaceAll(placeScript, "/workspace", ws)
+	if out, err := exec.Command("sh", "-c", script, "sh", strings.TrimPrefix(url, "file://"), "", "app", "README.md").CombinedOutput(); err != nil {
+		t.Fatalf("place: %v: %s", err, out)
+	}
+	if out, err := guardedCheckout(t, url, ws); err != nil || !strings.Contains(out, "main at ") {
+		t.Fatalf("a checkout after the placement gave %v: %s, want it checked out", err, out)
+	}
+}

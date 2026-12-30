@@ -105,3 +105,20 @@ func TestAStartInAHeldBoxThatDoesNotRunIsRefusedPlainly(t *testing.T) {
 		t.Errorf("the refused start brought up %d launches, want none", n)
 	}
 }
+
+func TestACloneUnderAHeldBoxsFenceRefusesAFolderMoorDidNotCheckOut(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	g.session = s
+	if err := call(g.ctx, s, wire.KindBoxMake, heldMake(), &wire.BoxMakeReply{}); err != nil {
+		t.Fatal(err)
+	}
+	if e := <-cloneOf(g, wire.ForgeClone{Fence: heldMake().Fence, Repo: wire.RepoStart{Repo: docsSite}, Images: &portalImages}); e.err != nil {
+		t.Fatalf("the clone gave %v", e.err)
+	}
+	readers := g.host.askedReaders()
+	if len(readers) != 1 || readers[0].Dir != "docs-site" || !readers[0].Guard {
+		t.Fatalf("the clone checked out %+v, want docs-site guarded, as a person's own clone may sit there", readers)
+	}
+}

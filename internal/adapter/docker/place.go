@@ -20,7 +20,8 @@ type Place struct {
 // placeScript writes each file the commit holds, then lists the ones written in /workspace/.moor-imports/<dir>, which
 // the desk's harness imports. A file the commit lacks, or whose blob the mirror lacks, is left out. It prints the commit,
 // nothing for a commit the mirror lacks, as a fork's pull request head is.
-// It holds the work tree's lock, as a checkout does, and a tree already checked out keeps its own files and commit.
+// It holds the work tree's lock, as a checkout does, and a tree already checked out keeps its own files and commit. It
+// marks the tree begun by moor, so a guarded checkout after one that failed takes the placed files as moor's own.
 const placeScript = `set -eu
 mirror=$1 commit=$2 dir=$3
 shift 3
@@ -37,6 +38,8 @@ if [ -f "/workspace/$dir/.git/moor-checkout" ]; then
 	exit 0
 fi
 head=$(git --git-dir="$mirror" rev-parse --verify -q "${commit:-HEAD}^{commit}") || { rm -f "$list"; exit 0; }
+mkdir -p "/workspace/$dir/.git"
+: >"/workspace/$dir/.git/moor-begun"
 for f; do
 	if git --git-dir="$mirror" cat-file blob "$head:$f" >"/workspace/$dir/.$f.moor" 2>/dev/null; then
 		mv -f "/workspace/$dir/.$f.moor" "/workspace/$dir/$f"
