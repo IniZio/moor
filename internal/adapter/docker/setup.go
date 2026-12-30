@@ -84,6 +84,8 @@ const (
 
 var setupPoll = 2 * time.Second
 
+const setupFirstPoll = 100 * time.Millisecond
+
 // Setup runs the repository's setup line in the task's Box n, in the work tree as the Box user, once: a line that worked
 // is not run again, and Setup gives the tail of its output then and every time after. A failure gives the last lines
 // of its output, which say why.
@@ -170,7 +172,7 @@ func setupKeeping(ctx context.Context, w workTree, line string, keep, limit int,
 		return "", fmt.Errorf("start the setup line: %w", err)
 	}
 	teller := tailTeller{tell: tail}
-	for {
+	for pause := min(setupFirstPoll, setupPoll); ; pause = min(pause*2, setupPoll) {
 		got, err := boxScript(ctx, box, setupLook, strconv.Itoa(keep), strconv.Itoa(limit), dir)
 		if err != nil {
 			return "", fmt.Errorf("look at the setup line: %w", err)
@@ -182,7 +184,7 @@ func setupKeeping(ctx context.Context, w workTree, line string, keep, limit int,
 		}
 		teller.offer(output, time.Now())
 		select {
-		case <-time.After(setupPoll):
+		case <-time.After(pause):
 		case <-ctx.Done():
 			return "", fmt.Errorf("the setup line is still running: %w", ctx.Err())
 		}

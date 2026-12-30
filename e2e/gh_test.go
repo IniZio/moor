@@ -184,8 +184,8 @@ func TestGhInTheBoxWorksOnTheTasksRepositoryAndAMergeIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	fake := &fakeGraph{}
 	caPEM, apiAddr := fakeAPIOverTLS(t, fake, "other-api.test")
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
+	runnerBin := build(t, "cmd/runner")
 	prefix := "moorgh-" + randHex(t, 4)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {

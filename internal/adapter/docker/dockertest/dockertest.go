@@ -90,15 +90,19 @@ func Owned(args []string) []string {
 }
 
 // Main runs a package's tests. When they run against Docker it first sweeps what ended runs left, and hands its label
-// to every runner the tests start.
-func Main(m *testing.M) {
+// to every runner the tests start. Each of after runs once the tests are over.
+func Main(m *testing.M, after ...func()) {
 	if os.Getenv("MOOR_TEST_DOCKER") == "1" {
 		if err := prepare(); err != nil {
 			fmt.Fprintf(os.Stderr, "dockertest: %v\n", err)
 			os.Exit(1)
 		}
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	for _, f := range after {
+		f()
+	}
+	os.Exit(code)
 }
 
 func prepare() error {

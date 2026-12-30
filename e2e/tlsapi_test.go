@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -80,12 +79,7 @@ func trustingProxy(t *testing.T, dir, prefix string, caPEM []byte) string {
 // once the runner made it.
 func apiAlias(t *testing.T, dir, prefix string, id domain.TaskID, apiAddr string, also ...string) string {
 	t.Helper()
-	bin := dir + "/tcpfwd"
-	cmd := exec.Command("go", "build", "-o", bin, "./testdata/tcpfwd")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if o, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build the forwarder: %v: %s", err, o)
-	}
+	bin := compiled(t, "./testdata/tcpfwd", []string{"CGO_ENABLED=0"})
 	name := prefix + "-ghapi"
 	mustRun(t, "docker", "run", "-d", "--name", name, "--network", "none", "-e", "LISTEN=:443", "-e", "TARGET="+apiAddr,
 		"-v", bin+":/tcpfwd:ro", "alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f", "/tcpfwd")

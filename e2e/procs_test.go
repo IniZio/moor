@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -47,14 +48,65 @@ func randHex(t *testing.T, n int) string {
 	return hex.EncodeToString(b)
 }
 
-// build compiles a command of this module into dir.
-func build(t *testing.T, dir, pkg string) string {
+// build compiles a command of this module, once for the whole run: the tests start the same binary and none changes it.
+func build(t *testing.T, pkg string) string {
 	t.Helper()
-	out := filepath.Join(dir, filepath.Base(pkg))
-	if b, err := exec.Command("go", "build", "-o", out, "../"+pkg).CombinedOutput(); err != nil {
-		t.Fatalf("build %s: %v: %s", pkg, err, b)
+	return compiled(t, "../"+pkg, nil)
+}
+
+// builds holds each binary the run compiled, by its source and environment, in a folder the run removes at its end.
+var builds = struct {
+	sync.Mutex
+	dir string
+	by  map[string]*compile
+}{by: map[string]*compile{}}
+
+type compile struct {
+	once sync.Once
+	path string
+	err  error
+}
+
+// compiled gives the path of src built with env added, building it on the first call and making the rest wait for that
+// build. A test that needs a build of its own makes it with go build itself.
+func compiled(t *testing.T, src string, env []string) string {
+	t.Helper()
+	key := src + " " + strings.Join(env, " ")
+	builds.Lock()
+	if builds.dir == "" {
+		dir, err := os.MkdirTemp("", "moor-e2e-bin-")
+		if err != nil {
+			builds.Unlock()
+			t.Fatal(err)
+		}
+		builds.dir = dir
 	}
-	return out
+	c, ok := builds.by[key]
+	if !ok {
+		c = &compile{path: filepath.Join(builds.dir, fmt.Sprintf("%02d-%s", len(builds.by), filepath.Base(src)))}
+		builds.by[key] = c
+	}
+	builds.Unlock()
+	c.once.Do(func() {
+		cmd := exec.Command("go", "build", "-o", c.path, src)
+		cmd.Env = append(os.Environ(), env...)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			c.err = fmt.Errorf("%w: %s", err, b)
+		}
+	})
+	if c.err != nil {
+		t.Fatalf("build %s: %v", src, c.err)
+	}
+	return c.path
+}
+
+// removeBuilds deletes the run's binaries once its tests are over.
+func removeBuilds() {
+	builds.Lock()
+	defer builds.Unlock()
+	if builds.dir != "" {
+		_ = os.RemoveAll(builds.dir)
+	}
 }
 
 // proc is a started process whose output goes to a file the test prints when it fails.
@@ -125,6 +177,8 @@ func (pt *portal) start(t *testing.T) {
 		"PORTAL_LISTEN=" + pt.addr, "PORTAL_DATABASE_URL=" + pt.dsn, "PORTAL_USER_HEADER=" + userHeader,
 		"PORTAL_SECRET_KEY=" + secretKey, "PORTAL_PUBLIC_URL=http://" + pt.addr,
 		"PORTAL_CPU_FLOOR=0", "PORTAL_SWAP_FLOOR=0",
+		// The default settles a runner link every 2 s, which a test waits on at each step of a task.
+		"PORTAL_LINK_TICK=200ms",
 	}
 	env = append(env, pt.env...)
 	track(t, func(k *tracked) {
@@ -199,11 +253,12 @@ func eventually(t *testing.T, limit time.Duration, what string, ok func() bool) 
 func waitFor(limit time.Duration, ok func() bool) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	for !ok() {
+	// Ask again soon at first, and less often as the wait goes on: most conditions hold within a second.
+	for pause := 10 * time.Millisecond; !ok(); pause = min(pause*2, 250*time.Millisecond) {
 		select {
 		case <-ctx.Done():
 			return false
-		case <-time.After(250 * time.Millisecond):
+		case <-time.After(pause):
 		}
 	}
 	return true

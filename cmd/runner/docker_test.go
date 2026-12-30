@@ -48,6 +48,7 @@ func realHostWith(t *testing.T, fallback docker.Images) (uncloned, string) {
 	if os.Getenv(dockerEnv) != "1" {
 		t.Skipf("%s is not 1: this test starts real containers, run it with make test-docker", dockerEnv)
 	}
+	t.Parallel()
 	b := make([]byte, 4)
 	if _, err := rand.Read(b); err != nil {
 		t.Fatal(err)
