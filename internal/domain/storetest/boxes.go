@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,8 +26,15 @@ type BoxStore interface {
 	BoxesOn(ctx context.Context, host domain.RunnerID) ([]domain.Box, error)
 	// SetBoxState records the Box's state and the host it lives on.
 	SetBoxState(ctx context.Context, key domain.TaskID, host domain.RunnerID, state domain.HeldBoxState, at time.Time) error
-	// SetBoxTask records the task working in the Box now, empty for none.
-	SetBoxTask(ctx context.Context, key domain.TaskID, task domain.TaskID, at time.Time) error
+	// ClaimBox gives the Box to task, only while no task has it and it is running or asleep: domain.ErrNotFound otherwise.
+	// It raises the Box's holds by one.
+	ClaimBox(ctx context.Context, key, task domain.TaskID, at time.Time) error
+	// FreeBox takes the Box back from task, only while task is the one that has it: domain.ErrNotFound otherwise. It
+	// raises the Box's holds by one.
+	FreeBox(ctx context.Context, key, task domain.TaskID, at time.Time) error
+	// Save writes a task, and Load reads it back: a task started in a Box reads its Box.
+	Save(ctx context.Context, w domain.TaskWrite) (domain.Task, error)
+	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	// NoteBoxUse records a person's use of the Box at at, unless a later use is recorded.
 	NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error
 	// DeleteBox removes the Box's row.
@@ -53,6 +61,11 @@ func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
 		{"a Box moves only from the state it is in, with its reason", boxMovesFrom},
 		{"every Box lists by owner then name", boxesAll},
 		{"a Box keeps its newest use", boxUse},
+		{"two claims of one Box give it to one task", boxClaimedOnce},
+		{"a Box not running or asleep is not claimed", boxClaimNeedsARunningBox},
+		{"only the task that has a Box frees it", boxFreedByItsTask},
+		{"a Box counts every claim and free in its holds", boxHolds},
+		{"a task reads the Box it started in, none once the Box is deleted", boxOfATask},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -124,7 +137,7 @@ func boxMoves(t *testing.T, s BoxStore) {
 	if err := s.SetBoxState(ctx, other.Key, "m2", domain.HeldBoxRunning, later); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetBoxTask(ctx, b.Key, "12", later.Add(time.Minute)); err != nil {
+	if err := s.ClaimBox(ctx, b.Key, "12", later.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.BoxByKey(ctx, b.Key)
@@ -135,7 +148,7 @@ func boxMoves(t *testing.T, s BoxStore) {
 	if err != nil || len(on) != 1 || on[0].Key != b.Key {
 		t.Errorf("on m1 %+v, %v, want kai's api alone", on, err)
 	}
-	if err := s.SetBoxTask(ctx, b.Key, "", later); err != nil {
+	if err := s.FreeBox(ctx, b.Key, "12", later); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.BoxByKey(ctx, b.Key); got.Task != "" {
@@ -190,7 +203,8 @@ func boxMissing(t *testing.T, s BoxStore) {
 	}
 	for name, err := range map[string]error{
 		"state":  s.SetBoxState(ctx, key, "m1", domain.HeldBoxRunning, boxAt),
-		"task":   s.SetBoxTask(ctx, key, "12", boxAt),
+		"claim":  s.ClaimBox(ctx, key, "12", boxAt),
+		"free":   s.FreeBox(ctx, key, "12", boxAt),
 		"delete": s.DeleteBox(ctx, key),
 	} {
 		if !errors.Is(err, domain.ErrNotFound) {
@@ -253,5 +267,140 @@ func boxUse(t *testing.T, s BoxStore) {
 	}
 	if err := s.NoteBoxUse(ctx, "box-999", later); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("use of a missing Box: %v, want not found", err)
+	}
+}
+
+func runningBox(t *testing.T, s BoxStore, name domain.BoxName) domain.Box {
+	t.Helper()
+	b := makeBox(t, s, "kai", name)
+	if err := s.SetBoxState(context.Background(), b.Key, "m1", domain.HeldBoxRunning, boxAt); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func boxClaimedOnce(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := runningBox(t, s, "api")
+	tasks := []domain.TaskID{"11", "12", "13", "14"}
+	errs := make([]error, len(tasks))
+	var wg sync.WaitGroup
+	for i, task := range tasks {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = s.ClaimBox(ctx, b.Key, task, boxAt.Add(time.Minute))
+		}()
+	}
+	wg.Wait()
+	won := -1
+	for i, err := range errs {
+		switch {
+		case err == nil && won < 0:
+			won = i
+		case err == nil:
+			t.Errorf("tasks %s and %s both took the Box", tasks[won], tasks[i])
+		case !errors.Is(err, domain.ErrNotFound):
+			t.Errorf("task %s lost with %v, want not found", tasks[i], err)
+		}
+	}
+	got, err := s.BoxByKey(ctx, b.Key)
+	if won < 0 || err != nil || got.Task != tasks[won] {
+		t.Fatalf("after four claims the Box reads %+v, %v, want task %v working in it", got, err, won)
+	}
+}
+
+func boxClaimNeedsARunningBox(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	asleep := runningBox(t, s, "sleeper")
+	if err := s.MoveBox(ctx, asleep.Key, domain.HeldBoxRunning, domain.HeldBoxAsleep, "", boxAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClaimBox(ctx, asleep.Key, "12", boxAt.Add(time.Minute)); err != nil {
+		t.Errorf("a claim of an asleep Box: %v, want it taken", err)
+	}
+	for _, state := range []domain.HeldBoxState{domain.HeldBoxCreating, domain.HeldBoxStopped, domain.HeldBoxFailed, domain.HeldBoxDeleted} {
+		b := makeBox(t, s, "kai", domain.BoxName("is-"+string(state)))
+		if err := s.SetBoxState(ctx, b.Key, "m1", state, boxAt); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ClaimBox(ctx, b.Key, "12", boxAt.Add(time.Minute)); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("a claim of a %s Box: %v, want not found", state, err)
+		}
+		if got, _ := s.BoxByKey(ctx, b.Key); got.Task != "" || got.Holds != 0 || !got.ChangedAt.Equal(boxAt) {
+			t.Errorf("a refused claim of a %s Box left %+v, want it as it was", state, got)
+		}
+	}
+}
+
+func boxFreedByItsTask(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := runningBox(t, s, "api")
+	if err := s.ClaimBox(ctx, b.Key, "12", boxAt); err != nil {
+		t.Fatal(err)
+	}
+	later := boxAt.Add(time.Minute)
+	for name, task := range map[string]domain.TaskID{"another task": "13", "no task": ""} {
+		if err := s.FreeBox(ctx, b.Key, task, later); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("a free by %s: %v, want not found", name, err)
+		}
+	}
+	if got, _ := s.BoxByKey(ctx, b.Key); got.Task != "12" || got.Holds != 1 || !got.ChangedAt.Equal(boxAt) {
+		t.Fatalf("refused frees left %+v, want task 12 working in it with 1 hold", got)
+	}
+	if err := s.ClaimBox(ctx, b.Key, "13", later); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a claim of a Box task 12 has: %v, want not found", err)
+	}
+	if err := s.FreeBox(ctx, b.Key, "12", later); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FreeBox(ctx, b.Key, "12", later); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a second free by task 12: %v, want not found", err)
+	}
+}
+
+func boxHolds(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := runningBox(t, s, "api")
+	steps := []struct {
+		name string
+		do   func() error
+	}{
+		{"made", func() error { return nil }},
+		{"claimed", func() error { return s.ClaimBox(ctx, b.Key, "12", boxAt) }},
+		{"freed", func() error { return s.FreeBox(ctx, b.Key, "12", boxAt) }},
+		{"claimed again", func() error { return s.ClaimBox(ctx, b.Key, "13", boxAt) }},
+	}
+	for want, step := range steps {
+		if err := step.do(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if got, err := s.BoxByKey(ctx, b.Key); err != nil || got.Holds != int64(want) {
+			t.Errorf("a Box %s holds %d, %v, want %d", step.name, got.Holds, err, want)
+		}
+	}
+}
+
+func boxOfATask(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := makeBox(t, s, "kai", "api")
+	in, out := person("in"), person("out")
+	in.InBox = b.Key
+	for _, task := range []domain.Task{in, out} {
+		if _, err := s.Save(ctx, domain.TaskWrite{Task: task, Create: true, Events: eventsFrom(task.ID, 1, 1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.Load(ctx, "in"); err != nil || got.InBox != b.Key {
+		t.Errorf("the task started in Box %s reads %q, %v", b.Key, got.InBox, err)
+	}
+	if got, err := s.Load(ctx, "out"); err != nil || got.InBox != "" {
+		t.Errorf("a task started in no Box reads %q, %v", got.InBox, err)
+	}
+	if err := s.DeleteBox(ctx, b.Key); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Load(ctx, "in"); err != nil || got.InBox != "" {
+		t.Errorf("after its Box was deleted the task reads %q, %v, want none", got.InBox, err)
 	}
 }

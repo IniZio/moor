@@ -62,6 +62,8 @@ type HeldBoxes interface {
 	MakeBox(ctx context.Context, b domain.Box) (domain.Box, error)
 	SetBoxState(ctx context.Context, key domain.TaskID, host domain.RunnerID, state domain.HeldBoxState, at time.Time) error
 	MoveBox(ctx context.Context, key domain.TaskID, from, to domain.HeldBoxState, reason string, at time.Time) error
+	ClaimBox(ctx context.Context, key, task domain.TaskID, at time.Time) error
+	FreeBox(ctx context.Context, key, task domain.TaskID, at time.Time) error
 	DeleteBox(ctx context.Context, key domain.TaskID) error
 	NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error
 }

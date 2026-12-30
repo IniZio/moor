@@ -11,14 +11,14 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const selectBoxes = `SELECT id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, created_at, changed_at FROM boxes `
+const selectBoxes = `SELECT id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, holds, created_at, changed_at FROM boxes `
 
 func scanBox(row pgx.CollectableRow) (domain.Box, error) {
 	var b domain.Box
 	var host, task *string
 	var sleep int64
 	var used *time.Time
-	if err := row.Scan(&b.ID, &b.Key, &b.Owner, &b.Name, &host, &b.State, &b.Reason, &task, &sleep, &used, &b.CreatedAt, &b.ChangedAt); err != nil {
+	if err := row.Scan(&b.ID, &b.Key, &b.Owner, &b.Name, &host, &b.State, &b.Reason, &task, &sleep, &used, &b.Holds, &b.CreatedAt, &b.ChangedAt); err != nil {
 		return domain.Box{}, fmt.Errorf("scan box: %w", err)
 	}
 	if host != nil {
@@ -72,7 +72,7 @@ func nullText[T ~string](v T) *string {
 
 func (s *Store) MakeBox(ctx context.Context, b domain.Box) (domain.Box, error) {
 	rows, err := s.db.Query(ctx, `INSERT INTO boxes (owner, name, machine_id, state, task_id, sleep_after_seconds, created_at, changed_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, created_at, changed_at`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, holds, created_at, changed_at`,
 		string(b.Owner), string(b.Name), nullText(b.Host), string(b.State), nullText(b.Task), int64(b.SleepAfter/time.Second), b.CreatedAt, b.ChangedAt)
 	if err != nil {
 		return domain.Box{}, fmt.Errorf("make box: %w", err)
@@ -115,8 +115,27 @@ func (s *Store) SetBoxState(ctx context.Context, key domain.TaskID, host domain.
 	return s.changeBox(ctx, "set box state", "machine_id = $2, state = $3, changed_at = $4", key, nullText(host), string(state), at)
 }
 
-func (s *Store) SetBoxTask(ctx context.Context, key, task domain.TaskID, at time.Time) error {
-	return s.changeBox(ctx, "set box task", "task_id = $2, changed_at = $3", key, nullText(task), at)
+// ClaimBox is one compare-and-set, so two tasks that start in one Box at once cannot both take it.
+func (s *Store) ClaimBox(ctx context.Context, key, task domain.TaskID, at time.Time) error {
+	n, err := s.exec(ctx, "claim box", "UPDATE boxes SET task_id = $2, holds = holds + 1, changed_at = $3 WHERE key = $1 AND $2::text <> '' AND task_id IS NULL AND state IN ('running', 'asleep')", string(key), string(task), at)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("claim box %s for task %s: %w", key, task, domain.ErrNotFound)
+	}
+	return nil
+}
+
+func (s *Store) FreeBox(ctx context.Context, key, task domain.TaskID, at time.Time) error {
+	n, err := s.exec(ctx, "free box", "UPDATE boxes SET task_id = NULL, holds = holds + 1, changed_at = $3 WHERE key = $1 AND task_id = $2", string(key), string(task), at)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("free box %s from task %s: %w", key, task, domain.ErrNotFound)
+	}
+	return nil
 }
 
 func (s *Store) NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error {
