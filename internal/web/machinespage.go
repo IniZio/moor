@@ -62,7 +62,7 @@ type machineRowView struct {
 	CanSays  string
 	CanStops bool
 	CanFails []canLineView
-	Slots   slotsView
+	Slots    slotsView
 }
 
 // slotsView is a host's slots as its row shows them. Show is false until the host has a number to show. Set is true when
@@ -96,6 +96,17 @@ func slotsViewOf(m domain.Machine, state domain.MachineState, now time.Time) slo
 type canLineView struct {
 	Mark, Text string
 	OK         bool
+}
+
+// withCan fills the row's lines of the host check, its one sentence, and the lines the host fails.
+func (v *machineRowView) withCan(f domain.HostFacts) {
+	v.Can = canLines(f)
+	v.CanSays, v.CanStops = f.Summary(), len(f.Stopping()) > 0
+	for _, l := range v.Can {
+		if !l.OK {
+			v.CanFails = append(v.CanFails, l)
+		}
+	}
 }
 
 const runnerOlder = "This host's runner is older and does not report what it can do."
@@ -220,13 +231,7 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 	v.Slots = slotsViewOf(m, state, now)
 	switch {
 	case m.Can != nil:
-		v.Can = canLines(*m.Can)
-		v.CanSays, v.CanStops = m.Can.Summary(), len(m.Can.Stopping()) > 0
-		for _, l := range v.Can {
-			if !l.OK {
-				v.CanFails = append(v.CanFails, l)
-			}
-		}
+		v.withCan(*m.Can)
 	case !m.HeardAt.IsZero():
 		v.CanNote = runnerOlder
 	}
