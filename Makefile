@@ -151,11 +151,13 @@ assets: idiomorph
 lint:
 	@$(HOST_SLOT) lint-held
 
+LINT_GOFLAGS_WITHOUT_OPTIMISING := $(GOFLAGS) '-gcflags=all=-N -l'
+lint-held: export GOFLAGS := $(LINT_GOFLAGS_WITHOUT_OPTIMISING)
 lint-held: $(CSS)
 	go list -f '{{.Dir}}' ./... | xargs -P 4 -n 10 golangci-lint fmt --diff
 	go vet ./...
 	go vet -tags realrun ./e2e/
-	golangci-lint run --allow-parallel-runners ./...
+	GOGC=400 golangci-lint run --allow-parallel-runners ./...
 
 lint-selftest:
 	sh lint/selftest.sh
