@@ -1,0 +1,56 @@
+#!/bin/sh
+# Installs the moor command of build {{.Build}} into ~/.local/bin. It needs curl, tar and sha256sum or shasum, and no root.
+set -eu
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+base={{.Base}}
+
+os=$(uname -s)
+arch=$(uname -m)
+case "$os" in
+Linux) os=linux ;;
+Darwin) os=darwin ;;
+*) fail "moor publishes its command for Linux and macOS, not $os." ;;
+esac
+case "$arch" in
+x86_64 | amd64) arch=amd64 ;;
+aarch64 | arm64) arch=arm64 ;;
+*) fail "moor publishes its command for x86_64 and arm64 processors, not $arch." ;;
+esac
+[ -n "${HOME:-}" ] || fail "HOME is not set, so there is no folder to put moor in."
+command -v curl >/dev/null 2>&1 || fail "curl is not installed, so moor cannot be downloaded."
+if command -v sha256sum >/dev/null 2>&1; then
+	sum=sha256sum
+elif command -v shasum >/dev/null 2>&1; then
+	sum="shasum -a 256"
+else
+	fail "Neither sha256sum nor shasum is installed, so the download cannot be checked."
+fi
+
+asset="{{.Asset}}"
+dir=$(mktemp -d) || fail "Could not make a temporary folder."
+trap 'rm -rf "$dir"' EXIT
+
+curl -fsSL -o "$dir/$asset" "$base/$asset" || fail "Could not download $base/$asset."
+curl -fsSL -o "$dir/$asset.sha256" "$base/$asset.sha256" || fail "Could not download $base/$asset.sha256."
+want=$(cut -d ' ' -f 1 "$dir/$asset.sha256")
+got=$($sum "$dir/$asset" | cut -d ' ' -f 1)
+[ -n "$want" ] && [ "$want" = "$got" ] || fail "The download does not match its checksum, so nothing was installed."
+tar -xzf "$dir/$asset" -C "$dir" moor || fail "Could not unpack $asset."
+
+dest="$HOME/.local/bin"
+mkdir -p "$dest" || fail "Could not make $dest."
+chmod 755 "$dir/moor"
+# A rename replaces a moor that is running, which copying over it would not.
+mv "$dir/moor" "$dest/moor.new" && mv "$dest/moor.new" "$dest/moor" || fail "Could not put moor in $dest."
+
+echo "Installed moor {{.Build}} to $dest/moor."
+case ":${PATH:-}:" in
+*":$dest:"*) ;;
+*) echo 'export PATH="$HOME/.local/bin:$PATH"' ;;
+esac
+echo {{.Login}}

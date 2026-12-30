@@ -38,6 +38,8 @@ type Config struct {
 	PublicURL string
 	// Build names the build serving the pages, which each carry it in their head. Left empty, it reads "dev".
 	Build string
+	// ReleaseURL is where releases live, each under v<build>. Left empty, /install.sh says the portal publishes no command.
+	ReleaseURL string
 	// DirectSignIn sends a signed-out browser straight to the SignIn's provider, with no sign-in page.
 	DirectSignIn bool
 	// Poll is how often a task_wait reads the task, as a stream does. Zero is 1s.
@@ -310,6 +312,7 @@ func (s *server) openRoutes(r chi.Router, static fs.FS, guard func(http.Handler)
 	r.NotFound(s.notFound)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	r.Get("/readyz", s.readyz)
+	s.installRoute(r)
 	r.Handle("/static/*", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
 	s.screenRoutes(r)
 }
