@@ -9,7 +9,16 @@ fail=0
 total=0
 check() {
 	total=$((total + 1))
-	if "$@"; then echo "ok   agent-test-guard: $name"; else echo "FAIL agent-test-guard: $name"; fail=1; fi
+	if "$@"; then echo "ok   agent-test-guard: $name"; else
+		echo "FAIL agent-test-guard: $name"
+		fail=1
+		diagnose
+	fi
+}
+diagnose() {
+	echo "     awk is $(command -v awk), the last run exited ${rc:-unset}, its stdout and stderr follow"
+	sed 's/^/     out: /' "$dir/out" 2>/dev/null | head -n 5
+	sed 's/^/     err: /' "$dir/err" 2>/dev/null | head -n 5
 }
 runs() {
 	rc=0
@@ -85,38 +94,38 @@ go test -count=1 ./cmd/portal > /tmp/out.txt
 EOF
 
 name="a refused line names the narrow command"
-refused 'make test' && grep -q 'make test-changed' "$dir/err" && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+refused 'make test' && grep -q 'make test-changed' "$dir/err" && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 name="a refused Docker line names make test-docker RUN"
-refused 'go test -tags realrun ./e2e' && grep -q "make test-docker RUN=" "$dir/err" && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+refused 'go test -tags realrun ./e2e' && grep -q "make test-docker RUN=" "$dir/err" && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 name="a one-word WHOLE is named in the refusal"
-refused 'WHOLE=full make ci' && grep -q "WHOLE='full' is not a reason in words" "$dir/err" && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+refused 'WHOLE=full make ci' && grep -q "WHOLE='full' is not a reason in words" "$dir/err" && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 name="a WHOLE reason is not refused for go test either"
-allowed "WHOLE='reason in words' go test -race ./..." && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+allowed "WHOLE='reason in words' go test -race ./..." && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 
 hook() { printf '{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s}' "$1" "$2" | sh "$guard" >"$dir/out" 2>"$dir/err"; }
 hook_rc() { rc=0; hook "$@" || rc=$?; }
 name="a hook payload holding make ci is refused on stderr with exit 2"
 hook_rc Bash '{"command":"make ci","description":"run the gate"}'
-{ [ "$rc" = 2 ] && two_lines && [ ! -s "$dir/out" ]; } && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+{ [ "$rc" = 2 ] && two_lines && [ ! -s "$dir/out" ]; } && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 name="a hook payload holding make test-changed is allowed"
 hook_rc Bash '{"command":"make test-changed"}'
-[ "$rc" = 0 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+[ "$rc" = 0 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 name="a hook payload with escaped quotes and a newline is read"
 hook_rc Bash '{"command":"cd x\nbash -c \"make ci\""}'
-[ "$rc" = 2 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+[ "$rc" = 2 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 name="a hook payload with the command after other keys is read"
 hook_rc Bash '{"description":"tests","timeout":120000,"command":"go test -race -count=1 ./..."}'
-[ "$rc" = 2 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+[ "$rc" = 2 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 name="a hook payload for a tool with no command is allowed"
 hook_rc Read '{"file_path":"/home/me/moor/Makefile"}'
-[ "$rc" = 0 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+[ "$rc" = 0 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 name="a command read from stdin is judged like an argument"
 rc=0
 printf 'cd x && make ci\n' | sh "$guard" >/dev/null 2>"$dir/err" || rc=$?
-{ [ "$rc" = 2 ] && two_lines; } && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+{ [ "$rc" = 2 ] && two_lines; } && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 name="an empty command is allowed"
 rc=0
 printf '' | sh "$guard" >/dev/null 2>&1 || rc=$?
-[ "$rc" = 0 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; }
+[ "$rc" = 0 ] && echo "ok   agent-test-guard: $name" || { echo "FAIL agent-test-guard: $name"; fail=1; diagnose; }
 echo "agent-test-guard: $total command lines judged"
 exit "$fail"

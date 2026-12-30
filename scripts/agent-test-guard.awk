@@ -60,8 +60,9 @@ function words(v,    k, j, w, c) {
 	for (j = 1; j <= k; j++) if (w[j] != "") c++
 	return c
 }
-function reason_ok() { return words(ev["WHOLE"]) >= 2 }
-function weak() { return ("WHOLE" in ev) && ev["WHOLE"] != "" && !reason_ok() ? ev["WHOLE"] : "" }
+function whole_value() { return ("WHOLE" in ev) ? ev["WHOLE"] : "" }
+function reason_ok(    v) { v = whole_value(); return words(v) >= 2 }
+function weak(    v) { v = whole_value(); return v != "" && !reason_ok() ? v : "" }
 function refuse(kind, arg) { verdict = kind "\t" arg "\t" weak() }
 function assigned(t) { return t ~ /^[A-Za-z_][A-Za-z0-9_]*=/ }
 function record(t,    k) { k = index(t, "="); ev[substr(t, 1, k - 1)] = substr(t, k + 1) }
