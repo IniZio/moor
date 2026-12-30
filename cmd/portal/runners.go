@@ -58,6 +58,7 @@ func sessionsOf(cfg config, db *store.Store) *machine.Sessions {
 // runnerSources are where a start reads its repository's setup line and warm state.
 type runnerSources struct {
 	keyboard *conversation.Keyboard
+	tookUp   func(context.Context, []domain.TaskID)
 	home     skillSource
 	warm     machine.Warm
 	reads    *readSets
@@ -84,6 +85,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 		},
 		AnswersDue: answersDue(db),
 		Typing:     from.keyboard.Typing,
+		TookUp:     from.tookUp,
 	})
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {

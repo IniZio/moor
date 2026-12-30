@@ -127,8 +127,9 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warms.Start(warmCtx)
 	closeHome = callEach(closeHome, stopWarm, warms.Wait)
 	at := portalSurfaces(hub, orgSecret(svc, string(domain.NotifySlack)), db)
-	keyboard, replies := &conversation.Keyboard{}, conversation.NewReplies(conversation.ReplyDeps{Tasks: db, Rows: db, Messages: tasks, Failures: tasks, Replier: replier{at}, Threads: db, PublicURL: cfg.publicURL})
-	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{reports: turnTasks{tasks, replies, hub}, keyboard: keyboard, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
+	keyboard, screenSeat, replies := &conversation.Keyboard{}, &conversation.Keyboard{}, conversation.NewReplies(conversation.ReplyDeps{Tasks: db, Rows: db, Messages: tasks, Failures: tasks, Replier: replier{at}, Threads: db, PublicURL: cfg.publicURL})
+	var screenHands *web.ScreenHands
+	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{reports: turnTasks{tasks, replies, hub}, keyboard: keyboard, tookUp: func(ctx context.Context, ids []domain.TaskID) { screenHands.TookUp(ctx, ids) }, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
 	skills, hands := newSkills(cfg, db, tasks, specs), heardHands{Hands: conversation.New(conversation.Deps{Tasks: db, Newer: db, Lines: terms{rn.control}}), at: at, show: hub.show, links: db}
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), HomeRepo: cfg.home.repo, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Settled: db, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db, Callers: taskCallers{db, tasks}, RunText: runText(db), Ahead: db, Waits: tasks,
@@ -140,7 +141,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies))
 	hub.people = signIn
 	deps := web.Deps{
-		Keyboard: keyboard,
+		Keyboard: keyboard, ScreenSeat: screenSeat,
 		Settings: svc, Links: db, RepoSpecs: repoSpecs, PromptSettings: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, Notes: tasks, ScreenLog: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
 		Machines: rn.machines, PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, Screens: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: proxies, Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)},
@@ -156,6 +157,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		return nil, fmt.Errorf("build the web handler: %w", err)
 	}
 	decider := web.NewDecider(webConfig(ctx, cfg), deps)
+	screenHands = web.NewScreenHands(webConfig(ctx, cfg), deps)
 	warms.EndedWith(prepareEnds{db: db, deliver: decider.Deliver, publicURL: cfg.publicURL}.ended)
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
