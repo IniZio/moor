@@ -1,0 +1,203 @@
+package machine
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+// heldSleepRig is r1 linked here with one free slot of two, and kai's Box api made on it, running with its main Box listed.
+func heldSleepRig(t *testing.T, after time.Duration) (*keepRig, domain.Box) {
+	t.Helper()
+	k, _ := makeRig(t, 1, wire.ProtoHeldBox)
+	t.Cleanup(k.h.c.hold(k.h))
+	k.link.flip = true
+	b, err := k.h.c.MakeBoxSleepingAfter(context.Background(), "kai", "api", after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.pass()
+	k.link.mu.Lock()
+	k.link.held = append(k.link.held, string(b.Key))
+	k.link.parts[string(b.Key)] = []wire.ListedPart{{Name: "box", State: "running"}}
+	k.link.mu.Unlock()
+	return k, b
+}
+
+// pass is one pass of the host's link, waited out with its background work.
+func (k *keepRig) pass() {
+	k.t.Helper()
+	k.reconcile()
+	k.h.wg.Wait()
+}
+
+func (k *keepRig) heldState(key domain.TaskID) domain.HeldBoxState {
+	k.t.Helper()
+	b, err := k.boxRow(key)
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	return b.State
+}
+
+func TestAHeldBoxIdlePastItsSleepAfterSleepsOnAPassAndAQueuedTaskTakesItsSlot(t *testing.T) {
+	fresh, _ := makeRig(t, 1, wire.ProtoHeldBox)
+	if got, err := fresh.h.c.MakeBox(context.Background(), "kai", "web"); err != nil || got.SleepAfter != time.Hour {
+		t.Fatalf("a new Box sleeps after %v, %v, want an hour", got.SleepAfter, err)
+	}
+	k, b := heldSleepRig(t, domain.DefaultSleepAfter)
+	k.taskOn("a1")
+	k.queueHolding("q1", 1)
+	k.place()
+	if k.link.started("q1") {
+		t.Fatal("q1 started while a1 and Box api hold both slots")
+	}
+	k.clock.Advance(59 * time.Minute)
+	k.pass()
+	if n := k.link.count(wire.KindBoxSleep); n != 0 || k.heldState(b.Key) != domain.HeldBoxRunning {
+		t.Fatalf("after 59 minutes: %d box.sleep, row %s, want it running", n, k.heldState(b.Key))
+	}
+	k.clock.Advance(2 * time.Minute)
+	k.pass()
+	if n := k.link.count(wire.KindBoxSleep); n != 1 || k.heldState(b.Key) != domain.HeldBoxAsleep || k.link.boxState(string(b.Key)) != "paused" {
+		t.Fatalf("after 61 minutes: %d box.sleep, row %s, Box %s, want one sleep and asleep", n, k.heldState(b.Key), k.link.boxState(string(b.Key)))
+	}
+	k.place()
+	if !k.link.started("q1") {
+		t.Fatal("q1 is still queued once Box api slept")
+	}
+}
+
+func TestAHeldBoxInUseOrWithSleepAfterZeroDoesNotSleep(t *testing.T) {
+	ctx := context.Background()
+	k, used := heldSleepRig(t, time.Hour)
+	k.clock.Advance(50 * time.Minute)
+	k.h.c.BoxUsed(ctx, used.Key)
+	k.clock.Advance(20 * time.Minute)
+	k.pass()
+	if n := k.link.count(wire.KindBoxSleep); n != 0 || k.heldState(used.Key) != domain.HeldBoxRunning {
+		t.Errorf("a Box used 20 minutes ago: %d box.sleep, row %s, want it running", n, k.heldState(used.Key))
+	}
+	k, never := heldSleepRig(t, 0)
+	k.clock.Advance(100 * time.Hour)
+	k.pass()
+	if n := k.link.count(wire.KindBoxSleep); n != 0 || k.heldState(never.Key) != domain.HeldBoxRunning {
+		t.Errorf("a Box whose sleep_after is zero: %d box.sleep, row %s, want it running", n, k.heldState(never.Key))
+	}
+}
+
+func TestUseIsWrittenAtMostOnceAMinute(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	first := k.clock.Now()
+	k.h.c.BoxUsed(ctx, b.Key)
+	k.clock.Advance(30 * time.Second)
+	k.h.c.BoxUsed(ctx, b.Key)
+	if got, _ := k.boxRow(b.Key); !got.UsedAt.Equal(first) {
+		t.Fatalf("use 30 seconds after the first reads %v, want the first, %v", got.UsedAt, first)
+	}
+	k.clock.Advance(31 * time.Second)
+	k.h.c.BoxUsed(ctx, b.Key)
+	if got, _ := k.boxRow(b.Key); !got.UsedAt.Equal(k.clock.Now()) {
+		t.Fatalf("use 61 seconds after the first reads %v, want %v", got.UsedAt, k.clock.Now())
+	}
+}
+
+func TestTheOwnerPutsABoxToSleepAndStartsItTwiceAndNoOneElseMay(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	for _, ref := range []string{"api", "1"} {
+		if err := k.h.c.SleepHeldBox(ctx, "kai", ref); err != nil {
+			t.Fatalf("kai sleeps %s: %v", ref, err)
+		}
+	}
+	if n := k.link.count(wire.KindBoxSleep); n != 1 || k.heldState(b.Key) != domain.HeldBoxAsleep || k.link.boxState(string(b.Key)) != "paused" {
+		t.Fatalf("after two sleeps: %d box.sleep, row %s, Box %s, want one and asleep", n, k.heldState(b.Key), k.link.boxState(string(b.Key)))
+	}
+	for _, act := range []func(context.Context, domain.Person, string) error{k.h.c.SleepHeldBox, k.h.c.StartHeldBox} {
+		if err := act(ctx, "ann", "1"); !errors.Is(err, domain.ErrNotBoxOwner) {
+			t.Errorf("ann acts on kai's Box: %v, want only its owner", err)
+		}
+	}
+	for range 2 {
+		if err := k.h.c.StartHeldBox(ctx, "kai", "api"); err != nil {
+			t.Fatalf("kai starts api: %v", err)
+		}
+	}
+	if n := k.link.count(wire.KindBoxStart); n != 1 || k.heldState(b.Key) != domain.HeldBoxRunning || k.link.boxState(string(b.Key)) != "running" {
+		t.Fatalf("after two starts: %d box.start, row %s, Box %s, want one and running", n, k.heldState(b.Key), k.link.boxState(string(b.Key)))
+	}
+	k.clock.Advance(30 * time.Minute)
+	k.pass()
+	if k.heldState(b.Key) != domain.HeldBoxRunning {
+		t.Error("a Box started by hand 30 minutes ago slept")
+	}
+}
+
+func TestSSHToAnAsleepBoxWakesItThenEntersIt(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	l := &sshLink{fakeLink: k.link}
+	k.h.link = l
+	if err := k.h.c.SleepHeldBox(ctx, "kai", "api"); err != nil {
+		t.Fatal(err)
+	}
+	if _, here, err := k.h.c.TermHolder(ctx, b.Key); err != nil || !here {
+		t.Fatalf("the asleep Box's link: here %v, %v, want here", here, err)
+	}
+	if err := k.h.c.WakeBox(ctx, b.Key); err != nil {
+		t.Fatal(err)
+	}
+	st, err := k.h.c.BoxSSH(ctx, b.Key, domain.MainBox, heldKey)
+	if err != nil {
+		t.Fatalf("ssh after the wake: %v", err)
+	}
+	_ = st.Close()
+	start, ssh := slices.Index(k.link.ops, wire.KindBoxStart), slices.Index(k.link.ops, wire.KindBoxSSH)
+	if start < 0 || ssh < start || k.heldState(b.Key) != domain.HeldBoxRunning {
+		t.Fatalf("ops %v with the row %s, want box.start, then box.ssh, running", k.link.ops, k.heldState(b.Key))
+	}
+}
+
+func TestAWakeWithNoFreeSlotNamesTheHostAndWhatHoldsIt(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	if err := k.h.c.SleepHeldBox(ctx, "kai", "api"); err != nil {
+		t.Fatal(err)
+	}
+	st := k.h.c.cfg.Store.(roomed)
+	st.m.Room = &domain.Room{Slots: 2, Taken: 2, Holders: []domain.TaskID{"7", "8"}, Proto: wire.ProtoHeldBox}
+	k.h.c.cfg.Store = st
+	err := k.h.c.WakeBox(ctx, b.Key)
+	var refused domain.BoxRefusal
+	want := "No free slot to wake Box api. engine-03's 2 slots are held by 2 running tasks."
+	if !errors.As(err, &refused) || string(refused) != want {
+		t.Fatalf("a wake on a full host: %v, want %q", err, want)
+	}
+	if n := k.link.count(wire.KindBoxStart); n != 0 || k.heldState(b.Key) != domain.HeldBoxAsleep {
+		t.Fatalf("the refused wake sent %d box.start with the row %s, want none and asleep", n, k.heldState(b.Key))
+	}
+}
+
+func TestAWakeThatRacesASleepEndsInOneState(t *testing.T) {
+	ctx := context.Background()
+	for range 20 {
+		k, b := heldSleepRig(t, time.Hour)
+		var wg sync.WaitGroup
+		wg.Go(func() { _ = k.h.c.SleepHeldBox(ctx, "kai", "api") })
+		wg.Go(func() { _ = k.h.c.StartHeldBox(ctx, "kai", "api") })
+		wg.Go(func() { _ = k.h.c.WakeBox(ctx, b.Key) })
+		wg.Wait()
+		k.pass()
+		row, box := k.heldState(b.Key), k.link.boxState(string(b.Key))
+		if !(row == domain.HeldBoxRunning && box == "running" || row == domain.HeldBoxAsleep && box == "paused") {
+			t.Fatalf("after the race the row is %s over a Box %s, want them to agree", row, box)
+		}
+	}
+}

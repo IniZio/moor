@@ -11,13 +11,14 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const selectBoxes = `SELECT id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, created_at, changed_at FROM boxes `
+const selectBoxes = `SELECT id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, created_at, changed_at FROM boxes `
 
 func scanBox(row pgx.CollectableRow) (domain.Box, error) {
 	var b domain.Box
 	var host, task *string
 	var sleep int64
-	if err := row.Scan(&b.ID, &b.Key, &b.Owner, &b.Name, &host, &b.State, &b.Reason, &task, &sleep, &b.CreatedAt, &b.ChangedAt); err != nil {
+	var used *time.Time
+	if err := row.Scan(&b.ID, &b.Key, &b.Owner, &b.Name, &host, &b.State, &b.Reason, &task, &sleep, &used, &b.CreatedAt, &b.ChangedAt); err != nil {
 		return domain.Box{}, fmt.Errorf("scan box: %w", err)
 	}
 	if host != nil {
@@ -27,6 +28,9 @@ func scanBox(row pgx.CollectableRow) (domain.Box, error) {
 		b.Task = domain.TaskID(*task)
 	}
 	b.SleepAfter = time.Duration(sleep) * time.Second
+	if used != nil {
+		b.UsedAt = used.UTC()
+	}
 	b.CreatedAt, b.ChangedAt = b.CreatedAt.UTC(), b.ChangedAt.UTC()
 	return b, nil
 }
@@ -68,7 +72,7 @@ func nullText[T ~string](v T) *string {
 
 func (s *Store) MakeBox(ctx context.Context, b domain.Box) (domain.Box, error) {
 	rows, err := s.db.Query(ctx, `INSERT INTO boxes (owner, name, machine_id, state, task_id, sleep_after_seconds, created_at, changed_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, created_at, changed_at`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, created_at, changed_at`,
 		string(b.Owner), string(b.Name), nullText(b.Host), string(b.State), nullText(b.Task), int64(b.SleepAfter/time.Second), b.CreatedAt, b.ChangedAt)
 	if err != nil {
 		return domain.Box{}, fmt.Errorf("make box: %w", err)
@@ -113,6 +117,10 @@ func (s *Store) SetBoxState(ctx context.Context, key domain.TaskID, host domain.
 
 func (s *Store) SetBoxTask(ctx context.Context, key, task domain.TaskID, at time.Time) error {
 	return s.changeBox(ctx, "set box task", "task_id = $2, changed_at = $3", key, nullText(task), at)
+}
+
+func (s *Store) NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error {
+	return s.changeBox(ctx, "note box use", "used_at = GREATEST(used_at, $2)", key, at)
 }
 
 func (s *Store) DeleteBox(ctx context.Context, key domain.TaskID) error {

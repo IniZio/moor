@@ -24,8 +24,56 @@ type Box struct {
 	Task   TaskID // the task working in it now, empty for none
 	// SleepAfter is how long it runs with nothing working in it before it sleeps, zero for never.
 	SleepAfter time.Duration
-	CreatedAt  time.Time
-	ChangedAt  time.Time
+	// UsedAt is when a person's bytes last went into it, zero for never.
+	UsedAt    time.Time
+	CreatedAt time.Time
+	ChangedAt time.Time
+}
+
+// DefaultSleepAfter is the sleep_after of a Box made without one, and MaxSleepAfter the longest a person may set.
+const (
+	DefaultSleepAfter = time.Hour
+	MaxSleepAfter     = 12 * time.Hour
+)
+
+// ErrSleepAfter is a sleep_after a Box does not take.
+var ErrSleepAfter = errors.New("A Box sleeps after at most 12 hours without use: send a duration such as \"90m\" or \"2h\", or \"never\".") //nolint:staticcheck // a person reads it whole
+
+// ParseSleepAfter reads a sleep_after as a person types it: a duration up to MaxSleepAfter, or "0" or "never" for never.
+func ParseSleepAfter(s string) (time.Duration, error) {
+	if s == "never" || s == "0" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d < 0 || d > MaxSleepAfter {
+		return 0, ErrSleepAfter
+	}
+	return d, nil
+}
+
+// SleepAfterWords is d as ParseSleepAfter reads it back.
+func SleepAfterWords(d time.Duration) string {
+	if d == 0 {
+		return "never"
+	}
+	s := strings.TrimSuffix(d.String(), "0s")
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
+}
+
+// SleepsBy says whether the Box sleeps by itself at now: it runs with no task working in it, and its last use, or the
+// time it began to run when that is later, is SleepAfter old.
+func (b Box) SleepsBy(now time.Time) bool {
+	if b.State != HeldBoxRunning || b.Task != "" || b.SleepAfter <= 0 {
+		return false
+	}
+	last := b.ChangedAt
+	if b.UsedAt.After(last) {
+		last = b.UsedAt
+	}
+	return !now.Before(last.Add(b.SleepAfter))
 }
 
 // HeldBoxState is where a held Box is in its life.

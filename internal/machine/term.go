@@ -20,6 +20,11 @@ const HolderFresh = 60 * time.Second
 // machine no replica heard lately has its link moving, as during a deploy.
 func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, bool, error) {
 	host, _, err := c.launchOf(ctx, id)
+	if errors.Is(err, domain.ErrNoSession) && domain.IsHeldBox(id) {
+		if b, berr := c.heldRow(ctx, id); berr == nil && b.State == domain.HeldBoxAsleep {
+			host, err = b.Host, nil
+		}
+	}
 	if err != nil {
 		return "", false, err
 	}

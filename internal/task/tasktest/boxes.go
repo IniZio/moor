@@ -90,6 +90,14 @@ func (m *Memory) SetBoxTask(_ context.Context, key, task domain.TaskID, at time.
 	return m.changeBox(key, func(b *domain.Box) { b.Task, b.ChangedAt = task, at })
 }
 
+func (m *Memory) NoteBoxUse(_ context.Context, key domain.TaskID, at time.Time) error {
+	return m.changeBox(key, func(b *domain.Box) {
+		if at.After(b.UsedAt) {
+			b.UsedAt = at
+		}
+	})
+}
+
 func (m *Memory) DeleteBox(_ context.Context, key domain.TaskID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
