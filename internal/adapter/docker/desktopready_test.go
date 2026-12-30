@@ -165,7 +165,21 @@ func desktopBox(t *testing.T, task string) (*Docker, Key, string) {
 	if err := d.Up(context.Background(), Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t"}); err != nil {
 		t.Fatalf("up: %v", err)
 	}
-	return d, key, d.name(key.Task, string(Box))
+	box := d.name(key.Task, string(Box))
+	waitForIcons(t, box)
+	return d, key, box
+}
+
+// waitForIcons waits up to 30 s for idesk to draw the desktop icons, which a ready Box does not wait for: a drag or a
+// double-click on a slow machine would hit the bare desktop. It fails nothing, so a test that checks the icons reports them.
+func waitForIcons(t *testing.T, box string) {
+	t.Helper()
+	for range 120 {
+		if len(missingIcons(rootWindows(t, box))) == 0 {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // moveBrowserIcon drags the Browser icon, centred at 60, 138, to 424, 524 as a person does: idesk starts locked, so

@@ -32,6 +32,7 @@ func TestBoxDisplay(t *testing.T) {
 		t.Fatalf("up: %v", err)
 	}
 	box := d.name(key.Task, string(Box))
+	waitForIcons(t, box)
 	logIdle(t, box)
 	b := displayBox{d: d, key: key, box: box}
 

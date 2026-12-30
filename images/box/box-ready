@@ -1,7 +1,8 @@
 #!/bin/sh
 run=/run/user/$(id -u)
 if [ -f $run/redirect-ready ] && [ -f $run/desktop-ready ] && docker --host unix://$run/docker.sock version >/dev/null; then exit 0; fi
-# The runner's error carries this block, so a Box that never gets ready says which condition holds it back.
+# The block below costs about ten process starts: only the runner's last probe, which sets BOX_READY_WHY, asks for it.
+[ -n "$BOX_READY_WHY" ] || exit 1
 export DISPLAY=:0
 {
 	[ -f $run/redirect-ready ] || echo "not ready: redirect-ready is missing"
