@@ -37,7 +37,7 @@ func approveHost(ctx context.Context, o joinOptions, args []string, out io.Write
 	name = name[:min(len(name), maxApprovalName)]
 	var a hostApproval
 	if _, err := postJSON(ctx, o.portal+"/signin/device", map[string]string{"name": string(name), "for": "host"}, &a); err != nil {
-		return o, fmt.Errorf("ask to add this host: %w", err)
+		return o, fmt.Errorf("not joined: the portal at %s did not take the request to add this host: %w", o.portal, err)
 	}
 	if err := say(out, "Open %s and approve to add this host.\n", a.Address); err != nil {
 		return o, err

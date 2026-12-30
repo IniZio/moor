@@ -152,8 +152,8 @@ func TestCheckRefusesAHostWhereAnotherRunnerRuns(t *testing.T) {
 	cmds := lacking("systemctl")
 	cmds["systemctl"] = `case "$*" in *list-units*) echo "moor-runner-m-old.service loaded active running moor runner m-old" ;; esac`
 	lines, err := checkLines(t, checkHost(t, []string{"kvm", "net/tun"}, cmds))
-	if err == nil || !strings.Contains(err.Error(), "another runner") {
-		t.Fatalf("err = %v, want a refusal naming another runner", err)
+	if err == nil || !strings.Contains(err.Error(), "sole use of Docker") {
+		t.Fatalf("err = %v, want a refusal naming sole use of Docker", err)
 	}
 	last := lines[len(lines)-1]
 	if !strings.HasPrefix(last, "no   moor-runner-m-old.service") || !strings.Contains(last, "remove that host in the portal") || !strings.Contains(last, "join again") {
@@ -185,8 +185,8 @@ func TestJoinAgainWithFlagsIsNotRefusedByItsOwnRunner(t *testing.T) {
 		f.Runners = []string{"moor-runner-m-old.service"}
 		return f
 	}
-	if err := join(context.Background(), joinArgs(url, filepath.Join(t.TempDir(), "runner.key")), env); err == nil || !strings.Contains(err.Error(), "another runner") {
-		t.Fatalf("err = %v, want a refusal naming another runner", err)
+	if err := join(context.Background(), joinArgs(url, filepath.Join(t.TempDir(), "runner.key")), env); err == nil || !strings.Contains(err.Error(), "sole use of Docker") {
+		t.Fatalf("err = %v, want a refusal naming sole use of Docker", err)
 	}
 }
 
