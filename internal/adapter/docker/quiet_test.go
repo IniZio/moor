@@ -14,10 +14,11 @@ const quietWindow = 75 * time.Second
 // localPage is served inside the Box on loopback, which Chromium never sends through a proxy.
 const localPage = "http://127.0.0.1:8765/"
 
-// TestBoxBrowserAsksForNoHostOnItsOwn leaves the Box's browser on a local page for quietWindow, started each way a
-// browser starts on the display: agent-browser from the agent's shell, agent-browser from docker exec as moor's own
-// tests and tools reach the Box, and a plain chromium from the agent's shell. The Box egress proxy must refuse nothing,
-// as every outside request in that time would be the browser's own.
+// TestBoxBrowserAsksForNoHostOnItsOwn leaves the Box's browsers on a local page for quietWindow after the last of them
+// opened, started each way a browser starts on the display: agent-browser from the agent's shell, agent-browser from
+// docker exec as moor's own tests and tools reach the Box, and a plain chromium from the agent's shell. They run at once,
+// so one wait covers all three. The Box egress proxy must refuse nothing, as every outside request in that time would be
+// a browser's own.
 func TestBoxBrowserAsksForNoHostOnItsOwn(t *testing.T) {
 	d, err := New(adapter(t))
 	if err != nil {
@@ -40,7 +41,7 @@ func TestBoxBrowserAsksForNoHostOnItsOwn(t *testing.T) {
 	if out, err := agent(serve); err != nil {
 		t.Fatalf("serve the local page: %v: %s", err, out)
 	}
-	for _, r := range []browserRoad{
+	roads := []browserRoad{
 		{
 			"agent-browser from the agent's shell", agent,
 			"agent-browser --session shell open " + localPage + " && agent-browser --session shell get title", "agent-browser --session shell close",
@@ -53,12 +54,27 @@ func TestBoxBrowserAsksForNoHostOnItsOwn(t *testing.T) {
 			"chromium from the agent's shell", agent,
 			"(setsid chromium --no-sandbox " + localPage + " </dev/null >/tmp/chromium.log 2>&1 &) && sleep 3 && echo local", "pkill -f '^/usr/lib/chromium/chromium .*8765'",
 		},
-	} {
-		if asked := r.askedFor(t, blocked); len(asked) > 0 {
-			ps, _ := agent(`ps -eo args | grep -E '^/usr/lib/chromium/chromium ' | grep -v -- --type=; for p in $(pgrep -f agent-browser-linux); do ` +
-				`echo "agent-browser $p: $(tr '\0' '\n' </proc/$p/environ | grep -E '^AGENT_BROWSER_(NO_VERSION_CHECK|ARGS)=' | tr '\n' ' ')"; done`)
-			t.Errorf("%s asked for hosts the Box does not allow, want none: %q\nits processes:\n%s", r.name, asked, ps)
+	}
+	blocked.mu.Lock()
+	before := len(blocked.hosts)
+	blocked.mu.Unlock()
+	var opened time.Time
+	for _, r := range roads {
+		if out, err := r.run(r.open); err != nil || !strings.HasSuffix(out, "local") {
+			t.Fatalf("%s: open the local page: %v: %s", r.name, err, out)
 		}
+		opened = time.Now()
+	}
+	time.Sleep(quietWindow - time.Since(opened))
+	blocked.mu.Lock()
+	asked := append([]string(nil), blocked.hosts[before:]...)
+	blocked.mu.Unlock()
+	if len(asked) > 0 {
+		ps, _ := agent(`ps -eo args | grep -E '^/usr/lib/chromium/chromium ' | grep -v -- --type=; for p in $(pgrep -f agent-browser-linux); do ` +
+			`echo "agent-browser $p: $(tr '\0' '\n' </proc/$p/environ | grep -E '^AGENT_BROWSER_(NO_VERSION_CHECK|ARGS)=' | tr '\n' ' ')"; done`)
+		t.Errorf("a browser asked for hosts the Box does not allow, want none: %q\nits processes:\n%s", asked, ps)
+	}
+	for _, r := range roads {
 		if out, err := r.run(r.close); err != nil {
 			t.Fatalf("%s: close: %v: %s", r.name, err, out)
 		}
@@ -70,20 +86,4 @@ type browserRoad struct {
 	name        string
 	run         func(string) (string, error)
 	open, close string
-}
-
-// askedFor opens the road's browser and gives the hosts the Box egress proxy refused in quietWindow from then.
-func (r browserRoad) askedFor(t *testing.T, blocked *blockedHosts) []string {
-	t.Helper()
-	blocked.mu.Lock()
-	before := len(blocked.hosts)
-	blocked.mu.Unlock()
-	start := time.Now()
-	if out, err := r.run(r.open); err != nil || !strings.HasSuffix(out, "local") {
-		t.Fatalf("%s: open the local page: %v: %s", r.name, err, out)
-	}
-	time.Sleep(quietWindow - time.Since(start))
-	blocked.mu.Lock()
-	defer blocked.mu.Unlock()
-	return append([]string(nil), blocked.hosts[before:]...)
 }
