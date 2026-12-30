@@ -58,6 +58,10 @@ type machineRowView struct {
 	// Can lists what the host has, the lacks that stop every task first. CanNote speaks for a host that linked and said none.
 	Can     []canLineView
 	CanNote string
+	// CanSays is the one sentence of what the host can do, CanStops that it cannot run a task, and CanFails the lines it fails.
+	CanSays  string
+	CanStops bool
+	CanFails []canLineView
 	Slots   slotsView
 }
 
@@ -217,6 +221,12 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 	switch {
 	case m.Can != nil:
 		v.Can = canLines(*m.Can)
+		v.CanSays, v.CanStops = m.Can.Summary(), len(m.Can.Stopping()) > 0
+		for _, l := range v.Can {
+			if !l.OK {
+				v.CanFails = append(v.CanFails, l)
+			}
+		}
 	case !m.HeardAt.IsZero():
 		v.CanNote = runnerOlder
 	}

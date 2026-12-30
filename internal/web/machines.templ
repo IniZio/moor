@@ -155,6 +155,18 @@ var machineAskText = map[string]string{
 	"Remove": "It leaves this list. To use it again, add it with a new command.",
 }
 
+// canLine is one line of the host check: its mark, then its words, in the warning colour when the host lacks it.
+templ canLine(l canLineView) {
+	<div class="mo-st-note">
+		<span class="mo-mono mo-sv-muted">{ l.Mark }</span>
+		if l.OK {
+			<span class="mo-sv-muted">{ l.Text }</span>
+		} else {
+			<span class="mo-st-warn">{ l.Text }</span>
+		}
+	</div>
+}
+
 templ machineRows(rows []machineRowView) {
 	if len(rows) == 0 {
 		<tr>
@@ -231,15 +243,20 @@ templ machineRows(rows []machineRowView) {
 		if len(v.Can) > 0 || v.CanNote != "" {
 			<tr data-detail>
 				<td colspan="7">
-					for _, l := range v.Can {
-						<div class="mo-st-note">
-							<span class="mo-mono mo-sv-muted">{ l.Mark }</span>
-							if l.OK {
-								<span class="mo-sv-muted">{ l.Text }</span>
-							} else {
-								<span class="mo-st-warn">{ l.Text }</span>
+					if len(v.Can) > 0 {
+						<details id={ "can-" + v.ID } class="mo-st-can">
+							<summary class={ "mo-st-note", templ.KV("mo-st-warn", v.CanStops), templ.KV("mo-sv-muted", !v.CanStops) }>{ v.CanSays }</summary>
+							for _, l := range v.Can {
+								@canLine(l)
 							}
-						</div>
+						</details>
+						if len(v.CanFails) > 0 {
+							<div class="mo-st-fails">
+								for _, l := range v.CanFails {
+									@canLine(l)
+								}
+							</div>
+						}
 					}
 					if v.CanNote != "" {
 						<span class="mo-sv-muted mo-st-note">{ v.CanNote }</span>
