@@ -115,3 +115,27 @@ func (a proxyAPI) heldOutput(ctx context.Context, key domain.TaskID, token strin
 	a.log.Info("held Box wrote to the forge", "box", key, "kind", d.Kind, "url", d.URL)
 	return nil
 }
+
+// kindFor is kind, with the task as withPushRules gives it.
+func (a proxyAPI) kindFor(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.ProxyKind, domain.Task, error) {
+	kind, t, err := a.kind(ctx, task, token)
+	return kind, withPushRules(t, pushRules), err
+}
+
+// withPushRules is t as a proxy that judges no push rule must be given it when pushRules is unset.
+func withPushRules(t domain.Task, pushRules bool) domain.Task {
+	if !pushRules {
+		return t.WithoutPushRules()
+	}
+	return t
+}
+
+func (a proxyAPI) recordBlocked(ctx context.Context, task domain.TaskID, kind domain.ProxyKind, h domain.BlockedHit) error {
+	h.Task, h.Proxy = task, kind
+	return a.svc.RecordBlocked(ctx, h) //nolint:wrapcheck // the web branches on the service's own errors
+}
+
+func (a proxyAPI) recordOutput(ctx context.Context, id domain.TaskID, d domain.OutputData) error {
+	_, err := a.tasks.RecordOutput(ctx, id, d)
+	return err //nolint:wrapcheck // the web branches on the service's own errors
+}

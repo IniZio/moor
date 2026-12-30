@@ -108,6 +108,20 @@ func TestAHeldBoxsProxyServesTheTaskWorkingInItUntilThatTaskEnds(t *testing.T) {
 	after.lacks(t, "pushing a branch nobody started", pr13)
 }
 
+// handOver gives key back from task from, when from is set, and has task to take it.
+func (h heldRig) handOver(key, from, to domain.TaskID) {
+	h.t.Helper()
+	ctx := context.Background()
+	if from != "" {
+		if err := h.store.FreeBox(ctx, key, from, time.Now()); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	if err := h.store.ClaimBox(ctx, key, to, time.Now()); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 func TestAHeldBoxsProxyServesNoTaskOfAnotherBoxOrOneThatEnded(t *testing.T) {
 	t.Parallel()
 	h := newHeldRig(t)
@@ -118,9 +132,7 @@ func TestAHeldBoxsProxyServesNoTaskOfAnotherBoxOrOneThatEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.seed(working("42", domain.Running, h.b.Key), working("43", domain.Done, other.Key), working("44", domain.Running, other.Key))
-	if err := db.ClaimBox(ctx, other.Key, "42", now); err != nil {
-		t.Fatal(err)
-	}
+	h.handOver(other.Key, "", "42")
 	otherBox := newTokens(h.key).mint(other.Key, domain.BoxProxy)
 	if p := h.policyOf(t, other.Key, otherBox); reachesGitHub(p) {
 		t.Errorf("a Box whose row names another Box's task is served that task's policy")
@@ -131,20 +143,10 @@ func TestAHeldBoxsProxyServesNoTaskOfAnotherBoxOrOneThatEnded(t *testing.T) {
 	if got := h.github(other.Key, h.box); got.code != http.StatusUnauthorized {
 		t.Errorf("one Box's token on another Box: %d %s", got.code, got.body)
 	}
-	if err := db.FreeBox(ctx, other.Key, "42", now); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.ClaimBox(ctx, other.Key, "43", now); err != nil {
-		t.Fatal(err)
-	}
+	h.handOver(other.Key, "42", "43")
 	if got := h.github(other.Key, otherBox); got.code != http.StatusNotFound || strings.Contains(got.body, "fake-token") {
 		t.Errorf("a Box whose row names an ended task got its value: %d %s", got.code, got.body)
 	}
-	if err := db.FreeBox(ctx, other.Key, "43", now); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.ClaimBox(ctx, other.Key, "44", now); err != nil {
-		t.Fatal(err)
-	}
+	h.handOver(other.Key, "43", "44")
 	h.github(other.Key, otherBox).has(t, http.StatusOK, "fake-token")
 }

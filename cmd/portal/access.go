@@ -197,20 +197,6 @@ func (a proxyAPI) buildPolicy(ctx context.Context, id domain.TaskID, token strin
 	return p.WithPreset(), err
 }
 
-// kindFor is kind, with the task as withPushRules gives it.
-func (a proxyAPI) kindFor(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.ProxyKind, domain.Task, error) {
-	kind, t, err := a.kind(ctx, task, token)
-	return kind, withPushRules(t, pushRules), err
-}
-
-// withPushRules is t as a proxy that judges no push rule must be given it when pushRules is unset.
-func withPushRules(t domain.Task, pushRules bool) domain.Task {
-	if !pushRules {
-		return t.WithoutPushRules()
-	}
-	return t
-}
-
 func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, says domain.ProxyUnderstands) (domain.Policy, error) {
 	if domain.IsWarmBuild(task) {
 		return a.buildPolicy(ctx, task, token)
@@ -451,11 +437,6 @@ func (a proxyAPI) Blocked(ctx context.Context, task domain.TaskID, token string,
 	return a.recordBlocked(ctx, task, kind, h)
 }
 
-func (a proxyAPI) recordBlocked(ctx context.Context, task domain.TaskID, kind domain.ProxyKind, h domain.BlockedHit) error {
-	h.Task, h.Proxy = task, kind
-	return a.svc.RecordBlocked(ctx, h) //nolint:wrapcheck // the web branches on the service's own errors
-}
-
 // Output records a write of the task that its forge accepted. A warm build produces nothing a person reads, so its
 // writes are only logged.
 func (a proxyAPI) Output(ctx context.Context, id domain.TaskID, token string, d domain.OutputData) error {
@@ -473,11 +454,6 @@ func (a proxyAPI) Output(ctx context.Context, id domain.TaskID, token string, d 
 		return err
 	}
 	return a.recordOutput(ctx, id, d)
-}
-
-func (a proxyAPI) recordOutput(ctx context.Context, id domain.TaskID, d domain.OutputData) error {
-	_, err := a.tasks.RecordOutput(ctx, id, d)
-	return err //nolint:wrapcheck // the web branches on the service's own errors
 }
 
 // ModelLimit notes a usage limit of the task's model host, which only its desk proxy sees, or that the limit ended.

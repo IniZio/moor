@@ -13,11 +13,44 @@ import (
 
 var bearerSecret = wire.Inject{Header: "Authorization", Form: "Bearer {secret}"}
 
+// heldRig is a proxy rig that a test serves held Box policies through.
+type heldRig struct {
+	*rig
+	t  *testing.T
+	up string
+}
+
+// serve has the portal serve pol, which allows GET path alone, and the proxy read it.
+func (h heldRig) serve(pol wire.Policy) {
+	h.t.Helper()
+	h.portal.set(pol)
+	if err := h.p.Refresh(context.Background()); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// passes tells whether GET path passes the proxy, and what the upstream saw.
+func (h heldRig) passes(path string) (bool, string) {
+	resp, body := do(h.t, h.client, "GET", "https://"+h.up+path, nil)
+	return resp.StatusCode == http.StatusOK, body
+}
+
+// heldPolicy is the policy a held Box b is served at its step i: GET /step-i alone, with the credential while a task works.
+func (h heldRig) heldPolicy(i int, b domain.Box, works bool) wire.Policy {
+	r := rule("s", h.up, "GET /step-"+strconv.Itoa(i))
+	if works {
+		r = withCred(r, "github", bearerSecret)
+	}
+	pol := policy(1, r)
+	pol.SpecVersion = b.HeldSpecVersion(3, works)
+	return pol
+}
+
 // A held Box's proxy is served the narrow policy, then a task's, then the narrow one again as the task ends and gives
-// the Box back. Each must take effect at once, and a policy an older portal copy serves at spec version 0 must not.
+// the Box back. Each must take effect at once.
 func TestAHeldBoxsProxyKeepsEachPolicyThePortalServesAsItsBoxIsTakenAndGivenBack(t *testing.T) {
 	g := newRig(t, wire.Policy{})
-	up := hostPort(g.tlsUp)
+	h := heldRig{rig: g, t: t, up: hostPort(g.tlsUp)}
 	steps := []struct {
 		name  string
 		b     domain.Box
@@ -29,47 +62,30 @@ func TestAHeldBoxsProxyKeepsEachPolicyThePortalServesAsItsBoxIsTakenAndGivenBack
 		{"given back", domain.Box{Holds: 2}, false},
 		{"taken again", domain.Box{Holds: 3, Task: "52"}, true},
 	}
-	passes := func(path string) (bool, string) {
-		resp, body := do(t, g.client, "GET", "https://"+up+path, nil)
-		return resp.StatusCode == http.StatusOK, body
-	}
 	for i, s := range steps {
-		path := "/step-" + strconv.Itoa(i)
-		r := rule("s", up, "GET "+path)
-		if s.works {
-			r = withCred(r, "github", bearerSecret)
+		h.serve(h.heldPolicy(i, s.b, s.works))
+		ok, body := h.passes("/step-" + strconv.Itoa(i))
+		if !ok || s.works != strings.Contains(body, value) {
+			t.Errorf("%s: its own policy is not the one the proxy enforces (credential %v): %s", s.name, s.works, body)
 		}
-		pol := policy(1, r)
-		pol.SpecVersion = s.b.HeldSpecVersion(3, s.works)
-		g.portal.set(pol)
-		if err := g.p.Refresh(context.Background()); err != nil {
-			t.Fatal(err)
+		if ok, _ := h.passes("/step-" + strconv.Itoa(i-1)); i > 0 && ok {
+			t.Errorf("%s: the policy before it still holds", s.name)
 		}
-		ok, body := passes(path)
-		if !ok {
-			t.Fatalf("%s: its own policy is not the one the proxy enforces: %s", s.name, body)
-		}
-		if s.works != strings.Contains(body, value) {
-			t.Errorf("%s: the credential is added %v, want %v: %s", s.name, !s.works, s.works, body)
-		}
-		if i > 0 {
-			if ok, _ := passes("/step-" + strconv.Itoa(i-1)); ok {
-				t.Errorf("%s: the policy before it still holds", s.name)
-			}
-		}
-		if s.works {
-			old := policy(1, rule("old", up, "GET /old"))
-			g.portal.set(old)
-			if err := g.p.Refresh(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-			if ok, _ := passes("/old"); ok {
-				t.Errorf("%s: an older portal copy's narrow policy replaced the task's", s.name)
-			}
-			if ok, _ := passes(path); !ok {
-				t.Errorf("%s: an older portal copy's policy dropped the task's", s.name)
-			}
-		}
+	}
+}
+
+// While a task works in a held Box, an older portal copy serves the Box's narrow policy at spec version 0. The proxy
+// keeps the task's.
+func TestAHeldBoxsProxyKeepsItsTasksPolicyOverAnOlderPortalCopysNarrowOne(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	h := heldRig{rig: g, t: t, up: hostPort(g.tlsUp)}
+	h.serve(h.heldPolicy(1, domain.Box{Holds: 1, Task: "41"}, true))
+	h.serve(policy(1, rule("old", h.up, "GET /old")))
+	if ok, _ := h.passes("/old"); ok {
+		t.Errorf("an older portal copy's narrow policy replaced the task's")
+	}
+	if ok, body := h.passes("/step-1"); !ok || !strings.Contains(body, value) {
+		t.Errorf("an older portal copy's policy dropped the task's: %s", body)
 	}
 }
 
