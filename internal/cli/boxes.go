@@ -28,15 +28,7 @@ func boxes(ctx context.Context, args []string, env Env) error {
 		return err
 	}
 	var got struct {
-		Boxes []struct {
-			Name  string `json:"name"`
-			State string `json:"state"`
-			Host  string `json:"host"`
-			Title string `json:"title"`
-			Owner string `json:"owner"`
-			By    string `json:"started_by"`
-			Login string `json:"started_by_login"`
-		} `json:"boxes"`
+		Boxes []listedBox `json:"boxes"`
 	}
 	if *asJSON {
 		var raw json.RawMessage
@@ -50,13 +42,27 @@ func boxes(ctx context.Context, args []string, env Env) error {
 		return fmt.Errorf("list the Boxes: %w", err)
 	}
 	for _, b := range got.Boxes {
-		owner := b.Login
-		for _, o := range []string{b.Owner, b.By} {
-			if owner == "" {
-				owner = o
-			}
-		}
-		_, _ = fmt.Fprintln(env.Out, strings.Join([]string{b.Name, b.State, b.Host, b.Title, owner}, "\t"))
+		_, _ = fmt.Fprintln(env.Out, strings.Join([]string{b.Name, b.State, b.Host, b.Title, b.owner()}, "\t"))
 	}
 	return nil
+}
+
+// listedBox is a Box as GET /api/boxes lists it. A portal before held Boxes sends no owner, only who started its task.
+type listedBox struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+	Host  string `json:"host"`
+	Title string `json:"title"`
+	Owner string `json:"owner"`
+	By    string `json:"started_by"`
+	Login string `json:"started_by_login"`
+}
+
+func (b listedBox) owner() string {
+	for _, o := range []string{b.Login, b.Owner, b.By} {
+		if o != "" {
+			return o
+		}
+	}
+	return ""
 }
