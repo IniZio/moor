@@ -40,7 +40,8 @@ and checksum.
   next `phone up` resumes it in seconds. A phone killed with its Box cold boots from its data instead. So does a phone
   whose saved state will not load. `phone up` says which start it was. Its window sets a strut on the right edge, so
   openbox narrows the maximised browser beside it. The emulator's side toolbar docks behind the phone once the work area
-  shrinks. The phone's own buttons and `phone adb` remain.
+  shrinks. The phone's own buttons and `phone adb` remain. Its window is in openbox's above layer. A window that a person drags
+  over it, or an agent opens there, stays beneath it, so `phone up` still sees Android where it checks.
   The emulator draws with `-gpu software`, which picks lavapipe for Vulkan and SwiftShader through ANGLE for GLES. With the older
   `swiftshader_indirect`, System UI stopped responding at start in a Box held to 2 CPUs with two busy threads. The phone's
   container runs with `--ipc host`, which is the Box's own IPC namespace, since the phone is a container of the Box's Docker.

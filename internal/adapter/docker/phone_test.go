@@ -78,7 +78,7 @@ func TestBoxPhone(t *testing.T) {
 	p.keep()
 	p.kept("after the install")
 	p.leftAsItIs()
-	p.covered()
+	p.windowsOverThePhone()
 
 	p.says("phone down", "phone down: its state is saved; the next phone up resumes it")
 	p.browserFills("with the phone down")
@@ -188,17 +188,40 @@ func (p phoneBox) busyBox(key Key) {
 	p.kept("after a hard kill in a busy Box")
 }
 
-// covered puts another program's window over the running phone's, so the display shows no Android where it is.
-func (p phoneBox) covered() {
+func (p phoneBox) windowsOverThePhone() {
+	p.t.Helper()
+	start := time.Now()
+	p.underThePhone()
+	p.paintedOver()
+	p.t.Logf("the two windows over the phone took %.1f s", time.Since(start).Seconds())
+}
+
+// underThePhone puts a framed window over the running phone's place, where the phone's window stays above it.
+func (p phoneBox) underThePhone() {
 	p.t.Helper()
 	_, w := p.phoneWindow()
 	p.run(fmt.Sprintf("(DISPLAY=:0 xev -geometry %dx%d+%d+%d >/dev/null 2>&1 &); sleep 1", w.w, w.h, w.x, w.y))
 	out, err := inBox(p.d, p.task, "phone up")
 	p.run("pkill -x xev")
-	if err == nil || !strings.Contains(out, "already running but not usable: ") || !strings.Contains(out, "left as it is") {
-		p.t.Errorf("phone up on a running phone whose window another window covers said %q (%v), want it to say the phone is not usable and leave it as it is", out, err)
+	if err != nil || out != "phone ready in 0 s: already running" {
+		p.t.Errorf("phone up on a running phone with an ordinary window moved over its place said %q (%v), want it to say the phone is ready", out, err)
 	}
-	p.t.Logf("a running phone whose window another window covers: %s", out)
+	p.t.Logf("a running phone with an ordinary window over its place: %s", out)
+}
+
+func (p phoneBox) paintedOver() {
+	p.t.Helper()
+	_, w := p.phoneWindow()
+	p.run(fmt.Sprintf(`(DISPLAY=:0 python3 -c 'import tkinter as t; r = t.Tk(); r.overrideredirect(True); r.geometry("%dx%d+%d+%d"); r.configure(bg="red"); r.mainloop()' >/dev/null 2>&1 &)
+		timeout 10 sh -c 'until DISPLAY=:0 xwininfo -root -tree | grep -q "\"tk\""; do sleep 0.2; done'`, w.w, w.h, w.x, w.y))
+	out, err := inBox(p.d, p.task, "phone up")
+	p.run("pkill -f '[o]verrideredirect'")
+	// Android draws nothing while its screen is idle, so the window keeps the covering window's picture until it changes.
+	p.run("phone adb shell am start -W -a android.settings.SETTINGS >/dev/null; phone adb shell input keyevent HOME")
+	if err == nil || !strings.Contains(out, "already running but not usable: ") || !strings.Contains(out, "left as it is") {
+		p.t.Errorf("phone up on a running phone whose place an unmanaged window covers said %q (%v), want it to say the phone is not usable and leave it as it is", out, err)
+	}
+	p.t.Logf("a running phone whose place an unmanaged window covers: %s", out)
 	start := time.Now()
 	p.says("phone up", "phone ready in 0 s: already running")
 	p.t.Logf("phone up on a running phone that draws took %.1f s", time.Since(start).Seconds())
