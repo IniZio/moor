@@ -20,7 +20,7 @@ if [ -n "${STORE_SHARD:-}" ]; then
 	set -- -run "$pattern"
 fi
 # shellcheck disable=SC2086
-sh "$root/scripts/no-leftovers.sh" go test -race -count=1 -v "$@" $pkgs >"$log" 2>&1 || status=$?
+sh "$root/scripts/no-leftovers.sh" go test -race -count=1 -v -parallel 8 "$@" $pkgs >"$log" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then
 	sh "$root/scripts/fail-blocks.sh" "$log" >&2
 	echo "test-store: failed, the full log is $log" >&2
