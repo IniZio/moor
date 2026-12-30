@@ -36,32 +36,12 @@ func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token strin
 	return p.WithPreset(), nil
 }
 
-// unboundValue is the value of a credential for a proxy no task is bound to, a warm build's or a held Box's, and true;
-// false for a task's.
-func (a proxyAPI) unboundValue(ctx context.Context, task domain.TaskID, token, credential, repository string) (domain.CredentialValue, bool, error) {
-	switch {
-	case domain.IsWarmBuild(task):
-		v, err := a.buildValue(ctx, task, token, credential, repository)
-		return v, true, err
-	case domain.IsHeldBox(task):
-		if _, err := a.held(ctx, task, token); err != nil {
-			return domain.CredentialValue{}, true, err
-		}
-		return domain.CredentialValue{}, true, fmt.Errorf("credential %q on a held Box's proxy: %w", credential, domain.ErrNotFound)
-	}
-	return domain.CredentialValue{}, false, nil
-}
-
-func (a proxyAPI) buildValue(ctx context.Context, task domain.TaskID, token, credential, repository string) (domain.CredentialValue, error) {
-	w, err := a.build(ctx, task, token)
-	if err != nil {
+// heldValue refuses every credential to a held Box's proxy, which has no repository to scope one to.
+func (a proxyAPI) heldValue(ctx context.Context, key domain.TaskID, token, credential string) (domain.CredentialValue, error) {
+	if _, err := a.held(ctx, key, token); err != nil {
 		return domain.CredentialValue{}, err
 	}
-	reads, err := a.reads.For(ctx, domain.RepoSettings(w.Repo), "")
-	if err != nil {
-		return domain.CredentialValue{}, err
-	}
-	return a.svc.BuildValue(ctx, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
+	return domain.CredentialValue{}, fmt.Errorf("credential %q on a held Box's proxy: %w", credential, domain.ErrNotFound)
 }
 
 // heldBlocked logs a request a held Box's proxy refused: no task's Run page shows it.

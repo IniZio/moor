@@ -368,8 +368,19 @@ func (a proxyAPI) defaultBranch(ctx context.Context, task domain.TaskID, repo do
 }
 
 func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credential, repository string, pushRules bool) (domain.CredentialValue, error) {
-	if v, unbound, err := a.unboundValue(ctx, task, token, credential, repository); unbound {
-		return v, err
+	if domain.IsWarmBuild(task) {
+		w, err := a.build(ctx, task, token)
+		if err != nil {
+			return domain.CredentialValue{}, err
+		}
+		reads, err := a.reads.For(ctx, domain.RepoSettings(w.Repo), "")
+		if err != nil {
+			return domain.CredentialValue{}, err
+		}
+		return a.svc.BuildValue(ctx, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
+	}
+	if domain.IsHeldBox(task) {
+		return a.heldValue(ctx, task, token, credential)
 	}
 	kind, t, err := a.kindFor(ctx, task, token, pushRules)
 	if err != nil {
