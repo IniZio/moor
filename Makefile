@@ -132,6 +132,7 @@ lint-selftest: scripts-selftest
 scripts-selftest:
 	sh scripts/host-slot-selftest.sh
 	sh scripts/whole-guard-selftest.sh
+	sh scripts/agent-test-guard-selftest.sh
 	sh scripts/ci-matrix-check.sh
 
 format:

@@ -79,7 +79,7 @@ printf '%s\n' "$changed" | while IFS= read -r f; do
 	*.md) continue ;;
 	*.templ) echo generate-check >>"$tmp/checks" ;;
 	internal/web/ui/*.css) echo css >>"$tmp/checks" ;;
-	scripts/*.sh) echo "script $f" >>"$tmp/checks" ;;
+	scripts/*.sh | scripts/*.awk) echo "script $f" >>"$tmp/checks" ;;
 	lint/* | .golangci.yml) echo lint >>"$tmp/checks" ;;
 	.github/workflows/*) echo workflow >>"$tmp/checks" ;;
 	deploy/chart/* | deploy/chart-*) echo chart >>"$tmp/checks" ;;
@@ -152,7 +152,7 @@ if [ -s "$tmp/whole" ]; then
 fi
 while IFS='	' read -r d names; do
 	[ -n "$d" ] || continue
-	gotest "$d ($(echo "$names" | tr '|' '\n' | wc -l | tr -d ' ') named tests)" "^($names)$" "./$d"
+	gotest "$d (the changed test files' tests only: $(echo "$names" | tr '|' '\n' | wc -l | tr -d ' '))" "^($names)$" "./$d"
 done <"$tmp/narrow"
 
 if [ -n "$docker_run" ]; then
@@ -181,8 +181,9 @@ for kind in $(cut -d' ' -f1 "$tmp/checks" | sort -u); do
 		;;
 	script)
 		for f in $(sed -n 's/^script //p' "$tmp/checks" | sort -u); do
-			[ ! -f "$f" ] || sh -n "$f" || status=1
-			base_name=$(basename "$f" .sh)
+			case "$f" in *.sh) [ ! -f "$f" ] || sh -n "$f" || status=1 ;; esac
+			base_name=$(basename "$f")
+			base_name=${base_name%.*}
 			case "$base_name" in
 			agent-guard-lib) selftests="scripts/whole-guard-selftest.sh scripts/agent-test-guard-selftest.sh" ;;
 			whole-guard) selftests=scripts/whole-guard-selftest.sh ;;
