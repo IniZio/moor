@@ -55,6 +55,8 @@ type Box struct {
 	// Revive starts each part that is not running again as it was, and makes and removes none: a part that is gone or
 	// will not start fails the Up, named in its error.
 	Revive bool
+	// Held brings up a Box a person holds: its Box proxy, relay and Box, with no desk.
+	Held bool
 }
 
 // Checkout is what a task's Box checks out into its work tree. URL is the repository's clone URL and Host its
