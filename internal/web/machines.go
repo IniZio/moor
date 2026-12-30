@@ -27,16 +27,16 @@ type MachineService interface {
 }
 
 type jsonMachine struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	State      string `json:"state"`
-	Running    int    `json:"running"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	State   string `json:"state"`
+	Running int    `json:"running"`
 	// Slots is how many tasks the host runs at once: SlotsSet when a person set one, else SlotsReported. InUse is how
 	// many tasks hold a slot there.
-	Slots         int  `json:"slots"`
-	SlotsSet      *int `json:"slots_set"`
-	SlotsReported int  `json:"slots_reported"`
-	InUse         int  `json:"in_use"`
+	Slots         int    `json:"slots"`
+	SlotsSet      *int   `json:"slots_set"`
+	SlotsReported int    `json:"slots_reported"`
+	InUse         int    `json:"in_use"`
 	EnrolledBy    string `json:"enrolled_by"`
 	// EnrolledByLogin is the forge login of an EnrolledBy that is a forge account, which EnrolledBy keeps as its key.
 	EnrolledByLogin string     `json:"enrolled_by_login,omitempty"`
@@ -147,33 +147,37 @@ const msgBadSlots = "Slots must be a whole number from 1 to 99, or null to use w
 // back to the runner's. It tells false for a body that is not a number from 1 to 99 or null.
 func readSlots(w http.ResponseWriter, r *http.Request) (slots *int, ok bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-	var raw string
-	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		var body struct {
-			Slots json.RawMessage `json:"slots"`
-		}
-		dec := json.NewDecoder(r.Body)
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&body); err != nil || dec.More() || body.Slots == nil {
-			return nil, false
-		}
-		raw = string(body.Slots)
-		if raw == "null" {
-			return nil, true
-		}
-	} else {
-		if r.ParseForm() != nil {
-			return nil, false
-		}
-		if raw = strings.TrimSpace(r.PostForm.Get("slots")); raw == "" {
-			return nil, true
-		}
+	raw, ok := slotsText(r)
+	if !ok || raw == "" {
+		return nil, ok
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || !domain.ValidSlots(n) {
 		return nil, false
 	}
 	return &n, true
+}
+
+// slotsText is the number as written, empty for null or an empty field.
+func slotsText(r *http.Request) (string, bool) {
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		if r.ParseForm() != nil {
+			return "", false
+		}
+		return strings.TrimSpace(r.PostForm.Get("slots")), true
+	}
+	var body struct {
+		Slots json.RawMessage `json:"slots"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil || dec.More() || body.Slots == nil {
+		return "", false
+	}
+	if string(body.Slots) == "null" {
+		return "", true
+	}
+	return string(body.Slots), true
 }
 
 // setMachineSlots sets how many tasks the host runs at once, or with null goes back to what its runner reports.

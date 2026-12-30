@@ -152,7 +152,9 @@ func TestALoweredNumberStopsNothingAndHoldsANewTaskUntilTheUseFallsUnderIt(t *te
 	a, b, m := slotsRig(t, 2)
 	_, db := a.tasks()
 	first, second := a.startTask("first"), a.startTask("second")
-	eventually(t, "both running", func() bool { return stateIs(t, db, first, domain.Running)() && stateIs(t, db, second, domain.Running)() })
+	eventually(t, "both running", func() bool {
+		return stateIs(t, db, first, domain.Running)() && stateIs(t, db, second, domain.Running)()
+	})
 	setSlots(b.app, "Mia", m.id, `{"slots": 1}`).has(t, http.StatusNoContent)
 	eventually(t, "the other copy's number seen", func() bool { return slotsOf(t, a.app, "Mia", m.id).Slots == 1 })
 	third := a.startTask("third")
