@@ -210,6 +210,19 @@ func (s *Service) BuildPolicy(ctx context.Context, reads domain.ReadSet) (domain
 	return parsed.Settings.BuildPolicyFor(cur.N+gen, reads, stored), nil
 }
 
+// HeldPolicy is the policy of a held Box's egress proxy, as domain.Settings.HeldPolicyFor decides it.
+func (s *Service) HeldPolicy(ctx context.Context) (domain.Policy, error) {
+	cur, parsed, stored, err := s.withStored(ctx)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	gen, err := s.store.SecretGeneration(ctx)
+	if err != nil {
+		return domain.Policy{}, fmt.Errorf("secret generation: %w", err)
+	}
+	return parsed.Settings.HeldPolicyFor(cur.N+gen, stored), nil
+}
+
 // BuildValue is a token that only reads the build's repository, or the member other of reads, for a warm build's
 // GitHub App rules.
 func (s *Service) BuildValue(ctx context.Context, reads domain.ReadSet, name, other string) (domain.CredentialValue, error) {
