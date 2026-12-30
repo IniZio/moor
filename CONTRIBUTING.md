@@ -4,8 +4,9 @@
 
 ```sh
 make setup   # once, installs the pinned lint and audit tools
-make check   # while you work: lint, audit and unit tests, no Docker or Postgres, run side by side
-make ci      # before you push: the same gate as CI, its phases run side by side
+make test-changed   # while you work: the tests of what you changed since origin/develop, and a line on what it left for GitHub
+make check   # lint, audit and unit tests, no Docker or Postgres, run side by side
+make ci      # the same gate as CI, its phases run side by side
 make terms   # in seconds: words TERMS.md retires in text people read, with the term to write; check and ci run it first
 ```
 
@@ -19,6 +20,7 @@ make terms   # in seconds: words TERMS.md retires in text people read, with the 
 - `make test-docker SHARD=1/5` runs the first of five parts of the Docker tests. The last part holds TestBoxPhone alone and the other four split the rest by test name. CI runs the five parts on five runners, each building its task images from the layers the last develop release pushed to ghcr.io when the Dockerfiles did not change.
 - `make ci` is three parts, `make ci-static` (terms, generated files, audit, lint, chart), `make ci-unit` and `make ci-store`. CI runs them on three runners and its `ci` job is red when any part is. Put a new check in `CI_STATIC`, `CI_UNIT` or `CI_STORE` in the Makefile.
 - CI splits the slow parts over more runners. `make ci-unit UNIT_PART=heavy` runs the `UNIT_HEAVY` packages, whose tests `go build` the binaries they start, after one `go build ./...` that fills the build cache for them, and `UNIT_PART=light` runs the other packages. `make ci-store STORE_SHARD=1/4` runs the first of four parts of the store and portal tests, each test in the part its name hashes to (`scripts/test-slice.sh`). A part fails when it holds no test or did not run one of its own, and `scripts/ci-matrix-check.sh`, run by `make lint-selftest`, fails when a matrix in `ci.yaml` leaves a part out. Without those variables each target runs whole, so `make ci` still runs everything.
+- `make test-changed` tests the Go packages that hold a changed file (only the changed test files' tests when nothing else changed there) and runs the one cheap check for other kinds of file, and `RUN='TestA|TestB'` narrows it and names Docker tests to run through `make test-docker`. GitHub runs the whole suites after you push, so for an agent `make test`, `make check`, `make ci`, `make ci-unit`, `make ci-store`, `make test-store`, `make test-no-portal` and `make test-docker` refuse unless a narrowing variable (`RUN`, `SHARD`, `UNIT_PART`, `STORE_SHARD`) or `WHOLE='reason in words'` is set. A person at a terminal and GitHub are never refused, and `scripts/agent-test-guard.sh` gives the same verdict on a command line for a PreToolUse hook.
 - `make test-quick` is for iteration, and `make ci` stays the gate. It runs `go test ./...` with Go's test cache on and no `-race` against a Postgres container named `moor-test-pg` on port 55432, which stays up and which every worktree shares, so only the packages your change reaches run again. `QUICK_PKGS='./internal/web/...'` narrows it, `./e2e` and `./internal/adapter/docker` always run because they build binaries the cache cannot see change, and `docker rm -f moor-test-pg` removes the container.
 - A failed `make test-docker` keeps its full log in a temporary file and prints the path. A passing run deletes it.
 
