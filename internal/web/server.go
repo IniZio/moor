@@ -313,6 +313,7 @@ func (s *server) openRoutes(r chi.Router, static fs.FS, guard func(http.Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	r.Get("/readyz", s.readyz)
 	s.installRoute(r)
+	s.joinRoute(r)
 	r.Handle("/static/*", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
 	s.screenRoutes(r)
 }
