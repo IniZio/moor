@@ -13,7 +13,14 @@ func boxesLead(rows []boxRowView) string {
 			running++
 		}
 	}
-	return plural(len(rows), "Box") + " · " + strconv.Itoa(running) + " running"
+	return boxCount(len(rows)) + " · " + strconv.Itoa(running) + " running"
+}
+
+func boxCount(n int) string {
+	if n == 1 {
+		return "1 Box"
+	}
+	return strconv.Itoa(n) + " Boxes"
 }
 
 templ boxesRows(rows []boxRowView) {
@@ -29,7 +36,7 @@ templ boxesRows(rows []boxRowView) {
 					<span class="os-table-title-text mo-mono">{ v.Name }</span>
 				</span>
 			</td>
-			<td data-truncate><a class="mo-st-link" href={ templ.SafeURL("/tasks/" + v.Task) }>{ v.Title }</a></td>
+			<td data-part="line" data-truncate><a class="mo-st-link" href={ templ.SafeURL("/tasks/" + v.Task) }>{ v.Title }</a></td>
 			<td class="mo-st-state" data-part={ boxStatePart(v) } data-kind="muted">
 				<span class="mo-st-cell">
 					@stateGlyph(v.Kind, "")

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -66,7 +67,7 @@ func (s *server) boxRows(ctx context.Context) ([]boxRowView, error) {
 		out[i] = boxRowView{
 			Name: b.SSH(), Box: b.Box.Name, Task: string(t.ID), Title: taskTitle(t), Key: t.StartedBy,
 			By: names.label(t.StartedBy), ByFull: names.of(t.StartedBy), Login: names.login(t.StartedBy),
-			Host: hosts[t.Runner], State: boxShellStates[state].word, Kind: boxGlyphKinds[state],
+			Host: cmp.Or(hosts[t.Runner], string(t.Runner)), State: boxShellStates[state].word, Kind: boxGlyphKinds[state],
 		}
 		if state == domain.BoxAsleep {
 			out[i].Note = boxSentence(b.Box, true)
