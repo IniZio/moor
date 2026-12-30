@@ -27,9 +27,22 @@ var version = "dev"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		slog.Error("runner", "err", err)
+		report(os.Stderr, os.Args[1:], err)
 		os.Exit(1)
 	}
+}
+
+// byHand are the commands a person runs and reads to its end, whose error is the last sentence they read.
+var byHand = map[string]bool{"join": true, "check": true}
+
+// report writes how the command in args failed: one plain line for a command run by hand, else a log record, as a
+// service manager's journal keeps the long-running runner's.
+func report(w io.Writer, args []string, err error) {
+	if len(args) > 0 && byHand[args[0]] {
+		_, _ = fmt.Fprintf(w, "moor-runner: %v\n", err)
+		return
+	}
+	slog.Error("runner", "err", err)
 }
 
 // options are what a runner needs to serve a portal: where it dials, who it is, the key it proves it
