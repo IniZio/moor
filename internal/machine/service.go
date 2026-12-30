@@ -51,6 +51,8 @@ func hashToken(token string) []byte {
 // runner-dist builds it under this name, and a test fails when the two drift.
 const RunnerBinary = "moor-runner"
 
+const runnerKey = "runner.key"
+
 // Add makes a machine enrolled by the person and returns the join command, the only place its token
 // ever shows.
 func (s *Service) Add(ctx context.Context, by domain.Person) (domain.Enrolled, error) {
@@ -62,11 +64,11 @@ func (s *Service) Add(ctx context.Context, by domain.Person) (domain.Enrolled, e
 		return domain.Enrolled{}, fmt.Errorf("add host: %w", err)
 	}
 	m := domain.Machine{ID: id, EnrolledBy: by, CreatedAt: now, JoinExpiresAt: now.Add(JoinTTL)}
-	cmd := fmt.Sprintf("%s join -portal %s -id %s -token %s -key runner.key", RunnerBinary, s.portalURL, id, token)
+	cmd := fmt.Sprintf("%s join -portal %s -id %s -token %s -key %s", RunnerBinary, s.portalURL, id, token, runnerKey)
 	if s.runnerArgs != "" {
 		cmd += " " + s.runnerArgs
 	}
-	return domain.Enrolled{Machine: m, JoinCommand: cmd, ExpiresAt: add.JoinExpiresAt}, nil
+	return domain.Enrolled{Machine: m, JoinCommand: cmd, ExpiresAt: add.JoinExpiresAt, Token: token, Key: runnerKey, Args: strings.Fields(s.runnerArgs)}, nil
 }
 
 // JoinInput is what a runner sends to join.

@@ -48,9 +48,9 @@ chmod 755 "$dir/moor"
 # A rename replaces a moor that is running, which copying over it would not.
 mv "$dir/moor" "$dest/moor.new" && mv "$dest/moor.new" "$dest/moor" || fail "Could not put moor in $dest."
 
-echo "Installed moor {{.Build}} to $dest/moor."
+echo "moor is installed in $dest."
 case ":${PATH:-}:" in
 *":$dest:"*) ;;
-*) echo 'export PATH="$HOME/.local/bin:$PATH"' ;;
+*) echo 'Add it to your PATH: export PATH="$HOME/.local/bin:$PATH"' ;;
 esac
 echo {{.Login}}

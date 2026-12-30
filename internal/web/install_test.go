@@ -236,7 +236,7 @@ func TestInstallScriptPutsMoorInTheHomeAndNamesTheLoginToTypeNext(t *testing.T) 
 			t.Errorf("%s: downloads were %q", c.name, log)
 		}
 		lines := strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
-		if last := lines[len(lines)-1]; last != "moor login -portal "+installPortal {
+		if last := lines[len(lines)-1]; last != "Next: moor login -portal "+installPortal {
 			t.Errorf("%s: last line is %q", c.name, last)
 		}
 		if shown := strings.Contains(res.stdout, `export PATH="$HOME/.local/bin:$PATH"`); shown == c.onPath {

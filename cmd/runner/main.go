@@ -157,7 +157,7 @@ func serve(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: readFacts}
+	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: helloFacts(thisHost(), o.id)}
 	var h runner.Host = host{d}
 	if o.keepImages {
 		h = keepingImages{host{d}}

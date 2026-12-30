@@ -12,6 +12,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,11 +48,30 @@ func (p hostProbe) read(ctx context.Context) hostcheck.Facts {
 	}
 	_, err := command(ctx, "systemctl", "--user", "show-environment")
 	f.UserManager = err == nil
+	if f.UserManager {
+		f.Runners = runningRunners(ctx)
+	}
 	if u, err := user.Current(); err == nil {
 		out, err := command(ctx, "loginctl", "show-user", u.Username, "--property=Linger", "--value")
 		f.Linger = err == nil && out == "yes"
 	}
 	return f
+}
+
+// runningRunners is the moor runner services that run for this user. One that a revoke ended stays installed but
+// shares nothing, so only a running one counts.
+func runningRunners(ctx context.Context) []string {
+	out, err := command(ctx, "systemctl", "--user", "list-units", "--plain", "--no-legend", "--state=active,activating", "moor-runner-*.service")
+	if err != nil {
+		return nil
+	}
+	var units []string
+	for _, line := range strings.Split(out, "\n") {
+		if name, _, _ := strings.Cut(strings.TrimSpace(line), " "); strings.HasPrefix(name, "moor-runner-") {
+			units = append(units, name)
+		}
+	}
+	return units
 }
 
 // exists tells whether the host has the device. The runner passes it to Docker by path and never opens it, so a daemon
@@ -86,12 +106,20 @@ func command(ctx context.Context, name string, args ...string) (string, error) {
 // factsWithin bounds the read, so a Docker that never answers shows as one that does not, and the link still comes up.
 const factsWithin = 10 * time.Second
 
-// readFacts is what each hello tells the portal of this host.
-func readFacts(ctx context.Context) *hostcheck.Facts {
-	ctx, cancel := context.WithTimeout(ctx, factsWithin)
-	defer cancel()
-	f := thisHost().read(ctx)
-	return &f
+// helloFacts is what each hello of the runner id tells the portal of the host p reads.
+func helloFacts(p hostProbe, id string) func(context.Context) *hostcheck.Facts {
+	return func(ctx context.Context) *hostcheck.Facts {
+		ctx, cancel := context.WithTimeout(ctx, factsWithin)
+		defer cancel()
+		f := p.read(ctx)
+		f.Runners = otherRunners(f.Runners, id)
+		return &f
+	}
+}
+
+// otherRunners is units without the service of the runner id, which is no other runner.
+func otherRunners(units []string, id string) []string {
+	return slices.DeleteFunc(units, func(u string) bool { return id != "" && u == unitName(id) })
 }
 
 // check prints the host's facts, one line per need, and fails when a lack stops every task. -json prints the facts

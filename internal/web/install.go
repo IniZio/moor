@@ -44,7 +44,7 @@ func (s *server) installText() string {
 	}
 	var b strings.Builder
 	err := installScript.Execute(&b, map[string]string{
-		"Build": build, "Base": shellQuote(release + "/v" + build), "Login": shellQuote("moor login -portal " + portal),
+		"Build": build, "Base": shellQuote(release + "/v" + build), "Login": shellQuote("Next: moor login -portal " + portal),
 		"Asset": wire.CLIAsset(build, "${os}", "${arch}"),
 	})
 	if err != nil {
