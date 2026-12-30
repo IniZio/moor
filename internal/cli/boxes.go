@@ -42,7 +42,7 @@ func boxes(ctx context.Context, args []string, env Env) error {
 		return fmt.Errorf("list the Boxes: %w", err)
 	}
 	for _, b := range got.Boxes {
-		_, _ = fmt.Fprintln(env.Out, strings.Join([]string{b.Name, b.State, b.Host, b.Title, b.owner()}, "\t"))
+		_, _ = fmt.Fprintln(env.Out, b.line())
 	}
 	return nil
 }
@@ -56,6 +56,11 @@ type listedBox struct {
 	Owner string `json:"owner"`
 	By    string `json:"started_by"`
 	Login string `json:"started_by_login"`
+}
+
+// line is the Box as one line of the list: name, state, host, task, owner.
+func (b listedBox) line() string {
+	return strings.Join([]string{b.Name, b.State, b.Host, b.Title, b.owner()}, "\t")
 }
 
 func (b listedBox) owner() string {

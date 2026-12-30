@@ -241,11 +241,13 @@ func (k *keepRig) taskOn(id domain.TaskID) {
 	k.link.held = append(k.link.held, string(id))
 }
 
+// reconcile waits for what the pass started beside it, such as a sleep, so the test's next step and the fake clock follow it.
 func (k *keepRig) reconcile() {
 	k.t.Helper()
 	if err := k.h.reconcile(context.Background()); err != nil {
 		k.t.Fatal(err)
 	}
+	k.h.wg.Wait()
 }
 
 func (k *keepRig) expire() {

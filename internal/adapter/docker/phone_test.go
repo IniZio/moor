@@ -263,6 +263,7 @@ func (p phoneBox) draws(when string) {
 	p.t.Helper()
 	if focus := p.run("phone adb shell dumpsys window | grep mCurrentFocus"); strings.Contains(focus, "Not Responding") {
 		p.t.Errorf("after %s the phone shows %s", when, strings.TrimSpace(focus))
+		p.whyHung()
 	}
 	home := p.grab()
 	if !strings.ContainsFunc(home, func(r rune) bool { return r != '0' && r != ' ' && r != '\n' }) {
@@ -276,6 +277,30 @@ func (p phoneBox) draws(when string) {
 			return
 		}
 	}
+}
+
+// whyHung logs what a phone that shows "Not Responding" knows, while it is still running: CI keeps nothing else of it,
+// and the next phone up starts a new emulator with an empty log. Android prints the reason and the CPU use of the
+// seconds before it with the ANR, and the Box's cgroup says whether its 2 CPUs throttled the emulator.
+func (p phoneBox) whyHung() {
+	p.t.Helper()
+	out, err := inBox(p.d, p.task, `
+echo "== the ANR and the CPU use Android printed with it"
+phone adb logcat -d -b main,system,events -v threadtime | grep -E -A40 'ANR in ' | head -n 90
+echo "== what Android logged about the system UI process"
+phone adb logcat -d -b main,system -v threadtime | grep -E 'SystemUI|systemui' | grep -vE 'Looper|idmap2d|dvm_lock' | grep -E ' [WE] |Skipped|dead|died|crash|ANR' | tail -n 20
+echo "== boot progress"
+phone adb logcat -d -b events -v threadtime | grep -E 'boot_progress|am_anr|am_proc_died' | cut -c1-150 | tail -n 25
+echo "== the Box's CPU: threads, throttling, pressure"
+nproc; cat /proc/loadavg /proc/pressure/cpu
+grep -E 'nr_throttled|throttled_usec' /sys/fs/cgroup/cpu.stat
+echo "== the emulator's own last lines"
+docker logs --tail 25 moor-phone 2>&1 | grep -v process_memory_range
+`)
+	if err != nil {
+		p.t.Logf("reading why the phone hung: %v", err)
+	}
+	p.t.Logf("what the phone knows of its hang:\n%s", out)
 }
 
 // grab is the phone's window on the display as 16x16 gray levels.

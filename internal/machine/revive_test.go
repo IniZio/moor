@@ -93,12 +93,6 @@ func (k *keepRig) rebooted(id domain.TaskID) {
 	}
 }
 
-func (k *keepRig) tick() {
-	k.t.Helper()
-	k.reconcile()
-	k.h.wg.Wait()
-}
-
 func (k *keepRig) revives(id domain.TaskID) []wire.TaskStart {
 	k.link.mu.Lock()
 	defer k.link.mu.Unlock()
@@ -128,7 +122,7 @@ func TestATaskWhosePartsAllExitedIsRevivedWithTheSameStartAndDoesNotFail(t *test
 	k := reviveRig(t, wire.ProtoRevive)
 	k.taskOn("t1")
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	got := k.load("t1")
 	if got.State != domain.Running {
 		t.Fatalf("the task is %s with %q, want it running", got.State, got.Failure)
@@ -147,7 +141,7 @@ func TestATaskWithAPartGoneFailsAsTodayAndIsNotRevived(t *testing.T) {
 	k.taskOn("t1")
 	k.rebooted("t1")
 	k.link.parts["t1"][4] = wire.ListedPart{Name: "relay", State: wire.PartMissing}
-	k.tick()
+	k.reconcile()
 	if got := k.load("t1"); got.State != domain.Failed || got.Failure != "the boxproxy container exited with code 0, the desk container exited with code 137, the deskproxy container exited with code 0, the relay container is gone" {
 		t.Errorf("the task is %s with %q", got.State, got.Failure)
 	}
@@ -160,7 +154,7 @@ func TestATaskOnARunnerBeforeReviveFailsAsToday(t *testing.T) {
 	k := reviveRig(t, wire.ProtoRevive-1)
 	k.taskOn("t1")
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	if got := k.load("t1"); got.State != domain.Failed || !strings.Contains(got.Failure, "the desk container exited with code 137") {
 		t.Errorf("the task is %s with %q, want today's failure", got.State, got.Failure)
 	}
@@ -173,10 +167,10 @@ func TestADeskThatExitsAgainThreeMinutesAfterItsReviveFailsTheTask(t *testing.T)
 	k := reviveRig(t, wire.Proto)
 	k.taskOn("t1")
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	k.clock.Advance(3 * time.Minute)
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	got := k.load("t1")
 	want := "the boxproxy container exited with code 0 again, the desk container exited with code 137 again, the deskproxy container exited with code 0 again, the relay container exited with code 0 again, 3 minutes after moor started them again"
 	if got.State != domain.Failed || got.Failure != want {
@@ -192,10 +186,10 @@ func TestARunnerThatListsNoPartTimesIsJudgedByItsNewestRevive(t *testing.T) {
 	k := reviveRig(t, wire.ProtoRevive)
 	k.taskOn("t1")
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	k.clock.Advance(3 * time.Minute)
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	got := k.load("t1")
 	want := "the boxproxy container exited with code 0 again, the desk container exited with code 137 again, the deskproxy container exited with code 0 again, the relay container exited with code 0 again, 3 minutes after moor started them again"
 	if got.State != domain.Failed || got.Failure != want {
@@ -210,10 +204,10 @@ func TestADeskThatExitsAgainElevenMinutesAfterItsReviveIsRevivedAgain(t *testing
 	k := reviveRig(t, wire.Proto)
 	k.taskOn("t1")
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	k.clock.Advance(11 * time.Minute)
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	if got := k.load("t1"); got.State != domain.Running {
 		t.Errorf("the task is %s with %q, want running", got.State, got.Failure)
 	}
@@ -226,7 +220,7 @@ func TestAnAgentMidTurnIsToldItsTurnWasCutUntilTheLineGoesInAndNeverAfter(t *tes
 	k := reviveRig(t, wire.ProtoRevive)
 	k.taskOn("t1")
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	lines := k.linesTo("t1", domain.RevivedOpening)
 	want := "moor: the host restarted at 09:00 UTC and your session was resumed, which cut your turn. Every Box stopped with its files kept and its processes gone: box_start before a command, check what your last command left, then carry on."
 	if len(lines) != 1 || lines[0].Text != want || !strings.HasPrefix(lines[0].ID, "revived-1-") {
@@ -241,7 +235,7 @@ func TestAnAgentMidTurnIsToldItsTurnWasCutUntilTheLineGoesInAndNeverAfter(t *tes
 		t.Fatal(err)
 	}
 	k.h.retypeWakeLines(ctx)
-	k.tick()
+	k.reconcile()
 	if n := len(k.linesTo("t1", domain.RevivedOpening)); n != 2 {
 		t.Errorf("%d lines after its line out note, want no more", n)
 	}
@@ -254,7 +248,7 @@ func TestARestingThreadGivesUpItsSlotOnItsReviveAndIsToldNothing(t *testing.T) {
 	k := reviveRig(t, wire.ProtoRevive)
 	k.threadOn("i1")
 	k.rebooted("i1")
-	k.tick()
+	k.reconcile()
 	k.h.retypeWakeLines(context.Background())
 	got := k.load("i1")
 	if got.State != domain.Waiting || !got.HoldsNoSlot() {
@@ -282,7 +276,7 @@ func TestTheReplyOfARevivalLeavesTheLockAlone(t *testing.T) {
 	filled := 0
 	k.h.c.cfg.FillLock = func(context.Context, domain.TaskID, domain.Started) error { filled++; return nil }
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	if n := len(k.revives("t1")); n != 1 || filled != 0 {
 		t.Errorf("%d revives sent and the lock filled %d times, want one revive and the lock left as it was", n, filled)
 	}
@@ -295,8 +289,8 @@ func TestTheSameTickRunTwiceSendsWhatOneTickSends(t *testing.T) {
 	k := reviveRig(t, wire.ProtoRevive)
 	k.taskOn("t1")
 	k.rebooted("t1")
-	k.tick()
-	k.tick()
+	k.reconcile()
+	k.reconcile()
 	if n, notes, lines := len(k.revives("t1")), k.revivedNotes("t1", domain.PhaseRevived), k.linesTo("t1", domain.RevivedOpening); n != 1 || len(notes) != 1 || len(lines) != 1 {
 		t.Errorf("two ticks sent %d revives, %d lines and noted %q; want what one sends", n, len(lines), notes)
 	}
@@ -312,7 +306,7 @@ func TestAStillStartingTaskIsStartedAsTodayAndNotRevived(t *testing.T) {
 	}
 	k.link.held = append(k.link.held, "t1")
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	if n := len(k.revives("t1")); n != 0 || !k.link.started("t1") {
 		t.Errorf("%d revives sent, started %v; want the start that resumes it, with no revive", n, k.link.started("t1"))
 	}
@@ -323,7 +317,7 @@ func TestATaskWhoseDeadlinePassedInTheOutageIsNotRevivedAndEndsAtItsTimeLimit(t 
 	k.taskOn("t1")
 	k.clock.Advance(limit + time.Minute)
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	if n := len(k.revives("t1")); n != 0 {
 		t.Errorf("%d revives sent to a task past its deadline", n)
 	}
@@ -338,7 +332,7 @@ func TestARevivalTheRunnerRefusesFailsTheTaskWithItsReasonAndNotesNoRevive(t *te
 	k.taskOn("t1")
 	k.rebooted("t1")
 	k.link.startErr = &wire.Error{Code: wire.CodeRefused, Msg: "the desk container is gone"}
-	k.tick()
+	k.reconcile()
 	if got := k.load("t1"); got.State != domain.Failed || got.Failure != "the desk container is gone" {
 		t.Errorf("the task is %s with %q", got.State, got.Failure)
 	}
@@ -353,7 +347,7 @@ func TestASessionFinishedAfterARevivalThatNeverRepliedFailsTheTask(t *testing.T)
 	k.taskOn("t1")
 	k.rebooted("t1")
 	k.link.startErr = &wire.Error{Code: wire.CodeCancelled, Msg: "link closed"}
-	k.tick()
+	k.reconcile()
 	k.h.line(context.Background(), wire.TaskWatchLine{Fence: wire.Fence{Task: "t1", Run: 1}, Part: wire.SessionPart, State: wire.SessionFinished})
 	if got := k.load("t1"); got.State != domain.Failed || len(k.revivedNotes("t1", domain.PhaseRevived)) != 0 {
 		t.Errorf("the task is %s with %q", got.State, got.Failure)
@@ -398,7 +392,7 @@ func TestTheRevivedNoteAndLineSayWhatTheRunnerDidNotWhichAgentItIs(t *testing.T)
 			k.runsOn("t1", c.harness)
 			k.rv.summary = c.summary
 			k.rebooted("t1")
-			k.tick()
+			k.reconcile()
 			if notes := k.revivedNotes("t1", domain.PhaseRevived); len(notes) != 1 || notes[0] != c.note {
 				t.Errorf("revived notes = %q, want %q", notes, c.note)
 			}
@@ -415,8 +409,8 @@ func TestARevivalWhosePortalDiedBeforeItsNoteIsNotedAndToldOnTheNextTick(t *test
 	k.taskOn("t1")
 	k.clock.Advance(time.Minute)
 	k.rv.listed["t1"] = wire.Revived{At: k.clock.Now().Add(-time.Second)}
-	k.tick()
-	k.tick()
+	k.reconcile()
+	k.reconcile()
 	if notes := k.revivedNotes("t1", domain.PhaseRevived); len(notes) != 1 || notes[0] != "its host restarted; the agent's session was resumed; its turn was cut" {
 		t.Errorf("revived notes = %q, want one of the resumed session and its cut turn", notes)
 	}
@@ -429,9 +423,9 @@ func TestARevivalTheRunnerListsIsNotedOnceWhicheverWayItIsHeard(t *testing.T) {
 	k := reviveRig(t, wire.ProtoRevive)
 	k.taskOn("t1")
 	k.rebooted("t1")
-	k.tick()
+	k.reconcile()
 	k.clock.Advance(domain.ReviveAgainWithin + time.Hour)
-	k.tick()
+	k.reconcile()
 	if notes := k.revivedNotes("t1", domain.PhaseRevived); len(notes) != 1 {
 		t.Errorf("revived notes = %q, want one", notes)
 	}
