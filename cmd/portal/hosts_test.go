@@ -103,9 +103,9 @@ func TestAHostThatReportsFactsAtItsLinkShowsWhatItCanDoAndOneThatReportsNoneSays
 	newer.facts = &hostcheck.Facts{Docker: "", KVM: false, Tun: true, TunOpen: true, Processors: 4, CPUFloor: 2, UserManager: true, Linger: true}
 	newer.run(t, p.addr)
 	older.run(t, p.addr)
-	eventually(t, "both hosts linked", func() bool {
+	eventually(t, "both hosts linked and the first one's facts noted, which the link writes after it counts as linked", func() bool {
 		l := p.hostList("Mia")
-		return l[newer.id].State == "linked" && l[older.id].State == "linked"
+		return l[newer.id].State == "linked" && l[older.id].State == "linked" && string(l[newer.id].Can) != "null"
 	})
 	list := p.hostList("Mia")
 	var can hostcheck.Facts
