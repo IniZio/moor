@@ -97,7 +97,6 @@ func TestAHeldBoxThatDoesNotRunSaysWhyInOneSentence(t *testing.T) {
 	for state, want := range map[domain.HeldBoxState]string{
 		domain.HeldBoxCreating: "Box api is still being made, so it cannot be entered yet.",
 		domain.HeldBoxFailed:   "Box api failed and cannot be entered: the Box image could not be pulled.",
-		domain.HeldBoxAsleep:   "Box api is asleep and cannot be entered now.",
 		domain.HeldBoxStopped:  "Box api is stopped and cannot be entered now.",
 	} {
 		k := kaisBox()
@@ -135,8 +134,8 @@ func TestOnlyTheOwnerSeesARunningHeldBoxsSSHName(t *testing.T) {
 	}
 	asleep := kaisBox()
 	asleep.boxes[0].State = domain.HeldBoxAsleep
-	if page := get(heldServer(t, asleep), "/boxes", "text/html", "kai@example.com").Body.String(); strings.Contains(page, "ssh api.moor") {
-		t.Error("an asleep held Box shows an ssh name")
+	if page := get(heldServer(t, asleep), "/boxes", "text/html", "kai@example.com").Body.String(); !strings.Contains(page, "ssh api.moor") {
+		t.Error("an asleep held Box shows no ssh name, which wakes it")
 	}
 }
 

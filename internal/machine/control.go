@@ -115,6 +115,8 @@ type Control struct {
 	cfg   ControlConfig
 	mu    sync.Mutex
 	links map[domain.RunnerID]*holding
+	// used is when this replica last wrote each held Box's use.
+	used map[domain.TaskID]time.Time
 }
 
 func NewControl(cfg ControlConfig) *Control {

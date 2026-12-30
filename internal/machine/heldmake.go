@@ -20,6 +20,11 @@ func heldFence(key domain.TaskID) wire.Fence { return wire.Fence{Task: string(ke
 // runner serves box.make. The row starts creating, and the replica that holds the host's link makes the Box. With no
 // such host it makes no row and answers a domain.BoxRefusal.
 func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error) {
+	return c.MakeBoxSleepingAfter(ctx, owner, name, domain.DefaultSleepAfter)
+}
+
+// MakeBoxSleepingAfter is MakeBox of a Box that sleeps by itself after sleepAfter without use, never when it is zero.
+func (c *Control) MakeBoxSleepingAfter(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration) (domain.Box, error) {
 	if c.cfg.Boxes == nil {
 		return domain.Box{}, errors.New("make Box: this portal keeps no held Boxes")
 	}
@@ -46,12 +51,12 @@ func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string)
 	if refusal != "" {
 		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, domain.BoxRefusal(refusal))
 	}
-	b, err := c.cfg.Boxes.MakeBox(ctx, domain.Box{Owner: owner, Name: n, Host: host, State: domain.HeldBoxCreating, CreatedAt: now, ChangedAt: now})
+	b, err := c.cfg.Boxes.MakeBox(ctx, domain.Box{Owner: owner, Name: n, Host: host, State: domain.HeldBoxCreating, SleepAfter: sleepAfter, CreatedAt: now, ChangedAt: now})
 	if err != nil {
 		return domain.Box{}, fmt.Errorf("make Box %s of %s: %w", n, owner, err)
 	}
 	if h, ok := c.held(host); ok {
-		h.settleBox(ctx, b)
+		h.settleBox(ctx, b, "")
 	}
 	return b, nil
 }
@@ -121,14 +126,30 @@ func roomForBox(name domain.BoxName, m domain.Machine, boxes []domain.Box, now t
 	case r.Proto < wire.ProtoHeldBox:
 		return 0, roomRefusal{old: true, text: fmt.Sprintf("No host can make Box %s yet. %s's runner is updating or too old, and the Box can be made once it has updated.", name, cmp.Or(m.Name, string(m.ID)))}
 	}
-	if free := r.Free - unroomed(m.ID, *r, boxes); r.Takes() && free > 0 {
-		return free, roomRefusal{}
+	if live := liveRoom(m.ID, *r, boxes); live.Takes() {
+		return live.Free, roomRefusal{}
 	}
-	return 0, roomRefusal{slots: r.Slots, text: fullHost(name, cmp.Or(m.Name, string(m.ID)), *r)}
+	return 0, roomRefusal{slots: r.Slots, text: fullHost("No host has a free slot for Box "+string(name)+".", cmp.Or(m.Name, string(m.ID)), liveRoom(m.ID, *r, boxes))}
 }
 
-// fullHost is the sentence for a person whose Box found host's slots all taken, naming what holds them.
-func fullHost(name domain.BoxName, host string, r domain.Room) string {
+// liveRoom is the room of host's last pass with the held Boxes as their rows are now: one that took a slot then and
+// sleeps or is gone gives it back, and one that took a slot since takes one more.
+func liveRoom(host domain.RunnerID, r domain.Room, boxes []domain.Box) domain.Room {
+	r.Free -= unroomed(host, r, boxes)
+	var kept []domain.BoxHolder
+	for _, h := range r.Boxes {
+		if i := slices.IndexFunc(boxes, func(b domain.Box) bool { return b.Key == h.Key }); i < 0 || boxes[i].State.TakesSlot() {
+			kept = append(kept, h)
+			continue
+		}
+		r.Free, r.Taken = r.Free+1, r.Taken-1
+	}
+	r.Boxes = kept
+	return r
+}
+
+// fullHost is the sentence for a person whose Box found host's slots all taken, lead first, naming what holds them.
+func fullHost(lead, host string, r domain.Room) string {
 	var by []string
 	if len(r.Holders) > 0 {
 		by = append(by, counted(len(r.Holders), "running task", "running tasks"))
@@ -143,7 +164,7 @@ func fullHost(name domain.BoxName, host string, r domain.Room) string {
 	if r.Slots == 1 {
 		verb = "is"
 	}
-	return fmt.Sprintf("No host has a free slot for Box %s. %s's %s %s held by %s.", name, host, slots, verb, cmp.Or(andList(by), "other work"))
+	return fmt.Sprintf("%s %s's %s %s held by %s.", lead, host, slots, verb, cmp.Or(andList(by), "other work"))
 }
 
 // unroomed counts the held Boxes on host that take a slot and that the room's last pass did not count yet.
@@ -177,7 +198,7 @@ func (c *Control) DeleteBox(ctx context.Context, by domain.Person, ref string) e
 		b.State = domain.HeldBoxDeleted
 	}
 	if h, ok := c.held(b.Host); ok {
-		h.settleBox(ctx, b)
+		h.settleBox(ctx, b, "")
 	}
 	return nil
 }
@@ -193,24 +214,46 @@ func (c *Control) boxOf(ctx context.Context, by domain.Person, ref string) (doma
 	return c.cfg.Boxes.BoxNamed(ctx, by, n) //nolint:wrapcheck // the store names the Box
 }
 
-// settleHeld brings each held Box on the host to what its row says.
-func (h *holding) settleHeld(ctx context.Context) error {
+// settleHeld brings each held Box on the host to what its row says, its main Box as listed names it, and puts one to
+// sleep whose row says it sleeps by now.
+func (h *holding) settleHeld(ctx context.Context, listed []wire.ListedTask) error {
 	boxes, err := h.heldOn(ctx)
 	for _, b := range boxes {
-		h.settleBox(ctx, b)
+		h.settleBox(ctx, b, mainListed(listed, b.Key))
 	}
 	return err
 }
 
-// settleBox makes a Box being made, and stops a deleted one and removes its row, in the background and one call at a time
-// per Box. A call cut short leaves the row as it was, for the next pass.
-func (h *holding) settleBox(ctx context.Context, b domain.Box) {
+// mainListed is the state the runner lists the main Box of key in, empty when it lists none.
+func mainListed(listed []wire.ListedTask, key domain.TaskID) string {
+	i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(key) })
+	if i < 0 {
+		return ""
+	}
+	for _, p := range listed[i].Parts {
+		if p.Name == domain.MainBox.Part() {
+			return p.State
+		}
+	}
+	return ""
+}
+
+// settleBox makes a Box being made, stops a deleted one and removes its row, and wakes or pauses one whose main Box is
+// listed in main otherwise than its row says, in the background and one call at a time per Box. A call cut short leaves
+// the row as it was, for the next pass.
+func (h *holding) settleBox(ctx context.Context, b domain.Box, main string) {
 	var do func(context.Context, domain.Box) error
 	switch {
 	case b.State == domain.HeldBoxCreating && h.proto >= wire.ProtoHeldBox:
 		do = h.makeHeld
 	case b.State == domain.HeldBoxDeleted:
 		do = h.dropHeld
+	case b.State == domain.HeldBoxRunning && main == "paused":
+		do = func(ctx context.Context, b domain.Box) error { return h.startHeld(ctx, b.Key) }
+	case b.State == domain.HeldBoxAsleep && main == "running":
+		do = func(ctx context.Context, b domain.Box) error { return h.sleepHeld(ctx, b.Key, false) }
+	case main == "running" && b.SleepsBy(h.c.cfg.Clock.Now()):
+		do = func(ctx context.Context, b domain.Box) error { return h.sleepHeld(ctx, b.Key, true) }
 	default:
 		return
 	}

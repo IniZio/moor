@@ -27,6 +27,8 @@ type BoxStore interface {
 	SetBoxState(ctx context.Context, key domain.TaskID, host domain.RunnerID, state domain.HeldBoxState, at time.Time) error
 	// SetBoxTask records the task working in the Box now, empty for none.
 	SetBoxTask(ctx context.Context, key domain.TaskID, task domain.TaskID, at time.Time) error
+	// NoteBoxUse records a person's use of the Box at at, unless a later use is recorded.
+	NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error
 	// DeleteBox removes the Box's row.
 	DeleteBox(ctx context.Context, key domain.TaskID) error
 	// MoveBox records the Box's state, and why when it failed, only while it is in from: domain.ErrNotFound otherwise.
@@ -50,6 +52,7 @@ func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
 		{"a missing Box is not found", boxMissing},
 		{"a Box moves only from the state it is in, with its reason", boxMovesFrom},
 		{"every Box lists by owner then name", boxesAll},
+		{"a Box keeps its newest use", boxUse},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -230,5 +233,25 @@ func boxesAll(t *testing.T, s BoxStore) {
 	}
 	if want := []string{"ann/db", "kai/api", "kai/web"}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("every Box %v, %v, want %v", got, err, want)
+	}
+}
+
+func boxUse(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := makeBox(t, s, "kai", "api")
+	if !b.UsedAt.IsZero() {
+		t.Fatalf("a new Box reads used at %v, want never", b.UsedAt)
+	}
+	later := boxAt.Add(time.Hour)
+	for _, at := range []time.Time{later, boxAt.Add(time.Minute)} {
+		if err := s.NoteBoxUse(ctx, b.Key, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.BoxByKey(ctx, b.Key); err != nil || !got.UsedAt.Equal(later) {
+		t.Fatalf("after uses at +1h then +1m the Box reads %v, %v, want +1h", got.UsedAt, err)
+	}
+	if err := s.NoteBoxUse(ctx, "box-999", later); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("use of a missing Box: %v, want not found", err)
 	}
 }
