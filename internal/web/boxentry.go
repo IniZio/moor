@@ -33,7 +33,10 @@ func (s *server) entersTaskBox(ctx context.Context, by domain.Person, t domain.T
 	if err != nil {
 		return err
 	}
-	return b.EntersTask(by, t)
+	if err := b.EntersTask(by, t); err != nil {
+		return fmt.Errorf("enter the Boxes of task %s: %w", t.ID, err)
+	}
+	return nil
 }
 
 // shutOut answers a person's door into the Boxes of the task r names as an unseen task's when they may not enter them,
