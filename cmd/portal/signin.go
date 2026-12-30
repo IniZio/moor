@@ -119,7 +119,7 @@ func newSignIn(cfg config, db *store.Store, box *secretbox.Box) *signin.Service 
 }
 
 // webSignIn hands the web handler the sign-in, and no sign-in at all, never a nil service, without one.
-func webSignIn(cfg config, gh *signin.Service, box *secretbox.Box) web.SignIn {
+func webSignIn(cfg config, gh *signin.Service, db *store.Store, box *secretbox.Box) web.SignIn {
 	switch {
 	case gh != nil:
 		return forgeSignIn{gh}
@@ -127,7 +127,8 @@ func webSignIn(cfg config, gh *signin.Service, box *secretbox.Box) web.SignIn {
 		oc := cfg.signIn.oidc
 		oc.RedirectURL = strings.TrimSuffix(cfg.publicURL, "/") + web.OIDCCallbackPath
 		oc.Resource = web.MCPResource(cfg.publicURL)
-		return oidcSignIn{signin.NewOIDC(oc, box, cfg.signIn.now())}
+		o := signin.NewOIDC(oc, box, cfg.signIn.now())
+		return oidcSignIn{o, signin.NewApprovals(db, strings.TrimSuffix(cfg.publicURL, "/")+"/signin/device", cfg.signIn.now(), o.ApprovedSessionFor)}
 	}
 	return nil
 }
@@ -165,11 +166,14 @@ func (f forgeSignIn) SignOut(ctx context.Context, session string) (string, error
 
 // oidcSignIn is the OIDC sign-in as the web handler reads it: the person is their email, as a sign-in proxy named
 // them, seeing every repository.
-type oidcSignIn struct{ *signin.OIDC }
+type oidcSignIn struct {
+	*signin.OIDC
+	*signin.Approvals
+}
 
 func (o oidcSignIn) Resolve(ctx context.Context, session string) (web.Signed, error) {
-	email, err := o.OIDC.Resolve(ctx, session)
-	return web.Signed{Person: domain.Person(email)}, err //nolint:wrapcheck // the service names what failed
+	email, approved, err := o.OIDC.Resolve(ctx, session)
+	return web.Signed{Person: domain.Person(email), Approved: approved}, err //nolint:wrapcheck // the service names what failed
 }
 
 func (o oidcSignIn) ResolveBearer(ctx context.Context, token string) (web.Signed, error) {

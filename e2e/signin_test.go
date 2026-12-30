@@ -252,7 +252,13 @@ func TestAnExpiringTokenIsRefreshedOnceAndTheSessionGoesOn(t *testing.T) {
 	if n, _ := rig.forge(t); n != 0 {
 		t.Fatalf("%d refreshes before the token neared its end", n)
 	}
-	time.Sleep(4 * time.Second)
+	eventually(t, 30*time.Second, "the first request near the token's end to refresh it", func() bool {
+		if code, body := v.me(); code != http.StatusOK || !strings.Contains(body, `"login":"mia"`) {
+			t.Fatalf("near its end: %d %s", code, body)
+		}
+		n, _ := rig.forge(t)
+		return n > 0
+	})
 	for range 2 {
 		if code, body := v.me(); code != http.StatusOK || !strings.Contains(body, `"login":"mia"`) {
 			t.Fatalf("near its end: %d %s", code, body)
@@ -270,8 +276,12 @@ func TestARefusedRefreshSignsThePersonOut(t *testing.T) {
 	resp, err := http.Post(rig.fake+"/_fake/deauthorize?login=mia", "", nil)
 	must(t, err)
 	_ = resp.Body.Close()
-	time.Sleep(4 * time.Second)
-	if code, _ := v.me(); code != http.StatusUnauthorized {
+	code := http.StatusOK
+	eventually(t, 30*time.Second, "the refused refresh to end the session", func() bool {
+		code, _ = v.me()
+		return code != http.StatusOK
+	})
+	if code != http.StatusUnauthorized {
 		t.Fatalf("a refused refresh answered %d", code)
 	}
 	if page := v.get("/tasks"); page.status != http.StatusUnauthorized || !strings.Contains(page.body, signInAction) {

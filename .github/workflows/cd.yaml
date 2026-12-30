@@ -117,7 +117,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: make runner-dist
+      - run: make runner-dist cli-dist
       - name: Publish the prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -126,7 +126,7 @@ jobs:
           tag="v$VERSION"
           # A re-run of this commit finds the release and only replaces its files.
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
-            --title "$tag" --notes "Nightly build of $GITHUB_SHA. The runner tarballs are for linux/amd64 and linux/arm64."
+            --title "$tag" --notes "Nightly build of $GITHUB_SHA. The runner tarballs are for linux/amd64 and linux/arm64, the moor command's for linux and darwin on amd64 and arm64."
           gh release upload "$tag" dist/runner/* --clobber
 
   runner-sign:
