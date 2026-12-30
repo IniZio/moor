@@ -71,8 +71,8 @@ func (s session) boxCall(ctx context.Context, method, path string, body any, wan
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	switch {
-	case resp.StatusCode == want:
+	switch resp.StatusCode {
+	case want:
 		if out == nil {
 			return nil
 		}
@@ -80,9 +80,9 @@ func (s session) boxCall(ctx context.Context, method, path string, body any, wan
 			return fmt.Errorf("read the answer: %w", err)
 		}
 		return nil
-	case resp.StatusCode == http.StatusUnauthorized:
+	case http.StatusUnauthorized:
 		return errSignedOut
-	case resp.StatusCode == http.StatusNotFound:
+	case http.StatusNotFound:
 		return errNoRoute
 	}
 	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
