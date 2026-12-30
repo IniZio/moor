@@ -23,19 +23,19 @@ func pollHost(a *app, deviceCode string) reply {
 	return a.do(req{method: http.MethodPost, path: "/signin/device/token", json: true, body: `{"device_code":"` + deviceCode + `","for":"host"}`})
 }
 
-// hostsOf is the machines the person signed in to b sees, by id.
+// hostsOf is the hosts the person signed in to b sees, by id.
 func hostsOf(t *testing.T, b *browser) map[string]machineRow {
 	t.Helper()
-	r := b.call(req{method: http.MethodGet, path: "/api/machines"})
+	r := b.call(req{method: http.MethodGet, path: "/api/hosts"})
 	r.has(t, http.StatusOK)
 	var out struct {
-		Machines []machineRow `json:"machines"`
+		Hosts []machineRow `json:"hosts"`
 	}
 	if err := json.Unmarshal([]byte(r.body), &out); err != nil {
 		t.Fatal(err)
 	}
 	rows := map[string]machineRow{}
-	for _, m := range out.Machines {
+	for _, m := range out.Hosts {
 		rows[m.ID] = m
 	}
 	return rows
