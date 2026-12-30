@@ -32,18 +32,38 @@ func TestBoxBrowserAsksForNoHostOnItsOwn(t *testing.T) {
 	if err := d.Up(context.Background(), Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t"}); err != nil {
 		t.Fatalf("up: %v", err)
 	}
-	box := d.name(key.Task, string(Box))
 	agent := func(script string) (string, error) { return inBox(d, key.Task, script) }
-	dockerExec := func(script string) (string, error) {
-		out, err := exec.Command("docker", "exec", "-e", "DISPLAY=:0", "-e", "AGENT_BROWSER_NO_XVFB=1", box, "sh", "-c", script).CombinedOutput()
-		return strings.TrimSpace(string(out)), err
-	}
 	serve := "mkdir -p /tmp/page && echo '<title>local</title>ok' >/tmp/page/index.html && " +
 		"(setsid python3 -m http.server 8765 --bind 127.0.0.1 -d /tmp/page </dev/null >/dev/null 2>&1 &) && sleep 2"
 	if out, err := agent(serve); err != nil {
 		t.Fatalf("serve the local page: %v: %s", err, out)
 	}
-	roads := []browserRoad{
+	roads := browserRoads(d.name(key.Task, string(Box)), agent)
+	blocked.mu.Lock()
+	before := len(blocked.hosts)
+	blocked.mu.Unlock()
+	opened := openRoads(t, roads)
+	time.Sleep(quietWindow - time.Since(opened))
+	blocked.mu.Lock()
+	asked := append([]string(nil), blocked.hosts[before:]...)
+	blocked.mu.Unlock()
+	if len(asked) > 0 {
+		t.Errorf("a browser asked for hosts the Box does not allow, want none: %q\nits processes:\n%s", asked, browserProcesses(agent))
+	}
+	for _, r := range roads {
+		if out, err := r.run(r.close); err != nil {
+			t.Fatalf("%s: close: %v: %s", r.name, err, out)
+		}
+	}
+}
+
+// browserRoads are the three ways a browser starts on the display, run by the agent's shell or by docker exec into box.
+func browserRoads(box string, agent func(string) (string, error)) []browserRoad {
+	dockerExec := func(script string) (string, error) {
+		out, err := exec.Command("docker", "exec", "-e", "DISPLAY=:0", "-e", "AGENT_BROWSER_NO_XVFB=1", box, "sh", "-c", script).CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+	return []browserRoad{
 		{
 			"agent-browser from the agent's shell", agent,
 			"agent-browser --session shell open " + localPage + " && agent-browser --session shell get title", "agent-browser --session shell close",
@@ -57,9 +77,11 @@ func TestBoxBrowserAsksForNoHostOnItsOwn(t *testing.T) {
 			"(setsid chromium --no-sandbox " + localPage + " </dev/null >/tmp/chromium.log 2>&1 &) && sleep 3 && echo local", "pkill -f '^/usr/lib/chromium/chromium .*8765'",
 		},
 	}
-	blocked.mu.Lock()
-	before := len(blocked.hosts)
-	blocked.mu.Unlock()
+}
+
+// openRoads opens each road on the local page and gives the time the last one was open.
+func openRoads(t *testing.T, roads []browserRoad) time.Time {
+	t.Helper()
 	var opened time.Time
 	for _, r := range roads {
 		if out, err := r.run(r.open); err != nil || !slices.Contains(strings.Split(out, "\n"), "local") {
@@ -67,20 +89,14 @@ func TestBoxBrowserAsksForNoHostOnItsOwn(t *testing.T) {
 		}
 		opened = time.Now()
 	}
-	time.Sleep(quietWindow - time.Since(opened))
-	blocked.mu.Lock()
-	asked := append([]string(nil), blocked.hosts[before:]...)
-	blocked.mu.Unlock()
-	if len(asked) > 0 {
-		ps, _ := agent(`ps -eo args | grep -E '^/usr/lib/chromium/chromium ' | grep -v -- --type=; for p in $(pgrep -f agent-browser-linux); do ` +
-			`echo "agent-browser $p: $(tr '\0' '\n' </proc/$p/environ | grep -E '^AGENT_BROWSER_(NO_VERSION_CHECK|ARGS)=' | tr '\n' ' ')"; done`)
-		t.Errorf("a browser asked for hosts the Box does not allow, want none: %q\nits processes:\n%s", asked, ps)
-	}
-	for _, r := range roads {
-		if out, err := r.run(r.close); err != nil {
-			t.Fatalf("%s: close: %v: %s", r.name, err, out)
-		}
-	}
+	return opened
+}
+
+// browserProcesses tells which browsers run in the Box and how their agent-browser was started.
+func browserProcesses(agent func(string) (string, error)) string {
+	ps, _ := agent(`ps -eo args | grep -E '^/usr/lib/chromium/chromium ' | grep -v -- --type=; for p in $(pgrep -f agent-browser-linux); do ` +
+		`echo "agent-browser $p: $(tr '\0' '\n' </proc/$p/environ | grep -E '^AGENT_BROWSER_(NO_VERSION_CHECK|ARGS)=' | tr '\n' ' ')"; done`)
+	return ps
 }
 
 // browserRoad is one way a browser starts in the Box: open shows the local page and ends on its title, close ends it.

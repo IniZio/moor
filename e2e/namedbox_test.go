@@ -166,6 +166,14 @@ func TestTheAgentStartsRunsAndStopsNamedBoxesAloneIsHeldToFourAndACancelLeavesNo
 		box("box_stop", "api")+call("box_list", nil)+
 		call("box_exec", map[string]any{"name": "web", "command": "echo still-here"})+call("box_list", nil)+
 		box("box_stop", "main")+call("box_list", nil)+held, 14)
+	checkTheFifthStartIsRefused(t, got)
+	checkAStopLeavesTheOthersRunning(t, got)
+	l.cancel(t)
+	nothingByTheLabelAfterCancel(t, l.prefix)
+}
+
+func checkTheFifthStartIsRefused(t *testing.T, got []answer) {
+	t.Helper()
 	wantText(t, "box_start main", got[0], `^main ready in `)
 	wantText(t, "box_exec main", got[1], `^in-main\nexit 0 after \d+s\n$`)
 	if fifth := got[6]; !fifth.error || strings.Count(fifth.text, "\n") != 4 ||
@@ -175,6 +183,10 @@ func TestTheAgentStartsRunsAndStopsNamedBoxesAloneIsHeldToFourAndACancelLeavesNo
 	if _, ok := listed(got[7])["cache"]; ok {
 		t.Error("box_list shows the refused Box cache")
 	}
+}
+
+func checkAStopLeavesTheOthersRunning(t *testing.T, got []answer) {
+	t.Helper()
 	if list := listed(got[9]); list["api"] != string(domain.BoxStopped) || list["web"] != string(domain.BoxReady) {
 		t.Errorf("box_list after box_stop api: %v, want api stopped and web ready", list)
 	}
@@ -188,10 +200,13 @@ func TestTheAgentStartsRunsAndStopsNamedBoxesAloneIsHeldToFourAndACancelLeavesNo
 	if list := listed(got[13]); list["main"] != string(domain.BoxStopped) || list["web"] != string(domain.BoxReady) {
 		t.Errorf("box_list after box_stop main: %v, want main stopped and web ready", list)
 	}
-	l.cancel(t)
+}
+
+func nothingByTheLabelAfterCancel(t *testing.T, prefix string) {
+	t.Helper()
 	for _, kind := range []string{"ps -a", "volume ls", "network ls"} {
-		args := append(strings.Fields(kind), "-q", "--filter", "label=moor.product="+l.prefix)
-		mirrors := mirrorVolumes(t, l.prefix)
+		args := append(strings.Fields(kind), "-q", "--filter", "label=moor.product="+prefix)
+		mirrors := mirrorVolumes(t, prefix)
 		if ps := slices.DeleteFunc(docker(t, args...), func(s string) bool { return s == "" || slices.Contains(mirrors, s) }); len(ps) > 0 {
 			t.Errorf("docker %s by the task's label after cancel: %v", kind, ps)
 		}

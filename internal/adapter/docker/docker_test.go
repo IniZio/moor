@@ -200,7 +200,6 @@ func TestTaskLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.Background()
 	key := Key{Task: "t1", Run: 1, Gen: 1}
 	portal, blocked := fakePortal(t)
 	spec := Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", TaskToken: "task.t", EtcHosts: specHosts, BoxEnv: specEnv}
@@ -209,7 +208,7 @@ func TestTaskLifecycle(t *testing.T) {
 	var told []string
 	spec.Note = func(phase, detail string) { told = append(told, domain.NoteText(phase, detail)) }
 	start := time.Now()
-	if err := d.Up(ctx, spec); err != nil {
+	if err := d.Up(context.Background(), spec); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 	if want := []string{domain.PhaseStarted, domain.PhaseBox, domain.PhaseDesk}; !slices.Equal(told, want) {
@@ -236,17 +235,19 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("the checkout runs once and keeps work in progress", func(t *testing.T) { checkedOut = checkoutOnce(t, d, key.Task) })
 	setupLines(t, d, key.Task)
 	t.Run("a stopped Box keeps its files and starts again", func(t *testing.T) { stopStart(t, d, key) })
-	t.Run("up twice changes nothing", func(t *testing.T) {
-		if err := d.Up(ctx, spec); err != nil {
-			t.Fatal(err)
-		}
-		if again := ids(t, d); !equal(first, again) {
-			t.Fatalf("containers changed: %v then %v", first, again)
-		}
-	})
+	t.Run("up twice changes nothing", func(t *testing.T) { upTwice(t, d, spec, first) })
 	t.Run("recreate replaces only the box", func(t *testing.T) { recreate(t, d, spec, first) })
 	t.Run("a recreated Box keeps the work tree and checks out nothing", func(t *testing.T) { checkoutKept(t, d, key.Task, checkedOut) })
 	t.Run("another adapter lists the task and takes it down", func(t *testing.T) { readopt(t, cfg, Key{Task: key.Task, Run: 1, Gen: 2}) })
+}
+
+func upTwice(t *testing.T, d *Docker, spec Spec, first map[Part]string) {
+	if err := d.Up(context.Background(), spec); err != nil {
+		t.Fatal(err)
+	}
+	if again := ids(t, d); !equal(first, again) {
+		t.Fatalf("containers changed: %v then %v", first, again)
+	}
 }
 
 func judgedOnceUp(t *testing.T, d *Docker, task domain.TaskID) {

@@ -29,13 +29,35 @@ func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessageAndItsFirstSh
 	desk := l.name("desk")
 	box := wakeBox(t, desk)
 	firstBox := strings.TrimSpace(mustRun(t, "docker", "inspect", "-f", "{{.Id}}", box))
+	first := firstRunEndsAsleep(t, l, desk, box)
+	endKeepWindow(t, l.svc, l.id)
+	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
+
+	say(t, l, "now update the docs")
+	eventually(t, 3*time.Minute, "the reopened task running", taskIs(t, l.db, l.id, domain.Running))
+	var heard string
+	eventually(t, 2*time.Minute, "the second run's agent hears the message", func() bool {
+		out, _ := runCmd("docker", "exec", desk, "cat", "/desk/heard.log")
+		heard = out
+		return strings.Contains(out, "now update the docs")
+	})
+	checkTheSecondRunHeardTheHandover(t, l, desk, first, heard)
+	checkTheReopenedRunHasANewBox(t, l, desk, box, firstBox)
+	l.cancel(t)
+}
+
+func say(t *testing.T, l *lazyTask, text string) {
+	t.Helper()
+	b, _ := json.Marshal(map[string]string{"text": text})
+	post(t, l.pt, "/api/tasks/"+string(l.id)+"/input", b)
+}
+
+// firstRunEndsAsleep plays the first run to its publish and gives what its agent heard, with its Box paused and asleep.
+func firstRunEndsAsleep(t *testing.T, l *lazyTask, desk, box string) string {
+	t.Helper()
 	deskWrite(t, desk, "/desk/page1.html", "<h1>Test added</h1>")
 	deskWrite(t, desk, "/desk/script", "publish /desk/page1.html Added the test.\n")
-	say := func(text string) {
-		b, _ := json.Marshal(map[string]string{"text": text})
-		post(t, l.pt, "/api/tasks/"+string(l.id)+"/input", b)
-	}
-	say("also add a test")
+	say(t, l, "also add a test")
 	eventually(t, 2*time.Minute, "the first run's agent hears the line and the portal keeps it", func() bool {
 		out, _ := runCmd("docker", "exec", desk, "cat", "/desk/heard.log")
 		return strings.Contains(out, "also add a test") && slices.ContainsFunc(rowsOf[domain.MessageData](t, l.db, l.id, domain.KindMessage), func(d domain.MessageData) bool {
@@ -53,17 +75,11 @@ func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessageAndItsFirstSh
 		t.Fatalf("the done task's Box container is %s, want paused", got)
 	}
 	t.Logf("the paused Box holds %s", strings.TrimSpace(mustRun(t, "docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", box)))
-	endKeepWindow(t, l.svc, l.id)
-	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
+	return first
+}
 
-	say("now update the docs")
-	eventually(t, 3*time.Minute, "the reopened task running", taskIs(t, l.db, l.id, domain.Running))
-	var heard string
-	eventually(t, 2*time.Minute, "the second run's agent hears the message", func() bool {
-		out, _ := runCmd("docker", "exec", desk, "cat", "/desk/heard.log")
-		heard = out
-		return strings.Contains(out, "now update the docs")
-	})
+func checkTheSecondRunHeardTheHandover(t *testing.T, l *lazyTask, desk, first, heard string) {
+	t.Helper()
 	handover := deskRead(t, desk, handoverFile)
 	prompt := deskRead(t, desk, promptFile)
 	t.Logf("the first run's agent heard:\n%s", first)
@@ -82,7 +98,10 @@ func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessageAndItsFirstSh
 	if strings.Contains(handover, "now update the docs") {
 		t.Errorf("the summary tells the message that reopened the task, which the agent hears after it")
 	}
+}
 
+func checkTheReopenedRunHasANewBox(t *testing.T, l *lazyTask, desk, box, firstBox string) {
+	t.Helper()
 	out, errOut, code := deskShell(t, desk, "hostname")
 	if host := strings.TrimSpace(mustRun(t, "docker", "exec", desk, "hostname")); code != 0 || strings.TrimSpace(out) == host {
 		t.Fatalf("the reopened run's first Box command exited %d with %q (desk %q): %s", code, out, host, errOut)
@@ -100,7 +119,6 @@ func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessageAndItsFirstSh
 	if s := l.boxStates(t); !slices.Equal(s, want) {
 		t.Errorf("Box rows %q, want %q: the first run's, then the second's own", s, want)
 	}
-	l.cancel(t)
 }
 
 func rowsText(t *testing.T, l *lazyTask) string {

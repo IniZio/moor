@@ -41,6 +41,7 @@ type config struct {
 	// cpuFloor is the fewest free processors a machine's host has when it takes a new task; zero holds none for processors.
 	cpuFloor     int
 	cpuFloorText string
+	linkTickText string
 	// swapFloor is the whole GiB of swap a machine's host keeps free while Boxes sleep on it; zero stops no sleeping Box for swap.
 	swapFloor     int
 	swapFloorText string
@@ -89,7 +90,7 @@ The GitHub App, its private key and its webhook secret are a github_app credenti
 // because which header the sign-in proxy sets is the operator's to say.
 func parseConfig(args []string, getenv func(string) string) (config, error) {
 	var c config
-	var origins, keep, keepEnded, limit, expiry, stuck, tick string
+	var origins, keep, keepEnded, limit, expiry, stuck string
 	var err error
 	fs := flag.NewFlagSet("portal", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -103,7 +104,6 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&origins, "trusted-origins", getenv("PORTAL_TRUSTED_ORIGINS"), "comma-separated origins allowed to post when the proxy rewrites the host (PORTAL_TRUSTED_ORIGINS)")
 	fs.StringVar(&keep, "keep-window", orDefault(getenv("PORTAL_KEEP_WINDOW"), defaultKeepWindow), "how long a done or failed task keeps its containers, such as 24h (PORTAL_KEEP_WINDOW)")
 	fs.StringVar(&keepEnded, "keep-ended", orDefault(getenv("PORTAL_KEEP_ENDED"), strconv.Itoa(machine.DefaultKeepEnded)), "how many ended tasks each machine keeps the containers of, the earliest ended going first past it (PORTAL_KEEP_ENDED)")
-	fs.StringVar(&tick, "link-tick", getenv("PORTAL_LINK_TICK"), "how often the portal settles each runner link and offers it waiting tasks, such as 250ms; empty takes 2s (PORTAL_LINK_TICK)")
 	c.bindRunners(fs, getenv)
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
@@ -120,11 +120,6 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	}
 	if err = c.readOperations(keep, limit, expiry, stuck); err != nil {
 		return config{}, err
-	}
-	if tick != "" {
-		if c.linkTick, err = positive("link-tick", tick, "250ms"); err != nil {
-			return config{}, err
-		}
 	}
 	if err = c.checkStorage(); err != nil {
 		return config{}, err
@@ -156,7 +151,15 @@ func (c *config) readHostLimits(keepEnded string) error {
 	if c.swapFloor, err = strconv.Atoi(c.swapFloorText); err != nil || c.swapFloor < 0 {
 		return fmt.Errorf("swap-floor must be a whole number of GiB, zero or more, such as %d", machine.DefaultSwapFloor>>30)
 	}
-	return nil
+	return c.readLinkTick()
+}
+
+// readLinkTick reads how often the portal settles each runner link; empty leaves it to the controller's own default.
+func (c *config) readLinkTick() (err error) {
+	if c.linkTickText != "" {
+		c.linkTick, err = positive("link-tick", c.linkTickText, "250ms")
+	}
+	return err
 }
 
 func (c config) swapFloorBytes() *uint64 {
@@ -167,6 +170,7 @@ func (c config) swapFloorBytes() *uint64 {
 func (c *config) bindRunners(fs *flag.FlagSet, getenv func(string) string) {
 	fs.StringVar(&c.cpuFloorText, "cpu-floor", orDefault(getenv("PORTAL_CPU_FLOOR"), strconv.Itoa(machine.DefaultCPUFloor)), "how many processors a machine's host must have free to take a new task, a queued task waiting otherwise; 0 holds none for processors (PORTAL_CPU_FLOOR)")
 	fs.StringVar(&c.swapFloorText, "swap-floor", orDefault(getenv("PORTAL_SWAP_FLOOR"), strconv.Itoa(machine.DefaultSwapFloor>>30)), "how many GiB of swap a machine's host keeps free while Boxes sleep on it, the Boxes that slept longest stopping under it; 0 stops none for swap (PORTAL_SWAP_FLOOR)")
+	fs.StringVar(&c.linkTickText, "link-tick", getenv("PORTAL_LINK_TICK"), "how often the portal settles each runner link and offers it waiting tasks, such as 250ms; empty takes 2s (PORTAL_LINK_TICK)")
 	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
 	fs.StringVar(&c.runnerReleaseURL, "runner-release-url", getenv("PORTAL_RUNNER_RELEASE_URL"), "where runner releases live, such as https://github.com/example-org/moor/releases/download, each release under v<version> (PORTAL_RUNNER_RELEASE_URL); without it no runner updates itself")
 	fs.BoolVar(&c.prepareTasks, "prepare-tasks", getenv("PORTAL_PREPARE_TASKS") == "true", "prepare a repository by a task whose agent sees setup run, not by a background build (PORTAL_PREPARE_TASKS=true); every runner must serve warm.save")
