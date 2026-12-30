@@ -62,13 +62,45 @@ func TestABoxIsReadyOnlyOnceItsDesktopIsDrawn(t *testing.T) {
 // heldDesktopImage is the Box image whose desktop starts once /tmp/desktop-go exists.
 func heldDesktopImage(t *testing.T, prefix string) string {
 	t.Helper()
-	dir := t.TempDir()
-	df := "FROM " + testImages.Box + "\nRUN mv /usr/local/bin/box-desktop /usr/local/bin/box-desktop-now && printf '%s\\n' '#!/bin/sh' " +
-		"'until [ -e /tmp/desktop-go ]; do sleep 0.1; done' 'exec box-desktop-now' >/usr/local/bin/box-desktop && chmod 755 /usr/local/bin/box-desktop\n"
-	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte(df), 0o644); err != nil {
+	return boxImageWith(t, prefix, "held-desktop", "mv /usr/local/bin/box-desktop /usr/local/bin/box-desktop-now && printf '%s\\n' '#!/bin/sh' "+
+		"'until [ -e /tmp/desktop-go ]; do sleep 0.1; done' 'exec box-desktop-now' >/usr/local/bin/box-desktop && chmod 755 /usr/local/bin/box-desktop")
+}
+
+// A Box whose display answers late, as Xvfb does on a loaded machine, is ready with its desktop drawn: a desktop
+// started before its display would have no window manager for the Box's life.
+func TestABoxWhoseDisplayComesLateIsReadyWithItsDesktop(t *testing.T) {
+	cfg := adapter(t)
+	d, err := New(cfg)
+	if err != nil {
 		t.Fatal(err)
 	}
-	name := prefix + "-box:held-desktop"
+	key := Key{Task: "late", Run: 1, Gen: 1}
+	portal, _ := fakePortal(t)
+	t.Cleanup(func() { _ = d.Down(context.Background(), key) })
+	image := boxImageWith(t, cfg.Prefix, "late-display", "printf '%s\\n' '#!/bin/sh' 'sleep 8' 'exec /usr/bin/Xvfb \"$@\"' >/usr/local/bin/Xvfb && chmod 755 /usr/local/bin/Xvfb")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := d.Up(ctx, Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", Images: Images{Box: image}}); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	if out, err := inBox(d, key.Task, "agent-browser open '"+clickPage+"' >/dev/null"); err != nil {
+		t.Fatalf("agent-browser open: %v: %s", err, out)
+	}
+	defer func() { _, _ = inBox(d, key.Task, "agent-browser close") }()
+	got, err := inBox(d, key.Task, "agent-browser eval '[screenX, screenY, outerWidth, outerHeight].join()'")
+	if got = strings.Trim(got, `"`); err != nil || got != "0,0,1920,1040" {
+		t.Errorf("the browser of a Box whose display came late is at x, y, width and height %q (%v), want 0,0,1920,1040: the whole display above the panel", got, err)
+	}
+}
+
+// boxImageWith is the Box image tagged tag with one more RUN line, removed when the test ends.
+func boxImageWith(t *testing.T, prefix, tag, run string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM "+testImages.Box+"\nRUN "+run+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	name := prefix + "-box:" + tag
 	sh(t, "docker", "build", "-q", "-t", name, dir)
 	t.Cleanup(func() { _, _ = exec.Command("docker", "rmi", "-f", name).CombinedOutput() })
 	return name
