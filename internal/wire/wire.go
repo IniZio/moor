@@ -280,12 +280,12 @@ type TaskStart struct {
 	In *Fence `json:"in,omitempty"`
 }
 
-// Needs is the oldest protocol whose runner reads every field s sets.
+// Needs is the oldest protocol whose runner reads every field s sets, zero when any runner does.
 func (s TaskStart) Needs() int {
 	if s.In != nil {
 		return ProtoClaim
 	}
-	return MinProto
+	return 0
 }
 
 type TaskWatch struct{}
