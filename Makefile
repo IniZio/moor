@@ -38,7 +38,7 @@ UNIT_PART ?=
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -249,6 +249,17 @@ runner-dist:
 		rm -r $$bin || exit 1; \
 	done
 	@echo "runner-dist: built $$(ls dist/runner | tr '\n' ' ')"
+
+cli-dist:
+	@mkdir -p dist/runner
+	@for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
+		os=$${target%/*}; arch=$${target#*/}; bin=dist/moor-$$os-$$arch; mkdir -p $$bin && \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "-s -w" -o $$bin/moor ./cmd/moor && \
+		tar -czf dist/runner/moor-$(VERSION)-$$os-$$arch.tar.gz -C $$bin moor && \
+		(cd dist/runner && sha256sum moor-$(VERSION)-$$os-$$arch.tar.gz > moor-$(VERSION)-$$os-$$arch.tar.gz.sha256) && \
+		rm -r $$bin || exit 1; \
+	done
+	@echo "cli-dist: built $$(ls dist/runner | grep '^moor-[0-9v]' | tr '\n' ' ')"
 
 chart-package:
 	@mkdir -p dist/chart

@@ -38,6 +38,8 @@ type Config struct {
 	PublicURL string
 	// Build names the build serving the pages, which each carry it in their head. Left empty, it reads "dev".
 	Build string
+	// ReleaseURL is where releases live, each under v<build>. Left empty, /install.sh says the portal publishes no command.
+	ReleaseURL string
 	// DirectSignIn sends a signed-out browser straight to the SignIn's provider, with no sign-in page.
 	DirectSignIn bool
 	// Poll is how often a task_wait reads the task, as a stream does. Zero is 1s.
@@ -113,6 +115,8 @@ type Deps struct {
 	Reposts  Reposter
 	Tasks    TaskReader
 	Machines MachineService
+	// RunnerReleases names the runner build a host takes. Left nil, the portal publishes no runner.
+	RunnerReleases RunnerReleases
 	// PlaceTaskOf is a queued task as machine id weighs it in its room, with ahead the run it waits behind, empty when none.
 	// Left nil, a task is weighed by its slots and the run ahead of it alone.
 	PlaceTaskOf func(t domain.Task, ahead domain.TaskID, id domain.RunnerID, room domain.Room) domain.PlaceTask
@@ -260,14 +264,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		s.notifyRoutes(r)
 		s.inboxRoutes(r)
 		s.tryRoutes(r)
-		r.Get("/api/machines", s.listMachines)
-		r.Get("/api/machines/events", s.machineEvents)
-		r.Get("/api/machines/{id}/ask", s.askMachine)
-		r.Get("/api/machines/{id}/menu", s.machineMenu)
-		people := r.With(peopleOnly)
-		people.Post("/api/machines", s.addMachine)
-		people.Post("/api/machines/{id}/{action}", s.actOnMachine)
-		people.Delete("/api/machines/{id}", s.removeMachine)
+		s.machineRoutes(r)
 		s.serviceTokenRoutes(r)
 		s.repositoryRoutes(r)
 		s.pickRoutes(r)
@@ -315,6 +312,7 @@ func (s *server) openRoutes(r chi.Router, static fs.FS, guard func(http.Handler)
 	r.NotFound(s.notFound)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	r.Get("/readyz", s.readyz)
+	s.installRoute(r)
 	r.Handle("/static/*", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
 	s.screenRoutes(r)
 }

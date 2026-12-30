@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/machine"
+	"github.com/IniZio/moor/internal/web"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -45,6 +46,16 @@ func (rs *releases) Update(ctx context.Context, p machine.Peer) (wire.Update, st
 	return u, "", true
 }
 
+// Release is the update for a host of os and arch, which moor host add fetches before the host has a runner.
+func (rs *releases) Release(ctx context.Context, os, arch string) (wire.Update, error) {
+	return rs.lookup(ctx, os, arch)
+}
+
+// Asset is where this build's tarball for os and arch is.
+func (rs *releases) Asset(os, arch string) string {
+	return rs.base + "/v" + rs.build + "/" + wire.RunnerAsset(rs.build, os, arch)
+}
+
 func (rs *releases) lookup(ctx context.Context, os, arch string) (wire.Update, error) {
 	key := os + "/" + arch
 	rs.mu.Lock()
@@ -54,7 +65,7 @@ func (rs *releases) lookup(ctx context.Context, os, arch string) (wire.Update, e
 		return u, nil
 	}
 	name := wire.RunnerAsset(rs.build, os, arch)
-	u = wire.Update{Build: rs.build, URL: rs.base + "/v" + rs.build + "/" + name}
+	u = wire.Update{Build: rs.build, URL: rs.Asset(os, arch)}
 	sumFile, err := rs.get(ctx, u.URL+".sha256")
 	if err != nil {
 		return wire.Update{}, err
@@ -112,4 +123,12 @@ func parseSum(file []byte, name string) (string, error) {
 		return "", fmt.Errorf("the checksum file of %s is not one sha256sum line for it", name)
 	}
 	return sum, nil
+}
+
+// runnerReleases is the releases a person's moor host add reads, nil when this portal publishes none.
+func (rn *runners) runnerReleases() web.RunnerReleases {
+	if rn.releases == nil {
+		return nil
+	}
+	return rn.releases
 }
