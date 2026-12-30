@@ -19,12 +19,7 @@ const HolderFresh = 60 * time.Second
 // when it took the machine's link. A task with no desk, or whose machine is gone, has no live session. One whose
 // machine no replica heard lately has its link moving, as during a deploy.
 func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, bool, error) {
-	host, _, err := c.launchOf(ctx, id)
-	if errors.Is(err, domain.ErrNoSession) && domain.IsHeldBox(id) {
-		if b, berr := c.heldRow(ctx, id); berr == nil && b.State == domain.HeldBoxAsleep {
-			host, err = b.Host, nil
-		}
-	}
+	host, err := c.termHost(ctx, id)
 	if err != nil {
 		return "", false, err
 	}
@@ -45,6 +40,18 @@ func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, boo
 		return "", false, fmt.Errorf("terminal of %s: its link is starting or ending on this replica: %w", id, domain.ErrLinkMoving)
 	}
 	return m.Holder, false, nil
+}
+
+// termHost is the host of id's launch, or of a held Box asleep, which a wake on that host's link starts again.
+func (c *Control) termHost(ctx context.Context, id domain.TaskID) (domain.RunnerID, error) {
+	host, _, err := c.launchOf(ctx, id)
+	if !errors.Is(err, domain.ErrNoSession) || !domain.IsHeldBox(id) {
+		return host, err
+	}
+	if b, berr := c.heldRow(ctx, id); berr == nil && b.State == domain.HeldBoxAsleep {
+		return b.Host, nil
+	}
+	return host, err
 }
 
 // launchOf is the host and launch that run the Boxes of id: a task's desk, or a held Box's one launch while it runs.

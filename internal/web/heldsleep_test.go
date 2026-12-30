@@ -48,9 +48,19 @@ type usedKeeper struct {
 
 func (k usedKeeper) BoxUsed(_ context.Context, key domain.TaskID) { k.used <- key }
 
+// next is the next use noted within wait, empty for none.
+func (k usedKeeper) next(wait time.Duration) domain.TaskID {
+	select {
+	case key := <-k.used:
+		return key
+	case <-time.After(wait):
+		return ""
+	}
+}
+
 func TestABoxIsMadeWithTheSleepAfterAskedUpToTwelveHours(t *testing.T) {
 	for body, want := range map[string]string{
-		`{"name":"api","sleep_after":"90m"}`:    "make kai@example.com api after 1h30m0s",
+		`{"name":"api","sleep_after":"90m"}`:   "make kai@example.com api after 1h30m0s",
 		`{"name":"api","sleep_after":"never"}`: "make kai@example.com api after 0s",
 		`{"name":"api","sleep_after":0}`:       "make kai@example.com api after 0s",
 	} {
@@ -103,7 +113,11 @@ func dialHeld(t *testing.T, srv *httptest.Server) (*websocket.Conn, *http.Respon
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
 	h := http.Header{"X-User": {"kai@example.com"}}
-	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+sshPath("api.moor"), &websocket.DialOptions{HTTPHeader: h})
+	c, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+sshPath("api.moor"), &websocket.DialOptions{HTTPHeader: h})
+	if err != nil {
+		return nil, resp, fmt.Errorf("dial ssh api.moor: %w", err)
+	}
+	return c, resp, nil
 }
 
 func TestSSHToAnAsleepBoxWakesItAndOnlyBytesInCountAsUse(t *testing.T) {
@@ -129,21 +143,14 @@ func TestSSHToAnAsleepBoxWakesItAndOnlyBytesInCountAsUse(t *testing.T) {
 	if !slices.Equal(k.asked, []string{"wake box-1"}) || len(l.asked) != 1 {
 		t.Fatalf("asked %v and carried %v, want one wake, then the connection", k.asked, l.asked)
 	}
-	select {
-	case key := <-used.used:
+	if key := used.next(100 * time.Millisecond); key != "" {
 		t.Fatalf("the Box's bytes out noted a use of %s", key)
-	case <-time.After(100 * time.Millisecond):
 	}
 	if err := c.Write(ctx, websocket.MessageBinary, []byte("SSH-2.0-me\r\n")); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case key := <-used.used:
-		if key != "box-1" {
-			t.Fatalf("the person's bytes noted a use of %s, want box-1", key)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the person's bytes into the Box noted no use")
+	if key := used.next(5 * time.Second); key != "box-1" {
+		t.Fatalf("the person's bytes into the Box noted a use of %q, want box-1", key)
 	}
 }
 

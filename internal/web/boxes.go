@@ -84,7 +84,9 @@ func (v boxRowView) Runs() bool { return v.State == boxShellStates[domain.BoxRea
 func (v boxRowView) Enters() bool { return v.Runs() && v.Task != "" }
 
 // Wakes tells whether the reader may wake the Box from here: their own held Box, asleep.
-func (v boxRowView) Wakes() bool { return v.ID != 0 && v.Mine && v.State == boxShellStates[domain.BoxAsleep].word }
+func (v boxRowView) Wakes() bool {
+	return v.ID != 0 && v.Mine && v.State == boxShellStates[domain.BoxAsleep].word
+}
 
 // Sleeps tells whether the reader may put the Box to sleep from here: their own held Box, running.
 func (v boxRowView) Sleeps() bool { return v.ID != 0 && v.Mine && v.Runs() }
@@ -291,7 +293,7 @@ func askedBox(w http.ResponseWriter, r *http.Request) (string, *time.Duration, e
 		typed = string(in.SleepAfter)
 	}
 	after, err := domain.ParseSleepAfter(typed)
-	return strings.TrimSpace(in.Name), &after, err //nolint:wrapcheck // its error is the sentence a person reads
+	return strings.TrimSpace(in.Name), &after, err
 }
 
 // actOnBox serves a sleep or a start of a held Box by its id or a name the signed-in person holds; only its owner may,

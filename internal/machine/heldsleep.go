@@ -43,11 +43,10 @@ func (c *Control) SleepHeldBox(ctx context.Context, by domain.Person, ref string
 	if err != nil {
 		return err
 	}
-	switch b.State {
-	case domain.HeldBoxAsleep:
+	if b.State == domain.HeldBoxAsleep {
 		return nil
-	case domain.HeldBoxRunning:
-	default:
+	}
+	if b.State != domain.HeldBoxRunning {
 		return fmt.Errorf("sleep Box %s: %w", b.Key, domain.BoxRefusal(fmt.Sprintf("Box %s is %s and cannot sleep now.", b.Name, b.State)))
 	}
 	err = c.cfg.Boxes.MoveBox(ctx, b.Key, domain.HeldBoxRunning, domain.HeldBoxAsleep, "", c.cfg.Clock.Now())
@@ -94,15 +93,18 @@ func (c *Control) WakeBox(ctx context.Context, key domain.TaskID) error {
 	if err != nil {
 		return err
 	}
-	switch b.State {
-	case domain.HeldBoxRunning:
+	if b.State == domain.HeldBoxRunning {
 		return nil
-	case domain.HeldBoxAsleep:
-	default:
+	}
+	if b.State != domain.HeldBoxAsleep {
 		return fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(fmt.Sprintf("Box %s is %s and cannot be started now.", b.Name, b.State)))
 	}
-	if why, err := c.wakeRefusal(ctx, b); err != nil || why != "" {
-		return cmp.Or(err, fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(why)))
+	why, err := c.wakeRefusal(ctx, b)
+	if err != nil {
+		return err
+	}
+	if why != "" {
+		return fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(why))
 	}
 	err = c.cfg.Boxes.MoveBox(ctx, key, domain.HeldBoxAsleep, domain.HeldBoxRunning, "", c.cfg.Clock.Now())
 	if errors.Is(err, domain.ErrNotFound) {

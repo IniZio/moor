@@ -112,11 +112,7 @@ func TestUseIsWrittenAtMostOnceAMinute(t *testing.T) {
 func TestTheOwnerPutsABoxToSleepAndStartsItTwiceAndNoOneElseMay(t *testing.T) {
 	ctx := context.Background()
 	k, b := heldSleepRig(t, time.Hour)
-	for _, ref := range []string{"api", "1"} {
-		if err := k.h.c.SleepHeldBox(ctx, "kai", ref); err != nil {
-			t.Fatalf("kai sleeps %s: %v", ref, err)
-		}
-	}
+	k.twice(k.h.c.SleepHeldBox)
 	if n := k.link.count(wire.KindBoxSleep); n != 1 || k.heldState(b.Key) != domain.HeldBoxAsleep || k.link.boxState(string(b.Key)) != "paused" {
 		t.Fatalf("after two sleeps: %d box.sleep, row %s, Box %s, want one and asleep", n, k.heldState(b.Key), k.link.boxState(string(b.Key)))
 	}
@@ -125,11 +121,7 @@ func TestTheOwnerPutsABoxToSleepAndStartsItTwiceAndNoOneElseMay(t *testing.T) {
 			t.Errorf("ann acts on kai's Box: %v, want only its owner", err)
 		}
 	}
-	for range 2 {
-		if err := k.h.c.StartHeldBox(ctx, "kai", "api"); err != nil {
-			t.Fatalf("kai starts api: %v", err)
-		}
-	}
+	k.twice(k.h.c.StartHeldBox)
 	if n := k.link.count(wire.KindBoxStart); n != 1 || k.heldState(b.Key) != domain.HeldBoxRunning || k.link.boxState(string(b.Key)) != "running" {
 		t.Fatalf("after two starts: %d box.start, row %s, Box %s, want one and running", n, k.heldState(b.Key), k.link.boxState(string(b.Key)))
 	}
@@ -196,8 +188,19 @@ func TestAWakeThatRacesASleepEndsInOneState(t *testing.T) {
 		wg.Wait()
 		k.pass()
 		row, box := k.heldState(b.Key), k.link.boxState(string(b.Key))
-		if !(row == domain.HeldBoxRunning && box == "running" || row == domain.HeldBoxAsleep && box == "paused") {
+		agree := row == domain.HeldBoxRunning && box == "running" || row == domain.HeldBoxAsleep && box == "paused"
+		if !agree {
 			t.Fatalf("after the race the row is %s over a Box %s, want them to agree", row, box)
+		}
+	}
+}
+
+// twice has kai act on Box api by its name, then by its id.
+func (k *keepRig) twice(act func(context.Context, domain.Person, string) error) {
+	k.t.Helper()
+	for _, ref := range []string{"api", "1"} {
+		if err := act(context.Background(), "kai", ref); err != nil {
+			k.t.Fatalf("kai acts on %s: %v", ref, err)
 		}
 	}
 }
