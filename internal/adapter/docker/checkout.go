@@ -20,7 +20,9 @@ import (
 type Checkout struct {
 	URL, Host, Ref, Commit string
 	// Dir is the work tree's directory below /workspace, empty for /workspace itself.
-	Dir         string
+	Dir string
+	// Guard refuses a directory that holds anything moor did not check out, as a Box a person holds may, and leaves it.
+	Guard       bool
 	Mirror      domain.Repo
 	MirrorBound int64
 }
@@ -55,14 +57,20 @@ const mirrorUntrusted = 3
 // mark counts only as a header of the probe's own 403, never in a url or a body.
 // With a mirror mounted read-only, git borrows its objects through an alternates file during the fetch, then copies its
 // packs in under the fill's lock taken shared, so the task's .git needs no mirror after. Git's stderr is kept to look for
-// the mirror's path: a broken mirror often exits 0 and quietly fetches everything from the forge.
+// the mirror's path: a broken mirror often exits 0 and quietly fetches everything from the forge. With guard, a directory
+// that holds anything but a checkout moor began is refused and left as it is, as a Box a person holds may hold their own.
 const checkoutScript = `set -eu
-url=$1 host=$2 ref=$3 commit=$4 mirror=${5:-} bound=${6:-0} dir=${7:-}
+url=$1 host=$2 ref=$3 commit=$4 mirror=${5:-} bound=${6:-0} dir=${7:-} guard=${8:-}
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1
 mkdir -p "/workspace/$dir"
 cd "/workspace/$dir"
 exec 7<.
 flock 7
+if [ -n "$guard" ] && [ ! -f .git/moor-checkout ] && [ ! -f .git/moor-begun ] && [ -n "$(ls -A)" ]; then
+	if [ -e .git ]; then echo "/workspace/$dir in this Box holds a checkout that moor did not make. Move or remove it, or start the task in another Box." >&2
+	else echo "/workspace/$dir in this Box holds files that moor did not check out. Move or remove them, or start the task in another Box." >&2; fi
+	exit 4
+fi
 forge="url.${url%/*/*}/.insteadOf"
 git config --global --unset-all "$forge" || true
 git config --global --add "$forge" "git@$host:"
@@ -76,6 +84,7 @@ if [ -n "$mirror" ]; then
 fi
 rm -rf .git
 git init -q
+: >.git/moor-begun
 if [ -n "$mirror" ]; then
 	if [ -f "$mirror/moor-mirror" ]; then echo "$mirror/objects" >.git/objects/info/alternates
 	else echo "moor: $mirror holds no finished mirror" >&2; fi
@@ -215,7 +224,7 @@ func (d *Docker) runReader(ctx context.Context, k Key, l layout, im Images, c Ch
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
 		return checkoutRun{exit: -1, err: err}
 	}
-	args := append(d.readerArgsAs(k, l, im, m, name), "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, m.path, strconv.FormatInt(c.MirrorBound, 10), c.Dir)
+	args := append(d.readerArgsAs(k, l, im, m, name), "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, m.path, strconv.FormatInt(c.MirrorBound, 10), c.Dir, c.guard())
 	return runCheckout(ctx, args)
 }
 
@@ -310,7 +319,15 @@ func (d *Docker) Resumed(ctx context.Context, t domain.TaskID) (int, error) {
 // this one waits for it, then finds its marker. Its git runs in the Box's group work, as the repository decides how much
 // memory it takes.
 func checkoutArgs(box string, c Checkout) []string {
-	return []string{"exec", "-u", BoxUID, box, "sh", "-c", IntoWork + "\n" + checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir}
+	return []string{"exec", "-u", BoxUID, box, "sh", "-c", IntoWork + "\n" + checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir, c.guard()}
+}
+
+// guard is the script's argument for Guard.
+func (c Checkout) guard() string {
+	if c.Guard {
+		return "guard"
+	}
+	return ""
 }
 
 // readerOf is the reader container of the work tree in dir, so the readers of several repositories run at once.
