@@ -153,65 +153,40 @@ func TestNamedBoxWebLoadsAPageFromBoxAPIAndPublishesIt(t *testing.T) {
 	eventually(t, 2*time.Minute, "the done task released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }
 
-func TestTheAgentStartsMainRunsInItAndStopsIt(t *testing.T) {
+// The agent starts main, runs in it, and stops Boxes alone: another Box goes on running and a command to it starts none
+// again. A task holds four Boxes at most, a stopped one counting, so a fifth start is refused with the limit as an error
+// and the list never shows it. A cancel then leaves nothing behind by the task's label.
+func TestTheAgentStartsRunsAndStopsNamedBoxesAloneIsHeldToFourAndACancelLeavesNothingBehind(t *testing.T) {
 	l := newNamedBoxTask(t)
-	got := playTools(t, l.name("desk"), call("box_start", map[string]any{"name": "main"})+
+	box := func(tool, name string) string { return call(tool, map[string]any{"name": name}) }
+	got := playTools(t, l.name("desk"), box("box_start", "main")+
 		call("box_exec", map[string]any{"name": "main", "command": "echo in-main"})+
-		call("box_stop", map[string]any{"name": "main"})+call("box_list", nil)+held, 4)
+		box("box_start", "api")+box("box_start", "web")+box("box_start", "db")+
+		box("box_stop", "db")+box("box_start", "cache")+call("box_list", nil)+
+		box("box_stop", "api")+call("box_list", nil)+
+		call("box_exec", map[string]any{"name": "web", "command": "echo still-here"})+call("box_list", nil)+
+		box("box_stop", "main")+call("box_list", nil)+held, 14)
 	wantText(t, "box_start main", got[0], `^main ready in `)
 	wantText(t, "box_exec main", got[1], `^in-main\nexit 0 after \d+s\n$`)
-	wantText(t, "box_stop main", got[2], `^main stopped\n$`)
-	if list := listed(got[3]); list["main"] != string(domain.BoxStopped) {
-		t.Errorf("box_list after box_stop main: %v", list)
-	}
-	l.cancel(t)
-}
-
-func TestNamedBoxFifthIsRefusedEvenWithOneStopped(t *testing.T) {
-	l := newNamedBoxTask(t)
-	desk := l.name("desk")
-	wakeBox(t, desk)
-	script := ""
-	for _, name := range []string{"api", "web", "db"} {
-		script += call("box_start", map[string]any{"name": name})
-	}
-	got := playTools(t, desk, script+call("box_stop", map[string]any{"name": "db"})+call("box_start", map[string]any{"name": "cache"})+
-		call("box_list", nil)+held, 6)
-	if fifth := got[4]; !fifth.error || strings.Count(fifth.text, "\n") != 4 ||
+	if fifth := got[6]; !fifth.error || strings.Count(fifth.text, "\n") != 4 ||
 		!strings.HasPrefix(fifth.text, "moor refused box_start cache\nbox cache: this task already has 4 Boxes") {
 		t.Errorf("the fifth start answered %q (error %v), want the four lines of the limit as an error", fifth.text, fifth.error)
 	}
-	if _, ok := listed(got[5])["cache"]; ok {
+	if _, ok := listed(got[7])["cache"]; ok {
 		t.Error("box_list shows the refused Box cache")
 	}
-	l.cancel(t)
-}
-
-func TestNamedBoxStopLeavesTheOtherRunning(t *testing.T) {
-	l := newNamedBoxTask(t)
-	got := playTools(t, l.name("desk"), call("box_start", map[string]any{"name": "api"})+call("box_start", map[string]any{"name": "web"})+
-		call("box_stop", map[string]any{"name": "api"})+call("box_list", nil)+
-		call("box_exec", map[string]any{"name": "web", "command": "echo still-here"})+call("box_list", nil)+held, 6)
-	if list := listed(got[3]); list["api"] != string(domain.BoxStopped) || list["web"] != string(domain.BoxReady) {
+	if list := listed(got[9]); list["api"] != string(domain.BoxStopped) || list["web"] != string(domain.BoxReady) {
 		t.Errorf("box_list after box_stop api: %v, want api stopped and web ready", list)
 	}
-	if !strings.Contains(got[4].text, "still-here") || got[4].error {
-		t.Errorf("box_exec web after box_stop api answered %q", got[4].text)
+	if !strings.Contains(got[10].text, "still-here") || got[10].error {
+		t.Errorf("box_exec web after box_stop api answered %q", got[10].text)
 	}
-	if list := listed(got[5]); list["api"] != string(domain.BoxStopped) {
+	if list := listed(got[11]); list["api"] != string(domain.BoxStopped) {
 		t.Errorf("a command to web started api again: %v", list)
 	}
-	l.cancel(t)
-}
-
-func TestNamedBoxCancelLeavesNothingBehind(t *testing.T) {
-	l := newNamedBoxTask(t)
-	desk := l.name("desk")
-	wakeBox(t, desk)
-	got := playTools(t, desk, call("box_start", map[string]any{"name": "api"})+call("box_start", map[string]any{"name": "web"})+
-		call("box_list", nil)+held, 3)
-	if list := listed(got[2]); len(list) != 3 {
-		t.Fatalf("box_list before cancel: %v, want main, api and web", list)
+	wantText(t, "box_stop main", got[12], `^main stopped\n$`)
+	if list := listed(got[13]); list["main"] != string(domain.BoxStopped) || list["web"] != string(domain.BoxReady) {
+		t.Errorf("box_list after box_stop main: %v, want main stopped and web ready", list)
 	}
 	l.cancel(t)
 	for _, kind := range []string{"ps -a", "volume ls", "network ls"} {
