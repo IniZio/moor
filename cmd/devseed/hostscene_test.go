@@ -10,7 +10,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func TestTheHostSceneSeedsOneHostThatLacksKVMAndOneThatReportsNothing(t *testing.T) {
+// seededHosts seeds the queue scene and the host scene twice into a schema of its own.
+func seededHosts(t *testing.T) (*store.Store, time.Time) {
+	t.Helper()
 	ctx := context.Background()
 	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
@@ -26,14 +28,19 @@ func TestTheHostSceneSeedsOneHostThatLacksKVMAndOneThatReportsNothing(t *testing
 			t.Fatal(err)
 		}
 	}
-	queue, err := db.Machine(ctx, queueMachine)
+	return db, now
+}
+
+func TestTheHostSceneSeedsOneHostThatLacksKVMAndOneThatReportsNothing(t *testing.T) {
+	db, now := seededHosts(t)
+	queue, err := db.Machine(context.Background(), queueMachine)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if queue.Can == nil || len(queue.Can.Stopping()) != 1 || queue.Can.Stopping()[0] != "/dev/kvm" || len(queue.Can.Short()) != 0 {
 		t.Errorf("queue host can %+v; want facts that lack /dev/kvm and nothing else", queue.Can)
 	}
-	older, err := db.Machine(ctx, olderMachine)
+	older, err := db.Machine(context.Background(), olderMachine)
 	if err != nil {
 		t.Fatal(err)
 	}
