@@ -85,7 +85,7 @@ type runFeed struct {
 }
 
 func (f *runFeed) step(ctx context.Context) error {
-	if f.page && f.handsChanged(ctx) {
+	if f.page && f.handsChanged() {
 		if err := f.sendPage(ctx, 0); err != nil {
 			return err
 		}
@@ -106,8 +106,8 @@ func (f *runFeed) step(ctx context.Context) error {
 }
 
 // handsChanged notes who holds the keyboard now, and says whether that changed since the page was sent.
-func (f *runFeed) handsChanged(ctx context.Context) bool {
-	_, seat := f.s.seatOf(ctx, f.id)
+func (f *runFeed) handsChanged() bool {
+	_, seat := f.s.deps.Keyboard.Holder(f.id)
 	changed := seat != f.seat
 	f.seat = seat
 	return changed
@@ -185,7 +185,7 @@ func (s *server) runEvents(w http.ResponseWriter, r *http.Request) {
 	f := &runFeed{s: s, id: id, sess: sess, seen: after, sent: after, page: q.Get("view") == "page", part: q.Get("part"), pane: q.Get("pane"), lockWith: q.Get("lockwith"), box: q.Get("box")}
 	if f.page {
 		f.seen = 0
-		_, f.seat = s.seatOf(r.Context(), id)
+		_, f.seat = s.deps.Keyboard.Holder(id)
 	}
 	if err := pump(r.Context(), f.step, f.idle); err != nil {
 		log.Printf("events of task %s: %v", id, err)

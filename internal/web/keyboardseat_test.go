@@ -2,6 +2,11 @@ package web
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/coder/websocket"
@@ -35,22 +40,48 @@ func TestKeysTypedThroughTheReplicaWithoutTheLinkMeetTheKeyboardOfTheOneWithIt(t
 	}
 }
 
-// Ana's page feed on the replica without the link redraws as Mia takes the keyboard there and as she lets it go.
-func TestAPageOnTheReplicaWithoutTheLinkSeesTheKeyboardChangeHands(t *testing.T) {
-	hd := askDeps(&questions{}, steerable{&keyboard{}})
-	holder := askServer(t, hd)
-	nd := askDeps(&questions{}, farTerms{holder: holder.URL})
+// On the replica without the link a stream step asks the other none, and a page draw asks once and names Mia.
+func TestAPageDrawOnTheReplicaWithoutTheLinkAsksTheKeyboardAndAStreamStepDoesNot(t *testing.T) {
+	var asked atomic.Int32
+	link := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/internal/terminal/7/keyboard" {
+			asked.Add(1)
+		}
+		writeJSON(w, http.StatusOK, seatAnswer{Person: "Mia", Name: "Mia"})
+	}))
+	t.Cleanup(link.Close)
 	cfg := Config{UserHeader: "X-User", InternalSecret: "s3cret"}
-	ana := context.WithValue(context.Background(), personKey{}, domain.Person("Ana"))
+	task := taskIn("7", domain.Running)
+	task.Runner = ""
+	nd := Deps{Tasks: linkTasks{t: task}, Terms: farTerms{holder: link.URL}}
+	f := &runFeed{s: newServer(cfg, nd), id: "7", page: true}
+	for range 3 {
+		if err := f.step(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := asked.Load(); n != 0 {
+		t.Fatalf("stream steps asked the replica with the link %d times, want 0", n)
+	}
 	h, err := New(cfg, nd)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &runFeed{s: newServer(cfg, nd), id: "7", page: true}
-	mia := steerAs(t, timedServer(t, h), "Mia")
-	if !f.handsChanged(ana) || f.seat != "Mia" {
-		t.Fatalf("Ana's feed sees the seat as %q after Mia took it", f.seat)
+	named := strings.Contains(taskPageAs(t, timedServer(t, h), "Ana"), "Mia has the keyboard.")
+	if n := asked.Load(); n != 1 || !named {
+		t.Errorf("a page draw asked the replica with the link %d times, want 1; Ana's page names Mia: %v", n, named)
 	}
-	_ = mia.Close(websocket.StatusNormalClosure, "")
-	eventually(t, "Ana's feed sees Mia let go", func() bool { return f.handsChanged(ana) && f.seat == "" })
+}
+
+func taskPageAs(t *testing.T, srv *httptest.Server, person string) string {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/tasks/7", http.NoBody)
+	req.Header.Set("X-User", person)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	page, _ := io.ReadAll(resp.Body)
+	return string(page)
 }
