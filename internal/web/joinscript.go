@@ -9,6 +9,8 @@ import (
 	"text/template"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/IniZio/moor/internal/runnerrelease"
 )
 
 //go:embed join.sh.tmpl
@@ -28,16 +30,19 @@ func (s *server) joinRoute(r chi.Router) {
 	})
 }
 
-// joinText writes the sums the portal read from its release into the script: a sum fetched beside the tarball would
-// catch a broken download but not a replaced one.
+// joinText writes into the script only sums the release key signed, as sh checks no signature: a sum fetched beside
+// the tarball, or read unsigned from the release, would catch a broken download but not a replaced one.
 func (s *server) joinText(ctx context.Context) string {
 	rel := s.deps.RunnerReleases
-	if rel == nil || s.public == "" {
+	if rel == nil || s.deps.ReleaseKey == nil || s.public == "" {
 		return noRunner
 	}
 	values := map[string]string{"Portal": shellQuote(s.public)}
 	for key, arch := range map[string]string{"AMD64": "amd64", "ARM64": "arm64"} {
 		u, err := rel.Release(ctx, "linux", arch)
+		if err == nil {
+			err = runnerrelease.Admit(s.deps.ReleaseKey, u, "linux", arch)
+		}
 		if sum, bad := hex.DecodeString(u.SHA256); err != nil || bad != nil || len(sum) != 32 || !versionName.MatchString(u.Build) {
 			return noRunner
 		}

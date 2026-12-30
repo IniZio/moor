@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"context"
+	"crypto/ed25519"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -117,6 +118,9 @@ type Deps struct {
 	Machines MachineService
 	// RunnerReleases names the runner build a host takes. Left nil, the portal publishes no runner.
 	RunnerReleases RunnerReleases
+	// ReleaseKey is the release key built into the portal; join.sh hands a host only a release it signed. Left nil,
+	// join.sh adds no host.
+	ReleaseKey ed25519.PublicKey
 	// PlaceTaskOf is a queued task as machine id weighs it in its room, with ahead the run it waits behind, empty when none.
 	// Left nil, a task is weighed by its slots and the run ahead of it alone.
 	PlaceTaskOf func(t domain.Task, ahead domain.TaskID, id domain.RunnerID, room domain.Room) domain.PlaceTask
