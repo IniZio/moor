@@ -213,7 +213,7 @@ func TestTheForYouPageMovedToTheInbox(t *testing.T) {
 
 func TestTheEndOfAPullRequestTaskShowsInTheInboxOfItsAuthorAndNoOneElse(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	newAppOn(t, dsn).withRepos().close()
 	gh := githubtest.NewForTest(t)
 	a, _ := ownSignInOn(t, dsn, gh)

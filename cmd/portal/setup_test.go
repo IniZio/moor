@@ -18,7 +18,7 @@ import (
 // setupRig is a portal whose repositories have the given specs, with a machine linked that has the host's fake.
 func setupRig(t *testing.T, specs map[domain.Repo]string, mod func(*machineRig)) (*replica, *machineRig) {
 	t.Helper()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, nil)))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withHome(writeHome(t, nil)))
 	p.withRepos()
 	saveSpecs(t, p, specs)
 	m := enrol(t, p, "host-a")

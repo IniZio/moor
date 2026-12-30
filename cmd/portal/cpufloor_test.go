@@ -57,7 +57,7 @@ func startOnBusyHost(t *testing.T, e map[string]string) (*replica, domain.TaskID
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(cfg *config) { cfg.cpuFloor = c.cpuFloor })
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", func(cfg *config) { cfg.cpuFloor = c.cpuFloor })
 	p.withRepos()
 	m := enrol(t, p, "host-a")
 	var reads *atomic.Int64

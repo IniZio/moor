@@ -231,7 +231,7 @@ func reviewNotes(t *testing.T, db *store.Store, id string) int {
 
 func TestTheReviewPromptIsTypedOnceOnTwoReplicasAcrossARestart(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	linked := startReplica(t, dsn, "127.0.0.1:0")
 	other := startReplica(t, dsn, "127.0.0.1:0")
 	linked.withRepos()
@@ -279,7 +279,7 @@ func TestTheReviewPromptIsTypedOnceOnTwoReplicasAcrossARestart(t *testing.T) {
 
 func TestTheRunnersNotesBecomeTheSetUpNotesOfTheTask(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")

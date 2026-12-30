@@ -36,7 +36,7 @@ type app struct {
 
 func newApp(t *testing.T, opts ...func(*config)) *app {
 	t.Helper()
-	return newAppOn(t, pgtest.SchemaDSN(t), opts...)
+	return newAppOn(t, pgtest.DSN(t), opts...)
 }
 
 // newAppOn builds a portal on the database dsn names, which other portals may share.

@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/pressly/goose/v3"
 
+	"github.com/IniZio/moor/internal/adapter/store/migrations"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -189,11 +189,7 @@ func migratedAfterPeople(t *testing.T, rows string) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	files, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectPostgres, db, files)
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -93,7 +93,7 @@ func TestASavedTaskProposalOfATaskAServiceStartedWaitsInTheInboxOfAWatcherWhoDec
 
 func TestAWatchMadeBehindTheSignInProxyBringsASavedTaskProposalToTheInboxAfterOIDCSignIn(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	h := newAppOn(t, dsn, withPublicURL)
 	h.do(put(miaByProxy, 0, accessDoc)).has(t, http.StatusOK)
 	run := fromSavedSpec(seeded("47", 1, domain.Running, ""), "pr-evidence")

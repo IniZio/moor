@@ -128,7 +128,7 @@ func anaWatches(t *testing.T, p *replica, id domain.TaskID, holder *websocket.Co
 
 func TestTheSeatHolderTypesAWatcherOnlyWatchesAndTakingTheSeatIsExplicit(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	mia := dialTerm(t, p.addr, id, "Mia", "steer")
 	if n := notice(t, mia); n.Seat != "steer" || n.Holder != "Mia" {
@@ -162,7 +162,7 @@ func TestTheSeatHolderTypesAWatcherOnlyWatchesAndTakingTheSeatIsExplicit(t *test
 // full-screen harness: its answers to colour, device and focus queries. Only the person's keys reach the session.
 func TestABrowsersOwnTerminalRepliesNeverReachTheSession(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	id, _ := runningTask(t, p)
 	mia := dialTerm(t, p.addr, id, "Mia", "steer")
 	noticeUntil(t, mia, func(n seatNotice) bool { return n.Seat == "steer" })
@@ -177,7 +177,7 @@ func TestABrowsersOwnTerminalRepliesNeverReachTheSession(t *testing.T) {
 
 func TestATerminalOnAnotherReplicaHopsToTheOneHoldingTheLink(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0")
 	other := startReplica(t, dsn, "127.0.0.1:0")
 	id, m := runningTask(t, p)
@@ -204,7 +204,7 @@ func TestATerminalOnAnotherReplicaHopsToTheOneHoldingTheLink(t *testing.T) {
 
 func TestACrossSiteTerminalIsRefusedAndATaskWithoutASessionSaysSo(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	id := p.startTask("Fix the checkout")
 	_, resp, err := dialTermAs(p.addr, id, "Mia", "steer", "https://evil.example.com")
@@ -223,7 +223,7 @@ func TestACrossSiteTerminalIsRefusedAndATaskWithoutASessionSaysSo(t *testing.T) 
 
 func TestACancelReachesTheRunnerWithoutWaitingForTheNextTick(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.linkTick = time.Hour })
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", func(c *config) { c.linkTick = time.Hour })
 	p.withRepos()
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")

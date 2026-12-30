@@ -11,7 +11,7 @@ import (
 
 func TestARevokeEndsThePrepareTaskThatWaitsForTheMachineAndNoOther(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	m, other := enrol(t, p, "host-a"), enrol(t, p, "host-b")
 	tasks, db := p.tasks()
 	for id, on := range map[domain.TaskID]string{"p1": m.id, "p2": other.id} {

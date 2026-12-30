@@ -3,10 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
-	"io/fs"
 	"testing"
 
 	"github.com/pressly/goose/v3"
+
+	"github.com/IniZio/moor/internal/adapter/store/migrations"
 )
 
 // migratorAt82 is a database that is migrated up to version 82, with the goose provider that migrates it on.
@@ -17,11 +18,7 @@ func migratorAt82(t *testing.T) (*sql.DB, *goose.Provider) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	files, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, err := goose.NewProvider(goose.DialectPostgres, db, files)
+	up, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

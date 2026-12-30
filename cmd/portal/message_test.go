@@ -56,7 +56,7 @@ func (a *app) dropRunner(id string) {
 
 func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Hour })
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Hour })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
 	page := "/tasks/" + string(id) + "/activity"
@@ -83,7 +83,7 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 
 func TestAMessageForABlockedAgentSaysItWaitsForTheDialog(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	m.sessions.mu.Lock()
 	m.sessions.blocked = true
@@ -94,7 +94,7 @@ func TestAMessageForABlockedAgentSaysItWaitsForTheDialog(t *testing.T) {
 
 func TestAMessageIsRefusedWhileSomeoneElseHasTheKeyboard(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	id, _ := runningTask(t, p)
 	mia := dialTerm(t, p.addr, id, "Mia", "steer")
 	if n := notice(t, mia); n.Seat != "steer" || n.Holder != "Mia" {

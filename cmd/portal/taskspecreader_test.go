@@ -132,7 +132,7 @@ func (r *tryRig) lacksLater(db *store.Store) {
 func TestTheImportKeepsRowsAndTwoReplicasImportEachFileOnce(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestTheImportKeepsRowsAndTwoReplicasImportEachFileOnce(t *testing.T) {
 func TestAnImportAReadFailedRecordsNothingAndTheNextPassTriesAgain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestAnImportAReadFailedRecordsNothingAndTheNextPassTriesAgain(t *testing.T)
 func TestTheImportKeepsAHomeFileWhoseNameBreaksTheSlugRule(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func (h noticeHome) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 func TestInMoorModeAHomeFileTheImportSkippedIsListedWithItsProblemUntilSavedInMoor(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}

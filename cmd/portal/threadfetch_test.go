@@ -22,7 +22,7 @@ func threadFetchRig(t *testing.T) (*replica, *machineRig) {
 		t.Fatal(err)
 	}
 	atHome, fetch := gitHome(t)
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", atHome)
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", atHome)
 	p.setApp(key)
 	p.do(put("Mia", 0, appDoc(fake.URL())+readGit)).has(t, http.StatusOK)
 	fetch(p)

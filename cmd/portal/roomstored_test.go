@@ -67,7 +67,7 @@ func settled(t *testing.T, db *store.Store, id string, writes func() (int, int))
 
 func TestThePassStoresTheRoomOfItsMachineRowOnlyWhenItChanged(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0")
 	p.withRepos()
 	writes := roomWrites(t, dsn)
@@ -95,7 +95,7 @@ func TestThePassStoresTheRoomOfItsMachineRowOnlyWhenItChanged(t *testing.T) {
 
 func TestTheFirstPassOfARelinkedRunnerStoresTheRoomAgainThoughTheRowHoldsIt(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0")
 	writes := roomWrites(t, dsn)
 	_, db := p.tasks()
@@ -115,7 +115,7 @@ func TestTheFirstPassOfARelinkedRunnerStoresTheRoomAgainThoughTheRowHoldsIt(t *t
 
 func TestAPassThatFailsClearsTheRoomOfItsMachineRow(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0")
 	writes := roomWrites(t, dsn)
 	_, db := p.tasks()

@@ -49,7 +49,7 @@ func evidenceRigOn(t *testing.T, spec string, fake *githubtest.Fake, api string,
 	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-web", Number: 90, Title: "Add search to the shop", Author: "ana", SHA: "5f0e2b19c4d7", Branch: "search"})
 	home, seed := writeHome(t, map[string]string{"tasks/pr-evidence.yaml": spec}), writeSeed(t, appSeed(cmp.Or(api, fake.URL()), key))
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", store, func(c *config) { c.homeDir, c.seedSettingsFile = home, seed })
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", store, func(c *config) { c.homeDir, c.seedSettingsFile = home, seed })
 	r := &evidenceRig{replica: p, fake: fake, m: enrol(t, p, "host-a")}
 	r.m.run(t, p.addr)
 	hook := p.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/shop-web"), hookSecret))
@@ -97,7 +97,7 @@ func TestAFolderPublishedByTheCommandShowsItsPicturesInThePullRequestComment(t *
 
 func TestAFolderRequestOfTheCommandIsRefusedInPlainWords(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	token := p.taskToken(string(id))
 	m.host.Put("/share/shots/home.png", "PNG")
@@ -128,7 +128,7 @@ func TestAFolderRequestOfTheCommandIsRefusedInPlainWords(t *testing.T) {
 
 func TestAFolderWithOneHtmlFileOpensIt(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	m.host.Put("/share/report/page.html", "<h1>Run</h1>")
 	m.host.Put("/share/report/shots/a.png", "PNG")

@@ -3,12 +3,12 @@ package store
 import (
 	"context"
 	"database/sql"
-	"io/fs"
 	"strings"
 	"testing"
 
 	"github.com/pressly/goose/v3"
 
+	"github.com/IniZio/moor/internal/adapter/store/migrations"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -96,11 +96,7 @@ func migratedTo86(t *testing.T, dsn string) (*sql.DB, *goose.Provider) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	files, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectPostgres, db, files)
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

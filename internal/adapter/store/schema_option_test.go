@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IniZio/moor/internal/adapter/store/migrations"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/domain/storetest"
@@ -145,7 +146,7 @@ func searchPath(t *testing.T, dsn string) string {
 
 func migrationNames(t *testing.T) []string {
 	t.Helper()
-	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
+	names, err := fs.Glob(migrations.Files, "*.sql")
 	if err != nil || len(names) == 0 {
 		t.Fatalf("migrations: %v, %v", names, err)
 	}

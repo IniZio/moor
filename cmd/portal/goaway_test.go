@@ -18,7 +18,7 @@ import (
 // still waits on a request. The runner can then link to another replica without waiting for this one to exit.
 func TestAStoppingReplicaClosesItsLinksBeforeItsDrain(t *testing.T) {
 	t.Parallel()
-	p, term := servedReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p, term := servedReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	m := enrol(t, p, "host-a")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

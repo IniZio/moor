@@ -65,7 +65,7 @@ func (p *replica) stays(t *testing.T, id domain.TaskID, state domain.State) {
 
 func TestAStartedTaskWaitsForTheRunAheadSaysWhyOnItsPageAndStartsWhenThatRunEnds(t *testing.T) {
 	t.Parallel()
-	p, m := queueRig(t, pgtest.SchemaDSN(t))
+	p, m := queueRig(t, pgtest.DSN(t))
 	_, db := p.tasks()
 	first, _ := p.startMapFrom("need A")
 	eventually(t, "the first map running", stateIs(t, db, first, domain.Running))
@@ -106,7 +106,7 @@ func TestAStartedTaskWaitsForTheRunAheadSaysWhyOnItsPageAndStartsWhenThatRunEnds
 
 func TestARunStartedByHandAheadHoldsAStartedTaskUntilItIsStopped(t *testing.T) {
 	t.Parallel()
-	p, _ := queueRig(t, pgtest.SchemaDSN(t))
+	p, _ := queueRig(t, pgtest.DSN(t))
 	svc, db := p.tasks()
 	hand := p.mapByHand()
 	eventually(t, "the run by hand running", stateIs(t, db, hand, domain.Running))
@@ -123,7 +123,7 @@ func TestARunStartedByHandAheadHoldsAStartedTaskUntilItIsStopped(t *testing.T) {
 
 func TestStartedTasksTakeTurnsInTheOrderTheyWereStarted(t *testing.T) {
 	t.Parallel()
-	p, m := queueRig(t, pgtest.SchemaDSN(t))
+	p, m := queueRig(t, pgtest.DSN(t))
 	_, db := p.tasks()
 	hand := p.mapByHand()
 	eventually(t, "the run by hand running", stateIs(t, db, hand, domain.Running))
@@ -146,7 +146,7 @@ func TestStartedTasksTakeTurnsInTheOrderTheyWereStarted(t *testing.T) {
 
 func TestAWaitingStartedTaskStillWaitsAfterThePortalRestartsAndStartsWhenTheRunAheadEnds(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p, m := queueRig(t, dsn)
 	_, db := p.tasks()
 	hand := p.mapByHand()

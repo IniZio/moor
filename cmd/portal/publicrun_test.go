@@ -45,7 +45,7 @@ func TestARunRepositoryWithNoGrantIsPrefetchedWhenPublicAndLeftWithNoTreeNoteOrR
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	git := "rules:\n  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: [\"GET|POST /{repo}.git/**\"]\n"
 	p.setApp(key)
 	p.do(put("Mia", 0, appDoc(fake.URL())+git)).has(t, http.StatusOK)
