@@ -66,6 +66,7 @@ func (s *server) internalRoutes(r chi.Router) {
 			r.Get("/internal/box-shell/{id}", s.localBoxShell)
 		}
 		r.Get("/internal/terminal/{id}/screen", s.local(s.screenHere))
+		r.Get("/internal/terminal/{id}/keyboard", s.local(s.seatHere))
 		r.Post("/internal/terminal/{id}/input", s.local(s.inputHere))
 	})
 	s.boxRoutes(r)

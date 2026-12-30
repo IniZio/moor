@@ -24,7 +24,8 @@ COPY --from=sdk /opt/android-sdk/emulator /opt/android-sdk/emulator
 COPY --from=sdk /opt/android-sdk/platform-tools /opt/android-sdk/platform-tools
 COPY --from=sdk /opt/android-sdk/system-images /opt/android-sdk/system-images
 COPY --from=sdk /root/.android /root/.android
-RUN printf '%s\n' hw.keyboard=yes hw.gpu.enabled=yes hw.gpu.mode=swiftshader_indirect >>/root/.android/avd/moor.avd/config.ini \
+RUN printf '%s\n' hw.keyboard=yes hw.gpu.enabled=yes hw.gpu.mode=software >>/root/.android/avd/moor.avd/config.ini \
  && mkdir -p '/root/.config/Android Open Source Project' && printf '[set]\ncrashReportPreference=2\n' >'/root/.config/Android Open Source Project/Emulator.conf'
+COPY VERSION /etc/moor-phone-version
 COPY --chmod=755 phone-run /usr/local/bin/
 ENTRYPOINT ["/usr/local/bin/phone-run"]

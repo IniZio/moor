@@ -15,8 +15,12 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// peerSayWait bounds a line typed through the replica that holds the task's link.
-const peerSayWait = 30 * time.Second
+// peerSayWait bounds a line typed through the replica that holds the task's link, and peerSeatWait the question of who
+// holds its keyboard, which a page waits on.
+const (
+	peerSayWait  = 30 * time.Second
+	peerSeatWait = 2 * time.Second
+)
 
 // keyboardHeader names who holds the keyboard on a line refused for it; a replica older than the answer queue sends none.
 const keyboardHeader = "X-Moor-Keyboard"
@@ -30,18 +34,11 @@ type peers struct{ secret string }
 // SayAt posts text to the input hop target of the replica that holds the link, as by, and says whether the runner
 // held it.
 func (p peers) SayAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error) {
-	u, err := url.Parse(holder)
-	if p.secret == "" || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return false, errNoPeer
-	}
 	body, _ := json.Marshal(map[string]string{"text": text})
-	target := url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/internal/terminal/" + string(id) + "/input"}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), bytes.NewReader(body))
+	req, err := p.request(ctx, http.MethodPost, holder, "/internal/terminal/"+string(id)+"/input", by, bytes.NewReader(body))
 	if err != nil {
-		return false, fmt.Errorf("type to %s: %w", id, err)
+		return false, err
 	}
-	req.Header.Set("Authorization", "Bearer "+p.secret)
-	req.Header.Set(peerPerson, string(by))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := (&http.Client{Timeout: peerSayWait}).Do(req)
 	if err != nil {
@@ -50,6 +47,41 @@ func (p peers) SayAt(ctx context.Context, holder string, id domain.TaskID, by do
 	}
 	defer func() { _ = resp.Body.Close() }()
 	return resp.Header.Get(heldHeader) != "", typedRefusal(resp)
+}
+
+func (p peers) request(ctx context.Context, method, holder, path string, by domain.Person, body io.Reader) (*http.Request, error) {
+	u, err := url.Parse(holder)
+	if p.secret == "" || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, errNoPeer
+	}
+	target := url.URL{Scheme: u.Scheme, Host: u.Host, Path: path}
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), body)
+	if err != nil {
+		return nil, fmt.Errorf("reach %s: %w", path, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+p.secret)
+	req.Header.Set(peerPerson, string(by))
+	return req, nil
+}
+
+// SeatAt asks the replica at holder, which holds task id's link, who holds its keyboard, as by. A replica that cannot
+// be asked, or does not answer, names nobody.
+func (p peers) SeatAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person) (domain.Person, string) {
+	req, err := p.request(ctx, http.MethodGet, holder, "/internal/terminal/"+string(id)+"/keyboard", by, http.NoBody)
+	if err != nil {
+		return "", ""
+	}
+	resp, err := (&http.Client{Timeout: peerSeatWait}).Do(req)
+	if err != nil {
+		slog.WarnContext(ctx, "ask the replica that holds the link who holds the keyboard", "task", id, "err", err)
+		return "", ""
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var seat seatAnswer
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, maxTyped)).Decode(&seat) != nil {
+		return "", ""
+	}
+	return seat.Person, seat.Name
 }
 
 // typedRefusal reads why the replica that holds the link did not type a line, nil when it did.
