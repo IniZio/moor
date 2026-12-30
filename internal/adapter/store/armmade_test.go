@@ -35,6 +35,7 @@ func keptKeys(ps []domain.KeptProposal) []string {
 // The arm gets every repository it has a copy of, ordered by host then path, each with its branches, their commit
 // subjects and its pull requests.
 func TestCopiesOfAnArmAreItsRepositoriesInOrderWithWhatItMadeInEach(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	docs := domain.Repo{Host: "forge.example", Path: "acme/docs"}
@@ -63,6 +64,7 @@ func TestCopiesOfAnArmAreItsRepositoriesInOrderWithWhatItMadeInEach(t *testing.T
 
 // A copy of another arm is not the arm's.
 func TestCopiesOfAnArmLeaveOutTheCopiesOfOtherArms(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	docs := domain.Repo{Host: "forge.example", Path: "acme/docs"}
@@ -88,6 +90,7 @@ func TestCopiesOfAnArmLeaveOutTheCopiesOfOtherArms(t *testing.T) {
 
 // A copy that was seeded and never written holds no branch and no pull request, and the arm made nothing there.
 func TestCopiesOfAnArmLeaveOutACopyNothingWasWrittenTo(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	docs := domain.Repo{Host: "forge.example", Path: "acme/docs"}
@@ -110,6 +113,7 @@ func TestCopiesOfAnArmLeaveOutACopyNothingWasWrittenTo(t *testing.T) {
 
 // A branch written and then put back on its seed commit has no subject: it is a branch, and it adds no commit.
 func TestABranchWithNoSubjectsIsABranchAndAddsNoCommit(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	createArmTask(t, s, "1", "1", shop)
@@ -127,6 +131,7 @@ func TestABranchWithNoSubjectsIsABranchAndAddsNoCommit(t *testing.T) {
 // The proposals of the arm's first task and of a task it started come back oldest first, and those of another arm's
 // tasks and of a task with no arm do not.
 func TestKeptProposalsOfAnArmAreThoseOfAllItsTasksOldestFirst(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	createArmTask(t, s, "1", "1", shop)
@@ -156,6 +161,7 @@ func TestKeptProposalsOfAnArmAreThoseOfAllItsTasksOldestFirst(t *testing.T) {
 
 // ArmMade reads the copies and the proposals of the arm together.
 func TestArmMadeHasTheCopiesAndTheProposalsOfTheArm(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	createArmTask(t, s, "1", "1", shop)
@@ -178,6 +184,7 @@ func TestArmMadeHasTheCopiesAndTheProposalsOfTheArm(t *testing.T) {
 // A branch the copy started with is told from one the arm made: the store gives the names of the seed's heads, in order,
 // and not its tags or its pull request refs. A copy with no seed, or one whose seed holds no head, gives none.
 func TestCopiesOfAnArmGiveTheBranchesTheSeedHad(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	docs := domain.Repo{Host: "forge.example", Path: "acme/docs"}

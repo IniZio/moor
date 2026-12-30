@@ -8,6 +8,7 @@ import (
 )
 
 func TestTryOfArmGivesTheTryTheArmAndTheCaseOfTheTaskThatIsTheArmRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	for _, k := range []domain.Task{inArm("t1", "t1", 1), inArm("t2", "t1", 2), queuedAt("t3", 3), inArm("t4", "t4", 4)} {
@@ -36,6 +37,7 @@ func TestTryOfArmGivesTheTryTheArmAndTheCaseOfTheTaskThatIsTheArmRun(t *testing.
 }
 
 func TestTryOfArmIsFalseForATaskNoTryHolds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	mustCreate(t, s, queuedAt("t3", 3))

@@ -38,7 +38,10 @@ func RunList(t *testing.T, fresh func(t *testing.T) ListStore) {
 		{"task numbers go up and are never repeated", listNumbers},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.run(t, fresh(t))
+		})
 	}
 }
 

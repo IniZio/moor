@@ -39,11 +39,7 @@ func BaseDSN(t *testing.T) string {
 func Name(t *testing.T) string {
 	t.Helper()
 	dsn := BaseDSN(t)
-	suffix := make([]byte, 6)
-	if _, err := rand.Read(suffix); err != nil {
-		t.Fatal(err)
-	}
-	schema := "t_" + hex.EncodeToString(suffix)
+	schema := "t_" + randomSuffix(t)
 	t.Cleanup(func() {
 		ctx := context.Background()
 		admin, err := pgx.Connect(ctx, dsn)
@@ -94,11 +90,7 @@ func DSN(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("migrate the template database: %v", err)
 	}
-	suffix := make([]byte, 6)
-	if _, err := rand.Read(suffix); err != nil {
-		t.Fatal(err)
-	}
-	name := "t_" + hex.EncodeToString(suffix)
+	name := "t_" + randomSuffix(t)
 	t.Cleanup(func() {
 		if admin, err := pgx.Connect(ctx, dsn); err == nil {
 			_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
@@ -118,6 +110,34 @@ func DSN(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return copied
+}
+
+// InSchema is DSN for a store that is given a schema: it returns the DSN of a database of its own and the name of the
+// schema that holds the migrated tables there, where nothing is left in the schema the server names by default. The
+// template's tables are renamed into it, so the store finds them where OpenIn looks and a test pays for no migration.
+func InSchema(t *testing.T) (dsn, schema string) {
+	t.Helper()
+	dsn = DSN(t)
+	schema = "s_" + randomSuffix(t)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect to %s: %v", DSNEnv, err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	if _, err := conn.Exec(ctx, "ALTER SCHEMA public RENAME TO "+schema); err != nil {
+		t.Fatal(err)
+	}
+	return dsn, schema
+}
+
+func randomSuffix(t *testing.T) string {
+	t.Helper()
+	suffix := make([]byte, 6)
+	if _, err := rand.Read(suffix); err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(suffix)
 }
 
 // inDatabase is dsn with the database it names replaced.

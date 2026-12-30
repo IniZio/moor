@@ -51,6 +51,7 @@ func RunCopies(t *testing.T, fresh func(t *testing.T) CopySubject) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			s := fresh(t)
 			s.Arm(t, "arm-1")
 			s.Arm(t, "arm-2")

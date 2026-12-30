@@ -9,6 +9,7 @@ import (
 )
 
 func TestSettingsAtReadsOneVersionWhateverTheNewestIsAndNamesAVersionThatWasNeverSaved(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	for base, text := range []string{"rules: {}\n", "rules: {a: {hosts: [a.example.com]}}\n", "rules: {b: {hosts: [b.example.com]}}\n"} {

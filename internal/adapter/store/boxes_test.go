@@ -8,6 +8,7 @@ import (
 )
 
 func TestATaskKeepsTheBoxesItsSavedTaskSaysAndZeroWhenItSaysNone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	two := newTask("two", "r1")

@@ -21,6 +21,7 @@ func mustWatches(t *testing.T, s *Store) map[domain.Person]domain.Watches {
 }
 
 func TestAWatchIsKeptUntilStopped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	scope := domain.SpecScope("pr-evidence")
@@ -41,6 +42,7 @@ func TestAWatchIsKeptUntilStopped(t *testing.T) {
 }
 
 func TestEveryWatcherOfAScopeIsReadAndStoppingOneLeavesTheOthers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	scope := domain.RepoScope(domain.Repo{Host: "github.com", Path: "example-org/shop-web"})
@@ -65,6 +67,7 @@ func TestEveryWatcherOfAScopeIsReadAndStoppingOneLeavesTheOthers(t *testing.T) {
 }
 
 func TestAnIgnoreAnOlderPortalStoredWatchesNothing(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	if err := s.SetWatch(context.Background(), "Mia", domain.SpecScope("pr-evidence"), true); err != nil {
 		t.Fatal(err)
@@ -78,6 +81,7 @@ func TestAnIgnoreAnOlderPortalStoredWatchesNothing(t *testing.T) {
 }
 
 func TestEachNewAskAndEndedTaskIsClaimedOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	task := mustCreate(t, s, newTask("t1", "r1"))
@@ -106,6 +110,7 @@ func endTask(t *testing.T, s *Store, id, by string, age time.Duration) {
 }
 
 func TestTheInboxReadsOpenAsksRecentDecisionsAndTheEndedTasksOfThePerson(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	since := time.Now().Add(-30 * 24 * time.Hour)
@@ -145,6 +150,7 @@ func TestTheInboxReadsOpenAsksRecentDecisionsAndTheEndedTasksOfThePerson(t *test
 }
 
 func TestASupersededAskStaysOutOfTheOpenAsks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("t1", "t1"))
@@ -187,6 +193,7 @@ func seenLongAgo(t *testing.T, s *Store) time.Time {
 }
 
 func TestMarkingManyTasksSeenIsOnePersonsAndRestoringPutsBackWhatWasThere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	long := seenLongAgo(t, s)
@@ -217,6 +224,7 @@ func recordHit(t *testing.T, s *Store, task, host string, at time.Time) {
 }
 
 func TestTheInboxReadsTheOpenBlockedRequestsAndTheirTasks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	since := time.Now().Add(-30 * 24 * time.Hour)
@@ -243,6 +251,7 @@ func TestTheInboxReadsTheOpenBlockedRequestsAndTheirTasks(t *testing.T) {
 }
 
 func TestAnAllowForAScopeSettlesTheSameRequestInEveryTaskOfIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	other := newTask("o1", "o1")
@@ -314,6 +323,7 @@ func assertSealedPushKey(t *testing.T, s *Store) {
 }
 
 func TestThePushKeyIsMadeOnceAndSharedAndPushersAreTheOnesWithPush(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	made := 0
@@ -340,6 +350,7 @@ func TestThePushKeyIsMadeOnceAndSharedAndPushersAreTheOnesWithPush(t *testing.T)
 }
 
 func TestTheInboxReadsTheRequestsDecidedSinceTheWindowWithTheirTasks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	since := time.Now().Add(-30 * 24 * time.Hour)

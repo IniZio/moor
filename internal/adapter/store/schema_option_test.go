@@ -18,6 +18,7 @@ import (
 )
 
 func TestSchemaNamesArePlainIdentifiers(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []string{"", "moor", "portal_2", "_x", "public", strings.Repeat("a", 63)} {
 		if err := CheckSchema(ok); err != nil {
 			t.Errorf("CheckSchema(%q) = %v, want nil", ok, err)
@@ -33,10 +34,13 @@ func TestSchemaNamesArePlainIdentifiers(t *testing.T) {
 	}
 }
 
-// openIn opens a store in a schema the test names and the portal creates.
-func openIn(t *testing.T, schema string) *Store {
+// Every query of the store reads and writes in the schema it is given, so the contract holds with nothing in the
+// default one. The tests below make a schema and migrate it, which this one does not repeat for each case.
+// openInSchema opens a store in a schema that holds the migrated tables and the default schema does not exist.
+func openInSchema(t *testing.T) *Store {
 	t.Helper()
-	s, err := OpenIn(context.Background(), pgtest.BaseDSN(t), schema, DefaultMaxConns)
+	dsn, schema := pgtest.InSchema(t)
+	s, err := OpenIn(context.Background(), dsn, schema, DefaultMaxConns)
 	if err != nil {
 		t.Fatalf("open in %s: %v", schema, err)
 	}
@@ -44,12 +48,13 @@ func openIn(t *testing.T, schema string) *Store {
 	return s
 }
 
-func TestPostgresPassesTheStoreContractInASchemaItCreates(t *testing.T) {
+func TestPostgresPassesTheStoreContractInANamedSchema(t *testing.T) {
+	t.Parallel()
 	storetest.Run(t, func(t *testing.T) storetest.Subject {
-		s := openIn(t, pgtest.Name(t))
+		s := openInSchema(t)
 		return storetest.Subject{Store: s, Events: s.events, Page: s.Page}
 	})
-	storetest.RunSettings(t, func(t *testing.T) storetest.SettingsStore { return openIn(t, pgtest.Name(t)) })
+	storetest.RunSettings(t, func(t *testing.T) storetest.SettingsStore { return openInSchema(t) })
 }
 
 // snapshot is every object of a schema, its columns and the rows of its two tables, as text.
@@ -94,6 +99,7 @@ func lines(t *testing.T, conn *pgx.Conn, label, query string, args ...any) []str
 
 // A database another program shares already holds a tasks table and a goose_db_version of its own.
 func TestASchemaLeavesTheDefaultOnesAloneAndKeepsItsOwnVersionTable(t *testing.T) {
+	t.Parallel()
 	legacyDSN := schemaDSN(t)
 	legacy := searchPath(t, legacyDSN)
 	ctx := context.Background()
@@ -155,6 +161,7 @@ func migrationNames(t *testing.T) []string {
 
 // Replicas that start together on a schema nobody has made yet make it once and migrate once.
 func TestReplicasStartingTogetherMakeTheSchemaAndMigrateOnce(t *testing.T) {
+	t.Parallel()
 	ours := pgtest.Name(t)
 	dsn := pgtest.BaseDSN(t)
 	const replicas = 6

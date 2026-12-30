@@ -30,6 +30,7 @@ func migratorAt82(t *testing.T) (*sql.DB, *goose.Provider) {
 
 // A database at the version before the slots column gets it, with 0 on each row that was there.
 func TestAMachineRowOfTheVersionBeforeTheSlotsColumnReadsZeroSlots(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, up := migratorAt82(t)
 	for _, id := range []string{"m1", "m2"} {

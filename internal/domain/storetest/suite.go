@@ -65,6 +65,9 @@ func Run(t *testing.T, fresh func(t *testing.T) Subject) {
 		{"a task with a Try's group ending needs an arm run", tryNeedsArmRun},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.run(t, fresh(t))
+		})
 	}
 }

@@ -10,6 +10,7 @@ import (
 )
 
 func TestATaskKeepsItsFirstLockTakesWhatItsStartRanOnAndOnlyLiveTasksKeepTheirImages(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	live, ended := newTask("t1", "r1"), newTask("t2", "r2")
@@ -39,6 +40,7 @@ func TestATaskKeepsItsFirstLockTakesWhatItsStartRanOnAndOnlyLiveTasksKeepTheirIm
 }
 
 func TestALockGainsARepositoryClonedMidRunOnceAndRefusesAnotherCommit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	live := newTask("t1", "r1")
@@ -66,6 +68,7 @@ func TestALockGainsARepositoryClonedMidRunOnceAndRefusesAnotherCommit(t *testing
 }
 
 func TestAPerRepositoryLockKeepsItsLayoutAndTakesEachRepositorysCommit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	live := newTask("t1", "r1")

@@ -40,6 +40,7 @@ func RunKept(t *testing.T, fresh func(t *testing.T) KeptSubject) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			s := fresh(t)
 			s.Task(t, "t1")
 			s.Task(t, "t2")

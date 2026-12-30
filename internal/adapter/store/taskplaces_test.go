@@ -11,6 +11,7 @@ import (
 )
 
 func TestATaskAnEventStartedNeverMaySaveAState(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	task := newTask("t1", "r1")
 	task.Prepare = &domain.Prepare{Machine: "m1", Key: "k1"}
@@ -20,6 +21,7 @@ func TestATaskAnEventStartedNeverMaySaveAState(t *testing.T) {
 }
 
 func TestTaskPlacesListsTheMachinesATaskRanOnSinceTheTimeByTheTasksOwnTimes(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	other := domain.Repo{Host: "forge.example", Path: "acme/api"}
 	ran := func(id string, rev domain.Revision, repo domain.Repo, machine domain.RunnerID, created, ended time.Time) {

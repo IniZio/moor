@@ -34,6 +34,7 @@ func wantShadow(t *testing.T, s *Store, id domain.TaskID, want domain.ShadowMade
 // saved it, and reads nothing when its arm holds no copy of that repository, as another arm's copy or the arm's copy of
 // another repository is not it.
 func TestATasksShadowComesFromItsArmsCopyOfItsOwnRepository(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	shop := domain.Repo{Host: "forge.example", Path: "acme/shop"}
 	docs := domain.Repo{Host: "forge.example", Path: "acme/docs"}
@@ -57,6 +58,7 @@ func TestATasksShadowComesFromItsArmsCopyOfItsOwnRepository(t *testing.T) {
 // Of two writes that read the same version, the second stores nothing and says another save got there first, however
 // the two are timed: the statement itself holds only while the stored version is the one read.
 func TestASecondWriteFromTheSameReadStoresNothing(t *testing.T) {
+	t.Parallel()
 	for _, read := range []int64{0, 1} {
 		t.Run(fmt.Sprintf("after reading %d", read), func(t *testing.T) { secondWriteStoresNothing(t, read) })
 	}

@@ -27,6 +27,7 @@ func maxConns(t *testing.T, dsn string, cap int32) int32 {
 }
 
 func TestAPoolFromAURLWithoutAMaxHasTheCap(t *testing.T) {
+	t.Parallel()
 	if got := freshStore(t).pool.Config().MaxConns; got != DefaultMaxConns {
 		t.Errorf("Open: max conns %d, want %d", got, DefaultMaxConns)
 	}
@@ -36,12 +37,14 @@ func TestAPoolFromAURLWithoutAMaxHasTheCap(t *testing.T) {
 }
 
 func TestAPoolClosesConnectionsIdleAMinute(t *testing.T) {
+	t.Parallel()
 	if got := freshStore(t).pool.Config().MaxConnIdleTime; got != MaxConnIdle {
 		t.Errorf("max idle %v, want %v", got, MaxConnIdle)
 	}
 }
 
 func TestAPoolKeepsTheMaxItsURLNames(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.BaseDSN(t)
 	sep := "?"
 	if strings.Contains(dsn, "?") {
@@ -60,6 +63,7 @@ const (
 )
 
 func TestARollingUpdatesPoolsFitTheRoleLimitAtTheirCap(t *testing.T) {
+	t.Parallel()
 	dsn := limitedRole(t, roleLimit)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

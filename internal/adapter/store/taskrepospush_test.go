@@ -9,6 +9,7 @@ import (
 )
 
 func TestATaskRepoKeepsItsPushRulesInTheRow(t *testing.T) {
+	t.Parallel()
 	repos := []domain.TaskRepo{{
 		Repo: domain.Repo{Host: "github.com", Path: "oursky/os-agent"}, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush},
 		Pushes: []domain.PushRule{{Branches: []string{"main"}, Paths: []string{"docs/**"}}, {Branches: []string{"wiki"}}}, RuleOnly: true,
@@ -27,6 +28,7 @@ func TestATaskRepoKeepsItsPushRulesInTheRow(t *testing.T) {
 }
 
 func TestARowWrittenBeforePushRulesStillReads(t *testing.T) {
+	t.Parallel()
 	got, err := taskReposOf([]byte(`[{"host":"github.com","path":"oursky/os-agent","actions":["read","push"],"default_paths":["docs/**"]}]`))
 	if err != nil {
 		t.Fatal(err)

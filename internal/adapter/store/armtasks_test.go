@@ -18,6 +18,7 @@ func inArm(id, arm string, n int64) domain.Task {
 }
 
 func TestTasksOfArmListsTheTasksOfThatArmOldestFirstAndNoOthers(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	for _, k := range []domain.Task{
 		inArm("10", "10", 5), inArm("3", "10", 5), inArm("7", "10", 2), inArm("11", "10", 9),
@@ -41,6 +42,7 @@ func TestTasksOfArmListsTheTasksOfThatArmOldestFirstAndNoOthers(t *testing.T) {
 }
 
 func TestStateRowsReadEveryStateRowOfAnyLengthOfTaskAndNoOtherRow(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	long := queuedAt("a", 1)
 	long.LastSeq = 700

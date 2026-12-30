@@ -20,6 +20,7 @@ func storeWithTasks(t *testing.T, ids ...string) *Store {
 }
 
 func TestATasksDefaultBranchIsKeptFromItsFirstRead(t *testing.T) {
+	t.Parallel()
 	s, ctx := storeWithTasks(t, "1"), context.Background()
 	if _, read, err := s.DefaultBranch(ctx, "1"); err != nil || read {
 		t.Fatalf("before any read: %v, %v", read, err)
@@ -35,6 +36,7 @@ func TestATasksDefaultBranchIsKeptFromItsFirstRead(t *testing.T) {
 }
 
 func TestADefaultBranchThatCouldNotBeReadIsKeptAsRead(t *testing.T) {
+	t.Parallel()
 	s, ctx := storeWithTasks(t, "2"), context.Background()
 	if err := s.SetDefaultBranch(ctx, "2", ""); err != nil {
 		t.Fatal(err)

@@ -101,6 +101,7 @@ func (f movedFixture) copyRow(t *testing.T, arm, host, path string) (version int
 
 // The row of an earlier Try's task moves to the copies table as version 1 with no seed, and the Try counts what it made.
 func TestWhatAnEarlierTryMadeMovesToTheCopiesTable(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := movedFixtureAt80(t)
 	version, seeded, made, bundle, savedAt, found := f.copyRow(t, earlierTask, "forge.example", "acme/shop")
@@ -125,6 +126,7 @@ func TestWhatAnEarlierTryMadeMovesToTheCopiesTable(t *testing.T) {
 
 // A task whose host and path carry capitals moves under the lower-case key that LoadCopy and the join of a task read.
 func TestATaskSpelledWithCapitalsMovesUnderTheLowerCaseKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := movedFixtureAt80(t)
 	if _, _, _, _, _, found := f.copyRow(t, capitalTask, "forge.example", "acme/shop"); !found {
@@ -145,6 +147,7 @@ func TestATaskSpelledWithCapitalsMovesUnderTheLowerCaseKey(t *testing.T) {
 
 // An arm that already holds a copy of the repository keeps it as it is.
 func TestAnArmThatHoldsACopyKeepsItWhenTheOlderRowMoves(t *testing.T) {
+	t.Parallel()
 	f := movedFixtureAt80(t)
 	version, _, made, bundle, _, found := f.copyRow(t, heldTask, "forge.example", "acme/shop")
 	if !found {
@@ -161,6 +164,7 @@ func TestAnArmThatHoldsACopyKeepsItWhenTheOlderRowMoves(t *testing.T) {
 
 // A row of a task that is no Try's has no arm run to move under, and stays out of the copies table.
 func TestARowOfATaskWithNoArmRunDoesNotMove(t *testing.T) {
+	t.Parallel()
 	f := movedFixtureAt80(t)
 	var n int
 	if err := f.db.QueryRowContext(context.Background(), "SELECT count(*) FROM shadow_copies WHERE arm_run = $1", freeTask).Scan(&n); err != nil {
@@ -180,6 +184,7 @@ func TestARowOfATaskWithNoArmRunDoesNotMove(t *testing.T) {
 
 // The older table is dropped once its rows have moved, so no replica or revert reads it any more.
 func TestTheOlderTableIsGoneAtTheNewestVersion(t *testing.T) {
+	t.Parallel()
 	f := movedFixtureAt80(t)
 	var gone bool
 	if err := f.db.QueryRowContext(context.Background(), "SELECT to_regclass('shadow_made') IS NULL").Scan(&gone); err != nil {

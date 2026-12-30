@@ -10,6 +10,7 @@ import (
 )
 
 func TestOnlyOneReplicaIsToldTheHomeMoved(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	home := domain.Repo{Host: "github.com", Path: "acme/team-home"}
@@ -24,6 +25,7 @@ func TestOnlyOneReplicaIsToldTheHomeMoved(t *testing.T) {
 }
 
 func TestAHeldOutRunIsJudgedOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	run := domain.HeldOutRun{From: "c1", To: "c2", Tries: []domain.TryID{4, 5}, Task: "7"}
@@ -47,6 +49,7 @@ func TestAHeldOutRunIsJudgedOnce(t *testing.T) {
 }
 
 func TestATasksHeldOutRunsCarryTheirVerdict(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	if err := s.AddHeldOut(ctx, domain.HeldOutRun{From: "c1", To: "c2", Tries: []domain.TryID{4}, Task: "7", Pull: 12}); err != nil {
@@ -65,6 +68,7 @@ func TestATasksHeldOutRunsCarryTheirVerdict(t *testing.T) {
 }
 
 func TestAHeldOutRunIsFoundByItsTryAndKeepsWhenItWasKept(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	if err := s.AddHeldOut(ctx, domain.HeldOutRun{From: "c1", To: "c2", Tries: []domain.TryID{4, 5}}); err != nil {
@@ -80,6 +84,7 @@ func TestAHeldOutRunIsFoundByItsTryAndKeepsWhenItWasKept(t *testing.T) {
 }
 
 func TestRecentRunsAreRealRunsOnOtherRepositoriesAndAProposalNamesItsRepository(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	shop, docs := domain.Repo{Host: "forge.example", Path: "acme/shop"}, domain.Repo{Host: "forge.example", Path: "acme/docs"}
@@ -127,6 +132,7 @@ func pendingID(t *testing.T, s *Store) int64 {
 }
 
 func TestASavedSpecVersionHasOneHeldOutRunBesideTheHomes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	spec := domain.HeldOutSpec{File: "tasks/dependency-check.yaml", From: 1, To: 2}

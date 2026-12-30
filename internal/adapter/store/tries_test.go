@@ -16,6 +16,7 @@ import (
 )
 
 func TestATaskKeepsItsNewestUsageAndItsLockTakesTheFirstModel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	locked, bare := newTask("t1", "r1"), newTask("t2", "r2")
@@ -42,6 +43,7 @@ func TestATaskKeepsItsNewestUsageAndItsLockTakesTheFirstModel(t *testing.T) {
 }
 
 func TestAnExperimentReadsItsArmFromEachLockNewestFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	locks := map[domain.TaskID]map[string]string{
@@ -69,6 +71,7 @@ func TestAnExperimentReadsItsArmFromEachLockNewestFirst(t *testing.T) {
 }
 
 func TestATryKeepsItsTasksInStartOrder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	for _, id := range []string{"t1", "t2", "t3", "t4"} {
@@ -97,6 +100,7 @@ func TestATryKeepsItsTasksInStartOrder(t *testing.T) {
 }
 
 func TestASpecTryKeepsItsVersionsOrItsDraft(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("t1", "r1"))
@@ -113,6 +117,7 @@ func TestASpecTryKeepsItsVersionsOrItsDraft(t *testing.T) {
 
 // A tries row written before the spec columns existed reads as a home Try once they arrive.
 func TestATryRowFromBeforeSpecTriesReadsAsAHomeTry(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dsn := schemaDSN(t)
 	db, err := sql.Open("pgx", dsn)
@@ -138,6 +143,7 @@ func TestATryRowFromBeforeSpecTriesReadsAsAHomeTry(t *testing.T) {
 
 // A task of a Try that began before arm_run existed gets its own id as its arm run, so the next release still knows it measures.
 func TestAnEarlierTryTaskGetsItsArmRunWhenTheColumnArrives(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, up := migratedTo(t, 76)
 	const insert = "INSERT INTO tasks (id, repo_host, repo_path, prompt, state, version, created_at, spec_name, spec_file, event_source, event_group, event_rev) VALUES ($1, 'forge.example', 'acme/shop', 'p', 'done', 1, now(), 'check', 'check.yaml', 'github', $2, 'rev')"
@@ -165,6 +171,7 @@ func TestAnEarlierTryTaskGetsItsArmRunWhenTheColumnArrives(t *testing.T) {
 
 // A Try's task that an older replica wrote with no arm run gets its own id, and then the database refuses such a row.
 func TestATryTaskLeftWithoutAnArmRunGetsItThenTheDatabaseRefusesOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, up := migratedTo(t, 77)
 	const insert = "INSERT INTO tasks (id, repo_host, repo_path, prompt, state, version, created_at, spec_name, spec_file, event_source, event_group, event_rev, arm_run) VALUES ($1, 'forge.example', 'acme/shop', 'p', 'done', 1, now(), 'check', 'check.yaml', 'github', $2, $1, $3)"
@@ -218,6 +225,7 @@ func migratedTo(t *testing.T, version int64) (*sql.DB, *goose.Provider) {
 
 // A tries row changes the home ref, the saved task or both, and a saved task change is a draft or a saved version, one of the two.
 func TestATryRowChangesOneThing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	for _, row := range []struct{ cols, values string }{
@@ -235,6 +243,7 @@ func TestATryRowChangesOneThing(t *testing.T) {
 }
 
 func TestATryKeptWithAKeyIsFoundByItsPersonAndKeyAndNoOtherDoesTheSameKeyTwice(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("t1", "r1"))
@@ -274,6 +283,7 @@ func TestATryKeptWithAKeyIsFoundByItsPersonAndKeyAndNoOtherDoesTheSameKeyTwice(t
 }
 
 func TestATasksTryChangeIsTheChangeOfTheTryThatStartedIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("t1", "r1"))

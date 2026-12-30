@@ -47,6 +47,7 @@ func claimedAtOnce(t *testing.T, s *Store, n int) int32 {
 // Of any number of callers at once, one takes the right to post a thread's status, and the message it posted is kept
 // for the edit at the end.
 func TestOneOfManyClaimsOfAThreadsStatusWinsAndItsTimestampIsKept(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	openedThread(t, s, "1")
 	if n := claimedAtOnce(t, s, 8); n != 1 {
@@ -69,6 +70,7 @@ func TestOneOfManyClaimsOfAThreadsStatusWinsAndItsTimestampIsKept(t *testing.T) 
 
 // A timestamp is kept only for the claim that posted it, so a late or repeated keep never overwrites a message.
 func TestAStatusTimestampIsKeptOnlyOnceAndOnlyAfterAClaim(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	openedThread(t, s, "1")
 	if ok, err := s.KeepStatus(ctx, slackThread, "1.1"); err != nil || ok {
@@ -89,6 +91,7 @@ func TestAStatusTimestampIsKeptOnlyOnceAndOnlyAfterAClaim(t *testing.T) {
 }
 
 func TestAReleasedClaimCanBeTakenAgainButAKeptStatusCannot(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	openedThread(t, s, "1")
 	if ok, _ := s.ClaimStatus(ctx, slackThread); !ok {
@@ -112,6 +115,7 @@ func TestAReleasedClaimCanBeTakenAgainButAKeptStatusCannot(t *testing.T) {
 }
 
 func TestAThreadWithNoStatusOrNoTaskReadsAsNone(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	if got, err := s.ThreadStatus(ctx, slackThread); err != nil || got != "" {
 		t.Errorf("a thread that does not exist: %q %v", got, err)

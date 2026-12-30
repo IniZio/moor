@@ -13,6 +13,7 @@ import (
 // A task's Box rows are the rows that say where its Boxes are, and the notes that start that fold afresh: nothing else of
 // its history comes with them.
 func TestBoxRowsAreTheBoxesAndTheReopensAlone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	row := func(seq int64, kind domain.EventKind, data string) domain.EventRow {

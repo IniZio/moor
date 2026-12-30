@@ -8,6 +8,7 @@ import (
 )
 
 func TestASettingsProposalReadsBackWithFileSettingsItsBaseAndItsTextAndLeavesTheOlderColumnsEmpty(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	in := domain.Ask{
