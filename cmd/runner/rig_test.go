@@ -25,6 +25,7 @@ var (
 	partNames     = []string{"boxproxy", "relay", "box", "deskproxy", "desk"}
 	deskPartNames = []string{"boxproxy", "relay", "deskproxy", "desk"}
 	heldPartNames = []string{"boxproxy", "relay", "box"}
+	inPartNames   = []string{"deskproxy", "desk"}
 )
 
 // fakeHost stands in for the Docker host: it outlives every runner a test starts, as the host does.
@@ -49,6 +50,8 @@ type fakeHost struct {
 	// checkouts are the checkouts asked for, in order. failCheckout, when set, is why each one fails.
 	checkouts    []runner.Checkout
 	failCheckout string
+	// refuseCheckout, when set, refuses each guarded checkout with it, as a held Box with a person's own clone does.
+	refuseCheckout string
 	// setups are the setup lines asked for, in order. failSetup, when set, is why each fails, and setupOut is what a
 	// run that works printed. As in a Box, a line that worked is not run again: setupRuns counts the runs. A run tells
 	// setupTails as it goes, then waits on setupGate, and tells its start on setupBegun.
@@ -214,6 +217,9 @@ func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (runner.Chec
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.checkouts = append(h.checkouts, c)
+	if h.refuseCheckout != "" && c.Guard {
+		return runner.CheckedOut{}, &domain.StartRefusedError{Reason: h.refuseCheckout}
+	}
 	if h.failCheckout != "" {
 		return runner.CheckedOut{}, errors.New(h.failCheckout)
 	}
@@ -340,6 +346,8 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	}
 	want := partNames
 	switch {
+	case b.In != "":
+		want = inPartNames
 	case b.NoBox:
 		want = deskPartNames
 	case b.Held:
