@@ -38,7 +38,7 @@ UNIT_PART ?=
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: test-changed scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
 
 # Raise a tool's version and all four checksums together, from the release's checksums file.
 TOOL := $(shell uname -s | tr A-Z a-z)-$(shell uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -157,9 +157,13 @@ lint-held: $(CSS)
 	go vet -tags realrun ./e2e/
 	golangci-lint run --allow-parallel-runners ./...
 
-lint-selftest:
+lint-selftest: scripts-selftest
 	sh lint/selftest.sh
+
+scripts-selftest:
 	sh scripts/host-slot-selftest.sh
+	sh scripts/whole-guard-selftest.sh
+	sh scripts/agent-test-guard-selftest.sh
 	sh scripts/ci-matrix-check.sh
 
 format:
@@ -170,22 +174,37 @@ audit:
 	go mod verify
 	go mod tidy -diff
 
-test:
+WHOLE ?=
+export WHOLE
+WHOLE_GUARD = sh scripts/whole-guard.sh $(if $(filter 0,$(MAKELEVEL)),,--nested)
+guard-test guard-check guard-ci: guard-%:
+	@$(WHOLE_GUARD) $*
+guard-test-no-portal guard-ci-unit: guard-%:
+	@$(WHOLE_GUARD) $* '$(UNIT_PART)'
+guard-test-store guard-ci-store: guard-%:
+	@$(WHOLE_GUARD) $* '$(STORE_SHARD)'
+guard-test-docker:
+	@$(WHOLE_GUARD) test-docker '$(RUN)$(SHARD)'
+
+test: guard-test
 	@$(HOST_SLOT) test-held
 test-held: $(CSS)
 	sh scripts/no-leftovers.sh go test -race -count=1 ./...
 
-test-no-portal: $(CSS)
+test-no-portal: guard-test-no-portal $(CSS)
 	$(if $(filter heavy,$(UNIT_PART)),go build ./... &&) sh scripts/no-leftovers.sh go test -race -count=1 $$(sh scripts/unit-pkgs.sh '$(UNIT_PART)' $(UNIT_HEAVY))
 
 # Store tests need a Postgres. make test skips them, test-store runs them and fails on any skip.
-test-store: $(CSS)
+test-store: guard-test-store $(CSS)
 	STORE_SHARD='$(STORE_SHARD)' sh scripts/test-store.sh
 
 # test-quick is for iteration: Go's test cache on, no -race, and a Postgres container that stays up on one port, so a package nothing changed under is not run again. make ci is the gate.
 QUICK_PKGS ?= ./...
 test-quick:
 	@sh scripts/test-quick.sh $(QUICK_PKGS)
+
+test-changed:
+	@MAKE="$(MAKE)" DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' RUN='$(RUN)' BASE='$(BASE)' sh scripts/test-changed.sh
 
 binaries:
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/proxy/moor-proxy ./cmd/proxy
@@ -219,7 +238,7 @@ DOCKER_TEST_PKGS := ./internal/adapter/docker/... ./cmd/runner/... ./e2e/...
 TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
 HOST_SLOT := sh scripts/host-slot.sh $(MAKE)
 TEST_IMAGES = $(IMAGES) $(if $(RUN),,$(shell { [ -z '$(SHARD)' ] || sh scripts/test-shard.sh '$(SHARD)' --holds TestBoxPhone; } && echo phone))
-test-docker:
+test-docker: guard-test-docker
 	@$(HOST_SLOT) test-docker-held
 test-docker-held: IMAGE_TAG = $(TEST_IMAGE_TAG)
 test-docker-held: $(CSS)
@@ -231,12 +250,12 @@ test-docker-held: $(CSS)
 terms:
 	@go run ./internal/terms/termscheck
 
-check:
+check: guard-check
 	@$(HOST_SLOT) check-held
 check-held: terms generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS)
 
-ci:
+ci: guard-ci
 	@$(HOST_SLOT) ci-held
 ci-held: terms generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STATIC) $(CI_UNIT) $(CI_STORE)
@@ -246,12 +265,12 @@ ci-static:
 ci-static-held: terms generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STATIC)
 
-ci-unit:
+ci-unit: guard-ci-unit
 	@$(HOST_SLOT) ci-unit-held
 ci-unit-held:
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_UNIT)
 
-ci-store:
+ci-store: guard-ci-store
 	@test -n "$(CI_STORE)" || { echo "ci-store: no store or Docker test can run here, set MOOR_TEST_POSTGRES_DSN" >&2; exit 1; }
 	@$(HOST_SLOT) ci-store-held
 ci-store-held:
