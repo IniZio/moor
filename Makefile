@@ -155,6 +155,7 @@ lint-held: $(CSS)
 	go list -f '{{.Dir}}' ./... | xargs -P 4 -n 10 golangci-lint fmt --diff
 	go vet ./...
 	go vet -tags realrun ./e2e/
+	go vet -tags browser ./e2e/
 	golangci-lint run --allow-parallel-runners ./...
 
 lint-selftest: scripts-selftest
