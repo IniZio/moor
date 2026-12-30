@@ -42,12 +42,15 @@ verdict() {
   [ -z "$hung" ] || echo "$hung is not responding"
 }
 
+anrwhy() { docker exec $c adb logcat -d -b main,system -v threadtime 2>/dev/null | sed -n 's/.* ActivityManager: \(ANR in .*\|Reason: .*\)/\1/p' | head -4 | tr '\n' ' '; }
+
 usable() {
   why=$(verdict 60)
   [ -z "$why" ] && return
   ms=$(loaded)
+  logged=$(anrwhy)
   docker kill $c >/dev/null 2>&1
-  echo "phone: booted in $(($(date +%s) - t0)) s but not usable: $why${ms:+; its saved state took $((ms / 1000)) s to load, 5 to 7 s when the Box has the CPU}. It is stopped unsaved, so the next phone up cold boots it with its data." >&2
+  echo "phone: booted in $(($(date +%s) - t0)) s but not usable: $why${ms:+; its saved state took $((ms / 1000)) s to load, 5 to 7 s when the Box has the CPU}${logged:+; Android logged: $logged}. It is stopped unsaved, so the next phone up cold boots it with its data." >&2
   exit 1
 }
 
