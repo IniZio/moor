@@ -34,7 +34,7 @@ type Env struct {
 const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin] | moor logout
        moor task ID | moor events ID | moor screen [-lines N] ID
        moor ssh-config [--print] | moor ssh --stdio NAME, the ProxyCommand ssh-config writes
-` + agentUsage + "\n" + hostUsage + "\n" + boxesUsage
+` + agentUsage + "\n" + hostUsage + "\n" + boxesUsage + "\n" + boxUsage
 
 // session is how later commands reach the portal: a bearer token from the device flow, or a user and password that a
 // sign-in proxy in front of the portal checks on every request.
@@ -67,6 +67,8 @@ func Run(ctx context.Context, args []string, env Env) int {
 		err = host(ctx, args[1:], env)
 	case "boxes":
 		err = boxes(ctx, args[1:], env)
+	case "box":
+		err = box(ctx, args[1:], env)
 	case "task", "events", "screen":
 		err = onTask(ctx, args[0], args[1:], env)
 	case "ssh":
