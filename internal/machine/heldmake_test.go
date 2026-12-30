@@ -53,12 +53,6 @@ func makeRig(t *testing.T, free, proto int) (*keepRig, *makeLink) {
 	return k, l
 }
 
-func (k *keepRig) settle() {
-	k.t.Helper()
-	k.reconcile()
-	k.h.wg.Wait()
-}
-
 func (k *keepRig) boxRow(key domain.TaskID) (domain.Box, error) {
 	return k.mem.BoxByKey(context.Background(), key) //nolint:wrapcheck // a test double
 }
@@ -69,14 +63,14 @@ func TestAMadeBoxIsCreatingOnAHostWithRoomThenRunsOnceItsHostMakesIt(t *testing.
 	if err != nil || b.State != domain.HeldBoxCreating || b.Host != "r1" || b.Name != "api" || b.Owner != "kai" {
 		t.Fatalf("made %+v, %v, want kai's api creating on r1", b, err)
 	}
-	k.settle()
+	k.reconcile()
 	if len(l.makes) != 1 || l.makes[0].Fence != (wire.Fence{Task: string(b.Key), Run: 1, Gen: 1}) {
 		t.Fatalf("the host was sent %+v, want one box.make of %s", l.makes, b.Key)
 	}
 	if got, err := k.boxRow(b.Key); err != nil || got.State != domain.HeldBoxRunning {
 		t.Fatalf("after the make the row is %+v, %v, want running", got, err)
 	}
-	k.settle()
+	k.reconcile()
 	if len(l.makes) != 1 {
 		t.Errorf("a running Box was made again: %d box.make", len(l.makes))
 	}
@@ -89,7 +83,7 @@ func TestABoxTheHostCannotMakeFailsWithTheHostsReason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k.settle()
+	k.reconcile()
 	got, err := k.boxRow(b.Key)
 	if err != nil || got.State != domain.HeldBoxFailed || got.Reason != "runner: make Box box-1: docker: no box image" {
 		t.Fatalf("the row is %+v, %v, want failed with the host's first line", got, err)
@@ -111,7 +105,7 @@ func TestNoBoxIsMadeWhenNoHostHasAFreeSlotOrSpeaksBoxMake(t *testing.T) {
 		if !errors.As(err, &refused) || !strings.Contains(string(refused), c.want) {
 			t.Errorf("%s: made with %v, want refused with %q", c.name, err, c.want)
 		}
-		k.settle()
+		k.reconcile()
 		if all, _ := k.mem.AllBoxes(context.Background()); len(all) != 0 || len(l.makes) != 0 {
 			t.Errorf("%s: %d rows and %d box.make, want none", c.name, len(all), len(l.makes))
 		}
@@ -193,7 +187,7 @@ func (k *keepRig) madeBox() domain.Box {
 	if err != nil {
 		k.t.Fatal(err)
 	}
-	k.settle()
+	k.reconcile()
 	k.link.held = append(k.link.held, string(b.Key))
 	return b
 }
@@ -224,7 +218,7 @@ func TestABoxDeletedWhileItsHostIsAwayFreesItsNameAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("making api again while the deleted one waits for its host: %v", err)
 	}
-	k.settle()
+	k.reconcile()
 	if n := k.link.count(wire.KindTaskStop); n != 1 {
 		t.Fatalf("the host's pass sent %d task.stop, want one for the deleted Box", n)
 	}
@@ -248,7 +242,7 @@ func TestADeletedBoxIsRemovedWhenItsHostLinksAgain(t *testing.T) {
 	if got, err := k.boxRow(b.Key); err != nil || got.State != domain.HeldBoxDeleted || k.link.count(wire.KindTaskStop) != 0 {
 		t.Fatalf("before the host's next pass the row is %+v, %v, with %d task.stop", got, err, k.link.count(wire.KindTaskStop))
 	}
-	k.settle()
+	k.reconcile()
 	if n := k.link.count(wire.KindTaskStop); n != 1 {
 		t.Fatalf("the host's pass sent %d task.stop, want one", n)
 	}

@@ -27,7 +27,6 @@ func TestAStartARunnerRefusesAsBusyStaysStartingAndIsSentAgainOnTheNextTick(t *t
 	}
 	k.link.startErr = nil
 	k.reconcile()
-	k.h.wg.Wait()
 	if got, n := k.load("t1"), k.link.count(wire.KindTaskStart); got.State != domain.Running || n != 2 {
 		t.Fatalf("the task is %s after %d starts, want it running after the second", got.State, n)
 	}
