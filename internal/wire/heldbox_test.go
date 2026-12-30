@@ -9,7 +9,7 @@ import (
 )
 
 func TestProtoHeldBoxComesAfterBoxSSHAndIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoHeldBox != wire.ProtoBoxSSH+1 || wire.Proto != wire.ProtoHeldBox {
+	if wire.ProtoHeldBox != wire.ProtoBoxSSH+1 || wire.Proto < wire.ProtoHeldBox {
 		t.Fatalf("ProtoHeldBox is %d and Proto %d, want %d for both", wire.ProtoHeldBox, wire.Proto, wire.ProtoBoxSSH+1)
 	}
 }

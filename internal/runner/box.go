@@ -51,7 +51,7 @@ func (r *Runner) fillBox(ctx context.Context, j *job, f wire.Fence, name domain.
 	if fresh {
 		return got, nil
 	}
-	got.PutBack, err = r.setUp(ctx, j, f, name, b, dir)
+	got.PutBack, err = r.setUp(ctx, j, f, f.Task, name, b)
 	return got, err
 }
 
@@ -120,8 +120,10 @@ func (e *setupError) Unwrap() error { return e.err }
 
 // setUp runs the repository's setup line in the Box, which says nothing and runs nothing when it has none. It notes
 // the line and the tail of its output, and while it runs a note with the tail so far. A line that failed for the launch
-// f in the Box gives the same failure again without running. It gives the line that names the files put back.
-func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, name domain.BoxName, b wire.BoxSpec, dir string) (string, error) {
+// f in the Box gives the same failure again without running. It gives the line that names the files put back. The Box
+// is the one named of the task on, which is f's own but for a launch in a held Box, and the work tree b.Dir.
+func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, on string, name domain.BoxName, b wire.BoxSpec) (string, error) {
+	dir := b.Dir
 	if b.Setup == "" {
 		return "", nil
 	}
@@ -132,7 +134,7 @@ func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, name domain.Bo
 	tail := func(output string) {
 		r.send(j, f, domain.NoteText(domain.PhaseSetupRunning, b.Setup+"\n"+output))
 	}
-	done, err := r.cfg.Host.Setup(ctx, Setup{Task: f.Task, Box: asField(name), Line: b.Setup, Dir: dir, Clean: b.Save}, tail)
+	done, err := r.cfg.Host.Setup(ctx, Setup{Task: on, Box: asField(name), Line: b.Setup, Dir: dir, Clean: b.Save}, tail)
 	if err != nil {
 		failed := b.Setup + "\n" + err.Error()
 		err = fmt.Errorf("set up %s/%s with %s: %w", b.Repo.Host, b.Repo.Path, b.Setup, err)
