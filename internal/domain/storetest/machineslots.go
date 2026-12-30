@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -56,5 +57,27 @@ func slotsHeld(t *testing.T, s MachineStore) {
 	m := machine(t, s, "m1")
 	if m.Running != 2 || m.Waiting != 1 {
 		t.Errorf("with a task that waits for the tasks it started and a queued one: %d tasks run, %d wait; want 2 and 1", m.Running, m.Waiting)
+	}
+}
+
+func slotsSet(t *testing.T, s MachineStore) {
+	ctx := context.Background()
+	joined(t, s, "m1", "host-a")
+	must(t, s.NoteSlots(ctx, "m1", 1))
+	if m := machine(t, s, "m1"); m.SlotsSet != nil || m.SlotCount() != 1 {
+		t.Fatalf("a host no person set reads set %v, %d slots, want none and the runner's 1", m.SlotsSet, m.SlotCount())
+	}
+	three := 3
+	must(t, s.SetMachineSlots(ctx, "m1", &three))
+	must(t, s.NoteSlots(ctx, "m1", 2))
+	if m := machine(t, s, "m1"); m.SlotsSet == nil || *m.SlotsSet != 3 || m.Slots != 2 || m.SlotCount() != 3 {
+		t.Errorf("after a person set 3 and a link reported 2 the row reads set %v, reported %d, %d slots, want 3, 2, 3", m.SlotsSet, m.Slots, m.SlotCount())
+	}
+	must(t, s.SetMachineSlots(ctx, "m1", nil))
+	if m := machine(t, s, "m1"); m.SlotsSet != nil || m.SlotCount() != 2 {
+		t.Errorf("after the number was cleared the row reads set %v, %d slots, want none and the runner's 2", m.SlotsSet, m.SlotCount())
+	}
+	if err := s.SetMachineSlots(ctx, "nobody", &three); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("setting the slots of a host that is not there gave %v, want not found", err)
 	}
 }

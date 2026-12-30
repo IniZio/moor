@@ -147,6 +147,25 @@ func (s *Service) Act(ctx context.Context, id domain.RunnerID, by domain.Person,
 	return acted, nil
 }
 
+// SetSlots sets how many tasks the machine runs at once for the member who enrolled it, or clears the number for nil so the
+// runner's applies. Each link reads it from the row on its next tick, so it takes hold without a relink.
+func (s *Service) SetSlots(ctx context.Context, id domain.RunnerID, by domain.Person, slots *int) error {
+	if slots != nil && !domain.ValidSlots(*slots) {
+		return fmt.Errorf("set slots of %s: %w", id, domain.ErrBadSlots)
+	}
+	m, err := s.store.Machine(ctx, id)
+	if err != nil {
+		return fmt.Errorf("set slots of %s: %w", id, err)
+	}
+	if m.EnrolledBy != by {
+		return fmt.Errorf("set slots of %s: %w", id, domain.ErrNotEnroller)
+	}
+	if err := s.store.SetMachineSlots(ctx, id, slots); err != nil {
+		return fmt.Errorf("set slots of %s: %w", id, err)
+	}
+	return nil
+}
+
 // resume puts a draining machine back in service. Clearing the drain twice is harmless, so two resumes
 // that both read it as draining end in the same state.
 func (s *Service) resume(ctx context.Context, m domain.Machine) error {

@@ -4,7 +4,7 @@ import "slices"
 
 // Room is what one machine can take now, as its link last said.
 type Room struct {
-	Slots    int         // what the runner said it has
+	Slots    int         // what the host runs, as EffectiveSlots says
 	Free     int         // slots left after the holders and the tasks that wake now
 	Holders  []TaskID    // the tasks whose slots are taken, woken and just claimed ones included
 	Wake     *QueuedTask // the waking task whose slots do not fit, nil when none

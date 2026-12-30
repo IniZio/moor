@@ -28,7 +28,7 @@ func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, d
 	hs := holders(on)
 	free := h.slotsFree(m, hs)
 	room := domain.Room{
-		Slots: h.slots, Holders: taskIDs(hs), Updating: m.Update.State == domain.UpdateUpdating, Draining: !m.DrainingSince.IsZero(),
+		Slots: h.slotsOf(m), Holders: taskIDs(hs), Updating: m.Update.State == domain.UpdateUpdating, Draining: !m.DrainingSince.IsZero(),
 		Proto: h.proto, Typed: h.c.cfg.Lock != nil,
 	}
 	if free <= 0 {
@@ -190,5 +190,9 @@ func (h *holding) slotsFree(m domain.Machine, hs []domain.Task) int {
 	if !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating {
 		return 0
 	}
-	return h.slots - slotsTaken(hs, h.listed)
+	return h.slotsOf(m) - slotsTaken(hs, h.listed)
 }
+
+// slotsOf is the slots the machine runs tasks in now: the number a person set on its row, which any replica may have
+// changed since the link came up, and else what this link's runner said.
+func (h *holding) slotsOf(m domain.Machine) int { return domain.EffectiveSlots(m.SlotsSet, h.slots) }

@@ -17,6 +17,8 @@ var (
 	ErrNotDraining = errors.New("only a draining host can be resumed")
 	// ErrNotRevoked is a remove of a machine that has joined and is not revoked.
 	ErrNotRevoked = errors.New("only a revoked host can be removed")
+	// ErrBadSlots is a number of slots a person set that is not a whole number from 1 to MaxSlots.
+	ErrBadSlots = errors.New("slots are a whole number from 1 to 99")
 	// ErrNoSession is a terminal, screen or input for a task with no live session to reach.
 	ErrNoSession = errors.New("the task has no live session")
 	// ErrLinkMoving is a kept session whose machine's link no replica holds fresh right now, as while the portal
@@ -75,7 +77,10 @@ type Machine struct {
 	// person.
 	Running int
 	// Slots is how many slots the machine's runner said it has when its link last came up, 0 when no link has said yet.
+	// Read SlotCount for the number the host runs, which a person may have set otherwise.
 	Slots int
+	// SlotsSet is the number of slots a person set for the machine, nil when none did.
+	SlotsSet *int
 	// Waiting counts the tasks on this machine that wait and hold no slot, but the machine must
 	// still finish them.
 	Waiting int
@@ -87,6 +92,24 @@ type Machine struct {
 	// Can is what the runner read of the host at its last link, nil for a runner that reports none.
 	Can *HostFacts
 }
+
+// MaxSlots is the most slots a person may set for a host.
+const MaxSlots = 99
+
+// ValidSlots tells whether n is a number of slots a person may set.
+func ValidSlots(n int) bool { return n >= 1 && n <= MaxSlots }
+
+// EffectiveSlots is how many tasks a host runs at once: the number a person set when there is one, and else what its
+// runner reports. Every reader of a host's slots decides it here.
+func EffectiveSlots(set *int, reported int) int {
+	if set != nil {
+		return *set
+	}
+	return reported
+}
+
+// SlotCount is the slots the machine runs tasks in, as the row has them.
+func (m Machine) SlotCount() int { return EffectiveSlots(m.SlotsSet, m.Slots) }
 
 // HostShort is what a host is short of, as the phase of a note and its detail, such as "queued for processors" and
 // "engine-03 has under 2 processors free". The zero value is short of nothing.

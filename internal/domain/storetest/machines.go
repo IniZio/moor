@@ -38,6 +38,8 @@ type MachineStore interface {
 	// NoteSlots records how many slots the runner has.
 	NoteSlots(ctx context.Context, id domain.RunnerID, slots int) error
 	NoteShort(ctx context.Context, id domain.RunnerID, short domain.HostShort) error
+	// SetMachineSlots records the number of slots a person set, or clears it for nil, and returns domain.ErrNotFound for no row.
+	SetMachineSlots(ctx context.Context, id domain.RunnerID, slots *int) error
 	// DrainMachine keeps the time of the first drain.
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	DisconnectMachine(ctx context.Context, id domain.RunnerID) error
@@ -76,6 +78,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"drain, disconnect, revoke and remove", rowActions},
 		{"a machine that never joined can be removed and its token stops working", removeJoining},
 		{"resume puts a drained machine back in service", resumeMachine},
+		{"a number of slots a person set outlives the runner's report", slotsSet},
 		{"tasks on machines", tasksOn},
 		{"Prepare tasks queued for a machine", queuedPrepares},
 		{"a task waiting for the tasks it started holds no slot", startsWaitHoldsNoSlot},
