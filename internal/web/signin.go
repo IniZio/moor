@@ -266,6 +266,11 @@ func deviceToken(w http.ResponseWriter, r *http.Request, finish func(context.Con
 		return
 	}
 	session, login, err := finish(r.Context(), in.DeviceCode)
+	writeFinished(w, r, err, map[string]string{"token": session, "login": login})
+}
+
+// writeFinished answers a device poll: 202 while the person has not decided, a refusal, or done once decided.
+func writeFinished(w http.ResponseWriter, r *http.Request, err error, done any) {
 	switch {
 	case errors.Is(err, domain.ErrDevicePending):
 		writeJSON(w, http.StatusAccepted, map[string]string{"error": "authorization_pending"})
@@ -278,7 +283,7 @@ func deviceToken(w http.ResponseWriter, r *http.Request, finish func(context.Con
 	case err != nil:
 		serverError(w, r, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]string{"token": session, "login": login})
+		writeJSON(w, http.StatusOK, done)
 	}
 }
 

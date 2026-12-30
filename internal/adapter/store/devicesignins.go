@@ -16,16 +16,16 @@ func (s *Store) AddDeviceSignIn(ctx context.Context, d domain.DeviceSignIn) erro
 		if _, err := tx.Exec(ctx, "DELETE FROM device_signins WHERE expires_at <= $1", d.Started); err != nil {
 			return err //nolint:wrapcheck // wrapped once below
 		}
-		_, err := tx.Exec(ctx, "INSERT INTO device_signins (user_code, device_hash, name, started_at, expires_at) VALUES ($1, $2, $3, $4, $5)",
-			d.UserCode, d.DeviceHash, d.Name, d.Started, d.Expires)
+		_, err := tx.Exec(ctx, "INSERT INTO device_signins (user_code, device_hash, name, started_at, expires_at, purpose) VALUES ($1, $2, $3, $4, $5, $6)",
+			d.UserCode, d.DeviceHash, d.Name, d.Started, d.Expires, string(d.For))
 		return err //nolint:wrapcheck // wrapped once below
 	}), "add a device sign-in")
 }
 
 func (s *Store) DeviceSignIn(ctx context.Context, userCode string, now time.Time) (domain.DeviceSignIn, error) {
 	d := domain.DeviceSignIn{UserCode: userCode}
-	err := s.db.QueryRow(ctx, "SELECT name, started_at, expires_at FROM device_signins WHERE user_code = $1 AND decision = '' AND expires_at > $2",
-		userCode, now).Scan(&d.Name, &d.Started, &d.Expires)
+	err := s.db.QueryRow(ctx, "SELECT name, started_at, expires_at, purpose FROM device_signins WHERE user_code = $1 AND decision = '' AND expires_at > $2",
+		userCode, now).Scan(&d.Name, &d.Started, &d.Expires, &d.For)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, fmt.Errorf("device sign-in: %w", domain.ErrNotFound)
 	}
@@ -46,10 +46,10 @@ func (s *Store) TakeDeviceSignIn(ctx context.Context, hash []byte, now time.Time
 	var d domain.DeviceSignIn
 	var decision, by string
 	err := s.db.QueryRow(ctx, `WITH taken AS (
-		DELETE FROM device_signins WHERE device_hash = $1 AND decision <> '' AND expires_at > $2 RETURNING user_code, decision, decided_by)
-	SELECT user_code, decision, decided_by FROM taken
-	UNION ALL SELECT user_code, decision, decided_by FROM device_signins WHERE device_hash = $1 AND decision = '' AND expires_at > $2`,
-		hash, now).Scan(&d.UserCode, &decision, &by)
+		DELETE FROM device_signins WHERE device_hash = $1 AND decision <> '' AND expires_at > $2 RETURNING user_code, decision, decided_by, purpose)
+	SELECT user_code, decision, decided_by, purpose FROM taken
+	UNION ALL SELECT user_code, decision, decided_by, purpose FROM device_signins WHERE device_hash = $1 AND decision = '' AND expires_at > $2`,
+		hash, now).Scan(&d.UserCode, &decision, &by, &d.For)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, fmt.Errorf("device sign-in: %w", domain.ErrNotFound)
 	}
