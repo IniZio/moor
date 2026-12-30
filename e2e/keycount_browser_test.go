@@ -15,7 +15,7 @@ import (
 // A person adds a key on a repository's Keys tab and deletes it again. The Keys count in the tab strip, in the top bar
 // and in the phone row alike, follows each change without a reload.
 func TestTheKeysTabCountFollowsAnAddAndADelete(t *testing.T) {
-	pt := &portal{bin: build(t, t.TempDir(), "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t)}
+	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t)}
 	pt.start(t)
 	pt.call(t, http.MethodPut, "/api/repositories/github.com/example-org/shop-web/spec", map[string]any{"base": 0, "text": "# Settings for example-org/shop-web\n"}, nil)
 	session := "keycount-" + randHex(t, 4)

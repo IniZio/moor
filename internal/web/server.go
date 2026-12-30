@@ -121,6 +121,8 @@ type Deps struct {
 	Terms       Terminals
 	// Shells opens a shell in a task's Box. Left nil, the portal serves none.
 	Shells BoxShells
+	// SSH joins a person's ssh to a Box's SSH server. Left nil, the portal carries none.
+	SSH BoxSSHs
 	// Screens opens a viewer on a Box's display. Left nil, the portal shows no screen.
 	Screens BoxScreens
 	// ScreenLog keeps who took over and handed back a task's screen. Left nil, none is kept; the agent is told all the same.
@@ -289,6 +291,9 @@ func (s *server) taskRoutes(r chi.Router) {
 	r.With(s.onTask(startFromTask)).Post("/api/tasks/{id}/retry", s.retryTask)
 	change.Post("/api/tasks/{id}/repost", s.repostTask)
 	change.Post("/api/tasks/{id}/blocked/{bid}", s.decideBlocked)
+	if s.deps.SSH != nil {
+		r.Get("/api/ssh/{name}", s.boxSSH)
+	}
 }
 
 func cached(next http.Handler) http.Handler {

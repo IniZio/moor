@@ -61,8 +61,8 @@ func TestAnAgentPublishesAndGetsTheReviewTurnAndTheCommentIsPostedOnceThenEdited
 	dsn := pgtest.SchemaDSN(t)
 	dir := t.TempDir()
 	fakeURL, keyFile := fakeGitHub(t, dir)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: []string{"PORTAL_HOME_DIR=" + homeWith(t, dir)}}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: []string{"PORTAL_HOME_DIR=" + homeWith(t, dir)}}
+	runnerBin := build(t, "cmd/runner")
 	prefix := "moore9a-" + randHex(t, 4)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {

@@ -38,7 +38,7 @@ func newWaitRig(t *testing.T) *waitRig {
 		must(t, os.MkdirAll(filepath.Dir(filepath.Join(home, name)), 0o755))
 		must(t, os.WriteFile(filepath.Join(home, name), []byte(text), 0o644))
 	}
-	r := &waitRig{pt: &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}, prefix: "moortw-" + randHex(t, 4)}
+	r := &waitRig{pt: &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}, prefix: "moortw-" + randHex(t, 4)}
 	r.pt.start(t)
 	t.Cleanup(func() {
 		if left := leftBehind(t, r.prefix); len(left) > 0 {
@@ -48,7 +48,7 @@ func newWaitRig(t *testing.T) *waitRig {
 	api, appKey := fakeGitHub(t, dir)
 	src := startSource(t, dir, gitKey)
 	r.pt.saveSettings(t, src.settings(appSettings(api), ""), appSecrets(t, appKey), checkoutSecret)
-	runnerBin, keyFile := build(t, dir, "cmd/runner"), filepath.Join(dir, "runner.key")
+	runnerBin, keyFile := build(t, "cmd/runner"), filepath.Join(dir, "runner.key")
 	mid := joined(t, r.pt, runnerBin, keyFile)
 	r.machine = domain.RunnerID(mid)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + r.pt.addr + "/runner/link", "-id", mid, "-key", keyFile, "-prefix", r.prefix, "-slots", "1"}, src.runnerArgs()...)...)

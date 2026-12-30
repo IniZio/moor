@@ -78,5 +78,6 @@ func TestThePublishToolServesAFolderOfTwoFilesAndTheOlderCommandStillPublishes(t
 	if page, shot := served(t, l.pt, id, "1", "shots/home.png"); page != firstPage || shot != "PNG one" {
 		t.Errorf("version 1 serves %q and %q", page, shot)
 	}
+	endKeepWindow(t, l.svc, l.id)
 	eventually(t, 3*time.Minute, "the done task released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }

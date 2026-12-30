@@ -16,6 +16,7 @@ import (
 // TestBoxScreenSilentX11vnc opens a screen whose x11vnc the agent replaced with one that never speaks: the viewer gets
 // ErrNoScreen within helloWait, nothing of it stays in the Box or on the host, and a caller that gives up first is let go.
 func TestBoxScreenSilentX11vnc(t *testing.T) {
+	t.Parallel()
 	d, err := New(adapter(t))
 	if err != nil {
 		t.Fatal(err)

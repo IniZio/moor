@@ -161,6 +161,9 @@ func (p phoneBox) up(kind string) {
 	}
 	load, _ := os.ReadFile("/proc/loadavg")
 	p.t.Logf("%s: %s s, host load %s", m[2], m[1], strings.Join(strings.Fields(string(load))[:3], " "))
+	if out, err := inBox(p.d, p.task, "phone adb shell ls /sdcard/Download"); err != nil {
+		p.t.Errorf("right after phone up said ready (%s) the phone's storage did not answer: %v: %s", m[2], err, out)
+	}
 	p.draws(m[2])
 }
 

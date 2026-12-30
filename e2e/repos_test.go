@@ -67,8 +67,8 @@ func startTwoRepoRun(t *testing.T, dsn, prefix string) twoRepoRun {
 	home := filepath.Join(dir, "home")
 	must(t, os.MkdirAll(filepath.Join(home, "tasks"), 0o755))
 	must(t, os.WriteFile(filepath.Join(home, "tasks", "two.yaml"), []byte(twoRepoSpec), 0o644))
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: []string{"PORTAL_HOME_DIR=" + home}}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: []string{"PORTAL_HOME_DIR=" + home}}
+	runnerBin := build(t, "cmd/runner")
 	pt.start(t)
 	pt.saveSettings(t, src.readSettings(appSettings(fakeURL)), appSecrets(t, keyFile))
 	keyPath := dir + "/runner.key"

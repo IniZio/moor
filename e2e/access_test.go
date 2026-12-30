@@ -107,12 +107,7 @@ func mustRun(t *testing.T, name string, args ...string) string {
 // names, once the runner has made that network.
 func upstream(t *testing.T, dir, prefix string, id domain.TaskID) string {
 	t.Helper()
-	bin := dir + "/upstream"
-	cmd := exec.Command("go", "build", "-o", bin, "./testdata/upstream")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build the upstream: %v: %s", err, out)
-	}
+	bin := compiled(t, "./testdata/upstream", []string{"CGO_ENABLED=0"})
 	name := prefix + "-upstream"
 	mustRun(t, "docker", "run", "-d", "--name", name, "--network", "none",
 		"-v", bin+":/upstream:ro", "alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f", "/upstream")
@@ -136,8 +131,8 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 	dockerTest(t)
 	dsn := pgtest.SchemaDSN(t)
 	dir := t.TempDir()
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
+	runnerBin := build(t, "cmd/runner")
 	prefix := "moore2a-" + randHex(t, 4)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {

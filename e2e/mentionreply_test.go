@@ -244,6 +244,7 @@ func TestATurnThatEndsWithoutAReplyPostsLinksToItsOutputsOrNothing(t *testing.T)
 	if len(comments) != 1 || !replyOf(r.lineOf(t, "e2"), where, `\[cases v1\]\(http\S+\)`).MatchString(comments[0].Body) {
 		t.Errorf("the App's comments are %+v, want one that holds only the link to the output", comments)
 	}
+	endKeepWindow(t, r.svc, r.id)
 	eventually(t, 3*time.Minute, "the task done and its containers released", func() bool { return len(remaining(t, r.prefix)) == 0 })
 }
 

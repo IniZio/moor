@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -32,6 +33,7 @@ type Env struct {
 
 const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin] | moor logout
        moor task ID | moor events ID | moor screen [-lines N] ID
+       moor ssh-config [--print] | moor ssh --stdio NAME, the ProxyCommand ssh-config writes
 ` + agentUsage + "\n" + hostUsage
 
 // session is how later commands reach the portal: a bearer token from the device flow, or a user and password that a
@@ -65,6 +67,10 @@ func Run(ctx context.Context, args []string, env Env) int {
 		err = host(ctx, args[1:], env)
 	case "task", "events", "screen":
 		err = onTask(ctx, args[0], args[1:], env)
+	case "ssh":
+		err = sshStdio(ctx, args[1:], env)
+	case "ssh-config":
+		err = sshConfig(args[1:], env)
 	default:
 		_, _ = fmt.Fprintln(env.Err, usage)
 		return 2
@@ -272,6 +278,16 @@ func printEvents(ctx context.Context, r io.Reader, out io.Writer) error {
 	return nil
 }
 
+// authorize sets the session's credentials on h.
+func (s session) authorize(h http.Header) {
+	switch {
+	case s.User != "":
+		h.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(s.User+":"+s.Password)))
+	case s.Token != "":
+		h.Set("Authorization", "Bearer "+s.Token)
+	}
+}
+
 // call sends body as JSON and reads a JSON answer into out.
 func (s session) call(ctx context.Context, method, path string, body, out any) (int, error) {
 	resp, err := s.send(ctx, method, path, "application/json", body, true)
@@ -298,12 +314,7 @@ func (s session) send(ctx context.Context, method, path, accept string, body any
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", accept)
-	switch {
-	case s.User != "":
-		req.SetBasicAuth(s.User, s.Password)
-	case s.Token != "":
-		req.Header.Set("Authorization", "Bearer "+s.Token)
-	}
+	s.authorize(req.Header)
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if deadline {
 		c.Timeout = 30 * time.Second

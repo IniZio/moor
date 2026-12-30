@@ -26,8 +26,9 @@ import (
 // ProtoBoxScreen is the first that serves box.screen.
 // ProtoPartRevive is the first that lists each part's FinishedAt and RevivedAt.
 // ProtoBoxSleep is the first that serves box.sleep, answers BoxStartReply.Woke and tells RunnerReportReply.SwapFree.
+// ProtoBoxSSH is the first that serves box.ssh.
 const (
-	Proto             = ProtoBoxSleep
+	Proto             = ProtoBoxSSH
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -50,6 +51,7 @@ const (
 	ProtoBoxScreen    = ProtoRevive + 1
 	ProtoPartRevive   = ProtoBoxScreen + 1
 	ProtoBoxSleep     = ProtoPartRevive + 1
+	ProtoBoxSSH       = ProtoBoxSleep + 1
 )
 
 type Kind string

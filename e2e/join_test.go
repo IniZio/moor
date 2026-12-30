@@ -94,8 +94,8 @@ func TestOneJoinLineEnrolsAndRunsTheRunnerAndARevokeRemovesTheTaskAndEndsTheRunn
 			t.Errorf("left on the host: %v", left)
 		}
 	})
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
+	runnerBin := build(t, "cmd/runner")
 	src := startSource(t, dir, gitKey)
 	pt.start(t)
 	pt.saveSettings(t, src.settings(settingsDoc, ""), checkoutSecret)

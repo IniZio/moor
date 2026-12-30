@@ -46,7 +46,7 @@ func startSignIn(t *testing.T, mode string, fakeArgs ...string) *signInRig {
 	rig := &signInRig{url: "https://" + front.Addr().String()}
 	args := append([]string{"-user", miaUser, "-user", zedUser, "-callback-url", rig.url + "/signin/callback"}, fakeArgs...)
 	rig.fake, rig.key = fakeGitHub(t, dir, args...)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: freeAddr(t), dsn: dsn, env: []string{
+	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: dsn, env: []string{
 		"PORTAL_SIGN_IN=" + mode, "PORTAL_GITHUB_URL=" + rig.fake, "PORTAL_GITHUB_API_URL=" + rig.fake,
 		"PORTAL_GITHUB_CLIENT_ID=" + fakeClientID, "PORTAL_GITHUB_CLIENT_SECRET=" + fakeClientSecret,
 	}}

@@ -33,6 +33,10 @@ jobs:
   ci-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [heavy, light]
     services:
       postgres:
         image: postgres:17
@@ -59,11 +63,15 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: make ci-unit
+      - run: make ci-unit UNIT_PART=${{ matrix.part }}
 
   ci-store:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/4", "2/4", "3/4", "4/4"]
     services:
       postgres:
         image: postgres:17
@@ -90,7 +98,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: make ci-store
+      - run: make ci-store STORE_SHARD=${{ matrix.shard }}
 
   ci:
     needs: [ci-static, ci-unit, ci-store]
