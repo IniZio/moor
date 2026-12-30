@@ -57,6 +57,8 @@ type Box struct {
 	Revive bool
 	// Held brings up a Box a person holds: its Box proxy, relay and Box, with no desk.
 	Held bool
+	// In is the task of the held Box the launch works in: Up brings up the desk and its proxy alone, attached to that Box.
+	In string
 }
 
 // Checkout is what a task's Box checks out into its work tree. URL is the repository's clone URL and Host its
@@ -74,6 +76,8 @@ type Checkout struct {
 	Dir string
 	// Reader, when set, checks out before the task has a Box, into the work tree its Box later mounts.
 	Reader *Reader
+	// Guard refuses a directory that holds anything moor did not check out, and leaves it as it is.
+	Guard bool
 }
 
 // Reader is the launch a checkout before the Box is for, and the images it names: the checkout runs in the Box image.

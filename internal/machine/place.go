@@ -101,6 +101,10 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	if !h.handed(ctx, t, &s) || !h.shaped(ctx, t, &s) {
 		return
 	}
+	if n := s.Needs(); h.proto < n {
+		h.admitted(ctx, t, &RefusedStart{Reason: fmt.Sprintf("this start needs a runner of protocol %d, and host %s's runner speaks %d", n, h.id, h.proto)})
+		return
+	}
 	var on wire.TaskStartReply
 	err = call(ctx, h.link, wire.KindTaskStart, s, &on)
 	var we *wire.Error
