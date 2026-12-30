@@ -152,3 +152,16 @@ func (m *Memory) AllBoxes(context.Context) ([]domain.Box, error) {
 		return cmp.Or(cmp.Compare(a.Owner, b.Owner), cmp.Compare(a.Name, b.Name))
 	}), nil
 }
+
+func (m *Memory) QueuedIn(_ context.Context, host domain.RunnerID) ([]domain.Task, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.Task
+	for _, t := range m.tasks {
+		if t.State == domain.Queued && slices.ContainsFunc(m.boxes, func(b domain.Box) bool { return b.Key == t.InBox && b.Host == host }) {
+			out = append(out, clone(t))
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.Task) int { return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), compareID(a.ID, b.ID)) })
+	return out, nil
+}
