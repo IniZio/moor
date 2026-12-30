@@ -68,7 +68,7 @@ func TestAReviewTurnThatEndsWhileItsReplicaStopsStillEndsTheTask(t *testing.T) {
 
 func reviewEndAcrossStop(t *testing.T, stop func(r *replica)) {
 	t.Helper()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	linked, other := startReplica(t, dsn, "127.0.0.1:0"), startReplica(t, dsn, "127.0.0.1:0")
 	linked.withRepos()
 	m := enrol(t, linked, "host-a")

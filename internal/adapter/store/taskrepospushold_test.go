@@ -15,6 +15,7 @@ type oldRow struct {
 }
 
 func TestARulesOnlyGrantIsNoPushToAReaderThatKnowsNoRules(t *testing.T) {
+	t.Parallel()
 	started := domain.Repo{Host: "github.com", Path: "oursky/os-agent"}
 	only, err := domain.ResolveGrants([]domain.ForgeGrant{{
 		Here: true, Actions: []domain.ForgeAction{domain.ForgeRead},

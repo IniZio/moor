@@ -46,7 +46,7 @@ func publishVia(t *testing.T, addr, id, token string, args map[string]any) (vers
 
 func TestThePublishToolMakesAVersionOfTheDesksFilesAndItsPageServesBoth(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	token := p.taskToken(string(id))
 	twoFiles(m, "PNG one")
@@ -75,7 +75,7 @@ func TestThePublishToolMakesAVersionOfTheDesksFilesAndItsPageServesBoth(t *testi
 
 func TestThePublishToolCalledOnAReplicaWithoutTheLinkPublishesThroughTheOneWithIt(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	store := withStore(t)
 	p := startReplica(t, dsn, "127.0.0.1:0", store)
 	id, m := runningTask(t, p)
@@ -89,7 +89,7 @@ func TestThePublishToolCalledOnAReplicaWithoutTheLinkPublishesThroughTheOneWithI
 
 func TestThePublishToolSaysPlainlyWhyItPublishedNothing(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	token := p.taskToken(string(id))
 	m.host.Put("/share/empty/", "")
@@ -119,7 +119,7 @@ func TestThePublishToolSaysPlainlyWhyItPublishedNothing(t *testing.T) {
 
 func TestAPortalWithNoBlobStoreOffersNoPublishTool(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	twoFiles(m, "PNG")
 	text, isErr := callBoxTool(t, p.addr, string(id), p.taskToken(string(id)), "publish", map[string]any{"path": "/share/page", "line": "Two files"})
@@ -148,7 +148,7 @@ func runningReviewed(t *testing.T, p *replica) (domain.TaskID, *machineRig) {
 
 func TestTheSameFilesPublishedAgainAfterTheReviewTurnAreTheVersionItAsksFor(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningReviewed(t, p)
 	token := p.taskToken(string(id))
 	twoFiles(m, "PNG")

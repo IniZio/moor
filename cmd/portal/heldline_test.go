@@ -11,7 +11,7 @@ import (
 
 func TestALineTypedWhileTheTaskIsQueuedGoesInAfterThePromptAndItsNoteClears(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
@@ -36,7 +36,7 @@ func TestALineTypedWhileTheTaskIsQueuedGoesInAfterThePromptAndItsNoteClears(t *t
 
 func TestALineHeldForADialogLosesItsNoteOnceItGoesIn(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	m.sessions.mu.Lock()
 	m.sessions.blocked = true

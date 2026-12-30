@@ -14,7 +14,7 @@ import (
 
 func TestAJoinedRunnerTakesAWaitingTaskAndItsSessionEndDecidesTheState(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")
@@ -38,7 +38,7 @@ func TestAJoinedRunnerTakesAWaitingTaskAndItsSessionEndDecidesTheState(t *testin
 
 func TestAHarnessThatExitsWithAnErrorLineFailsTheTaskWithThatLine(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")
@@ -56,7 +56,7 @@ func TestAHarnessThatExitsWithAnErrorLineFailsTheTaskWithThatLine(t *testing.T) 
 
 func TestACancelOnAnotherReplicaReachesTheRunner(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0")
 	other := startReplica(t, dsn, "127.0.0.1:0")
 	p.withRepos()
@@ -73,7 +73,7 @@ func TestACancelOnAnotherReplicaReachesTheRunner(t *testing.T) {
 
 func TestARelinkingRunnerKeepsWantedTasksAndStopsTheRest(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
@@ -100,7 +100,7 @@ func TestARelinkingRunnerKeepsWantedTasksAndStopsTheRest(t *testing.T) {
 
 func TestTwoReplicasOnOneDatabaseStartEachTaskOnce(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	a := startReplica(t, dsn, "127.0.0.1:0")
 	b := startReplica(t, dsn, "127.0.0.1:0")
 	a.withRepos()
@@ -123,7 +123,7 @@ func TestTwoReplicasOnOneDatabaseStartEachTaskOnce(t *testing.T) {
 
 func TestADrainedMachineTakesNoTaskAndARevokedOneFailsItsTasks(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")

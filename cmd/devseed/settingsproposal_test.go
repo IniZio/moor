@@ -24,7 +24,7 @@ func holds(t *testing.T, text string, wants ...string) {
 
 func TestTheSeededProposalOfTheSettingsMakesTheFirstVersionWhenNoneIsSaved(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestTheSeededProposalOfTheSettingsMakesTheFirstVersionWhenNoneIsSaved(t *te
 func seededSettingsProposal(t *testing.T, now time.Time) ([]domain.SettingsVersion, []domain.Ask) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}

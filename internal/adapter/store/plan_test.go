@@ -29,6 +29,7 @@ func planOf(t *testing.T, s *Store, query string, args ...any) string {
 }
 
 func TestKeyedReadsUseTheKeyIndex(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	ctx := context.Background()
 	_, err := s.pool.Exec(ctx, `INSERT INTO tasks (id, repo_host, repo_path, prompt, state, version, created_at, spec_name, spec_file, event_source, event_group, event_rev)

@@ -11,6 +11,7 @@ import (
 // An ask stored answered is answered from its first write: no read of open asks, and no claim of notices, ever finds it
 // open, so it moves no task to Needs you and reaches no Inbox or push as a question. A second add under its key finds it.
 func TestAnAskAddedAnsweredIsNeverOpen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	createTask(t, s, "t1")

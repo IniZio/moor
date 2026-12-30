@@ -30,7 +30,7 @@ func (p *replica) runBig(name string) domain.TaskID {
 
 func TestAQueuedTaskBehindOneThatHoldsMoreSlotsSaysItWaitsBehindIt(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	for _, name := range []string{"big-a", "big-b"} {
 		if _, err := p.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "tasks/" + name + ".yaml", Text: bigSpec(name), By: "Ken"}); err != nil {

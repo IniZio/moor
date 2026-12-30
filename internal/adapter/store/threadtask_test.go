@@ -10,6 +10,7 @@ import (
 )
 
 func TestThePullOpenerIsTheTaskThatOpenedThePullRequestOnItsRepository(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	ranTask(t, s, "opener", shop, nil, pullOutput(t, 1, domain.OutputPullRequest, pullURL(shop, 3)))
@@ -27,6 +28,7 @@ func TestThePullOpenerIsTheTaskThatOpenedThePullRequestOnItsRepository(t *testin
 
 // Eight transactions open one GitHub thread at once: one opens it, and each other waits for it and finds it taken.
 func TestEightTransactionsOpeningOneGitHubThreadAtOnceOpenItOnce(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	k := domain.Comment{Repo: shop, Number: 40}.ThreadKey("github")
 	var wg sync.WaitGroup
@@ -57,6 +59,7 @@ func TestEightTransactionsOpeningOneGitHubThreadAtOnceOpenItOnce(t *testing.T) {
 }
 
 func TestTheWaitingDeliveryOfACommentIsFoundByItsMark(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	mark := domain.Comment{ID: 555, AuthorID: 4242, Surface: "GitHub"}.WaitMark()

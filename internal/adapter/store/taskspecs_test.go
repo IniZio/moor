@@ -19,6 +19,7 @@ func saveTaskSpec(t *testing.T, s *Store, file string, base int, text string) do
 }
 
 func TestTaskSpecVersionsAreKeptPerFileNewestFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	file := "tasks/review.yaml"
@@ -41,6 +42,7 @@ func TestTaskSpecVersionsAreKeptPerFileNewestFirst(t *testing.T) {
 }
 
 func TestATaskSpecSaveOnAnOlderBaseIsRefused(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	file := "tasks/review.yaml"
 	saveTaskSpec(t, s, file, 0, "name: a\n")
@@ -55,6 +57,7 @@ func TestATaskSpecSaveOnAnOlderBaseIsRefused(t *testing.T) {
 }
 
 func TestAnEmptyTextIsKeptAsTheNewestVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	file := "tasks/review.yaml"
@@ -66,6 +69,7 @@ func TestAnEmptyTextIsKeptAsTheNewestVersion(t *testing.T) {
 }
 
 func TestOnlySavedTaskSpecsAreLive(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	saveTaskSpec(t, s, "tasks/b.yaml", 0, "name: b1\n")
@@ -85,6 +89,7 @@ func TestOnlySavedTaskSpecsAreLive(t *testing.T) {
 }
 
 func TestTwoTaskSpecSavesOnOneBaseHaveOneWinner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	const racers = 8

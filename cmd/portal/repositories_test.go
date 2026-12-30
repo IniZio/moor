@@ -41,7 +41,7 @@ func newWarmRigWith(t *testing.T, opt func(*config), files map[string]string, sp
 		t.Fatal(err)
 	}
 	fake.AddInstallation("example-org", false, append([]string{"example-org/shop-web"}, allow...)...)
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, files)), opt)
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withHome(writeHome(t, files)), opt)
 	p.setApp(key)
 	p.do(put("Mia", 0, appDoc(fake.URL()))).has(t, http.StatusOK)
 	saveSpecs(t, p, specs)

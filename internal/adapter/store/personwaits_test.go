@@ -10,6 +10,7 @@ import (
 
 // A replica from before person_waits writes rows through its own column list during a rollout.
 func TestAReplicaFromBeforePersonWaitsMakesARowAPersonWaitsOnAndKeepsTheValueOfARowItUpdates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	old, lineUp := beforeColumn(t, "person_waits")

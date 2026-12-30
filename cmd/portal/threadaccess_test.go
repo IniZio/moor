@@ -117,7 +117,7 @@ func threadCloneRig(t *testing.T) *replica {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.setApp(key)
 	p.do(put("Mia", 0, appDoc(fake.URL())+readGit)).has(t, http.StatusOK)
 	_, db := p.tasks()

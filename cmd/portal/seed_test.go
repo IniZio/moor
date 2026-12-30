@@ -97,7 +97,7 @@ func TestAPortalWithSettingsLeavesThemAndNeverReadsTheSeed(t *testing.T) { //nol
 
 func TestAnInvalidSeedStopsTheStartWithTheProblemAndNoSecret(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	bad := map[string]string{
 		"an unknown key": seedDoc() + "extra: " + seedSecret + "\n",
 		"a bad rule":     strings.Replace(seedDoc(), "hosts: [api.example.com]", "hosts: [api_example.com]", 1),

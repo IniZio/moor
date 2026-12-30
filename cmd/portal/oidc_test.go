@@ -18,7 +18,7 @@ import (
 // oidcPortal is a portal whose people sign in through a mock OpenID provider, on a clock the test moves.
 func oidcPortal(t *testing.T) (*app, *mockoidc.MockOIDC, *testClock) {
 	t.Helper()
-	return oidcPortalOn(t, pgtest.SchemaDSN(t))
+	return oidcPortalOn(t, pgtest.DSN(t))
 }
 
 // oidcPortalOn is oidcPortal on the database dsn names, which other portals may share.

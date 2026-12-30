@@ -10,6 +10,7 @@ import (
 )
 
 func TestEachStoredSecretKeepsWhoSetItAndWhen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	later := specAt.Add(time.Hour)

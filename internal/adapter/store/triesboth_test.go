@@ -3,16 +3,17 @@ package store
 import (
 	"context"
 	"database/sql"
-	"io/fs"
 	"strings"
 	"testing"
 
 	"github.com/pressly/goose/v3"
 
+	"github.com/IniZio/moor/internal/adapter/store/migrations"
 	"github.com/IniZio/moor/internal/domain"
 )
 
 func TestATryOfASavedTaskAndAHomeRefKeepsBothAndReadsBothBack(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("t1", "r1"))
 	for _, c := range []domain.SpecVersions{
@@ -45,6 +46,7 @@ func keptAndRead(t *testing.T, s *Store, c domain.SpecVersions) {
 // A replica on the build before this one writes a home Try and a saved task Try as it always did while the table is
 // already migrated, and both read back the same on the build after.
 func TestTriesAnOlderReplicaWritesStayWritableAndReadableWhenATryMayChangeBoth(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dsn := schemaDSN(t)
 	db, up := migratedTo86(t, dsn)
@@ -70,6 +72,7 @@ func TestTriesAnOlderReplicaWritesStayWritableAndReadableWhenATryMayChangeBoth(t
 // The table before the build refuses a Try row that keeps both changes, and the migration of this build lets it keep them
 // while it still refuses a row that keeps neither.
 func TestTheMigrationOfATryOfBothLetsATryRowKeepTheHomeRefAndTheSavedTaskAndStillRefusesNeither(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, up := migratedTo86(t, schemaDSN(t))
 	const both = "INSERT INTO tries (spec, home_ref, base_ref, spec_text, base_version, runs, created_by) VALUES ('quick check', 'cases-json', '', 'name: x', 3, 1, 'Mia')"
@@ -96,11 +99,7 @@ func migratedTo86(t *testing.T, dsn string) (*sql.DB, *goose.Provider) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	files, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectPostgres, db, files)
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

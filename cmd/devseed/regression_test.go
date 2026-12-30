@@ -50,7 +50,7 @@ func tasksOf(t *testing.T, dsn, spec string, commits []string) []domain.TaskID {
 // keeps one version, its tables written in the report.
 func TestTheSeededRegressionCheckRunsPublishTheirReportAndItsTable(t *testing.T) {
 	ctx := context.Background()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	if err := run(ctx, dsn, testBlobs(t), time.Now().UTC(), 0); err != nil {
 		t.Fatal(err)
 	}

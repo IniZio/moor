@@ -89,7 +89,7 @@ func newSlackRig(t *testing.T, opts ...slacktest.Option) *slackRig {
 	f.AddUser(slacktest.User{ID: slackKai, Name: "kai", DisplayName: "Kai", Email: string(kaiPerson)})
 	f.AddUser(slacktest.User{ID: slackMei, Name: "mei", DisplayName: "Mei", Email: "mei@example.com"})
 	return &slackRig{
-		t: t, dsn: pgtest.SchemaDSN(t), fake: f, clock: tasktest.NewClock(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)),
+		t: t, dsn: pgtest.DSN(t), fake: f, clock: tasktest.NewClock(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)),
 		known: knownBySignIn(signInOIDC), keys: map[domain.Person]bool{kaiPerson: true, "mei@example.com": true},
 	}
 }

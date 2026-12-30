@@ -26,6 +26,7 @@ func decisions(t *testing.T, s *Store, tasks ...domain.TaskID) string {
 }
 
 func TestADismissForTheRepositoryCarriesToItsNextTasksUntilNotifyAgain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	other := newTask("o1", "o1")

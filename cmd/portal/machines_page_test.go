@@ -102,7 +102,7 @@ func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *
 
 func TestTheMenuItemsFollowTheStateAndRemoveComesOnlyAfterARevoke(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	waiting, _ := p.addMachine("Mia")
 	offline, token := p.addMachine("Mia")
 	p.join(offline, token, "host-off")
@@ -330,7 +330,7 @@ func TestTheMachineStreamTellsOfAChangeOnAnotherPortalAndOfNothingElse(t *testin
 
 func TestARowGoesOnlineAndCountsItsTasksOnTheNextRefresh(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")
@@ -359,7 +359,7 @@ func updatingReplica(t *testing.T) *replica {
 	t.Cleanup(rel.Close)
 	name := wire.RunnerAsset("1.0.0-nightly.9", runtime.GOOS, runtime.GOARCH)
 	f.put("/v1.0.0-nightly.9/"+name+".sha256", wire.SumLine(sum, name))
-	return startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.build, c.runnerReleaseURL = "1.0.0-nightly.9", rel.URL })
+	return startReplica(t, pgtest.DSN(t), "127.0.0.1:0", func(c *config) { c.build, c.runnerReleaseURL = "1.0.0-nightly.9", rel.URL })
 }
 
 // runUpdating runs the machine's runner with an update that stalls in its swap: applying closes once the runner has

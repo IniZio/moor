@@ -16,7 +16,7 @@ import (
 
 func TestARevokedMachineIsRefusedWithTheReasonRevokedAndOnlyWhenItProvesItsKey(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	m := enrol(t, p, "host-a")
 	p.do(req{method: http.MethodPost, path: "/api/machines/" + m.id + "/revoke", person: "Mia"}).has(t, http.StatusNoContent)
 	_, stranger, _ := ed25519.GenerateKey(rand.Reader)

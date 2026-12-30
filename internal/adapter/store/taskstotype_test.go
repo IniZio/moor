@@ -25,6 +25,7 @@ type typeRow struct {
 // session and were told a held line since they ended. A done task nobody spoke to is not read, so it costs no read of
 // its own rows.
 func TestTasksToTypeAddsOnlyTheKeptDoneTasksToldALineSinceTheyEnded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	now := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)

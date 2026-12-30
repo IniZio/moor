@@ -8,13 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
 )
 
 // Two replicas that find one stale claim at once each try to take it over in their own transaction: one does.
 func TestTwoReplicasTakingOverAStaleReplyClaimOneWins(t *testing.T) {
 	t.Parallel()
-	dsn := schemaDSN(t)
+	dsn := pgtest.DSN(t)
 	replicas := []*Store{openStore(t, dsn), openStore(t, dsn)}
 	ctx := context.Background()
 	claimed := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)

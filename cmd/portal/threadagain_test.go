@@ -160,7 +160,7 @@ func TestATaskStartedOnShopWebByNameIsOrdinary(t *testing.T) {
 func TestARetriedThreadsBoxRunsNoSetupAndNoEtcHostsOfTheHome(t *testing.T) {
 	t.Parallel()
 	atHome, fetch := gitHome(t)
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", atHome)
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", atHome)
 	p.withRepos()
 	fetch(p)
 	saveSpecs(t, p, map[domain.Repo]string{teamHome: homeSpec})

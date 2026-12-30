@@ -17,6 +17,7 @@ func refuses(t *testing.T, s *Store, gen int64, room *domain.Room, what string) 
 }
 
 func TestARevokedMachineWritesNoRoomAndClearsNoneWithTheGenerationItsRowHolds(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	gen := linkedMachine(t, s, "m1")
 	ctx := context.Background()
@@ -39,6 +40,7 @@ func TestARevokedMachineWritesNoRoomAndClearsNoneWithTheGenerationItsRowHolds(t 
 }
 
 func TestARowWithARoomThisBuildCannotReadGivesNoRoomAndTheMachineStillReads(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	linkedMachine(t, s, "m1")
 	ctx := context.Background()

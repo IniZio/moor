@@ -17,7 +17,7 @@ import (
 func seededQueue(t *testing.T) (*store.Store, time.Time) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}

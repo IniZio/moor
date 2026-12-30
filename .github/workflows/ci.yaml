@@ -38,6 +38,7 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: moor
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: moor
         ports:
           - 5432:5432
@@ -68,6 +69,7 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: moor
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: moor
         ports:
           - 5432:5432

@@ -38,7 +38,7 @@ func newWiredThread(t *testing.T) wiredThread {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = m.Shutdown() })
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	cfg := testConfig(t, dsn)
 	cfg.publicURL = "https://portal.example.test"
 	cfg.signIn = signInConfig{mode: signInOIDC, oidc: oidcConfigOf(m)}

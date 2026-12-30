@@ -47,6 +47,7 @@ func heldThen[T any](t *testing.T, s *Store, first func(tx *Store) error, second
 }
 
 func TestTwoOpensOfOneThreadAtOnceKeepTheFirstAndTheSecondReadsIt(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	ctx, at := context.Background(), time.Unix(1_800_000_000, 0)
 	type seen struct {
@@ -76,6 +77,7 @@ func TestTwoOpensOfOneThreadAtOnceKeepTheFirstAndTheSecondReadsIt(t *testing.T) 
 }
 
 func TestOnlyOneOfTwoStartsOfAWaitingThreadWins(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	ctx, at := context.Background(), time.Unix(1_800_000_000, 0)
 	for _, id := range []string{"1", "2"} {
@@ -106,6 +108,7 @@ func TestOnlyOneOfTwoStartsOfAWaitingThreadWins(t *testing.T) {
 }
 
 func TestADeliveryStoredAsItCameIsListedWithItsBodyUntilItIsRead(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	at := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
 	for i, id := range []string{"Ev2", "Ev1"} {
@@ -143,6 +146,7 @@ func triedAndRead(t *testing.T, s *Store) {
 }
 
 func TestWhyASurfaceLinkIsNotOpenIsKept(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	if _, found, err := s.SurfaceLink(ctx, "slack"); err != nil || found {
 		t.Fatalf("before any: %v %v", found, err)
@@ -159,6 +163,7 @@ func TestWhyASurfaceLinkIsNotOpenIsKept(t *testing.T) {
 
 // A write of what is stored changes nothing.
 func TestAWriteOfWhatTheLinkStateHoldsLeavesTheRowAlone(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	first := time.Unix(1, 0)
 	for _, at := range []time.Time{first, time.Unix(2, 0)} {
@@ -174,6 +179,7 @@ func TestAWriteOfWhatTheLinkStateHoldsLeavesTheRowAlone(t *testing.T) {
 
 // A write of what is stored writes no row version and locks none: the row keeps its xmin and no xmax is set.
 func TestAWriteOfWhatTheLinkStateHoldsWritesNothing(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	if err := s.SetSurfaceLink(ctx, "slack", "no token", time.Unix(1, 0)); err != nil {
 		t.Fatal(err)
@@ -196,6 +202,7 @@ func TestAWriteOfWhatTheLinkStateHoldsWritesNothing(t *testing.T) {
 
 // A scope fault is its own row beside the link's reason, and goes when a scope it names is held.
 func TestAScopeFaultIsItsOwnRowAndGoesWhenAScopeItNamesIsHeld(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	for scopes, reason := range map[string]string{"groups:read": "no groups:read", "channels:read,groups:read": "no channel scope"} {
 		if err := s.SetScopeFault(ctx, "slack", scopes, reason, time.Unix(2, 0)); err != nil {

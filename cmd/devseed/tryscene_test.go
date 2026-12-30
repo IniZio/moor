@@ -27,7 +27,7 @@ func count(t *testing.T, conn *pgx.Conn, query string) int {
 // seededTry seeds the Try twice into a schema of its own, and gives its store and a connection to count in.
 func seededTry(t *testing.T) (*store.Store, *pgx.Conn) {
 	t.Helper()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	ctx := context.Background()
 	db, err := store.Open(ctx, dsn)
 	if err != nil {

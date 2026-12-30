@@ -89,7 +89,7 @@ func TestTheServerAnswersHealthChecksAndStopsGracefullyOnCancel(t *testing.T) {
 	t.Parallel()
 	addr := freeAddr(t)
 	e := goodEnv()
-	e["PORTAL_DATABASE_URL"] = pgtest.SchemaDSN(t)
+	e["PORTAL_DATABASE_URL"] = pgtest.DSN(t)
 	e["PORTAL_LISTEN"] = addr
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
