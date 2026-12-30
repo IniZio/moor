@@ -2,12 +2,16 @@ package docker
 
 import (
 	"context"
+	"encoding/binary"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // heldDesktop is how long the desktop of TestABoxIsReadyOnlyOnceItsDesktopIsDrawn stays held once the Box's
@@ -68,4 +72,92 @@ func heldDesktopImage(t *testing.T, prefix string) string {
 	sh(t, "docker", "build", "-q", "-t", name, dir)
 	t.Cleanup(func() { _, _ = exec.Command("docker", "rmi", "-f", name).CombinedOutput() })
 	return name
+}
+
+// A Box with a dragged desktop icon, stopped and started again, is ready: idesk keeps the icon where it was dropped.
+func TestABoxWithAMovedIconIsReadyAfterAStop(t *testing.T) {
+	d, key, box := desktopBox(t, "icon")
+	const lnk = "/home/rootless/.idesktop/Browser.lnk"
+	before := sh(t, "docker", "exec", box, "cat", lnk)
+	moveBrowserIcon(t, d, key)
+	after := sh(t, "docker", "exec", box, "cat", lnk)
+	if slices.Contains(rootWindows(t, box), "48x48+36+114") || before == after {
+		t.Fatalf("the Browser icon did not move: %q, then %q", before, after)
+	}
+	ctx := context.Background()
+	if err := d.StopBox(ctx, key, domain.MainBox); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	if got, err := d.StartBox(ctx, key, domain.MainBox, nil, nil); err != nil || got != domain.BoxStartedFromStop {
+		t.Fatalf("start: %v, %v", got, err)
+	}
+}
+
+// A Box whose panel the agent closed is still ready, as Up probes a running Box again when a runner restarts.
+func TestABoxWhosePanelIsGoneIsStillReady(t *testing.T) {
+	_, _, box := desktopBox(t, "panel")
+	sh(t, "docker", "exec", box, "pkill", "-x", "tint2")
+	for range 40 {
+		if err := exec.Command("docker", "exec", "-e", "DISPLAY=:0", box, "xwininfo", "-name", "tint2").Run(); err != nil {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if out, err := exec.Command("docker", "exec", box, "box-ready").CombinedOutput(); err != nil {
+		t.Errorf("box-ready after the panel was closed: %v: %s", err, out)
+	}
+}
+
+func desktopBox(t *testing.T, task string) (*Docker, Key, string) {
+	t.Helper()
+	d, err := New(adapter(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := Key{Task: domain.TaskID(task), Run: 1, Gen: 1}
+	portal, _ := fakePortal(t)
+	t.Cleanup(func() { _ = d.Down(context.Background(), key) })
+	if err := d.Up(context.Background(), Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t"}); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	return d, key, d.name(key.Task, string(Box))
+}
+
+// moveBrowserIcon drags the Browser icon, centred at 60, 138, to 424, 524 as a person does: idesk starts locked, so
+// control and a right double-click unlock it, and the icon follows a held left button until a click ends the drag.
+func moveBrowserIcon(t *testing.T, d *Docker, key Key) {
+	t.Helper()
+	const x, y, toX, toY = 60, 138, 424, 524
+	v := view(t, d, key.Task)
+	defer func() { _ = v.Close() }()
+	const control = 0xffe3
+	v.pointer(0, x, y)
+	v.key(control, true)
+	for _, mask := range []byte{4, 0, 4, 0} {
+		v.pointer(mask, x, y)
+	}
+	v.key(control, false)
+	v.pointer(1, x, y)
+	time.Sleep(time.Second)
+	for i := uint16(1); i <= 4; i++ {
+		v.pointer(1, x+(toX-x)*i/4, y+(toY-y)*i/4)
+		time.Sleep(200 * time.Millisecond)
+	}
+	v.pointer(0, toX, toY)
+	v.pointer(1, toX, toY)
+	v.pointer(0, toX, toY)
+}
+
+func (v *viewer) pointer(mask byte, x, y uint16) {
+	v.send(binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16([]byte{5, mask}, x), y))
+	v.settle()
+}
+
+func (v *viewer) key(keysym uint32, down bool) {
+	var d byte
+	if down {
+		d = 1
+	}
+	v.send(binary.BigEndian.AppendUint32([]byte{4, d, 0, 0}, keysym))
+	v.settle()
 }

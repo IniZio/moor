@@ -7,4 +7,8 @@ xset s off s noblank
 tint2 -c /etc/xdg/tint2/moor.tint2rc &
 hsetroot -fill /usr/local/share/backgrounds/moor.png
 idesk &
+(for i in $(seq 1 3000); do
+  xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q window && xwininfo -name tint2 2>/dev/null | grep -q IsViewable && { touch /run/user/$(id -u)/desktop-ready; break; }
+  sleep 0.1
+done) &
 wait

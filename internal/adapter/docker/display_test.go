@@ -375,6 +375,10 @@ func (v *viewer) click(x, y uint16) {
 	for _, mask := range []byte{0, 1, 0} {
 		v.send(binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16([]byte{5, mask}, x), y))
 	}
+	v.settle()
+}
+
+func (v *viewer) settle() {
 	v.send([]byte{3, 0, 0, 0, 0, 0, 0, 1, 0, 1})
 	for {
 		switch kind := v.byte(); kind {
