@@ -469,18 +469,21 @@ func (d *Docker) networkKeys(ctx context.Context) ([]Key, error) {
 	return keys, nil
 }
 
-// tasksOf groups the parts by task. The one-shot containers a start runs under the task's labels are left out.
+// tasksOf groups the parts by task. The one-shot containers a start runs under the task's labels are left out of the
+// parts, but a task with only those left is listed with none, so a stop that raced its start is sent again.
 func tasksOf(cs []Container) []Task {
-	byTask := map[domain.TaskID][]Container{}
+	byTask, all := map[domain.TaskID][]Container{}, map[domain.TaskID][]Container{}
 	for _, c := range cs {
+		all[c.Key.Task] = append(all[c.Key.Task], c)
 		if slices.Contains(deskParts, c.Part) || isBox(c.Part) {
 			byTask[c.Key.Task] = append(byTask[c.Key.Task], c)
 		}
 	}
-	tasks := make([]Task, 0, len(byTask))
-	for _, group := range byTask {
+	tasks := make([]Task, 0, len(all))
+	for id, every := range all {
+		group := byTask[id]
 		slices.SortFunc(group, func(a, b Container) int { return strings.Compare(a.Name, b.Name) })
-		k, _ := newest(group)
+		k, _ := newest(every)
 		tasks = append(tasks, Task{Key: k, Containers: group})
 	}
 	slices.SortFunc(tasks, func(a, b Task) int { return strings.Compare(string(a.Key.Task), string(b.Key.Task)) })
