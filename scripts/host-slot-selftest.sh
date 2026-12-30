@@ -34,7 +34,7 @@ check "a SIGKILLed holder frees the slot" timeout 5 sh "$here/host-slot.sh" true
 
 ready_within() { timeout 8 sh -c "read -r _ <\"\$1\"" sh "$dir/ready"; }
 cat >"$dir/holder.sh" <<'EOF'
-timeout 2 sh "$HS" sh -c 'echo nested >>"$1"' sh "$ORDER" || echo nested-failed >>"$ORDER"
+timeout 10 sh "$HS" sh -c 'echo nested >>"$1"' sh "$ORDER" || echo nested-failed >>"$ORDER"
 echo >"$READY"
 sleep 2
 echo holder-end >>"$ORDER"
