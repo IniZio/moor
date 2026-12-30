@@ -263,6 +263,9 @@ func (m *Memory) Save(_ context.Context, w domain.TaskWrite) (domain.Task, error
 	}
 	t := clone(w.Task)
 	t.Version = w.Task.Version + 1
+	if !w.Create {
+		t.InBox = m.tasks[t.ID].InBox
+	}
 	m.tasks[t.ID] = t
 	m.events[t.ID] = append(m.events[t.ID], w.Events...)
 	if w.Spec != nil {

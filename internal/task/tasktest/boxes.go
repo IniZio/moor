@@ -86,8 +86,30 @@ func (m *Memory) SetBoxState(_ context.Context, key domain.TaskID, host domain.R
 	return m.changeBox(key, func(b *domain.Box) { b.Host, b.State, b.ChangedAt = host, state, at })
 }
 
-func (m *Memory) SetBoxTask(_ context.Context, key, task domain.TaskID, at time.Time) error {
-	return m.changeBox(key, func(b *domain.Box) { b.Task, b.ChangedAt = task, at })
+func (m *Memory) ClaimBox(_ context.Context, key, task domain.TaskID, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.boxes, func(b domain.Box) bool {
+		return b.Key == key && task != "" && b.Task == "" && (b.State == domain.HeldBoxRunning || b.State == domain.HeldBoxAsleep)
+	})
+	if i < 0 {
+		return fmt.Errorf("claim box %s for task %s: %w", key, task, domain.ErrNotFound)
+	}
+	m.boxes[i].Task, m.boxes[i].ChangedAt = task, at
+	m.boxes[i].Holds++
+	return nil
+}
+
+func (m *Memory) FreeBox(_ context.Context, key, task domain.TaskID, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.boxes, func(b domain.Box) bool { return b.Key == key && task != "" && b.Task == task })
+	if i < 0 {
+		return fmt.Errorf("free box %s from task %s: %w", key, task, domain.ErrNotFound)
+	}
+	m.boxes[i].Task, m.boxes[i].ChangedAt = "", at
+	m.boxes[i].Holds++
+	return nil
 }
 
 func (m *Memory) NoteBoxUse(_ context.Context, key domain.TaskID, at time.Time) error {
@@ -104,6 +126,12 @@ func (m *Memory) DeleteBox(_ context.Context, key domain.TaskID) error {
 	n := len(m.boxes)
 	if m.boxes = slices.DeleteFunc(m.boxes, func(b domain.Box) bool { return b.Key == key }); len(m.boxes) == n {
 		return fmt.Errorf("box %s: %w", key, domain.ErrNotFound)
+	}
+	for id, t := range m.tasks {
+		if t.InBox == key {
+			t.InBox = ""
+			m.tasks[id] = t
+		}
 	}
 	return nil
 }

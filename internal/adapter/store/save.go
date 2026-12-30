@@ -109,6 +109,8 @@ func writeTask(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) error {
 	sql := updateTask
 	if w.Create {
 		sql = insertTask
+	} else {
+		args = args[:len(args)-1]
 	}
 	if _, err := tx.Exec(ctx, sql, args...); err != nil {
 		return exists(err, fmt.Sprintf("task %s", w.Task.ID))

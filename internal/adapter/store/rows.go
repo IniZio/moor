@@ -18,13 +18,15 @@ var taskColumns = []string{
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
 	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness", "experiments",
 	"repos", "idle_until", "prepare", "stuck_until", "awaits", "spec_version", "boxes", "arm_run", "model", "person_waits",
-	"in_thread", "session_heard", "self_wake", "self_ask_end", "run_until", "commands",
+	"in_thread", "session_heard", "self_wake", "self_ask_end", "run_until", "commands", "box_id",
 }
 
 var (
 	selectTask = "SELECT " + strings.Join(taskColumns, ", ") + " FROM tasks "
 	insertTask = "INSERT INTO tasks (" + strings.Join(taskColumns, ", ") + ") VALUES (" + placeholders(len(taskColumns)) + ")"
-	updateTask = "UPDATE tasks SET " + assignments(taskColumns[1:]) + " WHERE id = $1"
+	// box_id is the last column and only the insert writes it: a save from a task read before its Box was deleted must
+	// not point it at the deleted row.
+	updateTask = "UPDATE tasks SET " + assignments(taskColumns[1:len(taskColumns)-1]) + " WHERE id = $1"
 )
 
 func placeholders(n int) string {
@@ -70,14 +72,29 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 			return nil, fmt.Errorf("task %s commands: %w", t.ID, err)
 		}
 	}
+	box, err := boxIDArg(t.InBox)
+	if err != nil {
+		return nil, fmt.Errorf("task %s: %w", t.ID, err)
+	}
 	return []any{
 		string(t.ID), string(t.Repo.Host), string(t.Repo.Path), t.Prompt, t.ReviewPrompt, t.StartedBy,
 		specName, specFile, source, group, rev, context,
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
 		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness, experiments,
 		repos, timeOrNil(t.IdleUntil), prepare, timeOrNil(t.StuckUntil), string(t.Awaits), t.SpecVersion, t.Boxes, string(t.ArmRun), t.Model, t.PersonWaits,
-		t.InThread, t.Heard, string(t.SelfWake), timeOrNil(t.SelfAskEnd), timeOrNil(t.RunUntil), commands,
+		t.InThread, t.Heard, string(t.SelfWake), timeOrNil(t.SelfAskEnd), timeOrNil(t.RunUntil), commands, box,
 	}, nil
+}
+
+func boxIDArg(key domain.TaskID) (any, error) {
+	if key == "" {
+		return nil, nil
+	}
+	id, ok := domain.HeldBoxID(key)
+	if !ok {
+		return nil, fmt.Errorf("%q names no held Box", key)
+	}
+	return id, nil
 }
 
 func prepareArg(p *domain.Prepare) ([]byte, error) {
@@ -131,13 +148,14 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		idleUntil, stuckUntil        *time.Time
 		selfAskEnd, runUntil         *time.Time
 		commands                     []byte
+		box                          *int64
 	)
 	dest := []any{
 		&t.ID, &t.Repo.Host, &t.Repo.Path, &t.Prompt, &t.ReviewPrompt, &t.StartedBy, &specName, &specFile, &source, &group, &rev, &context,
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
 		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness, &experiments,
 		&repos, &idleUntil, &t.Prepare, &stuckUntil, &t.Awaits, &t.SpecVersion, &t.Boxes, &t.ArmRun, &t.Model, &t.PersonWaits,
-		&t.InThread, &t.Heard, &t.SelfWake, &selfAskEnd, &runUntil, &commands,
+		&t.InThread, &t.Heard, &t.SelfWake, &selfAskEnd, &runUntil, &commands, &box,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
@@ -166,6 +184,9 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 	}
 	if len(t.Commands) == 0 {
 		t.Commands = nil
+	}
+	if box != nil {
+		t.InBox = domain.HeldBoxKey(*box)
 	}
 	return t, nil
 }

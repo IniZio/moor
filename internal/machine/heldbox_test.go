@@ -36,8 +36,11 @@ func (k *keepRig) holdBox(name domain.BoxName, state domain.HeldBoxState, task d
 	if err := k.mem.SetBoxState(ctx, b.Key, "r1", state, at); err != nil {
 		k.t.Fatal(err)
 	}
-	if err := k.mem.SetBoxTask(ctx, b.Key, task, at); err != nil {
-		k.t.Fatal(err)
+	if task != "" {
+		if err := k.mem.ClaimBox(ctx, b.Key, task, at); err != nil {
+			k.t.Fatal(err)
+		}
+		b.Holds++
 	}
 	b.Host, b.State, b.Task = "r1", state, task
 	return b

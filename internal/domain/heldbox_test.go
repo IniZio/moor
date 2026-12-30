@@ -58,3 +58,46 @@ func TestAHeldBoxKeyIsNeitherATaskNorAWarmBuild(t *testing.T) {
 		}
 	}
 }
+
+// refusalWords is the sentence of a BoxRefusal err is, empty for no error or any other.
+func refusalWords(err error) string {
+	var refusal BoxRefusal
+	if errors.As(err, &refusal) {
+		return string(refusal)
+	}
+	return ""
+}
+
+func TestWhoMayStartATaskInAHeldBoxNowAndWhyNot(t *testing.T) {
+	box := func(state HeldBoxState, task TaskID) Box {
+		return Box{Key: HeldBoxKey(1), Owner: "kai", Name: "api", State: state, Reason: "no image", Task: task}
+	}
+	for _, c := range []struct {
+		name string
+		b    Box
+		by   Person
+		want string
+		is   error
+	}{
+		{"running with no task", box(HeldBoxRunning, ""), "kai", "", nil},
+		{"asleep with no task", box(HeldBoxAsleep, ""), "kai", "", nil},
+		{"asked by another person", box(HeldBoxRunning, ""), "ann", "", ErrNotBoxOwner},
+		{"being made", box(HeldBoxCreating, ""), "kai", "Box api is still being made, so a task cannot start in it yet.", nil},
+		{"failed", box(HeldBoxFailed, ""), "kai", "Box api failed, so a task cannot start in it: no image", nil},
+		{"stopped", box(HeldBoxStopped, ""), "kai", "Box api is stopped, so a task cannot start in it.", nil},
+		{"deleted", box(HeldBoxDeleted, ""), "kai", "", ErrNotFound},
+		{"running with a task working in it", box(HeldBoxRunning, "41"), "kai", "Box api has task 41 working in it. Start this task once that one ends, or in another Box.", nil},
+		{"asleep with a task working in it", box(HeldBoxAsleep, "41"), "kai", "Box api has task 41 working in it. Start this task once that one ends, or in another Box.", nil},
+	} {
+		err := c.b.Claimable(c.by)
+		if c.is != nil {
+			if !errors.Is(err, c.is) {
+				t.Errorf("%s: %v, want %v", c.name, err, c.is)
+			}
+			continue
+		}
+		if got := refusalWords(err); got != c.want {
+			t.Errorf("%s: %v, want the refusal %q", c.name, err, c.want)
+		}
+	}
+}
