@@ -43,7 +43,7 @@ buf=
 listen() {
   local c rc
   until
-    IFS= read -r -N 1 -t 0.5 c
+    IFS= read -r -N 1 -t 0.1 c
     rc=$?
     buf+=$c
     [ "$c" = $'\n' ] && [[ $buf != *$'\e[200~'* || $buf == *$'\e[200~'*$'\e[201~'* ]]

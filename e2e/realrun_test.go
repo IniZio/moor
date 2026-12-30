@@ -61,8 +61,8 @@ func TestARealHarnessWorksATask(t *testing.T) {
 	dsn := pgtest.SchemaDSN(t)
 	dir := t.TempDir()
 	fakeURL, keyFile := fakeGitHub(t, dir)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
+	runnerBin := build(t, "cmd/runner")
 	prefix := "moor-test-rr" + randHex(t, 3)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {
@@ -233,7 +233,7 @@ func startFixture(t *testing.T, dir string) repoSource {
 	name := "moor-test-src" + randHex(t, 3)
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+gitKey))
 	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+auth,
-		"-v", gitServerBin(t, dir)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seedFixture)
+		"-v", gitServerBin(t)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seedFixture)
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
 	eventually(t, 30*time.Second, "the fixture seeded", func() bool { return src.ref("refs/heads/main") != "" })

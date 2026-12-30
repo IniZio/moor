@@ -173,6 +173,7 @@ func TestAMachineRestartMidTurnRevivesTheTaskAndTellsItsAgentOnce(t *testing.T) 
 		if !againWords.MatchString(got.Failure) {
 			t.Errorf("the task failed with %q, want the desk's exit again", got.Failure)
 		}
+		endKeepWindow(t, l.svc, l.id)
 		eventually(t, time.Minute, "the failed task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 	})
 }
@@ -217,6 +218,7 @@ func revivedOneByOne(t *testing.T, first string) {
 	if got := l.failed(t); !againWords.MatchString(got.Failure) {
 		t.Errorf("the task failed with %q, want the desk's exit again", got.Failure)
 	}
+	endKeepWindow(t, l.svc, l.id)
 	eventually(t, time.Minute, "the failed task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }
 
@@ -275,5 +277,6 @@ func TestARemovedDeskFailsItsTaskAndIsNotRevived(t *testing.T) {
 	if n := len(l.revivedNotes(t)); n != 0 || exists(desk) {
 		t.Errorf("%d revived notes and the desk there %v, want neither", n, exists(desk))
 	}
+	endKeepWindow(t, l.svc, l.id)
 	eventually(t, time.Minute, "the failed task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }

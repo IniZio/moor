@@ -47,7 +47,7 @@ func TestASecondStartReusesTheGitMirrorAndABrokenOneIsShownRemovedAndFilledAgain
 	home := filepath.Join(dir, "home")
 	must(t, os.MkdirAll(filepath.Join(home, "tasks"), 0o755))
 	must(t, os.WriteFile(filepath.Join(home, "tasks", "a.yaml"), []byte("name: a\non:\n  workflow_dispatch:\nprompt: p\n"), 0o644))
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
 	pt.start(t)
 	prefix := "moorgc-" + randHex(t, 4)
 	t.Cleanup(func() {
@@ -57,7 +57,7 @@ func TestASecondStartReusesTheGitMirrorAndABrokenOneIsShownRemovedAndFilledAgain
 	})
 	src := startSeeded(t, dir, gitKey, seedLarge)
 	before := src.served(t)
-	first, svc, db, _ := startedFrom(t, pt, dir, src, runnerFlags{bin: build(t, dir, "cmd/runner"), prefix: prefix})
+	first, svc, db, _ := startedFrom(t, pt, dir, src, runnerFlags{bin: build(t, "cmd/runner"), prefix: prefix})
 	g := &cacheRun{t: t, pt: pt, src: src, svc: svc, db: db, prefix: prefix}
 
 	firstBytes := g.ran(first, before)

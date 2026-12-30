@@ -71,8 +71,8 @@ func startPrefetchRig(t *testing.T) (*prefetchRig, func()) {
 	home := filepath.Join(dir, "home")
 	must(t, os.MkdirAll(filepath.Join(home, "tasks"), 0o755))
 	must(t, os.WriteFile(filepath.Join(home, "tasks", "prefetch.yaml"), []byte(prefetchSpec), 0o644))
-	r.pt = &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
-	runnerBin := build(t, dir, "cmd/runner")
+	r.pt = &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
+	runnerBin := build(t, "cmd/runner")
 	r.pt.start(t)
 	r.pt.saveSettings(t, r.src.readSettings(appSettings(fakeURL)), appSecrets(t, keyFile))
 	db, err := store.Open(context.Background(), r.pt.dsn)

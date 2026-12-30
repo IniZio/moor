@@ -65,7 +65,7 @@ func newMentionRig(t *testing.T, env ...string) *mentionRig {
 	fake.SetPermission(mentionRepo, "kai", "write")
 	keyFile, err := githubtest.WriteKey(dir)
 	must(t, err)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: append([]string{"PORTAL_KEEP_WINDOW=12s"}, env...)}
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: append([]string{"PORTAL_KEEP_WINDOW=12s"}, env...)}
 	pt.start(t)
 	prefix := "moormn-" + randHex(t, 4)
 	t.Cleanup(func() {
@@ -75,7 +75,7 @@ func newMentionRig(t *testing.T, env ...string) *mentionRig {
 	})
 	src := startSource(t, dir, gitKey)
 	pt.saveSettings(t, src.settings(appSettings(fake.URL()), ""), appSecrets(t, keyFile), checkoutSecret)
-	runnerBin, keyPath := build(t, dir, "cmd/runner"), filepath.Join(dir, "runner.key")
+	runnerBin, keyPath := build(t, "cmd/runner"), filepath.Join(dir, "runner.key")
 	mid := joined(t, pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)
 	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, mid) == "linked" })
@@ -116,6 +116,7 @@ func TestAMentionOnAPullRequestReachesTheAgentOfTheTaskThatOpenedIt(t *testing.T
 	const first, second = "@moor-app add a test for the export", "@moor-app now update the docs"
 	r.firstMention(t, first)
 	r.pt.call(t, "POST", "/api/tasks/"+string(r.id)+"/end", nil, nil)
+	endKeepWindow(t, r.svc, r.id)
 	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, r.prefix)) == 0 })
 
 	where, got := mentioned(t, r.fake, r.pt, "mention-2", 0, second)

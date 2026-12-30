@@ -17,7 +17,7 @@ import (
 func TestStartIsBusyWhileItsRequestIsOutAndClearsOnARefusal(t *testing.T) {
 	dir := t.TempDir()
 	fakeURL, keyFile := fakeGitHub(t, dir, "-installed", "example-org/shop-web")
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t)}
+	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t)}
 	pt.start(t)
 	pt.saveSettings(t, strings.Replace(modelDoc+appCredentials(fakeURL), "harness: standin", "harness: claude", 1), appSecrets(t, keyFile))
 	session := "busystart-" + randHex(t, 4)

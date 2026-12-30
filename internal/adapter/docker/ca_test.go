@@ -47,6 +47,7 @@ func pkt(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
 const pyFetch = `python -c 'import urllib.request as u; print("status", u.urlopen("` + trustedURL + `").status)'`
 
 func TestEveryNestedContainerAndBuildStepTrustsTheProxyCA(t *testing.T) {
+	t.Parallel()
 	cfg := adapter(t)
 	up := serveUpstream(t, upstreamHandler, trustedHost, openHost, gitHost, s3Host)
 	cfg.Images.Proxy = trustingProxy(t, cfg.Prefix, up.ca)
