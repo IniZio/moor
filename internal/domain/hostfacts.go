@@ -75,8 +75,8 @@ func (f HostFacts) Lines() []HostLine {
 			"no systemd user manager answers: join runs the runner in its shell, which stops when the shell closes"), false},
 		{"linger", f.Linger, pick(f.Linger, "linger is on: the runner keeps running after you log out",
 			"linger is off: the runner stops when you log out. Run loginctl enable-linger"), false},
-		{"another runner", len(f.Runners) == 0, pick(len(f.Runners) == 0, "no other moor runner runs here",
-			strings.Join(f.Runners, ", ")+" already runs a moor runner here: remove that host in the portal, which ends its runner, then join again"), true},
+		{"sole use of Docker", len(f.Runners) == 0, pick(len(f.Runners) == 0, "no other moor runner runs here",
+			strings.Join(f.Runners, ", ")+" already runs a moor runner here and drives the same Docker: remove that host in the portal, which ends its runner, then join again"), true},
 	}
 }
 
