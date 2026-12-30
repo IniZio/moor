@@ -49,25 +49,11 @@ func TestSSHConfigWritesOneBlockAndASecondRunReplacesOnlyIt(t *testing.T) {
 	}
 	block := strings.TrimPrefix(got, theirs+"\n")
 	key := filepath.Join(home, ".config", "moor", "ssh", "id_ed25519")
-	for _, want := range []string{"Host *.moor\n", " ssh --stdio %h\n", "  IdentityFile \"" + key + "\"\n", "  IdentitiesOnly yes\n", "  User rootless\n",
-		"  StrictHostKeyChecking no\n", "  UserKnownHostsFile /dev/null\n"} {
-		if !strings.Contains(block, want) {
-			t.Errorf("the block lacks %q:\n%s", want, block)
-		}
-	}
-	if !strings.HasPrefix(block, sshBegin+"\n") || !strings.HasSuffix(block, sshEnd+"\n") {
-		t.Errorf("the block is not between its markers:\n%s", block)
-	}
+	wantBlock(t, block, key)
 	if lines := strings.Split(strings.TrimSpace(out), "\n"); !strings.HasPrefix(lines[len(lines)-1], "Now type ssh t") {
 		t.Errorf("ssh-config ended with %q, want what to type next", out)
 	}
-	if st, err := os.Stat(key); err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("the private key: %v %v, want mode 600", st, err)
-	}
-	pub, err := os.ReadFile(key + ".pub")
-	if err != nil || !strings.HasPrefix(string(pub), "ssh-ed25519 ") {
-		t.Fatalf("the public key: %q %v", pub, err)
-	}
+	pub := wantKeyPair(t, key)
 
 	if _, errText, code := runIn(t, home, "ssh-config"); code != 0 {
 		t.Fatalf("a second ssh-config exited %d: %s", code, errText)
@@ -80,6 +66,34 @@ func TestSSHConfigWritesOneBlockAndASecondRunReplacesOnlyIt(t *testing.T) {
 	if !bytes.Equal(again, pub) {
 		t.Error("a second run made a new key")
 	}
+}
+
+func wantBlock(t *testing.T, block, key string) {
+	t.Helper()
+	for _, want := range []string{
+		"Host *.moor\n", " ssh --stdio %h\n", "  IdentityFile \"" + key + "\"\n", "  IdentitiesOnly yes\n", "  User rootless\n",
+		"  StrictHostKeyChecking no\n", "  UserKnownHostsFile /dev/null\n",
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("the block lacks %q:\n%s", want, block)
+		}
+	}
+	if !strings.HasPrefix(block, sshBegin+"\n") || !strings.HasSuffix(block, sshEnd+"\n") {
+		t.Errorf("the block is not between its markers:\n%s", block)
+	}
+}
+
+// wantKeyPair gives the public half of the pair at key, whose private half only its owner may read.
+func wantKeyPair(t *testing.T, key string) []byte {
+	t.Helper()
+	if st, err := os.Stat(key); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("the private key: %v %v, want mode 600", st, err)
+	}
+	pub, err := os.ReadFile(key + ".pub")
+	if err != nil || !strings.HasPrefix(string(pub), "ssh-ed25519 ") {
+		t.Fatalf("the public key: %q %v", pub, err)
+	}
+	return pub
 }
 
 // --print shows the block and writes nothing, not even a key or the .ssh folder.

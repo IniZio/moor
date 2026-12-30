@@ -85,7 +85,6 @@ const (
 	// KindBoxShell opens a fresh shell in one of the launch's Boxes. After its reply the stream carries term.attach frames.
 	KindBoxShell  Kind = "box.shell"
 	KindBoxScreen Kind = "box.screen"
-	KindBoxSSH    Kind = "box.ssh"
 	KindTermRead  Kind = "term.read"
 	KindTermSend  Kind = "term.send"
 	KindWarmBuild Kind = "warm.build"

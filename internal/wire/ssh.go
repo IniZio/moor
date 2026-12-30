@@ -2,6 +2,8 @@ package wire
 
 import "regexp"
 
+const KindBoxSSH Kind = "box.ssh"
+
 // BoxSSH joins the stream to the SSH server of the launch's running Box Name, main when it names none, once Key is
 // among the Box's authorised keys. After the empty reply the stream carries the SSH connection's raw bytes both ways.
 type BoxSSH struct {

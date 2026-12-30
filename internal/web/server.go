@@ -256,9 +256,6 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Post("/api/tasks", s.startTask)
 		r.Get("/api/tasks/events", s.taskListEvents)
 		s.taskRoutes(r)
-		if s.deps.SSH != nil {
-			r.Get("/api/ssh/{name}", s.boxSSH)
-		}
 		s.personAskRoutes(r)
 		s.notifyRoutes(r)
 		s.inboxRoutes(r)
@@ -299,6 +296,9 @@ func (s *server) taskRoutes(r chi.Router) {
 	r.With(s.onTask(startFromTask)).Post("/api/tasks/{id}/retry", s.retryTask)
 	change.Post("/api/tasks/{id}/repost", s.repostTask)
 	change.Post("/api/tasks/{id}/blocked/{bid}", s.decideBlocked)
+	if s.deps.SSH != nil {
+		r.Get("/api/ssh/{name}", s.boxSSH)
+	}
 }
 
 func cached(next http.Handler) http.Handler {
