@@ -32,10 +32,14 @@ func TestABoxIsReadyOnlyOnceItsDesktopIsDrawn(t *testing.T) {
 	box := d.name(key.Task, string(Box))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
+	held := make(chan error, 1)
 	go func() {
 		for ctx.Err() == nil && exec.CommandContext(ctx, "docker", "exec", box, "docker", "--host", "unix:///run/user/"+BoxUID+"/docker.sock", "version").Run() != nil {
 			time.Sleep(200 * time.Millisecond)
 		}
+		wait, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		held <- d.waitPart(wait, box, probe(Box))
 		select {
 		case <-ctx.Done():
 		case <-time.After(heldDesktop):
@@ -45,6 +49,7 @@ func TestABoxIsReadyOnlyOnceItsDesktopIsDrawn(t *testing.T) {
 	if err := d.Up(ctx, Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", Images: Images{Box: heldDesktopImage(t, cfg.Prefix)}}); err != nil {
 		t.Fatalf("up: %v", err)
 	}
+	namesTheDesktop(t, <-held)
 	if out, err := inBox(d, key.Task, "agent-browser open '"+clickPage+"' >/dev/null"); err != nil {
 		t.Fatalf("agent-browser open: %v: %s", err, out)
 	}
@@ -57,6 +62,14 @@ func TestABoxIsReadyOnlyOnceItsDesktopIsDrawn(t *testing.T) {
 	v.click(1800, 1000)
 	_ = v.Close()
 	clicked(t, d, key.Task, "1")
+}
+
+// namesTheDesktop checks that the not-ready error of a Box whose inner Docker answers and whose desktop is held says the desktop is missing.
+func namesTheDesktop(t *testing.T, err error) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), "desktop-ready is missing") {
+		t.Errorf("the not-ready error of a Box with its desktop held says %v, want it to name the missing desktop", err)
+	}
 }
 
 // heldDesktopImage is the Box image whose desktop starts once /tmp/desktop-go exists.

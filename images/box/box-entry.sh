@@ -2,6 +2,7 @@
 run=/run/user/$(id -u)
 # A Box from a warm image starts with the runtime files its build Box left, such as the redirect's ready marker.
 rm -rf $run/*
+mkdir -p $run
 for i in $(seq 1 100); do [ -f /keys/id.pub ] && [ -f /ca/bundle.pem ] && break; sleep 0.2; done
 c=/usr/local/share/ca-certificates/moor-proxy-$(sha256sum </ca/ca.crt | cut -c1-16).crt
 [ -f $c ] || { rm -f /usr/local/share/ca-certificates/moor-proxy*.crt; cp /ca/ca.crt $c && unshare -r update-ca-certificates >/dev/null; }
@@ -71,10 +72,10 @@ AuthorizedKeysFile $HOME/.ssh/authorized_keys
 ForceCommand $HOME/.ssh/ns-shell
 EOF
 rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
-(Xvfb :0 -screen 0 1920x1080x24 -nolisten tcp &)
+(Xvfb :0 -screen 0 1920x1080x24 -nolisten tcp >>$run/desktop.log 2>&1 &)
 ( (
   until [ -S /tmp/.X11-unix/X0 ]; do sleep 0.05; done
-  exec box-desktop
+  exec box-desktop >>$run/desktop.log 2>&1
 ) & )
 /usr/sbin/sshd -D -e -f $HOME/.ssh/sshd_config &
 ( (

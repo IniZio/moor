@@ -1,14 +1,40 @@
 #!/bin/sh
-export DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
-dbus-daemon --session --address=$DBUS_SESSION_BUS_ADDRESS --nofork --nopidfile &
-openbox --config-file /etc/xdg/openbox/moor-rc.xml &
-for i in $(seq 1 100); do xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q window && break; sleep 0.05; done
-xset s off s noblank
-tint2 -c /etc/xdg/tint2/moor.tint2rc &
-hsetroot -fill /usr/local/share/backgrounds/moor.png
-idesk &
+run=/run/user/$(id -u)
+export DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=$run/bus
+# A program that exits within 10 s of starting never got going: log its status and start it again, up to 5 starts.
+keep() {
+	for n in 1 2 3 4 5; do
+		t=$(date +%s)
+		"$@"
+		s=$?
+		up=$(($(date +%s) - t))
+		echo "box-desktop: $1 exited with status $s after $up s (start $n of 5)"
+		[ $up -ge 10 ] && return
+		sleep 1
+	done
+}
+once() {
+	for n in 1 2 3 4 5; do
+		"$@" && return
+		echo "box-desktop: $1 failed with status $? (try $n of 5)"
+		sleep 1
+	done
+}
+dbus() {
+	rm -f $run/bus
+	dbus-daemon --session --address=$DBUS_SESSION_BUS_ADDRESS --nofork --nopidfile
+}
+until xprop -root >/dev/null 2>&1; do sleep 0.1; done
+keep dbus &
+for i in $(seq 1 200); do [ -S $run/bus ] && break; sleep 0.1; done
+keep openbox --config-file /etc/xdg/openbox/moor-rc.xml &
+until xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q window; do sleep 0.1; done
+once xset s off s noblank
+keep tint2 -c /etc/xdg/tint2/moor.tint2rc &
+once hsetroot -fill /usr/local/share/backgrounds/moor.png
+keep idesk &
 (for i in $(seq 1 3000); do
-  xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q window && xwininfo -name tint2 2>/dev/null | grep -q IsViewable && { touch /run/user/$(id -u)/desktop-ready; break; }
+  xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q window && xwininfo -name tint2 2>/dev/null | grep -q IsViewable && { touch $run/desktop-ready; break; }
   sleep 0.1
 done) &
 wait

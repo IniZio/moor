@@ -1,3 +1,29 @@
 #!/bin/sh
 run=/run/user/$(id -u)
-[ -f $run/redirect-ready ] && [ -f $run/desktop-ready ] && docker --host unix://$run/docker.sock version >/dev/null
+if [ -f $run/redirect-ready ] && [ -f $run/desktop-ready ] && docker --host unix://$run/docker.sock version >/dev/null; then exit 0; fi
+# The runner's error carries this block, so a Box that never gets ready says which condition holds it back.
+export DISPLAY=:0
+{
+	[ -f $run/redirect-ready ] || echo "not ready: redirect-ready is missing"
+	d=$(timeout 3 docker --host unix://$run/docker.sock version 2>&1 >/dev/null | tail -n 1 | cut -c1-150)
+	[ -z "$d" ] || echo "not ready: the inner Docker does not answer: $d"
+	if [ ! -f $run/desktop-ready ]; then
+		echo "not ready: desktop-ready is missing"
+		echo "up: $(ps -o etimes= -p 1 | tr -d ' ')s"
+		[ -S /tmp/.X11-unix/X0 ] && echo "x socket: present" || echo "x socket: missing"
+		ps -eo etimes=,comm= | awk 'BEGIN { n = split("Xvfb dbus-daemon openbox tint2 idesk box-desktop", w, " ") }
+			{ for (i = 1; i <= n; i++) if (index($2, w[i]) == 1 && !(w[i] in a)) a[w[i]] = $1 }
+			END { printf "processes:"; for (i = 1; i <= n; i++) printf " %s %s", w[i], (w[i] in a) ? "alive " a[w[i]] "s" : "gone"; print "" }'
+		echo "wm: $(timeout 2 xprop -root _NET_SUPPORTING_WM_CHECK 2>&1 | head -n 1 | cut -c1-150)"
+		t=$(timeout 2 xwininfo -name tint2 2>&1)
+		case "$t" in
+		*"Map State"*) echo "tint2 window: $(echo "$t" | grep -m 1 "Map State" | sed 's/^ *//')" ;;
+		*) echo "tint2 window: $(echo "$t" | head -n 1 | cut -c1-150)" ;;
+		esac
+		echo "desktop exits:"
+		grep -a "^box-desktop:" $run/desktop.log 2>&1 | tail -n 3 | cut -c1-100 | sed 's/^/  /'
+		echo "desktop output:"
+		tail -n 15 $run/desktop.log 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-50 | sed 's/^/  /'
+	fi
+} 2>&1 | head -c 1450 >&2
+exit 1
