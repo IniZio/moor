@@ -206,6 +206,7 @@ type server struct {
 	originHosts []string
 	// public is PublicURL as a policy source, empty when it is not an http or https address.
 	public string
+	join   joinRead
 }
 
 // newServer is the server with the conversation of tasks over its parts.

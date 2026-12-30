@@ -119,6 +119,9 @@ type machinesView struct {
 	Page  page
 	Rows  []machineRowView
 	Stamp string
+	// Join and Install are the lines that add a host from a shell, empty where this portal serves no real script for
+	// them. Without a Join the Add host button asks the portal for a join command with a token, the only way left.
+	Join, Install string
 }
 
 func (v machineRowView) online() bool {
@@ -295,7 +298,9 @@ func (s *server) machinesPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, machinesScreen(machinesView{Page: s.settingsPageData(r), Rows: rows, Stamp: stampOf(rows)}))
+	render(w, r, http.StatusOK, machinesScreen(machinesView{
+		Page: s.settingsPageData(r), Rows: rows, Stamp: stampOf(rows), Join: s.joinLine(r.Context()), Install: s.installLine(),
+	}))
 }
 
 // machineEvents serves GET /api/hosts/events. since is the stamp the page was drawn with, so a change
