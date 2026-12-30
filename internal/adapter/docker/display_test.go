@@ -37,6 +37,7 @@ func TestBoxDisplay(t *testing.T) {
 
 	t.Run("the agent's shell finds the display", b.shellFindsTheDisplay)
 	t.Run("the display shows a desktop with its panel and no dialog", b.desktopShows)
+	t.Run("a double-click on the desktop's Terminal icon opens a terminal", b.iconOpensTerminal)
 	t.Run("a click on the panel's Terminal launcher opens a terminal", b.launcherOpensTerminal)
 	t.Run("a viewer reads the whole display", b.viewerReadsTheWholeDisplay)
 	t.Run("the agent's browser fills the display, a steering viewer clicks it and a watching one does not", b.browserOnTheDisplay)
@@ -54,9 +55,9 @@ func (b displayBox) shellFindsTheDisplay(t *testing.T) {
 }
 
 func (b displayBox) desktopShows(t *testing.T) {
-	var win []string
+	var win, root []string
 	for range 40 {
-		if win = desktopWindows(t, b.box); slices.ContainsFunc(win, isPanel) && slices.ContainsFunc(win, isDesktop) {
+		if win, root = desktopWindows(t, b.box), rootWindows(t, b.box); slices.ContainsFunc(win, isPanel) && len(missingIcons(root)) == 0 {
 			break
 		}
 		time.Sleep(250 * time.Millisecond)
@@ -64,8 +65,11 @@ func (b displayBox) desktopShows(t *testing.T) {
 	if mean := meanGray(grab(t, b.box, "1920x1080", 0, 0)); mean < 16 {
 		t.Errorf("the display's mean grey is %d of 255: the desktop is black", mean)
 	}
-	if !slices.ContainsFunc(win, isPanel) || !slices.ContainsFunc(win, isDesktop) {
-		t.Errorf("the display's windows are %q, want the panel's dock and the desktop's window", win)
+	if !slices.ContainsFunc(win, isPanel) {
+		t.Errorf("the display's windows are %q, want the panel's dock", win)
+	}
+	if missing := missingIcons(root); len(missing) > 0 {
+		t.Errorf("no 48x48 window shows the desktop icons %q; the root's windows are %q", missing, root)
 	}
 	if i := slices.IndexFunc(win, func(w string) bool { return strings.Contains(w, "_NET_WM_WINDOW_TYPE_DIALOG") }); i >= 0 {
 		t.Errorf("a dialog is up at start: %q", win[i])
@@ -79,8 +83,46 @@ func (b displayBox) launcherOpensTerminal(t *testing.T) {
 	v := view(t, b.d, b.key.Task)
 	v.click(terminalX, terminalY)
 	_ = v.Close()
-	defer func() { _, _ = exec.Command("docker", "exec", b.box, "pkill", "-x", "lxterminal").CombinedOutput() }()
+	defer b.closeTerminal(t)
 	b.waitTerminal(t)
+}
+
+// desktopIcons are idesk's icons in the build's order: 48 px square at x 36, one every 104 px down from y 10.
+var desktopIcons = []string{"workspace", "Browser", "Files", "Image Viewer", "Terminal", "Text Editor"}
+
+func iconAt(i int) (x, y int) { return 36, 10 + 104*i }
+
+func missingIcons(root []string) []string {
+	var missing []string
+	for i, name := range desktopIcons {
+		if x, y := iconAt(i); !slices.Contains(root, fmt.Sprintf("48x48+%d+%d", x, y)) {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+func (b displayBox) iconOpensTerminal(t *testing.T) {
+	if win := desktopWindows(t, b.box); slices.ContainsFunc(win, isTerminal) {
+		t.Fatalf("a terminal is up before the double-click: %q", win)
+	}
+	x, y := iconAt(slices.Index(desktopIcons, "Terminal"))
+	v := view(t, b.d, b.key.Task)
+	v.doubleClick(uint16(x+24), uint16(y+24))
+	_ = v.Close()
+	defer b.closeTerminal(t)
+	b.waitTerminal(t)
+}
+
+func (b displayBox) closeTerminal(t *testing.T) {
+	_, _ = exec.Command("docker", "exec", b.box, "pkill", "-x", "lxterminal").CombinedOutput()
+	for range 40 {
+		if !slices.ContainsFunc(desktopWindows(t, b.box), isTerminal) {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Errorf("10 s after pkill lxterminal a terminal is still on the display")
 }
 
 func (b displayBox) waitTerminal(t *testing.T) {
@@ -92,7 +134,7 @@ func (b displayBox) waitTerminal(t *testing.T) {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	t.Errorf("15 s after the click on the Terminal launcher the windows are %q, want a terminal", win)
+	t.Errorf("15 s after the click the windows are %q, want a terminal", win)
 }
 
 func (b displayBox) browserAboveThePanel(t *testing.T) {
@@ -137,8 +179,21 @@ func desktopWindows(t *testing.T, box string) []string {
 	return strings.Split(out, "\n")
 }
 
+// rootWindows lists every window under the root as WxH+X+Y on the display, as xwininfo prints it, override-redirect ones too.
+func rootWindows(t *testing.T, box string) []string {
+	t.Helper()
+	out := sh(t, "docker", "exec", "-e", "DISPLAY=:0", box, "xwininfo", "-root", "-tree")
+	var geo []string
+	for l := range strings.Lines(out) {
+		if f := strings.Fields(l); len(f) >= 2 && strings.HasPrefix(f[len(f)-1], "+") {
+			w, _, _ := strings.Cut(f[len(f)-2], "+")
+			geo = append(geo, w+f[len(f)-1])
+		}
+	}
+	return geo
+}
+
 func isPanel(w string) bool    { return strings.Contains(w, "_NET_WM_WINDOW_TYPE_DOCK") }
-func isDesktop(w string) bool  { return strings.Contains(w, "_NET_WM_WINDOW_TYPE_DESKTOP") }
 func isTerminal(w string) bool { return strings.Contains(strings.ToLower(w), "lxterminal") }
 
 // grab is a part of the display, size at x, y, in grey, one byte a pixel.
@@ -310,6 +365,14 @@ func handshake(t *testing.T, rw io.ReadWriteCloser) *viewer {
 	v.bpp = int(v.read(16)[0])
 	v.read(int(v.u32()))
 	return v
+}
+
+// doubleClick presses and releases the left button twice at x, y, as fast as a person's double-click.
+func (v *viewer) doubleClick(x, y uint16) {
+	for _, mask := range []byte{0, 1} {
+		v.send(binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16([]byte{5, mask}, x), y))
+	}
+	v.click(x, y)
 }
 
 // click presses and releases the left button at x, y, then waits for a screen update, which x11vnc sends only after it

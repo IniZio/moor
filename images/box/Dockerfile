@@ -38,7 +38,7 @@ RUN curl -fsSL -o /tmp/gh.tgz https://github.com/cli/cli/releases/download/v${GH
  && docker compose version && docker buildx version && psql --version && ffmpeg -version | head -1 && chromium --version && chromium-headless-shell --version
 USER root
 RUN touch /tmp/stamp && apt-get update && apt-get install -y --no-install-recommends x11-utils x11-xserver-utils tint2 pcmanfm lxterminal mousepad \
-      gpicview adwaita-icon-theme \
+      gpicview adwaita-icon-theme idesk hsetroot \
  && rm -rf /var/lib/apt/lists/* && mkdir -p /usr/local/share/backgrounds \
  && ffmpeg -loglevel error -f lavfi -i "gradients=s=1920x1080:c0=0x1d2b3a:c1=0x3f6070:x0=0:y0=0:x1=1920:y1=1080:n=2" -frames:v 1 /usr/local/share/backgrounds/moor.png \
  && find /usr /etc /var /opt /home -xdev -cnewer /tmp/stamp -exec chown -h rootless:rootless {} + && rm /tmp/stamp
@@ -57,8 +57,16 @@ RUN perl -0pe 'BEGIN { local $/; open my $f, "<", "/etc/xdg/openbox/moor-apps.xm
       /etc/xdg/openbox/rc.xml >/etc/xdg/openbox/moor-rc.xml && rm /etc/xdg/openbox/moor-apps.xml \
  && grep -q '<number>1</number>' /etc/xdg/openbox/moor-rc.xml && grep -q '<center>yes</center>' /etc/xdg/openbox/moor-rc.xml \
  && grep -q 'class="Emulator" type="utility"' /etc/xdg/openbox/moor-rc.xml \
- && mkdir -p /home/rootless/Desktop && ln -s /workspace /home/rootless/Desktop/workspace \
- && install -m 755 /usr/local/share/applications/box-*.desktop /home/rootless/Desktop/
+ && mkdir -p /home/rootless/.idesktop && y=10 && lnk() { \
+      i=$(find /usr/share/icons/hicolor/48x48 /usr/share/icons/hicolor/128x128 /usr/share/icons/Adwaita/scalable -name "$3.*" | head -1) && [ -n "$i" ] \
+      && case $i in *.svg) mkdir -p /home/rootless/.local/share/idesk && ffmpeg -loglevel error -y -i "$i" -vf scale=48:48 /home/rootless/.local/share/idesk/$3.png \
+         && i=/home/rootless/.local/share/idesk/$3.png ;; esac \
+      && printf 'table Icon\n  Caption: %s\n  Command: %s\n  Icon: %s\n  Width: 48\n  Height: 48\n  X: 36\n  Y: %s\nend\n' "$1" "$2" "$i" $y >"/home/rootless/.idesktop/$1.lnk" \
+      && y=$((y + 104)); } \
+ && { echo 'workspace|pcmanfm /workspace|folder'; for f in /usr/local/share/applications/box-*.desktop; do \
+      printf '%s|%s|%s\n' "$(sed -n 's/^Name=//p' $f)" "$(sed -n 's/^Exec=//p' $f)" "$(sed -n 's/^Icon=//p' $f)"; done | sort; } \
+    | while IFS='|' read -r name cmd icon; do lnk "$name" "$cmd" "$icon"; done \
+ && [ $(ls /home/rootless/.idesktop | wc -l) = 6 ]
 RUN mv /usr/local/bin/runc /usr/local/libexec/runc-real && mv /usr/local/bin/moor-runc /usr/local/bin/runc && runc --version | head -1
 ENV DOCKERD_ROOTLESS_ROOTLESSKIT_MTU=1280 DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=--disable-host-loopback=false DOCKER_TLS_CERTDIR=/certs AGENT_BROWSER_NO_VERSION_CHECK=1
 VOLUME /home/rootless/.local/share/docker
