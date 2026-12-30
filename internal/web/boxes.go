@@ -25,9 +25,16 @@ type BoxLister interface {
 
 // HeldBoxKeeper makes, deletes and lists the Boxes people hold. A name is empty for moor to pick one, and ref is a Box's
 // id or a name by holds.
+// A Box made by MakeBox sleeps after moor's default. WakeBox wakes an asleep Box of key for its owner's ssh, and
+// BoxUsed notes a person's bytes going into it.
 type HeldBoxKeeper interface {
 	MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error)
+	MakeBoxSleepingAfter(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration) (domain.Box, error)
 	DeleteBox(ctx context.Context, by domain.Person, ref string) error
+	SleepHeldBox(ctx context.Context, by domain.Person, ref string) error
+	StartHeldBox(ctx context.Context, by domain.Person, ref string) error
+	WakeBox(ctx context.Context, key domain.TaskID) error
+	BoxUsed(ctx context.Context, key domain.TaskID)
 	AllBoxes(ctx context.Context) ([]domain.Box, error)
 }
 
@@ -41,6 +48,8 @@ func (s *server) boxListRoutes(r chi.Router) {
 	if s.deps.HeldBoxes != nil {
 		r.Post("/api/boxes", s.makeBox)
 		r.Delete("/api/boxes/{ref}", s.deleteBox)
+		r.Post("/api/boxes/{ref}/sleep", s.actOnBox(s.deps.HeldBoxes.SleepHeldBox))
+		r.Post("/api/boxes/{ref}/start", s.actOnBox(s.deps.HeldBoxes.StartHeldBox))
 	}
 }
 
@@ -59,6 +68,8 @@ type boxRowView struct {
 	// ID is a held Box's, zero for a task's, and Mine says the reader made it.
 	ID   int64
 	Mine bool
+	// SleepAfter is a held Box's, as a person types it.
+	SleepAfter string
 }
 
 // boxGlyphKinds is the glyph before the state word, as stateGlyph draws it.
@@ -72,9 +83,16 @@ func (v boxRowView) Runs() bool { return v.State == boxShellStates[domain.BoxRea
 // Enters tells whether a person may get into the Box from here, which goes through the task that works in it.
 func (v boxRowView) Enters() bool { return v.Runs() && v.Task != "" }
 
-// SSH is the name to ssh into the Box: a task's, or a running held Box's for its owner alone.
+// Wakes tells whether the reader may wake the Box from here: their own held Box, asleep.
+func (v boxRowView) Wakes() bool { return v.ID != 0 && v.Mine && v.State == boxShellStates[domain.BoxAsleep].word }
+
+// Sleeps tells whether the reader may put the Box to sleep from here: their own held Box, running.
+func (v boxRowView) Sleeps() bool { return v.ID != 0 && v.Mine && v.Runs() }
+
+// SSH is the name to ssh into the Box: a task's, or a held Box's for its owner alone while it runs or sleeps, as ssh
+// wakes it.
 func (v boxRowView) SSH() string {
-	if v.Task == "" && (!v.Mine || !v.Runs()) {
+	if v.Task == "" && !v.Sleeps() && !v.Wakes() {
 		return ""
 	}
 	return v.Name + ".moor"
@@ -124,11 +142,15 @@ var heldStates = map[domain.HeldBoxState]domain.BoxState{
 
 func heldRow(b domain.Box, names personNames, hosts map[domain.RunnerID]string, me domain.Person) boxRowView {
 	state := heldStates[b.State]
-	return boxRowView{
+	v := boxRowView{
 		Name: string(b.Name), Box: b.Name, Key: b.Owner, By: names.label(b.Owner), ByFull: names.of(b.Owner), Login: names.login(b.Owner),
 		Host: cmp.Or(hosts[b.Host], string(b.Host)), State: boxShellStates[state].word, Kind: boxGlyphKinds[state], Note: b.Reason,
-		ID: b.ID, Mine: b.Owner == me,
+		ID: b.ID, Mine: b.Owner == me, SleepAfter: domain.SleepAfterWords(b.SleepAfter),
 	}
+	if v.Wakes() {
+		v.Note = "ssh " + v.SSH() + " or Start wakes it."
+	}
+	return v
 }
 
 // heldBoxes are the held Boxes the list shows the reader, as domain.Box.Listed decides.
@@ -179,11 +201,12 @@ type jsonBox struct {
 	State          string `json:"state"`
 	Host           string `json:"host"`
 	SSH            string `json:"ssh,omitempty"`
+	SleepAfter     string `json:"sleep_after,omitempty"`
 }
 
 func jsonOf(v boxRowView) jsonBox {
 	task, _ := strconv.Atoi(v.Task)
-	return jsonBox{ID: v.ID, Name: v.Name, Owner: string(v.Key), Task: task, Title: v.Title, StartedBy: string(v.Key), StartedByLogin: v.Login, State: v.State, Host: v.Host, SSH: v.SSH()}
+	return jsonBox{ID: v.ID, Name: v.Name, Owner: string(v.Key), Task: task, Title: v.Title, StartedBy: string(v.Key), StartedByLogin: v.Login, State: v.State, Host: v.Host, SSH: v.SSH(), SleepAfter: v.SleepAfter}
 }
 
 // listBoxesSeen answers with the Boxes the person may see, each with its task, its host and the name to ssh into it.
@@ -205,13 +228,22 @@ const msgBoxName = "A Box name is a lower-case letter, then up to 19 of a-z, 0-9
 
 // makeBox makes the signed-in person's held Box and answers it as the list shows it; the page's form reloads the page.
 func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
-	name, err := askedBoxName(w, r)
+	name, after, err := askedBox(w, r)
+	if errors.Is(err, domain.ErrSleepAfter) {
+		refuse(w, r, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err != nil {
 		refuse(w, r, http.StatusBadRequest, "Send a Box name as {\"name\": \"api\"}, or none for moor to pick one.")
 		return
 	}
 	ctx := r.Context()
-	b, err := s.deps.HeldBoxes.MakeBox(ctx, personOf(ctx), name)
+	var b domain.Box
+	if after == nil {
+		b, err = s.deps.HeldBoxes.MakeBox(ctx, personOf(ctx), name)
+	} else {
+		b, err = s.deps.HeldBoxes.MakeBoxSleepingAfter(ctx, personOf(ctx), name, *after)
+	}
 	var refusal domain.BoxRefusal
 	switch {
 	case errors.Is(err, domain.ErrExists):
@@ -232,24 +264,58 @@ func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// askedBoxName reads the name a make asks for: a form field from the page, or JSON with nothing but an optional name.
-func askedBoxName(w http.ResponseWriter, r *http.Request) (string, error) {
+// askedBox reads the name a make asks for and its sleep_after, nil for moor's default: a form field from the page, or
+// JSON with nothing but an optional name and sleep_after, a duration or 0.
+func askedBox(w http.ResponseWriter, r *http.Request) (string, *time.Duration, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if isHTMX(r) {
 		if err := r.ParseForm(); err != nil {
-			return "", fmt.Errorf("read the Box form: %w", err)
+			return "", nil, fmt.Errorf("read the Box form: %w", err)
 		}
-		return strings.TrimSpace(r.PostForm.Get("name")), nil
+		return strings.TrimSpace(r.PostForm.Get("name")), nil, nil
 	}
 	var in struct {
-		Name string `json:"name"`
+		Name       string          `json:"name"`
+		SleepAfter json.RawMessage `json:"sleep_after"`
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil && !errors.Is(err, io.EOF) {
-		return "", fmt.Errorf("read the Box ask: %w", err)
+		return "", nil, fmt.Errorf("read the Box ask: %w", err)
 	}
-	return strings.TrimSpace(in.Name), nil
+	if in.SleepAfter == nil {
+		return strings.TrimSpace(in.Name), nil, nil
+	}
+	var typed string
+	if json.Unmarshal(in.SleepAfter, &typed) != nil {
+		typed = string(in.SleepAfter)
+	}
+	after, err := domain.ParseSleepAfter(typed)
+	return strings.TrimSpace(in.Name), &after, err //nolint:wrapcheck // its error is the sentence a person reads
+}
+
+// actOnBox serves a sleep or a start of a held Box by its id or a name the signed-in person holds; only its owner may,
+// and one already where it is asked to be is left there.
+func (s *server) actOnBox(act func(context.Context, domain.Person, string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		err := act(r.Context(), personOf(r.Context()), chi.URLParam(r, "ref"))
+		var refusal domain.BoxRefusal
+		switch {
+		case errors.Is(err, domain.ErrNotBoxOwner):
+			refuse(w, r, http.StatusForbidden, domain.ErrNotBoxOwner.Error())
+		case errors.As(err, &refusal):
+			refuse(w, r, http.StatusConflict, string(refusal))
+		case errors.Is(err, domain.ErrNotFound):
+			http.NotFound(w, r)
+		case err != nil:
+			serverError(w, r, err)
+		case isHTMX(r):
+			w.Header().Set("HX-Refresh", "true")
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
 }
 
 // deleteBox deletes a held Box by its id or by a name the signed-in person holds; only its owner may.

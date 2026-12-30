@@ -1,0 +1,191 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+func (k *heldKeeper) MakeBoxSleepingAfter(_ context.Context, owner domain.Person, name string, after time.Duration) (domain.Box, error) {
+	k.asked = append(k.asked, fmt.Sprintf("make %s %s after %v", owner, name, after))
+	return domain.Box{ID: 2, Key: domain.HeldBoxKey(2), Owner: owner, Name: domain.BoxName(name), Host: "m1", State: domain.HeldBoxCreating, SleepAfter: after}, k.err
+}
+
+func (k *heldKeeper) SleepHeldBox(_ context.Context, by domain.Person, ref string) error {
+	k.asked = append(k.asked, "sleep "+string(by)+" "+ref)
+	return k.err
+}
+
+func (k *heldKeeper) StartHeldBox(_ context.Context, by domain.Person, ref string) error {
+	k.asked = append(k.asked, "start "+string(by)+" "+ref)
+	return k.err
+}
+
+func (k *heldKeeper) WakeBox(_ context.Context, key domain.TaskID) error {
+	k.asked = append(k.asked, "wake "+string(key))
+	return k.err
+}
+
+func (*heldKeeper) BoxUsed(context.Context, domain.TaskID) {}
+
+// usedKeeper is heldKeeper that tells each use on used, as a carried connection notes it beside the test.
+type usedKeeper struct {
+	*heldKeeper
+	used chan domain.TaskID
+}
+
+func (k usedKeeper) BoxUsed(_ context.Context, key domain.TaskID) { k.used <- key }
+
+func TestABoxIsMadeWithTheSleepAfterAskedUpToTwelveHours(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"name":"api","sleep_after":"90m"}`:    "make kai@example.com api after 1h30m0s",
+		`{"name":"api","sleep_after":"never"}`: "make kai@example.com api after 0s",
+		`{"name":"api","sleep_after":0}`:       "make kai@example.com api after 0s",
+	} {
+		k := &heldKeeper{}
+		if w := ask(heldServer(t, k), http.MethodPost, "/api/boxes", body, "kai@example.com"); w.Code != http.StatusCreated || !slices.Equal(k.asked, []string{want}) {
+			t.Errorf("%s: %d %s, asked %v, want %q", body, w.Code, w.Body, k.asked, want)
+		}
+	}
+	k := &heldKeeper{}
+	w := ask(heldServer(t, k), http.MethodPost, "/api/boxes", `{"name":"api","sleep_after":"13h"}`, "kai@example.com")
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "A Box sleeps after at most 12 hours without use") || len(k.asked) != 0 {
+		t.Fatalf("13h: %d %s, asked %v, want 400 and no make", w.Code, w.Body, k.asked)
+	}
+}
+
+func TestTheOwnerSleepsAndStartsABoxTwiceAndAnotherPersonReadsWhy(t *testing.T) {
+	k := kaisBox()
+	h := heldServer(t, k)
+	for _, act := range []string{"sleep", "start", "sleep", "start"} {
+		if w := ask(h, http.MethodPost, "/api/boxes/1/"+act, "", "kai@example.com"); w.Code != http.StatusNoContent {
+			t.Fatalf("kai's %s: %d %s, want 204", act, w.Code, w.Body)
+		}
+	}
+	k.err = fmt.Errorf("sleep Box box-1: %w", domain.ErrNotBoxOwner)
+	w := ask(h, http.MethodPost, "/api/boxes/1/sleep", "", "Mia")
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Only the person who made this Box can change it.") {
+		t.Fatalf("Mia's sleep: %d %s, want 403 and its sentence", w.Code, w.Body)
+	}
+	k.err = fmt.Errorf("wake Box box-1: %w", domain.BoxRefusal("No free slot to wake Box api. engine-03's 4 slots are held by 4 running tasks."))
+	if w := ask(h, http.MethodPost, "/api/boxes/1/start", "", "kai@example.com"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "No free slot to wake Box api.") {
+		t.Fatalf("a start on a full host: %d %s, want 409 and the sentence", w.Code, w.Body)
+	}
+}
+
+// talkLinks is heldLinks whose Box speaks first, as an SSH server does, and reads nothing back.
+type talkLinks struct{ heldLinks }
+
+func (l *talkLinks) BoxSSH(_ context.Context, id domain.TaskID, name domain.BoxName, key string) (io.ReadWriteCloser, error) {
+	l.asked = append(l.asked, string(id)+" "+string(name)+" "+key)
+	a, b := net.Pipe()
+	go func() {
+		_, _ = b.Write([]byte("SSH-2.0-box\r\n"))
+		_, _ = io.Copy(io.Discard, b)
+	}()
+	return a, nil
+}
+
+func dialHeld(t *testing.T, srv *httptest.Server) (*websocket.Conn, *http.Response, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	h := http.Header{"X-User": {"kai@example.com"}}
+	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+sshPath("api.moor"), &websocket.DialOptions{HTTPHeader: h})
+}
+
+func TestSSHToAnAsleepBoxWakesItAndOnlyBytesInCountAsUse(t *testing.T) {
+	k := kaisBox()
+	k.boxes[0].State = domain.HeldBoxAsleep
+	l := &talkLinks{}
+	used := usedKeeper{heldKeeper: k, used: make(chan domain.TaskID, 8)}
+	s, err := New(Config{UserHeader: "X-User"}, Deps{BoxList: boxTasks, Machines: boxHosts{}, HeldBoxes: used, Terms: l, SSH: l})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	c, _, err := dialHeld(t, srv)
+	if err != nil {
+		t.Fatalf("ssh into the asleep Box: %v", err)
+	}
+	defer func() { _ = c.CloseNow() }()
+	ctx := context.Background()
+	if _, got, err := c.Read(ctx); err != nil || string(got) != "SSH-2.0-box\r\n" {
+		t.Fatalf("the Box's banner came as %q %v", got, err)
+	}
+	if !slices.Equal(k.asked, []string{"wake box-1"}) || len(l.asked) != 1 {
+		t.Fatalf("asked %v and carried %v, want one wake, then the connection", k.asked, l.asked)
+	}
+	select {
+	case key := <-used.used:
+		t.Fatalf("the Box's bytes out noted a use of %s", key)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := c.Write(ctx, websocket.MessageBinary, []byte("SSH-2.0-me\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case key := <-used.used:
+		if key != "box-1" {
+			t.Fatalf("the person's bytes noted a use of %s, want box-1", key)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the person's bytes into the Box noted no use")
+	}
+}
+
+func TestSSHToAnAsleepBoxOnAFullHostReadsTheSentence(t *testing.T) {
+	k := kaisBox()
+	k.boxes[0].State = domain.HeldBoxAsleep
+	want := "No free slot to wake Box api. engine-03's 4 slots are held by 4 running tasks."
+	k.err = fmt.Errorf("wake Box box-1: %w", domain.BoxRefusal(want))
+	l := &heldLinks{}
+	w := get(heldSSHServer(t, k, l), sshPath("api.moor"), "", "kai@example.com")
+	if w.Code != http.StatusConflict || strings.TrimSpace(w.Body.String()) != want || len(l.asked) != 0 {
+		t.Fatalf("ssh on a full host: %d %q, carried %v, want 409 %q", w.Code, w.Body, l.asked, want)
+	}
+}
+
+func TestAnAsleepHeldBoxReadsHowToWakeItForItsOwnerAlone(t *testing.T) {
+	k := kaisBox()
+	k.boxes[0].SleepAfter = time.Hour
+	asleep := k.boxes[0]
+	asleep.ID, asleep.Key, asleep.Name, asleep.State = 3, "box-3", "web", domain.HeldBoxAsleep
+	k.boxes = append(k.boxes, asleep)
+	h := heldServer(t, k)
+	type box struct {
+		Name, State, SSH string
+		SleepAfter       string `json:"sleep_after"`
+	}
+	for person, want := range map[string][]box{
+		"kai@example.com": {{"api", "running", "api.moor", "1h"}, {"web", "asleep", "web.moor", "1h"}},
+		"Mia":             {{"api", "running", "", "1h"}, {"web", "asleep", "", "1h"}},
+	} {
+		var got struct{ Boxes []box }
+		if err := json.Unmarshal(get(h, "/api/boxes", "", person).Body.Bytes(), &got); err != nil || !slices.Equal(got.Boxes[4:], want) {
+			t.Errorf("%s reads %+v %v, want %+v", person, got.Boxes[4:], err, want)
+		}
+	}
+	mine := get(h, "/boxes", "text/html", "kai@example.com").Body.String()
+	wantIn(t, "kai's Boxes page", mine, "ssh web.moor or Start wakes it.", `hx-post="/api/boxes/1/sleep"`, `hx-post="/api/boxes/3/start"`,
+		"A Box you make here holds a slot of its host while it runs, and sleeps after an hour without use.")
+	other := get(h, "/boxes", "text/html", "Mia").Body.String()
+	for _, not := range []string{"Start wakes it", "/api/boxes/1/sleep", "/api/boxes/3/start", "ssh web.moor"} {
+		if strings.Contains(other, not) {
+			t.Errorf("Mia's page shows %q", not)
+		}
+	}
+}

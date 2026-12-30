@@ -67,8 +67,9 @@ func (s *server) boxSSH(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// heldSSH carries the connection into the signed-in person's held Box name, on the replica that holds its host's link.
-// Only a running Box is entered; any other state, or a host away, says so in one sentence.
+// heldSSH carries the connection into the signed-in person's held Box name, on the replica that holds its host's link,
+// which wakes it first when it is asleep. Only a running or asleep Box is entered; any other state, a wake refused or a
+// host away says so in one sentence.
 func (s *server) heldSSH(w http.ResponseWriter, r *http.Request, name domain.BoxName, noBox string) {
 	ctx := r.Context()
 	b, err := s.heldBoxNamed(ctx, personOf(ctx), name)
@@ -79,15 +80,21 @@ func (s *server) heldSSH(w http.ResponseWriter, r *http.Request, name domain.Box
 	case err != nil:
 		serverError(w, r, err)
 		return
-	case b.State != domain.HeldBoxRunning:
+	case b.State != domain.HeldBoxRunning && b.State != domain.HeldBoxAsleep:
 		http.Error(w, heldNotRunning(b), http.StatusConflict)
 		return
 	}
 	holder, here, err := s.deps.Terms.TermHolder(ctx, b.Key)
-	if err == nil && !here {
-		err = s.hop(w, r, holder, "/internal/box-ssh/"+string(b.Key)+"/"+string(domain.MainBox))
-	}
 	switch {
+	case err == nil && !here:
+		err = s.hop(w, r, holder, "/internal/box-ssh/"+string(b.Key)+"/"+string(domain.MainBox))
+	case err == nil && b.State == domain.HeldBoxAsleep:
+		err = s.deps.HeldBoxes.WakeBox(ctx, b.Key)
+	}
+	var refusal domain.BoxRefusal
+	switch {
+	case errors.As(err, &refusal):
+		http.Error(w, string(refusal), http.StatusConflict)
 	case errors.Is(err, domain.ErrNoSession):
 		host := cmp.Or(s.hostNames(ctx)[b.Host], string(b.Host))
 		http.Error(w, fmt.Sprintf("Box %s cannot be entered now, since its host %s is away.", b.Name, host), http.StatusServiceUnavailable)
@@ -137,6 +144,14 @@ func (s *server) localBoxSSH(w http.ResponseWriter, r *http.Request) {
 			err = errMovedOff
 		}
 	}
+	if err == nil && domain.IsHeldBox(id) && s.deps.HeldBoxes != nil {
+		err = s.deps.HeldBoxes.WakeBox(r.Context(), id)
+	}
+	var refusal domain.BoxRefusal
+	if errors.As(err, &refusal) {
+		http.Error(w, string(refusal), http.StatusConflict)
+		return
+	}
 	if err != nil {
 		s.sshRefused(w, r, id, err)
 		return
@@ -170,7 +185,25 @@ func (s *server) sshHere(w http.ResponseWriter, r *http.Request, id domain.TaskI
 		_, _ = io.Copy(conn, st)
 		_ = conn.Close()
 	}()
-	_, _ = io.Copy(st, conn)
+	var in io.Reader = conn
+	if domain.IsHeldBox(id) && s.deps.HeldBoxes != nil {
+		in = usedReader{r: conn, used: func() { s.deps.HeldBoxes.BoxUsed(r.Context(), id) }}
+	}
+	_, _ = io.Copy(st, in)
+}
+
+// usedReader tells used of each read that brought bytes: a person's bytes going into a held Box are its use.
+type usedReader struct {
+	r    io.Reader
+	used func()
+}
+
+func (u usedReader) Read(p []byte) (int, error) {
+	n, err := u.r.Read(p)
+	if n > 0 {
+		u.used()
+	}
+	return n, err //nolint:wrapcheck // the copy reads the connection's own end
 }
 
 // sshRefused answers why there is no connection, in the one line moor ssh shows.

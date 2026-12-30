@@ -64,13 +64,21 @@ templ boxesRows(rows []boxRowView) {
 					<a class="mo-st-link" href={ templ.SafeURL(screenHref(v.Task, v.Box)) }>Screen</a>
 					{ " " }
 				}
-				if v.Runs() && v.SSH() != "" {
+				if (v.Runs() || v.Wakes()) && v.SSH() != "" {
 					<span class="mo-st-ssh">
 						<code id={ "ssh-" + v.Name } class="mo-mono">{ "ssh " + v.SSH() }</code>
 						<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Copy ssh " + v.SSH() } data-copy={ "ssh-" + v.Name }>
 							@osIcon("copy")
 						</button>
 					</span>
+				}
+				if v.Sleeps() {
+					{ " " }
+					<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-post={ "/api/boxes/" + strconv.FormatInt(v.ID, 10) + "/sleep" } hx-swap="none">Sleep</button>
+				}
+				if v.Wakes() {
+					{ " " }
+					<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-post={ "/api/boxes/" + strconv.FormatInt(v.ID, 10) + "/start" } hx-swap="none">Start</button>
 				}
 				if v.Mine {
 					{ " " }
@@ -127,7 +135,7 @@ templ boxesScreen(p page, rows []boxRowView, install string, canMake bool) {
 		@settingsFrame(p, "boxes") {
 			<div class="mo-sv">
 				if canMake {
-					<p class="mo-st-foot">A Box you make here runs and holds a slot of its host until you delete it.</p>
+					<p class="mo-st-foot">A Box you make here holds a slot of its host while it runs, and sleeps after an hour without use.</p>
 				}
 				if len(rows) > 0 {
 					@getInLine(install)
