@@ -210,6 +210,9 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, 
 	if domain.IsWarmBuild(task) {
 		return a.buildPolicy(ctx, task, token)
 	}
+	if domain.IsHeldBox(task) {
+		return a.heldPolicy(ctx, task, token)
+	}
 	kind, t, err := a.kindFor(ctx, task, token, says.PushRules)
 	if err != nil {
 		return domain.Policy{}, err
@@ -376,6 +379,9 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 		}
 		return a.svc.BuildValue(ctx, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 	}
+	if domain.IsHeldBox(task) {
+		return a.heldValue(ctx, task, token, credential)
+	}
 	kind, t, err := a.kindFor(ctx, task, token, pushRules)
 	if err != nil {
 		return domain.CredentialValue{}, err
@@ -420,6 +426,9 @@ func (a proxyAPI) Blocked(ctx context.Context, task domain.TaskID, token string,
 		}
 		return err
 	}
+	if domain.IsHeldBox(task) {
+		return a.heldBlocked(ctx, task, token, h)
+	}
 	kind, _, err := a.kind(ctx, task, token)
 	if err != nil {
 		return err
@@ -438,6 +447,9 @@ func (a proxyAPI) Output(ctx context.Context, id domain.TaskID, token string, d 
 		}
 		return err
 	}
+	if domain.IsHeldBox(id) {
+		return a.heldOutput(ctx, id, token, d)
+	}
 	if _, _, err := a.kind(ctx, id, token); err != nil {
 		return err
 	}
@@ -447,7 +459,7 @@ func (a proxyAPI) Output(ctx context.Context, id domain.TaskID, token string, d 
 
 // ModelLimit notes a usage limit of the task's model host, which only its desk proxy sees, or that the limit ended.
 func (a proxyAPI) ModelLimit(ctx context.Context, id domain.TaskID, token string, l task.Limit) error {
-	if domain.IsWarmBuild(id) {
+	if domain.IsWarmBuild(id) || domain.IsHeldBox(id) {
 		return domain.ErrBadToken
 	}
 	kind, _, err := a.kind(ctx, id, token)

@@ -52,10 +52,17 @@ type Store interface {
 	NewestNote(ctx context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error)
 }
 
-// HeldBoxes reads the Boxes people hold, as the store keeps them.
+// HeldBoxes keeps the Boxes people hold, as the store keeps them.
 type HeldBoxes interface {
 	BoxByKey(ctx context.Context, key domain.TaskID) (domain.Box, error)
+	BoxNamed(ctx context.Context, owner domain.Person, name domain.BoxName) (domain.Box, error)
 	BoxesOn(ctx context.Context, host domain.RunnerID) ([]domain.Box, error)
+	Boxes(ctx context.Context, owner domain.Person) ([]domain.Box, error)
+	AllBoxes(ctx context.Context) ([]domain.Box, error)
+	MakeBox(ctx context.Context, b domain.Box) (domain.Box, error)
+	SetBoxState(ctx context.Context, key domain.TaskID, host domain.RunnerID, state domain.HeldBoxState, at time.Time) error
+	MoveBox(ctx context.Context, key domain.TaskID, from, to domain.HeldBoxState, reason string, at time.Time) error
+	DeleteBox(ctx context.Context, key domain.TaskID) error
 }
 
 // Warm picks the warm state a task starts from and gives a machine its warm builds, as package warm does.

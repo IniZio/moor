@@ -253,6 +253,12 @@ func (s Settings) BuildPolicyFor(version int, reads ReadSet, stored []string) Po
 	return out
 }
 
+// HeldPolicyFor is what the Box egress proxy of a held Box enforces: the portal alone, no rule and no preset. No
+// repository or task is bound to the Box, and what more it may reach while nobody works in it is not decided yet.
+func (Settings) HeldPolicyFor(version int) Policy {
+	return Policy{Version: version, Set: map[string]bool{}}
+}
+
 // fetches are the git fetch requests, GET .../info/refs and POST .../git-upload-pack, that a's entries allow.
 func fetches(a Access) []Entry {
 	var out []Entry

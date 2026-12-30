@@ -10,11 +10,13 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// MakeBox keeps a new held Box, as the boxes table does: an owner holds a name once.
+// MakeBox keeps a new held Box, as the boxes table does: an owner holds a name once, a deleted Box's name not at all.
 func (m *Memory) MakeBox(_ context.Context, b domain.Box) (domain.Box, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if slices.ContainsFunc(m.boxes, func(o domain.Box) bool { return o.Owner == b.Owner && o.Name == b.Name }) {
+	if slices.ContainsFunc(m.boxes, func(o domain.Box) bool {
+		return o.Owner == b.Owner && o.Name == b.Name && o.State != domain.HeldBoxDeleted
+	}) {
 		return domain.Box{}, fmt.Errorf("box %s of %s: %w", b.Name, b.Owner, domain.ErrExists)
 	}
 	m.nextBox++
@@ -37,7 +39,20 @@ func (m *Memory) BoxByKey(_ context.Context, key domain.TaskID) (domain.Box, err
 }
 
 func (m *Memory) BoxNamed(_ context.Context, owner domain.Person, name domain.BoxName) (domain.Box, error) {
-	return m.boxWhere(func(b domain.Box) bool { return b.Owner == owner && b.Name == name })
+	named := m.boxesWhere(func(b domain.Box) bool { return b.Owner == owner && b.Name == name }, func(a, b domain.Box) int {
+		return cmp.Or(cmp.Compare(gone(a), gone(b)), cmp.Compare(b.ID, a.ID))
+	})
+	if len(named) == 0 {
+		return domain.Box{}, fmt.Errorf("box: %w", domain.ErrNotFound)
+	}
+	return named[0], nil
+}
+
+func gone(b domain.Box) int {
+	if b.State == domain.HeldBoxDeleted {
+		return 1
+	}
+	return 0
 }
 
 func (m *Memory) boxesWhere(keep func(domain.Box) bool, order func(a, b domain.Box) int) []domain.Box {
@@ -83,4 +98,21 @@ func (m *Memory) DeleteBox(_ context.Context, key domain.TaskID) error {
 		return fmt.Errorf("box %s: %w", key, domain.ErrNotFound)
 	}
 	return nil
+}
+
+func (m *Memory) MoveBox(_ context.Context, key domain.TaskID, from, to domain.HeldBoxState, reason string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.boxes, func(b domain.Box) bool { return b.Key == key && b.State == from })
+	if i < 0 {
+		return fmt.Errorf("box %s %s: %w", key, from, domain.ErrNotFound)
+	}
+	m.boxes[i].State, m.boxes[i].Reason, m.boxes[i].ChangedAt = to, reason, at
+	return nil
+}
+
+func (m *Memory) AllBoxes(context.Context) ([]domain.Box, error) {
+	return m.boxesWhere(func(domain.Box) bool { return true }, func(a, b domain.Box) int {
+		return cmp.Or(cmp.Compare(a.Owner, b.Owner), cmp.Compare(a.Name, b.Name))
+	}), nil
 }

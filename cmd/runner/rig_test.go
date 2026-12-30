@@ -24,6 +24,7 @@ import (
 var (
 	partNames     = []string{"boxproxy", "relay", "box", "deskproxy", "desk"}
 	deskPartNames = []string{"boxproxy", "relay", "deskproxy", "desk"}
+	heldPartNames = []string{"boxproxy", "relay", "box"}
 )
 
 // fakeHost stands in for the Docker host: it outlives every runner a test starts, as the host does.
@@ -341,6 +342,8 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	switch {
 	case b.NoBox:
 		want = deskPartNames
+	case b.Held:
+		want = heldPartNames
 	case b.Name != "" && b.Name != domain.MainBox:
 		want = []string{b.Name.Part()}
 	}

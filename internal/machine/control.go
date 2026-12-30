@@ -173,6 +173,8 @@ type holding struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	starting map[domain.TaskID]bool
+	// settling holds each held Box a make or a delete is under way for on this link.
+	settling map[domain.TaskID]bool
 	// saves holds each launch whose session save began on this link, true while it runs.
 	sessionSaves map[wire.Fence]bool
 	sessions     map[domain.TaskID]wire.TaskWatchLine

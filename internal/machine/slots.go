@@ -182,12 +182,12 @@ func slotsWith(holders []domain.Task, listed []wire.ListedTask, boxes []domain.B
 	return slotsTaken(holders, listed) + len(heldSlots(holders, boxes))
 }
 
-// heldSlots is the held Boxes that take a slot each: those that run with no holder working in them. One a holder works in
-// is that task's Box, in the slots it holds, and one asleep or stopped takes none.
+// heldSlots is the held Boxes that take a slot each: those made or running with no holder working in them. One a holder
+// works in is that task's Box, in the slots it holds, and one asleep or stopped takes none.
 func heldSlots(holders []domain.Task, boxes []domain.Box) []domain.BoxHolder {
 	var out []domain.BoxHolder
 	for _, b := range boxes {
-		if b.State == domain.HeldBoxRunning && !slices.ContainsFunc(holders, func(t domain.Task) bool { return b.Task != "" && t.ID == b.Task }) {
+		if b.State.TakesSlot() && !slices.ContainsFunc(holders, func(t domain.Task) bool { return b.Task != "" && t.ID == b.Task }) {
 			out = append(out, domain.BoxHolder{Key: b.Key, Name: b.Name, Owner: b.Owner})
 		}
 	}

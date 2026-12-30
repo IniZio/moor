@@ -75,6 +75,8 @@ type Spec struct {
 	EtcHosts []domain.EtcHost
 	// Revive starts each exited part again as it was, in start order, and waits for every part: see Docker.Up.
 	Revive bool
+	// Held is a Box a person holds, which leaves out the desk and its proxy as boxOnly does, and keeps its cache volume.
+	Held bool
 }
 
 func (s Spec) box() domain.BoxName {
@@ -142,7 +144,7 @@ var (
 	deskParts = []Part{BoxProxy, Relay, DeskProxy, Desk}
 )
 
-func (s Spec) alone() bool { return s.boxOnly || s.golden != "" }
+func (s Spec) alone() bool { return s.boxOnly || s.golden != "" || s.Held }
 
 func (s Spec) parts() []Part {
 	switch {

@@ -188,8 +188,7 @@
 
     .mo-st-go .os-button { min-block-size: 36px; }
     .mo-st-foot { margin-inline: 0; }
-    /* A Box's links and its ssh line wrap inside the row, so the whole name and its copy button show. */
-    .os-table[data-phone='list'] > tbody > tr > td.mo-st-reach { white-space: normal; overflow: visible; text-overflow: clip; }
+    /* A Box's links and its ssh line wrap on their own line, so the whole name and its copy button show. */
     .mo-st-reach .mo-st-ssh { display: inline-flex; align-items: center; gap: 4px; max-inline-size: 100%; vertical-align: middle; }
     .mo-st-reach code { min-inline-size: 0; overflow-wrap: anywhere; }
     .mo-st-conn .mo-st-person .os-avatar { display: none; }
