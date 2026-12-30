@@ -183,31 +183,6 @@ func (a proxyAPI) build(ctx context.Context, id domain.TaskID, token string) (do
 	return domain.WarmRow{}, fmt.Errorf("warm build %s is not building: %w", id, domain.ErrBadToken)
 }
 
-// held is the held Box the token names while its row lives and is not deleted. A held Box has a Box egress proxy and no other.
-func (a proxyAPI) held(ctx context.Context, key domain.TaskID, token string) (domain.Box, error) {
-	if kind, ok := a.tokens.verify(key, token); !ok || kind != domain.BoxProxy {
-		return domain.Box{}, domain.ErrBadToken
-	}
-	b, err := a.db.BoxByKey(ctx, key)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		return domain.Box{}, fmt.Errorf("no held Box %s: %w", key, domain.ErrBadToken)
-	case err != nil:
-		return domain.Box{}, err //nolint:wrapcheck // the store names the Box
-	case b.State == domain.HeldBoxDeleted:
-		return domain.Box{}, fmt.Errorf("held Box %s is deleted: %w", key, domain.ErrBadToken)
-	}
-	return b, nil
-}
-
-func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token string) (domain.Policy, error) {
-	if _, err := a.held(ctx, key, token); err != nil {
-		return domain.Policy{}, err
-	}
-	p, err := a.svc.HeldPolicy(ctx)
-	return p.WithPreset(), err //nolint:wrapcheck // the web branches on the service's own errors
-}
-
 func (a proxyAPI) buildPolicy(ctx context.Context, id domain.TaskID, token string) (domain.Policy, error) {
 	w, err := a.build(ctx, id, token)
 	if err != nil {
@@ -393,22 +368,8 @@ func (a proxyAPI) defaultBranch(ctx context.Context, task domain.TaskID, repo do
 }
 
 func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credential, repository string, pushRules bool) (domain.CredentialValue, error) {
-	if domain.IsWarmBuild(task) {
-		w, err := a.build(ctx, task, token)
-		if err != nil {
-			return domain.CredentialValue{}, err
-		}
-		reads, err := a.reads.For(ctx, domain.RepoSettings(w.Repo), "")
-		if err != nil {
-			return domain.CredentialValue{}, err
-		}
-		return a.svc.BuildValue(ctx, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
-	}
-	if domain.IsHeldBox(task) {
-		if _, err := a.held(ctx, task, token); err != nil {
-			return domain.CredentialValue{}, err
-		}
-		return domain.CredentialValue{}, fmt.Errorf("credential %q on a held Box's proxy: %w", credential, domain.ErrNotFound)
+	if v, unbound, err := a.unboundValue(ctx, task, token, credential, repository); unbound {
+		return v, err
 	}
 	kind, t, err := a.kindFor(ctx, task, token, pushRules)
 	if err != nil {
@@ -455,11 +416,7 @@ func (a proxyAPI) Blocked(ctx context.Context, task domain.TaskID, token string,
 		return err
 	}
 	if domain.IsHeldBox(task) {
-		b, err := a.held(ctx, task, token)
-		if err == nil {
-			a.log.Info("held Box request refused", "box", task, "owner", b.Owner, "machine", b.Host, "host", h.Host, "method", h.Method, "path", h.Path, "reason", h.Reason)
-		}
-		return err
+		return a.heldBlocked(ctx, task, token, h)
 	}
 	kind, _, err := a.kind(ctx, task, token)
 	if err != nil {
@@ -480,11 +437,7 @@ func (a proxyAPI) Output(ctx context.Context, id domain.TaskID, token string, d 
 		return err
 	}
 	if domain.IsHeldBox(id) {
-		_, err := a.held(ctx, id, token)
-		if err == nil {
-			a.log.Info("held Box wrote to the forge", "box", id, "kind", d.Kind, "url", d.URL)
-		}
-		return err
+		return a.heldOutput(ctx, id, token, d)
 	}
 	if _, _, err := a.kind(ctx, id, token); err != nil {
 		return err
