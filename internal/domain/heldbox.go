@@ -19,7 +19,7 @@ type Box struct {
 	Name  BoxName // one per owner
 	Host  RunnerID
 	State HeldBoxState
-	// Reason is why a failed Box failed, in words a person reads.
+	// Reason is why a failed Box failed, or why an asleep one could not wake, in words a person reads.
 	Reason string
 	Task   TaskID // the task working in it now, empty for none
 	// SleepAfter is how long it runs with nothing working in it before it sleeps, zero for never.

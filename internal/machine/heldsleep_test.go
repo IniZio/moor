@@ -195,6 +195,39 @@ func TestAWakeThatRacesASleepEndsInOneState(t *testing.T) {
 	}
 }
 
+func TestAWakeTheHostRefusesLeavesTheBoxAsleepWithTheReasonAndTheNextWakeClearsIt(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	if err := k.h.c.SleepHeldBox(ctx, "kai", "api"); err != nil {
+		t.Fatal(err)
+	}
+	k.link.mu.Lock()
+	k.link.boxErr = &wire.Error{Code: wire.CodeRefused, Msg: "the disk is full"}
+	k.link.mu.Unlock()
+	err := k.h.c.StartHeldBox(ctx, "kai", "api")
+	var refused domain.BoxRefusal
+	if want := "Box api could not wake: the disk is full"; !errors.As(err, &refused) || string(refused) != want {
+		t.Fatalf("a wake the host refuses: %v, want %q", err, want)
+	}
+	if row, _ := k.boxRow(b.Key); row.State != domain.HeldBoxAsleep || row.Reason != "the disk is full" {
+		t.Fatalf("after the refused wake the row is %s with %q, want asleep with the reason", row.State, row.Reason)
+	}
+	k.queueHolding("q1", 1)
+	k.place()
+	if !k.link.started("q1") {
+		t.Fatal("q1 is still queued while the refused Box api is asleep")
+	}
+	k.link.mu.Lock()
+	k.link.boxErr = nil
+	k.link.mu.Unlock()
+	if err := k.h.c.StartHeldBox(ctx, "kai", "api"); err != nil {
+		t.Fatalf("the next wake: %v", err)
+	}
+	if row, _ := k.boxRow(b.Key); row.State != domain.HeldBoxRunning || row.Reason != "" || k.link.boxState(string(b.Key)) != "running" {
+		t.Fatalf("after the next wake the row is %s with %q over a Box %s, want running with no reason", row.State, row.Reason, k.link.boxState(string(b.Key)))
+	}
+}
+
 // twice has kai act on Box api by its name, then by its id.
 func (k *keepRig) twice(act func(context.Context, domain.Person, string) error) {
 	k.t.Helper()

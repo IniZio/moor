@@ -196,3 +196,16 @@ func TestAnAsleepHeldBoxReadsHowToWakeItForItsOwnerAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAsleepHeldBoxThatCouldNotWakeReadsWhyAndThatStartTriesAgain(t *testing.T) {
+	k := kaisBox()
+	k.boxes[0].State, k.boxes[0].Reason = domain.HeldBoxAsleep, "the disk is full"
+	h := heldServer(t, k)
+	wantIn(t, "kai's Boxes page", get(h, "/boxes", "text/html", "kai@example.com").Body.String(),
+		"Could not wake: the disk is full ssh api.moor or Start tries again.")
+	other := get(h, "/boxes", "text/html", "Mia").Body.String()
+	wantIn(t, "Mia's Boxes page", other, "the disk is full")
+	if strings.Contains(other, "Could not wake") || strings.Contains(other, "tries again") {
+		t.Error("Mia's page tells her to wake kai's Box")
+	}
+}
