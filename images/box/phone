@@ -1,34 +1,40 @@
 #!/bin/sh
 # phone up | down | adb <args> | install <apk>: the Box's Android phone, a container of the Box's Docker whose window
 # shows on the display beside the browser. The volume moor-phone-avd holds all it remembers, across Box stops.
-image=${MOOR_PHONE_IMAGE:-ghcr.io/inizio/moor-phone:1}
+image=${MOOR_PHONE_IMAGE:-ghcr.io/inizio/moor-phone:2}
 c=moor-phone
 usage() { echo "usage: phone up | phone down | phone adb <adb arguments> | phone install <app.apk>" >&2; exit 2; }
 running() { [ "$(docker inspect -f '{{.State.Running}}' $c 2>/dev/null)" = true ]; }
 booted() { [ "$(docker exec $c adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
 started() { docker logs $c 2>&1 | sed -n 's/^moor-phone: start //p' | tail -1; }
 anr() { docker exec $c adb shell dumpsys window 2>/dev/null | sed -n 's/.*mCurrentFocus=.*Application Not Responding: \([^}]*\)}.*/\1/p' | head -1; }
-# drawn: some pixel of the phone's window on the display is lit, as the status bar of a phone that draws always is.
+# drawn: the picture at the phone's window on the display is what Android shows, both scaled to 18x40 grey levels.
 drawn() {
   w=$(docker exec $c xwininfo -root -tree 2>/dev/null | sed -n 's/^ *\(0x[0-9a-f]*\) "Android Emulator - moor:.*/\1/p' | head -1)
   [ -n "$w" ] && info=$(docker exec $c xwininfo -id "$w" 2>/dev/null) || return 1
   g() { echo "$info" | sed -n "s/.*$1: *//p"; }
-  ffmpeg -loglevel error -f x11grab -video_size "$(g Width)x$(g Height)" -i ":0+$(g 'Absolute upper-left X'),$(g 'Absolute upper-left Y')" \
-    -frames:v 1 -vf format=gray,scale=32:32 -f rawvideo - 2>/dev/null | od -An -v -tu1 | tr -s ' ' '\n' | awk '$1 > 24 { lit = 1 } END { exit !lit }'
+  grey() { ffmpeg -loglevel error "$@" -frames:v 1 -vf format=gray,scale=18:40:flags=area -f rawvideo - 2>/dev/null | od -An -v -tu1 | tr -s ' \n' ' '; }
+  docker exec $c adb exec-out screencap >/tmp/phone-screen.raw 2>/dev/null &
+  shown=$(grey -f x11grab -video_size "$(g Width)x$(g Height)" -i ":0+$(g 'Absolute upper-left X'),$(g 'Absolute upper-left Y')")
+  wait $!
+  size=$(od -An -N8 -tu4 /tmp/phone-screen.raw | awk '{ print $1 "x" $2 }')
+  android=$(grey -f rawvideo -pixel_format rgba -video_size "$size" -skip_initial_bytes 16 -i /tmp/phone-screen.raw)
+  printf '%s\n%s\n' "$shown" "$android" | awk 'NR == 1 { n = split($0, a) } NR == 2 { m = split($0, b) }
+    END { if (n != 720 || m != 720) exit 1; for (i = 1; i <= n; i++) s += a[i] > b[i] ? a[i] - b[i] : b[i] - a[i]; exit s / n > 20 }'
 }
 loaded() { docker logs $c 2>&1 | sed -n "s/.*Successfully loaded snapshot '[^']*' using \([0-9]*\) ms.*/\1/p" | tail -1; }
 need() { running || { echo "phone: no phone is running; run phone up first" >&2; exit 1; }; }
 
-# verdict prints why the phone is not usable, or nothing once its window is lit 3 s running within $1 s.
 verdict() {
-  t1=$(date +%s) ok=0
-  while [ $ok -lt 3 ]; do
+  t1=$(date +%s)
+  until drawn; do
     hung=$(anr)
     [ -n "$hung" ] && { echo "$hung is not responding"; return; }
-    [ $(($(date +%s) - t1)) -ge "$1" ] && { echo "its window on the display stayed black for $1 s"; return; }
-    if drawn; then ok=$((ok + 1)); else ok=0; fi
+    [ $(($(date +%s) - t1)) -ge "$1" ] && { echo "its window on the display did not show the phone's screen for $1 s"; return; }
     sleep 1
   done
+  hung=$(anr)
+  [ -z "$hung" ] || echo "$hung is not responding"
 }
 
 usable() {
@@ -53,7 +59,8 @@ up() {
       docker pull -q "$image" >/dev/null || { echo "phone: could not pull $image; the repository's hosts must allow ghcr.io" >&2; exit 1; }
     fi
     docker rm -f $c >/dev/null 2>&1
-    docker run -d --name $c --network host --device /dev/kvm -v /tmp/.X11-unix:/tmp/.X11-unix:ro -e DISPLAY=:0 \
+    # --ipc host is the Box's own IPC namespace, where its X server runs: Mesa paints the window through X shared memory.
+    docker run -d --name $c --network host --ipc host --device /dev/kvm -v /tmp/.X11-unix:/tmp/.X11-unix:ro -e DISPLAY=:0 \
       -v moor-phone-avd:/root/.android -v /workspace:/workspace -v /share:/share "$image" >/dev/null || exit 1
   fi
   while ! booted; do

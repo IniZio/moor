@@ -41,6 +41,15 @@ and checksum.
   whose saved state will not load. `phone up` says which start it was. Its window sets a strut on the right edge, so
   openbox narrows the maximised browser beside it. The emulator's side toolbar docks behind the phone once the work area
   shrinks. The phone's own buttons and `phone adb` remain.
+  The emulator draws with `-gpu software`, which picks lavapipe for Vulkan and SwiftShader through ANGLE for GLES. With the older
+  `swiftshader_indirect`, System UI stopped responding at start in a Box held to 2 CPUs with two busy threads. The phone's
+  container runs with `--ipc host`, which is the Box's own IPC namespace, since the phone is a container of the Box's Docker.
+  The display's X server lives there, and Mesa paints the window through its shared memory. Without it the window stays grey.
+  `phone up` calls the phone ready once the picture at its window's place on the display matches `adb exec-out screencap`.
+  Both are scaled to 18x40 grey levels, and the mean difference must be at most 20. It measured 1.4 to 2.7 on six screens
+  the phone drew, 73.2 for a grey window without `--ipc host`, and 161.8 for another program's window over it.
+  The image writes its VERSION into the saved state. A state saved under another VERSION is not loaded. `phone up` cold
+  boots it with its data and says so.
   The image pins the emulator, platform-tools and system image revisions. A build fails when Google serves another
   revision, so bump the pins and VERSION together.
 - **PID 1 adopts what the entry starts.** The Box runs with `--init`, but the entry script ends by becoming the Box's

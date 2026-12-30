@@ -19,16 +19,21 @@ import (
 // phoneImage is the image the Box's phone command pulls when nothing overrides it.
 const phoneImage = "ghcr.io/inizio/moor-phone:"
 
+func phoneVersion(t *testing.T) string {
+	t.Helper()
+	version, err := os.ReadFile(filepath.Join("..", "..", "..", "images", "phone", "VERSION"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(version))
+}
+
 func TestThePhoneCommandPullsTheImageVersionThePhoneImageCarries(t *testing.T) {
 	cmd, err := os.ReadFile(filepath.Join("..", "..", "..", "images", "box", "phone"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	version, err := os.ReadFile(filepath.Join("..", "..", "..", "images", "phone", "VERSION"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := phoneImage + strings.TrimSpace(string(version)) + "}"; !strings.Contains(string(cmd), want) {
+	if want := phoneImage + phoneVersion(t) + "}"; !strings.Contains(string(cmd), want) {
 		t.Errorf("images/box/phone does not default to %q, the version images/phone/VERSION gives", want)
 	}
 }
@@ -53,7 +58,8 @@ func TestBoxPhone(t *testing.T) {
 		t.Fatalf("up: %v", err)
 	}
 	p := phoneBox{t: t, d: d, task: key.Task, box: d.name(key.Task, string(Box))}
-	p.load(image("phone"), phoneImage+"1")
+	tag := phoneImage + phoneVersion(t)
+	p.load(image("phone"), tag)
 	if out, err := inBox(d, key.Task, "agent-browser open 'data:text/html,browser' >/dev/null"); err != nil {
 		t.Fatalf("agent-browser open: %v: %s", err, out)
 	}
@@ -72,19 +78,16 @@ func TestBoxPhone(t *testing.T) {
 	p.keep()
 	p.kept("after the install")
 	p.leftAsItIs()
-
-	p.run("docker kill moor-phone >/dev/null")
-	p.up("cold start, its data kept: it stopped without phone down")
-	p.kept("after a hard kill")
+	p.covered()
 
 	p.says("phone down", "phone down: its state is saved; the next phone up resumes it")
 	p.browserFills("with the phone down")
 	p.up("from its saved state")
 	p.kept("after a clean stop")
 
-	p.resumeShortOfCPU(key)
+	p.busyBox(key)
 
-	p.run("phone down >/dev/null && docker run --rm --entrypoint truncate -v moor-phone-avd:/root/.android " + phoneImage + "1 " +
+	p.run("phone down >/dev/null && docker run --rm --entrypoint truncate -v moor-phone-avd:/root/.android " + tag + " " +
 		"-s 1M /root/.android/avd/moor.avd/snapshots/default_boot/ram.bin")
 	p.up("cold start, its data kept: the saved state did not load: ")
 	p.kept("after a saved state that did not load")
@@ -161,9 +164,8 @@ func (p phoneBox) up(kind string) {
 	p.draws(m[2])
 }
 
-// resumeShortOfCPU restarts the Box and resumes the phone with 0.15 of a CPU, as on a busy host: phone up may refuse
-// the phone and say why, but a phone it calls ready must draw. Either way the phone ends stopped unsaved.
-func (p phoneBox) resumeShortOfCPU(key Key) {
+// busyBox holds the restarted Box to 2 CPUs with two busy threads in it, where swiftshader_indirect hung System UI.
+func (p phoneBox) busyBox(key Key) {
 	p.t.Helper()
 	ctx := context.Background()
 	p.says("phone down", "phone down: its state is saved; the next phone up resumes it")
@@ -173,21 +175,33 @@ func (p phoneBox) resumeShortOfCPU(key Key) {
 	if _, err := p.d.StartBox(ctx, key, domain.MainBox, nil, nil); err != nil {
 		p.t.Fatal(err)
 	}
-	sh(p.t, "docker", "update", "--cpus", "0.15", p.box)
-	out, err := inBox(p.d, p.task, "phone up")
-	sh(p.t, "docker", "update", "--cpus", strconv.Itoa(runtime.NumCPU()), p.box)
-	switch m := ready.FindStringSubmatch(out); {
-	case err == nil && m != nil:
-		p.t.Logf("short of CPU: %s", out)
-		p.draws("a resume short of CPU")
-		p.run("docker kill moor-phone >/dev/null")
-	case err != nil && strings.Contains(out, "but not usable: "):
-		p.t.Logf("short of CPU: %s", out)
-	default:
-		p.t.Fatalf("phone up short of CPU said %q (%v), want a ready line or why the phone is not usable", out, err)
-	}
+	sh(p.t, "docker", "update", "--cpus", "2", p.box)
+	p.run("for i in 1 2; do nohup sha256sum /dev/zero >/dev/null 2>&1 & done")
+	defer func() {
+		p.run("pkill -x sha256sum")
+		sh(p.t, "docker", "update", "--cpus", strconv.Itoa(runtime.NumCPU()), p.box)
+	}()
+	p.up("from its saved state")
+	p.kept("after a resume in a busy Box")
+	p.run("docker kill moor-phone >/dev/null")
 	p.up("cold start, its data kept: it stopped without phone down")
-	p.kept("after a resume short of CPU")
+	p.kept("after a hard kill in a busy Box")
+}
+
+// covered puts another program's window over the running phone's, so the display shows no Android where it is.
+func (p phoneBox) covered() {
+	p.t.Helper()
+	_, w := p.phoneWindow()
+	p.run(fmt.Sprintf("(DISPLAY=:0 xev -geometry %dx%d+%d+%d >/dev/null 2>&1 &); sleep 1", w.w, w.h, w.x, w.y))
+	out, err := inBox(p.d, p.task, "phone up")
+	p.run("pkill -x xev")
+	if err == nil || !strings.Contains(out, "already running but not usable: ") || !strings.Contains(out, "left as it is") {
+		p.t.Errorf("phone up on a running phone whose window another window covers said %q (%v), want it to say the phone is not usable and leave it as it is", out, err)
+	}
+	p.t.Logf("a running phone whose window another window covers: %s", out)
+	start := time.Now()
+	p.says("phone up", "phone ready in 0 s: already running")
+	p.t.Logf("phone up on a running phone that draws took %.1f s", time.Since(start).Seconds())
 }
 
 // leftAsItIs hides the running phone's window from phone up, which finds the window by its name, so it reads black
