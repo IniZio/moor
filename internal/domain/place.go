@@ -4,8 +4,9 @@ import "slices"
 
 // Room is what one machine can take now, as its link last said.
 type Room struct {
-	Slots    int         // what the runner said it has
-	Free     int         // slots left after the holders and the tasks that wake now
+	Slots    int // what the host runs, as EffectiveSlots says
+	Free     int // slots left after the holders and the tasks that wake now
+	Taken    int
 	Holders  []TaskID    // the tasks whose slots are taken, woken and just claimed ones included
 	Wake     *QueuedTask // the waking task whose slots do not fit, nil when none
 	Updating bool
@@ -23,7 +24,7 @@ func (r Room) Same(o Room) bool {
 	if (r.Wake == nil) != (o.Wake == nil) || r.Wake != nil && *r.Wake != *o.Wake {
 		return false
 	}
-	return r.Slots == o.Slots && r.Free == o.Free && slices.Equal(r.Holders, o.Holders) &&
+	return r.Slots == o.Slots && r.Free == o.Free && r.Taken == o.Taken && slices.Equal(r.Holders, o.Holders) &&
 		r.Updating == o.Updating && r.Draining == o.Draining && r.Proto == o.Proto && r.Typed == o.Typed
 }
 
@@ -31,6 +32,7 @@ func (r Room) Same(o Room) bool {
 func (r Room) Claimed(id TaskID, slots int) Room {
 	r.Holders = append(slices.Clone(r.Holders), id)
 	r.Free = max(r.Free-slots, 0)
+	r.Taken += slots
 	return r
 }
 

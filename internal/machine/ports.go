@@ -22,6 +22,8 @@ type Store interface {
 	NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error)
 	// NoteSlots records how many slots the machine's runner has.
 	NoteSlots(ctx context.Context, id domain.RunnerID, slots int) error
+	// SetMachineSlots records the number of slots a person set for the machine, or clears it for nil.
+	SetMachineSlots(ctx context.Context, id domain.RunnerID, slots *int) error
 	// NoteShort records what the machine's host is short of while it holds tasks back, the zero value for nothing.
 	NoteShort(ctx context.Context, id domain.RunnerID, short domain.HostShort) error
 	NoteRoom(ctx context.Context, id domain.RunnerID, gen int64, room *domain.Room) (bool, error)

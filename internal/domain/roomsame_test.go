@@ -8,7 +8,7 @@ import (
 
 func fullRoom() domain.Room {
 	return domain.Room{
-		Slots: 4, Free: 1, Holders: []domain.TaskID{"t1", "t2"}, Wake: &domain.QueuedTask{ID: "t3", Slots: 2},
+		Slots: 4, Free: 1, Taken: 3, Holders: []domain.TaskID{"t1", "t2"}, Wake: &domain.QueuedTask{ID: "t3", Slots: 2},
 		Updating: true, Draining: true, Proto: 9, Typed: true,
 	}
 }
@@ -20,6 +20,7 @@ func TestTwoRoomsAreTheSameOnlyWhenEveryFieldIs(t *testing.T) {
 	}{
 		{"slots", func(r *domain.Room) { r.Slots = 5 }},
 		{"free", func(r *domain.Room) { r.Free = 0 }},
+		{"taken", func(r *domain.Room) { r.Taken = 5 }},
 		{"another holder", func(r *domain.Room) { r.Holders = []domain.TaskID{"t1", "t9"} }},
 		{"holders in another order", func(r *domain.Room) { r.Holders = []domain.TaskID{"t2", "t1"} }},
 		{"no waking task", func(r *domain.Room) { r.Wake = nil }},

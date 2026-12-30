@@ -75,6 +75,9 @@
   .mo-st-state[data-tone='warn'] .mo-st-state-word { color: var(--moor-needs); font-weight: var(--os-weight-strong); }
   .mo-st-state[data-tone='off'] .mo-st-state-word { color: var(--os-muted); }
   .mo-st-note { font-size: var(--os-text-small); line-height: var(--os-lh-small); }
+  .mo-st-slots { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .mo-st-slots-form { display: inline-flex; align-items: center; gap: 6px; }
+  .mo-st-slots-form .os-input { inline-size: 64px; }
   /* Beside the table's columns a state keeps its glyph and word whole, and its reason ends in an ellipsis. A Box's
      long branch clips in its cell, and the notes and the build output under a row wrap inside the pane. */
   @media (width >= 640px) {
