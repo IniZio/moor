@@ -57,7 +57,7 @@ templ boxesRows(rows []boxRowView) {
 					<span>{ v.By }</span>
 				</span>
 			</td>
-			<td class="mo-st-reach" data-part="meta" data-kind="muted">
+			<td class="mo-st-reach" data-part={ boxReachPart(v) } data-kind="muted">
 				if v.Mine {
 					<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-delete={ "/api/boxes/" + strconv.FormatInt(v.ID, 10) } hx-confirm={ "Delete Box " + v.Name + "? Its files go with it." } hx-swap="none">Delete</button>
 				}
@@ -76,6 +76,15 @@ templ boxesRows(rows []boxRowView) {
 			</td>
 		</tr>
 	}
+}
+
+// boxReachPart puts a Box's Delete, links and ssh line on a line of their own on a phone; with none of them the empty
+// cell stays a meta cell, which the phone list drops.
+func boxReachPart(v boxRowView) string {
+	if v.Mine || v.Enters() {
+		return "line"
+	}
+	return "meta"
 }
 
 // boxStatePart lets a state with a sentence after it wrap on its own line; a lone state word sits beside the host.
