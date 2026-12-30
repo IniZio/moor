@@ -34,8 +34,11 @@ CHECKS := $(CI_STATIC) test
 # CI runs ci-static, ci-unit and ci-store on one runner each, so a check in none of the three lists does not run.
 CI_UNIT := $(if $(STORE_TESTS),test-no-portal,test)
 CI_STORE := $(STORE_TESTS) $(DOCKER_TESTS)
+UNIT_PART ?=
+UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
+STORE_SHARD ?=
 
-.PHONY: terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -126,6 +129,7 @@ lint-held: $(CSS)
 lint-selftest:
 	sh lint/selftest.sh
 	sh scripts/host-slot-selftest.sh
+	sh scripts/ci-matrix-check.sh
 
 format:
 	golangci-lint fmt ./...
@@ -141,11 +145,16 @@ test-held: $(CSS)
 	sh scripts/no-leftovers.sh go test -race -count=1 ./...
 
 test-no-portal: $(CSS)
-	sh scripts/no-leftovers.sh go test -race -count=1 $$(go list ./... | grep -Ev '/cmd/portal$$|/internal/adapter/store(/|$$)')
+	$(if $(filter heavy,$(UNIT_PART)),go build ./... &&) sh scripts/no-leftovers.sh go test -race -count=1 $$(sh scripts/unit-pkgs.sh '$(UNIT_PART)' $(UNIT_HEAVY))
 
 # Store tests need a Postgres. make test skips them, test-store runs them and fails on any skip.
 test-store: $(CSS)
-	sh scripts/test-store.sh
+	STORE_SHARD='$(STORE_SHARD)' sh scripts/test-store.sh
+
+# test-quick is for iteration: Go's test cache on, no -race, and a Postgres container that stays up on one port, so a package nothing changed under is not run again. make ci is the gate.
+QUICK_PKGS ?= ./...
+test-quick:
+	@sh scripts/test-quick.sh $(QUICK_PKGS)
 
 binaries:
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/proxy/moor-proxy ./cmd/proxy
