@@ -25,7 +25,9 @@ type Box struct {
 	// SleepAfter is how long it runs with nothing working in it before it sleeps, zero for never.
 	SleepAfter time.Duration
 	// UsedAt is when a person's bytes last went into it, zero for never.
-	UsedAt    time.Time
+	UsedAt time.Time
+	// Holds only rises: by one each time a task takes the Box and each time one gives it back.
+	Holds     int64
 	CreatedAt time.Time
 	ChangedAt time.Time
 }
@@ -107,6 +109,16 @@ const heldBoxPrefix = "box-"
 // HeldBoxKey is the Docker key of the held Box of id, which its containers' labels and names carry as a task's id.
 func HeldBoxKey(id int64) TaskID { return TaskID(heldBoxPrefix + strconv.FormatInt(id, 10)) }
 
+// HeldBoxID is the id a held Box's key names, false for a key that names none.
+func HeldBoxID(key TaskID) (int64, bool) {
+	rest, ok := strings.CutPrefix(string(key), heldBoxPrefix)
+	if !ok {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(rest, 10, 64)
+	return id, err == nil && id > 0
+}
+
 // IsHeldBox says whether key names a held Box rather than a task.
 func IsHeldBox(key TaskID) bool { return strings.HasPrefix(string(key), heldBoxPrefix) }
 
@@ -134,6 +146,28 @@ func (b Box) Allows(by Person, act BoxAct, seesTask bool) error {
 		return fmt.Errorf("Box %s: %w", b.Key, ErrNotFound)
 	}
 	return fmt.Errorf("%s Box %s: %w", act, b.Key, ErrNotBoxOwner)
+}
+
+// Claimable says whether by may start a task in the Box now, and when not, why in words a person reads.
+func (b Box) Claimable(by Person) error {
+	if err := b.Allows(by, ActClaim, false); err != nil {
+		return err
+	}
+	switch b.State {
+	case HeldBoxCreating:
+		return BoxRefusal(fmt.Sprintf("Box %s is still being made, so a task cannot start in it yet.", b.Name))
+	case HeldBoxFailed:
+		return BoxRefusal(fmt.Sprintf("Box %s failed, so a task cannot start in it: %s", b.Name, b.Reason))
+	case HeldBoxStopped:
+		return BoxRefusal(fmt.Sprintf("Box %s is stopped, so a task cannot start in it.", b.Name))
+	case HeldBoxDeleted:
+		return fmt.Errorf("Box %s: %w", b.Key, ErrNotFound)
+	case HeldBoxRunning, HeldBoxAsleep:
+	}
+	if b.Task != "" {
+		return BoxRefusal(fmt.Sprintf("Box %s has task %s working in it. Start this task once that one ends, or in another Box.", b.Name, b.Task))
+	}
+	return nil
 }
 
 // BoxHolder is a held Box that takes a slot of its host with no task working in it, as a room names it.

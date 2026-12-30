@@ -110,6 +110,9 @@ type Task struct {
 	Boxes int
 	// SpecVersion is the version of SpecFileOf the task started under, 0 when it has none stored.
 	SpecVersion int
+	// InBox is the held Box the task was started in, empty for none, and for a task whose Box was deleted. It is set when
+	// the task is made and never changes.
+	InBox TaskID
 	// ArmRun is the id of the task its Try started, which is the task's own id for that task. It is empty for a task no
 	// Try measures. It is set when the task is made and never changes.
 	ArmRun TaskID
