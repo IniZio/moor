@@ -133,12 +133,8 @@ func join(ctx context.Context, args []string, env joinEnv) error {
 	if err != nil {
 		return err
 	}
-	if !o.enrolOnly && env.facts != nil {
-		f := env.facts(ctx)
-		f.Runners = slices.DeleteFunc(f.Runners, func(u string) bool { return o.id != "" && u == unitName(o.id) })
-		if err := printChecked(env.out, f); err != nil {
-			return fmt.Errorf("not joined: %w", err)
-		}
+	if err := checkBeforeJoin(ctx, o, env); err != nil {
+		return err
 	}
 	if o.id == "" {
 		if o, err = approveHost(ctx, o, args, env.out); err != nil {
@@ -157,6 +153,19 @@ func join(ctx context.Context, args []string, env joinEnv) error {
 	}
 	o.portal = linkAt
 	return start(ctx, o, env)
+}
+
+// checkBeforeJoin refuses a host that cannot run a task. This join's own runner, joined before, is no other runner.
+func checkBeforeJoin(ctx context.Context, o joinOptions, env joinEnv) error {
+	if o.enrolOnly || env.facts == nil {
+		return nil
+	}
+	f := env.facts(ctx)
+	f.Runners = slices.DeleteFunc(f.Runners, func(u string) bool { return o.id != "" && u == unitName(o.id) })
+	if err := printChecked(env.out, f); err != nil {
+		return fmt.Errorf("not joined: %w", err)
+	}
+	return nil
 }
 
 func say(w io.Writer, format string, args ...any) error {

@@ -105,23 +105,27 @@ func TestJoinScriptInstallsTheRunnerCheckedAgainstThePortalsSumAndJoins(t *testi
 	tarball := tarOf(t, "moor-runner", fakeRunner)
 	script := joinScriptOf(t, releasedConfig(), verifiedReleases{sum: sumOf(tarball)})
 	for _, c := range []struct{ arch, goarch string }{{"x86_64", "amd64"}, {"aarch64", "arm64"}} {
-		res := runJoin(t, script, joinRun{os: "Linux", arch: c.arch, tarball: tarball})
-		if res.exit != 0 || res.stderr != "" {
-			t.Fatalf("%s: exit %d, stdout %q, stderr %q", c.arch, res.exit, res.stdout, res.stderr)
-		}
-		if got, _ := os.ReadFile(filepath.Join(res.home, ".local", "bin", "moor-runner")); string(got) != fakeRunner {
-			t.Errorf("%s: installed runner %q", c.arch, got)
-		}
-		if want := "join -portal " + installPortal + "\n"; res.joined != want {
-			t.Errorf("%s: the runner ran as %q, want %q", c.arch, res.joined, want)
-		}
-		asset := installRelease + "/v" + installBuild + "/" + wire.RunnerAsset(installBuild, "linux", c.goarch)
-		if log, _ := os.ReadFile(res.curlLog); string(log) != asset+"\n" {
-			t.Errorf("%s: downloads were %q, want the tarball alone", c.arch, log)
-		}
-		if lines := strings.Count(res.stdout, "\n"); lines < 4 {
-			t.Errorf("%s: %d lines before the join, want one per step:\n%s", c.arch, lines, res.stdout)
-		}
+		wantJoined(t, c.arch, c.goarch, runJoin(t, script, joinRun{os: "Linux", arch: c.arch, tarball: tarball}))
+	}
+}
+
+func wantJoined(t *testing.T, arch, goarch string, res joinResult) {
+	t.Helper()
+	if res.exit != 0 || res.stderr != "" {
+		t.Fatalf("%s: exit %d, stdout %q, stderr %q", arch, res.exit, res.stdout, res.stderr)
+	}
+	if got, _ := os.ReadFile(filepath.Join(res.home, ".local", "bin", "moor-runner")); string(got) != fakeRunner {
+		t.Errorf("%s: installed runner %q", arch, got)
+	}
+	if want := "join -portal " + installPortal + "\n"; res.joined != want {
+		t.Errorf("%s: the runner ran as %q, want %q", arch, res.joined, want)
+	}
+	asset := installRelease + "/v" + installBuild + "/" + wire.RunnerAsset(installBuild, "linux", goarch)
+	if log, _ := os.ReadFile(res.curlLog); string(log) != asset+"\n" {
+		t.Errorf("%s: downloads were %q, want the tarball alone", arch, log)
+	}
+	if lines := strings.Count(res.stdout, "\n"); lines < 4 {
+		t.Errorf("%s: %d lines before the join, want one per step:\n%s", arch, lines, res.stdout)
 	}
 }
 

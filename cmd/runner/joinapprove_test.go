@@ -36,9 +36,11 @@ func (p *approvingPortal) serve(t *testing.T) string {
 		p.requests = append(p.requests, r.URL.Path+" "+string(seen))
 		switch r.URL.Path {
 		case "/signin/device":
-			_ = json.NewEncoder(w).Encode(map[string]any{"device_code": "dev-1", "user_code": "BCDF-GHJK",
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"device_code": "dev-1", "user_code": "BCDF-GHJK",
 				"verification_uri": "https://portal.example.test/signin/device", "verification_uri_complete": "https://portal.example.test/signin/device?code=BCDF-GHJK",
-				"interval": 0, "expires_in": 600})
+				"interval": 0, "expires_in": 600,
+			})
 		case "/signin/device/token":
 			if polls++; polls == 1 {
 				w.WriteHeader(http.StatusAccepted)
@@ -120,7 +122,9 @@ func TestJoinWithOnlyThePortalRefusesAHostThatCannotRunATaskBeforeAsking(t *test
 	p := &approvingPortal{}
 	url := p.serve(t)
 	env := s.env()
-	env.facts = func(context.Context) hostcheck.Facts { return hostcheck.Facts{Docker: "not found", KVM: true, Tun: true} }
+	env.facts = func(context.Context) hostcheck.Facts {
+		return hostcheck.Facts{Docker: "not found", KVM: true, Tun: true}
+	}
 	err := join(context.Background(), []string{"-portal", url}, env)
 	if err == nil || !strings.Contains(err.Error(), "Docker") {
 		t.Fatalf("err = %v, want a refusal naming Docker", err)
