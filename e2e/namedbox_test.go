@@ -149,6 +149,7 @@ func TestNamedBoxWebLoadsAPageFromBoxAPIAndPublishesIt(t *testing.T) {
 		name, _, _ := strings.Cut(s, " ")
 		t.Logf("%s holds %s", name, strings.TrimSpace(mustRun(t, "docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", name)))
 	}
+	endKeepWindow(t, l.svc, l.id)
 	eventually(t, 2*time.Minute, "the done task released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }
 

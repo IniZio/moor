@@ -91,6 +91,7 @@ func TestAReopenedTasksSecondSaveReplacesTheFirstSessionInTheBlobStore(t *testin
 	r.play(t, "wait also add a test\npublish /desk/page.html Done.\n", "<h1>Test added</h1>")
 	r.say("also add a test")
 	standinWait(t, r.desk, 2*time.Minute, "the first run done", taskIs(t, r.db, r.id, domain.Done))
+	endKeepWindow(t, r.svc, r.id)
 	eventually(t, 2*time.Minute, "the first run's containers released", func() bool { return len(remaining(t, r.prefix)) == 0 })
 	first, found, err := r.db.SavedSession(context.Background(), r.id)
 	if err != nil || !found || first.Run != 1 || len(first.Files) != 1 {
@@ -111,6 +112,7 @@ func TestAReopenedTasksSecondSaveReplacesTheFirstSessionInTheBlobStore(t *testin
 		got, found, err := r.db.SavedSession(context.Background(), r.id)
 		return err == nil && found && got.Run == 2
 	})
+	endKeepWindow(t, r.svc, r.id)
 	eventually(t, 2*time.Minute, "the second run's containers released", func() bool { return len(remaining(t, r.prefix)) == 0 })
 	second, _, err := r.db.SavedSession(context.Background(), r.id)
 	must(t, err)
@@ -146,6 +148,7 @@ func TestAnAgentThatDeclaresNoSessionSavesNothingAndTheRowsAndLogSayNothing(t *t
 	r.play(t, "wait also add a test\npublish /desk/page.html Done.\n", "<h1>Test added</h1>")
 	r.say("also add a test")
 	standinWait(t, r.desk, 2*time.Minute, "the task done", taskIs(t, r.db, r.id, domain.Done))
+	endKeepWindow(t, r.svc, r.id)
 	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, r.prefix)) == 0 })
 	if got, found, err := r.db.SavedSession(context.Background(), r.id); err != nil || found {
 		t.Errorf("the task has a saved session %+v (found %v, %v), want none", got, found, err)

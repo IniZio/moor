@@ -37,10 +37,10 @@ func proposeRig(t *testing.T) (fake *githubtest.Fake, desk string, id domain.Tas
 	must(t, err)
 	fake.SetBranchFile(proposeHome, "main", "README.md", "team home\n")
 	pt := &portal{
-		bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn,
+		bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn,
 		env: []string{"PORTAL_HOME_REPO=github.com/" + proposeHome, "PORTAL_HOME_GIT_BASE=" + home.URL(), "PORTAL_HOME_REFRESH=3s"},
 	}
-	runnerBin := build(t, dir, "cmd/runner")
+	runnerBin := build(t, "cmd/runner")
 	prefix := "moorpr-" + randHex(t, 4)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {

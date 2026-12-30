@@ -60,7 +60,7 @@ func newLazyTask(t *testing.T, o lazyOpts) *lazyTask {
 		must(t, os.MkdirAll(filepath.Dir(filepath.Join(home, name)), 0o755))
 		must(t, os.WriteFile(filepath.Join(home, name), []byte(text), 0o644))
 	}
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: append([]string{"PORTAL_HOME_DIR=" + home}, o.env...)}
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: append([]string{"PORTAL_HOME_DIR=" + home}, o.env...)}
 	if o.peers {
 		pt.env = append(pt.env, "PORTAL_INTERNAL_URL=http://"+pt.addr, "PORTAL_INTERNAL_SECRET="+peerSecret)
 	}
@@ -79,7 +79,7 @@ func newLazyTask(t *testing.T, o lazyOpts) *lazyTask {
 	if o.seed != "" {
 		src = startSeeded(t, dir, gitKey, o.seed)
 	}
-	l.id, l.svc, l.db, l.runner = startedFrom(t, pt, dir, src, runnerFlags{bin: build(t, dir, "cmd/runner"), prefix: l.prefix, extra: o.runner})
+	l.id, l.svc, l.db, l.runner = startedFrom(t, pt, dir, src, runnerFlags{bin: build(t, "cmd/runner"), prefix: l.prefix, extra: o.runner})
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, l.db, l.id, domain.Running))
 	return l
 }
@@ -115,6 +115,15 @@ func (l *lazyTask) boxNotes(t *testing.T) []string {
 		}
 	}
 	return out
+}
+
+// endKeepWindow ends the keep window of an ended task now, as a machine does that holds more ended tasks than it keeps,
+// so a test that goes on once the containers are released need not wait out the window. The window itself is the
+// subject of TestAnEndedTaskKeepsItsContainersForTheWindowThenThePortalReleasesThemAndRecordsIt alone.
+func endKeepWindow(t *testing.T, svc *task.Service, id domain.TaskID) {
+	t.Helper()
+	_, err := svc.ReleasedOverCap(context.Background(), id, 0)
+	must(t, err)
 }
 
 func (l *lazyTask) cancel(t *testing.T) {
@@ -230,7 +239,8 @@ func TestAQuestionPublishesWithNoBoxEverCreated(t *testing.T) {
 	if s, n := l.boxStates(t), l.boxNotes(t); len(s) != 0 || len(n) != 0 {
 		t.Errorf("Box rows %q and Box notes %q, want none", s, n)
 	}
-	t.Run("the keep window ends with nothing left by the task's label", func(t *testing.T) {
+	t.Run("the released task leaves nothing by its label", func(t *testing.T) {
+		endKeepWindow(t, l.svc, l.id)
 		eventually(t, time.Minute, "the done task released", func() bool {
 			labelled := docker(t, "ps", "-a", "-q", "--filter", "label=moor.product="+l.prefix)
 			return len(remaining(t, l.prefix)) == 0 && len(labelled) == 0

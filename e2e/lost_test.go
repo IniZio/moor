@@ -28,10 +28,10 @@ func newLostRig(t *testing.T) *lostRig {
 	dir := t.TempDir()
 	prefix := "moore2e-" + randHex(t, 4)
 	t.Cleanup(func() { leftBehind(t, prefix) })
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t)}
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t)}
 	pt.start(t)
 	k := &lostRig{pt: pt, prefix: prefix}
-	k.id, k.svc, k.db, k.runner = startedWith(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
+	k.id, k.svc, k.db, k.runner = startedWith(t, pt, build(t, "cmd/runner"), dir, prefix)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, k.db, k.id, domain.Running))
 	checkedOutBeside(t, k.db, k.id)
 	return k

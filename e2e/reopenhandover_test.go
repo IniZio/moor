@@ -41,6 +41,7 @@ func TestAReopenedTasksAgentReadsTheConversationSoFarThenTheMessage(t *testing.T
 	deskWrite(t, desk, "/desk/go", "")
 	eventually(t, 2*time.Minute, "the first run done on its publish", taskIs(t, l.db, l.id, domain.Done))
 	first := deskRead(t, desk, "/desk/heard.log")
+	endKeepWindow(t, l.svc, l.id)
 	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 
 	say("now update the docs")

@@ -135,5 +135,6 @@ func TestAPersonsOwnAgentAnswersATasksAskAndReadsItsResultOverMCP(t *testing.T) 
 		t.Errorf("ask_list after the answer: %q", got)
 	}
 	eventually(t, time.Minute, "the task done", taskIs(t, l.db, l.id, domain.Done))
+	endKeepWindow(t, l.svc, l.id)
 	eventually(t, 3*time.Minute, "the done task released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }

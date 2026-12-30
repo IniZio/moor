@@ -37,7 +37,7 @@ func startSubmodules(t *testing.T, dir string) repoSource {
 	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
 	name := "moorsrc-" + randHex(t, 4)
 	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+basic(mintedToken),
-		"-e", "REPO_AUTH=example-org/ui-kit.git "+basic(uiKitToken), "-v", gitServerBin(t, dir)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seedSubmodules)
+		"-e", "REPO_AUTH=example-org/ui-kit.git "+basic(uiKitToken), "-v", gitServerBin(t)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seedSubmodules)
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
 	eventually(t, 30*time.Second, "the repositories seeded", func() bool {
@@ -58,8 +58,8 @@ func TestATaskReachesOtherRepositoriesOnlyThroughTheAllowedList(t *testing.T) {
 	dir := t.TempDir()
 	fakeURL, keyFile := fakeGitHub(t, dir, "-repo-token", "ui-kit="+uiKitToken,
 		"-installed", "example-org/ui-kit", "-installed", "example-org/secret-lib", "-submodule", "example-org/shop-app=../ui-kit.git")
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
+	runnerBin := build(t, "cmd/runner")
 	prefix := "mooral-" + randHex(t, 4)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {

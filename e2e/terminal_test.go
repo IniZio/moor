@@ -185,8 +185,8 @@ func TestABrowserOnOneReplicaTypesIntoASessionLinkedToTheOther(t *testing.T) {
 			t.Errorf("left on the host: %v", left)
 		}
 	})
-	linked, viewing := replicas(t, pgtest.SchemaDSN(t), build(t, dir, "cmd/portal"))
-	id, svc := runningOn(t, linked, build(t, dir, "cmd/runner"), dir, prefix)
+	linked, viewing := replicas(t, pgtest.SchemaDSN(t), build(t, "cmd/portal"))
+	id, svc := runningOn(t, linked, build(t, "cmd/runner"), dir, prefix)
 
 	mia := attachTerm(t, viewing, id, "Mia", "steer")
 	mia.types(t, "hello-term\r")

@@ -37,6 +37,7 @@ func TestAnEndedTasksSessionIsSavedBeforeItsContainersAreReleased(t *testing.T) 
 	if err != nil || !strings.Contains(wrote, "heard also add a test") {
 		t.Fatalf("the standin's session file holds %q, %v", wrote, err)
 	}
+	endKeepWindow(t, l.svc, l.id)
 	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 
 	saved, found, err := l.db.SavedSession(context.Background(), l.id)

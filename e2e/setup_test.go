@@ -61,7 +61,7 @@ func TestARepositorysSetupLineRunsInTheBoxAtTheFirstCommandAndItsOutputIsKept(t 
 			t.Errorf("left on the host: %v", left)
 		}
 	})
-	id, svc := runningOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
+	id, svc := runningOn(t, pt, build(t, "cmd/runner"), dir, prefix)
 	box, desk := prefix+"-"+string(id)+"-box", prefix+"-"+string(id)+"-desk"
 
 	// The harness writes this file as it starts, which only the runner's session start does.
@@ -93,7 +93,7 @@ func TestAFailingSetupLineFailsTheFirstCommandWithItsOutputTailAndTheTaskRunsOn(
 	})
 	saveSetup(t, pt.dsn, "echo installing deps; echo 'no such package: left-pad' >&2; exit 4\n")
 	t.Cleanup(func() { leftBehind(t, prefix) })
-	id, svc, db := startedOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
+	id, svc, db := startedOn(t, pt, build(t, "cmd/runner"), dir, prefix)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
 	desk := prefix + "-" + string(id) + "-desk"
 	_, failure, code := deskShell(t, desk, "true")

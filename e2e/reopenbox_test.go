@@ -27,6 +27,7 @@ func TestAReopenedTasksFirstShellCommandStartsItsBoxAgain(t *testing.T) {
 		t.Fatalf("the done task's Box container is %s, want paused", got)
 	}
 	t.Logf("the paused Box holds %s", strings.TrimSpace(mustRun(t, "docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", box)))
+	endKeepWindow(t, l.svc, l.id)
 	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 
 	line := domain.MessageData{Role: domain.RolePerson, By: "mia", Text: "also add a test", Source: domain.SourceTyped, ID: "reopen-line", Held: domain.HeldStart}

@@ -3,7 +3,6 @@ package e2e
 import (
 	"context"
 	"encoding/base64"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -46,25 +45,17 @@ func startSeeded(t *testing.T, dir, secret, seed string) repoSource {
 	name := "moorsrc-" + randHex(t, 4)
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+secret))
 	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+auth,
-		"-v", gitServerBin(t, dir)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seed)
+		"-v", gitServerBin(t)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seed)
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
 	eventually(t, 30*time.Second, "the repository seeded", func() bool { return src.ref("refs/pull/7/head") != "" })
 	return src
 }
 
-func gitServerBin(t *testing.T, dir string) string {
+// gitServerBin is the static git server the seeded repositories run, built once for the run.
+func gitServerBin(t *testing.T) string {
 	t.Helper()
-	bin := dir + "/gitserver"
-	if _, err := os.Stat(bin); err == nil {
-		return bin
-	}
-	cmd := exec.Command("go", "build", "-o", bin, "./testdata/gitserver")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build the git server: %v: %s", err, out)
-	}
-	return bin
+	return compiled(t, "./testdata/gitserver", []string{"CGO_ENABLED=0"})
 }
 
 // runnerArgs are the image flags and the clone URL that points the runner's checkouts at the source.
@@ -102,8 +93,8 @@ func TestATaskStartsOnItsPullRequestHeadThroughAMintedTokenTheBoxNeverHolds(t *t
 	dsn := pgtest.SchemaDSN(t)
 	dir := t.TempDir()
 	fakeURL, keyFile := fakeGitHub(t, dir)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
+	runnerBin := build(t, "cmd/runner")
 	prefix := "moorco-" + randHex(t, 4)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {

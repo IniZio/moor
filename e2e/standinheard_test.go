@@ -25,5 +25,6 @@ func TestTheStandinsWaitIsMetByAMessageItHeardBeforeItsScript(t *testing.T) {
 	})
 	deskWrite(t, desk, "/desk/go", "")
 	standinWait(t, desk, 2*time.Minute, "the task done on its publish", taskIs(t, l.db, l.id, domain.Done))
+	endKeepWindow(t, l.svc, l.id)
 	eventually(t, 2*time.Minute, "the ended task's containers released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }
