@@ -67,7 +67,7 @@ func (c *Control) AllBoxes(ctx context.Context) ([]domain.Box, error) {
 // boxNameFor is name read as a Box name, or with none the first of box, box-2, box-3 and on that owner holds no Box of.
 func (c *Control) boxNameFor(ctx context.Context, owner domain.Person, name string) (domain.BoxName, error) {
 	if name != "" {
-		return domain.ParseBoxName(name) //nolint:wrapcheck // its error is the sentence a person reads
+		return domain.HeldBoxName(name) //nolint:wrapcheck // its error is the sentence a person reads
 	}
 	have, err := c.cfg.Boxes.Boxes(ctx, owner)
 	if err != nil {
