@@ -125,6 +125,6 @@ func (r *Runner) clone(ctx context.Context, j *job, s wire.ForgeClone, repo doma
 		im = *s.Images
 	}
 	b := r.fill(ctx, s.Fence, im, s.Repo, repo)
-	b.c.Guard = domain.IsHeldBox(domain.TaskID(s.Fence.Task))
+	b.c.Guard = domain.IsHeldBox(domain.TaskID(s.Task))
 	return r.checkOutBeside(ctx, j, s.Fence, b)
 }
