@@ -84,3 +84,20 @@ func (m *Memory) DeleteBox(_ context.Context, key domain.TaskID) error {
 	}
 	return nil
 }
+
+func (m *Memory) MoveBox(_ context.Context, key domain.TaskID, from, to domain.HeldBoxState, reason string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.boxes, func(b domain.Box) bool { return b.Key == key && b.State == from })
+	if i < 0 {
+		return fmt.Errorf("box %s %s: %w", key, from, domain.ErrNotFound)
+	}
+	m.boxes[i].State, m.boxes[i].Reason, m.boxes[i].ChangedAt = to, reason, at
+	return nil
+}
+
+func (m *Memory) AllBoxes(context.Context) ([]domain.Box, error) {
+	return m.boxesWhere(func(domain.Box) bool { return true }, func(a, b domain.Box) int {
+		return cmp.Or(cmp.Compare(a.Owner, b.Owner), cmp.Compare(a.Name, b.Name))
+	}), nil
+}

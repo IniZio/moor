@@ -28,6 +28,10 @@ type BoxStore interface {
 	SetBoxTask(ctx context.Context, key domain.TaskID, task domain.TaskID, at time.Time) error
 	// DeleteBox removes the Box's row.
 	DeleteBox(ctx context.Context, key domain.TaskID) error
+	// MoveBox records the Box's state, and why when it failed, only while it is in from: domain.ErrNotFound otherwise.
+	MoveBox(ctx context.Context, key domain.TaskID, from, to domain.HeldBoxState, reason string, at time.Time) error
+	// AllBoxes lists every held Box, by owner then name.
+	AllBoxes(ctx context.Context) ([]domain.Box, error)
 }
 
 // RunBoxes runs every held Box case on a fresh store.
@@ -42,6 +46,8 @@ func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
 		{"a Box keeps its state, host and task", boxMoves},
 		{"a deleted Box goes alone", boxDeletes},
 		{"a missing Box is not found", boxMissing},
+		{"a Box moves only from the state it is in, with its reason", boxMovesFrom},
+		{"every Box lists by owner then name", boxesAll},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -167,5 +173,39 @@ func boxMissing(t *testing.T, s BoxStore) {
 	}
 	if list, err := s.Boxes(ctx, "kai"); err != nil || len(list) != 0 {
 		t.Errorf("no Boxes lists %+v, %v", list, err)
+	}
+}
+
+func boxMovesFrom(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := makeBox(t, s, "kai", "api")
+	later := boxAt.Add(time.Minute)
+	if err := s.MoveBox(ctx, b.Key, domain.HeldBoxCreating, domain.HeldBoxFailed, "no image", later); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.BoxByKey(ctx, b.Key)
+	if err != nil || got.State != domain.HeldBoxFailed || got.Reason != "no image" || !got.ChangedAt.Equal(later) {
+		t.Fatalf("after the move %+v, %v, want failed with its reason", got, err)
+	}
+	if err := s.MoveBox(ctx, b.Key, domain.HeldBoxCreating, domain.HeldBoxRunning, "", later); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a move from creating of a failed Box: %v, want not found", err)
+	}
+	if got, _ := s.BoxByKey(ctx, b.Key); got.State != domain.HeldBoxFailed {
+		t.Errorf("the refused move left it %s", got.State)
+	}
+}
+
+func boxesAll(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	makeBox(t, s, "kai", "web")
+	makeBox(t, s, "ann", "db")
+	makeBox(t, s, "kai", "api")
+	list, err := s.AllBoxes(ctx)
+	var got []string
+	for _, b := range list {
+		got = append(got, string(b.Owner)+"/"+string(b.Name))
+	}
+	if want := []string{"ann/db", "kai/api", "kai/web"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("every Box %v, %v, want %v", got, err, want)
 	}
 }

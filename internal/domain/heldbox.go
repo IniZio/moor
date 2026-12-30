@@ -19,7 +19,9 @@ type Box struct {
 	Name  BoxName // one per owner
 	Host  RunnerID
 	State HeldBoxState
-	Task  TaskID // the task working in it now, empty for none
+	// Reason is why a failed Box failed, in words a person reads.
+	Reason string
+	Task   TaskID // the task working in it now, empty for none
 	// SleepAfter is how long it runs with nothing working in it before it sleeps, zero for never.
 	SleepAfter time.Duration
 	CreatedAt  time.Time
@@ -37,6 +39,15 @@ const (
 	HeldBoxFailed   HeldBoxState = "failed"
 	HeldBoxDeleted  HeldBoxState = "deleted"
 )
+
+// TakesSlot tells whether a Box in the state takes a slot of its host while no task works in it: one being made or
+// running does, one asleep, stopped, failed or deleted does not.
+func (s HeldBoxState) TakesSlot() bool { return s == HeldBoxCreating || s == HeldBoxRunning }
+
+// BoxRefusal is why moor made no held Box, in words a person reads.
+type BoxRefusal string
+
+func (r BoxRefusal) Error() string { return string(r) }
 
 // heldBoxPrefix starts the key of every held Box, which no task id or warm build has.
 const heldBoxPrefix = "box-"
