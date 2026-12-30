@@ -94,6 +94,7 @@ func (d *Docker) up(ctx context.Context, s Spec) error {
 	if cur, ok := newest(have); ok && cur.Newer(s.Key) {
 		return fmt.Errorf("%w: up %+v, the host has %+v", ErrStale, s.Key, cur)
 	}
+	s = s.joining(have)
 	l, err := d.converge(ctx, s, staleParts(s.parts(), s.Key, have))
 	if err != nil {
 		return err
@@ -109,6 +110,7 @@ func (d *Docker) revive(ctx context.Context, s Spec) error {
 	if cur, ok := newest(have); ok && cur.Newer(s.Key) {
 		return fmt.Errorf("%w: revive %+v, the host has %+v", ErrStale, s.Key, cur)
 	}
+	s = s.joining(have)
 	var down []Container
 	var gone []string
 	for _, p := range s.parts() {
@@ -145,7 +147,7 @@ func (d *Docker) converge(ctx context.Context, s Spec, stale []Part) (layout, er
 			return err
 		}},
 		{name: "images", run: func(ctx context.Context) error { return d.pull(ctx, s, stale) }},
-		{name: "volumes", run: func(ctx context.Context) error { return d.ensureVolumes(ctx, s.Key, taskVolumes) }},
+		{name: "volumes", run: func(ctx context.Context) error { return d.ensureVolumes(ctx, s.Key, s.volumes()) }},
 		{name: "setup", needs: []string{"images", "volumes"}, run: func(ctx context.Context) error { return d.initVolumes(ctx, s) }},
 	}
 	if err := runSteps(ctx, append(steps, d.partSteps(s, stale, &l)...)); err != nil {

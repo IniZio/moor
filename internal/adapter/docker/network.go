@@ -47,7 +47,7 @@ func (d *Docker) ensureNetworks(ctx context.Context, s Spec) (layout, error) {
 		byName[n.Name] = n
 	}
 	l := layout{spec: s}
-	for _, role := range []string{netInner, netDesk, netEgress} {
+	for _, role := range s.networks() {
 		n, ok := byName[d.name(s.Key.Task, role)]
 		if !ok {
 			if n, err = d.createNetwork(ctx, s.Key, role); err != nil {
@@ -59,6 +59,14 @@ func (d *Docker) ensureNetworks(ctx context.Context, s Spec) (layout, error) {
 		}
 	}
 	return l, nil
+}
+
+// networks are the roles of the networks s makes. A launch in a held Box makes no inner one: its desk joins the Box's.
+func (s Spec) networks() []string {
+	if s.In != "" {
+		return []string{netDesk, netEgress}
+	}
+	return []string{netInner, netDesk, netEgress}
 }
 
 func (l *layout) read(role string, n inspected) error {
