@@ -152,7 +152,7 @@ func (d *Docker) containers(ctx context.Context, filters ...string) ([]Container
 	for _, c := range got {
 		cs = append(cs, Container{
 			Part: Part(c.Config.Labels[labelPart]), Name: strings.TrimPrefix(c.Name, "/"), Addr: fixedAddr(c),
-			Key: keyOf(c.Config.Labels), State: c.State.Status, Running: c.State.Running, ExitCode: c.State.ExitCode,
+			Key: keyOf(c.Config.Labels), In: domain.TaskID(c.Config.Labels[labelIn]), State: c.State.Status, Running: c.State.Running, ExitCode: c.State.ExitCode,
 			FinishedAt: c.State.FinishedAt,
 		})
 	}

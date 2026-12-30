@@ -191,6 +191,9 @@ func reviveWaits(s wire.TaskStart, err error) error {
 
 func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed bool) (wire.TaskStartReply, error) {
 	var out wire.TaskStartReply
+	if err := r.heldBoxRuns(ctx, s.In); err != nil {
+		return out, err
+	}
 	if err := r.up(ctx, j, s, resumed); err != nil {
 		return out, err
 	}
@@ -199,6 +202,8 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 	var err error
 	var later []beside
 	switch {
+	case s.In != nil:
+		out, err = r.checkOutIn(ctx, j, s)
 	case s.Prefetch:
 		var commits []wire.RepoCommit
 		commits, later = r.placeRepos(ctx, j, s)
@@ -261,8 +266,11 @@ func (r *Runner) admit(ctx context.Context, j *job, f wire.Fence) (resumed bool,
 
 // up brings up the task's parts, the Box only for a start that wants it at once.
 func (r *Runner) up(ctx context.Context, j *job, s wire.TaskStart, resumed bool) error {
-	lazy := s.LazyBox || s.Prefetch
+	lazy := s.LazyBox || s.Prefetch || s.In != nil
 	box := Box{Fence: s.Fence, Proxies: s.Proxies, Note: r.upNote(j, s.Fence), NoBox: lazy}
+	if s.In != nil {
+		box.In = s.In.Task
+	}
 	if !lazy {
 		box.Env, box.Warm, box.EtcHosts = s.BoxEnv, s.Warm, s.EtcHosts
 	}

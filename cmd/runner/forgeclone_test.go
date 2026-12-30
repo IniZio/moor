@@ -58,6 +58,9 @@ func TestTwoClonesOfARepositoryGrantedMidRunCheckItOutOnceBesideTheSessionAndALa
 	if c.Dir != "docs-site" || c.Reader == nil || c.Reader.Fence != start.Fence || c.Reader.Images != portalImages || c.Ref != "" || c.Commit != "" {
 		t.Fatalf("the clone checks out %+v, want docs-site beside the launch on its images at the default branch's tip", c)
 	}
+	if c.Guard {
+		t.Fatal("a clone in a task's own Box is guarded, want it checked out as before: only a Box a person holds is")
+	}
 	second := cloneOf(g, cloneAsk(start, docsSite, "", ""))
 	close(g.host.readerGate)
 	wantTree(t, first, second)
