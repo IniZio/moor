@@ -128,6 +128,11 @@ templ startedFacts(v runView) {
 				}
 			}
 		}
+		if v.InBox != "" {
+			@detailRow("Works in") {
+				{ v.InBox }
+			}
+		}
 		@detailRow("Started by") {
 			if v.StartedBy != nil {
 				<a href={ templ.URL(v.StartedBy.Href) }>{ v.Facts.By }</a>

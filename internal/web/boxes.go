@@ -65,9 +65,10 @@ type boxRowView struct {
 	// Note says what an asleep Box waits for, in the words of the Box tab without its first sentence, and why a failed
 	// held Box failed.
 	Note string
-	// ID is a held Box's, zero for a task's, and Mine says the reader made it.
-	ID   int64
-	Mine bool
+	// ID is a held Box's, zero for a task's, and Mine says the reader made it. Shut says the reader may not enter the
+	// Box, a held Box its task works in that is not theirs.
+	ID         int64
+	Mine, Shut bool
 	// SleepAfter is a held Box's, as a person types it.
 	SleepAfter string
 }
@@ -81,7 +82,7 @@ var boxGlyphKinds = map[domain.BoxState]string{
 func (v boxRowView) Runs() bool { return v.State == boxShellStates[domain.BoxReady].word }
 
 // Enters tells whether a person may get into the Box from here, which goes through the task that works in it.
-func (v boxRowView) Enters() bool { return v.Runs() && v.Task != "" }
+func (v boxRowView) Enters() bool { return v.Runs() && v.Task != "" && !v.Shut }
 
 // Wakes tells whether the reader may wake the Box from here: their own held Box, asleep.
 func (v boxRowView) Wakes() bool {
@@ -94,7 +95,7 @@ func (v boxRowView) Sleeps() bool { return v.ID != 0 && v.Mine && v.Runs() }
 // SSH is the name to ssh into the Box: a task's, or a held Box's for its owner alone while it runs or sleeps, as ssh
 // wakes it.
 func (v boxRowView) SSH() string {
-	if v.Task == "" && !v.Sleeps() && !v.Wakes() {
+	if v.Shut || (v.Task == "" && !v.Sleeps() && !v.Wakes()) {
 		return ""
 	}
 	return v.Name + ".moor"
@@ -125,6 +126,7 @@ func (s *server) boxRows(ctx context.Context) ([]boxRowView, error) {
 			Name: b.SSH(), Box: b.Box.Name, Task: string(t.ID), Title: taskTitle(t), Key: t.StartedBy,
 			By: names.label(t.StartedBy), ByFull: names.of(t.StartedBy), Login: names.login(t.StartedBy),
 			Host: cmp.Or(hosts[t.Runner], string(t.Runner)), State: boxShellStates[state].word, Kind: boxGlyphKinds[state],
+			Shut: slices.ContainsFunc(held, func(h domain.Box) bool { return h.EntersTask(personOf(ctx), t) != nil }),
 		}
 		if state == domain.BoxAsleep {
 			out[i].Note = boxWakes + "."
