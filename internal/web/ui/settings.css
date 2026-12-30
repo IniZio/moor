@@ -26,6 +26,9 @@
   .mo-st-bad { color: var(--moor-bad); }
   .mo-st-bad .mo-glyph, .mo-st-problem .mo-glyph { display: inline-block; margin-inline-end: 6px; vertical-align: -3px; }
   .mo-st-foot { margin: 10px 8px 0; max-inline-size: 86ch; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-st-foot code { padding-inline: 2px; font-size: inherit; }
+  .mo-sv > .mo-st-foot:first-child { margin-block-end: 8px; }
+  .mo-st-enrol .mo-st-foot { margin: 6px 0 12px; }
   .mo-st-person { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 0; white-space: nowrap; }
   .mo-st-go { white-space: nowrap; }
   .mo-st-go > * + * { margin-inline-start: 4px; }

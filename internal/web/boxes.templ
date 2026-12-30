@@ -79,12 +79,21 @@ func boxStatePart(v boxRowView) string {
 	return "meta"
 }
 
-templ boxesScreen(p page, rows []boxRowView) {
+// getInLine is how a person gets into a Box from a terminal, with the one-time setup after it where the portal serves it.
+templ getInLine(install string) {
+	if install != "" {
+		<p class="mo-st-foot">Get in: <code class="mo-mono">ssh &lt;name&gt;.moor</code>. Set up once: <code class="mo-mono">{ install }</code>, <code class="mo-mono">moor login</code>, <code class="mo-mono">moor ssh-config</code></p>
+	} else {
+		<p class="mo-st-foot">To get in from your terminal: moor ssh-config, then ssh &lt;name&gt;.moor</p>
+	}
+}
+
+templ boxesScreen(p page, rows []boxRowView, install string) {
 	@layout(p, "settings", settingsBar("boxes", leadText(boxesLead(rows)), nil)) {
 		@settingsFrame(p, "boxes") {
 			<div class="mo-sv">
 				if len(rows) > 0 {
-					<p class="mo-st-foot">To get in from your terminal: moor ssh-config, then ssh &lt;name&gt;.moor</p>
+					@getInLine(install)
 				}
 				<table class="os-table mo-st-machines" data-row-actions="always" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Boxes">
 					<colgroup><col width="120"/><col/><col width="264"/><col data-hide="below-1200" width="120"/><col data-hide="below-1200" width="120"/><col width="300"/></colgroup>

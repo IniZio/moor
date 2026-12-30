@@ -98,7 +98,7 @@ func (s *server) boxesPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, boxesScreen(s.settingsPageData(r), rows))
+	render(w, r, http.StatusOK, boxesScreen(s.settingsPageData(r), rows, s.installLine()))
 }
 
 type jsonBox struct {
