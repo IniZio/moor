@@ -1,24 +1,16 @@
 package main
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
-	_ "embed"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -26,25 +18,11 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/runner"
+	"github.com/IniZio/moor/internal/runnerrelease"
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// releaseKeyText is the release key's public half, base64. Empty checks an update by the sha256 alone.
-//
-//go:embed release-key.pub
-var releaseKeyText string
-
-func releaseKey() (ed25519.PublicKey, error) {
-	s := strings.TrimSpace(releaseKeyText)
-	if s == "" {
-		return nil, nil
-	}
-	b, err := base64.StdEncoding.DecodeString(s)
-	if err != nil || len(b) != ed25519.PublicKeySize {
-		return nil, errors.New("the built-in release key is not a base64 ed25519 public key")
-	}
-	return b, nil
-}
+func releaseKey() (ed25519.PublicKey, error) { return runnerrelease.Key() } //nolint:wrapcheck // the key's own words
 
 // errRolledBack ends a new build that did not link in time, once the previous one is back in place.
 var errRolledBack = errors.New("this build did not link in time and the previous build is back in place")
@@ -52,7 +30,7 @@ var errRolledBack = errors.New("this build did not link in time and the previous
 const (
 	linkWindow = 2 * time.Minute
 	maxTarball = 512 << 20
-	binaryName = "moor-runner"
+	binaryName = runnerrelease.Binary
 )
 
 // updater swaps the binary at exe for a release build. Beside exe it keeps the previous binary, a pending file while
@@ -142,14 +120,7 @@ func (u updater) admit(w wire.Update) error {
 	if m, ok := u.rolledBack(); ok && m.Build == w.Build {
 		return fmt.Errorf("build %s was rolled back on this machine (%s); remove %s to let it try again", w.Build, m.Reason, u.markerFile())
 	}
-	name := wire.RunnerAsset(w.Build, runtime.GOOS, runtime.GOARCH)
-	if p, err := url.Parse(w.URL); err != nil || path.Base(p.Path) != name {
-		return fmt.Errorf("%s is not the tarball %s", w.URL, name)
-	}
-	if u.key != nil && !ed25519.Verify(u.key, wire.SumLine(w.SHA256, name), w.Signature) {
-		return fmt.Errorf("the checksum of build %s is not signed by the release key built into this runner", w.Build)
-	}
-	return nil
+	return runnerrelease.Admit(u.key, w, runtime.GOOS, runtime.GOARCH) //nolint:wrapcheck // the check's own words
 }
 
 func (u updater) fetch(ctx context.Context, w wire.Update) (string, error) {
@@ -158,9 +129,9 @@ func (u updater) fetch(ctx context.Context, w wire.Update) (string, error) {
 		return "", err
 	}
 	defer func() { _ = os.Remove(tgz) }()
-	sum, err := sha256Of(tgz)
+	sum, err := runnerrelease.SHA256Of(tgz)
 	if err != nil {
-		return "", err
+		return "", err //nolint:wrapcheck // the checksum's own words
 	}
 	if sum != w.SHA256 {
 		return "", fmt.Errorf("the tarball of build %s has sha256 %s, not %s", w.Build, sum, w.SHA256)
@@ -199,39 +170,8 @@ func (u updater) temp(suffix string, r io.Reader, mode os.FileMode) (string, err
 	return f.Name(), nil
 }
 
-func sha256Of(p string) (string, error) {
-	f, err := os.Open(p)
-	if err != nil {
-		return "", fmt.Errorf("checksum: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", fmt.Errorf("checksum: %w", err)
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
 func (u updater) unpack(tgz string) (string, error) {
-	f, err := os.Open(tgz)
-	if err != nil {
-		return "", fmt.Errorf("unpack: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	z, err := gzip.NewReader(f)
-	if err != nil {
-		return "", fmt.Errorf("unpack: %w", err)
-	}
-	tr := tar.NewReader(z)
-	for {
-		h, err := tr.Next()
-		if err != nil {
-			return "", fmt.Errorf("unpack: no %s in the tarball: %w", binaryName, err)
-		}
-		if h.Name == binaryName && h.Typeflag == tar.TypeReg {
-			return u.temp("", io.LimitReader(tr, maxTarball), 0o755)
-		}
-	}
+	return runnerrelease.Unpack(tgz, func(r io.Reader) (string, error) { return u.temp("", io.LimitReader(r, maxTarball), 0o755) }) //nolint:wrapcheck // the unpack's own words
 }
 
 // probe runs the new binary once with this runner's argv, so a build for another platform, a broken one, or one

@@ -92,7 +92,7 @@ func check(ctx context.Context, args []string, out io.Writer, p hostProbe) error
 
 func printChecked(out io.Writer, f hostcheck.Facts) error {
 	if err := f.Print(out); err != nil {
-		return err
+		return fmt.Errorf("print the check: %w", err)
 	}
 	if stop := f.Stopping(); len(stop) > 0 {
 		return fmt.Errorf("this host cannot run a task without %s", strings.Join(stop, ", "))

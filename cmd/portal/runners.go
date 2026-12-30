@@ -34,6 +34,7 @@ import (
 // runners serves the runner side of the portal: POST /runner/join and the link at GET /runner/link.
 type runners struct {
 	machines *machine.Service
+	releases *releases
 	control  *machine.Control
 	db       *store.Store
 	hs       *link.Server
@@ -76,6 +77,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn.ctx, rn.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
 	rel := releasesOf(cfg, rn.log)
+	rn.releases, _ = rel.(*releases)
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: from.reports, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
 		BoxEnv: ruleEnv(svc, from.specs, cfg.home.repo, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, nil, cfg.home.repo, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home, lockedSpec(db, cfg.home.repo))), EtcHosts: specEtcHosts(lockedSpec(db, cfg.home.repo)), Admit: admitStart(from.reads, from.home), Settings: db.LatestSettings, RepoSpec: newestOf(db), Home: cfg.home.repo, TaskSpec: ownSpec(db), Images: cfg.images, Lock: taskLocks(db, from.home, from.heads), Readable: readableRepos(svc, from.reads), Public: from.public, FillLock: db.FillLock, Cloned: db.RecordClone, Refused: svc.RecordBlocked, Usage: db.KeepUsage, Transcript: recordTranscript(tasks), Locked: db.LockedImages, Tick: cfg.linkTick, Holder: rn.holder, KeepEnded: cfg.keepEnded, CPUFloor: &cfg.cpuFloor, SwapFloor: cfg.swapFloorBytes(), Log: rn.log,
