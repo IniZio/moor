@@ -1,0 +1,70 @@
+package machine
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+// sshLink keeps the box.ssh ops it is asked.
+type sshLink struct {
+	*fakeLink
+	sshs []wire.BoxSSH
+}
+
+func (l *sshLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
+	if s, ok := body.(wire.BoxSSH); ok && op == wire.KindBoxSSH {
+		l.mu.Lock()
+		l.sshs = append(l.sshs, s)
+		l.mu.Unlock()
+	}
+	return l.fakeLink.Open(ctx, op, body, out)
+}
+
+const heldKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+
+func TestNoBoxIsMadeWithANameSSHReadsAsATasksBox(t *testing.T) {
+	k, l := makeRig(t, 2, wire.ProtoHeldBox)
+	for _, name := range []string{"t12", "t12-web"} {
+		if _, err := k.h.c.MakeBox(context.Background(), "kai", name); !errors.Is(err, domain.ErrTaskSSHName) {
+			t.Fatalf("make Box %s: %v, want the task ssh name refusal", name, err)
+		}
+	}
+	if all, _ := k.mem.AllBoxes(context.Background()); len(all) != 0 || len(l.makes) != 0 {
+		t.Fatalf("refused names left %d rows and %d box.make", len(all), len(l.makes))
+	}
+}
+
+func TestSSHIntoARunningHeldBoxOpensBoxSSHOnItsHostForItsOneLaunch(t *testing.T) {
+	k, _ := makeRig(t, 2, wire.ProtoHeldBox)
+	l := &sshLink{fakeLink: k.link}
+	k.h.link = l
+	t.Cleanup(k.h.c.hold(k.h))
+	b := k.holdBox("api", domain.HeldBoxRunning, "")
+	if _, here, err := k.h.c.TermHolder(context.Background(), b.Key); err != nil || !here {
+		t.Fatalf("the held Box's link: here %v, %v, want here", here, err)
+	}
+	st, err := k.h.c.BoxSSH(context.Background(), b.Key, domain.MainBox, heldKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	want := wire.BoxSSH{Fence: heldFence(b.Key), Key: heldKey}
+	if len(l.sshs) != 1 || l.sshs[0] != want {
+		t.Fatalf("box.ssh sent %+v, want %+v", l.sshs, want)
+	}
+}
+
+func TestAHeldBoxThatDoesNotRunHasNoSSH(t *testing.T) {
+	k, _ := makeRig(t, 2, wire.ProtoHeldBox)
+	l := &sshLink{fakeLink: k.link}
+	k.h.link = l
+	t.Cleanup(k.h.c.hold(k.h))
+	b := k.holdBox("api", domain.HeldBoxAsleep, "")
+	if _, err := k.h.c.BoxSSH(context.Background(), b.Key, domain.MainBox, heldKey); !errors.Is(err, domain.ErrNoSession) || len(l.sshs) != 0 {
+		t.Fatalf("ssh into an asleep held Box: %v, %d box.ssh, want no session and none sent", err, len(l.sshs))
+	}
+}

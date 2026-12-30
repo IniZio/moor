@@ -19,14 +19,14 @@ const HolderFresh = 60 * time.Second
 // when it took the machine's link. A task with no desk, or whose machine is gone, has no live session. One whose
 // machine no replica heard lately has its link moving, as during a deploy.
 func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, bool, error) {
-	t, err := c.deskOf(ctx, id)
+	host, _, err := c.launchOf(ctx, id)
 	if err != nil {
 		return "", false, err
 	}
-	if _, ok := c.held(t.Runner); ok {
+	if _, ok := c.held(host); ok {
 		return "", true, nil
 	}
-	m, err := c.cfg.Store.Machine(ctx, t.Runner)
+	m, err := c.cfg.Store.Machine(ctx, host)
 	if errors.Is(err, domain.ErrNotFound) {
 		return "", false, fmt.Errorf("terminal of %s: its host is gone: %w", id, domain.ErrNoSession)
 	}
@@ -40,6 +40,22 @@ func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, boo
 		return "", false, fmt.Errorf("terminal of %s: its link is starting or ending on this replica: %w", id, domain.ErrLinkMoving)
 	}
 	return m.Holder, false, nil
+}
+
+// launchOf is the host and launch that run the Boxes of id: a task's desk, or a held Box's one launch while it runs.
+func (c *Control) launchOf(ctx context.Context, id domain.TaskID) (domain.RunnerID, wire.Fence, error) {
+	if !domain.IsHeldBox(id) || c.cfg.Boxes == nil {
+		t, err := c.deskOf(ctx, id)
+		return t.Runner, fenceOf(t), err
+	}
+	b, err := c.cfg.Boxes.BoxByKey(ctx, id)
+	if err != nil {
+		return "", wire.Fence{}, fmt.Errorf("held Box %s: %w", id, err)
+	}
+	if b.State != domain.HeldBoxRunning {
+		return "", wire.Fence{}, fmt.Errorf("held Box %s is %s: %w", id, b.State, domain.ErrNoSession)
+	}
+	return b.Host, heldFence(b.Key), nil
 }
 
 func (c *Control) deskOf(ctx context.Context, id domain.TaskID) (domain.Task, error) {
@@ -71,8 +87,12 @@ func (c *Control) open(ctx context.Context, id domain.TaskID, op wire.Kind, body
 }
 
 func (c *Control) openOn(ctx context.Context, t domain.Task, op wire.Kind, body, out any) (Stream, error) {
-	id := t.ID
-	h, ok := c.held(t.Runner)
+	return c.openAt(ctx, t.Runner, t.ID, op, body, out)
+}
+
+// openAt opens op for id on the link of host, which this replica must hold.
+func (c *Control) openAt(ctx context.Context, host domain.RunnerID, id domain.TaskID, op wire.Kind, body, out any) (Stream, error) {
+	h, ok := c.held(host)
 	if !ok {
 		return nil, fmt.Errorf("terminal of %s: the link moved off this replica: %w", id, domain.ErrLinkMoving)
 	}
