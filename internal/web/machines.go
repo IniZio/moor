@@ -85,6 +85,19 @@ func (s *server) listMachines(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"machines": out})
 }
 
+// machineRoutes are the Machines page's calls, and the runner release a host is added with.
+func (s *server) machineRoutes(r chi.Router) {
+	r.Get("/api/machines", s.listMachines)
+	r.Get("/api/machines/events", s.machineEvents)
+	r.Get("/api/machines/{id}/ask", s.askMachine)
+	r.Get("/api/machines/{id}/menu", s.machineMenu)
+	r.Get("/api/runner/release", s.runnerRelease)
+	people := r.With(peopleOnly)
+	people.Post("/api/machines", s.addMachine)
+	people.Post("/api/machines/{id}/{action}", s.actOnMachine)
+	people.Delete("/api/machines/{id}", s.removeMachine)
+}
+
 // addMachine answers a page with the dialog that shows the join command, and anything else with the machine and
 // the command in JSON. Either way it is the one place the command shows.
 func (s *server) addMachine(w http.ResponseWriter, r *http.Request) {
@@ -96,7 +109,7 @@ func (s *server) addMachine(w http.ResponseWriter, r *http.Request) {
 	if isHTMX(r) {
 		w.Header().Set("HX-Trigger", machinesChanged)
 		minutes := int(e.ExpiresAt.Sub(s.now()).Round(time.Minute).Minutes())
-		render(w, r, http.StatusCreated, joinBox(string(e.Machine.ID), e.JoinCommand, minutes))
+		render(w, r, http.StatusCreated, joinBox(string(e.Machine.ID), e.JoinCommand, minutes, s.runnerGet()))
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"machine": s.jsonMachineOf(r, e.Machine, s.namesOf(r.Context(), e.Machine.EnrolledBy)), "join_command": e.JoinCommand})
