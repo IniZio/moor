@@ -306,6 +306,21 @@ func logIdle(t *testing.T, box string) {
 	t.Logf("idle memory %q, image %s bytes", reads, sh(t, "docker", "image", "inspect", "-f", "{{.Size}}", testImages.Box))
 }
 
+// browserFills waits for the agent's browser to fill the display above the panel, its page loaded: a
+// Box's desktop is drawn after the Box is ready, and until openbox maximises the window a click lands beside it.
+func browserFills(t *testing.T, d *Docker, task domain.TaskID) {
+	t.Helper()
+	var got string
+	for range 40 {
+		got, _ = inBox(d, task, "agent-browser eval '[screenX, screenY, outerWidth, outerHeight].join()'")
+		if got = strings.Trim(got, `"`); got == "0,0,1920,1040" {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Fatalf("the browser's x, y, width and height are %q, want 0,0,1920,1040: the whole display above the panel", got)
+}
+
 // clicked waits for the page's count to reach want, and fails if it reads anything else.
 func clicked(t *testing.T, d *Docker, task domain.TaskID, want string) {
 	t.Helper()
