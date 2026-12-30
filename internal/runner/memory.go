@@ -62,6 +62,9 @@ func swapFree(meminfo string) *uint64 {
 	return &bytes
 }
 
+// SwapFree is the SwapFree line of a /proc/meminfo, in bytes, and nil for no readable line.
+func SwapFree(meminfo string) *uint64 { return swapFree(meminfo) }
+
 func meminfoBytes(meminfo, name string) (uint64, bool, error) {
 	for line := range strings.Lines(meminfo) {
 		v, ok := strings.CutPrefix(line, name+":")

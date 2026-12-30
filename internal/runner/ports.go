@@ -218,6 +218,9 @@ type Host interface {
 	// Screen opens a viewer on the display of the task's running Box, passing its input on only when steer. Closing it
 	// ends the viewer in the Box.
 	Screen(ctx context.Context, task string, box domain.BoxName, steer bool) (io.ReadWriteCloser, error)
+	// SSH joins a stream to the SSH server of the task's running Box once key is among its authorised keys, adding it
+	// when absent. Closing it ends the connection.
+	SSH(ctx context.Context, task string, box domain.BoxName, key string) (io.ReadWriteCloser, error)
 	List(ctx context.Context) ([]Held, error)
 	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once
 	// for both, and an error names the image that failed.

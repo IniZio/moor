@@ -36,7 +36,7 @@ func TestOnlyAnImageThatWasPulledIsToldAndWithHowLongItTook(t *testing.T) {
 		Images: Images{Box: "example.test/box:absent", Desk: "example.test/desk:here", Relay: "example.test/relay:absent", Proxy: "example.test/proxy:here"},
 		Note:   func(phase, detail string) { told = append(told, domain.NoteText(phase, detail)) },
 	}}
-	if err := d.pull(context.Background(), l, parts); err != nil {
+	if err := d.pull(context.Background(), l.spec, parts); err != nil {
 		t.Fatal(err)
 	}
 	if len(told) != 4 {
@@ -115,7 +115,7 @@ func TestAStartThatArrivesMidPullWaitsOnThatPullAndIsToldSo(t *testing.T) {
 		Note:   func(phase, detail string) { told <- domain.NoteText(phase, detail) },
 	}}
 	started := make(chan error, 1)
-	go func() { started <- d.pull(context.Background(), l, parts) }()
+	go func() { started <- d.pull(context.Background(), l.spec, parts) }()
 	if got, want := within(t, "note that the start waits", told), domain.NoteText(domain.PhasePulling, box); got != want {
 		t.Fatalf("the start was told %q first, want %q while the pull is under way", got, want)
 	}

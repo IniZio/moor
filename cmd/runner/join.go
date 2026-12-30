@@ -23,6 +23,7 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/hostcheck"
 )
 
 type joinOptions struct {
@@ -71,6 +72,8 @@ type joinEnv struct {
 	probe   func(ctx context.Context, cfg link.AgentConfig) error
 	serve   func(ctx context.Context, o options) error
 	exe     func() (string, error)
+	// facts reads the host before a join that starts the runner. Nil reads nothing.
+	facts func(ctx context.Context) hostcheck.Facts
 }
 
 // hostEnv is this host: its systemd user manager if it has one, and this very binary.
@@ -79,7 +82,7 @@ func hostEnv() joinEnv {
 	if sd, err := systemd(); err == nil {
 		svc = sd
 	}
-	return joinEnv{out: os.Stdout, service: svc, probe: dialProbe, serve: serve, exe: executable}
+	return joinEnv{out: os.Stdout, service: svc, probe: dialProbe, serve: serve, exe: executable, facts: thisHost().read}
 }
 
 // noService is a host whose user systemd could not be found.
@@ -124,6 +127,11 @@ func join(ctx context.Context, args []string, env joinEnv) error {
 	linkAt, err := linkURL(o.portal)
 	if err != nil {
 		return err
+	}
+	if !o.enrolOnly && env.facts != nil {
+		if err := printChecked(env.out, env.facts(ctx)); err != nil {
+			return fmt.Errorf("not joined: %w", err)
+		}
 	}
 	key, err := keyFor(o.keyFile)
 	if err != nil {
