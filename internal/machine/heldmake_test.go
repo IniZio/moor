@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -101,8 +102,8 @@ func TestNoBoxIsMadeWhenNoHostHasAFreeSlotOrSpeaksBoxMake(t *testing.T) {
 		free, proto int
 		want        string
 	}{
-		{"no free slot", 0, wire.ProtoHeldBox, "this host has no free slot for Box api: its 2 slots are held by"},
-		{"an old runner", 1, wire.ProtoBoxSSH, "its runner speaks protocol 24, before 25, which carries it"},
+		{"no free slot", 0, wire.ProtoHeldBox, "No host has a free slot for Box api. engine-03's 2 slots are held by"},
+		{"an old runner", 1, wire.ProtoBoxSSH, "No host can make Box api yet. engine-03's runner is updating or too old"},
 	} {
 		k, l := makeRig(t, c.free, c.proto)
 		_, err := k.h.c.MakeBox(context.Background(), "kai", "api")
@@ -113,6 +114,49 @@ func TestNoBoxIsMadeWhenNoHostHasAFreeSlotOrSpeaksBoxMake(t *testing.T) {
 		k.settle()
 		if all, _ := k.mem.AllBoxes(context.Background()); len(all) != 0 || len(l.makes) != 0 {
 			t.Errorf("%s: %d rows and %d box.make, want none", c.name, len(all), len(l.makes))
+		}
+	}
+}
+
+func TestABoxRefusalIsOneSentenceAboutAHostForAPersonNotATask(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	linked := func(id, name string, r domain.Room) domain.Machine {
+		return domain.Machine{ID: domain.RunnerID(id), Name: name, PubKey: []byte{1}, Holder: "p1", HeardAt: now, Room: &r}
+	}
+	full := func(slots int, holders []domain.TaskID, boxes []domain.BoxHolder) domain.Room {
+		return domain.Room{Slots: slots, Taken: len(holders) + len(boxes), Holders: holders, Boxes: boxes, Proto: wire.ProtoHeldBox}
+	}
+	mia := []domain.BoxHolder{{Key: "box-1", Name: "api", Owner: "Mia"}}
+	for _, c := range []struct {
+		name string
+		ms   []domain.Machine
+		want string
+	}{
+		{"no host is linked", nil, "No host is linked to make Box web on. The Box can be made once a host has linked."},
+		{
+			"a full host",
+			[]domain.Machine{linked("r1", "build-queue", full(3, []domain.TaskID{"7", "8"}, mia))},
+			"No host has a free slot for Box web. build-queue's 3 slots are held by 2 running tasks and Box api of Mia.",
+		},
+		{
+			"a host held by Boxes alone",
+			[]domain.Machine{linked("r1", "build-queue", full(1, nil, mia))},
+			"No host has a free slot for Box web. build-queue's 1 slot is held by Box api of Mia.",
+		},
+		{"several full hosts name the one with most slots", []domain.Machine{
+			linked("r1", "small", full(2, []domain.TaskID{"7", "8"}, nil)),
+			linked("r2", "big", full(5, []domain.TaskID{"1", "2", "3", "4", "5"}, nil)),
+			linked("r3", "mid", full(3, []domain.TaskID{"9", "10", "11"}, nil)),
+		}, "No host has a free slot for Box web. big's 5 slots are held by 5 running tasks."},
+		{
+			"a runner too old",
+			[]domain.Machine{linked("r1", "engine-03", domain.Room{Slots: 2, Free: 1, Proto: wire.ProtoBoxSSH})},
+			"No host can make Box web yet. engine-03's runner is updating or too old, and the Box can be made once it has updated.",
+		},
+	} {
+		host, why := hostForBox("web", c.ms, nil, now)
+		if host != "" || why != c.want {
+			t.Errorf("%s: host %q, refusal %q, want %q", c.name, host, why, c.want)
 		}
 	}
 }

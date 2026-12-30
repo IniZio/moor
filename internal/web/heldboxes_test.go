@@ -93,7 +93,7 @@ func TestMakingABoxAnswersItAsTheListShowsItOrOneSentenceWhyNot(t *testing.T) {
 		want string
 	}{
 		{domain.ErrExists, "You already have a Box named web."},
-		{domain.BoxRefusal("this host has no free slot for Box web"), "this host has no free slot for Box web"},
+		{domain.BoxRefusal("No host has a free slot for Box web."), "No host has a free slot for Box web."},
 	} {
 		k.err = c.err
 		w := ask(heldServer(t, k), http.MethodPost, "/api/boxes", `{"name":"web"}`, "kai@example.com")
@@ -108,14 +108,14 @@ func TestMakingABoxAnswersItAsTheListShowsItOrOneSentenceWhyNot(t *testing.T) {
 
 func TestAMakeFromThePageShowsItsRefusalAsAToast(t *testing.T) {
 	k := kaisBox()
-	k.err = domain.BoxRefusal("this host has no free slot for Box web")
+	k.err = domain.BoxRefusal("No host has a free slot for Box web.")
 	r := httptest.NewRequest(http.MethodPost, "/api/boxes", strings.NewReader("name=web"))
 	r.Header.Set("X-User", "kai@example.com")
 	r.Header.Set("HX-Request", "true")
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	heldServer(t, k).ServeHTTP(w, r)
-	if w.Code != http.StatusConflict || w.Header().Get("HX-Reswap") != "none" || !strings.Contains(w.Body.String(), "this host has no free slot for Box web") || !strings.Contains(w.Body.String(), "os-toast") {
+	if w.Code != http.StatusConflict || w.Header().Get("HX-Reswap") != "none" || !strings.Contains(w.Body.String(), "No host has a free slot for Box web.") || !strings.Contains(w.Body.String(), "os-toast") {
 		t.Fatalf("a refused make from the page: %d %v %s, want 409 with the sentence in a toast", w.Code, w.Header(), w.Body)
 	}
 	page := ask(heldServer(t, kaisBox()), http.MethodGet, "/boxes", "", "kai@example.com")
