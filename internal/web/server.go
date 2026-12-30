@@ -119,6 +119,8 @@ type Deps struct {
 	Terms       Terminals
 	// Shells opens a shell in a task's Box. Left nil, the portal serves none.
 	Shells BoxShells
+	// SSH joins a person's ssh to a Box's SSH server. Left nil, the portal carries none.
+	SSH BoxSSHs
 	// Screens opens a viewer on a Box's display. Left nil, the portal shows no screen.
 	Screens BoxScreens
 	// ScreenLog keeps who took over and handed back a task's screen. Left nil, none is kept; the agent is told all the same.
@@ -254,6 +256,9 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Post("/api/tasks", s.startTask)
 		r.Get("/api/tasks/events", s.taskListEvents)
 		s.taskRoutes(r)
+		if s.deps.SSH != nil {
+			r.Get("/api/ssh/{name}", s.boxSSH)
+		}
 		s.personAskRoutes(r)
 		s.notifyRoutes(r)
 		s.inboxRoutes(r)
