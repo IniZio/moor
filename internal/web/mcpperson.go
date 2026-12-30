@@ -102,6 +102,7 @@ type taskStartArgs struct {
 	Harness    string   `json:"harness,omitempty" jsonschema:"the agent to run, such as claude; left out, the settings' default"`
 	Forge      []string `json:"forge,omitempty" jsonschema:"what the task may do on its repository: read, push, pull_request, comment, review, label; left out, what the repository's settings give prompts, else read; an empty list, none"`
 	Key        string   `json:"key,omitempty" jsonschema:"your own name for this start: the same key with the same repository and prompt starts one task, however often you send it"`
+	Box        string   `json:"box,omitempty" jsonschema:"a Box of your own, by name or id, for the task to work in; it starts at once, and the Box stays yours after it"`
 }
 
 type resultReadArgs struct {
@@ -183,7 +184,7 @@ func oneLine(text string) string {
 }
 
 func (p personScope) start(ctx context.Context, s *server, in taskStartArgs) (*mcp.CallToolResult, any, error) {
-	started, err := s.beginTask(ctx, startBody{Repository: in.Repository, Prompt: in.Prompt, Harness: in.Harness, Forge: in.Forge}, in.Key)
+	started, err := s.beginTask(ctx, startBody{Repository: in.Repository, Prompt: in.Prompt, Harness: in.Harness, Forge: in.Forge, Box: in.Box}, in.Key)
 	var refused *startRefusal
 	if errors.As(err, &refused) {
 		return toolRefusal(refused.why + "\n"), nil, nil
@@ -194,7 +195,11 @@ func (p personScope) start(ctx context.Context, s *server, in taskStartArgs) (*m
 	if err != nil {
 		return nil, nil, err
 	}
-	return toolText(fmt.Sprintf("task %s is %s on %s\n", started.ID, started.State, started.Repo.Path)), nil, nil
+	where := ""
+	if started.box.Key != "" {
+		where = " in Box " + string(started.box.Name)
+	}
+	return toolText(fmt.Sprintf("task %s is %s on %s%s\n", started.ID, started.State, started.Repo.Path, where)), nil, nil
 }
 
 func (p personScope) result(ctx context.Context, s *server, in resultReadArgs) (*mcp.CallToolResult, any, error) {

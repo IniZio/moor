@@ -1,0 +1,102 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// boxStarts answers a start in a Box as the machine control does: mia's Box api, or the error err when set, and keeps
+// the hosts it was asked to take Boxes on.
+type boxStarts struct {
+	err   error
+	taken []domain.RunnerID
+}
+
+func (b *boxStarts) BoxToStartIn(_ context.Context, by domain.Person, ref string) (domain.Box, error) {
+	if b.err != nil {
+		return domain.Box{}, b.err
+	}
+	if ref != "api" && ref != "3" {
+		return domain.Box{}, fmt.Errorf("box %q: %w", ref, domain.ErrNotFound)
+	}
+	return domain.Box{ID: 3, Key: domain.HeldBoxKey(3), Owner: by, Name: "api", Host: "m1", State: domain.HeldBoxRunning}, nil
+}
+
+func (b *boxStarts) TakeBoxes(_ context.Context, host domain.RunnerID) {
+	b.taken = append(b.taken, host)
+}
+
+func boxStartRig(starts *boxStarts) *personRig {
+	g := newPersonRig()
+	g.tune = func(_ *Config, d *Deps) { d.BoxStarts = starts }
+	return g
+}
+
+func TestAStartThatNamesABoxQueuesTheTaskInItTakesItAtOnceAndNamesIt(t *testing.T) {
+	starts := &boxStarts{}
+	g := boxStartRig(starts)
+	srv := g.portal(t)
+	code, body := status(t, http.MethodPost, srv.URL, "mia.session", "/api/tasks", `{"repository":"example-org/shop-web","prompt":"go","box":"api"}`)
+	var got struct {
+		Task struct{ ID string }
+		Box  string
+	}
+	if code != http.StatusCreated || json.Unmarshal([]byte(body), &got) != nil || got.Box != "api" {
+		t.Fatalf("%d %s, want the task made and the Box named", code, body)
+	}
+	if task, err := g.mem.Load(context.Background(), domain.TaskID(got.Task.ID)); err != nil || task.InBox != domain.HeldBoxKey(3) {
+		t.Errorf("task %s is in Box %q, %v, want box-3", got.Task.ID, task.InBox, err)
+	}
+	if !slices.Equal(starts.taken, []domain.RunnerID{"m1"}) {
+		t.Errorf("took Boxes on %v, want m1 at once", starts.taken)
+	}
+	text, isErr := asPerson(t, srv, "mia.session", "task_start", map[string]any{"repository": "example-org/shop-web", "prompt": "go", "box": "api"})
+	if isErr || text != "task 42 is queued on example-org/shop-web in Box api\n" {
+		t.Errorf("the tool said %v %q, want the task in Box api", isErr, text)
+	}
+}
+
+func TestAStartInABoxTheCallerCannotUseIsRefusedWithTheSentenceAndMakesNoTask(t *testing.T) {
+	busy := domain.BoxRefusal("Box api has task 41 working in it. Start this task once that one ends, or in another Box.")
+	for _, c := range []struct {
+		err  error
+		ref  string
+		code int
+		want string
+	}{
+		{busy, "api", http.StatusConflict, string(busy)},
+		{fmt.Errorf("claim Box box-3: %w", domain.ErrNotBoxOwner), "3", http.StatusForbidden, "Only the person who made this Box can change it."},
+		{nil, "web", http.StatusNotFound, "You have no Box named web."},
+	} {
+		starts := &boxStarts{err: c.err}
+		g := boxStartRig(starts)
+		srv := g.portal(t)
+		code, body := status(t, http.MethodPost, srv.URL, "mia.session", "/api/tasks", `{"repository":"example-org/shop-web","prompt":"go","box":"`+c.ref+`"}`)
+		var sent struct{ Error string }
+		_ = json.Unmarshal([]byte(body), &sent)
+		if code != c.code || sent.Error != c.want {
+			t.Errorf("box %s: %d %q, want %d %q", c.ref, code, sent.Error, c.code, c.want)
+		}
+		text, isErr := asPerson(t, srv, "mia.session", "task_start", map[string]any{"repository": "example-org/shop-web", "prompt": "go", "box": c.ref})
+		if !isErr || text != c.want+"\n" {
+			t.Errorf("the tool, box %s: %v %q, want %q", c.ref, isErr, text, c.want)
+		}
+		if n := len(g.mem.Tasks()); n != 0 || len(starts.taken) != 0 {
+			t.Errorf("box %s: a refused start made %d tasks and took Boxes on %v", c.ref, n, starts.taken)
+		}
+	}
+}
+
+func TestAStartThatNamesABoxOnAPortalWithNoneIsRefused(t *testing.T) {
+	g := newPersonRig()
+	code, body := status(t, http.MethodPost, g.portal(t).URL, "mia.session", "/api/tasks", `{"repository":"example-org/shop-web","prompt":"go","box":"api"}`)
+	if code != http.StatusNotFound || len(g.mem.Tasks()) != 0 {
+		t.Errorf("%d %s with %d tasks, want refused and none made", code, body, len(g.mem.Tasks()))
+	}
+}

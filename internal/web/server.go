@@ -196,6 +196,7 @@ type Deps struct {
 	BoxList BoxLister
 	// HeldBoxes makes, deletes and lists the Boxes people hold. Left nil, the Boxes page lists none and offers no New Box.
 	HeldBoxes HeldBoxKeeper
+	BoxStarts BoxStarts
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }
