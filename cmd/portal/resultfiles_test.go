@@ -208,14 +208,14 @@ func TestAnExpiredTamperedOrOtherFilesSignatureIsRefused(t *testing.T) {
 	tokens := newTokens(r.key)
 	query := func(exp, sig string) string { return url.Values{"exp": {exp}, "sig": {sig}}.Encode() }
 	for name, raw := range map[string]string{
-		"expired":             query(tokens.signFile(domain.TaskID(id), 1, "shots/home page.png", time.Now().Add(-time.Second))),
-		"its expiry extended": query("99999999999", q.Get("sig")),
-		"its MAC changed":     query(q.Get("exp"), q.Get("sig")[:len(q.Get("sig"))-2]+"AA"),
-		"for another file":    r.signed(id, "1", "report/run.webm").RawQuery,
-		"for version 2":       query(tokens.signFile(domain.TaskID(id), 2, "shots/home page.png", time.Now().Add(time.Hour))),
-		"for another task":    r.signed(other, "1", "shots/home page.png").RawQuery,
-		"with no signature":   "",
-		"made-up":             "exp=1&sig=x",
+		"expired":               query(tokens.signFile(domain.TaskID(id), 1, "shots/home page.png", time.Now().Add(-time.Second))),
+		"its expiry extended":   query("99999999999", q.Get("sig")),
+		"made with another key": query(newTokens([]byte("another key")).signFile(domain.TaskID(id), 1, "shots/home page.png", time.Now().Add(time.Hour))),
+		"for another file":      r.signed(id, "1", "report/run.webm").RawQuery,
+		"for version 2":         query(tokens.signFile(domain.TaskID(id), 2, "shots/home page.png", time.Now().Add(time.Hour))),
+		"for another task":      r.signed(other, "1", "shots/home page.png").RawQuery,
+		"with no signature":     "",
+		"made-up":               "exp=1&sig=x",
 	} {
 		if got := r.anon(&url.URL{Path: good.Path, RawQuery: raw}); got.code != http.StatusForbidden {
 			t.Errorf("a signature %s: status %d, want 403", name, got.code)
