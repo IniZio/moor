@@ -36,6 +36,7 @@ var ops = map[wire.Kind]handler{
 	wire.KindBoxShell:       (*Runner).boxShell,
 	wire.KindBoxScreen:      (*Runner).boxScreen,
 	wire.KindBoxSSH:         (*Runner).boxSSH,
+	wire.KindBoxMake:        (*Runner).boxMake,
 	wire.KindTermRead:       (*Runner).termRead,
 	wire.KindTermSend:       (*Runner).termSend,
 	wire.KindTermTools:      (*Runner).termTools,

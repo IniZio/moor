@@ -306,25 +306,33 @@ func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxN
 	if err != nil {
 		return "", fmt.Errorf("box of %s: tasks on the host: %w", t.ID, err)
 	}
+	boxes, err := h.heldOn(ctx)
+	if err != nil {
+		return "", fmt.Errorf("box of %s: %w", t.ID, err)
+	}
 	hs := holders(on)
 	up := wire.ListedTask{Fence: fenceOf(t), Parts: []wire.ListedPart{{Name: name.Part(), State: "running"}}}
 	held, loose := slotParts(hs, listed.Tasks)
-	with := slotsTaken(hs, append(listed.Tasks, up))
+	boxed := heldSlots(hs, boxes)
+	with := slotsWith(hs, append(listed.Tasks, up), boxes)
 	slots := h.slotsOf(m)
-	if with <= held+loose || with <= slots {
+	if with <= held+loose+len(boxed) || with <= slots {
 		return "", nil
 	}
-	return noFreeSlot(name, slots, len(hs), loose), nil
+	return noFreeSlot(name, slots, len(hs), loose, boxed), nil
 }
 
 // noFreeSlot is the refusal of a Box for want of a slot: the running tasks hold the slots, and so do the loose Boxes of
 // tasks that hold none, when there are any.
-func noFreeSlot(name domain.BoxName, slots, tasks, loose int) string {
-	by := counted(tasks, "running task", "running tasks")
+func noFreeSlot(name domain.BoxName, slots, tasks, loose int, boxed []domain.BoxHolder) string {
+	by := []string{counted(tasks, "running task", "running tasks")}
 	if loose > 0 {
-		by += " and " + counted(loose, "more running Box", "more running Boxes")
+		by = append(by, counted(loose, "more running Box", "more running Boxes"))
 	}
-	return fmt.Sprintf("this host has no free slot for Box %s: its %d slots are held by %s. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\"", name, slots, by)
+	for _, b := range boxed {
+		by = append(by, b.Said(string(b.Owner)))
+	}
+	return fmt.Sprintf("this host has no free slot for Box %s: its %d slots are held by %s. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\"", name, slots, andList(by))
 }
 
 func counted(n int, one, many string) string {

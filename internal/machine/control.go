@@ -18,7 +18,9 @@ import (
 // has none. An error holds the start back to the next tick, since a start with no line would skip a setup the
 // repository has, except a *RefusedStart, which fails the task with its reason. Zero Tick takes the default.
 type ControlConfig struct {
-	Store   Store
+	Store Store
+	// Boxes, when set, reads the Boxes people hold. Without it a host holds none.
+	Boxes   HeldBoxes
 	Tasks   Tasks
 	Clock   Clock
 	Access  func(t domain.Task) wire.ProxyAccess
@@ -171,6 +173,8 @@ type holding struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	starting map[domain.TaskID]bool
+	// settling holds each held Box a make or a delete is under way for on this link.
+	settling map[domain.TaskID]bool
 	// saves holds each launch whose session save began on this link, true while it runs.
 	sessionSaves map[wire.Fence]bool
 	sessions     map[domain.TaskID]wire.TaskWatchLine

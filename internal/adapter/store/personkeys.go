@@ -35,7 +35,7 @@ var personColumns = []personColumn{
 	columnOf("tasks", "started_by"), columnOf("tasks", "token_owner"), columnOf("machines", "enrolled_by"),
 	columnOf("settings_documents", "saved_by"), keyedColumnOf("person_secrets", "person", "connection"),
 	keyedColumnOf("notify_levels", "person", "scope"), keyedColumnOf("task_seen", "person", "task_id"),
-	columnOf("push_subscriptions", "person"),
+	columnOf("push_subscriptions", "person"), columnOf("boxes", "owner"),
 }
 
 // Logins reads the logins of the forge accounts among keys that signed in here.

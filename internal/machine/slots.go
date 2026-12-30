@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -25,14 +26,18 @@ func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, d
 	if err != nil {
 		return nil, domain.Room{}, fmt.Errorf("tasks on the host: %w", err)
 	}
+	boxes, err := h.heldOn(ctx)
+	if err != nil {
+		return nil, domain.Room{}, err
+	}
 	hs := holders(on)
-	free := h.slotsFree(m, hs)
+	free := h.slotsFree(m, hs, boxes)
 	room := domain.Room{
 		Slots: h.slotsOf(m), Holders: taskIDs(hs), Updating: m.Update.State == domain.UpdateUpdating, Draining: !m.DrainingSince.IsZero(),
 		Proto: h.proto, Typed: h.c.cfg.Lock != nil,
 	}
 	if free <= 0 {
-		room.Free, room.Taken = max(free, 0), slotsTaken(hs, h.listed)
+		room.Free, room.Taken, room.Boxes = max(free, 0), slotsWith(hs, h.listed, boxes), heldSlots(hs, boxes)
 		return nil, room, nil
 	}
 	var out []wakeLine
@@ -41,7 +46,7 @@ func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, d
 		if !ok {
 			continue
 		}
-		adds := slotsTaken(append(slices.Clip(hs), t), h.listed) - slotsTaken(hs, h.listed)
+		adds := slotsWith(append(slices.Clip(hs), t), h.listed, boxes) - slotsWith(hs, h.listed, boxes)
 		if adds > free {
 			room.Wake = &domain.QueuedTask{ID: t.ID, Slots: adds}
 			break
@@ -49,7 +54,7 @@ func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, d
 		out, hs, free = append(out, w), append(hs, t), free-adds
 		room.Holders = append(room.Holders, t.ID)
 	}
-	room.Free, room.Taken = max(free, 0), slotsTaken(hs, h.listed)
+	room.Free, room.Taken, room.Boxes = max(free, 0), slotsWith(hs, h.listed, boxes), heldSlots(hs, boxes)
 	return out, room, nil
 }
 
@@ -165,6 +170,30 @@ func slotsTaken(holders []domain.Task, listed []wire.ListedTask) int {
 	return held + loose
 }
 
+func andList(parts []string) string {
+	if len(parts) < 2 {
+		return strings.Join(parts, "")
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+}
+
+// slotsWith is slotsTaken with the held Boxes heldSlots names.
+func slotsWith(holders []domain.Task, listed []wire.ListedTask, boxes []domain.Box) int {
+	return slotsTaken(holders, listed) + len(heldSlots(holders, boxes))
+}
+
+// heldSlots is the held Boxes that take a slot each: those made or running with no holder working in them. One a holder
+// works in is that task's Box, in the slots it holds, and one asleep or stopped takes none.
+func heldSlots(holders []domain.Task, boxes []domain.Box) []domain.BoxHolder {
+	var out []domain.BoxHolder
+	for _, b := range boxes {
+		if b.State.TakesSlot() && !slices.ContainsFunc(holders, func(t domain.Task) bool { return b.Task != "" && t.ID == b.Task }) {
+			out = append(out, domain.BoxHolder{Key: b.Key, Name: b.Name, Owner: b.Owner})
+		}
+	}
+	return out
+}
+
 // slotParts is the two parts of the slots taken. Each task that holds slots takes what it holds, or more while it runs
 // more Boxes than that; a task holds one slot for its main Box when its saved task does not say. Every other task the
 // runner lists, a kept one or one that waits with no slot, takes one for each running Box beside its main
@@ -186,11 +215,11 @@ func slotParts(holders []domain.Task, listed []wire.ListedTask) (held, loose int
 
 // slotsFree is the slots the machine gives tasks now: none while it is revoked or updates. A draining machine gives them
 // to the tasks on it that it must finish, and placement gives them no new task.
-func (h *holding) slotsFree(m domain.Machine, hs []domain.Task) int {
+func (h *holding) slotsFree(m domain.Machine, hs []domain.Task, boxes []domain.Box) int {
 	if !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating {
 		return 0
 	}
-	return h.slotsOf(m) - slotsTaken(hs, h.listed)
+	return h.slotsOf(m) - slotsWith(hs, h.listed, boxes)
 }
 
 // slotsOf is the slots the machine runs tasks in now: the number a person set on its row, which any replica may have

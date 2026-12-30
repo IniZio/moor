@@ -194,6 +194,8 @@ type Deps struct {
 	Announce Announcer
 	// BoxList reads the tasks of the Boxes page. Left nil, the portal serves neither the page nor GET /api/boxes.
 	BoxList BoxLister
+	// HeldBoxes makes, deletes and lists the Boxes people hold. Left nil, the Boxes page lists none and offers no New Box.
+	HeldBoxes HeldBoxKeeper
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }

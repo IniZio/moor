@@ -6,9 +6,9 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-func TestProtoBoxSSHComesAfterBoxSleepAndIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoBoxSSH != wire.ProtoBoxSleep+1 || wire.Proto != wire.ProtoBoxSSH {
-		t.Fatalf("ProtoBoxSSH is %d and Proto %d, want %d for both", wire.ProtoBoxSSH, wire.Proto, wire.ProtoBoxSleep+1)
+func TestProtoBoxSSHComesAfterBoxSleep(t *testing.T) {
+	if wire.ProtoBoxSSH != wire.ProtoBoxSleep+1 || wire.Proto < wire.ProtoBoxSSH {
+		t.Fatalf("ProtoBoxSSH is %d and Proto %d, want %d and no less", wire.ProtoBoxSSH, wire.Proto, wire.ProtoBoxSleep+1)
 	}
 }
 

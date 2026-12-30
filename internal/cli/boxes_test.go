@@ -24,11 +24,26 @@ func boxesPortal(t *testing.T, body string) *httptest.Server {
 	return srv
 }
 
-func TestBoxesPrintsALinePerBoxWithItsNameStateHostAndTask(t *testing.T) {
+func TestBoxesPrintsALinePerBoxWithItsNameStateHostTaskAndOwner(t *testing.T) {
 	out, errText, code := run(t, boxesPortal(t, boxesJSON), "boxes")
-	want := "t12\trunning\tengine-03\tFix the cart\nt12-ui\tasleep\tengine-03\tFix the cart\n"
+	want := "t12\trunning\tengine-03\tFix the cart\tkai\nt12-ui\tasleep\tengine-03\tFix the cart\tkai\n"
 	if code != 0 || out != want {
 		t.Errorf("exit %d, out %q (err %q), want %q", code, out, errText, want)
+	}
+}
+
+// heldBoxJSON is a held Box as the portal lists it: no task and no ssh name, since nobody gets in through a task.
+const heldBoxJSON = `{"boxes":[{"id":3,"name":"api","owner":"kai@example.com","title":"","started_by":"kai@example.com","started_by_login":"kai","state":"running","host":"engine-03"}]}`
+
+func TestBoxesPrintsAHeldBoxWithItsOwnerAndNoTask(t *testing.T) {
+	out, errText, code := run(t, boxesPortal(t, heldBoxJSON), "boxes")
+	want := "api\trunning\tengine-03\t\tkai\n"
+	if code != 0 || out != want {
+		t.Errorf("exit %d, out %q (err %q), want %q", code, out, errText, want)
+	}
+	out, _, code = run(t, boxesPortal(t, heldBoxJSON), "boxes", "-json")
+	if code != 0 || strings.TrimSpace(out) != heldBoxJSON {
+		t.Errorf("exit %d, out %q, want the held Box as the API sent it", code, out)
 	}
 }
 

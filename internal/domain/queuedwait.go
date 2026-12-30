@@ -108,7 +108,7 @@ func sayingKind(says []said, kind WaitKind) []said {
 var shaped = map[WaitKind]func(w *Wait, of, all []said, slots int){
 	WaitUpdating: func(w *Wait, _, all []said, _ int) { w.Busy = machinesSaying(sayingKind(all, WaitSlotsTaken)) },
 	WaitSlotsTaken: func(w *Wait, of, _ []said, _ int) {
-		w.Busy, w.Machines, w.Holders = machinesSaying(of), nil, tasksOf(of)
+		w.Busy, w.Machines, w.Holders, w.Boxes = machinesSaying(of), nil, tasksOf(of), boxesOf(of)
 	},
 	WaitBehindQueued: func(w *Wait, of, _ []said, _ int) {
 		tasks := tasksOf(of)
@@ -145,6 +145,19 @@ func merged(k WaitKind, says []said, slots int) (Wait, bool) {
 		shape(&w, of, says, slots)
 	}
 	return w, true
+}
+
+// boxesOf is the held Boxes the verdicts name, by machine and each once.
+func boxesOf(says []said) []BoxHolder {
+	var out []BoxHolder
+	for _, s := range says {
+		for _, b := range s.v.Boxes {
+			if !slices.Contains(out, b) {
+				out = append(out, b)
+			}
+		}
+	}
+	return out
 }
 
 // tasksOf is the tasks the verdicts name, in id order and each once.

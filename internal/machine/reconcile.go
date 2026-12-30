@@ -31,7 +31,9 @@ func (h *holding) reconcile(ctx context.Context) error {
 	h.noteUsers(listed.Tasks)
 	h.listed = listed.Tasks
 	h.forgetSaves(listed.Tasks)
-	errs := []error{h.keepOrStop(ctx, listed.Tasks), h.stopLongestAsleep(ctx, listed.Tasks)}
+	held := slices.DeleteFunc(slices.Clone(listed.Tasks), func(lt wire.ListedTask) bool { return !domain.IsHeldBox(domain.TaskID(lt.Task)) })
+	tasks := slices.DeleteFunc(slices.Clone(listed.Tasks), func(lt wire.ListedTask) bool { return domain.IsHeldBox(domain.TaskID(lt.Task)) })
+	errs := []error{h.keepOrStop(ctx, tasks), h.keepHeld(ctx, held), h.settleHeld(ctx), h.stopLongestAsleep(ctx, tasks)}
 	for _, t := range on {
 		if t.State == domain.Starting {
 			h.launch(ctx, t)
@@ -76,6 +78,45 @@ func (h *holding) fail(ctx context.Context, t domain.Task, reason string) error 
 	}
 	h.log.Info("failed a task whose containers are down", "task", t.ID, "reason", reason)
 	return nil
+}
+
+// keepHeld stops each held Box the runner lists that has no row, and leaves the rest, whatever task works in them: a
+// held Box has no keep window, and its key is no task to read.
+func (h *holding) keepHeld(ctx context.Context, listed []wire.ListedTask) error {
+	var errs []error
+	for _, lt := range listed {
+		_, err := h.heldBox(ctx, domain.TaskID(lt.Task))
+		if !errors.Is(err, domain.ErrNotFound) {
+			errs = append(errs, err)
+			continue
+		}
+		h.log.Info("stopping a held Box that has no row", "box", lt.Task)
+		errs = append(errs, tickCall(ctx, h.link, wire.KindTaskStop, wire.TaskStop{Fence: lt.Fence}, nil))
+	}
+	return errors.Join(errs...)
+}
+
+func (h *holding) heldBox(ctx context.Context, key domain.TaskID) (domain.Box, error) {
+	if h.c.cfg.Boxes == nil {
+		return domain.Box{}, domain.ErrNotFound
+	}
+	b, err := h.c.cfg.Boxes.BoxByKey(ctx, key)
+	if err != nil {
+		return b, fmt.Errorf("held Box %s: %w", key, err)
+	}
+	return b, nil
+}
+
+// heldOn is the held Boxes on this host.
+func (h *holding) heldOn(ctx context.Context) ([]domain.Box, error) {
+	if h.c.cfg.Boxes == nil {
+		return nil, nil
+	}
+	bs, err := h.c.cfg.Boxes.BoxesOn(ctx, h.id)
+	if err != nil {
+		return nil, fmt.Errorf("held Boxes on the host: %w", err)
+	}
+	return bs, nil
 }
 
 type held struct {

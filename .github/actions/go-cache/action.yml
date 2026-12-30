@@ -1,0 +1,79 @@
+name: Go caches
+description: >-
+  Restores the Go module cache and the Go build cache that the push to develop saved (ci-cache.yaml), and never saves.
+  A pull request can restore the caches of its base branch and not another pull request's, so only a run on develop can save one.
+  A miss restores nothing and the job builds from cold.
+
+inputs:
+  kind:
+    description: >-
+      static for the vet and lint builds and the golangci-lint cache (ci-static), race for the -race builds (ci-unit and ci-store).
+    required: true
+  restore-build:
+    description: Set to false to restore the module cache only, which is what the job that saves the build caches does.
+    default: "true"
+
+outputs:
+  mod-key:
+    description: The key the module cache is saved under, the same for one go.sum.
+    value: ${{ steps.keys.outputs.mod }}
+  mod-hit:
+    description: true when the module cache of this go.sum exists.
+    value: ${{ steps.mod.outputs.cache-hit }}
+  build-key:
+    description: The key the build cache is saved under, with the commit last.
+    value: ${{ steps.keys.outputs.build }}
+  lint-key:
+    description: The key the golangci-lint cache is saved under, with the commit last.
+    value: ${{ steps.keys.outputs.lint }}
+  mod-path:
+    value: ${{ steps.keys.outputs.mod_cache }}
+  build-path:
+    value: ${{ steps.keys.outputs.build_cache }}
+  lint-path:
+    value: ${{ steps.keys.outputs.lint_cache }}
+
+runs:
+  using: composite
+  steps:
+    - id: keys
+      shell: sh
+      env:
+        KIND: ${{ inputs.kind }}
+        SUMS: ${{ hashFiles('go.sum') }}
+        PLATFORM: ${{ runner.os }}-${{ runner.arch }}
+      run: |
+        goversion=$(go env GOVERSION)
+        {
+          echo "build_cache=$(go env GOCACHE)"
+          echo "mod_cache=$(go env GOMODCACHE)"
+          echo "lint_cache=${XDG_CACHE_HOME:-$HOME/.cache}/golangci-lint"
+          echo "mod=gomod-$PLATFORM-$SUMS"
+          echo "build=gocache-$KIND-$PLATFORM-$goversion-$SUMS-$GITHUB_SHA"
+          echo "build_prefix=gocache-$KIND-$PLATFORM-$goversion-"
+          echo "lint=golangci-$PLATFORM-$goversion-$SUMS-$GITHUB_SHA"
+          echo "lint_prefix=golangci-$PLATFORM-$goversion-"
+        } >>"$GITHUB_OUTPUT"
+    # Sources of a go.sum do not change, so this key has no commit and no fallback: one cache per go.sum, saved once.
+    - id: mod
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.keys.outputs.mod_cache }}
+        key: ${{ steps.keys.outputs.mod }}
+    # The key never matches (it ends in this run's commit), so the newest cache with the Go version and go.sum in its name restores, then the newest with the Go version alone.
+    - if: ${{ inputs.restore-build == 'true' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.keys.outputs.build_cache }}
+        key: ${{ steps.keys.outputs.build }}
+        restore-keys: |
+          ${{ steps.keys.outputs.build_prefix }}${{ hashFiles('go.sum') }}-
+          ${{ steps.keys.outputs.build_prefix }}
+    - if: ${{ inputs.restore-build == 'true' && inputs.kind == 'static' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.keys.outputs.lint_cache }}
+        key: ${{ steps.keys.outputs.lint }}
+        restore-keys: |
+          ${{ steps.keys.outputs.lint_prefix }}${{ hashFiles('go.sum') }}-
+          ${{ steps.keys.outputs.lint_prefix }}

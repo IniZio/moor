@@ -34,7 +34,6 @@ import (
 // an opaque origin and no cookie, and still shows its sibling image and plays and seeks its sibling media from their
 // signed addresses.
 func TestAResultOfFilesShowsItsImageAndSeeksItsMediaInABrowser(t *testing.T) {
-	dir := t.TempDir()
 	bucket := fakeBucket(t)
 	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{
 		"PORTAL_BLOBS_ENDPOINT=" + bucket.endpoint, "PORTAL_BLOBS_BUCKET=moor", "PORTAL_BLOBS_REGION=us-east-1",

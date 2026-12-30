@@ -1,0 +1,234 @@
+package storetest
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// BoxStore keeps the Boxes people hold, one row each.
+type BoxStore interface {
+	// MakeBox stores a new held Box and gives it with its id and key. A name its owner holds already is domain.ErrExists.
+	MakeBox(ctx context.Context, b domain.Box) (domain.Box, error)
+	// BoxByKey reads the Box of a Docker key, domain.ErrNotFound when no row has it.
+	BoxByKey(ctx context.Context, key domain.TaskID) (domain.Box, error)
+	// BoxNamed reads the owner's Box of the name, one not deleted before the newest deleted one, domain.ErrNotFound when
+	// they hold none.
+	BoxNamed(ctx context.Context, owner domain.Person, name domain.BoxName) (domain.Box, error)
+	// Boxes lists the owner's Boxes by name.
+	Boxes(ctx context.Context, owner domain.Person) ([]domain.Box, error)
+	// BoxesOn lists the Boxes on the host, oldest first.
+	BoxesOn(ctx context.Context, host domain.RunnerID) ([]domain.Box, error)
+	// SetBoxState records the Box's state and the host it lives on.
+	SetBoxState(ctx context.Context, key domain.TaskID, host domain.RunnerID, state domain.HeldBoxState, at time.Time) error
+	// SetBoxTask records the task working in the Box now, empty for none.
+	SetBoxTask(ctx context.Context, key domain.TaskID, task domain.TaskID, at time.Time) error
+	// DeleteBox removes the Box's row.
+	DeleteBox(ctx context.Context, key domain.TaskID) error
+	// MoveBox records the Box's state, and why when it failed, only while it is in from: domain.ErrNotFound otherwise.
+	MoveBox(ctx context.Context, key domain.TaskID, from, to domain.HeldBoxState, reason string, at time.Time) error
+	// AllBoxes lists every held Box, by owner then name.
+	AllBoxes(ctx context.Context) ([]domain.Box, error)
+}
+
+// RunBoxes runs every held Box case on a fresh store.
+func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
+	t.Helper()
+	cases := []struct {
+		name string
+		run  func(*testing.T, BoxStore)
+	}{
+		{"a made Box reads back by key, by name and in lists", boxReadsBack},
+		{"a name is one per owner and shared across owners", boxNames},
+		{"a Box keeps its state, host and task", boxMoves},
+		{"a deleted Box goes alone", boxDeletes},
+		{"a Box marked deleted frees its name and keeps its row", boxDeletedFreesName},
+		{"a missing Box is not found", boxMissing},
+		{"a Box moves only from the state it is in, with its reason", boxMovesFrom},
+		{"every Box lists by owner then name", boxesAll},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.run(t, fresh(t))
+		})
+	}
+}
+
+var boxAt = time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+
+func makeBox(t *testing.T, s BoxStore, owner domain.Person, name domain.BoxName) domain.Box {
+	t.Helper()
+	b, err := s.MakeBox(context.Background(), domain.Box{Owner: owner, Name: name, State: domain.HeldBoxCreating, SleepAfter: time.Hour, CreatedAt: boxAt, ChangedAt: boxAt})
+	if err != nil {
+		t.Fatalf("make %s's Box %s: %v", owner, name, err)
+	}
+	return b
+}
+
+func boxReadsBack(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := makeBox(t, s, "kai", "api")
+	want := domain.Box{ID: b.ID, Key: domain.HeldBoxKey(b.ID), Owner: "kai", Name: "api", State: domain.HeldBoxCreating, SleepAfter: time.Hour, CreatedAt: boxAt, ChangedAt: boxAt}
+	if b.ID == 0 || !reflect.DeepEqual(b, want) {
+		t.Fatalf("made %+v, want %+v", b, want)
+	}
+	byKey, err := s.BoxByKey(ctx, b.Key)
+	if err != nil || !reflect.DeepEqual(byKey, want) {
+		t.Errorf("by key %+v, %v", byKey, err)
+	}
+	named, err := s.BoxNamed(ctx, "kai", "api")
+	if err != nil || !reflect.DeepEqual(named, want) {
+		t.Errorf("by name %+v, %v", named, err)
+	}
+	web := makeBox(t, s, "kai", "web")
+	makeBox(t, s, "ann", "api")
+	list, err := s.Boxes(ctx, "kai")
+	if err != nil || len(list) != 2 || list[0].Key != b.Key || list[1].Key != web.Key {
+		t.Errorf("kai's Boxes %+v, %v, want api then web", list, err)
+	}
+}
+
+func boxNames(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	kai := makeBox(t, s, "kai", "api")
+	_, err := s.MakeBox(ctx, domain.Box{Owner: "kai", Name: "api", State: domain.HeldBoxCreating, CreatedAt: boxAt, ChangedAt: boxAt})
+	if !errors.Is(err, domain.ErrExists) {
+		t.Errorf("a second Box api of kai: %v, want it exists", err)
+	}
+	ann := makeBox(t, s, "ann", "api")
+	if ann.Key == kai.Key {
+		t.Errorf("ann's Box api has kai's key %s", kai.Key)
+	}
+	got, err := s.BoxNamed(ctx, "ann", "api")
+	if err != nil || got.Key != ann.Key {
+		t.Errorf("ann's Box api reads %+v, %v", got, err)
+	}
+}
+
+func boxMoves(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := makeBox(t, s, "kai", "api")
+	other := makeBox(t, s, "ann", "db")
+	later := boxAt.Add(time.Minute)
+	if err := s.SetBoxState(ctx, b.Key, "m1", domain.HeldBoxRunning, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetBoxState(ctx, other.Key, "m2", domain.HeldBoxRunning, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetBoxTask(ctx, b.Key, "12", later.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.BoxByKey(ctx, b.Key)
+	if err != nil || got.Host != "m1" || got.State != domain.HeldBoxRunning || got.Task != "12" || !got.ChangedAt.Equal(later.Add(time.Minute)) || !got.CreatedAt.Equal(boxAt) {
+		t.Fatalf("after the moves %+v, %v", got, err)
+	}
+	on, err := s.BoxesOn(ctx, "m1")
+	if err != nil || len(on) != 1 || on[0].Key != b.Key {
+		t.Errorf("on m1 %+v, %v, want kai's api alone", on, err)
+	}
+	if err := s.SetBoxTask(ctx, b.Key, "", later); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.BoxByKey(ctx, b.Key); got.Task != "" {
+		t.Errorf("the task left, yet %q works in it", got.Task)
+	}
+}
+
+func boxDeletes(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := makeBox(t, s, "kai", "api")
+	other := makeBox(t, s, "ann", "db")
+	if err := s.DeleteBox(ctx, b.Key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.BoxByKey(ctx, b.Key); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a deleted Box reads %v", err)
+	}
+	if _, err := s.BoxByKey(ctx, other.Key); err != nil {
+		t.Errorf("another Box went with it: %v", err)
+	}
+}
+
+func boxDeletedFreesName(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	old := makeBox(t, s, "kai", "api")
+	if err := s.SetBoxState(ctx, old.Key, "m1", domain.HeldBoxDeleted, boxAt); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.BoxNamed(ctx, "kai", "api"); err != nil || got.Key != old.Key {
+		t.Errorf("by the name of a deleted Box: %+v, %v, want it", got, err)
+	}
+	again := makeBox(t, s, "kai", "api")
+	if got, err := s.BoxNamed(ctx, "kai", "api"); err != nil || got.Key != again.Key {
+		t.Errorf("api reads %+v, %v, want the new Box %s", got, err, again.Key)
+	}
+	if got, err := s.BoxByKey(ctx, old.Key); err != nil || got.State != domain.HeldBoxDeleted {
+		t.Errorf("the deleted Box reads %+v, %v, want its row kept until its host stops it", got, err)
+	}
+	if _, err := s.MakeBox(ctx, domain.Box{Owner: "kai", Name: "api", State: domain.HeldBoxCreating, CreatedAt: boxAt, ChangedAt: boxAt}); !errors.Is(err, domain.ErrExists) {
+		t.Errorf("a third Box api of kai: %v, want it exists", err)
+	}
+}
+
+func boxMissing(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	key := domain.HeldBoxKey(999)
+	if _, err := s.BoxNamed(ctx, "kai", "api"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("by name: %v", err)
+	}
+	if _, err := s.BoxByKey(ctx, key); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("by key: %v", err)
+	}
+	for name, err := range map[string]error{
+		"state":  s.SetBoxState(ctx, key, "m1", domain.HeldBoxRunning, boxAt),
+		"task":   s.SetBoxTask(ctx, key, "12", boxAt),
+		"delete": s.DeleteBox(ctx, key),
+	} {
+		if !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("%s: %v, want not found", name, err)
+		}
+	}
+	if list, err := s.Boxes(ctx, "kai"); err != nil || len(list) != 0 {
+		t.Errorf("no Boxes lists %+v, %v", list, err)
+	}
+}
+
+func boxMovesFrom(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := makeBox(t, s, "kai", "api")
+	later := boxAt.Add(time.Minute)
+	if err := s.MoveBox(ctx, b.Key, domain.HeldBoxCreating, domain.HeldBoxFailed, "no image", later); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.BoxByKey(ctx, b.Key)
+	if err != nil || got.State != domain.HeldBoxFailed || got.Reason != "no image" || !got.ChangedAt.Equal(later) {
+		t.Fatalf("after the move %+v, %v, want failed with its reason", got, err)
+	}
+	if err := s.MoveBox(ctx, b.Key, domain.HeldBoxCreating, domain.HeldBoxRunning, "", later); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a move from creating of a failed Box: %v, want not found", err)
+	}
+	if got, _ := s.BoxByKey(ctx, b.Key); got.State != domain.HeldBoxFailed {
+		t.Errorf("the refused move left it %s", got.State)
+	}
+}
+
+func boxesAll(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	makeBox(t, s, "kai", "web")
+	makeBox(t, s, "ann", "db")
+	makeBox(t, s, "kai", "api")
+	list, err := s.AllBoxes(ctx)
+	var got []string
+	for _, b := range list {
+		got = append(got, string(b.Owner)+"/"+string(b.Name))
+	}
+	if want := []string{"ann/db", "kai/api", "kai/web"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("every Box %v, %v, want %v", got, err, want)
+	}
+}
