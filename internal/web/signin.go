@@ -113,8 +113,19 @@ func (s *server) signInRoutes(r chi.Router, guard func(http.Handler) http.Handle
 		r.Get(OIDCCallbackPath, s.signInCallback)
 	}
 	if d, ok := s.deps.SignIn.(Devices); ok {
-		r.Post("/signin/device", func(w http.ResponseWriter, r *http.Request) { deviceStart(w, r, d) })
-		r.Post("/signin/device/token", func(w http.ResponseWriter, r *http.Request) { deviceToken(w, r, d) })
+		r.Post("/signin/device", func(w http.ResponseWriter, r *http.Request) {
+			started, err := d.DeviceStart(r.Context())
+			writeDevice(w, r, started, err)
+		})
+		r.Post("/signin/device/token", func(w http.ResponseWriter, r *http.Request) {
+			deviceToken(w, r, func(ctx context.Context, code string) (string, string, error) {
+				session, a, err := d.DeviceFinish(ctx, code)
+				return session, a.Login, err //nolint:wrapcheck // the sign-in names what failed
+			})
+		})
+	}
+	if a, ok := s.deps.SignIn.(Approvals); ok {
+		s.approvalRoutes(r, guard, a)
 	}
 	r.With(guard).Post("/signout", s.signOut)
 }
@@ -159,7 +170,7 @@ func (s *server) signedOut(w http.ResponseWriter, r *http.Request, status int, n
 		return
 	}
 	ret := r.URL.RequestURI()
-	if strings.HasPrefix(r.URL.Path, "/signin/") || r.URL.Path == OIDCCallbackPath {
+	if (strings.HasPrefix(r.URL.Path, "/signin/") && r.URL.Path != devicePagePath) || r.URL.Path == OIDCCallbackPath {
 		ret = "/"
 	}
 	switch {
@@ -229,20 +240,23 @@ func (s *server) signOut(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
-func deviceStart(w http.ResponseWriter, r *http.Request, devices Devices) {
-	d, err := devices.DeviceStart(r.Context())
+func writeDevice(w http.ResponseWriter, r *http.Request, d domain.Device, err error) {
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"device_code": d.Code, "user_code": d.UserCode, "verification_uri": d.VerifyURL,
 		"interval": int(d.Interval.Seconds()), "expires_in": int(d.ExpiresIn.Seconds()),
-	})
+	}
+	if d.VerifyComplete != "" {
+		out["verification_uri_complete"] = d.VerifyComplete
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // deviceToken polls the device flow once for the command line: 202 while the person has not approved, then the token.
-func deviceToken(w http.ResponseWriter, r *http.Request, devices Devices) {
+func deviceToken(w http.ResponseWriter, r *http.Request, finish func(context.Context, string) (string, string, error)) {
 	var in struct {
 		DeviceCode string `json:"device_code"`
 	}
@@ -250,7 +264,7 @@ func deviceToken(w http.ResponseWriter, r *http.Request, devices Devices) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Send the device_code as JSON."})
 		return
 	}
-	session, a, err := devices.DeviceFinish(r.Context(), in.DeviceCode)
+	session, login, err := finish(r.Context(), in.DeviceCode)
 	switch {
 	case errors.Is(err, domain.ErrDevicePending):
 		writeJSON(w, http.StatusAccepted, map[string]string{"error": "authorization_pending"})
@@ -258,10 +272,12 @@ func deviceToken(w http.ResponseWriter, r *http.Request, devices Devices) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": noRepository})
 	case errors.Is(err, domain.ErrTokenRefused):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Sign-in did not finish. Start it again."})
+	case errors.Is(err, domain.ErrDeviceRefused):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "The sign-in was refused in the browser."})
 	case err != nil:
 		serverError(w, r, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]string{"token": session, "login": a.Login})
+		writeJSON(w, http.StatusOK, map[string]string{"token": session, "login": login})
 	}
 }
 

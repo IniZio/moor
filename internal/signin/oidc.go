@@ -140,8 +140,12 @@ func (o *OIDC) Finish(ctx context.Context, cookie, state, code string) (string, 
 	if err != nil {
 		return "", "", err
 	}
-	s, err := sealCookie(o.box, session{Kind: kindSession, Email: email, At: o.now()})
+	s, err := o.SessionFor(domain.Person(email))
 	return s, pend.Return, err
+}
+
+func (o *OIDC) SessionFor(p domain.Person) (string, error) {
+	return sealCookie(o.box, session{Kind: kindSession, Email: string(p), At: o.now()})
 }
 
 // emailClaims are the claims that name the person, in the ID token or at the userinfo endpoint.
