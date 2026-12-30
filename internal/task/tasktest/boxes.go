@@ -14,7 +14,9 @@ import (
 func (m *Memory) MakeBox(_ context.Context, b domain.Box) (domain.Box, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if slices.ContainsFunc(m.boxes, func(o domain.Box) bool { return o.Owner == b.Owner && o.Name == b.Name && o.State != domain.HeldBoxDeleted }) {
+	if slices.ContainsFunc(m.boxes, func(o domain.Box) bool {
+		return o.Owner == b.Owner && o.Name == b.Name && o.State != domain.HeldBoxDeleted
+	}) {
 		return domain.Box{}, fmt.Errorf("box %s of %s: %w", b.Name, b.Owner, domain.ErrExists)
 	}
 	m.nextBox++
