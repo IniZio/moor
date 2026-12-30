@@ -29,6 +29,9 @@ func (s *server) boxShell(w http.ResponseWriter, r *http.Request) {
 		refusal(w, r, http.StatusForbidden, why)
 		return
 	}
+	if s.shutOut(w, r) {
+		return
+	}
 	holder, here, err := s.boxHolder(r.Context(), id, r.URL.Query().Get("box"))
 	if err == nil && !here {
 		err = s.hop(w, r, holder, "/internal/box-shell/"+string(id))

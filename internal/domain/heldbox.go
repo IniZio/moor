@@ -148,6 +148,15 @@ func (b Box) Allows(by Person, act BoxAct) error {
 	return fmt.Errorf("%s Box %s: %w", act, b.Key, ErrNotBoxOwner)
 }
 
+// EntersTask says whether by may enter the Boxes of t: while t works in b, as b's row names it, b decides as Allows does
+// for entry. A task that works in no held Box, or not in b, asks nothing of b.
+func (b Box) EntersTask(by Person, t Task) error {
+	if t.InBox == "" || t.InBox != b.Key || b.Task != t.ID {
+		return nil
+	}
+	return b.Allows(by, ActEnter)
+}
+
 // Claimable says whether by may start a task in the Box now, and when not, why in words a person reads.
 func (b Box) Claimable(by Person) error {
 	if err := b.Allows(by, ActClaim); err != nil {

@@ -85,6 +85,10 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	v.Containers, v.ContainersGone, v.BoxLine = s.containers(ctx, t, rows)
 	v.ShellBoxes = domain.BoxStatesOf(rows)
 	v.ScreenLocked = watchScreen(sightOf(ctx), t.Repo)
+	if b, err := s.taskBox(ctx, t); err == nil && b.Key != "" {
+		v.InBox = domain.BoxHolder{Key: b.Key, Name: b.Name, Owner: b.Owner}.Said(s.namesOf(ctx, b.Owner).label(b.Owner))
+		v.BoxShut = b.EntersTask(personOf(ctx), t) != nil
+	}
 	v.ScreenHand = s.screenHandOf(ctx, rows)
 	v.Message = messageOf(t, v)
 	if holder, name := s.seatOf(ctx, t.ID); holder != "" {
