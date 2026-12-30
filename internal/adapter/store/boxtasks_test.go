@@ -22,7 +22,7 @@ type countingDB struct {
 
 func (c countingDB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	*c.n++
-	return c.executor.Query(ctx, sql, args...)
+	return c.executor.Query(ctx, sql, args...) //nolint:wrapcheck // a pass-through that only counts
 }
 
 func (c countingDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
@@ -32,14 +32,21 @@ func (c countingDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.R
 
 func (c countingDB) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	*c.n++
-	return c.executor.Exec(ctx, sql, args...)
+	return c.executor.Exec(ctx, sql, args...) //nolint:wrapcheck // a pass-through that only counts
 }
 
-func boxTask(t *testing.T, s *Store, id, repo string, state domain.State, keep time.Time, rows ...string) {
+// boxSeed is where a task of a test stands: its repository, its state and when its keep window ends.
+type boxSeed struct {
+	repo  string
+	state domain.State
+	keep  time.Time
+}
+
+func boxTask(t *testing.T, s *Store, id string, seed boxSeed, rows ...string) {
 	t.Helper()
 	task := newTask(id, domain.Revision("r"+id))
-	task.Repo.Path = domain.RepoPath(repo)
-	task.State, task.KeepUntil, task.Runner = state, keep, "m1"
+	task.Repo.Path = domain.RepoPath(seed.repo)
+	task.State, task.KeepUntil, task.Runner = seed.state, seed.keep, "m1"
 	n, _ := strconv.Atoi(id)
 	task.CreatedAt = time.Unix(int64(100+n), 0)
 	var events []domain.EventRow
@@ -70,13 +77,13 @@ func TestBoxTasksAreTheTasksInSightThatMayHaveABoxListed(t *testing.T) {
 	t.Parallel()
 	ctx, s, now := context.Background(), freshStore(t), time.Unix(5000, 0)
 	ready := `{"state":"ready"}`
-	boxTask(t, s, "1", "acme/shop", domain.Running, time.Time{}, ready)
-	boxTask(t, s, "2", "acme/api", domain.Done, now.Add(time.Hour), `{"state":"asleep"}`)
-	boxTask(t, s, "3", "acme/secret", domain.Running, time.Time{}, ready)
-	boxTask(t, s, "4", "acme/shop", domain.Done, now.Add(-time.Hour), ready)
-	boxTask(t, s, "5", "acme/shop", domain.Running, time.Time{})
-	boxTask(t, s, "6", "acme/shop", domain.Cancelled, time.Time{}, ready)
-	boxTask(t, s, "7", "acme/shop", domain.Done, time.Time{}, ready)
+	boxTask(t, s, "1", boxSeed{"acme/shop", domain.Running, time.Time{}}, ready)
+	boxTask(t, s, "2", boxSeed{"acme/api", domain.Done, now.Add(time.Hour)}, `{"state":"asleep"}`)
+	boxTask(t, s, "3", boxSeed{"acme/secret", domain.Running, time.Time{}}, ready)
+	boxTask(t, s, "4", boxSeed{"acme/shop", domain.Done, now.Add(-time.Hour)}, ready)
+	boxTask(t, s, "5", boxSeed{"acme/shop", domain.Running, time.Time{}})
+	boxTask(t, s, "6", boxSeed{"acme/shop", domain.Cancelled, time.Time{}}, ready)
+	boxTask(t, s, "7", boxSeed{"acme/shop", domain.Done, time.Time{}}, ready)
 	two := domain.SightOf(domain.Reach{Repos: []domain.RepoAccess{
 		{Repo: domain.Repo{Host: "forge.example", Path: "acme/shop"}}, {Repo: domain.Repo{Host: "forge.example", Path: "acme/api"}},
 	}, FetchedAt: now}, "forge", now)
@@ -108,10 +115,10 @@ func TestBoxTasksSendTheSameStatementsForOneTaskAndForMany(t *testing.T) {
 		}
 		return n
 	}
-	boxTask(t, s, "1", "acme/shop", domain.Running, time.Time{}, `{"state":"ready"}`)
+	boxTask(t, s, "1", boxSeed{"acme/shop", domain.Running, time.Time{}}, `{"state":"ready"}`)
 	one := count()
 	for _, id := range []string{"2", "3", "4", "5", "6"} {
-		boxTask(t, s, id, "acme/shop", domain.Running, time.Time{}, `{"state":"ready"}`, `{"name":"ui","state":"asleep"}`)
+		boxTask(t, s, id, boxSeed{"acme/shop", domain.Running, time.Time{}}, `{"state":"ready"}`, `{"name":"ui","state":"asleep"}`)
 	}
 	if many := count(); many != one || one > 2 {
 		t.Errorf("one task took %d statements and six took %d, want the same and at most 2", one, many)

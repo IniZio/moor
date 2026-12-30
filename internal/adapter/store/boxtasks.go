@@ -50,7 +50,7 @@ func (s *Store) BoxTasks(ctx context.Context, sight domain.Sight, now time.Time)
 	}
 	rows, err = s.db.Query(ctx, boxRowsOfSQL, ids, string(domain.KindBox), string(domain.KindNote), domain.PhaseReopened)
 	if err != nil {
-		return nil, fmt.Errorf("Box rows of the listed tasks: %w", err)
+		return nil, fmt.Errorf("rows of the Boxes of the listed tasks: %w", err)
 	}
 	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.EventRow, error) {
 		var r domain.EventRow
@@ -59,7 +59,7 @@ func (s *Store) BoxTasks(ctx context.Context, sight domain.Sight, now time.Time)
 		return r, err //nolint:wrapcheck // wrapped below with the query's name
 	})
 	if err != nil {
-		return nil, fmt.Errorf("Box rows of the listed tasks: %w", err)
+		return nil, fmt.Errorf("rows of the Boxes of the listed tasks: %w", err)
 	}
 	byTask := map[domain.TaskID][]domain.EventRow{}
 	for _, r := range found {
