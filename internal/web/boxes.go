@@ -36,7 +36,7 @@ type boxRowView struct {
 	By, ByFull, Login string
 	Host              string
 	State, Kind       string
-	// Note says what an asleep Box waits for, in the words of the Box tab.
+	// Note says what an asleep Box waits for, in the words of the Box tab without its first sentence.
 	Note string
 }
 
@@ -70,7 +70,7 @@ func (s *server) boxRows(ctx context.Context) ([]boxRowView, error) {
 			Host: cmp.Or(hosts[t.Runner], string(t.Runner)), State: boxShellStates[state].word, Kind: boxGlyphKinds[state],
 		}
 		if state == domain.BoxAsleep {
-			out[i].Note = boxSentence(b.Box, true)
+			out[i].Note = boxWakes + "."
 		}
 	}
 	return out, nil

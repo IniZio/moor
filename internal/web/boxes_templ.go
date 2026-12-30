@@ -417,7 +417,7 @@ func boxesScreen(p page, rows []boxRowView) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<table class=\"os-table mo-st-machines\" data-row-actions=\"always\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Boxes\"><colgroup><col width=\"120\"><col><col><col data-hide=\"below-1200\" width=\"120\"><col data-hide=\"below-1200\" width=\"120\"><col width=\"300\"></colgroup> <thead><tr><th scope=\"col\">Box</th><th scope=\"col\">Task</th><th scope=\"col\">State</th><th scope=\"col\">Host</th><th scope=\"col\">Started by</th><th scope=\"col\">Get in</th></tr></thead> <tbody id=\"brows\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<table class=\"os-table mo-st-machines\" data-row-actions=\"always\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Boxes\"><colgroup><col width=\"120\"><col><col width=\"264\"><col data-hide=\"below-1200\" width=\"120\"><col data-hide=\"below-1200\" width=\"120\"><col width=\"300\"></colgroup> <thead><tr><th scope=\"col\">Box</th><th scope=\"col\">Task</th><th scope=\"col\">State</th><th scope=\"col\">Host</th><th scope=\"col\">Started by</th><th scope=\"col\">Get in</th></tr></thead> <tbody id=\"brows\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
