@@ -1,0 +1,42 @@
+table Config
+  FontName: DejaVu Sans
+  FontSize: 10
+  FontColor: #ffffff
+  ToolTip.FontSize: 10
+  ToolTip.FontName: DejaVu Sans
+  ToolTip.ForeColor: #000000
+  ToolTip.BackColor: #ffffff
+  ToolTip.CaptionOnHover: false
+  ToolTip.CaptionPlacement: Right
+  Locked: true
+  Transparency: 100
+  Shadow: true
+  ShadowColor: #000000
+  ShadowX: 1
+  ShadowY: 1
+  Bold: false
+  ClickDelay: 300
+  IconSnap: false
+  SnapWidth: 104
+  SnapHeight: 104
+  SnapOrigin: TopLeft
+  SnapShadow: false
+  SnapShadowTrans: 200
+  CaptionOnHover: false
+  CaptionPlacement: bottom
+  FillStyle: none
+  Background.Delay: 0
+  Background.Source: None
+  Background.File: None
+  Background.Mode: Center
+  Background.Color: #1d2b3a
+end
+
+table Actions
+  Lock: control right doubleClk
+  Reload: middle doubleClk
+  Drag: left hold
+  EndDrag: left singleClk
+  Execute[0]: left doubleClk
+  Execute[1]: right doubleClk
+end

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Icon=lxterminal
+Exec=lxterminal --working-directory=/workspace -e /home/rootless/.ssh/ns-shell -l
+Terminal=false

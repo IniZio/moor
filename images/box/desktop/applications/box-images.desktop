@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Image Viewer
+Icon=gpicview
+Exec=sh -c "[ -d /share/shots ] && exec gpicview /share/shots; exec gpicview"
+Terminal=false
