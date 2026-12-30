@@ -38,7 +38,7 @@ UNIT_PART ?=
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: test-changed scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: test-changed scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm-race warm-race-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
 
 # Raise a tool's version and all four checksums together, from the release's checksums file.
 TOOL := $(shell uname -s | tr A-Z a-z)-$(shell uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -275,6 +275,12 @@ ci-store: guard-ci-store
 	@$(HOST_SLOT) ci-store-held
 ci-store-held:
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STORE)
+
+warm-race: $(CSS)
+	@$(HOST_SLOT) warm-race-held
+warm-race-held:
+	go build ./...
+	go test -race -count=1 -run '^$$' -exec true ./...
 
 herdr-golden:
 	go test -tags herdrgolden -run TestRecordTranscripts -count=1 ./internal/adapter/herdr/

@@ -1,0 +1,73 @@
+name: CI cache
+
+# A pull request restores the caches saved on its base branch, never another pull request's, so the Go caches ci.yaml restores are saved here, from cold on each push to develop.
+
+on:
+  push:
+    branches: [develop]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A run that is cancelled saves nothing, so the one that is running finishes and only the last waiting one starts after it.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: caches
+        uses: ./.github/actions/go-cache
+        with:
+          kind: static
+          restore-build: "false"
+      - run: make setup
+      - run: make ci-static
+      - if: ${{ !cancelled() && steps.caches.outputs.mod-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.caches.outputs.mod-path }}
+          key: ${{ steps.caches.outputs.mod-key }}
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.caches.outputs.build-path }}
+          key: ${{ steps.caches.outputs.build-key }}
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.caches.outputs.lint-path }}
+          key: ${{ steps.caches.outputs.lint-key }}
+
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: caches
+        uses: ./.github/actions/go-cache
+        with:
+          kind: race
+          restore-build: "false"
+      - run: make warm-race
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.caches.outputs.build-path }}
+          key: ${{ steps.caches.outputs.build-key }}
