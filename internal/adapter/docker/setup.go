@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -82,7 +83,9 @@ const (
 	buildBytes = 32 << 10
 )
 
-var setupPoll = 2 * time.Second
+// setupPoll is the longest pause between two looks at a setup line, in nanoseconds; atomic, as a test that shortens it
+// runs beside tests that read it.
+var setupPoll = func() *atomic.Int64 { var v atomic.Int64; v.Store(int64(2 * time.Second)); return &v }()
 
 const setupFirstPoll = 100 * time.Millisecond
 
@@ -172,7 +175,8 @@ func setupKeeping(ctx context.Context, w workTree, line string, keep, limit int,
 		return "", fmt.Errorf("start the setup line: %w", err)
 	}
 	teller := tailTeller{tell: tail}
-	for pause := min(setupFirstPoll, setupPoll); ; pause = min(pause*2, setupPoll) {
+	longest := func() time.Duration { return time.Duration(setupPoll.Load()) }
+	for pause := min(setupFirstPoll, longest()); ; pause = min(pause*2, longest()) {
 		got, err := boxScript(ctx, box, setupLook, strconv.Itoa(keep), strconv.Itoa(limit), dir)
 		if err != nil {
 			return "", fmt.Errorf("look at the setup line: %w", err)
