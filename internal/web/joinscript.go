@@ -31,22 +31,40 @@ func (s *server) joinRoute(r chi.Router) {
 // joinText writes into the script only sums the release key signed: a sum fetched beside the tarball, or read unsigned
 // from the release, would catch a broken download but not a replaced one.
 func (s *server) joinText(ctx context.Context) string {
-	rel := s.deps.RunnerReleases
-	if rel == nil || s.public == "" {
+	values, ok := s.joinValues(ctx)
+	if !ok {
 		return noRunner
-	}
-	values := map[string]string{"Portal": shellQuote(s.public)}
-	for key, arch := range map[string]string{"AMD64": "amd64", "ARM64": "arm64"} {
-		u, err := rel.Signed(ctx, "linux", arch)
-		if sum, bad := hex.DecodeString(u.SHA256); err != nil || bad != nil || len(sum) != 32 || !versionName.MatchString(u.Build) {
-			return noRunner
-		}
-		values[key], values[key+"Sum"] = shellQuote(u.URL), u.SHA256
-		values["Downloading"] = shellQuote("Downloading moor-runner " + u.Build + ".")
 	}
 	var b strings.Builder
 	if err := joinScript.Execute(&b, values); err != nil {
 		return noRunner
 	}
 	return b.String()
+}
+
+// joinValues is what the script is filled with, and false when this portal can serve no real one. The Hosts page asks
+// it too, so that it shows the line to paste only where that line works.
+func (s *server) joinValues(ctx context.Context) (map[string]string, bool) {
+	rel := s.deps.RunnerReleases
+	if rel == nil || s.public == "" {
+		return nil, false
+	}
+	values := map[string]string{"Portal": shellQuote(s.public)}
+	for key, arch := range map[string]string{"AMD64": "amd64", "ARM64": "arm64"} {
+		u, err := rel.Signed(ctx, "linux", arch)
+		if sum, bad := hex.DecodeString(u.SHA256); err != nil || bad != nil || len(sum) != 32 || !versionName.MatchString(u.Build) {
+			return nil, false
+		}
+		values[key], values[key+"Sum"] = shellQuote(u.URL), u.SHA256
+		values["Downloading"] = shellQuote("Downloading moor-runner " + u.Build + ".")
+	}
+	return values, true
+}
+
+// joinLine is the line a person pastes on a host, or empty where this portal serves no real /join.sh.
+func (s *server) joinLine(ctx context.Context) string {
+	if _, ok := s.joinValues(ctx); !ok {
+		return ""
+	}
+	return "curl -fsSL " + s.public + "/join.sh | sh"
 }
