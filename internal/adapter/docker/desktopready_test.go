@@ -2,7 +2,6 @@ package docker
 
 import (
 	"context"
-	"encoding/binary"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -119,16 +118,11 @@ func boxImageWith(t *testing.T, prefix, tag, run string) string {
 	return name
 }
 
-// A Box with a dragged desktop icon, stopped and started again, is ready: idesk keeps the icon where it was dropped.
+// A Box whose Browser icon was moved, stopped and started again, is ready: idesk keeps the icon where it was saved. The
+// move is written into the icon's file, as a drag leaves it, because a timed drag does not land on a slow runner.
 func TestABoxWithAMovedIconIsReadyAfterAStop(t *testing.T) {
 	d, key, box := desktopBox(t, "icon")
-	const lnk = "/home/rootless/.idesktop/Browser.lnk"
-	before := sh(t, "docker", "exec", box, "cat", lnk)
-	moveBrowserIcon(t, d, key)
-	after := sh(t, "docker", "exec", box, "cat", lnk)
-	if slices.Contains(rootWindows(t, box), "48x48+36+114") || before == after {
-		t.Fatalf("the Browser icon did not move: %q, then %q", before, after)
-	}
+	sh(t, "docker", "exec", "-u", "rootless", box, "sed", "-i", "-e", "s/^  X: .*/  X: 400/", "-e", "s/^  Y: .*/  Y: 500/", "/home/rootless/.idesktop/Browser.lnk")
 	ctx := context.Background()
 	if err := d.StopBox(ctx, key, domain.MainBox); err != nil {
 		t.Fatalf("stop: %v", err)
@@ -136,6 +130,13 @@ func TestABoxWithAMovedIconIsReadyAfterAStop(t *testing.T) {
 	if got, err := d.StartBox(ctx, key, domain.MainBox, nil, nil); err != nil || got != domain.BoxStartedFromStop {
 		t.Fatalf("start: %v, %v", got, err)
 	}
+	for range 120 {
+		if slices.Contains(rootWindows(t, box), "48x48+400+500") {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Errorf("the Browser icon is not at 400, 500 after the start: %v", rootWindows(t, box))
 }
 
 // A Box whose panel the agent closed is still ready, as Up probes a running Box again when a runner restarts.
@@ -180,43 +181,4 @@ func waitForIcons(t *testing.T, box string) {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-}
-
-// moveBrowserIcon drags the Browser icon, centred at 60, 138, to 424, 524 as a person does: idesk starts locked, so
-// control and a right double-click unlock it, and the icon follows a held left button until a click ends the drag.
-func moveBrowserIcon(t *testing.T, d *Docker, key Key) {
-	t.Helper()
-	const x, y, toX, toY = 60, 138, 424, 524
-	v := view(t, d, key.Task)
-	defer func() { _ = v.Close() }()
-	const control = 0xffe3
-	v.pointer(0, x, y)
-	v.key(control, true)
-	for _, mask := range []byte{4, 0, 4, 0} {
-		v.pointer(mask, x, y)
-	}
-	v.key(control, false)
-	v.pointer(1, x, y)
-	time.Sleep(time.Second)
-	for i := uint16(1); i <= 4; i++ {
-		v.pointer(1, x+(toX-x)*i/4, y+(toY-y)*i/4)
-		time.Sleep(200 * time.Millisecond)
-	}
-	v.pointer(0, toX, toY)
-	v.pointer(1, toX, toY)
-	v.pointer(0, toX, toY)
-}
-
-func (v *viewer) pointer(mask byte, x, y uint16) {
-	v.send(binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16([]byte{5, mask}, x), y))
-	v.settle()
-}
-
-func (v *viewer) key(keysym uint32, down bool) {
-	var d byte
-	if down {
-		d = 1
-	}
-	v.send(binary.BigEndian.AppendUint32([]byte{4, d, 0, 0}, keysym))
-	v.settle()
 }
