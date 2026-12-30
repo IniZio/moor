@@ -43,7 +43,7 @@ func (bs *boxTimelines) hand(r domain.EventRow) {
 		return
 	}
 	b := bs.of(d.Box)
-	b.hands = append(b.hands, screenTurn{kind: r.Kind, by: d.By, at: r.At})
+	b.hands = append(b.hands, screenTurn{kind: r.Kind, by: d.By, why: d.Why, at: r.At})
 }
 
 func (bs *boxTimelines) of(name domain.BoxName) *boxTimeline {
@@ -76,7 +76,16 @@ type boxTimeline struct {
 type screenTurn struct {
 	kind domain.EventKind
 	by   domain.Person
+	why  string
 	at   time.Time
+}
+
+func (h screenTurn) line(names personNames, box domain.BoxName) string {
+	line := names.label(h.by) + screenWords[h.kind] + string(box)
+	if h.why != "" {
+		line += ": " + h.why
+	}
+	return line
 }
 
 // screenWords say which way the screen changed hands, between the person's name and the Box's.
@@ -118,7 +127,7 @@ func boxViews(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, 
 		}
 		steps := boxSteps(nb.State, label, *b, partMark, now)
 		for _, h := range b.hands {
-			steps = append(steps, stepView{Name: tl.names.label(h.by) + screenWords[h.kind] + string(nb.Name), Mark: domain.GroupDone, At: clockAt(h.at)})
+			steps = append(steps, stepView{Name: h.line(tl.names, nb.Name), Mark: domain.GroupDone, At: clockAt(h.at)})
 		}
 		out = append(out, boxView{Name: string(nb.Name), Steps: steps})
 	}

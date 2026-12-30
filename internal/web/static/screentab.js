@@ -74,6 +74,20 @@
     if (e.data.screen === 'address') e.source.postMessage(await addressOf(entry[0]), '*');
   });
 
+  // The portal answers by the rows, so a stale button neither takes again what the person holds nor hands back nothing.
+  let passing = '';
+  async function pass(next) {
+    if (passing === next || (next === mode && frames.has(picked))) return;
+    passing = next;
+    try {
+      const saw = next === 'steer' ? 'take' : 'back';
+      const r = await fetch('/api/tasks/' + well().dataset.task + '/box-screen/hand?' + new URLSearchParams({ saw }), { method: 'POST', headers: { Accept: 'application/json' } }).catch(() => null);
+      if (!r || !r.ok || (await r.json()).act) reopen(next);
+    } finally {
+      passing = '';
+    }
+  }
+
   function reopen(next) {
     mode = next;
     const f = frames.get(picked);
@@ -88,7 +102,7 @@
     if (!(e.target instanceof Element)) return;
     const hand = e.target.closest('#screenhand');
     if (hand) {
-      reopen(hand.dataset.mode === 'steer' ? 'steer' : 'watch');
+      pass(hand.dataset.mode === 'steer' ? 'steer' : 'watch');
       return;
     }
     const a = e.target.closest('#screenwell nav[aria-label=Boxes] a[data-box]');

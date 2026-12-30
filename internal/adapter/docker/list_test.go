@@ -26,3 +26,13 @@ func TestAListedTaskHoldsItsPartsAndNoneOfItsOneShotContainers(t *testing.T) {
 		t.Errorf("the task lists %v, want its parts %v", got, want)
 	}
 }
+
+// A stop that races a start can leave a one-shot container the start ran after the stop's sweep, holding the task's
+// volumes. The task stays listed until a later stop removes it, or nothing would ever stop it again.
+func TestATaskWithOnlyAOneShotContainerLeftIsListedWithNoParts(t *testing.T) {
+	k := Key{Task: "2", Run: 1, Gen: 1}
+	tasks := tasksOf([]Container{{Part: reader, Name: "moor-2-" + string(reader), Key: k, State: "created"}})
+	if len(tasks) != 1 || tasks[0].Key != k || len(tasks[0].Containers) != 0 {
+		t.Fatalf("the host lists %+v, want task 2 with no parts", tasks)
+	}
+}
