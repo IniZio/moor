@@ -96,6 +96,7 @@ func TestATaskStartsOnItsPullRequestHeadThroughAMintedTokenTheBoxNeverHolds(t *t
 	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
 	runnerBin := build(t, "cmd/runner")
 	prefix := "moorco-" + randHex(t, 4)
+	watchEvents(t, prefix)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {
 			t.Errorf("left on the host: %v", left)
