@@ -106,7 +106,7 @@ func TestTheBoxesPageSaysHowToGetInWhereThePortalServesInstallSh(t *testing.T) {
 	t.Parallel()
 	body, _ := pageWith(t, releasedConfig(), nil, "/boxes")
 	inOrder(t, "the Boxes page", body,
-		"Get in:", "ssh &lt;name&gt;.moor", "after, once:", "curl -fsSL "+installPortal+"/install.sh | sh", "moor login", "moor ssh-config", "<table")
+		"Get in:", "ssh &lt;name&gt;.moor", "Set up once:", "curl -fsSL "+installPortal+"/install.sh | sh", "moor login", "moor ssh-config", "<table")
 	if n := strings.Count(body, "Get in:"); n != 1 {
 		t.Errorf("the line shows %d times, want once", n)
 	}
