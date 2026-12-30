@@ -77,8 +77,8 @@ func (c steerCell) start(t *testing.T) askRun {
 	}
 	dsn, dir := pgtest.SchemaDSN(t), t.TempDir()
 	fakeURL, keyFile := fakeGitHub(t, dir)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
+	runnerBin := build(t, "cmd/runner")
 	prefix := "moor-test-steer" + randHex(t, 3)
 	t.Cleanup(func() { leftBehind(t, prefix) })
 	src := startFixture(t, dir)

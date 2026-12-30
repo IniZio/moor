@@ -70,10 +70,10 @@ func startHeldRig(t *testing.T) (*heldRig, string) {
 	t.Cleanup(func() { leftBehind(t, prefix) })
 	src := startFixture(t, dir)
 	r.pt = &portal{
-		bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t),
+		bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t),
 		env: []string{"PORTAL_HOME_REPO=github.com/" + heldHome, "PORTAL_HOME_GIT_BASE=" + r.home.URL(), "PORTAL_HOME_REFRESH=3s"},
 	}
-	runnerBin := build(t, dir, "cmd/runner")
+	runnerBin := build(t, "cmd/runner")
 	r.pt.start(t)
 	rule, secret := modelRule(strings.TrimSpace(string(raw)))
 	doc := strings.Replace(appSettings(r.fake.URL()), "harness: standin\n", "", 1)

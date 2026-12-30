@@ -31,7 +31,7 @@ func homePortal(t *testing.T, files map[string]string) (pt *portal, dir string) 
 		must(t, os.MkdirAll(filepath.Dir(filepath.Join(home, name)), 0o755))
 		must(t, os.WriteFile(filepath.Join(home, name), []byte(text), mode))
 	}
-	pt = &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
+	pt = &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
 	pt.start(t)
 	return pt, dir
 }
@@ -45,7 +45,7 @@ func skillsDesk(t *testing.T, prefix string, files map[string]string) (desk stri
 			t.Errorf("left on the host: %v", left)
 		}
 	})
-	id, svc := runningOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
+	id, svc := runningOn(t, pt, build(t, "cmd/runner"), dir, prefix)
 	return prefix + "-" + string(id) + "-desk", func() {
 		_, err := svc.Cancel(context.Background(), id)
 		must(t, err)

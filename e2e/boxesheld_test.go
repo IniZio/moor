@@ -28,7 +28,7 @@ func newBoxesHeldRig(t *testing.T) *boxesHeldRig {
 	home := filepath.Join(dir, "home")
 	must(t, os.MkdirAll(filepath.Join(home, "tasks"), 0o755))
 	must(t, os.WriteFile(filepath.Join(home, "tasks", "pair.yaml"), []byte("name: pair\non:\n  workflow_dispatch:\nboxes: 2\nprompt: p\n"), 0o644))
-	r := &boxesHeldRig{pt: &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}, prefix: "moorbh-" + randHex(t, 4)}
+	r := &boxesHeldRig{pt: &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}, prefix: "moorbh-" + randHex(t, 4)}
 	r.pt.start(t)
 	t.Cleanup(func() {
 		if left := leftBehind(t, r.prefix); len(left) > 0 {
@@ -38,7 +38,7 @@ func newBoxesHeldRig(t *testing.T) *boxesHeldRig {
 	api, appKey := fakeGitHub(t, dir)
 	src := startSource(t, dir, gitKey)
 	r.pt.saveSettings(t, src.settings(appSettings(api), ""), appSecrets(t, appKey), checkoutSecret)
-	runnerBin, keyFile := build(t, dir, "cmd/runner"), filepath.Join(dir, "runner.key")
+	runnerBin, keyFile := build(t, "cmd/runner"), filepath.Join(dir, "runner.key")
 	mid := joined(t, r.pt, runnerBin, keyFile)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + r.pt.addr + "/runner/link", "-id", mid, "-key", keyFile, "-prefix", r.prefix, "-slots", "3"}, src.runnerArgs()...)...)
 	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, r.pt, mid) == "linked" })

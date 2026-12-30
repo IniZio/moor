@@ -43,7 +43,7 @@ func TestEnterInTheRunMenuStartsARunOnlyFromAPullRequestLink(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Join(home, "tasks"), 0o755))
 	must(t, os.WriteFile(filepath.Join(home, "tasks", "anywhere.yaml"), []byte(anywhereRun), 0o644))
 	must(t, os.WriteFile(filepath.Join(home, "tasks", "review.yaml"), []byte(reviewRun), 0o644))
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
+	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
 	pt.start(t)
 	pt.saveSettings(t, modelDoc+appCredentials(fakeURL), appSecrets(t, keyFile))
 	session := "runenter-" + randHex(t, 4)

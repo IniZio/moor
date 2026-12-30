@@ -73,8 +73,8 @@ func startAskRun(t *testing.T, prompt string, byEvent bool, env ...string) askRu
 	must(t, err)
 	dsn, dir := pgtest.SchemaDSN(t), t.TempDir()
 	fakeURL, keyFile := fakeGitHub(t, dir)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: env}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: env}
+	runnerBin := build(t, "cmd/runner")
 	prefix := "moor-test-ask" + randHex(t, 3)
 	t.Cleanup(func() { leftBehind(t, prefix) })
 	src := startFixture(t, dir)

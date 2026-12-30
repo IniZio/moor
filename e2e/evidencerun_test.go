@@ -166,8 +166,8 @@ func startEvidenceRigWith(t *testing.T, front func(fake http.Handler) http.Handl
 	r.apiAddr = apiAddr
 	proxyImage := trustingProxy(t, r.dir, r.prefix, caPEM)
 
-	r.pt = &portal{bin: build(t, r.dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: homeEnv}
-	runnerBin := build(t, r.dir, "cmd/runner")
+	r.pt = &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: homeEnv}
+	runnerBin := build(t, "cmd/runner")
 	r.pt.start(t)
 	r.pt.saveSettings(t, evidenceSettings(t, r.repo, r.src.addr, r.fake.URL()), appSecrets(t, keyFile), checkoutSecret,
 		map[string]string{"anthropic/value": r.token})
@@ -249,7 +249,7 @@ func evidenceSource(t *testing.T, dir, prefix, gitDir, repo string) repoSource {
 	r := "/srv/git/" + strings.ToLower(repo) + ".git"
 	seed := "set -e; mkdir -p $(dirname " + r + "); cp -a /seed " + r + "; chown -R root:root " + r + "; git -C " + r + " config http.receivepack true; exec /gitserver"
 	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+auth,
-		"-v", gitServerBin(t, dir)+":/gitserver:ro", "-v", gitDir+":/seed:ro", "--entrypoint", "sh", image("desk"), "-c", seed)
+		"-v", gitServerBin(t)+":/gitserver:ro", "-v", gitDir+":/seed:ro", "--entrypoint", "sh", image("desk"), "-c", seed)
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
 	eventually(t, 30*time.Second, "the repository served", func() bool {

@@ -36,7 +36,7 @@ import (
 func TestAResultOfFilesShowsItsImageAndSeeksItsMediaInABrowser(t *testing.T) {
 	dir := t.TempDir()
 	bucket := fakeBucket(t)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{
+	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{
 		"PORTAL_BLOBS_ENDPOINT=" + bucket.endpoint, "PORTAL_BLOBS_BUCKET=moor", "PORTAL_BLOBS_REGION=us-east-1",
 		"PORTAL_BLOBS_ACCESS_KEY=test-access", "PORTAL_BLOBS_SECRET_KEY=test-secret",
 	}}

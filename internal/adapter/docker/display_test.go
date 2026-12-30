@@ -21,6 +21,7 @@ const clickPage = "data:text/html,<body style=margin:0><button id=b style=positi
 
 // TestBoxDisplay starts a Box and watches its screen the way a viewer does: x11vnc -inetd through the adapter's exec.
 func TestBoxDisplay(t *testing.T) {
+	t.Parallel()
 	d, err := New(adapter(t))
 	if err != nil {
 		t.Fatal(err)

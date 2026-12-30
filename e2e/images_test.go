@@ -25,8 +25,8 @@ func TestATaskRunsOnTheImagesThePortalNamesNotTheRunnersFlags(t *testing.T) {
 		}
 	})
 	src := startSource(t, dir, gitKey)
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: []string{"PORTAL_RUNNER_ARGS=" + strings.Join(images, " ")}}
-	runnerBin := build(t, dir, "cmd/runner")
+	pt := &portal{bin: build(t, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: []string{"PORTAL_RUNNER_ARGS=" + strings.Join(images, " ")}}
+	runnerBin := build(t, "cmd/runner")
 	pt.start(t)
 	pt.saveSettings(t, src.settings(settingsDoc, ""), checkoutSecret)
 	id, line := addMachine(t, pt, dir, prefix, append(append([]string(nil), staleImages...), "-keep-old-images", "-clone-url", "http://"+src.addr+"/{path}.git"))
