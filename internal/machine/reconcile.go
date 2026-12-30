@@ -34,6 +34,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 	held := slices.DeleteFunc(slices.Clone(listed.Tasks), func(lt wire.ListedTask) bool { return !domain.IsHeldBox(domain.TaskID(lt.Task)) })
 	tasks := slices.DeleteFunc(slices.Clone(listed.Tasks), func(lt wire.ListedTask) bool { return domain.IsHeldBox(domain.TaskID(lt.Task)) })
 	errs := []error{h.keepOrStop(ctx, tasks), h.keepHeld(ctx, held), h.settleHeld(ctx, held), h.stopLongestAsleep(ctx, tasks)}
+	errs = append(errs, h.giveBoxesBack(ctx, tasks))
 	for _, t := range on {
 		if t.State == domain.Starting {
 			h.launch(ctx, t)

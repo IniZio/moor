@@ -81,6 +81,15 @@ func OverKept(ts []Task, keep int) []TaskID {
 	return out
 }
 
+// KeepUntilOnEnd is KeepUntilOnEnd for t as it ends at now: a task in a held Box keeps nothing past its end, as the
+// Box it worked in is its owner's and stays.
+func (t Task) KeepUntilOnEnd(from State, now time.Time, window time.Duration) time.Time {
+	if t.InBox != "" {
+		return now
+	}
+	return KeepUntilOnEnd(from, t.State, now, window)
+}
+
 // KeepUntilOnEnd is the end of the keep window of a task that ends at now. One that failed before its session
 // started has nothing to steer, so its window ends at once. A window of no length never ends.
 func KeepUntilOnEnd(from, to State, now time.Time, window time.Duration) time.Time {

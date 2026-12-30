@@ -67,7 +67,7 @@ func (e env) stamp(t *domain.Task, from domain.State, reason string) {
 	switch t.State {
 	case domain.Done, domain.Failed, domain.Unanswered:
 		t.EndedAt = e.now
-		t.KeepUntil = domain.KeepUntilOnEnd(from, t.State, e.now, e.cfg.KeepWindow)
+		t.KeepUntil = t.KeepUntilOnEnd(from, e.now, e.cfg.KeepWindow)
 		if t.State != domain.Done {
 			t.Failure = reason
 		}
