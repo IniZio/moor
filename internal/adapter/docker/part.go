@@ -190,7 +190,7 @@ func probe(p Part) []string {
 	case Relay:
 		return []string{"nc", "-z", "127.0.0.1", "8081"}
 	case Box:
-		return []string{"sh", "-c", "[ -f /run/user/" + BoxUID + "/redirect-ready ] && docker --host unix:///run/user/" + BoxUID + "/docker.sock version"}
+		return []string{"sh", "-c", "! command -v box-ready >/dev/null || exec box-ready; [ -f /run/user/" + BoxUID + "/redirect-ready ] && docker --host unix:///run/user/" + BoxUID + "/docker.sock version"}
 	case Desk:
 		return []string{"hc", "server", "status"}
 	}

@@ -1,0 +1,8 @@
+#!/bin/sh
+run=/run/user/$(id -u)
+export DISPLAY=:0
+[ -f $run/redirect-ready ] \
+  && xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q window \
+  && xwininfo -name tint2 2>/dev/null | grep -q IsViewable \
+  && [ "$(xwininfo -root -tree 2>/dev/null | grep -c ' 48x48+36+')" -ge "$(ls $HOME/.idesktop | wc -l)" ] \
+  && docker --host unix://$run/docker.sock version >/dev/null
