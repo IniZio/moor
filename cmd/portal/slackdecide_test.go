@@ -123,7 +123,8 @@ func (g *gate) waiting(query string, args ...any) int {
 }
 
 const (
-	waitsOnSave = "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'repo_specs'::regclass"
+	// Test databases are copies of one template, so each has a repo_specs of the same oid: count this database's alone.
+	waitsOnSave = "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'repo_specs'::regclass AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
 )
 
 // toldDeciding fails the test unless the last whisper told the presser someone is deciding the proposal now.
