@@ -24,7 +24,7 @@ local function running_boxes()
   end
   local running = {}
   for _, b in ipairs(data.boxes or {}) do
-    if b.state == "running" then running[#running + 1] = b end
+    if b.state == "running" and b.ssh then running[#running + 1] = b end
   end
   return running
 end
@@ -67,7 +67,7 @@ t2601       ssh://t2601.moor       moor.lua:22
 t2601-base  ssh://t2601-base.moor  moor.lua:22
 ```
 
-An asleep Box is left out. It cannot be entered until it runs again, so a host for it would only fail. It comes back at the first reload after it runs.
+An asleep Box is left out. It cannot be entered until it runs again, so a host for it would only fail. It comes back at the first reload after it runs. A Box with no ssh name, such as one a person made on the Boxes page, is left out too.
 
 ## A new Box
 
