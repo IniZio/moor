@@ -115,7 +115,7 @@ func (s *server) heldBoxNamed(ctx context.Context, by domain.Person, name domain
 		return domain.Box{}, fmt.Errorf("find Box %s: %w", name, err)
 	}
 	i := slices.IndexFunc(all, func(b domain.Box) bool {
-		return b.Owner == by && b.Name == name && b.State != domain.HeldBoxDeleted && b.Allows(by, domain.ActEnter, false) == nil
+		return b.Owner == by && b.Name == name && b.State != domain.HeldBoxDeleted && b.Allows(by, domain.ActEnter) == nil
 	})
 	if i < 0 {
 		return domain.Box{}, domain.ErrNotFound

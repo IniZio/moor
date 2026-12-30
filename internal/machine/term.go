@@ -127,7 +127,7 @@ func (c *Control) TermAttach(ctx context.Context, id domain.TaskID, a wire.TermA
 // BoxShell opens a fresh shell in the task's running Box name, carried as term.attach frames. Closing the stream ends
 // the shell. A runner before ProtoBoxShellName opens one in main only, so it is asked for no other.
 func (c *Control) BoxShell(ctx context.Context, id domain.TaskID, name domain.BoxName, s wire.Size) (Stream, error) {
-	t, err := c.deskOf(ctx, id)
+	host, f, err := c.boxesOf(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -135,10 +135,10 @@ func (c *Control) BoxShell(ctx context.Context, id domain.TaskID, name domain.Bo
 	if name != domain.MainBox {
 		need = wire.ProtoBoxShellName
 	}
-	if h, ok := c.held(t.Runner); ok && h.proto < need {
+	if h, ok := c.held(host); ok && h.proto < need {
 		return nil, fmt.Errorf("box shell of %s in Box %s: its runner speaks protocol %d, before %d, which opens it: %w: %w", id, name, h.proto, need, domain.ErrOldRunner, domain.ErrRefused)
 	}
-	return c.openOn(ctx, t, wire.KindBoxShell, wire.BoxShell{Fence: fenceOf(t), Name: name.Field(), Cols: s.Cols, Rows: s.Rows}, nil)
+	return c.openAt(ctx, host, id, wire.KindBoxShell, wire.BoxShell{Fence: f, Name: name.Field(), Cols: s.Cols, Rows: s.Rows}, nil)
 }
 
 // Screen reads the session's screen as text, with lines of scrollback above it.

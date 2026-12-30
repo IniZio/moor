@@ -43,6 +43,9 @@ func (c *Control) SleepHeldBox(ctx context.Context, by domain.Person, ref string
 	if err != nil {
 		return err
 	}
+	if err := workedIn(b); err != nil {
+		return fmt.Errorf("sleep Box %s: %w", b.Key, err)
+	}
 	if b.State == domain.HeldBoxAsleep {
 		return nil
 	}
@@ -82,7 +85,7 @@ func (c *Control) ownBox(ctx context.Context, by domain.Person, ref string, act 
 	if b.State == domain.HeldBoxDeleted {
 		return b, fmt.Errorf("%s Box %s: %w", act, ref, domain.ErrNotFound)
 	}
-	return b, b.Allows(by, act, false) //nolint:wrapcheck // its error is the sentence a person reads
+	return b, b.Allows(by, act) //nolint:wrapcheck // its error is the sentence a person reads
 }
 
 // WakeBox wakes the asleep held Box of key when its host has a free slot, and refuses with a domain.BoxRefusal naming

@@ -177,17 +177,20 @@ func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.Bo
 	m := h.boxLock(boxKey{id, name})
 	m.Lock()
 	defer m.Unlock()
-	t, err := h.runningHere(ctx, id)
+	t, l, err := h.launchHere(ctx, id)
 	if err != nil {
 		return BoxOutcome{Result: BoxWasRunning}, err
 	}
-	out, err := h.startRunning(ctx, t, name, fresh, reason)
+	out, err := h.startRunning(ctx, t, l, name, fresh, reason)
 	out.Tree = domain.Tree(t.BoxDir())
 	return out, err
 }
 
 // startRunning starts the Box name of the running task t.
-func (h *holding) startRunning(ctx context.Context, t domain.Task, name domain.BoxName, fresh bool, reason string) (BoxOutcome, error) {
+func (h *holding) startRunning(ctx context.Context, t domain.Task, l boxLaunch, name domain.BoxName, fresh bool, reason string) (BoxOutcome, error) {
+	if l.lent != nil {
+		return h.startLent(ctx, t, *l.lent, name, fresh)
+	}
 	if (name != domain.MainBox || fresh) && h.proto < wire.ProtoNamedBox {
 		return BoxOutcome{Result: BoxStartFailed, Reason: "this task's host runs one Box per task: its runner is older than named and fresh Boxes"}, nil
 	}
@@ -201,7 +204,7 @@ func (h *holding) startRunning(ctx context.Context, t domain.Task, name domain.B
 	case no != "":
 		return BoxOutcome{Result: BoxStartFailed, Reason: no}, nil
 	}
-	start, prior, failed, err := h.boxStartOf(ctx, t, name, fresh, reason)
+	start, prior, failed, err := h.boxStartOf(ctx, t, l.fence, name, fresh, reason)
 	if failed != nil || err != nil {
 		return *failed, err
 	}
@@ -210,11 +213,11 @@ func (h *holding) startRunning(ctx context.Context, t domain.Task, name domain.B
 
 // boxStartOf derives the start from the task's Box rows under the task's own lock: a Box never made gets its spec, a
 // stopped one is started as it is, and a new name past domain.MaxBoxes is refused with no row.
-func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.BoxName, fresh bool, reason string) (wire.BoxStart, domain.BoxState, *BoxOutcome, error) {
+func (h *holding) boxStartOf(ctx context.Context, t domain.Task, f wire.Fence, name domain.BoxName, fresh bool, reason string) (wire.BoxStart, domain.BoxState, *BoxOutcome, error) {
 	m := h.boxLock(boxKey{task: t.ID})
 	m.Lock()
 	defer m.Unlock()
-	start, boxes, err := h.boxStartBase(ctx, t, name)
+	start, boxes, err := h.boxStartBase(ctx, t, f, name)
 	if err != nil {
 		return start, "", &BoxOutcome{}, err
 	}
@@ -238,8 +241,8 @@ func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.Box
 }
 
 // boxStartBase is a start of the Box name with the hosts its task's spec gives, and the task's Box rows.
-func (h *holding) boxStartBase(ctx context.Context, t domain.Task, name domain.BoxName) (wire.BoxStart, []domain.NamedBox, error) {
-	start := wire.BoxStart{Fence: fenceOf(t), Name: name.Field()}
+func (h *holding) boxStartBase(ctx context.Context, t domain.Task, f wire.Fence, name domain.BoxName) (wire.BoxStart, []domain.NamedBox, error) {
+	start := wire.BoxStart{Fence: f, Name: name.Field()}
 	hosts, err := h.etcHosts(ctx, t)
 	if err != nil {
 		return start, nil, err
@@ -359,9 +362,12 @@ func (c *Control) StopBox(ctx context.Context, id domain.TaskID, name domain.Box
 	m := h.boxLock(boxKey{id, name})
 	m.Lock()
 	defer m.Unlock()
-	t, err := h.runningHere(ctx, id)
-	if err != nil {
+	t, l, err := h.launchHere(ctx, id)
+	switch {
+	case err != nil:
 		return err
+	case l.lent != nil:
+		return notTheTasks(*l.lent)
 	}
 	boxes, err := h.boxStates(ctx, t)
 	if err != nil {
@@ -376,7 +382,7 @@ func (c *Control) StopBox(ctx context.Context, id domain.TaskID, name domain.Box
 	case !h.boxOps():
 		return fmt.Errorf("box of %s: the runner does not stop Boxes: %w", id, domain.ErrRefused)
 	}
-	stop := wire.BoxStop{Fence: fenceOf(t)}
+	stop := wire.BoxStop{Fence: l.fence}
 	if h.proto >= wire.ProtoNamedBox {
 		stop.Name = string(name)
 	}

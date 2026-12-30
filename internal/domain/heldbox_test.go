@@ -8,10 +8,10 @@ import (
 func TestOnlyThePersonWhoMadeAHeldBoxMayChangeIt(t *testing.T) {
 	b := Box{Key: HeldBoxKey(1), Owner: "kai", Name: "api", State: HeldBoxRunning, Task: "12"}
 	for _, act := range []BoxAct{ActStart, ActSleep, ActStop, ActDelete, ActClaim} {
-		if err := b.Allows("kai", act, true); err != nil {
+		if err := b.Allows("kai", act); err != nil {
 			t.Errorf("the owner may not %s their Box: %v", act, err)
 		}
-		err := b.Allows("ann", act, true)
+		err := b.Allows("ann", act)
 		if !errors.Is(err, ErrNotBoxOwner) {
 			t.Errorf("ann may %s Kai's Box, though she sees its task: %v", act, err)
 		}
@@ -21,23 +21,22 @@ func TestOnlyThePersonWhoMadeAHeldBoxMayChangeIt(t *testing.T) {
 	}
 }
 
-func TestTheOwnerAndWhoeverSeesTheTaskInAHeldBoxMayEnterIt(t *testing.T) {
+func TestOnlyTheOwnerEntersAHeldBoxAlsoWhileATaskWorksInIt(t *testing.T) {
 	working := Box{Key: HeldBoxKey(1), Owner: "kai", Name: "api", State: HeldBoxRunning, Task: "12"}
 	idle := working
 	idle.Task = ""
 	for _, c := range []struct {
-		name     string
-		b        Box
-		by       Person
-		seesTask bool
-		ok       bool
+		name string
+		b    Box
+		by   Person
+		ok   bool
 	}{
-		{"the owner of an idle Box", idle, "kai", false, true},
-		{"someone who sees the task working in it", working, "ann", true, true},
-		{"someone who does not see the task working in it", working, "ann", false, false},
-		{"someone else, with no task in it", idle, "ann", true, false},
+		{"the owner of an idle Box", idle, "kai", true},
+		{"the owner, with a task working in it", working, "kai", true},
+		{"someone else, with a task working in it", working, "ann", false},
+		{"someone else, with no task in it", idle, "ann", false},
 	} {
-		err := c.b.Allows(c.by, ActEnter, c.seesTask)
+		err := c.b.Allows(c.by, ActEnter)
 		if (err == nil) != c.ok {
 			t.Errorf("%s: entering gives %v, want allowed %v", c.name, err, c.ok)
 		}
