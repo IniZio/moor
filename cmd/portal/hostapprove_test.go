@@ -150,3 +150,13 @@ func TestHostApprovalStartRefusesAnUnknownPurpose(t *testing.T) {
 	a, _, _ := oidcPortal(t)
 	a.do(req{method: http.MethodPost, path: "/signin/device", json: true, body: `{"name":"box-1","for":"root"}`}).has(t, http.StatusBadRequest)
 }
+
+func TestHostApprovalThatEndsBadlySaysSoOfTheHost(t *testing.T) {
+	t.Parallel()
+	a, m, clk := oidcPortal(t)
+	refused, late := startHost(t, a, "box-1"), startHost(t, a, "box-2")
+	oidcSignedIn(t, a, m, "ana@example.com").decide("refuse", refused.UserCode).has(t, http.StatusOK)
+	pollHost(a, refused.DeviceCode).has(t, http.StatusForbidden, `"error":"The host was refused in the browser."`)
+	clk.add(10 * time.Minute)
+	pollHost(a, late.DeviceCode).has(t, http.StatusBadRequest, `"error":"The approval ran out of time. Run the line again."`)
+}

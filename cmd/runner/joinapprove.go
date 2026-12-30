@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 )
 
@@ -112,6 +111,8 @@ func postJSON(ctx context.Context, url string, body, out any) (int, error) {
 		return http.StatusAccepted, nil
 	}
 	var refused struct{ Error string }
-	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<10)).Decode(&refused)
-	return resp.StatusCode, errors.New(strings.TrimSpace(refused.Error + " (" + resp.Status + ")"))
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<10)).Decode(&refused) != nil || refused.Error == "" {
+		return resp.StatusCode, errors.New(resp.Status)
+	}
+	return resp.StatusCode, errors.New(refused.Error)
 }

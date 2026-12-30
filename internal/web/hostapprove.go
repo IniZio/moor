@@ -19,10 +19,14 @@ func (s *server) approvalToken(w http.ResponseWriter, r *http.Request, a Approva
 		return
 	}
 	d, session, err := a.ApprovalFinish(r.Context(), in.DeviceCode, in.For)
+	ends := signInEnds
+	if in.For == domain.ApprovalHost {
+		ends = hostEnds
+	}
 	if err != nil || in.For != domain.ApprovalHost {
-		writeFinished(w, r, err, map[string]string{"token": session, "login": string(d.Person)})
+		writeFinished(w, r, err, ends, map[string]string{"token": session, "login": string(d.Person)})
 		return
 	}
 	e, err := s.deps.Machines.Add(r.Context(), d.Person)
-	writeFinished(w, r, err, map[string]any{"id": e.Machine.ID, "token": e.Token, "key": e.Key, "args": e.Args})
+	writeFinished(w, r, err, hostEnds, map[string]any{"id": e.Machine.ID, "token": e.Token, "key": e.Key, "args": e.Args})
 }

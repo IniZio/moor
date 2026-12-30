@@ -189,3 +189,23 @@ func TestJoinAgainWithFlagsIsNotRefusedByItsOwnRunner(t *testing.T) {
 		t.Fatalf("err = %v, want a refusal naming another runner", err)
 	}
 }
+
+func TestJoinWithOnlyThePortalSaysThePortalsSentenceWhenTheHostIsRefused(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/signin/device" {
+			_, _ = w.Write([]byte(`{"device_code":"dev-1","verification_uri_complete":"https://portal.example.test/signin/device?code=BCDF-GHJK","interval":0}`))
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"The host was refused in the browser."}`))
+	}))
+	t.Cleanup(srv.Close)
+	s := newStandIns()
+	env := s.env()
+	env.facts = fitHost
+	err := join(context.Background(), []string{"-portal", srv.URL}, env)
+	if want := "not joined: The host was refused in the browser."; err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
