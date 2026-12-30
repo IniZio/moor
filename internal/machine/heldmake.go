@@ -1,0 +1,223 @@
+package machine
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+// heldFence is the one launch of a held Box, which is made once and never launched again.
+func heldFence(key domain.TaskID) wire.Fence { return wire.Fence{Task: string(key), Run: 1, Gen: 1} }
+
+// MakeBox makes owner's held Box of name, or of a name moor picks when it is empty, on a linked host with a free slot whose
+// runner serves box.make. The row starts creating, and the replica that holds the host's link makes the Box. With no
+// such host it makes no row and answers a domain.BoxRefusal.
+func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error) {
+	if c.cfg.Boxes == nil {
+		return domain.Box{}, errors.New("make Box: this portal keeps no held Boxes")
+	}
+	n, err := c.boxNameFor(ctx, owner, name)
+	if err != nil {
+		return domain.Box{}, err
+	}
+	if _, err := c.cfg.Boxes.BoxNamed(ctx, owner, n); !errors.Is(err, domain.ErrNotFound) {
+		return domain.Box{}, cmp.Or(err, fmt.Errorf("make Box %s of %s: %w", n, owner, domain.ErrExists))
+	}
+	ms, err := c.cfg.Store.Machines(ctx)
+	if err != nil {
+		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, err)
+	}
+	all, err := c.cfg.Boxes.AllBoxes(ctx)
+	if err != nil {
+		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, err)
+	}
+	now := c.cfg.Clock.Now()
+	host, refusal := hostForBox(n, ms, all, now)
+	if refusal != "" {
+		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, domain.BoxRefusal(refusal))
+	}
+	b, err := c.cfg.Boxes.MakeBox(ctx, domain.Box{Owner: owner, Name: n, Host: host, State: domain.HeldBoxCreating, CreatedAt: now, ChangedAt: now})
+	if err != nil {
+		return domain.Box{}, fmt.Errorf("make Box %s of %s: %w", n, owner, err)
+	}
+	if h, ok := c.held(host); ok {
+		h.settleBox(ctx, b)
+	}
+	return b, nil
+}
+
+// boxNameFor is name read as a Box name, or with none the first of box, box-2, box-3 and on that owner holds no Box of.
+func (c *Control) boxNameFor(ctx context.Context, owner domain.Person, name string) (domain.BoxName, error) {
+	if name != "" {
+		return domain.ParseBoxName(name) //nolint:wrapcheck // its error is the sentence a person reads
+	}
+	have, err := c.cfg.Boxes.Boxes(ctx, owner)
+	if err != nil {
+		return "", fmt.Errorf("name a Box of %s: %w", owner, err)
+	}
+	for i := 1; ; i++ {
+		n := domain.BoxName("box")
+		if i > 1 {
+			n = domain.BoxName("box-" + strconv.Itoa(i))
+		}
+		if !slices.ContainsFunc(have, func(b domain.Box) bool { return b.Name == n }) {
+			return n, nil
+		}
+	}
+}
+
+// hostForBox is the linked host with the most free slots for Box name whose runner serves box.make, or else why none
+// takes it: the slot refusal of a host that serves it, or the old runner's when none does.
+func hostForBox(name domain.BoxName, ms []domain.Machine, boxes []domain.Box, now time.Time) (domain.RunnerID, string) {
+	refusal, best, most := "", domain.RunnerID(""), 0
+	for _, m := range ms {
+		r := m.Room
+		if m.State(now) != domain.MachineLinked || r == nil || r.Updating || r.Draining {
+			continue
+		}
+		if r.Proto < wire.ProtoHeldBox {
+			if refusal == "" {
+				refusal = fmt.Sprintf("Box %s cannot go on %s: its runner speaks protocol %d, before %d, which carries it", name, cmp.Or(m.Name, string(m.ID)), r.Proto, wire.ProtoHeldBox)
+			}
+			continue
+		}
+		free := r.Free - unroomed(m.ID, *r, boxes)
+		if !r.Takes() || free <= 0 {
+			refusal = noFreeSlot(name, r.Slots, len(r.Holders), max(r.Taken-len(r.Holders)-len(r.Boxes), 0), r.Boxes)
+			continue
+		}
+		if free > most {
+			best, most = m.ID, free
+		}
+	}
+	if best == "" && refusal == "" {
+		refusal = "no host is linked to make Box " + string(name) + " on"
+	}
+	return best, refusal
+}
+
+// unroomed counts the held Boxes on host that take a slot and that the room's last pass did not count yet.
+func unroomed(host domain.RunnerID, r domain.Room, boxes []domain.Box) int {
+	n := 0
+	for _, b := range boxes {
+		if b.Host == host && b.State.TakesSlot() && b.Task == "" && !slices.ContainsFunc(r.Boxes, func(h domain.BoxHolder) bool { return h.Key == b.Key }) {
+			n++
+		}
+	}
+	return n
+}
+
+// DeleteBox marks by's Box deleted, ref being its id or a name by holds. Its host's link stops it, removes its containers,
+// networks and volumes and then its row, on this pass or, for a host away now, once it links again.
+func (c *Control) DeleteBox(ctx context.Context, by domain.Person, ref string) error {
+	if c.cfg.Boxes == nil {
+		return fmt.Errorf("delete Box %s: %w", ref, domain.ErrNotFound)
+	}
+	b, err := c.boxOf(ctx, by, ref)
+	if err != nil {
+		return err
+	}
+	if err := b.Allows(by, domain.ActDelete, false); err != nil {
+		return err //nolint:wrapcheck // its error is the sentence a person reads
+	}
+	if b.State != domain.HeldBoxDeleted {
+		if err := c.cfg.Boxes.SetBoxState(ctx, b.Key, b.Host, domain.HeldBoxDeleted, c.cfg.Clock.Now()); err != nil {
+			return fmt.Errorf("delete Box %s: %w", b.Key, err)
+		}
+		b.State = domain.HeldBoxDeleted
+	}
+	if h, ok := c.held(b.Host); ok {
+		h.settleBox(ctx, b)
+	}
+	return nil
+}
+
+func (c *Control) boxOf(ctx context.Context, by domain.Person, ref string) (domain.Box, error) {
+	if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
+		return c.cfg.Boxes.BoxByKey(ctx, domain.HeldBoxKey(id)) //nolint:wrapcheck // the store names the key
+	}
+	n, err := domain.ParseBoxName(ref)
+	if err != nil {
+		return domain.Box{}, fmt.Errorf("Box %q: %w", ref, domain.ErrNotFound)
+	}
+	return c.cfg.Boxes.BoxNamed(ctx, by, n) //nolint:wrapcheck // the store names the Box
+}
+
+// settleHeld brings each held Box on the host to what its row says.
+func (h *holding) settleHeld(ctx context.Context) error {
+	boxes, err := h.heldOn(ctx)
+	for _, b := range boxes {
+		h.settleBox(ctx, b)
+	}
+	return err
+}
+
+// settleBox makes a Box being made, and stops a deleted one and removes its row, in the background and one call at a time
+// per Box. A call cut short leaves the row as it was, for the next pass.
+func (h *holding) settleBox(ctx context.Context, b domain.Box) {
+	var do func(context.Context, domain.Box) error
+	switch {
+	case b.State == domain.HeldBoxCreating && h.proto >= wire.ProtoHeldBox:
+		do = h.makeHeld
+	case b.State == domain.HeldBoxDeleted:
+		do = h.dropHeld
+	default:
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.settling[b.Key] {
+		return
+	}
+	if h.settling == nil {
+		h.settling = map[domain.TaskID]bool{}
+	}
+	h.settling[b.Key] = true
+	h.wg.Go(func() {
+		if err := do(context.WithoutCancel(ctx), b); err != nil {
+			h.log.Warn("held Box not settled", "box", b.Key, "state", b.State, "err", err)
+		}
+		h.mu.Lock()
+		delete(h.settling, b.Key)
+		h.mu.Unlock()
+	})
+}
+
+func (h *holding) makeHeld(ctx context.Context, b domain.Box) error {
+	acc := h.c.cfg.Access(domain.Task{ID: b.Key})
+	acc.DeskToken, acc.TaskToken = "", ""
+	im := h.c.cfg.Images
+	err := call(ctx, h.link, wire.KindBoxMake, wire.BoxMake{Fence: heldFence(b.Key), Proxies: acc, Images: &im}, &wire.BoxMakeReply{})
+	to, reason := domain.HeldBoxRunning, ""
+	var we *wire.Error
+	switch {
+	case err == nil:
+	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
+		to = domain.HeldBoxFailed
+		reason, _ = failureOf(we.Msg)
+	default:
+		return fmt.Errorf("make Box %s: %w", b.Key, err)
+	}
+	err = h.c.cfg.Boxes.MoveBox(ctx, b.Key, domain.HeldBoxCreating, to, reason, h.c.cfg.Clock.Now())
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	return err //nolint:wrapcheck // the store names the Box
+}
+
+func (h *holding) dropHeld(ctx context.Context, b domain.Box) error {
+	if err := call(ctx, h.link, wire.KindTaskStop, wire.TaskStop{Fence: heldFence(b.Key)}, nil); err != nil {
+		return fmt.Errorf("stop deleted Box %s: %w", b.Key, err)
+	}
+	if err := h.c.cfg.Boxes.DeleteBox(ctx, b.Key); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err //nolint:wrapcheck // the store names the Box
+	}
+	return nil
+}
