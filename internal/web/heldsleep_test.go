@@ -71,7 +71,7 @@ func TestABoxIsMadeWithTheSleepAfterAskedUpToTwelveHours(t *testing.T) {
 	}
 	k := &heldKeeper{}
 	w := ask(heldServer(t, k), http.MethodPost, "/api/boxes", `{"name":"api","sleep_after":"13h"}`, "kai@example.com")
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "A Box sleeps after at most 12 hours without use") || len(k.asked) != 0 {
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "A Box sleeps after 5 minutes to 12 hours without use") || len(k.asked) != 0 {
 		t.Fatalf("13h: %d %s, asked %v, want 400 and no make", w.Code, w.Body, k.asked)
 	}
 }

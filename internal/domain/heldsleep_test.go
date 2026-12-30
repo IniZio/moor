@@ -5,14 +5,14 @@ import (
 	"time"
 )
 
-func TestASleepAfterIsADurationUpToTwelveHoursOrNever(t *testing.T) {
-	for in, want := range map[string]time.Duration{"90m": 90 * time.Minute, "2h": 2 * time.Hour, "12h": 12 * time.Hour, "0": 0, "never": 0} {
+func TestASleepAfterIsADurationFromFiveMinutesToTwelveHoursOrNever(t *testing.T) {
+	for in, want := range map[string]time.Duration{"90m": 90 * time.Minute, "2h": 2 * time.Hour, "5m": 5 * time.Minute, "12h": 12 * time.Hour, "0": 0, "never": 0} {
 		if got, err := ParseSleepAfter(in); err != nil || got != want {
 			t.Errorf("%q reads %v, %v, want %v", in, got, err, want)
 		}
 	}
-	want := "A Box sleeps after at most 12 hours without use: send a duration such as \"90m\" or \"2h\", or \"never\"."
-	for _, in := range []string{"13h", "-1h", "soon"} {
+	want := "A Box sleeps after 5 minutes to 12 hours without use: send a duration such as \"90m\" or \"2h\", or \"never\"."
+	for _, in := range []string{"13h", "-1h", "10s", "4m59s", "soon"} {
 		if _, err := ParseSleepAfter(in); err == nil || err.Error() != want {
 			t.Errorf("%q: %v, want %q", in, err, want)
 		}
