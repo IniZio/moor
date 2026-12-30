@@ -11,6 +11,7 @@ import (
 const proposedOwn = "name: p\non:\n  workflow_dispatch:\npermissions:\n  forge:\n    \".\": [read]\n    \"example-org/docs\": [read]\nprompt: p\n"
 
 func TestATaskSpecProposalReadsBackWithItsFileAndLeavesTheRepositorySpecColumnsEmpty(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	task := mustCreate(t, s, newTask("a", "r1"))
@@ -37,6 +38,7 @@ func TestATaskSpecProposalReadsBackWithItsFileAndLeavesTheRepositorySpecColumnsE
 }
 
 func TestALaterOwnSpecVersionIsWrittenWithItsTaskOnItsBaseOrNotAtAll(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	if err := createWithSpec(s, newTask("a", "r1")); err != nil {
@@ -69,6 +71,7 @@ func TestALaterOwnSpecVersionIsWrittenWithItsTaskOnItsBaseOrNotAtAll(t *testing.
 }
 
 func TestAProposalKeepsTheDocumentItChangesInDoc(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	task := mustCreate(t, s, newTask("a", "r1"))

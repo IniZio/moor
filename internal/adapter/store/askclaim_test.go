@@ -14,6 +14,7 @@ import (
 // decider whose claim ran out records no answer, and an answer ends the claim. A test makes a lease run out by giving a
 // short one, so no statement takes the replica's time.
 func TestAClaimOnAnAskHoldsUntilItRunsOutIsReleasedOrAnswered(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	ask, err := s.AddAsk(ctx, domain.Ask{
@@ -90,6 +91,7 @@ func (c claimer) release(claim DecisionClaim) {
 // A decider whose lease ran out, with no other decider claiming the ask since, records no answer and is told its claim
 // was lost: the ask stays open for the next.
 func TestAnAnswerAfterItsOwnLeaseRanOutWritesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	ask, err := s.AddAsk(ctx, domain.Ask{

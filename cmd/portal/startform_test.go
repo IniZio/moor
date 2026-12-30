@@ -30,7 +30,7 @@ func menuApp(t *testing.T, repos ...string) (*app, *githubtest.Fake) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	newAppOn(t, dsn).setApp(key).do(put("Mia", 0, appDoc(gh.URL()))).has(t, http.StatusOK)
 	secret, _ := base64.StdEncoding.DecodeString(testKeyB64)
 	clk := &testClock{t: time.Date(2026, 11, 30, 12, 40, 0, 0, time.UTC)}

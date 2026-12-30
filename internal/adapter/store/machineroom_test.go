@@ -39,6 +39,7 @@ func roomOn(t *testing.T, s *Store, id domain.RunnerID) *domain.Room {
 }
 
 func TestAMachineRowGivesBackEveryFieldOfTheRoomItWasWritten(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	gen := linkedMachine(t, s, "m1")
 	if got := roomOn(t, s, "m1"); got != nil {
@@ -62,6 +63,7 @@ func TestAMachineRowGivesBackEveryFieldOfTheRoomItWasWritten(t *testing.T) {
 }
 
 func TestANilRoomClearsTheRoomOfTheRow(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	gen := linkedMachine(t, s, "m1")
 	ctx := context.Background()
@@ -77,6 +79,7 @@ func TestANilRoomClearsTheRoomOfTheRow(t *testing.T) {
 }
 
 func TestAnOlderLinkWritesNoRoomAndClearsNone(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	old := linkedMachine(t, s, "m1")
 	ctx := context.Background()
@@ -100,6 +103,7 @@ func TestAnOlderLinkWritesNoRoomAndClearsNone(t *testing.T) {
 }
 
 func TestARowWrittenWithAFieldThisBuildDoesNotKnowStillReads(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	linkedMachine(t, s, "m1")
 	doc := `{"slots": 3, "free": 2, "holders": ["t1"], "wake": {"id": "t2", "slots": 2, "since": "2026-12-24"}, "proto": 7, "queue_depth": 5}`

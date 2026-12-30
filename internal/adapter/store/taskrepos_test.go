@@ -9,6 +9,7 @@ import (
 )
 
 func TestATaskReadsBackTheRepositoriesItWasSavedWithAsTheyWereWritten(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	task := newTask("t1", "r1")
 	task.Repo = domain.Repo{Host: "forge", Path: "Acme/Shop"}

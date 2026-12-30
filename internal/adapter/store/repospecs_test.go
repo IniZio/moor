@@ -20,6 +20,7 @@ func saveSpec(t *testing.T, s *Store, repo domain.Repo, base int, text string) {
 }
 
 func TestRepoSpecVersionsAreKeptPerRepositoryNewestFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	shop := domain.Repo{Host: "github.com", Path: "Oursky/Shop"}
@@ -43,6 +44,7 @@ func TestRepoSpecVersionsAreKeptPerRepositoryNewestFirst(t *testing.T) {
 }
 
 func TestARepoSpecSaveOnAnOlderBaseIsRefused(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	shop := domain.Repo{Host: "github.com", Path: "oursky/shop"}
 	saveSpec(t, s, shop, 0, "setup: a\n")
@@ -63,6 +65,7 @@ func setRepoSecret(t *testing.T, s *Store, repo domain.Repo, name, cipher string
 }
 
 func TestARepoSecretIsKeptApartFromTheOrgSecretsAndOtherRepositories(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	shop := domain.Repo{Host: "github.com", Path: "oursky/shop"}
@@ -89,6 +92,7 @@ func TestARepoSecretIsKeptApartFromTheOrgSecretsAndOtherRepositories(t *testing.
 }
 
 func TestSettingAndRemovingARepoSecretSavesNoVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	shop := domain.Repo{Host: "github.com", Path: "oursky/shop"}
@@ -112,6 +116,7 @@ func TestSettingAndRemovingARepoSecretSavesNoVersion(t *testing.T) {
 }
 
 func TestARepoSpecSaveKeepsTheValuesOfSecretsItNoLongerNames(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	shop := domain.Repo{Host: "github.com", Path: "oursky/shop"}
@@ -128,6 +133,7 @@ func TestARepoSpecSaveKeepsTheValuesOfSecretsItNoLongerNames(t *testing.T) {
 }
 
 func TestDeletingARepoSpecDropsItsVersionsAndSecretsAndNoOtherRepository(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	shop := domain.Repo{Host: "github.com", Path: "Oursky/Shop"}

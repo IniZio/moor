@@ -34,6 +34,7 @@ func (s *Store) wantSession(t *testing.T, id domain.TaskID, want domain.SavedSes
 }
 
 func TestALaterRunsSaveReplacesTheSessionAndGoesWithTheTask(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("1", "r1"))
@@ -58,6 +59,7 @@ func TestALaterRunsSaveReplacesTheSessionAndGoesWithTheTask(t *testing.T) {
 }
 
 func TestAnOlderRunsLateSaveLeavesTheNewerRunsSession(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("1", "r1"))
 	at := time.Date(2026, 12, 26, 10, 42, 0, 0, time.UTC)

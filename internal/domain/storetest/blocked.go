@@ -23,9 +23,18 @@ type BlockedStore interface {
 // RunBlocked runs the blocked request cases on a fresh store.
 func RunBlocked(t *testing.T, fresh func(t *testing.T) BlockedStore) {
 	t.Helper()
-	t.Run("a repeat counts on one row", func(t *testing.T) { blockedCounts(t, fresh(t)) })
-	t.Run("a decision is kept", func(t *testing.T) { blockedDecision(t, fresh(t)) })
-	t.Run("the resource and the grant are kept", func(t *testing.T) { blockedGrant(t, fresh(t)) })
+	t.Run("a repeat counts on one row", func(t *testing.T) {
+		t.Parallel()
+		blockedCounts(t, fresh(t))
+	})
+	t.Run("a decision is kept", func(t *testing.T) {
+		t.Parallel()
+		blockedDecision(t, fresh(t))
+	})
+	t.Run("the resource and the grant are kept", func(t *testing.T) {
+		t.Parallel()
+		blockedGrant(t, fresh(t))
+	})
 }
 
 func blockedGrant(t *testing.T, s BlockedStore) {

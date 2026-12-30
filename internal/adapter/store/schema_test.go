@@ -7,6 +7,7 @@ import (
 
 // The data page names the column of the machine that runs a task machine_id.
 func TestATaskNamesItsMachineInMachineID(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	n := count(t, s, "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'tasks' AND column_name = 'machine_id'")
 	if n != 1 {

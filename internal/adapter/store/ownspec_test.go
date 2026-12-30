@@ -22,6 +22,7 @@ func createWithSpec(s *Store, task domain.Task) error {
 }
 
 func TestATaskAndItsOwnSpecAreWrittenTogetherOrNotAtAll(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	if err := createWithSpec(s, newTask("a", "r1")); err != nil {
@@ -52,6 +53,7 @@ func TestATaskAndItsOwnSpecAreWrittenTogetherOrNotAtAll(t *testing.T) {
 }
 
 func TestATaskWrittenWithoutASpecVersionReadsAsVersionZero(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("old", "r1"))
@@ -71,6 +73,7 @@ func TestATaskWrittenWithoutASpecVersionReadsAsVersionZero(t *testing.T) {
 
 // A replica from before own specs reads and writes rows through its own column list, which lacks spec_version.
 func TestAReplicaFromBeforeOwnSpecsReadsAndWritesARowWithASpecVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	task := newTask("a", "r1")
@@ -104,6 +107,7 @@ func TestAReplicaFromBeforeOwnSpecsReadsAndWritesARowWithASpecVersion(t *testing
 
 // A replica from before arm runs reads and writes rows through its own column list, which lacks arm_run.
 func TestAReplicaFromBeforeArmRunsReadsAndWritesARowWithAnArmRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	task := newTask("a", "r1")

@@ -96,7 +96,7 @@ func followEvents(t *testing.T, dir, portal, id string) func() {
 
 func TestMoorBehindAPasswordGateReadsAndSteersATask(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	taskID, _ := runningTask(t, p)
 	id := string(taskID)
 	gate := basicGate(t, p.addr, "Ana", "open sesame")

@@ -15,7 +15,7 @@ func TestTheRunnerReadsTheClaudeTranscriptAndTheTaskKeepsWhatItSpentAndItsModel(
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")

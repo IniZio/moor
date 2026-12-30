@@ -18,6 +18,7 @@ func pause(t *testing.T, s *Store, file string, by domain.Person, at time.Time) 
 }
 
 func TestAPauseIsStateBesideTheSavedTaskNotAVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	saveTaskSpec(t, s, "tasks/audit.yaml", 0, "name: a\n")
@@ -37,6 +38,7 @@ func TestAPauseIsStateBesideTheSavedTaskNotAVersion(t *testing.T) {
 }
 
 func TestResumeTakesThePauseOffAndRepeatsHarmlessly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	saveTaskSpec(t, s, "tasks/audit.yaml", 0, "name: a\n")

@@ -17,7 +17,7 @@ import (
 func waitingKeys(t *testing.T, now time.Time) []string {
 	t.Helper()
 	ctx := context.Background()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	db, err := store.Open(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)

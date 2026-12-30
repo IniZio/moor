@@ -12,6 +12,7 @@ import (
 // A database that signed people in through GitHub until it moved to OpenID holds people rows keyed github.com/<id>.
 // After the move the same human is their email. Connecting their own GitHub account must link it to that email.
 func TestLiveShapedBackfillLeavesTheOpenIDPersonAbleToConnectTheirOwnGitHub(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := migratedAfterPeople(t, "INSERT INTO people (forge_host, forge_user_id, login, name, updated_at) VALUES ('github.com', '1234', 'kai', 'Kai', now() - interval '20 days')")
 	who, _, _ := s.PersonOf(ctx, kai)

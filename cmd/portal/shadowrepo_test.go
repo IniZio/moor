@@ -69,7 +69,7 @@ func TestAShadowPullPageOfASecondRepositoryShowsItsPullRequestAndNamesIt(t *test
 // second one, and still the page of the task's own repository.
 func TestAShadowPullPageOfASecondRepositoryIsNotFoundToAReaderWhoDoesNotSeeIt(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	newAppOn(t, dsn).withRepos().close()
 	gh := githubtest.NewForTest(t)
 	a, _ := ownSignInOn(t, dsn, gh)

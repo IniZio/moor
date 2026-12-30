@@ -28,7 +28,10 @@ func RunRead(t *testing.T, fresh func(t *testing.T) ReadStore) {
 		{"the stamp changes with every write and with a new task", stampChanges},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.run(t, fresh(t))
+		})
 	}
 }
 

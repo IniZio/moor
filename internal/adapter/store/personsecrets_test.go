@@ -22,6 +22,7 @@ func setOwn(t *testing.T, s *Store, person domain.Person, sec domain.SealedSecre
 }
 
 func TestAPersonsSecretsAreTheirOwnAndNobodyElseLists(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	later := specAt.Add(time.Hour)
@@ -41,6 +42,7 @@ func TestAPersonsSecretsAreTheirOwnAndNobodyElseLists(t *testing.T) {
 }
 
 func TestDeletingAPersonsSecretLeavesEveryoneElses(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	setOwn(t, s, "mia@example.com", ownSealed("anthropic", specAt))
@@ -60,6 +62,7 @@ func TestDeletingAPersonsSecretLeavesEveryoneElses(t *testing.T) {
 }
 
 func TestRewritingPeopleMovesTheirSecrets(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	setOwn(t, s, "mia", ownSealed("anthropic", specAt))
@@ -78,6 +81,7 @@ func TestRewritingPeopleMovesTheirSecrets(t *testing.T) {
 }
 
 func TestRewritingPeopleOntoOneWhoHoldsTheSameKeyKeepsTheirsAndDropsTheOld(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	later := specAt.Add(time.Hour)

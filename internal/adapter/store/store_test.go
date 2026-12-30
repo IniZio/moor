@@ -14,38 +14,47 @@ import (
 )
 
 func TestPostgresPassesTheStoreContract(t *testing.T) {
+	t.Parallel()
 	storetest.Run(t, subject)
 }
 
 func TestPostgresPassesTheListContract(t *testing.T) {
+	t.Parallel()
 	storetest.RunList(t, func(t *testing.T) storetest.ListStore { return freshStore(t) })
 }
 
 func TestPostgresPassesTheReadContract(t *testing.T) {
+	t.Parallel()
 	storetest.RunRead(t, func(t *testing.T) storetest.ReadStore { return freshStore(t) })
 }
 
 func TestPostgresPassesTheSettingsContract(t *testing.T) {
+	t.Parallel()
 	storetest.RunSettings(t, func(t *testing.T) storetest.SettingsStore { return freshStore(t) })
 }
 
 func TestPostgresPassesTheBlockedContract(t *testing.T) {
+	t.Parallel()
 	storetest.RunBlocked(t, func(t *testing.T) storetest.BlockedStore { return freshStore(t) })
 }
 
 func TestPostgresPassesTheMachineContract(t *testing.T) {
+	t.Parallel()
 	storetest.RunMachines(t, func(t *testing.T) storetest.MachineStore { return freshStore(t) })
 }
 
 func TestPostgresPassesTheWarmContract(t *testing.T) {
+	t.Parallel()
 	storetest.RunWarm(t, func(t *testing.T) storetest.WarmStore { return freshStore(t) })
 }
 
 func TestPostgresPassesTheGitMirrorContract(t *testing.T) {
+	t.Parallel()
 	storetest.RunGitMirrors(t, func(t *testing.T) storetest.GitMirrorStore { return freshStore(t) })
 }
 
 func TestPostgresPassesTheCopyContract(t *testing.T) {
+	t.Parallel()
 	storetest.RunCopies(t, func(t *testing.T) storetest.CopySubject {
 		s := freshStore(t)
 		return storetest.CopySubject{Store: s, Arm: func(t *testing.T, id domain.TaskID) { createTask(t, s, string(id)) }}
@@ -53,6 +62,7 @@ func TestPostgresPassesTheCopyContract(t *testing.T) {
 }
 
 func TestPostgresPassesTheKeptProposalContract(t *testing.T) {
+	t.Parallel()
 	storetest.RunKept(t, func(t *testing.T) storetest.KeptSubject {
 		s := freshStore(t)
 		return storetest.KeptSubject{Store: s, Task: func(t *testing.T, id domain.TaskID) { createTask(t, s, string(id)) }}
@@ -110,6 +120,7 @@ func race(n int, f func(i int) error) []error {
 }
 
 func TestTwoWritersOfOneTaskHaveOneWinner(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	ctx := context.Background()
 	for round := range 25 {
@@ -165,6 +176,7 @@ func appendUntil(ctx context.Context, s *Store, id domain.TaskID, want int) erro
 }
 
 func TestRetryingWritersLeaveNoGapInSeq(t *testing.T) {
+	t.Parallel()
 	const writers, each = 8, 5
 	s := freshStore(t)
 	ctx := context.Background()
@@ -182,6 +194,7 @@ func TestRetryingWritersLeaveNoGapInSeq(t *testing.T) {
 }
 
 func TestDifferentTasksDoNotWaitForEachOther(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	errs := race(30, func(i int) error {
 		id := domain.TaskID(fmt.Sprintf("t%d", i))
@@ -200,6 +213,7 @@ func TestDifferentTasksDoNotWaitForEachOther(t *testing.T) {
 }
 
 func TestFiftyStartsWithOneKeyCreateOneTask(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	errs := race(50, func(i int) error {
 		id := domain.TaskID(fmt.Sprintf("t%d", i))
@@ -228,6 +242,7 @@ func TestFiftyStartsWithOneKeyCreateOneTask(t *testing.T) {
 }
 
 func TestFailedSaveLeavesNoPartialRows(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	ctx := context.Background()
 	cur := mustCreate(t, s, newTask("t1", "r1"))
@@ -254,6 +269,7 @@ func TestFailedSaveLeavesNoPartialRows(t *testing.T) {
 }
 
 func TestAWithdrawnVersionsPageIsDeletedNotHidden(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	cur := mustCreate(t, s, newTask("t1", "r1"))
 	for n, w := range [][]domain.Withdrawal{nil, {{Version: 1, Reason: "it showed a token"}}} {
@@ -273,6 +289,7 @@ func TestAWithdrawnVersionsPageIsDeletedNotHidden(t *testing.T) {
 }
 
 func TestOpeningTwiceAppliesMigrationsOnce(t *testing.T) {
+	t.Parallel()
 	dsn := schemaDSN(t)
 	errs := race(6, func(int) error {
 		s, err := Open(context.Background(), dsn)
@@ -293,6 +310,7 @@ func TestOpeningTwiceAppliesMigrationsOnce(t *testing.T) {
 }
 
 func TestTheTableKeepsSpecAndEventWhole(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	insert := "INSERT INTO tasks (id, repo_host, repo_path, prompt, state, version, created_at, spec_name, spec_file, event_source, event_group, event_rev) " +
 		"VALUES ($1, 'h', 'p', '', 'queued', 1, now(), $2, $3, $4, $5, $6)"

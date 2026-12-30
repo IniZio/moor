@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -429,14 +430,21 @@ func reply(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// NewKey makes the PEM of a throwaway RSA key. It is for the fake only.
+// NewKey returns the PEM of a throwaway RSA key. It is for the fake only. Making a 2048-bit key takes a tenth of a
+// second of a core and more under load, and a test that wants a key wants no particular one, so the process
+// makes one and every caller gets a copy of it.
 func NewKey() ([]byte, error) {
+	pemBytes, err := throwawayKey()
+	return slices.Clone(pemBytes), err
+}
+
+var throwawayKey = sync.OnceValues(func() ([]byte, error) {
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return nil, fmt.Errorf("generate a key: %w", err)
 	}
 	return pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}), nil
-}
+})
 
 // WriteKey makes a throwaway RSA key in dir and returns the path of its PEM file. It is for the fake only.
 func WriteKey(dir string) (string, error) {

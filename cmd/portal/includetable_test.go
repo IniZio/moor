@@ -37,7 +37,7 @@ check:
 // table as its own next version; each opens as a page with its pictures signed.
 func TestAReportThatIncludesTheCasesTableOpensWithItDrawnAndMakesTheTablesVersion(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	ctx := context.Background()
 	_, db := p.tasks()
@@ -90,7 +90,7 @@ func wantDrawnPages(t *testing.T, p *replica, id string) {
 // text kept, which the comment and the report beside the page show, has the table drawn in place.
 func TestAnHTMLCheckPageWithAnIncludingReportBesideItKeepsTheTableDrawn(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	ctx := context.Background()
 	_, db := p.tasks()
@@ -149,7 +149,7 @@ func commentOf(s domain.Section) string {
 // the comment can open both. Without an address the comment can name them only.
 func TestTheCommentOfAReportThatIncludesTheCasesTableLinksItsFilmAndLog(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	declareShots(t, p, id)
 	m.host.Put("/share/report/index.md", "# Checks\n\n![[cases]]\n\nBuild aaaabbbb · [Technical log](log.md)\n")

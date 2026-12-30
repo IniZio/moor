@@ -78,7 +78,7 @@ func TestTwoWritersMentioningOneNewGitHubThreadAtOnceStartOneTaskOnTheFirstsKey(
 
 func mentionRace(t *testing.T, first, second int64) {
 	t.Helper()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	at := newRace("open")
 	a, db := mentionReplica(t, dsn, racer{race: at, first: true})
 	b, _ := mentionReplica(t, dsn, racer{race: at})

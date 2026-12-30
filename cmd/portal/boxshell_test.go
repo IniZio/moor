@@ -53,7 +53,7 @@ func dialBox(t *testing.T, addr string, id domain.TaskID, box string) *websocket
 
 func TestABoxShellTypesIntoTheTasksBoxAndClosingTheTabEndsIt(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	if n := notice(t, dialShell(t, p.addr, id)); n.Ended != "this task has no Box main" {
 		t.Fatalf("a shell before the task has a Box said %+v", n)
@@ -70,7 +70,7 @@ func TestABoxShellTypesIntoTheTasksBoxAndClosingTheTabEndsIt(t *testing.T) {
 
 func TestABoxShellOnAnotherReplicaHopsToTheOneHoldingTheLink(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0")
 	other := startReplica(t, dsn, "127.0.0.1:0")
 	id, _ := runningTask(t, p)
@@ -84,7 +84,7 @@ func TestABoxShellOnAnotherReplicaHopsToTheOneHoldingTheLink(t *testing.T) {
 
 func TestACrossSiteBoxShellIsRefusedAndATaskWithoutASessionSaysSo(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	id := p.startTask("Fix the checkout")
 	if _, resp, err := dialShellAs(p.addr, id, "Mia", "https://evil.example.com"); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
@@ -97,7 +97,7 @@ func TestACrossSiteBoxShellIsRefusedAndATaskWithoutASessionSaysSo(t *testing.T) 
 
 func TestABoxShellGoesToTheBoxItNamesAndAClosedOrUnknownBoxIsRefusedWithWhy(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")

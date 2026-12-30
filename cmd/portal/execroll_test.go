@@ -78,7 +78,7 @@ func callBoxTool(t *testing.T, addr, id, token, tool string, args map[string]any
 // rollout. The wait goes on where the runner links next, and the desk reads how the exec stands.
 func TestAWaitThroughAReplicaThatStopsGoesOnWhereTheRunnerLinksNext(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p, term := servedReplica(t, dsn, "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	desk := startReplica(t, dsn, "127.0.0.1:0")
@@ -122,7 +122,7 @@ func TestAWaitThroughAReplicaThatStopsGoesOnWhereTheRunnerLinksNext(t *testing.T
 // the connection ends, and the desk's next wait, through another replica, reads how the exec ended.
 func TestAWaitOnAReplicaThatStopsAnswersThatTheExecRunsOn(t *testing.T) {
 	t.Parallel()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	desk, term := servedReplica(t, dsn, "127.0.0.1:0")

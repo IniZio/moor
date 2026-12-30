@@ -35,7 +35,7 @@ func hookRigOf(t *testing.T, files map[string]string, seeded bool, opts ...func(
 	if err != nil {
 		t.Fatal(err)
 	}
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	secret, _ := base64.StdEncoding.DecodeString(testKeyB64)
 	if len(secret) != secretbox.KeySize {
 		t.Fatal("test key")

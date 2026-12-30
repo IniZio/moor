@@ -37,6 +37,7 @@ func holdMigrationLock(t *testing.T, dsn string) (release func()) {
 
 // A second replica does not migrate while the first holds its schema's lock, and opens once it is released.
 func TestAStoreWaitsForItsSchemasMigrationLock(t *testing.T) {
+	t.Parallel()
 	dsn := schemaDSN(t)
 	release := holdMigrationLock(t, dsn)
 	type opened struct {
@@ -68,6 +69,7 @@ func TestAStoreWaitsForItsSchemasMigrationLock(t *testing.T) {
 }
 
 func TestMigrationsInOtherSchemasDoNotWait(t *testing.T) {
+	t.Parallel()
 	holdMigrationLock(t, schemaDSN(t))
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

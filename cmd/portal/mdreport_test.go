@@ -114,7 +114,7 @@ func TestAMarkdownReportIsAcceptedAtAnySizeAndASummaryBesideAnHTMLPageStopsAtSix
 
 func TestAFolderWithAMarkdownEntryIsServedDrawnWithItsPicturesSigned(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	m.host.Put("/share/report/report.md", mdReport)
 	m.host.Put("/share/report/shots/a.png", "PNG one")
@@ -146,7 +146,7 @@ func TestAFolderWithAMarkdownEntryIsServedDrawnWithItsPicturesSigned(t *testing.
 // A page made for people opens as the result, while the comment and the counts read the report beside it.
 func TestAnHTMLPageWithAReportBesideItOpensAndKeepsTheReportsText(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	table := func(word string) string {
 		return "| Case | After | Result |\n| --- | --- | --- |\n| cart-total | ![after](shots/a.png) | " + word + " |\n" + strings.Repeat("a line past the cap of a summary\n", 300)
@@ -175,7 +175,7 @@ func TestAnHTMLPageWithAReportBesideItOpensAndKeepsTheReportsText(t *testing.T) 
 
 func TestAFileOfAVersionOpensForASignedInPersonAtItsSignedAddress(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	m.host.Put("/share/report/report.md", "# R\n\n[Technical log](log.md)\n")
 	m.host.Put("/share/report/log.md", "# Log")
@@ -206,7 +206,7 @@ func TestAFileOfAVersionOpensForASignedInPersonAtItsSignedAddress(t *testing.T) 
 
 func TestAFolderOfOneMarkdownFileOpensItAndAReportOfAnySizeIsPublished(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	token := p.taskToken(string(id))
 	m.host.Put("/share/one/notes.md", "# Notes")

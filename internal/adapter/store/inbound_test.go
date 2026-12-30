@@ -12,6 +12,7 @@ import (
 )
 
 func TestADeliveryIsStoredOnceByItsSourceAndId(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	at := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
 	ev := domain.InboundEvent{Source: "github", DeliveryID: "d-1", Event: "pull_request", Action: "opened", ReceivedAt: at, Outcome: "received"}
@@ -35,6 +36,7 @@ func TestADeliveryIsStoredOnceByItsSourceAndId(t *testing.T) {
 }
 
 func TestADeliveryKnowsTheTasksItStartedInTheOrderTheyWereMade(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	for _, id := range []string{"1", "2"} {
 		if _, err := s.Save(ctx, domain.TaskWrite{Task: newTask(id, domain.Revision("r"+id)), Create: true, Events: []domain.EventRow{{Task: domain.TaskID(id), Seq: 1, At: time.Unix(1, 0), Kind: domain.KindNote}}}); err != nil {
@@ -59,6 +61,7 @@ func TestADeliveryKnowsTheTasksItStartedInTheOrderTheyWereMade(t *testing.T) {
 }
 
 func TestATransactionKeepsAnEventAndItsTasksTogetherOrNotAtAll(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	boom := errors.New("boom")
 	err := s.InTx(ctx, func(tx *Store) error {
@@ -82,6 +85,7 @@ func TestATransactionKeepsAnEventAndItsTasksTogetherOrNotAtAll(t *testing.T) {
 }
 
 func TestACreateThatLosesToTheKeyInsideATransactionLeavesTheTransactionUsable(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	if _, err := s.Save(ctx, domain.TaskWrite{Task: newTask("1", "r"), Create: true, Events: []domain.EventRow{{Task: "1", Seq: 1, At: time.Unix(1, 0), Kind: domain.KindNote}}}); err != nil {
 		t.Fatal(err)
@@ -112,6 +116,7 @@ func addSection(s *Store, i int) error {
 }
 
 func TestCallersOfOnePlaceTakeTurnsSoNoWriteIsLost(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	const callers = 8
 	var wg sync.WaitGroup
@@ -135,6 +140,7 @@ func TestCallersOfOnePlaceTakeTurnsSoNoWriteIsLost(t *testing.T) {
 }
 
 func TestAFailedCallLeavesTheDeliveryAsItWas(t *testing.T) {
+	t.Parallel()
 	s, ctx := freshStore(t), context.Background()
 	boom := errors.New("boom")
 	err := s.Locked(ctx, "k", "r", func(d domain.Delivery) (domain.Delivery, error) {

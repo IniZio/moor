@@ -25,6 +25,7 @@ func (s *Store) wantRow(t *testing.T, id domain.TaskID, want bool) {
 }
 
 func TestSessionRowSweptAfterExpiry(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
@@ -51,6 +52,7 @@ func TestSessionRowSweptAfterExpiry(t *testing.T) {
 }
 
 func TestASaveAfterTheSweepListedAnExpiredRowKeepsTheRow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
@@ -67,6 +69,7 @@ func TestASaveAfterTheSweepListedAnExpiredRowKeepsTheRow(t *testing.T) {
 }
 
 func TestTwoSweepsOfOneExpiredRowDeleteItOnce(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	mustCreate(t, s, newTask("1", "r1"))

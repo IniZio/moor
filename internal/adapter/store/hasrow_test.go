@@ -10,6 +10,7 @@ import (
 )
 
 func TestARowIsFoundByTheFieldsOfItsKind(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	task := mustCreate(t, s, newTask("t1", "r1"))

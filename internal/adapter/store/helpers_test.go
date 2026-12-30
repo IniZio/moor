@@ -10,6 +10,7 @@ import (
 	"github.com/IniZio/moor/internal/domain/storetest"
 )
 
+// schemaDSN is a schema nothing has migrated, for a test that migrates it itself. Other tests take pgtest.DSN.
 func schemaDSN(t *testing.T) string { return pgtest.SchemaDSN(t) }
 
 func openStore(t *testing.T, dsn string) *Store {
@@ -22,7 +23,7 @@ func openStore(t *testing.T, dsn string) *Store {
 	return s
 }
 
-func freshStore(t *testing.T) *Store { return openStore(t, schemaDSN(t)) }
+func freshStore(t *testing.T) *Store { return openStore(t, pgtest.DSN(t)) }
 
 func (s *Store) events(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error) {
 	rows, err := s.pool.Query(ctx, "SELECT task_id, seq, at, kind, data FROM task_events WHERE task_id = $1 ORDER BY seq", string(id))

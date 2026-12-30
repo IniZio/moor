@@ -28,7 +28,7 @@ type claimRig struct {
 
 func newClaimRig(t *testing.T, conns int32, slow time.Duration) *claimRig {
 	t.Helper()
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	db, err := store.OpenIn(context.Background(), dsn, "", conns)
 	if err != nil {
 		t.Fatal(err)

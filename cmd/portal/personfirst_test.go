@@ -16,7 +16,7 @@ import (
 func TestWithEverySlotHeldByBotChecksAPersonsTaskStartsAheadOfTheBotCheckQueuedBeforeIt(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
 	p.withRepos()
 	if _, err := p.store().SaveTaskSpec(ctx, domain.TaskSpecWrite{File: "tasks/regression-check.yaml", Text: checkSpec, By: "Ken"}); err != nil {
 		t.Fatal(err)

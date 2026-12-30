@@ -44,7 +44,10 @@ func RunSettings(t *testing.T, fresh func(t *testing.T) SettingsStore) {
 		{"each secret write moves the generation on", secretWrites},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.run(t, fresh(t))
+		})
 	}
 }
 

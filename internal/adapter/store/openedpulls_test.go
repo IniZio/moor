@@ -44,6 +44,7 @@ func ranTask(t *testing.T, s *Store, id string, repo domain.Repo, edit func(*dom
 func pullURL(repo domain.Repo, n int) string { return fmt.Sprintf("https://%s/pull/%d", repo, n) }
 
 func TestAPullRequestAnyMoorTaskOpenedIsListedForItsRepository(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	other := domain.Repo{Host: "github.com", Path: "acme/blog"}
@@ -71,6 +72,7 @@ func TestAPullRequestAnyMoorTaskOpenedIsListedForItsRepository(t *testing.T) {
 }
 
 func TestAPullRequestIsMatchedToItsRepositoryWithoutRegardToCase(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	ranTask(t, s, "t1", shop, nil, pullOutput(t, 1, domain.OutputPullRequest, "https://GitHub.com/Acme/Shop/pull/3"))
 	got, err := s.OpenedPulls(context.Background(), domain.Repo{Host: "github.com", Path: "acme/shop"})
@@ -80,6 +82,7 @@ func TestAPullRequestIsMatchedToItsRepositoryWithoutRegardToCase(t *testing.T) {
 }
 
 func TestARepositoryWithAnUnderscoreDoesNotMatchAnotherName(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	snake := domain.Repo{Host: "github.com", Path: "acme/web_app"}
 	ranTask(t, s, "t1", snake, nil, pullOutput(t, 1, domain.OutputPullRequest, "https://github.com/acme/webXapp/pull/3"),
@@ -91,6 +94,7 @@ func TestARepositoryWithAnUnderscoreDoesNotMatchAnotherName(t *testing.T) {
 }
 
 func TestPullRequestsComeNewestFirstAtMostAHundredAndOnceEach(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	var rows []domain.EventRow
 	for n := 1; n <= 105; n++ {
@@ -106,6 +110,7 @@ func TestPullRequestsComeNewestFirstAtMostAHundredAndOnceEach(t *testing.T) {
 }
 
 func TestAnEarlierTasksPullRequestComesAfterALaterTasks(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	ranTask(t, s, "old", shop, nil, pullOutput(t, 1, domain.OutputPullRequest, pullURL(shop, 1)))
 	ranTask(t, s, "new", shop, nil, pullOutput(t, 1, domain.OutputBranchPush, "https://github.com/acme/shop/tree/bump"),

@@ -43,7 +43,7 @@ func reachAppWith(t *testing.T, tune func(*config), extra ...string) *reachRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dsn := pgtest.SchemaDSN(t)
+	dsn := pgtest.DSN(t)
 	setup := newAppOn(t, dsn)
 	setup.setApp(key).do(put("Mia", 0, appDoc(gh.URL()))).has(t, http.StatusOK)
 	setup.close()

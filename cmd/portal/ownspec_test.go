@@ -15,7 +15,7 @@ import (
 func TestAFirstStartReadsNoOwnSpecForATaskAnOldReplicaWroteAndFailsOnAMissingOne(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestAFirstStartReadsNoOwnSpecForATaskAnOldReplicaWroteAndFailsOnAMissingOne
 func TestAFirstStartReadsTheSavedSpecVersionTheTaskStartedFrom(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestAFirstStartReadsTheSavedSpecVersionTheTaskStartedFrom(t *testing.T) {
 func TestAPublishTakesTheResultWordsOfTheSpecVersionTheTaskHolds(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	db, err := store.Open(ctx, pgtest.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}

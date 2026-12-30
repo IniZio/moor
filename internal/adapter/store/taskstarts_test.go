@@ -16,6 +16,7 @@ func startedBy(id string, parent domain.TaskID) domain.Task {
 }
 
 func TestStartedByListsTheTasksATaskStartedAndNoOthers(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("1", "r1"))
 	for _, k := range []domain.Task{startedBy("2", "1"), startedBy("3", "1"), startedBy("4", "9")} {

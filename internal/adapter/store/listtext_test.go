@@ -8,6 +8,7 @@ import (
 )
 
 func TestTheTextFilterFindsAGitHubAccountByItsLogin(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	ctx := context.Background()
 	for i, by := range []domain.Person{"github.com/7", "github.com/8"} {

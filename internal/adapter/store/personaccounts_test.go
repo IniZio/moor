@@ -4,18 +4,19 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/pressly/goose/v3"
 
+	"github.com/IniZio/moor/internal/adapter/store/migrations"
 	"github.com/IniZio/moor/internal/domain"
 )
 
 var kai = domain.Account{Surface: domain.SurfaceGitHub, ID: "1234", Login: "kai"}
 
 func TestAnAccountNobodyLinkedHasNoPerson(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	if p, ok, err := s.PersonOf(context.Background(), kai); err != nil || ok || p != "" {
 		t.Fatalf("PersonOf = %q, %v, %v; want none", p, ok, err)
@@ -23,6 +24,7 @@ func TestAnAccountNobodyLinkedHasNoPerson(t *testing.T) {
 }
 
 func TestAnAccountLinkedToAnotherPersonStaysWithThem(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	at := time.Unix(1000, 0).UTC()
@@ -45,6 +47,7 @@ func TestAnAccountLinkedToAnotherPersonStaysWithThem(t *testing.T) {
 }
 
 func TestLinkingTheAccountOneHoldsAgainKeepsItsRow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	second := domain.Account{Surface: domain.SurfaceGitHub, ID: "99", Login: "kai-work"}
@@ -65,6 +68,7 @@ func TestLinkingTheAccountOneHoldsAgainKeepsItsRow(t *testing.T) {
 }
 
 func TestTheSameNumberOnAnotherSurfaceIsAnotherAccount(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	other := domain.Account{Surface: "slack", ID: kai.ID, Login: "kai"}
@@ -83,6 +87,7 @@ func TestTheSameNumberOnAnotherSurfaceIsAnotherAccount(t *testing.T) {
 }
 
 func TestAPersonListsTheirAccountsNewestFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	second := domain.Account{Surface: domain.SurfaceGitHub, ID: "99", Login: "kai-work"}
@@ -104,6 +109,7 @@ func TestAPersonListsTheirAccountsNewestFirst(t *testing.T) {
 }
 
 func TestOnlyThePersonWhoLinkedAnAccountUnlinksIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	if err := s.Link(ctx, kai, "kai@example.com", time.Unix(1, 0)); err != nil {
@@ -127,6 +133,7 @@ func TestOnlyThePersonWhoLinkedAnAccountUnlinksIt(t *testing.T) {
 }
 
 func TestSigningInWithGitHubLeavesALinkAnotherPersonHolds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	if err := s.Link(ctx, kai, "mia@example.com", time.Unix(1, 0)); err != nil {
@@ -142,6 +149,7 @@ func TestSigningInWithGitHubLeavesALinkAnotherPersonHolds(t *testing.T) {
 }
 
 func TestSigningInWithGitHubLinksTheAccountToItsOwnPerson(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	a := domain.ForgeAccount{Host: "github.com", ID: "1234", Login: "kai"}
@@ -164,6 +172,7 @@ func TestSigningInWithGitHubLinksTheAccountToItsOwnPerson(t *testing.T) {
 // A person who signed in with GitHub before the accounts table existed has no link and is refused nothing. Their next
 // sign-in links the account to them.
 func TestAPersonWhoSignedInWithGitHubBeforeTheAccountsTableIsLinkedAtTheirNextSignIn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := migratedAfterPeople(t, "INSERT INTO people (forge_host, forge_user_id, login, name, updated_at) VALUES ('github.com', '1234', 'kai', 'Kai', now())")
 	if who, ok, err := s.PersonOf(ctx, kai); err != nil || ok {
@@ -189,11 +198,7 @@ func migratedAfterPeople(t *testing.T, rows string) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	files, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := goose.NewProvider(goose.DialectPostgres, db, files)
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

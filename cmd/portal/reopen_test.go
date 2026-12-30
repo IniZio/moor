@@ -14,7 +14,7 @@ import (
 
 func TestAMessageToADoneTaskWhoseContainersAreGoneStartsItAgainWithTheMessageAfterThePrompt(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Millisecond })
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Millisecond })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
 	p.do(endTask(id)).has(t, http.StatusOK)

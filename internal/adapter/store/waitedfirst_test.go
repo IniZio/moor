@@ -40,6 +40,7 @@ func waiting(t *testing.T, s *Store, limit int) []domain.TaskID {
 }
 
 func TestAQueuedTaskAWaitingTaskWaitsForTakesTheOneFreeSlotBeforeAnOlderQueuedTask(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	for _, k := range []domain.Task{waitsForStartedAt("p", 1), queuedAt("old", 2), startedAt("map", "p", 3)} {
 		mustCreate(t, s, k)
@@ -50,6 +51,7 @@ func TestAQueuedTaskAWaitingTaskWaitsForTakesTheOneFreeSlotBeforeAnOlderQueuedTa
 }
 
 func TestAReopenedTaskQueuesAsOfItsReopenBehindTasksAlreadyWaiting(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	mustCreate(t, s, queuedAt("waits", 3))
 	old := queuedAt("old", 1)
@@ -65,6 +67,7 @@ func TestAReopenedTaskQueuesAsOfItsReopenBehindTasksAlreadyWaiting(t *testing.T)
 }
 
 func TestQueuedTasksAreOfferedByTheAgeOfTheOldestTaskThatWaitsForThem(t *testing.T) {
+	t.Parallel()
 	s := freshStore(t)
 	running := queuedAt("pr", 3)
 	running.State = domain.Running

@@ -74,7 +74,7 @@ func assembledWithHome(t *testing.T) (*portal, config) {
 	if _, err := git.Commit("main", map[string]string{depFile: dependencySpec}); err != nil {
 		t.Fatal(err)
 	}
-	cfg := testConfig(t, pgtest.SchemaDSN(t))
+	cfg := testConfig(t, pgtest.DSN(t))
 	cfg.seedSettingsFile, cfg.publicURL = writeSeed(t, appSeed(gh.URL(), key)), slackPublic
 	cfg.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()}
 	cfg.signIn = signInConfig{mode: signInOIDC, oidc: signin.OIDCConfig{Issuer: "http://127.0.0.1:1/away", ClientID: "portal"}}
