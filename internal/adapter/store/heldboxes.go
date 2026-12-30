@@ -85,7 +85,7 @@ func (s *Store) BoxByKey(ctx context.Context, key domain.TaskID) (domain.Box, er
 }
 
 func (s *Store) BoxNamed(ctx context.Context, owner domain.Person, name domain.BoxName) (domain.Box, error) {
-	return s.oneBox(ctx, "WHERE owner = $1 AND name = $2", string(owner), string(name))
+	return s.oneBox(ctx, "WHERE owner = $1 AND name = $2 ORDER BY state = 'deleted', id DESC LIMIT 1", string(owner), string(name))
 }
 
 func (s *Store) Boxes(ctx context.Context, owner domain.Person) ([]domain.Box, error) {

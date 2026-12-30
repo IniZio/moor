@@ -169,6 +169,29 @@ func TestOnlyTheOwnerDeletesABox(t *testing.T) {
 	}
 }
 
+func TestABoxDeletedWhileItsHostIsAwayFreesItsNameAtOnce(t *testing.T) {
+	k, _ := makeRig(t, 2, wire.ProtoHeldBox)
+	ctx := context.Background()
+	old := k.madeBox()
+	if err := k.h.c.DeleteBox(ctx, "kai", "api"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := k.h.c.MakeBox(ctx, "kai", "api")
+	if err != nil {
+		t.Fatalf("making api again while the deleted one waits for its host: %v", err)
+	}
+	k.settle()
+	if n := k.link.count(wire.KindTaskStop); n != 1 {
+		t.Fatalf("the host's pass sent %d task.stop, want one for the deleted Box", n)
+	}
+	if _, err := k.boxRow(old.Key); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("the deleted Box's row reads %v, want it gone", err)
+	}
+	if got, err := k.boxRow(again.Key); err != nil || got.State != domain.HeldBoxRunning {
+		t.Errorf("the new api reads %+v, %v, want it running", got, err)
+	}
+}
+
 func TestADeletedBoxIsRemovedWhenItsHostLinksAgain(t *testing.T) {
 	k, _ := makeRig(t, 1, wire.ProtoHeldBox)
 	ctx := context.Background()

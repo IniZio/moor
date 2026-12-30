@@ -27,10 +27,10 @@ func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string)
 	if err != nil {
 		return domain.Box{}, err
 	}
-	switch _, err := c.cfg.Boxes.BoxNamed(ctx, owner, n); {
-	case err == nil:
+	switch b, err := c.cfg.Boxes.BoxNamed(ctx, owner, n); {
+	case err == nil && b.State != domain.HeldBoxDeleted:
 		return domain.Box{}, fmt.Errorf("make Box %s of %s: %w", n, owner, domain.ErrExists)
-	case !errors.Is(err, domain.ErrNotFound):
+	case err != nil && !errors.Is(err, domain.ErrNotFound):
 		return domain.Box{}, fmt.Errorf("make Box %s of %s: %w", n, owner, err)
 	}
 	ms, err := c.cfg.Store.Machines(ctx)

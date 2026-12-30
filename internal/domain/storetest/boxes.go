@@ -16,7 +16,8 @@ type BoxStore interface {
 	MakeBox(ctx context.Context, b domain.Box) (domain.Box, error)
 	// BoxByKey reads the Box of a Docker key, domain.ErrNotFound when no row has it.
 	BoxByKey(ctx context.Context, key domain.TaskID) (domain.Box, error)
-	// BoxNamed reads the owner's Box of the name, domain.ErrNotFound when they hold none.
+	// BoxNamed reads the owner's Box of the name, one not deleted before the newest deleted one, domain.ErrNotFound when
+	// they hold none.
 	BoxNamed(ctx context.Context, owner domain.Person, name domain.BoxName) (domain.Box, error)
 	// Boxes lists the owner's Boxes by name.
 	Boxes(ctx context.Context, owner domain.Person) ([]domain.Box, error)
@@ -45,6 +46,7 @@ func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
 		{"a name is one per owner and shared across owners", boxNames},
 		{"a Box keeps its state, host and task", boxMoves},
 		{"a deleted Box goes alone", boxDeletes},
+		{"a Box marked deleted frees its name and keeps its row", boxDeletedFreesName},
 		{"a missing Box is not found", boxMissing},
 		{"a Box moves only from the state it is in, with its reason", boxMovesFrom},
 		{"every Box lists by owner then name", boxesAll},
@@ -150,6 +152,27 @@ func boxDeletes(t *testing.T, s BoxStore) {
 	}
 	if _, err := s.BoxByKey(ctx, other.Key); err != nil {
 		t.Errorf("another Box went with it: %v", err)
+	}
+}
+
+func boxDeletedFreesName(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	old := makeBox(t, s, "kai", "api")
+	if err := s.SetBoxState(ctx, old.Key, "m1", domain.HeldBoxDeleted, boxAt); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.BoxNamed(ctx, "kai", "api"); err != nil || got.Key != old.Key {
+		t.Errorf("by the name of a deleted Box: %+v, %v, want it", got, err)
+	}
+	again := makeBox(t, s, "kai", "api")
+	if got, err := s.BoxNamed(ctx, "kai", "api"); err != nil || got.Key != again.Key {
+		t.Errorf("api reads %+v, %v, want the new Box %s", got, err, again.Key)
+	}
+	if got, err := s.BoxByKey(ctx, old.Key); err != nil || got.State != domain.HeldBoxDeleted {
+		t.Errorf("the deleted Box reads %+v, %v, want its row kept until its host stops it", got, err)
+	}
+	if _, err := s.MakeBox(ctx, domain.Box{Owner: "kai", Name: "api", State: domain.HeldBoxCreating, CreatedAt: boxAt, ChangedAt: boxAt}); !errors.Is(err, domain.ErrExists) {
+		t.Errorf("a third Box api of kai: %v, want it exists", err)
 	}
 }
 
