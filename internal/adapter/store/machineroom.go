@@ -13,6 +13,7 @@ import (
 type roomDoc struct {
 	Slots    int             `json:"slots"`
 	Free     int             `json:"free"`
+	Taken    int             `json:"taken"`
 	Holders  []domain.TaskID `json:"holders"`
 	Wake     *wakeDoc        `json:"wake"`
 	Updating bool            `json:"updating"`
@@ -27,7 +28,7 @@ type wakeDoc struct {
 }
 
 func docOf(r domain.Room) roomDoc {
-	d := roomDoc{Slots: r.Slots, Free: r.Free, Holders: r.Holders, Updating: r.Updating, Draining: r.Draining, Proto: r.Proto, Typed: r.Typed}
+	d := roomDoc{Slots: r.Slots, Free: r.Free, Taken: r.Taken, Holders: r.Holders, Updating: r.Updating, Draining: r.Draining, Proto: r.Proto, Typed: r.Typed}
 	if r.Wake != nil {
 		d.Wake = &wakeDoc{ID: r.Wake.ID, Slots: r.Wake.Slots}
 	}
@@ -35,7 +36,7 @@ func docOf(r domain.Room) roomDoc {
 }
 
 func (d roomDoc) room() domain.Room {
-	r := domain.Room{Slots: d.Slots, Free: d.Free, Holders: d.Holders, Updating: d.Updating, Draining: d.Draining, Proto: d.Proto, Typed: d.Typed}
+	r := domain.Room{Slots: d.Slots, Free: d.Free, Taken: d.Taken, Holders: d.Holders, Updating: d.Updating, Draining: d.Draining, Proto: d.Proto, Typed: d.Typed}
 	if d.Wake != nil {
 		r.Wake = &domain.QueuedTask{ID: d.Wake.ID, Slots: d.Wake.Slots}
 	}

@@ -111,6 +111,14 @@ func EffectiveSlots(set *int, reported int) int {
 // SlotCount is the slots the machine runs tasks in, as the row has them.
 func (m Machine) SlotCount() int { return EffectiveSlots(m.SlotsSet, m.Slots) }
 
+// SlotsInUse is the slots taken on the machine as its link's last placement counted them, and 0 while no link holds it.
+func (m Machine) SlotsInUse(now time.Time) int {
+	if s := m.State(now); m.Room == nil || s != MachineLinked && s != MachineDraining {
+		return 0
+	}
+	return m.Room.Taken
+}
+
 // HostShort is what a host is short of, as the phase of a note and its detail, such as "queued for processors" and
 // "engine-03 has under 2 processors free". The zero value is short of nothing.
 type HostShort struct {

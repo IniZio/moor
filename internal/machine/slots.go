@@ -32,7 +32,7 @@ func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, d
 		Proto: h.proto, Typed: h.c.cfg.Lock != nil,
 	}
 	if free <= 0 {
-		room.Free = max(free, 0)
+		room.Free, room.Taken = max(free, 0), slotsTaken(hs, h.listed)
 		return nil, room, nil
 	}
 	var out []wakeLine
@@ -49,7 +49,7 @@ func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, d
 		out, hs, free = append(out, w), append(hs, t), free-adds
 		room.Holders = append(room.Holders, t.ID)
 	}
-	room.Free = max(free, 0)
+	room.Free, room.Taken = max(free, 0), slotsTaken(hs, h.listed)
 	return out, room, nil
 }
 

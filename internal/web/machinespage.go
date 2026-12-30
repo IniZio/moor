@@ -80,12 +80,12 @@ func (v slotsView) SetNote() string {
 	return "Set here. The runner reports " + strconv.Itoa(v.Reported) + "."
 }
 
-func slotsViewOf(m domain.Machine, state domain.MachineState) slotsView {
+func slotsViewOf(m domain.Machine, state domain.MachineState, now time.Time) slotsView {
 	n := m.SlotCount()
 	if m.Name == "" || state == domain.MachineRevoked || n == 0 {
 		return slotsView{}
 	}
-	return slotsView{Show: true, InUse: m.Running, N: n, Reported: m.Slots, Set: m.SlotsSet != nil && m.Slots > 0 && m.Slots != n}
+	return slotsView{Show: true, InUse: m.SlotsInUse(now), N: n, Reported: m.Slots, Set: m.SlotsSet != nil && m.Slots > 0 && m.Slots != n}
 }
 
 // canLineView is one line of hostcheck as the row shows it: yes or no, then the words.
@@ -213,7 +213,7 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 	if v.You {
 		v.Items = menuByState[state]
 	}
-	v.Slots = slotsViewOf(m, state)
+	v.Slots = slotsViewOf(m, state, now)
 	switch {
 	case m.Can != nil:
 		v.Can = canLines(*m.Can)

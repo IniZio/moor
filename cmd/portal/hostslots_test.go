@@ -209,3 +209,52 @@ func TestTheHostsPageShowsTheSlotsFieldToTheMemberWhoAddedTheHostAndTheNumbersTo
 		t.Errorf("with no number set the row should hold the field and no \"Set here\" line: %s", row)
 	}
 }
+
+// bigRig is slotsRig with the saved task big, whose tasks hold two Boxes each, saved on the first copy.
+func bigRig(t *testing.T, slots int) (a, b *replica, m *machineRig) {
+	t.Helper()
+	a, b, m = slotsRig(t, slots)
+	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "tasks/big.yaml", Text: bigSpec("big"), By: "Ken"}); err != nil {
+		t.Fatal(err)
+	}
+	return a, b, m
+}
+
+func TestAHostWhoseOneRunningTaskHoldsTwoSlotsReadsTwoInUseOnThePageAndInTheAPI(t *testing.T) {
+	t.Parallel()
+	a, _, m := bigRig(t, 3)
+	_, db := a.tasks()
+	id := a.runBig("big")
+	eventually(t, "the task of 2 Boxes running", stateIs(t, db, id, domain.Running))
+	eventually(t, "the host reads 2 in use", func() bool { return slotsOf(t, a.app, "Ken", m.id).InUse == 2 })
+	for _, who := range []string{"Mia", "Ken"} {
+		row := rowOf(t, a.do(get(who, "/hosts")).body, m.id)
+		if !strings.Contains(row, ">Slots<") {
+			t.Errorf("%s's row does not name the slots: %s", who, row)
+		}
+		if who == "Ken" && !strings.Contains(row, "2 of 3 in use") {
+			t.Errorf("Ken's row does not read 2 of 3 in use: %s", row)
+		}
+		if who == "Mia" && (!strings.Contains(row, ">2 of<") || !strings.Contains(row, `aria-label="Slots of host-a"`)) {
+			t.Errorf("Mia's row does not read 2 of, with a field named Slots of host-a: %s", row)
+		}
+	}
+}
+
+func TestANumberLoweredUnderTheUseReadsTheSlotsTaken(t *testing.T) {
+	t.Parallel()
+	a, b, m := bigRig(t, 4)
+	_, db := a.tasks()
+	first, second := a.runBig("big"), a.runBig("big")
+	eventually(t, "both tasks of 2 Boxes running", func() bool {
+		return stateIs(t, db, first, domain.Running)() && stateIs(t, db, second, domain.Running)()
+	})
+	setSlots(b.app, "Mia", m.id, `{"slots": 2}`).has(t, http.StatusNoContent)
+	eventually(t, "the host reads 4 in use of 2", func() bool {
+		got := slotsOf(t, a.app, "Ken", m.id)
+		return got.Slots == 2 && got.InUse == 4
+	})
+	if row := rowOf(t, a.do(get("Ken", "/hosts")).body, m.id); !strings.Contains(row, "4 of 2 in use") {
+		t.Errorf("the row does not read 4 of 2 in use: %s", row)
+	}
+}

@@ -208,12 +208,14 @@ templ machineRows(rows []machineRowView) {
 				<td colspan="7">
 					<div class="mo-st-slots mo-st-note">
 						if v.You {
+							<label class="mo-sv-muted" for={ "slots-" + v.ID }>Slots</label>
 							<form class="mo-st-slots-form" hx-post={ machinePath(v.ID, "slots") } hx-trigger="change, submit" hx-swap="none">
 								<span class="mo-sv-muted">{ strconv.Itoa(v.Slots.InUse) + " of" }</span>
-								<input class="os-input" data-size="sm" type="number" name="slots" min="1" max="99" step="1" inputmode="numeric" value={ strconv.Itoa(v.Slots.N) } aria-label={ "Tasks " + v.Name + " runs at once" } autocomplete="off"/>
+								<input class="os-input" data-size="sm" type="number" id={ "slots-" + v.ID } name="slots" min="1" max="99" step="1" inputmode="numeric" value={ strconv.Itoa(v.Slots.N) } aria-label={ "Slots of " + v.Name } autocomplete="off"/>
 								<span class="mo-sv-muted">in use</span>
 							</form>
 						} else {
+							<span class="mo-sv-muted">Slots</span>
 							<span class="mo-sv-muted">{ v.Slots.Text() }</span>
 						}
 						if v.Slots.Set {

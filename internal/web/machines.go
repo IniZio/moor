@@ -31,8 +31,8 @@ type jsonMachine struct {
 	Name    string `json:"name"`
 	State   string `json:"state"`
 	Running int    `json:"running"`
-	// Slots is how many tasks the host runs at once: SlotsSet when a person set one, else SlotsReported. InUse is how
-	// many tasks hold a slot there.
+	// Slots is how many tasks the host runs at once: SlotsSet when a person set one, else SlotsReported. InUse is the
+	// slots taken there, as SlotsInUse reads them.
 	Slots         int    `json:"slots"`
 	SlotsSet      *int   `json:"slots_set"`
 	SlotsReported int    `json:"slots_reported"`
@@ -68,7 +68,7 @@ func jsonUpdateOf(u domain.MachineUpdate) jsonUpdate {
 func (s *server) jsonMachineOf(r *http.Request, m domain.Machine, n personNames) jsonMachine {
 	out := jsonMachine{
 		ID: string(m.ID), Name: m.Name, State: string(m.State(s.now())), Running: m.Unfinished(),
-		Slots: m.SlotCount(), SlotsSet: m.SlotsSet, SlotsReported: m.Slots, InUse: m.Running,
+		Slots: m.SlotCount(), SlotsSet: m.SlotsSet, SlotsReported: m.Slots, InUse: m.SlotsInUse(s.now()),
 		EnrolledBy: string(m.EnrolledBy), EnrolledByLogin: n.login(m.EnrolledBy), Build: m.Build, UpdateNote: updateText(m.Update), Update: jsonUpdateOf(m.Update),
 		Controls: m.EnrolledBy == personOf(r.Context()), Can: m.Can,
 	}
