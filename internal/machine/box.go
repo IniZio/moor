@@ -310,10 +310,11 @@ func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxN
 	up := wire.ListedTask{Fence: fenceOf(t), Parts: []wire.ListedPart{{Name: name.Part(), State: "running"}}}
 	held, loose := slotParts(hs, listed.Tasks)
 	with := slotsTaken(hs, append(listed.Tasks, up))
-	if with <= held+loose || with <= h.slots {
+	slots := h.slotsOf(m)
+	if with <= held+loose || with <= slots {
 		return "", nil
 	}
-	return noFreeSlot(name, h.slots, len(hs), loose), nil
+	return noFreeSlot(name, slots, len(hs), loose), nil
 }
 
 // noFreeSlot is the refusal of a Box for want of a slot: the running tasks hold the slots, and so do the loose Boxes of

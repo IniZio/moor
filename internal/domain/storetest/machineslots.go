@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -56,5 +57,47 @@ func slotsHeld(t *testing.T, s MachineStore) {
 	m := machine(t, s, "m1")
 	if m.Running != 2 || m.Waiting != 1 {
 		t.Errorf("with a task that waits for the tasks it started and a queued one: %d tasks run, %d wait; want 2 and 1", m.Running, m.Waiting)
+	}
+}
+
+func slotsSet(t *testing.T, s MachineStore) {
+	ctx := context.Background()
+	joined(t, s, "m1", "host-a")
+	must(t, s.NoteSlots(ctx, "m1", 1))
+	if m := machine(t, s, "m1"); m.SlotsSet != nil || m.SlotCount() != 1 {
+		t.Fatalf("a host no person set reads set %v, %d slots, want none and the runner's 1", m.SlotsSet, m.SlotCount())
+	}
+	three := 3
+	must(t, s.SetMachineSlots(ctx, "m1", &three))
+	must(t, s.NoteSlots(ctx, "m1", 2))
+	if m := machine(t, s, "m1"); m.SlotsSet == nil || *m.SlotsSet != 3 || m.Slots != 2 || m.SlotCount() != 3 {
+		t.Errorf("after a person set 3 and a link reported 2 the row reads set %v, reported %d, %d slots, want 3, 2, 3", m.SlotsSet, m.Slots, m.SlotCount())
+	}
+	must(t, s.SetMachineSlots(ctx, "m1", nil))
+	if m := machine(t, s, "m1"); m.SlotsSet != nil || m.SlotCount() != 2 {
+		t.Errorf("after the number was cleared the row reads set %v, %d slots, want none and the runner's 2", m.SlotsSet, m.SlotCount())
+	}
+	if err := s.SetMachineSlots(ctx, "nobody", &three); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("setting the slots of a host that is not there gave %v, want not found", err)
+	}
+}
+
+func startsWaitCounted(t *testing.T, s MachineStore) {
+	ctx := context.Background()
+	joined(t, s, "m1", "host-a")
+	starter := onMachine("p1", domain.Waiting, "m1", 1)
+	starter.Awaits = domain.AwaitsStarted
+	for _, task := range []domain.Task{starter, onMachine("r1", domain.Running, "m1", 2)} {
+		if _, err := s.Save(ctx, domain.TaskWrite{Task: task, Create: true, Events: eventsFrom(task.ID, 1, 1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := s.Machine(ctx, "m1")
+	if err != nil || m.Running != 1 || m.Waiting != 1 || m.Unfinished() != 2 {
+		t.Errorf("m1 runs %d and waits on %d, %v; want 1 and 1", m.Running, m.Waiting, err)
+	}
+	all, err := s.Machines(ctx)
+	if err != nil || len(all) != 1 || all[0].Waiting != 1 {
+		t.Errorf("machines %+v, %v; want m1 with one waiting task", all, err)
 	}
 }

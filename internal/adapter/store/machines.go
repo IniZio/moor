@@ -29,7 +29,8 @@ const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubke
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND ` + holdsNoSlot + `),
 	m.slots,
 	m.room,
-	m.can
+	m.can,
+	m.slots_set
 FROM machines m `
 
 func scanMachine(row pgx.Row) (domain.Machine, error) {
@@ -37,7 +38,7 @@ func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var heard, draining, revoked, since, joinBy *time.Time
 	var room, can []byte
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &room, &can)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &room, &can, &m.SlotsSet)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan host: %w", err)
 	}
@@ -138,6 +139,12 @@ func (s *Store) NoteLayout(ctx context.Context, id domain.RunnerID, layout domai
 func (s *Store) NoteSlots(ctx context.Context, id domain.RunnerID, slots int) error {
 	_, err := s.exec(ctx, "note host slots", "UPDATE machines SET slots = $2 WHERE id = $1", string(id), slots)
 	return err
+}
+
+// SetMachineSlots records the number of slots a person set for the machine, or clears it for nil. A link's NoteSlots never
+// touches it, so a relink keeps it.
+func (s *Store) SetMachineSlots(ctx context.Context, id domain.RunnerID, slots *int) error {
+	return s.action(ctx, id, "set slots of", "UPDATE machines SET slots_set = $2 WHERE id = $1", slots)
 }
 
 // NoteShort records what the machine's host is short of while it holds tasks back, the zero value for nothing.

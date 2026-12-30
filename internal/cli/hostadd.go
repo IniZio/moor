@@ -70,7 +70,7 @@ func host(ctx context.Context, args []string, env Env) error {
 	fs := flag.NewFlagSet("host add", flag.ContinueOnError)
 	fs.SetOutput(env.Err)
 	fs.StringVar(&h.name, "name", "", "the host's name in moor; its own name when left out")
-	fs.IntVar(&h.slots, "slots", 0, "tasks the host runs at once; one when left out")
+	fs.IntVar(&h.slots, "slots", 0, "tasks the host runs at once to start with; one when left out. It is changed on the Hosts page afterwards")
 	fs.BoolVar(&h.yes, "yes", false, "make the changes without asking")
 	var targets []string
 	for rest := args[1:]; ; rest = fs.Args()[1:] {

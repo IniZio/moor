@@ -15,7 +15,7 @@ import (
 const olderMachine domain.RunnerID = "older-1"
 
 // seedHosts gives the Hosts page what each host can do: the queue host reports every need but /dev/kvm, and a second
-// host, offline for three days, has a runner that reports none. It is not part of seedQueue because that scene holds one host.
+// host, offline for three days, has a runner that reports none and two slots, which Mia set to four. It is not part of seedQueue because that scene holds one host.
 func seedHosts(ctx context.Context, db *store.Store, now time.Time) error {
 	queue, err := db.Machine(ctx, queueMachine)
 	if err != nil {
@@ -40,6 +40,12 @@ func seedHosts(ctx context.Context, db *store.Store, now time.Time) error {
 	if err := db.JoinMachine(ctx, join); err != nil {
 		return wrap("join the older host", err)
 	}
-	_, err = db.Linked(ctx, olderMachine, "devseed", "devseed", now.Add(-72*time.Hour))
-	return wrap("link the older host", err)
+	if _, err = db.Linked(ctx, olderMachine, "devseed", "devseed", now.Add(-72*time.Hour)); err != nil {
+		return wrap("link the older host", err)
+	}
+	if err := db.NoteSlots(ctx, olderMachine, 2); err != nil {
+		return wrap("note the older host's slots", err)
+	}
+	four := 4
+	return wrap("set the older host's slots", db.SetMachineSlots(ctx, olderMachine, &four))
 }

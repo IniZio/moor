@@ -103,14 +103,14 @@ func TestTheRoomHoldsTheWakesThatFitAndTheOneThatDoesNot(t *testing.T) {
 		shape func(*domain.Machine)
 		want  domain.Room
 	}{
-		{"a wake that fits", 3, 1, func(*domain.Machine) {}, domain.Room{Slots: 3, Free: 1, Holders: []domain.TaskID{"a1", "w1"}}},
+		{"a wake that fits", 3, 1, func(*domain.Machine) {}, domain.Room{Slots: 3, Free: 1, Taken: 2, Holders: []domain.TaskID{"a1", "w1"}}},
 		{
 			"a wake that does not fit on a draining machine", 2, 2, func(m *domain.Machine) { m.DrainingSince = time.Unix(1, 0) },
-			domain.Room{Slots: 2, Free: 1, Holders: []domain.TaskID{"a1"}, Wake: &domain.QueuedTask{ID: "w1", Slots: 2}, Draining: true},
+			domain.Room{Slots: 2, Free: 1, Taken: 1, Holders: []domain.TaskID{"a1"}, Wake: &domain.QueuedTask{ID: "w1", Slots: 2}, Draining: true},
 		},
 		{
 			"a machine that updates", 2, 2, func(m *domain.Machine) { m.Update.State = domain.UpdateUpdating },
-			domain.Room{Slots: 2, Holders: []domain.TaskID{"a1"}, Updating: true},
+			domain.Room{Slots: 2, Taken: 1, Holders: []domain.TaskID{"a1"}, Updating: true},
 		},
 	} {
 		k := holdRig(t, c.slots)
