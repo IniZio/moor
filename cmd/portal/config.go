@@ -89,7 +89,7 @@ The GitHub App, its private key and its webhook secret are a github_app credenti
 // because which header the sign-in proxy sets is the operator's to say.
 func parseConfig(args []string, getenv func(string) string) (config, error) {
 	var c config
-	var origins, keep, keepEnded, limit, expiry, stuck string
+	var origins, keep, keepEnded, limit, expiry, stuck, tick string
 	var err error
 	fs := flag.NewFlagSet("portal", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -103,6 +103,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&origins, "trusted-origins", getenv("PORTAL_TRUSTED_ORIGINS"), "comma-separated origins allowed to post when the proxy rewrites the host (PORTAL_TRUSTED_ORIGINS)")
 	fs.StringVar(&keep, "keep-window", orDefault(getenv("PORTAL_KEEP_WINDOW"), defaultKeepWindow), "how long a done or failed task keeps its containers, such as 24h (PORTAL_KEEP_WINDOW)")
 	fs.StringVar(&keepEnded, "keep-ended", orDefault(getenv("PORTAL_KEEP_ENDED"), strconv.Itoa(machine.DefaultKeepEnded)), "how many ended tasks each machine keeps the containers of, the earliest ended going first past it (PORTAL_KEEP_ENDED)")
+	fs.StringVar(&tick, "link-tick", getenv("PORTAL_LINK_TICK"), "how often the portal settles each runner link and offers it waiting tasks, such as 250ms; empty takes 2s (PORTAL_LINK_TICK)")
 	c.bindRunners(fs, getenv)
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
@@ -119,6 +120,11 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	}
 	if err = c.readOperations(keep, limit, expiry, stuck); err != nil {
 		return config{}, err
+	}
+	if tick != "" {
+		if c.linkTick, err = positive("link-tick", tick, "250ms"); err != nil {
+			return config{}, err
+		}
 	}
 	if err = c.checkStorage(); err != nil {
 		return config{}, err
