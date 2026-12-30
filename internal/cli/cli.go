@@ -34,7 +34,7 @@ type Env struct {
 const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin] | moor logout
        moor task ID | moor events ID | moor screen [-lines N] ID
        moor ssh-config [--print] | moor ssh --stdio NAME, the ProxyCommand ssh-config writes
-` + agentUsage + "\n" + hostUsage
+` + agentUsage + "\n" + hostUsage + "\n" + boxesUsage
 
 // session is how later commands reach the portal: a bearer token from the device flow, or a user and password that a
 // sign-in proxy in front of the portal checks on every request.
@@ -65,6 +65,8 @@ func Run(ctx context.Context, args []string, env Env) int {
 		err = listen(ctx, args[1:], env)
 	case "host":
 		err = host(ctx, args[1:], env)
+	case "boxes":
+		err = boxes(ctx, args[1:], env)
 	case "task", "events", "screen":
 		err = onTask(ctx, args[0], args[1:], env)
 	case "ssh":
@@ -129,13 +131,18 @@ func login(ctx context.Context, args []string, env Env) error {
 		DeviceCode string `json:"device_code"`
 		UserCode   string `json:"user_code"`
 		VerifyURI  string `json:"verification_uri"`
+		Complete   string `json:"verification_uri_complete"`
 		Interval   int    `json:"interval"`
 		ExpiresIn  int    `json:"expires_in"`
 	}
-	if code, err := (session{Portal: base}).call(ctx, http.MethodPost, "/signin/device", nil, &d); err != nil || code != http.StatusOK {
+	if code, err := (session{Portal: base}).call(ctx, http.MethodPost, "/signin/device", map[string]string{"name": deviceName()}, &d); err != nil || code != http.StatusOK {
 		return fmt.Errorf("start the sign-in: %d %w", code, err)
 	}
-	_, _ = fmt.Fprintf(env.Out, "Open %s and enter %s\n", d.VerifyURI, d.UserCode)
+	if d.Complete != "" {
+		_, _ = fmt.Fprintf(env.Out, "Open %s and approve\n", d.Complete)
+	} else {
+		_, _ = fmt.Fprintf(env.Out, "Open %s and enter %s\n", d.VerifyURI, d.UserCode)
+	}
 	return poll(ctx, base, d.DeviceCode, time.Duration(d.Interval)*time.Second, time.Duration(d.ExpiresIn)*time.Second, env)
 }
 

@@ -38,17 +38,47 @@ UNIT_PART ?=
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: test-changed scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: test-changed scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
+
+# Raise a tool's version and all four checksums together, from the release's checksums file.
+TOOL := $(shell uname -s | tr A-Z a-z)-$(shell uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+GO_BIN = $(or $(shell go env GOBIN),$(shell go env GOPATH)/bin)
+INSTALL_TOOL := sh scripts/install-tool.sh
+GOLANGCI_LINT_SHA256_linux-amd64 := 2277d43b98ec0054280f2ac26b53268bae97682444678a59a657dd565da021d6
+GOLANGCI_LINT_SHA256_linux-arm64 := a2a4e0065aa41be71f7c5ac90f271b61751331e5d04314e62afe4027855f0893
+GOLANGCI_LINT_SHA256_darwin-amd64 := 8a13aaf9cbbb1dee52824e862cf0d0720e5bb97c1f4260d1e51623a09492b57b
+GOLANGCI_LINT_SHA256_darwin-arm64 := f4bf83f0b64f055c42b28fc9a38861839f69c096e61c788e72dfaae412011789
+ACTIONLINT_SHA256_linux-amd64 := 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+ACTIONLINT_SHA256_linux-arm64 := 325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6
+ACTIONLINT_SHA256_darwin-amd64 := 5b44c3bc2255115c9b69e30efc0fecdf498fdb63c5d58e17084fd5f16324c644
+ACTIONLINT_SHA256_darwin-arm64 := aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f
+KUBECONFORM_SHA256_linux-amd64 := 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+KUBECONFORM_SHA256_linux-arm64 := 1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87
+KUBECONFORM_SHA256_darwin-amd64 := 71dbc87ac9f24099a62b93570e65aa06312ba6ac8aea63b7f86e9d999edf5a92
+KUBECONFORM_SHA256_darwin-arm64 := f84f4dfbebf4a6b0b230385fa065a39ea35e02608c2b50d025dcf64775a69d67
+YQ_SHA256_linux-amd64 := 129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+YQ_SHA256_linux-arm64 := 89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67
+YQ_SHA256_darwin-amd64 := 96d5105ffd693d6845c54fbd825b2d1bbdb8619e0a2ce6af95e5654e841e0984
+YQ_SHA256_darwin-arm64 := a2aebb93b5bdcb61bb76f630e42a0ef6a3ee10842a6516cd7b9e4080786ec593
 
 setup:
+	@$(MAKE) --no-print-directory -j4 setup-golangci-lint setup-govulncheck setup-actionlint setup-modules
+	@echo "setup: golangci-lint $(GOLANGCI_LINT_VERSION), govulncheck $(GOVULNCHECK_VERSION), actionlint $(ACTIONLINT_VERSION)"
+
+setup-golangci-lint:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
-		GOTOOLCHAIN=auto go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$(GOLANGCI_LINT_VERSION)
+		$(INSTALL_TOOL) "$(GO_BIN)/golangci-lint" https://github.com/golangci/golangci-lint/releases/download/v$(GOLANGCI_LINT_VERSION)/golangci-lint-$(GOLANGCI_LINT_VERSION)-$(TOOL).tar.gz "$(GOLANGCI_LINT_SHA256_$(TOOL))" golangci-lint-$(GOLANGCI_LINT_VERSION)-$(TOOL)/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$(GOLANGCI_LINT_VERSION)
+
+setup-govulncheck:
 	@govulncheck -version 2>/dev/null | grep -q 'govulncheck@v$(GOVULNCHECK_VERSION)$$' || \
 		GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@v$(GOVULNCHECK_VERSION)
+
+setup-actionlint:
 	@actionlint -version 2>/dev/null | head -n 1 | grep -qx '$(ACTIONLINT_VERSION)' || \
-		GOTOOLCHAIN=auto go install github.com/rhysd/actionlint/cmd/actionlint@v$(ACTIONLINT_VERSION)
+		$(INSTALL_TOOL) "$(GO_BIN)/actionlint" https://github.com/rhysd/actionlint/releases/download/v$(ACTIONLINT_VERSION)/actionlint_$(ACTIONLINT_VERSION)_$(subst -,_,$(TOOL)).tar.gz "$(ACTIONLINT_SHA256_$(TOOL))" actionlint github.com/rhysd/actionlint/cmd/actionlint@v$(ACTIONLINT_VERSION)
+
+setup-modules:
 	go mod download
-	@echo "setup: golangci-lint $(GOLANGCI_LINT_VERSION), govulncheck $(GOVULNCHECK_VERSION), actionlint $(ACTIONLINT_VERSION)"
 
 # Raise the Tailwind version and all four checksums together, from the release's sha256sums.txt.
 TAILWIND_VERSION := 4.3.5
@@ -120,6 +150,7 @@ assets: idiomorph
 
 lint:
 	@$(HOST_SLOT) lint-held
+
 lint-held: $(CSS)
 	go list -f '{{.Dir}}' ./... | xargs -P 4 -n 10 golangci-lint fmt --diff
 	go vet ./...
@@ -284,16 +315,11 @@ chart-package:
 	@mkdir -p dist/chart
 	helm package $(CHART_DIR) --version $(VERSION) --app-version $(VERSION) --destination dist/chart
 
-# go install names its binary after the command, so each goes to its own directory, then moves to the versioned name.
 $(KUBECONFORM):
-	@rm -rf $@.dir && mkdir -p $(@D)
-	GOTOOLCHAIN=auto GOBIN=$(CURDIR)/$@.dir go install github.com/yannh/kubeconform/cmd/kubeconform@v$(KUBECONFORM_VERSION)
-	@mv $@.dir/kubeconform $@ && rmdir $@.dir
+	@$(INSTALL_TOOL) $@ https://github.com/yannh/kubeconform/releases/download/v$(KUBECONFORM_VERSION)/kubeconform-$(TOOL).tar.gz "$(KUBECONFORM_SHA256_$(TOOL))" kubeconform github.com/yannh/kubeconform/cmd/kubeconform@v$(KUBECONFORM_VERSION)
 
 $(YQ):
-	@rm -rf $@.dir && mkdir -p $(@D)
-	GOTOOLCHAIN=auto GOBIN=$(CURDIR)/$@.dir go install github.com/mikefarah/yq/v4@v$(YQ_VERSION)
-	@mv $@.dir/yq $@ && rmdir $@.dir
+	@$(INSTALL_TOOL) $@ https://github.com/mikefarah/yq/releases/download/v$(YQ_VERSION)/yq_$(subst -,_,$(TOOL)) "$(YQ_SHA256_$(TOOL))" - github.com/mikefarah/yq/v4@v$(YQ_VERSION)
 
 chart-tools: $(KUBECONFORM) $(YQ)
 

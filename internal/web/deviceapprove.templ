@@ -1,0 +1,60 @@
+package web
+
+templ deviceApprovePage(p page, v deviceView) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="moor-build" content={ p.Build }/>
+			<title>Approve a sign-in</title>
+			<link rel="icon" href="data:,"/>
+			<link rel="stylesheet" href="/static/app.css"/>
+			@osHead()
+		</head>
+		<body>
+			<div class="os-app-shell">
+				<div class="os-app-shell-body">
+					<main id="main" class="mo-signin mo-signin-lone">
+						<section class="mo-signin-card" aria-labelledby="device-title">
+							<span class="mo-mark">
+								@signInGlyph("box")
+								<span class="mo-mark-word">moor</span>
+							</span>
+							switch {
+								case v.Done != "":
+									<h1 class="mo-signin-title" id="device-title">{ v.Done }</h1>
+									<p class="mo-signin-text">Go back to your terminal.</p>
+								case v.Code != "":
+									<h1 class="mo-signin-title" id="device-title">Approve a sign-in to { orDefault(p.Org, "moor") }</h1>
+									<p class="mo-signin-text">You are signed in as { v.Who }.</p>
+									if v.Name != "" {
+										<p class="mo-signin-text">A command asks to act as you. It says it is: { v.Name } (its own words, which moor cannot check).</p>
+									} else {
+										<p class="mo-signin-text">A command asks to act as you. It gave no name.</p>
+									}
+									<p class="mo-signin-text">It started at { v.Started }, with the code <span class="mo-mono">{ v.Code }</span>.</p>
+									<p class="mo-signin-note" role="alert">Approve only if you started this yourself just now.</p>
+									<form class="mo-signin-button" method="post" action="/signin/device/approve">
+										<input type="hidden" name="code" value={ v.Code }/>
+										<button class="os-button mo-signin-button" data-variant="primary" data-size="md" type="submit">Approve</button>
+									</form>
+									<form class="mo-signin-button" method="post" action="/signin/device/refuse">
+										<input type="hidden" name="code" value={ v.Code }/>
+										<button class="os-button mo-signin-button" data-size="md" type="submit">Refuse</button>
+									</form>
+								default:
+									<h1 class="mo-signin-title" id="device-title">Approve a sign-in to { orDefault(p.Org, "moor") }</h1>
+									<p class="mo-signin-text">{ v.Note }</p>
+									<form class="mo-signin-button" method="get" action="/signin/device">
+										<input class="os-input mo-mono mo-signin-button" data-size="md" name="code" required placeholder="XXXX-XXXX" aria-label="Code" autocomplete="off" autocapitalize="characters" autofocus/>
+										<button class="os-button mo-signin-button" data-variant="primary" data-size="md" type="submit">Continue</button>
+									</form>
+							}
+						</section>
+					</main>
+				</div>
+			</div>
+		</body>
+	</html>
+}

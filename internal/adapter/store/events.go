@@ -36,12 +36,15 @@ func collectEvents(rows pgx.Rows, id domain.TaskID) ([]domain.EventRow, error) {
 	})
 }
 
+// boxRowKinds keeps the rows domain.BoxStatesOf folds, with $2 the kind of a Box row, $3 of a note and $4 the phase that reopens.
+const boxRowKinds = `(kind = $2 OR (kind = $3 AND (data->>'text' = $4 OR starts_with(data->>'text', $4 || ': '))))`
+
 // BoxRows lists the rows that tell where a task's Boxes are, in seq order: its Box rows and the notes that reopen it, which
 // domain.BoxStatesOf folds. It reads none of the rest of the task's history, which a status that asks only whether the
 // task has a Box has no use for.
 func (s *Store) BoxRows(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error) {
 	rows, err := s.db.Query(ctx, `SELECT seq, at, kind, data FROM task_events
-WHERE task_id = $1 AND (kind = $2 OR (kind = $3 AND (data->>'text' = $4 OR starts_with(data->>'text', $4 || ': '))))
+WHERE task_id = $1 AND `+boxRowKinds+`
 ORDER BY seq`, string(id), string(domain.KindBox), string(domain.KindNote), domain.PhaseReopened)
 	if err != nil {
 		return nil, fmt.Errorf("box rows of %s: %w", id, err)
