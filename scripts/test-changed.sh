@@ -145,6 +145,12 @@ if [ -n "$run" ] && [ -s "$tmp/narrow" ]; then
 	cut -f1 "$tmp/narrow" >>"$tmp/whole"
 	: >"$tmp/narrow"
 fi
+if [ -s "$tmp/whole" ] && [ -z "$run" ]; then
+	for d in $(sort -u "$tmp/whole"); do
+		count=$(cat "$d"/*_test.go 2>/dev/null | grep -c '^func Test' || true)
+		[ "$count" -le 50 ] || echo "test-changed: $d holds $count tests and all of them run. RUN='TestA|TestB' runs only the ones your change reaches."
+	done
+fi
 if [ -s "$tmp/whole" ]; then
 	label=$(sort -u "$tmp/whole" | paste -sd' ')
 	# shellcheck disable=SC2046
