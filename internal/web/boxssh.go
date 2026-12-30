@@ -1,14 +1,14 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"regexp"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/coder/websocket"
@@ -27,21 +27,6 @@ type BoxSSHs interface {
 // sshMessage bounds one websocket message of a carried SSH connection; the carrier sends at most 32 KiB in one.
 const sshMessage = 1 << 20
 
-var sshName = regexp.MustCompile(`^t([1-9][0-9]*)(?:-(.+))?$`)
-
-// parseSSHName reads t<task>, the task's first Box, or t<task>-<box>, with or without .moor after it.
-func parseSSHName(name string) (domain.TaskID, domain.BoxName, bool) {
-	m := sshName.FindStringSubmatch(strings.TrimSuffix(name, ".moor"))
-	if m == nil {
-		return "", "", false
-	}
-	box, err := domain.ParseBoxName(m[2])
-	if err != nil {
-		return "", "", false
-	}
-	return domain.TaskID(m[1]), box, true
-}
-
 // boxSSH serves GET /api/ssh/{name}?key= to a person who may open a shell in the Box the name gives, as the Box tab's
 // shell asks: a websocket carrying the SSH connection's bytes to the Box's own SSH server. Every refusal comes before
 // the upgrade as a status and one line, and a name that is no Box reads the same as one the person may not enter.
@@ -49,11 +34,16 @@ func parseSSHName(name string) (domain.TaskID, domain.BoxName, bool) {
 func (s *server) boxSSH(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
 	noBox := "no Box " + name + ", or you may not enter it"
-	id, box, ok := parseSSHName(name)
-	if !ok {
+	to, ok := domain.ParseSSHName(name)
+	switch {
+	case !ok:
 		http.Error(w, noBox, http.StatusNotFound)
 		return
+	case to.Task == "":
+		s.heldSSH(w, r, to.Box, noBox)
+		return
 	}
+	id, box := to.Task, to.Box
 	sight := sightOf(r.Context())
 	t, err := s.loadSeen(r.Context(), sight, id)
 	switch {
@@ -75,6 +65,66 @@ func (s *server) boxSSH(w http.ResponseWriter, r *http.Request) {
 	if here {
 		s.sshHere(w, r, id, box, &websocket.AcceptOptions{OriginPatterns: s.originHosts})
 	}
+}
+
+// heldSSH carries the connection into the signed-in person's held Box name, on the replica that holds its host's link.
+// Only a running Box is entered; any other state, or a host away, says so in one sentence.
+func (s *server) heldSSH(w http.ResponseWriter, r *http.Request, name domain.BoxName, noBox string) {
+	ctx := r.Context()
+	b, err := s.heldBoxNamed(ctx, personOf(ctx), name)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		http.Error(w, noBox, http.StatusNotFound)
+		return
+	case err != nil:
+		serverError(w, r, err)
+		return
+	case b.State != domain.HeldBoxRunning:
+		http.Error(w, heldNotRunning(b), http.StatusConflict)
+		return
+	}
+	holder, here, err := s.deps.Terms.TermHolder(ctx, b.Key)
+	if err == nil && !here {
+		err = s.hop(w, r, holder, "/internal/box-ssh/"+string(b.Key)+"/"+string(domain.MainBox))
+	}
+	switch {
+	case errors.Is(err, domain.ErrNoSession):
+		host := cmp.Or(s.hostNames(ctx)[b.Host], string(b.Host))
+		http.Error(w, fmt.Sprintf("Box %s cannot be entered now, since its host %s is away.", b.Name, host), http.StatusServiceUnavailable)
+	case err != nil:
+		s.sshRefused(w, r, b.Key, err)
+	case here:
+		s.sshHere(w, r, b.Key, domain.MainBox, &websocket.AcceptOptions{OriginPatterns: s.originHosts})
+	}
+}
+
+// heldBoxNamed is by's held Box of name that by may enter, domain.ErrNotFound for none.
+func (s *server) heldBoxNamed(ctx context.Context, by domain.Person, name domain.BoxName) (domain.Box, error) {
+	if s.deps.HeldBoxes == nil {
+		return domain.Box{}, domain.ErrNotFound
+	}
+	all, err := s.deps.HeldBoxes.AllBoxes(ctx)
+	if err != nil {
+		return domain.Box{}, fmt.Errorf("find Box %s: %w", name, err)
+	}
+	i := slices.IndexFunc(all, func(b domain.Box) bool {
+		return b.Owner == by && b.Name == name && b.State != domain.HeldBoxDeleted && b.Allows(by, domain.ActEnter, false) == nil
+	})
+	if i < 0 {
+		return domain.Box{}, domain.ErrNotFound
+	}
+	return all[i], nil
+}
+
+// heldNotRunning is why a held Box that does not run cannot be entered.
+func heldNotRunning(b domain.Box) string {
+	switch b.State {
+	case domain.HeldBoxCreating:
+		return fmt.Sprintf("Box %s is still being made, so it cannot be entered yet.", b.Name)
+	case domain.HeldBoxFailed:
+		return fmt.Sprintf("Box %s failed and cannot be entered: %s", b.Name, b.Reason)
+	}
+	return fmt.Sprintf("Box %s is %s and cannot be entered now.", b.Name, b.State)
 }
 
 func (s *server) localBoxSSH(w http.ResponseWriter, r *http.Request) {

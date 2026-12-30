@@ -72,8 +72,9 @@ func (v boxRowView) Runs() bool { return v.State == boxShellStates[domain.BoxRea
 // Enters tells whether a person may get into the Box from here, which goes through the task that works in it.
 func (v boxRowView) Enters() bool { return v.Runs() && v.Task != "" }
 
+// SSH is the name to ssh into the Box: a task's, or a running held Box's for its owner alone.
 func (v boxRowView) SSH() string {
-	if v.Task == "" {
+	if v.Task == "" && (!v.Mine || !v.Runs()) {
 		return ""
 	}
 	return v.Name + ".moor"
@@ -217,6 +218,8 @@ func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
 		refuse(w, r, http.StatusConflict, "You already have a Box named "+name+".")
 	case errors.As(err, &refusal):
 		refuse(w, r, http.StatusConflict, string(refusal))
+	case errors.Is(err, domain.ErrTaskSSHName):
+		refuse(w, r, http.StatusBadRequest, domain.ErrTaskSSHName.Error())
 	case errors.Is(err, domain.ErrBadBoxName):
 		refuse(w, r, http.StatusBadRequest, msgBoxName)
 	case err != nil:
