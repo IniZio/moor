@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -161,7 +160,7 @@ func checkBeforeJoin(ctx context.Context, o joinOptions, env joinEnv) error {
 		return nil
 	}
 	f := env.facts(ctx)
-	f.Runners = slices.DeleteFunc(f.Runners, func(u string) bool { return o.id != "" && u == unitName(o.id) })
+	f.Runners = otherRunners(f.Runners, o.id)
 	if err := printChecked(env.out, f); err != nil {
 		return fmt.Errorf("not joined: %w", err)
 	}

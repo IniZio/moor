@@ -133,3 +133,25 @@ func TestJoinRefusesAHostThatCannotRunATask(t *testing.T) {
 		t.Errorf("output %q, want the check printed", s.out.String())
 	}
 }
+
+func TestTheHelloOfARunnerWhoseOwnServiceRunsAloneSaysNoOtherRunner(t *testing.T) {
+	cmds := lacking("systemctl")
+	cmds["systemctl"] = `case "$*" in *list-units*) echo "moor-runner-m-1.service loaded active running moor runner m-1" ;; esac`
+	f := helloFacts(checkHost(t, []string{"kvm", "net/tun"}, cmds), "m-1")(context.Background())
+	if len(f.Runners) != 0 {
+		t.Errorf("runners %q, want none: the runner's own service is no other runner", f.Runners)
+	}
+	if last := f.Lines()[len(f.Lines())-1]; !last.OK || last.Text != "no other moor runner runs here" {
+		t.Errorf("line %+v, want yes", last)
+	}
+}
+
+func TestTheHelloOfARunnerBesideASecondOneNamesOnlyTheSecond(t *testing.T) {
+	cmds := lacking("systemctl")
+	cmds["systemctl"] = `case "$*" in *list-units*) printf '%s\n' "moor-runner-m-1.service loaded active running moor runner m-1" "moor-runner-m-2.service loaded active running moor runner m-2" ;; esac`
+	f := helloFacts(checkHost(t, []string{"kvm", "net/tun"}, cmds), "m-1")(context.Background())
+	last := f.Lines()[len(f.Lines())-1]
+	if last.OK || !strings.HasPrefix(last.Text, "moor-runner-m-2.service already runs") {
+		t.Errorf("line %+v, want a lack naming only moor-runner-m-2.service", last)
+	}
+}

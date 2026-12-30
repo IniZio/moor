@@ -12,6 +12,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -105,12 +106,20 @@ func command(ctx context.Context, name string, args ...string) (string, error) {
 // factsWithin bounds the read, so a Docker that never answers shows as one that does not, and the link still comes up.
 const factsWithin = 10 * time.Second
 
-// readFacts is what each hello tells the portal of this host.
-func readFacts(ctx context.Context) *hostcheck.Facts {
-	ctx, cancel := context.WithTimeout(ctx, factsWithin)
-	defer cancel()
-	f := thisHost().read(ctx)
-	return &f
+// helloFacts is what each hello of the runner id tells the portal of the host p reads.
+func helloFacts(p hostProbe, id string) func(context.Context) *hostcheck.Facts {
+	return func(ctx context.Context) *hostcheck.Facts {
+		ctx, cancel := context.WithTimeout(ctx, factsWithin)
+		defer cancel()
+		f := p.read(ctx)
+		f.Runners = otherRunners(f.Runners, id)
+		return &f
+	}
+}
+
+// otherRunners is units without the service of the runner id, which is no other runner.
+func otherRunners(units []string, id string) []string {
+	return slices.DeleteFunc(units, func(u string) bool { return id != "" && u == unitName(id) })
 }
 
 // check prints the host's facts, one line per need, and fails when a lack stops every task. -json prints the facts
