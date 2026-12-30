@@ -14,8 +14,9 @@ func oldStart(ctx context.Context, s *Store, id domain.TaskID, host string) erro
 	return err //nolint:wrapcheck // a test helper
 }
 
-func TestATaskInAHeldBoxStartsOnlyOnItsHostOnceTheBoxNamesIt(t *testing.T) {
-	t.Parallel()
+// queuedInBox is a store with kai's Box api running on m1, task 41 queued in it and 42 queued in no Box.
+func queuedInBox(t *testing.T) (*Store, domain.Box, time.Time) {
+	t.Helper()
 	ctx := context.Background()
 	s := freshStore(t)
 	at := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
@@ -35,6 +36,13 @@ func TestATaskInAHeldBoxStartsOnlyOnItsHostOnceTheBoxNamesIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return s, b, at
+}
+
+func TestATaskInAHeldBoxStartsOnlyOnItsHostOnceTheBoxNamesIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, b, at := queuedInBox(t)
 	if err := oldStart(ctx, s, "41", "m1"); err == nil {
 		t.Fatal("a copy that does not read box_id started task 41 while Box api names no task")
 	}

@@ -39,7 +39,7 @@ func (k *keepRig) queueIn(id, key domain.TaskID) {
 func (k *keepRig) startsOf(id domain.TaskID) []wire.TaskStart {
 	k.link.mu.Lock()
 	defer k.link.mu.Unlock()
-	return slices.DeleteFunc(slices.Clone(k.link.starts), func(s wire.TaskStart) bool { return s.Fence.Task != string(id) })
+	return slices.DeleteFunc(slices.Clone(k.link.starts), func(s wire.TaskStart) bool { return s.Task != string(id) })
 }
 
 // listDesk has the runner list the desk of id, as it does once the task is up.

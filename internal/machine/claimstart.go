@@ -88,11 +88,7 @@ func (h *holding) takeBox(ctx context.Context, m domain.Machine, t domain.Task) 
 		h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseQueuedForRunner, why)})
 		return
 	case why == "" && b.Task == "":
-		if err := h.c.cfg.Boxes.ClaimBox(ctx, b.Key, t.ID, h.c.cfg.Clock.Now()); err != nil {
-			if b, err = h.c.heldRow(ctx, t.InBox); err == nil {
-				why, _ = b.Takes(t.ID)
-			}
-		}
+		why = h.claim(ctx, b, t)
 	}
 	if why != "" {
 		h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseQueuedForMachine, why)})
@@ -104,6 +100,19 @@ func (h *holding) takeBox(ctx context.Context, m domain.Machine, t domain.Task) 
 		return
 	}
 	h.launch(ctx, out.Task)
+}
+
+// claim gives b to t, or says what took it first.
+func (h *holding) claim(ctx context.Context, b domain.Box, t domain.Task) string {
+	if h.c.cfg.Boxes.ClaimBox(ctx, b.Key, t.ID, h.c.cfg.Clock.Now()) == nil {
+		return ""
+	}
+	cur, err := h.c.heldRow(ctx, t.InBox)
+	if err != nil {
+		return "Box " + string(b.Name) + " could not be read, so this task waits for it."
+	}
+	why, _ := cur.Takes(t.ID)
+	return why
 }
 
 // failQueued fails a queued task with why, through the start it can no longer make.
@@ -133,31 +142,33 @@ func (h *holding) lentReady(ctx context.Context, t domain.Task) {
 // proxy and own networks and volumes, never the Box's. Each step is safe to repeat on a later pass.
 func (h *holding) giveBoxesBack(ctx context.Context, listed []wire.ListedTask) error {
 	boxes, err := h.heldOn(ctx)
-	var errs []error
+	errs := []error{err}
 	for _, b := range boxes {
-		if b.Task == "" {
-			continue
-		}
-		t, lerr := h.c.cfg.Store.Load(ctx, b.Task)
-		if lerr != nil && !errors.Is(lerr, domain.ErrNotFound) {
-			errs = append(errs, fmt.Errorf("task of Box %s: %w", b.Key, lerr))
-			continue
-		}
-		if lerr == nil && t.State.Live() {
-			continue
-		}
-		if i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(b.Task) }); i >= 0 {
-			if !h.mayGo(ctx, t, listed[i].Fence, true) {
-				continue
-			}
-			if err := tickCall(ctx, h.link, wire.KindTaskRelease, wire.TaskRelease{Task: string(b.Task)}, nil); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-		}
-		if err := h.c.cfg.Boxes.FreeBox(ctx, b.Key, b.Task, h.c.cfg.Clock.Now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
-			errs = append(errs, err)
+		if b.Task != "" {
+			errs = append(errs, h.giveBack(ctx, b, listed))
 		}
 	}
-	return errors.Join(append(errs, err)...)
+	return errors.Join(errs...)
+}
+
+func (h *holding) giveBack(ctx context.Context, b domain.Box, listed []wire.ListedTask) error {
+	t, err := h.c.cfg.Store.Load(ctx, b.Task)
+	switch {
+	case err != nil && !errors.Is(err, domain.ErrNotFound):
+		return fmt.Errorf("task of Box %s: %w", b.Key, err)
+	case err == nil && t.State.Live():
+		return nil
+	}
+	if i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(b.Task) }); i >= 0 {
+		if !h.mayGo(ctx, t, listed[i].Fence, true) {
+			return nil
+		}
+		if err := tickCall(ctx, h.link, wire.KindTaskRelease, wire.TaskRelease{Task: string(b.Task)}, nil); err != nil {
+			return err
+		}
+	}
+	if err := h.c.cfg.Boxes.FreeBox(ctx, b.Key, b.Task, h.c.cfg.Clock.Now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err //nolint:wrapcheck // the store names the Box
+	}
+	return nil
 }
