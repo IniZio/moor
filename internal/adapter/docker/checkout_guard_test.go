@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// localRepo is a bare repository on this host with one commit of a README, as a file URL.
 func localRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -34,7 +33,6 @@ func guardedCheckout(t *testing.T, url, ws string) (string, error) {
 	return string(b), err
 }
 
-// tree is every path below dir with its content, so a test can tell a tree was left byte for byte.
 func tree(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	out := map[string]string{}

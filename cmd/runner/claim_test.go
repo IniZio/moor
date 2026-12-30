@@ -8,7 +8,6 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// inStart is a start of t1 in the held Box heldMake makes.
 func inStart() wire.TaskStart {
 	s := startMsg("t1", 1, 1)
 	held := heldMake().Fence

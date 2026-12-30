@@ -327,7 +327,6 @@ func checkoutArgs(box string, c Checkout) []string {
 	return []string{"exec", "-u", BoxUID, box, "sh", "-c", IntoWork + "\n" + checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir, c.guard()}
 }
 
-// guard is the script's argument for Guard.
 func (c Checkout) guard() string {
 	if c.Guard {
 		return "guard"
