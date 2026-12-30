@@ -27,7 +27,7 @@ func (a *app) holding() (domain.Box, *store.Store) {
 	return b, db
 }
 
-func TestAHeldBoxsProxyGetsTheRulesThatAddNoCredentialWhileItsRowLives(t *testing.T) {
+func TestAHeldBoxsProxyGetsNoRuleWhileItsRowLives(t *testing.T) {
 	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.setSecrets(map[string]string{"staging/value": stagingValue})
@@ -38,8 +38,8 @@ func TestAHeldBoxsProxyGetsTheRulesThatAddNoCredentialWhileItsRowLives(t *testin
 	box := tk.mint(b.Key, domain.BoxProxy)
 	path := "/internal/policy/" + string(b.Key)
 	policy := r.do(asProxy(http.MethodGet, path, box, ""))
-	policy.has(t, http.StatusOK, `"registry.npmjs.org"`)
-	policy.lacks(t, "api.example.com", "api.github.com", `"github.com"`, stagingValue)
+	policy.has(t, http.StatusOK)
+	policy.lacks(t, `"registry.npmjs.org"`, "api.example.com", "api.github.com", `"github.com"`, stagingValue)
 	for _, credential := range []string{"github", "staging"} {
 		got := r.do(asProxy(http.MethodPost, "/internal/credentials/value", box, `{"task":"`+string(b.Key)+`","credential":"`+credential+`"}`))
 		got.lacks(t, stagingValue, "fake-token-4242")

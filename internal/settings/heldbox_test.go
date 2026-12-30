@@ -2,12 +2,11 @@ package settings_test
 
 import (
 	"context"
-	"reflect"
 	"testing"
 )
 
-// A held Box has no repository, so of the organisation's Box rules it gets only those that add no credential.
-func TestAHeldBoxGetsTheOrganisationsRulesThatAddNoCredential(t *testing.T) {
+// A held Box has no repository and no task, so none of the organisation's Box rules reach it: the portal alone.
+func TestAHeldBoxGetsNoneOfTheOrganisationsRules(t *testing.T) {
 	f := newFixture(reversingSealer{})
 	ctx := context.Background()
 	f.setSecret(t, "stagingkey/value", "s3cr3t")
@@ -22,7 +21,7 @@ func TestAHeldBoxGetsTheOrganisationsRulesThatAddNoCredential(t *testing.T) {
 	for _, r := range p.Rules {
 		names = append(names, r.Name)
 	}
-	if !reflect.DeepEqual(names, []string{"npm"}) || len(p.Set) != 0 || p.Repo.Complete() {
-		t.Fatalf("rules %v, set %v, repository %v, want npm alone with no credential and no repository", names, p.Set, p.Repo)
+	if len(names) != 0 || len(p.Set) != 0 || len(p.Presets) != 0 || p.Repo.Complete() {
+		t.Fatalf("rules %v, set %v, presets %v, repository %v, want none of them", names, p.Set, p.Presets, p.Repo)
 	}
 }
