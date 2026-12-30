@@ -82,6 +82,8 @@ type ControlConfig struct {
 	// Typing, when set, tells whether a person is in the middle of a line in the task's terminal, which a line typed now
 	// would join.
 	Typing func(id domain.TaskID) bool
+	// TookUp, when set, is told a machine's live tasks once this replica holds its link, whose old screen viewers went.
+	TookUp func(ctx context.Context, tasks []domain.TaskID)
 	// KeepEnded is how many ended tasks a machine keeps the containers of; zero takes DefaultKeepEnded.
 	KeepEnded int
 	// CPUFloor is the fewest free processors a host takes a new task with; nil takes DefaultCPUFloor and zero holds no
@@ -224,6 +226,7 @@ func (c *Control) Serve(ctx context.Context, p Peer, l Link) error {
 	h.noteLayout(ctx)
 	h.noteSlots(ctx)
 	defer c.hold(h)()
+	h.wg.Go(func() { h.tookUp(ctx) })
 	h.wg.Go(func() { h.watch(ctx) })
 	h.wg.Go(func() { h.offerOnLink(ctx, p) })
 	tick := time.NewTicker(c.cfg.Tick)
@@ -239,6 +242,22 @@ func (c *Control) Serve(ctx context.Context, p Peer, l Link) error {
 		}
 	}
 	return nil
+}
+
+func (h *holding) tookUp(ctx context.Context) {
+	if h.c.cfg.TookUp == nil {
+		return
+	}
+	ts, err := h.c.cfg.Store.TasksOn(ctx, h.id)
+	if err != nil {
+		h.log.Warn("tasks of a link taken up", "err", err)
+		return
+	}
+	ids := make([]domain.TaskID, len(ts))
+	for i, t := range ts {
+		ids[i] = t.ID
+	}
+	h.c.cfg.TookUp(ctx, ids)
 }
 
 // tick keeps the link only while its generation is the newest, then settles what the runner holds, types again any

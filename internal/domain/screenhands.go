@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // The rows of a change of hands on a task's screen: a person took it over, or handed it back.
 const (
@@ -12,6 +15,20 @@ const (
 type ScreenData struct {
 	By  Person  `json:"by"`
 	Box BoxName `json:"box"`
+	Why string  `json:"why,omitempty"`
+}
+
+// ScreenHeld is who holds the task's screen, whichever Box, as its newest change of hands says.
+func ScreenHeld(rows []EventRow) (ScreenData, bool) {
+	for i := len(rows) - 1; i >= 0; i-- {
+		if k := rows[i].Kind; k == KindScreenReturned {
+			return ScreenData{}, false
+		} else if k == KindScreenTaken {
+			var d ScreenData
+			return d, json.Unmarshal(rows[i].Data, &d) == nil
+		}
+	}
+	return ScreenData{}, false
 }
 
 // ScreenOpening opens the lines moor types at a change of hands, which start with a person's name.

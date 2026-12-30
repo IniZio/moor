@@ -34,6 +34,7 @@ type lazyOpts struct {
 	setup, seed string
 	env, runner []string
 	before      func()
+	peers       bool
 }
 
 type lazyTask struct {
@@ -60,6 +61,9 @@ func newLazyTask(t *testing.T, o lazyOpts) *lazyTask {
 		must(t, os.WriteFile(filepath.Join(home, name), []byte(text), 0o644))
 	}
 	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: append([]string{"PORTAL_HOME_DIR=" + home}, o.env...)}
+	if o.peers {
+		pt.env = append(pt.env, "PORTAL_INTERNAL_URL=http://"+pt.addr, "PORTAL_INTERNAL_SECRET="+peerSecret)
+	}
 	pt.start(t)
 	if o.setup != "" {
 		saveSetup(t, pt.dsn, o.setup)

@@ -86,7 +86,9 @@ type Deps struct {
 	// Keyboard is shared with the machine control, which holds its lines back while a person is in the middle of one.
 	// Left nil, the portal keeps its own.
 	Keyboard *conversation.Keyboard
-	Settings SettingsService
+	// ScreenSeat holds, per task, the steering viewer of its screen on this replica, shared with ScreenHands.
+	ScreenSeat *conversation.Keyboard
+	Settings   SettingsService
 	// Links is why the link to Slack is not open. Left nil, Connections says nothing of it.
 	Links SurfaceLinks
 	// RepoSpecs is the repository specs. Left nil, the portal serves none.
@@ -189,11 +191,10 @@ type Deps struct {
 }
 
 type server struct {
-	cfg  Config
-	deps Deps
-	talk *conversation.Service
-	// screenSeat holds, per task, the one steering viewer of its screen on this replica, which holds the task's link.
-	screenSeat  conversation.Keyboard
+	cfg         Config
+	deps        Deps
+	talk        *conversation.Service
+	screenSeat  *conversation.Keyboard
 	originHosts []string
 	// public is PublicURL as a policy source, empty when it is not an http or https address.
 	public string
@@ -202,11 +203,12 @@ type server struct {
 // newServer is the server with the conversation of tasks over its parts.
 func newServer(cfg Config, deps Deps) *server {
 	deps.Keyboard = cmp.Or(deps.Keyboard, &conversation.Keyboard{})
+	deps.ScreenSeat = cmp.Or(deps.ScreenSeat, &conversation.Keyboard{})
 	talk := conversation.New(conversation.Deps{
 		Tasks: deps.Tasks, Newer: deps.Tasks, Now: deps.Now, Act: deps.Act, Lines: deps.Terms, Peers: peers{secret: cfg.InternalSecret},
 		Asks: deps.Asks, Messages: deps.Messages, Notes: deps.Notes, Echo: deps.Echo, Keyboard: deps.Keyboard,
 	})
-	return &server{cfg: cfg, deps: deps, talk: talk, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
+	return &server{cfg: cfg, deps: deps, talk: talk, screenSeat: deps.ScreenSeat, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
 }
 
 // New builds the portal's handler. Every route but the health checks and the static files needs a person.
@@ -284,6 +286,7 @@ func (s *server) taskRoutes(r chi.Router) {
 	see.Get("/api/tasks/{id}/screen", s.routed("/screen", s.screenHere))
 	if s.servesScreens() {
 		r.With(s.onTask(watchScreen)).Post("/api/tasks/{id}/box-screen/address", s.screenAddressFor)
+		r.With(s.onTask(watchScreen)).Post("/api/tasks/{id}/box-screen/hand", s.screenHandFor)
 	}
 	change.Post("/api/tasks/{id}/input", s.input)
 	change.Post("/api/tasks/{id}/stop", s.stopTask)
