@@ -20,9 +20,11 @@ import (
 // linked. More is the sentence under it, and Lead with In a sentence that links the page where a person can change
 // that. Text is the plain line for the JSON. Screen is the last lines of a blocked agent's screen.
 type waitView struct {
-	Kind   domain.WaitKind
-	Text   string
-	Tasks  []string
+	Kind  domain.WaitKind
+	Text  string
+	Tasks []string
+	// Boxes names the held Boxes that take slots, after the Tasks.
+	Boxes  []string
 	Waits  string
 	Head   string
 	More   string
@@ -113,14 +115,14 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 	case domain.WaitDraining:
 		return waitOf(w.Kind, "Queued for a host.", "Every host is draining and takes no new tasks.", "").changeIn("Change that in", "hosts")
 	case domain.WaitSlotsTaken:
-		if len(w.Holders) == 0 {
+		if len(w.Holders) == 0 && len(w.Boxes) == 0 {
 			return waitOf(w.Kind, "Queued for a free slot.", "Every host's slots are taken.", "")
 		}
 		v := waitOf(w.Kind, "Queued for a free slot.", "Every host's slots are taken by", "")
 		for _, id := range w.Holders {
 			v.Tasks = append(v.Tasks, string(id))
 		}
-		return v
+		return v.naming(w, personNames{})
 	case domain.WaitUpdating:
 		return waitOf(w.Kind, "Queued for a host to finish updating.", updatingText(w, ms), "")
 	case domain.WaitHostShort:
@@ -277,7 +279,8 @@ func waitHead(v waitView) templ.Component {
 			b.WriteString(" ")
 			b.WriteString(`<a class="` + lnkClass + `" href="/tasks/` + url.PathEscape(id) + `">#` + html.EscapeString(id) + "</a>")
 		}
-		if len(v.Tasks) > 0 {
+		b.WriteString(html.EscapeString(v.boxesSaid()))
+		if len(v.Tasks)+len(v.Boxes) > 0 {
 			b.WriteString(".")
 		}
 		_, err := io.WriteString(w, b.String())
@@ -302,14 +305,38 @@ func waitMore(v waitView) templ.Component {
 
 // Line is the view as one plain line, for the JSON.
 func (v waitView) Line() string {
-	if len(v.Tasks) == 0 || v.Named {
+	if len(v.Tasks)+len(v.Boxes) == 0 || v.Named {
 		return v.Text
 	}
 	ids := make([]string, len(v.Tasks))
 	for i, id := range v.Tasks {
-		ids[i] = "#" + id
+		ids[i] = " #" + id
 	}
-	return v.Text + " " + strings.Join(ids, ", ") + "."
+	return v.Text + strings.Join(ids, ",") + v.boxesSaid() + "."
+}
+
+// boxesSaid is the held Boxes as they follow the tasks in a line, with its leading space.
+func (v waitView) boxesSaid() string {
+	if len(v.Boxes) == 0 {
+		return ""
+	}
+	lead := " "
+	if len(v.Tasks) > 0 {
+		lead = " and "
+	}
+	return lead + strings.Join(v.Boxes, ", ")
+}
+
+// naming words the held Boxes of w with their owners as n names them.
+func (v *waitView) naming(w domain.Wait, n personNames) *waitView {
+	if v == nil {
+		return nil
+	}
+	v.Boxes = nil
+	for _, b := range w.Boxes {
+		v.Boxes = append(v.Boxes, b.Said(n.label(b.Owner)))
+	}
+	return v
 }
 
 // waitsFor says what a task that has not been placed waits for. A machine table that cannot be read leaves the line out.
@@ -328,7 +355,11 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 		return nil
 	}
 	w := s.queuedWaits(ctx, ms, []domain.Task{t})[t.ID]
-	return s.waitedFor(ctx, t, waitViewOf(w, ms...).holding(t.Slots()))
+	owners := make([]domain.Person, len(w.Boxes))
+	for i, b := range w.Boxes {
+		owners[i] = b.Owner
+	}
+	return s.waitedFor(ctx, t, waitViewOf(w, ms...).holding(t.Slots()).naming(w, s.namesOf(ctx, owners...)))
 }
 
 // waitedFor says under v that the task that started t waits for it, which is why t goes ahead of older queued tasks.

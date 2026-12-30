@@ -52,6 +52,12 @@ type Store interface {
 	NewestNote(ctx context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error)
 }
 
+// HeldBoxes reads the Boxes people hold, as the store keeps them.
+type HeldBoxes interface {
+	BoxByKey(ctx context.Context, key domain.TaskID) (domain.Box, error)
+	BoxesOn(ctx context.Context, host domain.RunnerID) ([]domain.Box, error)
+}
+
 // Warm picks the warm state a task starts from and gives a machine its warm builds, as package warm does.
 type Warm interface {
 	Pick(ctx context.Context, repo domain.Repo, layout domain.Layout, machine domain.RunnerID, warmOK bool) domain.WarmPick
