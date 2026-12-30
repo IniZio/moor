@@ -127,7 +127,11 @@ func TestTwoStartsInOneBoxAtOnceGiveItToOneTask(t *testing.T) {
 	for range 2 {
 		wg.Go(func() { k.h.c.TakeBoxes(context.Background(), "r1") })
 	}
-	wg.Go(func() { k.place() })
+	wg.Go(func() {
+		if err := k.h.place(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
 	wg.Wait()
 	k.h.wg.Wait()
 	got, _ := k.boxRow(b.Key)
