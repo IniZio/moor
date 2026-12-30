@@ -38,7 +38,7 @@ UNIT_PART ?=
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: terms setup tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -150,6 +150,11 @@ test-no-portal: $(CSS)
 # Store tests need a Postgres. make test skips them, test-store runs them and fails on any skip.
 test-store: $(CSS)
 	STORE_SHARD='$(STORE_SHARD)' sh scripts/test-store.sh
+
+# test-quick is for iteration: Go's test cache on, no -race, and a Postgres container that stays up on one port, so a package nothing changed under is not run again. make ci is the gate.
+QUICK_PKGS ?= ./...
+test-quick:
+	@sh scripts/test-quick.sh $(QUICK_PKGS)
 
 binaries:
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/proxy/moor-proxy ./cmd/proxy
