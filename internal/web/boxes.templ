@@ -1,0 +1,99 @@
+package web
+
+import "strconv"
+
+// boxesLead is the line after the page's name: how many Boxes and how many run.
+func boxesLead(rows []boxRowView) string {
+	if len(rows) == 0 {
+		return "No Boxes yet"
+	}
+	running := 0
+	for _, v := range rows {
+		if v.Runs() {
+			running++
+		}
+	}
+	return plural(len(rows), "Box") + " · " + strconv.Itoa(running) + " running"
+}
+
+templ boxesRows(rows []boxRowView) {
+	if len(rows) == 0 {
+		<tr>
+			<td colspan="6" data-part="line" data-kind="muted">A Box appears here when a task starts one.</td>
+		</tr>
+	}
+	for _, v := range rows {
+		<tr id={ "box-" + v.Name }>
+			<td data-part="title" data-truncate>
+				<span class="os-table-title" data-strong?={ v.Runs() }>
+					<span class="os-table-title-text mo-mono">{ v.Name }</span>
+				</span>
+			</td>
+			<td data-truncate><a class="mo-st-link" href={ templ.SafeURL("/tasks/" + v.Task) }>{ v.Title }</a></td>
+			<td class="mo-st-state" data-part={ boxStatePart(v) } data-kind="muted">
+				<span class="mo-st-cell">
+					@stateGlyph(v.Kind, "")
+					<span class="mo-st-state-word">{ v.State }</span>
+					if v.Note != "" {
+						<span class="mo-st-why">{ " · " + v.Note }</span>
+					}
+				</span>
+			</td>
+			<td data-part="meta" data-kind="muted">{ v.Host }</td>
+			<td>
+				<span class="mo-st-person" title={ v.ByFull }>
+					<span class="os-avatar" data-size="xs" aria-hidden="true">{ initialOf(v.By) }</span>
+					<span>{ v.By }</span>
+				</span>
+			</td>
+			<td data-part="meta" data-kind="muted">
+				if v.Runs() {
+					<a class="mo-st-link" href={ templ.SafeURL(boxHref(v.Task, v.Box)) }>Box</a>
+					{ " " }
+					<a class="mo-st-link" href={ templ.SafeURL(screenHref(v.Task, v.Box)) }>Screen</a>
+					{ " " }
+					<code id={ "ssh-" + v.Name } class="mo-mono">{ "ssh " + v.SSH() }</code>
+					<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Copy ssh " + v.SSH() } data-copy={ "ssh-" + v.Name }>
+						@osIcon("copy")
+					</button>
+				}
+			</td>
+		</tr>
+	}
+}
+
+// boxStatePart lets a state with a sentence after it wrap on its own line; a lone state word sits beside the host.
+func boxStatePart(v boxRowView) string {
+	if v.Note != "" {
+		return "line"
+	}
+	return "meta"
+}
+
+templ boxesScreen(p page, rows []boxRowView) {
+	@layout(p, "settings", settingsBar("boxes", leadText(boxesLead(rows)), nil)) {
+		@settingsFrame(p, "boxes") {
+			<div class="mo-sv">
+				if len(rows) > 0 {
+					<p class="mo-st-foot">To get in from your terminal: moor ssh-config, then ssh &lt;name&gt;.moor</p>
+				}
+				<table class="os-table mo-st-machines" data-row-actions="always" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Boxes">
+					<colgroup><col width="120"/><col/><col/><col data-hide="below-1200" width="120"/><col data-hide="below-1200" width="120"/><col width="300"/></colgroup>
+					<thead>
+						<tr>
+							<th scope="col">Box</th>
+							<th scope="col">Task</th>
+							<th scope="col">State</th>
+							<th scope="col">Host</th>
+							<th scope="col">Started by</th>
+							<th scope="col">Get in</th>
+						</tr>
+					</thead>
+					<tbody id="brows">
+						@boxesRows(rows)
+					</tbody>
+				</table>
+			</div>
+		}
+	}
+}

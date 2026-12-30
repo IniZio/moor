@@ -192,6 +192,8 @@ type Deps struct {
 	Pauses SpecPauses
 	// Announce tells a repository's channel what an ended task found. Left nil, no channel is told.
 	Announce Announcer
+	// BoxList reads the tasks of the Boxes page. Left nil, the portal serves neither the page nor GET /api/boxes.
+	BoxList BoxLister
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }
@@ -265,6 +267,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		s.inboxRoutes(r)
 		s.tryRoutes(r)
 		s.machineRoutes(r)
+		s.boxListRoutes(r)
 		s.serviceTokenRoutes(r)
 		s.repositoryRoutes(r)
 		s.pickRoutes(r)
