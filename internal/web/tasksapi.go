@@ -363,14 +363,14 @@ func (s *server) startID(ctx context.Context, key string) (domain.TaskID, error)
 	return keyedTaskID(personOf(ctx), key), nil
 }
 
-// beginTask is the one way a person's task starts, for the HTTP API and the MCP tool: the same checks and refusals,
-// each a *startRefusal. A start sent again with the same key and inputs gives the task it made.
 // begun is a task a start made, with the held Box it works in.
 type begun struct {
 	domain.Task
 	box domain.Box
 }
 
+// beginTask is the one way a person's task starts, for the HTTP API and the MCP tool: the same checks and refusals,
+// each a *startRefusal. A start sent again with the same key and inputs gives the task it made.
 func (s *server) beginTask(ctx context.Context, in startBody, key string) (begun, error) {
 	prompt := strings.TrimSpace(in.Prompt)
 	if prompt == "" {
