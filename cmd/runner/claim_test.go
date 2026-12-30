@@ -31,13 +31,7 @@ func TestAStartInAHeldBoxBringsUpTheDeskAndChecksOutAndSetsUpInThatBox(t *testin
 	if up.Fence.Task != "t1" || up.In != "box-7" {
 		t.Errorf("the start brought up %+v, want t1's launch in box-7", up)
 	}
-	co := g.host.asked()
-	if len(co) != 1 || co[0].Task != "box-7" || co[0].Dir != "shop-web" || !co[0].Guard || co[0].Reader != nil {
-		t.Fatalf("checked out %+v, want shop-web guarded in box-7's Box", co)
-	}
-	if readers := g.host.askedReaders(); len(readers) != 0 {
-		t.Errorf("checked out %+v before a Box, want none: the held Box runs", readers)
-	}
+	wantCheckedOutInHeldBox(t, g)
 	setups := g.host.askedSetups()
 	if len(setups) != 1 || setups[0].Task != "box-7" || setups[0].Dir != "shop-web" || setups[0].Line != "make setup" {
 		t.Errorf("set up %+v, want make setup in box-7's shop-web", setups)
@@ -47,6 +41,18 @@ func TestAStartInAHeldBoxBringsUpTheDeskAndChecksOutAndSetsUpInThatBox(t *testin
 	}
 	if parts := listedParts(t, g, s); !slices.Equal(parts, append(slices.Clone(heldPartNames), inPartNames...)) {
 		t.Errorf("the host lists %v, want the held Box's parts and t1's desk and proxy", parts)
+	}
+}
+
+// wantCheckedOutInHeldBox checks the one checkout was shop-web's, guarded, in box-7's running Box.
+func wantCheckedOutInHeldBox(t *testing.T, g *rig) {
+	t.Helper()
+	co := g.host.asked()
+	if len(co) != 1 || co[0].Task != "box-7" || co[0].Dir != "shop-web" || !co[0].Guard || co[0].Reader != nil {
+		t.Fatalf("checked out %+v, want shop-web guarded in box-7's Box", co)
+	}
+	if readers := g.host.askedReaders(); len(readers) != 0 {
+		t.Errorf("checked out %+v before a Box, want none: the held Box runs", readers)
 	}
 }
 

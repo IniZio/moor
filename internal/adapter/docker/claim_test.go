@@ -62,27 +62,28 @@ func TestALaunchInAHeldBoxMakesTheDeskAloneOnTheBoxsNetworkAndWorkTree(t *testin
 	calls := claimHost(t, "[]")
 	upIn(t, claimSpec("box-b1"))
 	got := calls()
-	for _, c := range callsLike(got, "create --name ") {
-		if !strings.HasPrefix(c, "create --name moorft-in-t1-desk") {
-			t.Errorf("the launch made %q, want the desk and its proxy alone", strings.Fields(c)[2])
-		}
-	}
-	desk := callsLike(got, "create --name moorft-in-t1-desk ")
-	if len(desk) != 1 {
-		t.Fatalf("made the desk %d times, want once: %q", len(desk), got)
+	made := callsLike(got, "create --name ")
+	if len(made) != 2 || !strings.HasPrefix(made[0], "create --name moorft-in-t1-deskproxy ") || !strings.HasPrefix(made[1], "create --name moorft-in-t1-desk ") {
+		t.Fatalf("the launch made %q, want the desk proxy and the desk alone", made)
 	}
 	for _, want := range []string{
 		"--label moor.in=box-b1", "HARNESS_BOX_SSH=rootless@moorft-in-box-b1-box", "NO_PROXY=moorft-in-box-b1-box,",
 		"-v moorft-in-box-b1-workspace:/workspace", "-v moorft-in-box-b1-keys:/keys:ro", "-v moorft-in-box-b1-share:/share",
 		"-v moorft-in-box-b1-skills:/skills", "-v moorft-in-t1-desk:/desk", "-v moorft-in-t1-deskca:/ca:ro",
 	} {
-		if !strings.Contains(desk[0], want) {
-			t.Errorf("the desk is made without %q: %s", want, desk[0])
+		if !strings.Contains(made[1], want) {
+			t.Errorf("the desk is made without %q: %s", want, made[1])
 		}
 	}
 	if !slices.Contains(got, "network connect moorft-in-box-b1-inner moorft-in-t1-desk") {
 		t.Errorf("the desk joined no held inner network: %q", callsLike(got, "network connect"))
 	}
+	wantOwnObjectsOnly(t, got)
+}
+
+// wantOwnObjectsOnly checks a launch in box-b1 made and set up no network or volume but its own desk's.
+func wantOwnObjectsOnly(t *testing.T, got []string) {
+	t.Helper()
 	own := []string{"moorft-in-t1-desknet", "moorft-in-t1-egress", "moorft-in-t1-desk", "moorft-in-t1-deskca"}
 	for _, c := range append(callsLike(got, "network create"), callsLike(got, "volume create")...) {
 		if f := strings.Fields(c); !slices.Contains(own, f[len(f)-1]) {

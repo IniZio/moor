@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -42,8 +43,11 @@ func tree(t *testing.T, dir string) map[string]string {
 			return err
 		}
 		b, err := os.ReadFile(p)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", p, err)
+		}
 		out[p] = string(b)
-		return err
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)

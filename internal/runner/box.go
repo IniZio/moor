@@ -51,7 +51,7 @@ func (r *Runner) fillBox(ctx context.Context, j *job, f wire.Fence, name domain.
 	if fresh {
 		return got, nil
 	}
-	got.PutBack, err = r.setUp(ctx, j, f, f.Task, name, b, dir)
+	got.PutBack, err = r.setUp(ctx, j, f, f.Task, name, b)
 	return got, err
 }
 
@@ -121,8 +121,9 @@ func (e *setupError) Unwrap() error { return e.err }
 // setUp runs the repository's setup line in the Box, which says nothing and runs nothing when it has none. It notes
 // the line and the tail of its output, and while it runs a note with the tail so far. A line that failed for the launch
 // f in the Box gives the same failure again without running. It gives the line that names the files put back. The Box
-// is the one named of the task on, which is f's own but for a launch in a held Box.
-func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, on string, name domain.BoxName, b wire.BoxSpec, dir string) (string, error) {
+// is the one named of the task on, which is f's own but for a launch in a held Box, and the work tree b.Dir.
+func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, on string, name domain.BoxName, b wire.BoxSpec) (string, error) {
+	dir := b.Dir
 	if b.Setup == "" {
 		return "", nil
 	}

@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -45,7 +46,7 @@ func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire
 			return out, &wire.Error{Code: wire.CodeRefused, Msg: refused.Reason}
 		}
 		if err != nil {
-			return out, err
+			return out, fmt.Errorf("check out %s in the held Box: %w", dir, err)
 		}
 		r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckout, domain.CheckoutDetail(dir, co.What)))
 		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: co.Head})
@@ -58,6 +59,8 @@ func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire
 	if len(repos) == 0 {
 		return out, nil
 	}
-	_, err := r.setUp(ctx, j, s.Fence, s.In.Task, domain.MainBox, boxSpecOf(s), dir)
+	b := boxSpecOf(s)
+	b.Dir = dir
+	_, err := r.setUp(ctx, j, s.Fence, s.In.Task, domain.MainBox, b)
 	return out, err
 }

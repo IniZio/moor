@@ -43,6 +43,9 @@ const defaultBranch = `sed -n -e 's|.*< [0-9a-f]* HEAD symref-target:refs/heads/
 // bound: the work tree may lean on a broken mirror, so the checkout is done again without it.
 const mirrorUntrusted = 3
 
+// treeRefused is the script's exit 4, when guard found a directory moor did not check out; its stderr is the sentence.
+const treeRefused = 4
+
 // checkoutScript checks the task's repository out in /workspace with plain git, through the Box egress proxy, which
 // adds the forge credential on the wire. The Box user's git config sends SSH URLs, submodules' too, over HTTPS: the proxy adds
 // it there as well. Any other SSH or git:// URL is refused at once, naming it, since the Box has no route for it. That config
@@ -284,7 +287,9 @@ func runCheckout(ctx context.Context, args []string) checkoutRun {
 	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) {
 		r.exit = ee.ExitCode()
 	}
-	if msg := checkoutFailure(r.stderr); msg != "" {
+	if r.exit == treeRefused {
+		r.err = &domain.StartRefusedError{Reason: strings.TrimSpace(r.stderr)}
+	} else if msg := checkoutFailure(r.stderr); msg != "" {
 		r.err = errors.New(msg)
 	} else {
 		r.err = fmt.Errorf("docker exec: %w", err)
