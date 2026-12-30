@@ -17,7 +17,7 @@ func (c *Control) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.
 	if err != nil {
 		return out, err
 	}
-	t, err := h.runningHere(ctx, id)
+	t, l, err := h.launchHere(ctx, id)
 	if err != nil {
 		return out, err
 	}
@@ -33,7 +33,7 @@ func (c *Control) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.
 		rs.Ref = ref
 	}
 	ctx = context.WithoutCancel(ctx)
-	if err := call(ctx, h.link, wire.KindForgeClone, wire.ForgeClone{Fence: fenceOf(t), Repo: rs, Images: h.images(t.Lock)}, &out); err != nil {
+	if err := call(ctx, h.link, wire.KindForgeClone, wire.ForgeClone{Fence: l.fence, Repo: rs, Images: h.images(t.Lock)}, &out); err != nil {
 		return out, fmt.Errorf("forge clone of %s in %s: %w", repo, id, err)
 	}
 	return out, c.recordClone(ctx, t, repo, commit, domain.Commit(out.Commit))

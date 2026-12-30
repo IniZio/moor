@@ -136,13 +136,11 @@ const (
 	ActEnter  BoxAct = "enter"
 )
 
-// Allows says whether by may do act to b. Only the owner changes it. Entering is the Box shell's rule as well:
-// whoever may see the task working in it, which seesTask says. A person refused entry has no sight of the Box at all.
-func (b Box) Allows(by Person, act BoxAct, seesTask bool) error {
+// Allows says whether by may do act to b: only its owner may, entering too while a task works in it, as a shell beside
+// the task's GitHub credentials would outlive the task. A person refused entry has no sight of the Box at all.
+func (b Box) Allows(by Person, act BoxAct) error {
 	switch {
 	case by == b.Owner:
-		return nil
-	case act == ActEnter && b.Task != "" && seesTask:
 		return nil
 	case act == ActEnter:
 		return fmt.Errorf("Box %s: %w", b.Key, ErrNotFound)
@@ -152,7 +150,7 @@ func (b Box) Allows(by Person, act BoxAct, seesTask bool) error {
 
 // Claimable says whether by may start a task in the Box now, and when not, why in words a person reads.
 func (b Box) Claimable(by Person) error {
-	if err := b.Allows(by, ActClaim, false); err != nil {
+	if err := b.Allows(by, ActClaim); err != nil {
 		return err
 	}
 	switch b.State {

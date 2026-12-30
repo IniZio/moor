@@ -326,9 +326,12 @@ func (s *server) actOnBox(act func(context.Context, domain.Person, string) error
 // deleteBox deletes a held Box by its id or by a name the signed-in person holds; only its owner may.
 func (s *server) deleteBox(w http.ResponseWriter, r *http.Request) {
 	err := s.deps.HeldBoxes.DeleteBox(r.Context(), personOf(r.Context()), chi.URLParam(r, "ref"))
+	var refusal domain.BoxRefusal
 	switch {
 	case errors.Is(err, domain.ErrNotBoxOwner):
 		refuse(w, r, http.StatusForbidden, domain.ErrNotBoxOwner.Error())
+	case errors.As(err, &refusal):
+		refuse(w, r, http.StatusConflict, string(refusal))
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
 	case err != nil:

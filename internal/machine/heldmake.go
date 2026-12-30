@@ -188,8 +188,11 @@ func (c *Control) DeleteBox(ctx context.Context, by domain.Person, ref string) e
 	if err != nil {
 		return err
 	}
-	if err := b.Allows(by, domain.ActDelete, false); err != nil {
+	if err := b.Allows(by, domain.ActDelete); err != nil {
 		return err //nolint:wrapcheck // its error is the sentence a person reads
+	}
+	if err := workedIn(b); err != nil {
+		return fmt.Errorf("delete Box %s: %w", b.Key, err)
 	}
 	if b.State != domain.HeldBoxDeleted {
 		if err := c.cfg.Boxes.SetBoxState(ctx, b.Key, b.Host, domain.HeldBoxDeleted, c.cfg.Clock.Now()); err != nil {
