@@ -29,30 +29,43 @@ var taskVolumes = []string{volWorkspace, volDesk, volKeys, volBoxCA, volDeskCA, 
 type join struct{ net, ip string }
 
 type partPlan struct {
-	args  []string
-	image string
-	join  []join
+	args []string
+	join []join
+}
+
+// imageOf is the image the part p is made from.
+func imageOf(im Images, p Part) string {
+	switch kind(p) {
+	case BoxProxy, DeskProxy:
+		return im.Proxy
+	case Relay:
+		return im.Relay
+	case Box:
+		return im.Box
+	case Desk:
+		return im.Desk
+	}
+	return ""
 }
 
 func (d *Docker) plan(l layout, p Part) partPlan {
 	n := func(what string) string { return d.name(l.spec.Key.Task, what) }
-	im := l.spec.Images
 	switch kind(p) {
 	case BoxProxy:
 		args := append(d.proxyArgs(l, l.boxPass, l.spec.BoxToken, volBoxCA), "-e", "MOOR_REDIRECT_FROM="+l.innerIP(10))
-		return partPlan{args: args, image: im.Proxy, join: []join{{n(netInner), l.innerIP(2)}}}
+		return partPlan{args: args, join: []join{{n(netInner), l.innerIP(2)}}}
 	case Relay:
 		return partPlan{args: []string{
 			"--network", n(netInner), "--ip", l.innerIP(3),
 			"-e", "UP=" + l.innerIP(2) + ":8080", "-e", "UP_PASS=" + l.boxPass,
-		}, image: im.Relay}
+		}}
 	case Box:
-		return partPlan{args: d.boxArgs(l), image: im.Box}
+		return partPlan{args: d.boxArgs(l)}
 	case DeskProxy:
 		args := append(d.proxyArgs(l, l.deskPass, l.spec.DeskToken, volDeskCA), "-e", "MOOR_TASK_TOKEN="+l.spec.TaskToken)
-		return partPlan{args: args, image: im.Proxy, join: []join{{net: n(netDesk)}}}
+		return partPlan{args: args, join: []join{{net: n(netDesk)}}}
 	case Desk:
-		return partPlan{args: d.deskArgs(l), image: im.Desk, join: []join{{net: n(netInner)}}}
+		return partPlan{args: d.deskArgs(l), join: []join{{net: n(netInner)}}}
 	}
 	return partPlan{}
 }
@@ -198,6 +211,7 @@ func probe(p Part) []string {
 	return nil
 }
 
+// create makes the container of p and joins it to its networks, and starts nothing.
 func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 	pl := d.plan(l, p)
 	name := d.name(l.spec.Key.Task, string(p))
@@ -205,7 +219,7 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 	if isBox(p) {
 		args = append(args, "--label", labelBox+"="+string(l.spec.box()))
 	}
-	args = append(append(args, pl.args...), pl.image)
+	args = append(append(args, pl.args...), imageOf(l.spec.Images, p))
 	if _, err := d.run(ctx, args...); err != nil {
 		return err
 	}
@@ -218,8 +232,7 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 			return err
 		}
 	}
-	_, err := d.run(ctx, "start", name)
-	return err
+	return nil
 }
 
 // BoxUID is the uid the Box's processes run as on the host: root in the agent's user namespace, and no account on
@@ -289,8 +302,8 @@ const initScript = `[ -f /keys/id ] || { rm -f /keys/new /keys/new.pub && ssh-ke
 	`&& mv /keys/new.pub /keys/id.pub && mv /keys/new /keys/id; } && chown -R ` + BoxUID + `:` + BoxUID + ` /keys && chown ` + BoxUID + `:` + BoxUID + ` /workspace /desk /share /skills ` +
 	`&& chown 65534:65534 /boxca /deskca`
 
-func (d *Docker) initVolumes(ctx context.Context, l layout) error {
-	k := l.spec.Key
+func (d *Docker) initVolumes(ctx context.Context, s Spec) error {
+	k := s.Key
 	name := d.name(k.Task, "init")
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
 		return err
@@ -299,7 +312,7 @@ func (d *Docker) initVolumes(ctx context.Context, l layout) error {
 	args = append(args, "--network", "none", "--user", "root", "--entrypoint", "sh",
 		"-v", d.name(k.Task, volKeys)+":/keys", "-v", d.name(k.Task, volWorkspace)+":/workspace",
 		"-v", d.name(k.Task, volDesk)+":/desk", "-v", d.name(k.Task, volShare)+":/share", "-v", d.name(k.Task, volSkills)+":/skills", "-v", d.name(k.Task, volBoxCA)+":/boxca", "-v", d.name(k.Task, volDeskCA)+":/deskca",
-		l.spec.Images.Box, "-c", initScript)
+		s.Images.Box, "-c", initScript)
 	_, err := d.run(ctx, args...)
 	return err
 }
@@ -309,20 +322,44 @@ const readyTimeout = 5 * time.Minute
 // readyNotes are the parts whose being ready Up tells, as the phase of the note.
 var readyNotes = map[Part]string{Box: domain.PhaseBox, Desk: domain.PhaseDesk}
 
+// waitReady gives the spec's Box to the agent, on every Up, as a runner restart may have cut the one that created it
+// before it did, and waits for every part at the same time, the Box once it is given, and tells each part's note once it and the parts before it are ready, so
+// the notes come in start order. The Box's memory guard is read when the Box is ready.
 func (d *Docker) waitReady(ctx context.Context, l layout) error {
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
+	var steps []step
+	last := ""
 	for _, p := range l.spec.parts() {
-		if err := d.waitPart(ctx, d.name(l.spec.Key.Task, string(p)), probe(p)); err != nil {
-			return err
+		ready, told := string(p)+" ready", string(p)+" told"
+		var needs []string
+		if isBox(p) {
+			needs = []string{"given"}
+			steps = append(steps, step{name: "given", run: func(ctx context.Context) error {
+				return d.giveToAgent(ctx, d.name(l.spec.Key.Task, string(p)), l.spec.EtcHosts)
+			}})
 		}
-		if kind(p) == Box {
-			if g := d.guardBox(ctx, d.name(l.spec.Key.Task, string(p))); !g.On {
-				l.spec.note(domain.PhaseMemory, g.Note())
-			}
-		}
-		if phase, ok := readyNotes[kind(p)]; ok {
-			l.spec.note(phase, "")
+		steps = append(steps, step{name: ready, needs: needs, run: func(ctx context.Context) error { return d.ready(ctx, l.spec, p) }},
+			step{name: told, needs: slices.DeleteFunc([]string{ready, last}, func(n string) bool { return n == "" }), run: func(context.Context) error {
+				if phase, ok := readyNotes[kind(p)]; ok {
+					l.spec.note(phase, "")
+				}
+				return nil
+			}})
+		last = told
+	}
+	return runSteps(ctx, steps)
+}
+
+// ready waits for the part p to answer its probe, and for the Box tells whether its memory guard is on.
+func (d *Docker) ready(ctx context.Context, s Spec, p Part) error {
+	name := d.name(s.Key.Task, string(p))
+	if err := d.waitPart(ctx, name, probe(p)); err != nil {
+		return err
+	}
+	if kind(p) == Box {
+		if g := d.guardBox(ctx, name); !g.On {
+			s.note(domain.PhaseMemory, g.Note())
 		}
 	}
 	return nil

@@ -135,7 +135,7 @@ const (
 	Desk      Part = "desk"
 )
 
-// parts is the start order: each part's upstream is running before the part starts. deskParts are those a task
+// parts is the start order, see startAfter. deskParts are those a task
 // starts with, before it has a Box.
 var (
 	parts     = []Part{BoxProxy, Relay, Box, DeskProxy, Desk}

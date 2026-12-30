@@ -94,14 +94,11 @@ func (d *Docker) up(ctx context.Context, s Spec) error {
 	if cur, ok := newest(have); ok && cur.Newer(s.Key) {
 		return fmt.Errorf("%w: up %+v, the host has %+v", ErrStale, s.Key, cur)
 	}
-	l, err := d.ensureNetworks(ctx, s)
+	l, err := d.converge(ctx, s, staleParts(s.parts(), s.Key, have))
 	if err != nil {
 		return err
 	}
-	if err := d.converge(ctx, l, staleParts(s.parts(), s.Key, have)); err != nil {
-		return err
-	}
-	return d.readyBox(ctx, l)
+	return d.waitReady(ctx, l)
 }
 
 func (d *Docker) revive(ctx context.Context, s Spec) error {
@@ -131,56 +128,46 @@ func (d *Docker) revive(ctx context.Context, s Spec) error {
 			return fmt.Errorf("the %s container would not start: %w", c.Part, err)
 		}
 	}
-	return d.readyBox(ctx, layout{spec: s})
+	return d.waitReady(ctx, layout{spec: s})
 }
 
-// readyBox gives the spec's Box to the agent, on every Up, as a runner restart may have cut the one that created it
-// before it did, and waits for every part.
-func (d *Docker) readyBox(ctx context.Context, l layout) error {
-	ps := l.spec.parts()
-	if i := slices.IndexFunc(ps, isBox); i >= 0 {
-		if err := d.giveToAgent(ctx, d.name(l.spec.Key.Task, string(ps[i])), l.spec.EtcHosts); err != nil {
-			return err
-		}
-	}
-	return d.waitReady(ctx, l)
-}
-
-func (d *Docker) converge(ctx context.Context, l layout, stale []Part) error {
+// converge makes the networks and replaces the stale parts, doing at the same time what needs nothing from each other: the
+// networks, the images and the volumes first; the volumes' setup after the images and the volumes; then the parts, see
+// partSteps. It gives the layout of the networks.
+func (d *Docker) converge(ctx context.Context, s Spec, stale []Part) (layout, error) {
 	if len(stale) == 0 {
-		return nil
+		return d.ensureNetworks(ctx, s)
 	}
-	if err := d.pull(ctx, l, stale); err != nil {
-		return err
-	}
-	if err := d.ensureVolumes(ctx, l.spec.Key, taskVolumes); err != nil {
-		return err
-	}
-	if err := d.initVolumes(ctx, l); err != nil {
-		return err
-	}
-	for _, p := range stale {
-		if err := d.replace(ctx, l, p); err != nil {
+	var l layout
+	steps := []step{
+		{name: "networks", run: func(ctx context.Context) (err error) {
+			l, err = d.ensureNetworks(ctx, s)
 			return err
-		}
+		}},
+		{name: "images", run: func(ctx context.Context) error { return d.pull(ctx, s, stale) }},
+		{name: "volumes", run: func(ctx context.Context) error { return d.ensureVolumes(ctx, s.Key, taskVolumes) }},
+		{name: "setup", needs: []string{"images", "volumes"}, run: func(ctx context.Context) error { return d.initVolumes(ctx, s) }},
 	}
-	l.spec.note(domain.PhaseStarted, "")
-	return nil
+	if err := runSteps(ctx, append(steps, d.partSteps(s, stale, &l)...)); err != nil {
+		return l, err
+	}
+	s.note(domain.PhaseStarted, "")
+	return l, nil
 }
 
 // pull fetches the images the stale parts and the volume setup need, so a failed pull names its image and reason.
-func (d *Docker) pull(ctx context.Context, l layout, stale []Part) error {
-	if err := d.haveWarm(ctx, l.spec.Warm); err != nil {
+func (d *Docker) pull(ctx context.Context, s Spec, stale []Part) error {
+	if err := d.haveWarm(ctx, s.Warm); err != nil {
 		return err
 	}
-	want := []string{l.spec.Images.Box}
+	want := []string{s.Images.Box}
 	for _, p := range stale {
-		if im := d.plan(l, p).image; !slices.Contains(want, im) {
+		if im := imageOf(s.Images, p); !slices.Contains(want, im) {
 			want = append(want, im)
 		}
 	}
 	for _, im := range want {
-		if err := d.ensureImage(ctx, im, l.spec.note); err != nil {
+		if err := d.ensureImage(ctx, im, s.note); err != nil {
 			return err
 		}
 	}
@@ -308,19 +295,16 @@ func staleParts(want []Part, k Key, have []Container) []Part {
 	return stale
 }
 
-// replace removes the part, and for the Box also its volumes of another generation, before
-// creating it again.
-func (d *Docker) replace(ctx context.Context, l layout, p Part) error {
+// clearPart removes the part, and for the Box also its volumes of another generation, and gives the layout the part is
+// created with.
+func (d *Docker) clearPart(ctx context.Context, l layout, p Part) (layout, error) {
 	if _, err := d.run(ctx, "rm", "-f", d.name(l.spec.Key.Task, string(p))); err != nil {
-		return err
+		return l, err
 	}
 	if isBox(p) {
-		var err error
-		if l, err = d.prepareBox(ctx, l); err != nil {
-			return err
-		}
+		return d.prepareBox(ctx, l)
 	}
-	return d.create(ctx, l, p)
+	return l, nil
 }
 
 // prepareBox gives l what the Box it names is created with, and makes that Box's volumes.
