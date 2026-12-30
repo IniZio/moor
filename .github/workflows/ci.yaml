@@ -26,11 +26,11 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           kind: static
-      - run: make setup
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .tools/bin
           key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
+      - run: make setup
       - run: make ci-static
 
   ci-unit:
@@ -69,6 +69,10 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           kind: race
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .tools/bin
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
       - run: make ci-unit UNIT_PART=${{ matrix.part }}
 
   ci-store:
@@ -107,6 +111,10 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           kind: race
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .tools/bin
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
       - run: make ci-store STORE_SHARD=${{ matrix.shard }}
 
   ci:
@@ -134,7 +142,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - uses: ./.github/actions/go-cache
+        with:
+          kind: race
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .tools/bin
           key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
