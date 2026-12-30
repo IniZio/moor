@@ -28,12 +28,26 @@ const (
 	maxDeviceName  = 60
 	noteTypeCode   = "Type the code your terminal shows."
 	noteCodeGone   = "That code is unknown or past its time, so type the code your terminal shows now."
+	msgApproved    = "A command's own sign-in cannot approve another. Open this address in a browser where you signed in."
 )
+
+type approvedKey struct{}
+
+// providerSignedOnly refuses a session an approval handed out: approving with it would renew it past its life for good.
+func providerSignedOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if approved, _ := r.Context().Value(approvedKey{}).(bool); approved {
+			refusal(w, r, http.StatusForbidden, msgApproved)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 func (s *server) approvalRoutes(r chi.Router, guard func(http.Handler) http.Handler, a Approvals) {
 	r.Post(devicePagePath, func(w http.ResponseWriter, r *http.Request) { approvalStart(w, r, a) })
 	r.Post(devicePagePath+"/token", func(w http.ResponseWriter, r *http.Request) { deviceToken(w, r, a.ApprovalFinish) })
-	people := r.With(guard, s.person, peopleOnly)
+	people := r.With(guard, s.person, peopleOnly, providerSignedOnly)
 	people.Get(devicePagePath, func(w http.ResponseWriter, r *http.Request) { s.approvalPage(w, r, a) })
 	people.Post(devicePagePath+"/approve", func(w http.ResponseWriter, r *http.Request) { s.approvalDecide(w, r, a, true) })
 	people.Post(devicePagePath+"/refuse", func(w http.ResponseWriter, r *http.Request) { s.approvalDecide(w, r, a, false) })

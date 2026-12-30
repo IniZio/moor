@@ -87,11 +87,13 @@ type pending struct {
 	At       time.Time `json:"t"`
 }
 
-// session is a person signed in, sealed in the browser's session cookie.
+// session is a person signed in, sealed in the browser's session cookie. Approved marks a session an approval handed
+// a command rather than one the provider's sign-in gave, so that it cannot approve a sign-in that outlives it.
 type session struct {
-	Kind  string    `json:"k"`
-	Email string    `json:"e"`
-	At    time.Time `json:"t"`
+	Kind     string    `json:"k"`
+	Email    string    `json:"e"`
+	At       time.Time `json:"t"`
+	Approved bool      `json:"a,omitempty"`
 }
 
 const (
@@ -140,12 +142,13 @@ func (o *OIDC) Finish(ctx context.Context, cookie, state, code string) (string, 
 	if err != nil {
 		return "", "", err
 	}
-	s, err := o.SessionFor(domain.Person(email))
+	s, err := sealCookie(o.box, session{Kind: kindSession, Email: email, At: o.now()})
 	return s, pend.Return, err
 }
 
-func (o *OIDC) SessionFor(p domain.Person) (string, error) {
-	return sealCookie(o.box, session{Kind: kindSession, Email: string(p), At: o.now()})
+// ApprovedSessionFor is the session an approved sign-in hands a command, marked as one.
+func (o *OIDC) ApprovedSessionFor(p domain.Person) (string, error) {
+	return sealCookie(o.box, session{Kind: kindSession, Email: string(p), At: o.now(), Approved: true})
 }
 
 // emailClaims are the claims that name the person, in the ID token or at the userinfo endpoint.
@@ -196,14 +199,14 @@ func (p *provider) userinfo(ctx context.Context, t *oauth2.Token, subject string
 	return claims, nil
 }
 
-// Resolve gives the email a session cookie names, and domain.ErrSignedOut for one that is not sealed here or is past
-// its life.
-func (o *OIDC) Resolve(_ context.Context, cookie string) (string, error) {
+// Resolve gives the email a session cookie names and whether an approval handed it out, and domain.ErrSignedOut for
+// one that is not sealed here or is past its life.
+func (o *OIDC) Resolve(_ context.Context, cookie string) (email string, approved bool, err error) {
 	var s session
 	if err := openCookie(o.box, cookie, kindSession, &s); err != nil || s.Email == "" || o.now().Sub(s.At) >= oidcSessionLife {
-		return "", domain.ErrSignedOut
+		return "", false, domain.ErrSignedOut
 	}
-	return s.Email, nil
+	return s.Email, s.Approved, nil
 }
 
 // SignOut gives where the browser goes once its cookie is gone: the portal's signed-out page. The provider's own

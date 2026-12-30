@@ -42,15 +42,16 @@ type Bearers interface {
 }
 
 // Signed is who a session belongs to: the person, their forge account when they signed in through the forge, and
-// what they see.
+// what they see. Approved says an approval on the portal handed the session to a command.
 type Signed struct {
-	Person  domain.Person
-	Account *domain.ForgeAccount
-	Sight   domain.Sight
+	Person   domain.Person
+	Account  *domain.ForgeAccount
+	Sight    domain.Sight
+	Approved bool
 }
 
 func (sg Signed) scope() personScope {
-	return personScope{person: sg.Person, account: sg.Account, sight: sg.Sight}
+	return personScope{person: sg.Person, account: sg.Account, sight: sg.Sight, approved: sg.Approved}
 }
 
 const (

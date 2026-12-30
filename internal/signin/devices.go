@@ -28,7 +28,7 @@ type DeviceStore interface {
 }
 
 // Approvals is a command line's sign-in that a signed-in person approves on the portal, for a sign-in with no device
-// flow of its own. The command gets the session open gives the person, as a browser would hold.
+// flow of its own. The command gets the session open gives the person, marked as an approval's.
 type Approvals struct {
 	store  DeviceStore
 	verify string

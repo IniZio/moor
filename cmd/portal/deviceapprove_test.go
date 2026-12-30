@@ -153,3 +153,35 @@ func TestDeviceSignInRefusesALongName(t *testing.T) {
 	a, _, _ := oidcPortal(t)
 	a.do(req{method: http.MethodPost, path: "/signin/device", json: true, body: `{"name":"` + strings.Repeat("x", 61) + `"}`}).has(t, http.StatusBadRequest)
 }
+
+// approvedToken is the session a command gets once ana approves its sign-in in the browser b.
+func approvedToken(t *testing.T, a *app, b *browser) string {
+	t.Helper()
+	s := startDevice(t, a, "moor on laptop")
+	b.decide("approve", s.UserCode).has(t, http.StatusOK)
+	var tok struct{ Token string }
+	if got := pollDevice(a, s.DeviceCode); got.code != http.StatusOK || json.Unmarshal([]byte(got.body), &tok) != nil || tok.Token == "" {
+		t.Fatalf("the approved sign-in gave %d %s", got.code, got.body)
+	}
+	return tok.Token
+}
+
+func TestDeviceSignInIsNotApprovedByACommandsOwnSignIn(t *testing.T) {
+	t.Parallel()
+	a, m, _ := oidcPortal(t)
+	b := oidcSignedIn(t, a, m, "ana@example.com")
+	tok := approvedToken(t, a, b)
+	s := startDevice(t, a, "moor on another laptop")
+	const refused = "A command's own sign-in cannot approve another. Open this address in a browser where you signed in."
+	for _, carried := range []map[string]string{{"Authorization": "Bearer " + tok}, {"Cookie": "__Host-moor_session=" + tok}} {
+		a.do(req{method: http.MethodGet, path: "/signin/device?code=" + s.UserCode, headers: carried}).has(t, http.StatusForbidden, refused)
+		for _, action := range []string{"approve", "refuse"} {
+			a.do(req{method: http.MethodPost, path: "/signin/device/" + action, form: url.Values{"code": {s.UserCode}}, headers: carried}).
+				has(t, http.StatusForbidden, refused)
+		}
+	}
+	pollDevice(a, s.DeviceCode).has(t, http.StatusAccepted, "authorization_pending")
+	a.do(asService(http.MethodGet, "/api/me", tok, "")).has(t, http.StatusOK, `"name":"ana@example.com"`)
+	b.decide("approve", s.UserCode).has(t, http.StatusOK, "Sign-in approved")
+	pollDevice(a, s.DeviceCode).has(t, http.StatusOK, `"login":"ana@example.com"`)
+}

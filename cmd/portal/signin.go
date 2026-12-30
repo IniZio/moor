@@ -128,7 +128,7 @@ func webSignIn(cfg config, gh *signin.Service, db *store.Store, box *secretbox.B
 		oc.RedirectURL = strings.TrimSuffix(cfg.publicURL, "/") + web.OIDCCallbackPath
 		oc.Resource = web.MCPResource(cfg.publicURL)
 		o := signin.NewOIDC(oc, box, cfg.signIn.now())
-		return oidcSignIn{o, signin.NewApprovals(db, strings.TrimSuffix(cfg.publicURL, "/")+"/signin/device", cfg.signIn.now(), o.SessionFor)}
+		return oidcSignIn{o, signin.NewApprovals(db, strings.TrimSuffix(cfg.publicURL, "/")+"/signin/device", cfg.signIn.now(), o.ApprovedSessionFor)}
 	}
 	return nil
 }
@@ -172,8 +172,8 @@ type oidcSignIn struct {
 }
 
 func (o oidcSignIn) Resolve(ctx context.Context, session string) (web.Signed, error) {
-	email, err := o.OIDC.Resolve(ctx, session)
-	return web.Signed{Person: domain.Person(email)}, err //nolint:wrapcheck // the service names what failed
+	email, approved, err := o.OIDC.Resolve(ctx, session)
+	return web.Signed{Person: domain.Person(email), Approved: approved}, err //nolint:wrapcheck // the service names what failed
 }
 
 func (o oidcSignIn) ResolveBearer(ctx context.Context, token string) (web.Signed, error) {
