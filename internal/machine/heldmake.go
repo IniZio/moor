@@ -85,9 +85,10 @@ func (c *Control) boxNameFor(ctx context.Context, owner domain.Person, name stri
 }
 
 // hostForBox is the linked host with the most free slots for Box name whose runner serves box.make, or else why none
-// takes it: the slot refusal of a host that serves it, or the old runner's when none does.
+// takes it, in words for the person making the Box: the slot refusal of the fullest host that serves it, or the old
+// runner's when none does.
 func hostForBox(name domain.BoxName, ms []domain.Machine, boxes []domain.Box, now time.Time) (domain.RunnerID, string) {
-	best, most, old, full := domain.RunnerID(""), 0, "", ""
+	best, most, old, full, fullSlots := domain.RunnerID(""), 0, "", "", 0
 	for _, m := range ms {
 		free, why := roomForBox(name, m, boxes, now)
 		switch {
@@ -95,19 +96,20 @@ func hostForBox(name domain.BoxName, ms []domain.Machine, boxes []domain.Box, no
 			best, most = m.ID, free
 		case why.old:
 			old = cmp.Or(old, why.text)
-		case why.text != "":
-			full = why.text
+		case why.text != "" && why.slots > fullSlots:
+			full, fullSlots = why.text, why.slots
 		}
 	}
 	if best != "" {
 		return best, ""
 	}
-	return "", cmp.Or(full, old, "no host is linked to make Box "+string(name)+" on")
+	return "", cmp.Or(full, old, "No host is linked to make Box "+string(name)+" on. The Box can be made once a host has linked.")
 }
 
 type roomRefusal struct {
-	text string
-	old  bool
+	text  string
+	slots int
+	old   bool
 }
 
 // roomForBox is the slots m has free for Box name, or why it takes none; nothing for a host not linked or about to stop.
@@ -117,12 +119,31 @@ func roomForBox(name domain.BoxName, m domain.Machine, boxes []domain.Box, now t
 	case m.State(now) != domain.MachineLinked || r == nil || r.Updating || r.Draining:
 		return 0, roomRefusal{}
 	case r.Proto < wire.ProtoHeldBox:
-		return 0, roomRefusal{old: true, text: fmt.Sprintf("Box %s cannot go on %s: its runner speaks protocol %d, before %d, which carries it", name, cmp.Or(m.Name, string(m.ID)), r.Proto, wire.ProtoHeldBox)}
+		return 0, roomRefusal{old: true, text: fmt.Sprintf("No host can make Box %s yet. %s's runner is updating or too old, and the Box can be made once it has updated.", name, cmp.Or(m.Name, string(m.ID)))}
 	}
 	if free := r.Free - unroomed(m.ID, *r, boxes); r.Takes() && free > 0 {
 		return free, roomRefusal{}
 	}
-	return 0, roomRefusal{text: noFreeSlot(name, r.Slots, len(r.Holders), max(r.Taken-len(r.Holders)-len(r.Boxes), 0), r.Boxes)}
+	return 0, roomRefusal{slots: r.Slots, text: fullHost(name, cmp.Or(m.Name, string(m.ID)), *r)}
+}
+
+// fullHost is the sentence for a person whose Box found host's slots all taken, naming what holds them.
+func fullHost(name domain.BoxName, host string, r domain.Room) string {
+	var by []string
+	if len(r.Holders) > 0 {
+		by = append(by, counted(len(r.Holders), "running task", "running tasks"))
+	}
+	if loose := max(r.Taken-len(r.Holders)-len(r.Boxes), 0); loose > 0 {
+		by = append(by, counted(loose, "more running Box", "more running Boxes"))
+	}
+	for _, b := range r.Boxes {
+		by = append(by, b.Said(string(b.Owner)))
+	}
+	slots, verb := counted(r.Slots, "slot", "slots"), "are"
+	if r.Slots == 1 {
+		verb = "is"
+	}
+	return fmt.Sprintf("No host has a free slot for Box %s. %s's %s %s held by %s.", name, host, slots, verb, cmp.Or(andList(by), "other work"))
 }
 
 // unroomed counts the held Boxes on host that take a slot and that the room's last pass did not count yet.
