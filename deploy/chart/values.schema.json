@@ -96,7 +96,7 @@
         },
         "publicURL": {
           "type": "string",
-          "description": "The address runners reach the portal at, such as https://portal.example.org, PORTAL_PUBLIC_URL. Without it no machine can join or link."
+          "description": "The address runners reach the portal at, such as https://portal.example.org, PORTAL_PUBLIC_URL. Without it no host can join or link."
         },
         "trustedOrigins": {
           "type": "array",
@@ -204,7 +204,7 @@
             },
             "internalSecret": {
               "type": "string",
-              "description": "One value every replica shares, PORTAL_INTERNAL_SECRET, so a terminal can hop to the replica that holds a machine's link."
+              "description": "One value every replica shares, PORTAL_INTERNAL_SECRET, so a terminal can hop to the replica that holds a host's link."
             },
             "githubClientID": {
               "type": "string",

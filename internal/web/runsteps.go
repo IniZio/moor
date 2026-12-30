@@ -121,7 +121,7 @@ func firstEnd(marks []marker) time.Time {
 }
 
 func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now time.Time) []stepView {
-	marks := []marker{{"Wait for a machine", tl.picked, func() []string { return waitLines(t, tl) }}}
+	marks := []marker{{"Wait for a host", tl.picked, func() []string { return waitLines(t, tl) }}}
 	marks = append(marks, startSteps(tl)...)
 	if n, ok := tl.notes[domain.PhaseResumed]; ok {
 		marks = append(marks, marker{resumedStepName, n.at, func() []string { return lines(n.detail) }})
@@ -249,7 +249,7 @@ func containerLines(tl *timeline) []string {
 	if len(tl.pulls) > 0 {
 		return nil
 	}
-	return []string{"images already on the machine"}
+	return []string{"images already on the host"}
 }
 
 // pullLines says how long a pull took, or since when it has been under way, which is all a person waiting on it needs.

@@ -25,7 +25,7 @@ func TestAThreadsStatusLinksTheScreenWhileTheTaskHasABoxOrHasNotStarted(t *testi
 	r := linesRig(t)
 	w := newWakeRigOn(t, r)
 	first := w.fake.CallsTo("chat.postMessage")[0].Str("text")
-	if want := watched(statusWith("Waiting for a free machine slot", w.id), w.id); first != want {
+	if want := watched(statusWith("Waiting for a free host slot", w.id), w.id); first != want {
 		t.Errorf("first post %q, want %q", first, want)
 	}
 	w.report(task.Report{Kind: task.BoxMoved, Run: 1, Runner: "r1", Box: domain.BoxStarting, BoxName: domain.MainBox})

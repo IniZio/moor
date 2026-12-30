@@ -131,8 +131,8 @@ func minutesWords(d time.Duration) string {
 }
 
 const (
-	revivedResumed = "its machine restarted; the agent's session was resumed"
-	revivedSummary = "its machine restarted; the agent started again from a written summary of this conversation"
+	revivedResumed = "its host restarted; the agent's session was resumed"
+	revivedSummary = "its host restarted; the agent started again from a written summary of this conversation"
 	revivedTurnCut = "; its turn was cut"
 )
 
@@ -159,7 +159,7 @@ func RevivalUnnoted(noted, revived time.Time) bool {
 func (t Task) RevivedMidTurn() bool { return t.State == Running || t.InTurn() }
 
 // RevivedOpening opens the line moor types to an agent whose turn a revive cut.
-const RevivedOpening = "moor: the machine restarted at "
+const RevivedOpening = "moor: the host restarted at "
 
 func revivedLine(at time.Time, resumed bool) string {
 	how := "your session was resumed"

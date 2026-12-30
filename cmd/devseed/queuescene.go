@@ -45,7 +45,7 @@ var queueTasks = []queueTask{
 // when the machine is there.
 func seedQueue(ctx context.Context, db *store.Store, now time.Time) error {
 	if _, err := db.Machine(ctx, queueMachine); !errors.Is(err, domain.ErrNotFound) {
-		return wrap("seeded queue machine", err)
+		return wrap("seeded queue host", err)
 	}
 	gen, err := linkQueueMachine(ctx, db, now)
 	if err != nil {
@@ -65,7 +65,7 @@ func seedQueue(ctx context.Context, db *store.Store, now time.Time) error {
 		}
 	}
 	_, err = db.NoteRoom(ctx, queueMachine, gen, &room)
-	return wrap("note the queue machine's room", err)
+	return wrap("note the queue host's room", err)
 }
 
 // linkQueueMachine enrols and joins the machine as a runner would, then links it with three slots, and gives the link's
@@ -75,17 +75,17 @@ func linkQueueMachine(ctx context.Context, db *store.Store, now time.Time) (int6
 	hash := sha256.Sum256([]byte("devseed-" + string(queueMachine)))
 	add := domain.MachineAdd{ID: queueMachine, EnrolledBy: "Mia", JoinHash: hash[:], JoinExpiresAt: now.Add(time.Hour), CreatedAt: now.Add(-48 * time.Hour)}
 	if err := db.AddMachine(ctx, add); err != nil {
-		return 0, wrap("add the queue machine", err)
+		return 0, wrap("add the queue host", err)
 	}
 	join := domain.MachineJoin{ID: queueMachine, JoinHash: hash[:], Name: "build-queue", PubKey: bytes.Repeat([]byte{7}, 32), At: now.Add(-48 * time.Hour)}
 	if err := db.JoinMachine(ctx, join); err != nil {
-		return 0, wrap("join the queue machine", err)
+		return 0, wrap("join the queue host", err)
 	}
 	gen, err := db.Linked(ctx, queueMachine, "devseed", "devseed", now.AddDate(100, 0, 0))
 	if err != nil {
-		return 0, wrap("link the queue machine", err)
+		return 0, wrap("link the queue host", err)
 	}
-	return gen, wrap("note the queue machine's slots", db.NoteSlots(ctx, queueMachine, queueSlots))
+	return gen, wrap("note the queue host's slots", db.NoteSlots(ctx, queueMachine, queueSlots))
 }
 
 // play starts the task at its time, and for the running one lets the queue machine take it and its parts come up.

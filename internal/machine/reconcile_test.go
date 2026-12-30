@@ -402,10 +402,10 @@ func TestATaskWhoseMachineNeverReturnsFailsAtItsTimeLimit(t *testing.T) {
 	k.clock.Advance(limit)
 	k.expire()
 	if got := k.load("t1"); got.State != domain.Failed || got.Failure != "time limit reached" {
-		t.Fatalf("with no link to its machine, past the limit the task is %s with %q", got.State, got.Failure)
+		t.Fatalf("with no link to its host, past the limit the task is %s with %q", got.State, got.Failure)
 	}
 	if len(k.link.ops) != 0 {
-		t.Errorf("the time limit sent %v to the machine", k.link.ops)
+		t.Errorf("the time limit sent %v to the host", k.link.ops)
 	}
 }
 
@@ -461,7 +461,7 @@ func TestARunningTaskNamesEachMissingContainerAndATaskWithNoneIsGone(t *testing.
 	if got := k.load("t1"); got.Failure != "the desk container is gone" {
 		t.Errorf("t1 is %s with %q", got.State, got.Failure)
 	}
-	if got := k.load("t2"); got.State != domain.Failed || got.Failure != "the task's containers are gone from its machine" {
+	if got := k.load("t2"); got.State != domain.Failed || got.Failure != "the task's containers are gone from its host" {
 		t.Errorf("t2, which the runner does not list, is %s with %q", got.State, got.Failure)
 	}
 }

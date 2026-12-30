@@ -8,7 +8,7 @@ import (
 var (
 	ErrNoSetupLine    = errors.New("the repository's settings have no setup command")
 	ErrNotAllowed     = errors.New("the app is not installed on the repository")
-	ErrNoMachineAlive = errors.New("no machine is online to build on")
+	ErrNoMachineAlive = errors.New("no host is online to build on")
 )
 
 // AppInstallURL is the page where the GitHub App of public name slug is installed on more repositories, empty with no slug.

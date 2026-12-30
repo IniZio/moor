@@ -18,7 +18,7 @@ and checksum.
 ## Why it is built this way
 
 - **Releases keep the digests of layers that did not change.** A CI runner starts with no layers. Every `RUN` step ran
-  again and wrote new file times, so an unchanged Dockerfile gave the registry 1 GB of new digests. Each machine then
+  again and wrote new file times, so an unchanged Dockerfile gave the registry 1 GB of new digests. Each host then
   pulled them all again. `make release-images` caches each image's layers in its own repository, under the tag
   `buildcache`, and pushes from the builder. A cached step keeps its layer. The Go programs build with `-buildvcs=false`,
   so the commit is not in them. A cached `apt-get install` takes no newer packages until its Dockerfile line or the base digest

@@ -379,7 +379,7 @@ func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := compareView{ID: strconv.FormatInt(int64(t.ID), 10), Spec: t.Spec, Delta: domain.TryDelta(rows)}
 	s.armsHead(r.Context(), t, &v)
-	v.Note = fmt.Sprintf("Each case ran %s per arm, in one batch. Tokens leave out prompt-cache reads. Minutes start when a machine took the task.", plural(t.N, "time"))
+	v.Note = fmt.Sprintf("Each case ran %s per arm, in one batch. Tokens leave out prompt-cache reads. Minutes start when a host took the task.", plural(t.N, "time"))
 	v.Rows, v.Ended = compareRowsOf(rows)
 	v.Agree = agreeViewsOf(domain.TryAgreements(rows))
 	v.Starts = startNotes(rows)

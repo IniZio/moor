@@ -66,7 +66,7 @@ func (t Task) NextOn(flow Flow, on Signal) (State, error) {
 
 // ErrWaitsForStarted refuses the agent of a task that waits for the tasks it started a tool, an ask or a proposal: the
 // task holds no slot, so it runs nothing, and its agent should end its turn until the line of how they ended arrives.
-var ErrWaitsForStarted = fmt.Errorf("%w: this task waits for the tasks it started and holds no machine slot meanwhile: end your turn, and a line that starts %q arrives when they end", ErrRefused, StartsEndedPrefix)
+var ErrWaitsForStarted = fmt.Errorf("%w: this task waits for the tasks it started and holds no host slot meanwhile: end your turn, and a line that starts %q arrives when they end", ErrRefused, StartsEndedPrefix)
 
 // WaitsForStarted tells a task that waits for the tasks it started to end.
 func (t Task) WaitsForStarted() bool { return t.State == Waiting && t.Awaits == AwaitsStarted }

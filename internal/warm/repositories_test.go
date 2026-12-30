@@ -102,13 +102,13 @@ func TestBuildNowQueuesTheCurrentKeyOnEveryLinkedMachineThoughAReadyStateHasIt(t
 	r.clock.Advance(time.Minute)
 	q, err := r.buildNow(shop)
 	if err != nil || !slices.Equal(q.Queued, []string{"build-1"}) || len(q.Busy) != 0 {
-		t.Fatalf("build now = %+v, %v, want one build on the linked machine only", q, err)
+		t.Fatalf("build now = %+v, %v, want one build on the linked host only", q, err)
 	}
 	if got := r.phases(shop, "m1"); !slices.Equal(got, []string{"queued:" + key + "+", "ready:" + key}) {
 		t.Errorf("rows %v, want the rebuild queued beside the ready state", got)
 	}
 	if got := r.rows(shop, "m2"); len(got) != 0 {
-		t.Errorf("an offline machine got %v", got)
+		t.Errorf("an offline host got %v", got)
 	}
 	if again, err := r.buildNow(shop); err != nil || len(again.Queued) != 0 || !slices.Equal(again.Busy, []string{"build-1"}) {
 		t.Errorf("a second build now = %+v, %v, want the first one kept", again, err)
@@ -255,10 +255,10 @@ func TestAMachineIsNotQueuedUntilItsRunnerGivesTheContentOfTheImageNamed(t *test
 	}
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	if got := r.phases(shop, "m1"); len(got) != 0 {
-		t.Fatalf("a machine whose runner gave the content of the image named before: %v, want nothing queued", got)
+		t.Fatalf("a host whose runner gave the content of the image named before: %v, want nothing queued", got)
 	}
 	if q, err := r.buildNow(shop); err != nil || len(q.Queued) != 0 || !slices.Equal(q.Waiting, []string{"build-1", "build-2"}) {
-		t.Fatalf("build now: %+v, %v, want each machine waiting for its runner", q, err)
+		t.Fatalf("build now: %+v, %v, want each host waiting for its runner", q, err)
 	}
 	ms.box = "box:2"
 	if err := r.svc.Sweep(ctx); err != nil {
@@ -282,7 +282,7 @@ func TestBuildNowRefusesWhatCannotBuild(t *testing.T) {
 	r.home.at[""] = warm.HomeRepo{Commit: "h1", Setup: "make setup"}
 	ms.off["m1"], ms.off["m2"] = true, true
 	if _, err := r.buildNow(shop); !errors.Is(err, domain.ErrNoMachineAlive) {
-		t.Errorf("no machine online: %v", err)
+		t.Errorf("no host online: %v", err)
 	}
 	if len(r.rows(shop, "m1")) != 0 {
 		t.Error("a refused build queued a row")
@@ -320,7 +320,7 @@ func TestRepositoriesListTheAllowedAndTheOnesWithAHomeFolderWithEachMachinesRows
 func wantMachines(t *testing.T, ms []domain.RepositoryMachine) {
 	t.Helper()
 	if len(ms) != 2 {
-		t.Fatalf("machines %+v, want both", ms)
+		t.Fatalf("hosts %+v, want both", ms)
 	}
 	if m1 := ms[0]; m1.Name != "build-1" || m1.Pick().Use == nil || m1.Active() != nil || m1.Last() == nil {
 		t.Errorf("m1 = %+v", m1)
@@ -377,6 +377,6 @@ func TestEachMachineOfARepositoryCarriesItsGitMirror(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(info.Machines) != 2 || info.Machines[0].Mirror != nil || info.Machines[1].Mirror == nil || *info.Machines[1].Mirror != onM2 {
-		t.Errorf("the machines carry %+v, want m2 alone with the shop mirror", info.Machines)
+		t.Errorf("the hosts carry %+v, want m2 alone with the shop mirror", info.Machines)
 	}
 }

@@ -279,7 +279,7 @@ func machineRemovals(rows []MirrorRow, allowed map[string]bool, now time.Time, l
 		if held <= lim.Budget {
 			break
 		}
-		out = append(out, MirrorRemoval{r, RemoveOverBudget, fmt.Sprintf("this machine holds %s of mirrors, the budget is %s", gcBytes(total), gcBytes(lim.Budget))})
+		out = append(out, MirrorRemoval{r, RemoveOverBudget, fmt.Sprintf("this host holds %s of mirrors, the budget is %s", gcBytes(total), gcBytes(lim.Budget))})
 		held -= r.SizeBytes
 	}
 	return out

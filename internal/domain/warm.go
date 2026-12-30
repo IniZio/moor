@@ -205,10 +205,10 @@ type WarmPick struct {
 
 // The reasons a task starts cold.
 const (
-	ColdNone     = "no warm state for this repository on this machine yet"
-	ColdBuilding = "the first warm state for this repository on this machine is still building"
-	ColdFailed   = "the warm build for this repository on this machine failed"
-	ColdOld      = "this machine's runner is too old to start from a warm state"
+	ColdNone     = "no warm state for this repository on this host yet"
+	ColdBuilding = "the first warm state for this repository on this host is still building"
+	ColdFailed   = "the warm build for this repository on this host failed"
+	ColdOld      = "this host's runner is too old to start from a warm state"
 	ColdNoSetup  = "this repository's settings have no setup command"
 	ColdOldBox   = "the warm state was built with an older Box image; rebuilding"
 	ColdPrepares = "this task prepares the repository for later tasks"

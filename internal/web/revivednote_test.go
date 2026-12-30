@@ -17,7 +17,7 @@ func TestTheRunPageShowsWhereItsMachineRestartedAndTheAgentWasRevived(t *testing
 			lines = append(lines, it.Line)
 		}
 	}
-	if len(lines) != 1 || lines[0] != "Its machine restarted; the agent's session was resumed; its turn was cut" {
+	if len(lines) != 1 || lines[0] != "Its host restarted; the agent's session was resumed; its turn was cut" {
 		t.Errorf("moor's lines on the page = %q", lines)
 	}
 }

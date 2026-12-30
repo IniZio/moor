@@ -19,7 +19,7 @@ func TestAJoinedRunnerTakesAWaitingTaskAndItsSessionEndDecidesTheState(t *testin
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)
-	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
+	eventually(t, "the host linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	got, _ := db.Load(context.Background(), id)
@@ -27,7 +27,7 @@ func TestAJoinedRunnerTakesAWaitingTaskAndItsSessionEndDecidesTheState(t *testin
 		t.Fatalf("running task %+v, host holds it %v, launched %d times", got, m.host.holds(string(id)), m.host.launches(string(id)))
 	}
 	if row := p.machines("Mia")[m.id]; row.Running != 1 {
-		t.Errorf("machine row %+v, want one running task", row)
+		t.Errorf("host row %+v, want one running task", row)
 	}
 	close(m.sessions.end(string(id)))
 	eventually(t, "the task failed on its session end", stateIs(t, db, id, domain.Failed))
@@ -113,7 +113,7 @@ func TestTwoReplicasOnOneDatabaseStartEachTaskOnce(t *testing.T) {
 		eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 		time.Sleep(150 * time.Millisecond)
 		if n := ma.host.launches(string(id)) + mb.host.launches(string(id)); n != 1 {
-			t.Fatalf("round %d: task %s launched %d times across the two machines", round, id, n)
+			t.Fatalf("round %d: task %s launched %d times across the two hosts", round, id, n)
 		}
 		close(ma.sessions.end(string(id)))
 		close(mb.sessions.end(string(id)))
@@ -130,15 +130,15 @@ func TestADrainedMachineTakesNoTaskAndARevokedOneFailsItsTasks(t *testing.T) {
 	m.run(t, p.addr)
 	running := p.startTask("first")
 	eventually(t, "the task running", stateIs(t, db, running, domain.Running))
-	p.do(req{method: "POST", path: "/api/machines/" + m.id + "/drain", person: "Mia"}).has(t, 204)
+	p.do(req{method: "POST", path: "/api/hosts/" + m.id + "/drain", person: "Mia"}).has(t, 204)
 	waiting := p.startTask("second")
 	time.Sleep(300 * time.Millisecond)
 	if got, _ := db.Load(context.Background(), waiting); got.State != domain.Queued {
-		t.Fatalf("a drained machine took a task: %s", got.State)
+		t.Fatalf("a drained host took a task: %s", got.State)
 	}
-	p.do(req{method: "POST", path: "/api/machines/" + m.id + "/revoke", person: "Mia"}).has(t, 204)
-	if got, _ := db.Load(context.Background(), running); got.State != domain.Failed || got.Failure != "machine revoked" {
-		t.Errorf("the task on the revoked machine is %s with %q", got.State, got.Failure)
+	p.do(req{method: "POST", path: "/api/hosts/" + m.id + "/revoke", person: "Mia"}).has(t, 204)
+	if got, _ := db.Load(context.Background(), running); got.State != domain.Failed || got.Failure != "host revoked" {
+		t.Errorf("the task on the revoked host is %s with %q", got.State, got.Failure)
 	}
 	select {
 	case err := <-m.done:

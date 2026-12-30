@@ -84,7 +84,7 @@ type Guard struct {
 // Note is the sentence the task's Box row shows for a guard that is off. An on guard writes no row, as every Box of
 // guardFloor or more has one and a command stopped for memory says its limit itself.
 func (g Guard) Note() string {
-	return "off on this machine, as " + g.Why + ". A command that runs out of memory may stop the whole Box"
+	return "off on this host, as " + g.Why + ". A command that runs out of memory may stop the whole Box"
 }
 
 // guardOf reads what guardSplit printed when it did not split.

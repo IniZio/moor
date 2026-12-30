@@ -357,19 +357,19 @@ templ repositoryBody(v repoRowView) {
 			<div><dt>Prompts start with</dt><dd>{ accessActions(*v.Prompts) }</dd></div>
 		}
 		<div><dt>Tasks</dt><dd><a class="mo-st-link" href={ templ.URL("/tasks?q=" + v.Name) }>{ tasksWord(v) }</a></dd></div>
-		<div><dt>A Box is</dt><dd class="mo-sv-muted">the repository checked out and set up, built once on each machine</dd></div>
+		<div><dt>A Box is</dt><dd class="mo-sv-muted">the repository checked out and set up, built once on each host</dd></div>
 	</dl>
 	if v.AppSlug != "" && v.Can != "not installed" {
 		<p class="mo-st-foot">{ "Mentioning @" + v.AppSlug + " on a pull request a task opened sends that line to the task." }</p>
 	}
 	if len(v.Machines) == 0 {
-		<p class="mo-st-foot">No machines yet. Each machine builds the Box once it is added in <a class="mo-st-link" href="/machines">Machines</a>.</p>
+		<p class="mo-st-foot">No hosts yet. Each host builds the Box once it is added in <a class="mo-st-link" href="/hosts">Hosts</a>.</p>
 	} else {
 		<table class="os-table mo-st-builds" data-row-actions="always" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Boxes">
 			<colgroup><col width="244"/><col/><col data-hide="below-1200" width="148"/><col data-hide="below-1200" width="72"/><col data-hide="below-1200" width="72"/><col width="48"/><col width="48"/></colgroup>
 			<thead>
 				<tr>
-					<th scope="col">Machine</th>
+					<th scope="col">Host</th>
 					<th scope="col">Build</th>
 					<th scope="col">Built from</th>
 					<th scope="col" data-align="end">Took</th>

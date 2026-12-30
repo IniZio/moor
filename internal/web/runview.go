@@ -159,7 +159,7 @@ func offlineNote(t domain.Task, m domain.Machine, now time.Time) string {
 	if (t.State != domain.Starting && t.State != domain.Running) || m.State(now) != domain.MachineOffline {
 		return ""
 	}
-	note := "Machine " + displayName(m) + " is offline"
+	note := "Host " + displayName(m) + " is offline"
 	if !m.HeardAt.IsZero() {
 		note += " since " + when(m.HeardAt)
 	}

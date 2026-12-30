@@ -18,6 +18,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/transcript"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/hostcheck"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/runner/sharetest"
 	"github.com/IniZio/moor/internal/task"
@@ -403,6 +404,8 @@ type machineRig struct {
 	sessions *fakeSessions
 	// slots are the runner's slots, 1 when unset.
 	slots int
+	// facts, when set, is what the runner reports of its host with each hello.
+	facts *hostcheck.Facts
 	// cpuStat, when set, is the /proc/stat the runner reads every few milliseconds, in place of the host's.
 	cpuStat func() (string, error)
 	done    chan error
@@ -423,6 +426,9 @@ func (m *machineRig) run(t *testing.T, addr string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	agent := link.AgentConfig{URL: "ws://" + addr + "/runner/link", Runner: domain.RunnerID(m.id), Key: m.key, Build: "test"}
+	if m.facts != nil {
+		agent.Facts = func(context.Context) *hostcheck.Facts { return m.facts }
+	}
 	cfg := runner.Config{Dial: dialer(agent), Host: m.host, Sessions: m.sessions, Machine: m.id, Slots: max(m.slots, 1), TailEvery: 20 * time.Millisecond, Memory: func() (uint64, error) { return 64 << 30, nil }}
 	if m.cpuStat != nil {
 		cfg.CPUStat, cfg.CPUEvery = m.cpuStat, 5*time.Millisecond

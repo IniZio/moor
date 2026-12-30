@@ -23,7 +23,7 @@ var (
 	ErrRelink = errors.New("runner: the portal asked for a relink")
 	// ErrRevoked wraps a dial error that says a person revoked this machine. The runner then removes
 	// the containers of the tasks it holds and ends.
-	ErrRevoked = fmt.Errorf("runner: this machine was revoked: %w", ErrFatal)
+	ErrRevoked = fmt.Errorf("runner: this host was revoked: %w", ErrFatal)
 	// ErrBlocked wraps a Sessions.Type refused because the agent shows a dialog or a prompt only a person can answer.
 	ErrBlocked = errors.New("runner: the agent waits for a person")
 	// ErrNotReady wraps a Sessions.Type refused for now: the session is still starting, or its terminal host restarts.

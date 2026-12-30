@@ -298,13 +298,13 @@ func (d *Docker) haveWarm(ctx context.Context, w *domain.WarmState) error {
 		return nil
 	}
 	if _, err := d.run(ctx, "image", "inspect", "--format", "{{.Id}}", w.Image); err != nil {
-		return fmt.Errorf("docker: the warm state %s is not on this machine: %w", w.Key, err)
+		return fmt.Errorf("docker: the warm state %s is not on this host: %w", w.Key, err)
 	}
 	if w.Volume == "" {
 		return nil
 	}
 	if _, err := d.run(ctx, "volume", "inspect", "--format", "{{.Name}}", w.Volume); err != nil {
-		return fmt.Errorf("docker: the warm state %s has no golden volume on this machine: %w", w.Key, err)
+		return fmt.Errorf("docker: the warm state %s has no golden volume on this host: %w", w.Key, err)
 	}
 	return nil
 }

@@ -100,7 +100,7 @@ func TestSlotBackWakesBeforeLine(t *testing.T) {
 	if got := k.boxStates("t1"); got[len(got)-1] != "ready:" || k.link.boxState("t1") != "running" {
 		t.Fatalf("Box rows %q with the Box %s, want it awake and ready", got, k.link.boxState("t1"))
 	}
-	if got := k.sentTexts(); !slices.Equal(got, []string{"moor: this task has its machine slot again."}) {
+	if got := k.sentTexts(); !slices.Equal(got, []string{"moor: this task has its host slot again."}) {
 		t.Fatalf("typed %q, want only that the slot is back", got)
 	}
 }
@@ -111,7 +111,7 @@ func TestASlotBackAfterAStopSaysTheBoxesAreStopped(t *testing.T) {
 	k.tick()
 	k.answer("t1")
 	k.placeOnce()
-	want := "moor: this task has its machine slot again. Its Boxes are stopped with their files kept: box_start one before a command in it."
+	want := "moor: this task has its host slot again. Its Boxes are stopped with their files kept: box_start one before a command in it."
 	if got := k.sentTexts(); !slices.Equal(got, []string{want}) || k.link.count(wire.KindBoxStart) != 0 {
 		t.Fatalf("typed %q after %d starts, want today's line and no start", got, k.link.count(wire.KindBoxStart))
 	}
@@ -200,7 +200,7 @@ func TestAMessageDuringTheSleepEndsWithTheBoxAwake(t *testing.T) {
 	if got := k.boxStates("t1"); got[len(got)-1] != "ready:" || k.link.boxState("t1") != "running" {
 		t.Fatalf("Box rows %q with the Box %s, want it awake and ready", got, k.link.boxState("t1"))
 	}
-	if got := k.sentTexts(); !slices.Equal(got, []string{"moor: this task has its machine slot again."}) {
+	if got := k.sentTexts(); !slices.Equal(got, []string{"moor: this task has its host slot again."}) {
 		t.Fatalf("typed %q, want the slot-back line once", got)
 	}
 }
@@ -277,7 +277,7 @@ func TestASleepWhoseReplyWasLostIsWokenBeforeTheSlotBackLine(t *testing.T) {
 	if start < 0 || send < 0 || start > send || k.link.boxState("t1") != "running" {
 		t.Fatalf("box.start at %d and the line at %d of the ops with the Box %s, want the wake first", start, send, k.link.boxState("t1"))
 	}
-	if got := k.sentTexts(); !slices.Equal(got, []string{"moor: this task has its machine slot again."}) {
+	if got := k.sentTexts(); !slices.Equal(got, []string{"moor: this task has its host slot again."}) {
 		t.Fatalf("typed %q, want only that the slot is back", got)
 	}
 }

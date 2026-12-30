@@ -34,6 +34,8 @@ type jsonMachine struct {
 	Update          jsonUpdate `json:"update"`
 	HeardAt         *time.Time `json:"heard_at"`
 	Controls        bool       `json:"controls"`
+	// Can is what the host's runner said it has at its last link, null for a runner that says none.
+	Can *domain.HostFacts `json:"can"`
 }
 
 // jsonUpdate is where the last update the portal offered stands. State is empty when none is due.
@@ -56,7 +58,7 @@ func (s *server) jsonMachineOf(r *http.Request, m domain.Machine, n personNames)
 	out := jsonMachine{
 		ID: string(m.ID), Name: m.Name, State: string(m.State(s.now())), Running: m.Unfinished(),
 		EnrolledBy: string(m.EnrolledBy), EnrolledByLogin: n.login(m.EnrolledBy), Build: m.Build, UpdateNote: updateText(m.Update), Update: jsonUpdateOf(m.Update),
-		Controls: m.EnrolledBy == personOf(r.Context()),
+		Controls: m.EnrolledBy == personOf(r.Context()), Can: m.Can,
 	}
 	if !m.HeardAt.IsZero() {
 		out.HeardAt = &m.HeardAt
@@ -82,20 +84,20 @@ func (s *server) listMachines(w http.ResponseWriter, r *http.Request) {
 		out[i] = s.jsonMachineOf(r, m, n)
 	}
 	w.Header().Add("Vary", "HX-Request")
-	writeJSON(w, http.StatusOK, map[string]any{"machines": out})
+	writeJSON(w, http.StatusOK, map[string]any{"hosts": out})
 }
 
 // machineRoutes are the Machines page's calls, and the runner release a host is added with.
 func (s *server) machineRoutes(r chi.Router) {
-	r.Get("/api/machines", s.listMachines)
-	r.Get("/api/machines/events", s.machineEvents)
-	r.Get("/api/machines/{id}/ask", s.askMachine)
-	r.Get("/api/machines/{id}/menu", s.machineMenu)
+	r.Get("/api/hosts", s.listMachines)
+	r.Get("/api/hosts/events", s.machineEvents)
+	r.Get("/api/hosts/{id}/ask", s.askMachine)
+	r.Get("/api/hosts/{id}/menu", s.machineMenu)
 	r.Get("/api/runner/release", s.runnerRelease)
 	people := r.With(peopleOnly)
-	people.Post("/api/machines", s.addMachine)
-	people.Post("/api/machines/{id}/{action}", s.actOnMachine)
-	people.Delete("/api/machines/{id}", s.removeMachine)
+	people.Post("/api/hosts", s.addMachine)
+	people.Post("/api/hosts/{id}/{action}", s.actOnMachine)
+	people.Delete("/api/hosts/{id}", s.removeMachine)
 }
 
 // addMachine answers a page with the dialog that shows the join command, and anything else with the machine and
@@ -112,7 +114,7 @@ func (s *server) addMachine(w http.ResponseWriter, r *http.Request) {
 		render(w, r, http.StatusCreated, joinBox(string(e.Machine.ID), e.JoinCommand, minutes, s.runnerGet()))
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"machine": s.jsonMachineOf(r, e.Machine, s.namesOf(r.Context(), e.Machine.EnrolledBy)), "join_command": e.JoinCommand})
+	writeJSON(w, http.StatusCreated, map[string]any{"host": s.jsonMachineOf(r, e.Machine, s.namesOf(r.Context(), e.Machine.EnrolledBy)), "join_command": e.JoinCommand})
 }
 
 var rowActions = map[string]domain.MachineAction{"drain": domain.Drain, "resume": domain.Resume, "disconnect": domain.Disconnect, "revoke": domain.Revoke}
@@ -131,9 +133,9 @@ func (s *server) removeMachine(w http.ResponseWriter, r *http.Request) {
 }
 
 const (
-	msgNotEnroller = "Only the member who added this machine can change it."
-	msgNotRevoked  = "Revoke the machine before you remove it."
-	msgNotDraining = "This machine is not draining."
+	msgNotEnroller = "Only the member who added this host can change it."
+	msgNotRevoked  = "Revoke the host before you remove it."
+	msgNotDraining = "This host is not draining."
 )
 
 func (s *server) actMachine(w http.ResponseWriter, r *http.Request, a domain.MachineAction) {

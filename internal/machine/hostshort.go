@@ -69,7 +69,7 @@ func (h *holding) shortage(ctx context.Context, m domain.Machine, would bool) do
 	}
 	if short != m.Short {
 		if err := h.c.cfg.Store.NoteShort(ctx, h.id, short); err != nil {
-			h.log.Warn("shortage not kept on the machine", "err", err)
+			h.log.Warn("shortage not kept on the host", "err", err)
 		}
 	}
 	return short

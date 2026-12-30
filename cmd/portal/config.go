@@ -98,12 +98,12 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&c.database, "database-url", getenv("PORTAL_DATABASE_URL"), "Postgres URL (PORTAL_DATABASE_URL)")
 	fs.StringVar(&c.userHeader, "user-header", getenv("PORTAL_USER_HEADER"), "request header that carries the signed-in person (PORTAL_USER_HEADER)")
 	fs.StringVar(&c.homeDir, "home-dir", getenv("PORTAL_HOME_DIR"), "folder holding the checked-out organisation home, whose skills/ folders are the organisation skills and whose tasks/*.yaml are imported once as saved task specs (PORTAL_HOME_DIR)")
-	fs.StringVar(&c.publicURL, "public-url", getenv("PORTAL_PUBLIC_URL"), "address runners reach the portal at, such as https://portal.example.com (PORTAL_PUBLIC_URL); without it no machine can join or link")
+	fs.StringVar(&c.publicURL, "public-url", getenv("PORTAL_PUBLIC_URL"), "address runners reach the portal at, such as https://portal.example.com (PORTAL_PUBLIC_URL); without it no host can join or link")
 	fs.StringVar(&c.internalURL, "internal-url", getenv("PORTAL_INTERNAL_URL"), "address other portal replicas reach this one at, such as http://10.0.0.5:8080 (PORTAL_INTERNAL_URL); without it no terminal hops here")
 	fs.StringVar(&c.orgName, "org-name", getenv("PORTAL_ORG_NAME"), "organisation name shown on Settings (PORTAL_ORG_NAME)")
 	fs.StringVar(&origins, "trusted-origins", getenv("PORTAL_TRUSTED_ORIGINS"), "comma-separated origins allowed to post when the proxy rewrites the host (PORTAL_TRUSTED_ORIGINS)")
 	fs.StringVar(&keep, "keep-window", orDefault(getenv("PORTAL_KEEP_WINDOW"), defaultKeepWindow), "how long a done or failed task keeps its containers, such as 24h (PORTAL_KEEP_WINDOW)")
-	fs.StringVar(&keepEnded, "keep-ended", orDefault(getenv("PORTAL_KEEP_ENDED"), strconv.Itoa(machine.DefaultKeepEnded)), "how many ended tasks each machine keeps the containers of, the earliest ended going first past it (PORTAL_KEEP_ENDED)")
+	fs.StringVar(&keepEnded, "keep-ended", orDefault(getenv("PORTAL_KEEP_ENDED"), strconv.Itoa(machine.DefaultKeepEnded)), "how many ended tasks each host keeps the containers of, the earliest ended going first past it (PORTAL_KEEP_ENDED)")
 	c.bindRunners(fs, getenv)
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
@@ -168,8 +168,8 @@ func (c config) swapFloorBytes() *uint64 {
 }
 
 func (c *config) bindRunners(fs *flag.FlagSet, getenv func(string) string) {
-	fs.StringVar(&c.cpuFloorText, "cpu-floor", orDefault(getenv("PORTAL_CPU_FLOOR"), strconv.Itoa(machine.DefaultCPUFloor)), "how many processors a machine's host must have free to take a new task, a queued task waiting otherwise; 0 holds none for processors (PORTAL_CPU_FLOOR)")
-	fs.StringVar(&c.swapFloorText, "swap-floor", orDefault(getenv("PORTAL_SWAP_FLOOR"), strconv.Itoa(machine.DefaultSwapFloor>>30)), "how many GiB of swap a machine's host keeps free while Boxes sleep on it, the Boxes that slept longest stopping under it; 0 stops none for swap (PORTAL_SWAP_FLOOR)")
+	fs.StringVar(&c.cpuFloorText, "cpu-floor", orDefault(getenv("PORTAL_CPU_FLOOR"), strconv.Itoa(machine.DefaultCPUFloor)), "how many processors a host's host must have free to take a new task, a queued task waiting otherwise; 0 holds none for processors (PORTAL_CPU_FLOOR)")
+	fs.StringVar(&c.swapFloorText, "swap-floor", orDefault(getenv("PORTAL_SWAP_FLOOR"), strconv.Itoa(machine.DefaultSwapFloor>>30)), "how many GiB of swap a host's host keeps free while Boxes sleep on it, the Boxes that slept longest stopping under it; 0 stops none for swap (PORTAL_SWAP_FLOOR)")
 	fs.StringVar(&c.linkTickText, "link-tick", getenv("PORTAL_LINK_TICK"), "how often the portal settles each runner link and offers it waiting tasks, such as 250ms; empty takes 2s (PORTAL_LINK_TICK)")
 	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
 	fs.StringVar(&c.runnerReleaseURL, "runner-release-url", getenv("PORTAL_RUNNER_RELEASE_URL"), "where runner releases live, such as https://github.com/example-org/moor/releases/download, each release under v<version> (PORTAL_RUNNER_RELEASE_URL); without it no runner updates itself")

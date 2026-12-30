@@ -97,15 +97,15 @@ func TestReviveLeavesATaskStillStartingOrPastItsDeadline(t *testing.T) {
 }
 
 func TestTheRevivedNoteSaysWhatTheAgentGotAndTheLineIsOwedUntilItGoesIn(t *testing.T) {
-	if got := RevivedWords(false, false); got != "its machine restarted; the agent's session was resumed" {
+	if got := RevivedWords(false, false); got != "its host restarted; the agent's session was resumed" {
 		t.Errorf("resumed, resting: %q", got)
 	}
-	if got := RevivedWords(true, false); got != "its machine restarted; the agent started again from a written summary of this conversation" {
+	if got := RevivedWords(true, false); got != "its host restarted; the agent started again from a written summary of this conversation" {
 		t.Errorf("on the summary, resting: %q", got)
 	}
 	note := EventRow{Seq: 7, Kind: KindNote, At: reviveNow, Data: []byte(`{"text":"` + NoteText(PhaseRevived, RevivedWords(false, true)) + `"}`)}
 	id, line, owed := RevivedOwed(2, []EventRow{note})
-	want := "moor: the machine restarted at 04:12 UTC and your session was resumed, which cut your turn. Every Box stopped with its files kept and its processes gone: box_start before a command, check what your last command left, then carry on."
+	want := "moor: the host restarted at 04:12 UTC and your session was resumed, which cut your turn. Every Box stopped with its files kept and its processes gone: box_start before a command, check what your last command left, then carry on."
 	if id != "revived-2-7" || line != want || !owed {
 		t.Fatalf("owed = %q %q %v, want revived-2-7 %q", id, line, owed, want)
 	}

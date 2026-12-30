@@ -88,7 +88,7 @@ func TestAPersonsOwnAgentStartsListsAndReadsTasksWithinTheirSightOverMCP(t *test
 		"ben, who reads shop-web, is refused a start":               benRefused && benStart == benLine+"\n",
 		"cy, who reaches docs-site only, lists nothing":             cyList == "no tasks\n",
 		"cy reads no result of mia's task":                          cyRefused && cyRead == "task "+id+" not found\n",
-		"mia reads no result of a task no runner took":              !miaRefused && miaRead == "task "+id+" is queued: waiting for a machine. Read again later.\n",
+		"mia reads no result of a task no runner took":              !miaRefused && miaRead == "task "+id+" is queued: waiting for a host. Read again later.\n",
 	} {
 		if !ok {
 			t.Error(what + ": no")

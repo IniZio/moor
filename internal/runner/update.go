@@ -93,7 +93,7 @@ func (r *Runner) swapIn(u wire.Update) error {
 	return nil
 }
 
-var errUpdating = &wire.Error{Code: wire.CodeBusy, Msg: "this machine is restarting for an update"}
+var errUpdating = &wire.Error{Code: wire.CodeBusy, Msg: "this host is restarting for an update"}
 
 // boot refuses a start or warm build once an update has swapped the build: the process is about to restart, and the
 // portal sends a busy one again on the next link.

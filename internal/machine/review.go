@@ -16,7 +16,7 @@ import (
 func (h *holding) reviews(ctx context.Context) error {
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
-		return fmt.Errorf("tasks on the machine: %w", err)
+		return fmt.Errorf("tasks on the host: %w", err)
 	}
 	var errs []error
 	for _, t := range on {

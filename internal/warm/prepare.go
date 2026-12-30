@@ -136,7 +136,7 @@ func (s *Service) otherBox(ctx context.Context, row domain.WarmRow) (string, err
 	now, known := on(row.Machine)
 	switch {
 	case !known:
-		return "", fmt.Errorf("machine %s has not told its Box image yet", row.Machine)
+		return "", fmt.Errorf("host %s has not told its Box image yet", row.Machine)
 	case now.Box != row.Box:
 		return "the Box image changed before this task ran setup", nil
 	}

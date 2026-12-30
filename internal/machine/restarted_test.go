@@ -41,10 +41,10 @@ func TestASleepingBoxTheMachineRestartedOverIsStopped(t *testing.T) {
 	k.link.parts["t1"][1].State = "exited"
 	k.tick()
 	if got := k.boxStates("t1"); got[len(got)-1] != "stopped:" {
-		t.Fatalf("Box rows %q, want the last stopped as its machine restarted", got)
+		t.Fatalf("Box rows %q, want the last stopped as its host restarted", got)
 	}
-	if got := k.noteDetails("t1", domain.PhaseBoxStopped); !slices.Equal(got, []string{"its machine restarted"}) {
-		t.Fatalf("stopped notes %q, want the one that says its machine restarted", got)
+	if got := k.noteDetails("t1", domain.PhaseBoxStopped); !slices.Equal(got, []string{"its host restarted"}) {
+		t.Fatalf("stopped notes %q, want the one that says its host restarted", got)
 	}
 	rows, n := len(k.mem.Events("t1")), reads.Load()
 	for range 3 {

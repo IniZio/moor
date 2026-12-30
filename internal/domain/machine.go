@@ -10,18 +10,18 @@ import (
 
 var (
 	// ErrNotEnroller is a row action by a member other than the one who enrolled the machine.
-	ErrNotEnroller = errors.New("only the member who enrolled the machine controls it")
+	ErrNotEnroller = errors.New("only the member who enrolled the host controls it")
 	// ErrJoinRefused is a join whose token is unknown, used, expired or for another machine.
 	ErrJoinRefused = errors.New("the join token is not valid")
 	// ErrNotDraining is a resume of a machine that is not draining.
-	ErrNotDraining = errors.New("only a draining machine can be resumed")
+	ErrNotDraining = errors.New("only a draining host can be resumed")
 	// ErrNotRevoked is a remove of a machine that has joined and is not revoked.
-	ErrNotRevoked = errors.New("only a revoked machine can be removed")
+	ErrNotRevoked = errors.New("only a revoked host can be removed")
 	// ErrNoSession is a terminal, screen or input for a task with no live session to reach.
 	ErrNoSession = errors.New("the task has no live session")
 	// ErrLinkMoving is a kept session whose machine's link no replica holds fresh right now, as while the portal
 	// rolls out or the runner restarts. There is no live session to reach until the runner links again.
-	ErrLinkMoving = fmt.Errorf("the task's machine is linking again: %w", ErrNoSession)
+	ErrLinkMoving = fmt.Errorf("the task's host is linking again: %w", ErrNoSession)
 	// ErrOldRunner is an ask the task's runner speaks too old a protocol for.
 	ErrOldRunner = errors.New("the task's runner is too old")
 	// ErrNoScreen is a Box whose display no viewer could open. The runner's words for it end with the viewer's reason.
@@ -84,6 +84,8 @@ type Machine struct {
 	// Room is what the machine's link last stored of what it can take, nil while the row has none: before its first
 	// pass, after a pass that failed, and on a row an older build wrote.
 	Room *Room
+	// Can is what the runner read of the host at its last link, nil for a runner that reports none.
+	Can *HostFacts
 }
 
 // HostShort is what a host is short of, as the phase of a note and its detail, such as "queued for processors" and

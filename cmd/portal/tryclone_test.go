@@ -57,7 +57,7 @@ func TestAForgeCloneInATryReadsEachArmsRecordedTreeAndWritesNothingToTheForge(t 
 // enrolBy adds a machine as the person signed in to b and joins it with a fresh key under name.
 func enrolBy(t *testing.T, b *browser, p *replica, name string) *machineRig {
 	t.Helper()
-	added := b.call(req{method: http.MethodPost, path: "/api/machines"})
+	added := b.call(req{method: http.MethodPost, path: "/api/hosts"})
 	added.has(t, http.StatusCreated)
 	var out struct {
 		JoinCommand string `json:"join_command"`

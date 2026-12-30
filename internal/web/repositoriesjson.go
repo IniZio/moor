@@ -69,7 +69,7 @@ type jsonRepository struct {
 	Skills     int               `json:"skills"`
 	Tasks      int               `json:"tasks"`
 	LiveTasks  int               `json:"live_tasks"`
-	Machines   []jsonRepoMachine `json:"machines"`
+	Machines   []jsonRepoMachine `json:"hosts"`
 }
 
 func (s *server) jsonRepositoryOf(info domain.RepositoryInfo, count domain.RepoTaskCount, withOutput bool) jsonRepository {

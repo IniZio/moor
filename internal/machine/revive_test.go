@@ -228,7 +228,7 @@ func TestAnAgentMidTurnIsToldItsTurnWasCutUntilTheLineGoesInAndNeverAfter(t *tes
 	k.rebooted("t1")
 	k.tick()
 	lines := k.linesTo("t1", domain.RevivedOpening)
-	want := "moor: the machine restarted at 09:00 UTC and your session was resumed, which cut your turn. Every Box stopped with its files kept and its processes gone: box_start before a command, check what your last command left, then carry on."
+	want := "moor: the host restarted at 09:00 UTC and your session was resumed, which cut your turn. Every Box stopped with its files kept and its processes gone: box_start before a command, check what your last command left, then carry on."
 	if len(lines) != 1 || lines[0].Text != want || !strings.HasPrefix(lines[0].ID, "revived-1-") {
 		t.Fatalf("lines = %+v, want one %q", lines, want)
 	}
@@ -389,8 +389,8 @@ func TestTheRevivedNoteAndLineSayWhatTheRunnerDidNotWhichAgentItIs(t *testing.T)
 		note    string
 		line    string
 	}{
-		{"claude", true, "its machine restarted; the agent started again from a written summary of this conversation; its turn was cut", "you started again from a written summary of this conversation"},
-		{"grok", false, "its machine restarted; the agent's session was resumed; its turn was cut", "your session was resumed"},
+		{"claude", true, "its host restarted; the agent started again from a written summary of this conversation; its turn was cut", "you started again from a written summary of this conversation"},
+		{"grok", false, "its host restarted; the agent's session was resumed; its turn was cut", "your session was resumed"},
 	} {
 		t.Run(c.harness, func(t *testing.T) {
 			k := reviveRig(t, wire.ProtoRevive)
@@ -417,7 +417,7 @@ func TestARevivalWhosePortalDiedBeforeItsNoteIsNotedAndToldOnTheNextTick(t *test
 	k.rv.listed["t1"] = wire.Revived{At: k.clock.Now().Add(-time.Second)}
 	k.tick()
 	k.tick()
-	if notes := k.revivedNotes("t1", domain.PhaseRevived); len(notes) != 1 || notes[0] != "its machine restarted; the agent's session was resumed; its turn was cut" {
+	if notes := k.revivedNotes("t1", domain.PhaseRevived); len(notes) != 1 || notes[0] != "its host restarted; the agent's session was resumed; its turn was cut" {
 		t.Errorf("revived notes = %q, want one of the resumed session and its cut turn", notes)
 	}
 	if n, lines := len(k.revives("t1")), k.linesTo("t1", domain.RevivedOpening); n != 0 || len(lines) != 1 {

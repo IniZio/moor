@@ -45,11 +45,11 @@ func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
 	m := enrol(t, p, "host-a")
 
 	first := p.startTask("Fix the checkout")
-	if reason, text, _ := waitingFor(t, p, first); reason != "no_machine" || text != "Queued for a machine. No machine is linked." {
-		t.Errorf("no machine linked: %q, %q", reason, text)
+	if reason, text, _ := waitingFor(t, p, first); reason != "no_machine" || text != "Queued for a host. No host is linked." {
+		t.Errorf("no host linked: %q, %q", reason, text)
 	}
-	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, `id="wait-head">No machine is linked.</span>`,
-		`Link one in <a class="`, `href="/machines">Machines</a>.`, "Queued for a machine · ")
+	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, `id="wait-head">No host is linked.</span>`,
+		`Link one in <a class="`, `href="/hosts">Hosts</a>.`, "Queued for a host · ")
 
 	m.run(t, p.addr)
 	eventually(t, "the first task running", stateIs(t, db, first, domain.Running))
@@ -64,7 +64,7 @@ func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
 	p.do(get("Mia", "/tasks/"+string(second))).has(t, http.StatusOK, `href="/tasks/`+string(first)+`">#`+string(first)+"</a>.")
 
 	p.act("Mia", m.id, "drain").has(t, http.StatusOK)
-	eventually(t, "the second task waits for a draining machine", func() bool {
+	eventually(t, "the second task waits for a draining host", func() bool {
 		reason, _, _ := waitingFor(t, p, second)
 		return reason == "draining"
 	})
@@ -81,14 +81,14 @@ func TestAQueuedTaskSaysItsMachineIsReconnectingWhileTheLinkIsGone(t *testing.T)
 	}
 
 	id := p.startTask("Fix the checkout")
-	if reason, text, _ := waitingFor(t, p, id); reason != "reconnecting" || text != "Queued for a machine. host-a is reconnecting." {
-		t.Errorf("the machine was heard 30 s ago: %q, %q", reason, text)
+	if reason, text, _ := waitingFor(t, p, id); reason != "reconnecting" || text != "Queued for a host. host-a is reconnecting." {
+		t.Errorf("the host was heard 30 s ago: %q, %q", reason, text)
 	}
 	page := p.do(get("Mia", "/tasks/"+string(id)))
-	page.has(t, http.StatusOK, `id="wait-head">host-a is reconnecting.</span>`, "Queued for a machine · ")
+	page.has(t, http.StatusOK, `id="wait-head">host-a is reconnecting.</span>`, "Queued for a host · ")
 	page.lacks(t, "Link one in")
-	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `>Queued for a machine</span>`) {
-		t.Errorf("the row does not say it waits for a machine: %s", row)
+	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `>Queued for a host</span>`) {
+		t.Errorf("the row does not say it waits for a host: %s", row)
 	}
 }
 
@@ -120,7 +120,7 @@ func TestAQueuedRowSaysItWaitsForAFreeSlot(t *testing.T) {
 	}
 	page := p.do(get("Mia", "/tasks/"+string(second)))
 	page.has(t, http.StatusOK, `id="waits-for"`,
-		`id="wait-head">Every machine&#39;s slots are taken by <a`, `href="/tasks/`+string(first)+`">#`+string(first)+"</a>.</span>", "Queued for a free slot · ")
+		`id="wait-head">Every host&#39;s slots are taken by <a`, `href="/tasks/`+string(first)+`">#`+string(first)+"</a>.</span>", "Queued for a free slot · ")
 	page.lacks(t, ">queued for a free slot</span>")
 }
 
@@ -137,13 +137,13 @@ func TestATaskWaitsForMachinesToUpdateWhenEveryLinkedMachineIsUpdating(t *testin
 		return reason == "updating"
 	})
 	_, text, _ := waitingFor(t, p, id)
-	if !strings.HasPrefix(text, "Queued for a machine to finish updating.") || !strings.Contains(text, "host-a is updating to 1.0.0-nightly.9.") {
+	if !strings.HasPrefix(text, "Queued for a host to finish updating.") || !strings.Contains(text, "host-a is updating to 1.0.0-nightly.9.") {
 		t.Errorf("the wait line: %q", text)
 	}
 	task := p.do(get("Mia", "/tasks/"+string(id)))
-	task.has(t, http.StatusOK, `id="wait-head">host-a is updating to 1.0.0-nightly.9.`, "Queued for a machine to finish updating · ")
-	task.lacks(t, ">queued for machines to update</span>")
-	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `>Queued for machines to update</span>`) {
+	task.has(t, http.StatusOK, `id="wait-head">host-a is updating to 1.0.0-nightly.9.`, "Queued for a host to finish updating · ")
+	task.lacks(t, ">queued for hosts to update</span>")
+	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `>Queued for hosts to update</span>`) {
 		t.Errorf("the row does not say it waits for the update: %s", row)
 	}
 

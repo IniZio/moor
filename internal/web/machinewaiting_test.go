@@ -22,7 +22,7 @@ func TestADrainingMachineCountsATaskWaitingForItsStartedTasksAsOneToFinish(t *te
 
 func TestTheMachinesAPICountsATaskWaitingForItsStartedTasksAsRunningOnIt(t *testing.T) {
 	m := domain.Machine{ID: "m1", Name: "host-a", PubKey: []byte{1}, Running: 1, Waiting: 1}
-	if got := (&server{}).jsonMachineOf(httptest.NewRequest("GET", "/api/machines", nil), m, nil); got.Running != 2 {
+	if got := (&server{}).jsonMachineOf(httptest.NewRequest("GET", "/api/hosts", nil), m, nil); got.Running != 2 {
 		t.Errorf("running %d, want 2: the task holding a slot and the one waiting for its started tasks", got.Running)
 	}
 }

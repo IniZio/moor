@@ -53,9 +53,9 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.StringVar(&o.images.Desk, "desk-image", "", "desk image of a task whose start names none")
 	fs.StringVar(&o.images.Relay, "relay-image", "", "relay image of a task whose start names none")
 	fs.StringVar(&o.images.Proxy, "proxy-image", "", "proxy image of a task whose start names none")
-	fs.IntVar(&o.slots, "slots", 1, "tasks this machine runs at once")
+	fs.IntVar(&o.slots, "slots", 1, "tasks this host runs at once")
 	fs.StringVar(&o.cloneURL, "clone-url", runner.DefaultCloneURL, "clone URL of a task's repository, {host} and {path} filled in")
-	fs.BoolVar(&o.keepImages, "keep-old-images", false, "leave the task images of other releases on the machine instead of removing the ones no container uses")
+	fs.BoolVar(&o.keepImages, "keep-old-images", false, "leave the task images of other releases on the host instead of removing the ones no container uses")
 	fs.Int64Var(&o.gitFreeFloor, "git-cache-free-floor", domain.DefaultGitCacheLimits().FreeFloor,
 		"bytes of free disk under which a task start leaves its repository's git mirror as it is; 0 turns the check off")
 }
@@ -91,7 +91,7 @@ func checkArgv(args []string) error {
 
 func checkSlots(n int) error {
 	if n < 1 {
-		return fmt.Errorf("-slots %d: a machine runs at least one task at once", n)
+		return fmt.Errorf("-slots %d: a host runs at least one task at once", n)
 	}
 	return nil
 }
@@ -157,7 +157,7 @@ func serve(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version}
+	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: readFacts}
 	var h runner.Host = host{d}
 	if o.keepImages {
 		h = keepingImages{host{d}}
@@ -166,7 +166,7 @@ func serve(ctx context.Context, o options) error {
 	err = runUpdating(ctx, cfg, up)
 	switch {
 	case errors.Is(err, runner.ErrRevoked):
-		slog.Warn("this machine was revoked in the portal; its task containers are removed and the runner ends")
+		slog.Warn("this host was revoked in the portal; its task containers are removed and the runner ends")
 		return nil
 	case errors.Is(err, runner.ErrUpdated), errors.Is(err, errRolledBack):
 		return fmt.Errorf("%w; ending with an error so the service manager starts the binary now in place", err)

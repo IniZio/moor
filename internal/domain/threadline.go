@@ -55,19 +55,19 @@ func parked(asleep, stopped string) lineSaying {
 // lineWords is the one table of what a thread's status line says of a task, by the row it is in. A row of the table with
 // no words, or a place of a task with no row, shows as an empty line, which a test of every state and every wait finds.
 var lineWords = map[lineRow]lineSaying{
-	rowQueued:       plain("Waiting for a free machine slot"),
+	rowQueued:       plain("Waiting for a free host slot"),
 	rowStarting:     plain("Starting"),
 	rowRunning:      plain("Running"),
 	rowLimited:      limitedWords,
 	rowAsked:        plain("Needs you"),
 	rowAskedParked:  parked("Needs you", "Needs you. Its Boxes are stopped, and an answer starts them again"),
-	rowAskedForSlot: plain("Needs you. It waits for a free machine slot to carry on"),
+	rowAskedForSlot: plain("Needs you. It waits for a free host slot to carry on"),
 	rowStartedTasks: plain("Waiting for the tasks it started"),
 	rowIdle:         plain("Idle: reply here to continue"),
 	rowIdleParked:   parked("Idle: reply here to continue", "Idle: its Boxes are stopped, and a reply here starts them again"),
 	rowCommandRuns:  plain(CommandRunsWords),
 	rowCut:          plain(CutWords + ": a reply here starts its Boxes again"),
-	rowSlotBack:     plain("Waiting for a free machine slot to carry on"),
+	rowSlotBack:     plain("Waiting for a free host slot to carry on"),
 	rowDone:         plain("done"),
 	rowFailed:       plain("failed"),
 	rowUnanswered:   plain("unanswered"),

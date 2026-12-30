@@ -91,7 +91,7 @@ func (d *Docker) boxMemory(ctx context.Context) (int64, error) {
 	}
 	total, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
 	if err != nil || total <= 0 {
-		return 0, fmt.Errorf("docker info gives the machine's memory as %q, want bytes", strings.TrimSpace(out))
+		return 0, fmt.Errorf("docker info gives the host's memory as %q, want bytes", strings.TrimSpace(out))
 	}
 	return total / 2, nil
 }

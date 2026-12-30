@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -55,6 +56,8 @@ type Accepted struct {
 	Arch   string
 	Proto  int
 	Gen    int64
+	// Facts are what the runner said of its host, nil when it said none.
+	Facts *domain.HostFacts
 }
 
 // Server runs the server half of the handshake on accepted WebSockets.
@@ -127,7 +130,7 @@ func (s *Server) run(ctx context.Context, hs hsio) (Accepted, error) {
 	if err := s.authenticate(ctx, hs, hello, key, known, revoked); err != nil {
 		return Accepted{}, err
 	}
-	acc := Accepted{Runner: runner, Build: hello.Build, OS: hello.OS, Arch: hello.Arch, Proto: hello.Proto}
+	acc := Accepted{Runner: runner, Build: hello.Build, OS: hello.OS, Arch: hello.Arch, Proto: hello.Proto, Facts: factsOf(hello.Facts)}
 	update := s.offer(ctx, acc)
 	gen, err := s.cfg.Presence.Linked(ctx, runner, hello.Build)
 	if err != nil {
@@ -209,4 +212,16 @@ func (s *Server) authenticate(ctx context.Context, hs hsio, hello wire.Hello, ke
 	}
 	_ = hs.write(ctx, wire.KindRefused, wire.Refused{Reason: reason})
 	return ErrRejected
+}
+
+// factsOf reads the facts of a hello. Facts this build cannot read are none, since a runner is never refused for them.
+func factsOf(raw json.RawMessage) *domain.HostFacts {
+	if len(raw) == 0 {
+		return nil
+	}
+	var f domain.HostFacts
+	if json.Unmarshal(raw, &f) != nil {
+		return nil
+	}
+	return &f
 }
