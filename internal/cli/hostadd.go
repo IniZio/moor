@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,22 @@ import (
 const hostUsage = `       moor host add TARGET [--name N] [--slots N] [--yes]   join a Linux host you reach with ssh TARGET`
 
 const remoteRunner = "~/.local/bin/moor-runner"
+
+// linkLooks is how many seconds the portal gets to hear from a runner the join started.
+const linkLooks = 30
+
+// logCommand is the line of the join's output that reads the runner's log.
+var logCommand = regexp.MustCompile(`journalctl --user -u \S+`)
+
+// linkSleep waits between the looks at whether the portal has heard from a started runner; tests swap it so they do not sleep.
+var linkSleep = func(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
 
 var (
 	releaseKey = runnerrelease.Key
@@ -138,6 +155,9 @@ func (h hostAdd) check(ctx context.Context) (hostcheck.Facts, error) {
 
 func (h hostAdd) join(ctx context.Context, s session, facts hostcheck.Facts) error {
 	var added struct {
+		Machine struct {
+			ID string `json:"id"`
+		} `json:"machine"`
 		JoinCommand string `json:"join_command"`
 	}
 	if err := s.fetch(ctx, http.MethodPost, "/api/machines", nil, &added, http.StatusCreated); err != nil {
@@ -156,8 +176,55 @@ func (h hostAdd) join(ctx context.Context, s session, facts hostcheck.Facts) err
 		return err
 	}
 	_, _ = io.WriteString(h.env.Out, out+"\n")
+	if err := h.waitLinked(ctx, s, added.Machine.ID, logCommand.FindString(out)); err != nil {
+		return err
+	}
 	_, _ = fmt.Fprintf(h.env.Out, "%s is linked. %s\n", h.name, facts.Summary())
 	return nil
+}
+
+// waitLinked asks the portal about the machine once a second for linkLooks seconds, so "linked" is what the portal says
+// and not that the join returned. logs is the command the join printed for reading the runner's log.
+func (h hostAdd) waitLinked(ctx context.Context, s session, id, logs string) error {
+	for look := 0; ; look++ {
+		linked, err := h.linked(ctx, s, id)
+		if err != nil || linked {
+			return err
+		}
+		if look == linkLooks {
+			return h.neverLinked(logs)
+		}
+		if err := linkSleep(ctx, time.Second); err != nil {
+			return err
+		}
+	}
+}
+
+func (h hostAdd) neverLinked(logs string) error {
+	err := fmt.Errorf("%s: the runner started but the portal has not heard from it for %d s", h.target, linkLooks)
+	if logs == "" {
+		return err
+	}
+	return fmt.Errorf("%w; read its log on the host with %s", err, logs)
+}
+
+// linked is whether the portal's list of machines, as the Machines page reads it, has the machine linked.
+func (h hostAdd) linked(ctx context.Context, s session, id string) (bool, error) {
+	var list struct {
+		Machines []struct {
+			ID    string `json:"id"`
+			State string `json:"state"`
+		} `json:"machines"`
+	}
+	if err := s.fetch(ctx, http.MethodGet, "/api/machines", nil, &list); err != nil {
+		return false, fmt.Errorf("ask the portal whether %s is linked: %w", h.name, err)
+	}
+	for _, m := range list.Machines {
+		if m.ID == id {
+			return m.State == "linked", nil
+		}
+	}
+	return false, nil
 }
 
 // ask lists the changes and asks once. Without a terminal to answer, --yes is the answer.

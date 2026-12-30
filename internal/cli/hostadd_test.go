@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -29,11 +30,18 @@ type hostRig struct {
 	home  string
 	sshed string
 	seen  []string
+	// linkedOn is the look at GET /api/machines that first says the machine is linked, 0 for never.
+	linkedOn int
+	looks    int
+	waits    int
 }
 
 func newHostRig(t *testing.T, check string, published bool) *hostRig {
 	t.Helper()
-	g := &hostRig{home: t.TempDir()}
+	g := &hostRig{home: t.TempDir(), linkedOn: 1}
+	oldSleep := linkSleep
+	linkSleep = func(context.Context, time.Duration) error { g.waits++; return nil }
+	t.Cleanup(func() { linkSleep = oldSleep })
 	bin := t.TempDir()
 	g.sshed = filepath.Join(bin, "ssh.log")
 	put := func(name, body string) {
@@ -49,7 +57,7 @@ cd "$HOST_HOME" && HOME="$HOST_HOME" exec sh -c "$last"`)
 	t.Setenv("SSH_LOG", g.sshed)
 	t.Setenv("HOST_HOME", g.home)
 
-	runner := "#!/bin/sh\ncase \"$1\" in\ncheck) echo '" + check + "';;\njoin) echo \"$*\" > \"$HOME/joined\"; echo Started the runner as a systemd user service.;;\nesac\n"
+	runner := "#!/bin/sh\ncase \"$1\" in\ncheck) echo '" + check + "';;\njoin) echo \"$*\" > \"$HOME/joined\"; echo Started the runner as a systemd user service.; echo Logs: journalctl --user -u moor-runner-m-abc.service;;\nesac\n"
 	tgz := tarball(t, runner)
 	sum := sha256.Sum256(tgz)
 	pub, priv, _ := ed25519.GenerateKey(nil)
@@ -71,6 +79,15 @@ cd "$HOST_HOME" && HOME="$HOST_HOME" exec sh -c "$last"`)
 		_ = json.NewEncoder(w).Encode(u)
 	})
 	mux.HandleFunc("GET /download/v1.0.0/"+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(tgz) })
+	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, _ *http.Request) {
+		g.looks++
+		state := "joining"
+		if g.linkedOn > 0 && g.looks >= g.linkedOn {
+			state = "linked"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"machines":[{"id":"m-other","state":"linked"},{"id":"m-abc","state":"`+state+`"}]}`)
+	})
 	mux.HandleFunc("POST /api/machines", func(w http.ResponseWriter, r *http.Request) {
 		g.seen = append(g.seen, "POST /api/machines")
 		w.Header().Set("Content-Type", "application/json")
@@ -148,6 +165,37 @@ func TestHostAddPrintsEachCommandBeforeItRunsAsksOnceAndJoins(t *testing.T) {
 		t.Errorf("ssh ran with %q", sshed)
 	}
 	t.Logf("moor host add:\n%s", out)
+}
+
+func TestHostAddSaysLinkedOnlyOnceThePortalSaysSo(t *testing.T) {
+	g := newHostRig(t, fullHost, true)
+	g.linkedOn = 3
+	out, errText, code := g.add(t, false, "", "me@devbox", "--yes")
+	if code != 0 || g.looks != 3 || g.waits != 2 {
+		t.Fatalf("exit %d err %q after %d looks and %d waits, want 3 looks and 2 waits:\n%s", code, errText, g.looks, g.waits, out)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(out), "devbox is linked. It can run tasks and lacks nothing the check reads.") {
+		t.Errorf("output ends %q", out)
+	}
+	t.Logf("moor host add, linked on the third look:\n%s", out)
+}
+
+func TestHostAddFailsNamingTheHostAndItsLogWhenThePortalNeverHearsFromTheRunner(t *testing.T) {
+	g := newHostRig(t, fullHost, true)
+	g.linkedOn = 0
+	out, errText, code := g.add(t, false, "", "me@devbox", "--yes")
+	if code != 1 || g.looks != 31 || g.waits != 30 {
+		t.Fatalf("exit %d err %q after %d looks and %d waits, want 31 looks and 30 waits", code, errText, g.looks, g.waits)
+	}
+	for _, want := range []string{"me@devbox", "the runner started but the portal has not heard from it for 30 s", "journalctl --user -u moor-runner-m-abc.service"} {
+		if !strings.Contains(errText, want) {
+			t.Errorf("error %q lacks %q", errText, want)
+		}
+	}
+	if strings.Contains(out, "is linked") {
+		t.Errorf("output says linked though the portal never did:\n%s", out)
+	}
+	t.Logf("moor host add, never linked:\n%s\n%s", out, errText)
 }
 
 func printedBefore(t *testing.T, out string, pairs [][2]string) {

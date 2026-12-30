@@ -30,12 +30,12 @@ func argSpans(command string) string {
 
 func machinePath(id, tail string) string { return "/api/machines/" + id + "/" + tail }
 
-// runnerNote says how the machine gets moor-runner on the second path.
+// runnerNote says how the machine gets moor-runner before it runs the join command.
 func runnerNote(get string) string {
 	if get == "" {
-		return "Or on the machine itself, with moor-runner built from moor's source by make runner-dist: this moor publishes no runner release."
+		return "Without moor-runner on the machine yet, build it from moor's source with make runner-dist: this moor publishes no runner release."
 	}
-	return "Or on the machine itself. Without moor-runner there yet, this puts it in ~/.local/bin, with arm64 in place of amd64 on an aarch64 machine:"
+	return "Without moor-runner on the machine yet, first run this to put it in ~/.local/bin, with arm64 in place of amd64 on an aarch64 machine:"
 }
 
 // joinNote says how long the join command works, which the dialog says once.
@@ -50,20 +50,14 @@ templ addButton() {
 	</button>
 }
 
-// joinBox is the dialog that shows moor host add first and the join command once, with how to get the runner. It closes by itself once the machine joins, which
-// machines.js tells from the rows, and Cancel and revoke revokes the machine it is for.
+// joinBox is the dialog that shows the join command once, with how to get the runner before it. It closes by itself once
+// the machine joins, which machines.js tells from the rows, and Cancel and revoke revokes the machine it is for.
 templ joinBox(id, command string, minutes int, get string) {
 	<dialog id="joindlg" class="os-dialog-popup" aria-labelledby="joindlg-title" aria-describedby="joindlg-text" data-machine={ id } data-autoshow>
 		<h2 class="os-dialog-title" id="joindlg-title">Add a machine</h2>
-		<p class="os-dialog-text" id="joindlg-text">From your computer, signed in to moor, for a Linux machine you reach with ssh:</p>
+		<p class="os-dialog-text" id="joindlg-text">{ joinNote(minutes) }</p>
 		<div class="os-dialog-body">
 			<div class="mo-st-enrol">
-				<div class="mo-st-cmdbox">
-					<code id="hostcmd" class="mo-mono">moor host add user@host</code>
-					<button type="button" class="os-icon-button" data-size="sm" aria-label="Copy moor host add" data-copy="hostcmd">
-						@osIcon("copy")
-					</button>
-				</div>
 				<p class="os-dialog-text">{ runnerNote(get) }</p>
 				if get != "" {
 					<div class="mo-st-cmdbox">
@@ -73,7 +67,6 @@ templ joinBox(id, command string, minutes int, get string) {
 						</button>
 					</div>
 				}
-				<p class="os-dialog-text">{ joinNote(minutes) }</p>
 				<div class="mo-st-cmdbox">
 					<code id="joincmd" class="mo-mono">@templ.Raw(argSpans(command))</code>
 					<button type="button" class="os-icon-button" data-size="sm" aria-label="Copy the command" data-copy="joincmd">
