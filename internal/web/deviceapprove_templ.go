@@ -47,7 +47,7 @@ func deviceApprovePage(p page, v deviceView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</head><body><div class=\"os-app-shell\"><div class=\"os-app-shell-body\"><main id=\"main\" class=\"mo-signin\"><section class=\"mo-signin-card\" aria-labelledby=\"device-title\"><span class=\"mo-mark\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</head><body><div class=\"os-app-shell\"><div class=\"os-app-shell-body\"><main id=\"main\" class=\"mo-signin mo-signin-lone\"><section class=\"mo-signin-card\" aria-labelledby=\"device-title\"><span class=\"mo-mark\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
