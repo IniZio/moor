@@ -1,9 +1,10 @@
 #!/bin/sh
-a=/root/.android/avd/moor.avd m=/root/.android/moor log=/tmp/emulator.log
+a=/root/.android/avd/moor.avd m=/root/.android/moor log=/tmp/emulator.log v=$(cat /etc/moor-phone-version)
 mkdir -p $m
 rm -f $a/*.lock
 if [ ! -f $m/booted ]; then kind=first; set -- -no-snapshot-load
-elif [ -f $m/saved ]; then kind=saved; set --
+elif [ "$(cat $m/saved 2>/dev/null)" = "$v" ]; then kind=saved; set --
+elif [ -f $m/saved ]; then kind=cold why="its saved state was made by another phone image"; set -- -no-snapshot-load
 else kind=cold; set -- -no-snapshot-load
 fi
 rm -f $m/saved
@@ -30,7 +31,7 @@ keep_right_edge() {
 run() {
   echo "moor-phone: start $kind${why:+: $why}"
   : >$log
-  emulator -avd moor -no-audio -no-boot-anim -no-metrics -gpu swiftshader_indirect "$@" >$log 2>&1 &
+  emulator -avd moor -no-audio -no-boot-anim -no-metrics -gpu software "$@" >$log 2>&1 &
   pid=$!
   tail -n +1 -f --pid=$pid $log &
   keep_right_edge &
@@ -47,7 +48,7 @@ if [ $kind = saved ] && ! grep -q "Successfully loaded snapshot" $log; then
   run -no-snapshot-load
 fi
 if [ -n "$(find $a/snapshots/default_boot/snapshot.pb -newer $m/started 2>/dev/null)" ]; then
-  touch $m/saved && echo "moor-phone: saved"
+  echo "$v" >$m/saved && echo "moor-phone: saved"
 else
   echo "moor-phone: not saved, exit $rc"
 fi

@@ -11,6 +11,7 @@
   <application class="Emulator" type="normal">
     <decor>no</decor>
     <maximized>no</maximized>
+    <layer>above</layer>
   </application>
   <application class="Emulator" type="utility">
     <skip_taskbar>yes</skip_taskbar>
