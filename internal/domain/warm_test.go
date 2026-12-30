@@ -126,7 +126,7 @@ func TestAWarmStateBuiltOnAnOlderBoxImageIsNotUsedAndTheLineSaysWhy(t *testing.T
 	if p.Use != nil || p.Line(at(5)) != "Cold: the warm state was built with an older Box image; rebuilding" {
 		t.Fatalf("use %v, line %q", p.Use, p.Line(at(5)))
 	}
-	for name, box := range map[string]string{"the same image": "sha256:old", "an image the machine has not named": ""} {
+	for name, box := range map[string]string{"the same image": "sha256:old", "an image the host has not named": ""} {
 		if p := domain.PickWarm([]domain.WarmRow{old}, true, box); p.Use == nil || p.Use.Key != "3f9a2c" {
 			t.Errorf("%s: pick = %+v", name, p)
 		}
@@ -143,10 +143,10 @@ func TestATaskWithNoReadyWarmStateStartsColdAndSaysWhy(t *testing.T) {
 		warmOK bool
 		want   string
 	}{
-		"none":            {nil, true, "Cold: no warm state for this repository on this machine yet"},
-		"first building":  {[]domain.WarmRow{row("a", domain.WarmBuilding, 1, 0)}, true, "Cold: the first warm state for this repository on this machine is still building"},
-		"only failed":     {[]domain.WarmRow{row("abcdef", domain.WarmFailed, 1, 0)}, true, "Cold: the warm build for this repository on this machine failed. A newer build, abcdef, failed: make"},
-		"an older runner": {[]domain.WarmRow{row("a", domain.WarmReady, 1, 2)}, false, "Cold: this machine's runner is too old to start from a warm state"},
+		"none":            {nil, true, "Cold: no warm state for this repository on this host yet"},
+		"first building":  {[]domain.WarmRow{row("a", domain.WarmBuilding, 1, 0)}, true, "Cold: the first warm state for this repository on this host is still building"},
+		"only failed":     {[]domain.WarmRow{row("abcdef", domain.WarmFailed, 1, 0)}, true, "Cold: the warm build for this repository on this host failed. A newer build, abcdef, failed: make"},
+		"an older runner": {[]domain.WarmRow{row("a", domain.WarmReady, 1, 2)}, false, "Cold: this host's runner is too old to start from a warm state"},
 	}
 	for name, c := range cases {
 		p := domain.PickWarm(c.rows, c.warmOK, "")
@@ -166,6 +166,6 @@ func TestEachBuildOfAWarmStateHasOneNameNoTaskHas(t *testing.T) {
 	other := a
 	other.Machine = "m2"
 	if other.Build() == a.Build() {
-		t.Error("two machines share a build name")
+		t.Error("two hosts share a build name")
 	}
 }

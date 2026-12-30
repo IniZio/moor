@@ -11,7 +11,7 @@ Words the portal uses. One word per thing.
 | GitHub access | What a task may do on GitHub, such as read, push or open a pull request. | forge access, forge |
 | Box | A fresh sandbox with the repository checked out. Define it once on each page that uses the word. | |
 | result page | The page the agent publishes when it finishes. | |
-| machine | A computer that runs Boxes for the portal. | |
+| host | A computer that joined moor and runs Boxes for the portal. | machine |
 | Prepare task | A task that runs a repository's setup command in a Box and saves what it made for later tasks. | |
 | Try | A saved task run against a candidate and a baseline, to compare them. | |
 | ask | A question the agent puts to a person. | |

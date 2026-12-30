@@ -15,7 +15,7 @@ import (
 )
 
 // ErrBadJoin is a join whose name or key cannot be stored.
-var ErrBadJoin = errors.New("a join needs a machine id, a token, a host name and an ed25519 public key")
+var ErrBadJoin = errors.New("a join needs a host id, a token, a host name and an ed25519 public key")
 
 // JoinTTL is how long a join token lasts.
 const JoinTTL = time.Hour
@@ -59,7 +59,7 @@ func (s *Service) Add(ctx context.Context, by domain.Person) (domain.Enrolled, e
 	token := rand.Text()
 	add := domain.MachineAdd{ID: id, EnrolledBy: by, JoinHash: hashToken(token), JoinExpiresAt: now.Add(JoinTTL), CreatedAt: now}
 	if err := s.store.AddMachine(ctx, add); err != nil {
-		return domain.Enrolled{}, fmt.Errorf("add machine: %w", err)
+		return domain.Enrolled{}, fmt.Errorf("add host: %w", err)
 	}
 	m := domain.Machine{ID: id, EnrolledBy: by, CreatedAt: now, JoinExpiresAt: now.Add(JoinTTL)}
 	cmd := fmt.Sprintf("%s join -portal %s -id %s -token %s -key runner.key", RunnerBinary, s.portalURL, id, token)
@@ -93,7 +93,7 @@ func (s *Service) Join(ctx context.Context, in JoinInput) error {
 func (s *Service) Machine(ctx context.Context, id domain.RunnerID) (domain.Machine, error) {
 	m, err := s.store.Machine(ctx, id)
 	if err != nil {
-		return domain.Machine{}, fmt.Errorf("machine: %w", err)
+		return domain.Machine{}, fmt.Errorf("host: %w", err)
 	}
 	return m, nil
 }
@@ -101,7 +101,7 @@ func (s *Service) Machine(ctx context.Context, id domain.RunnerID) (domain.Machi
 func (s *Service) Machines(ctx context.Context) ([]domain.Machine, error) {
 	ms, err := s.store.Machines(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("machines: %w", err)
+		return nil, fmt.Errorf("hosts: %w", err)
 	}
 	return ms, nil
 }
@@ -167,11 +167,11 @@ func (s *Service) revoke(ctx context.Context, id domain.RunnerID, now time.Time)
 	}
 	on, err := s.store.TasksOn(ctx, id)
 	if err != nil {
-		return 0, fmt.Errorf("tasks on the revoked machine: %w", err)
+		return 0, fmt.Errorf("tasks on the revoked host: %w", err)
 	}
 	ids, err := s.store.QueuedPrepares(ctx, id)
 	if err != nil {
-		return 0, fmt.Errorf("queued tasks for the revoked machine: %w", err)
+		return 0, fmt.Errorf("queued tasks for the revoked host: %w", err)
 	}
 	for _, t := range on {
 		if t.State != domain.Delivering {

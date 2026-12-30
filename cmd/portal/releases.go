@@ -37,7 +37,7 @@ func (rs *releases) Update(ctx context.Context, p machine.Peer) (wire.Update, st
 	case p.Build == rs.build:
 		return wire.Update{}, "", false
 	case p.OS == "" || p.Arch == "":
-		return wire.Update{}, fmt.Sprintf("Build %s cannot update itself: install build %s on this machine once by hand", p.Build, rs.build), false
+		return wire.Update{}, fmt.Sprintf("Build %s cannot update itself: install build %s on this host once by hand", p.Build, rs.build), false
 	}
 	u, err := rs.lookup(ctx, p.OS, p.Arch)
 	if err != nil {

@@ -67,7 +67,7 @@ func wantShortWait(t *testing.T, short domain.HostShort) {
 }
 
 func TestAShortageThatEndedLeavesTheSlotsWait(t *testing.T) {
-	for boxes, want := range map[int]string{0: "Queued for a free slot. Every machine's slots are taken by #1932.", 2: "Queued for 2 free slots. Every machine's slots are taken by #1932."} {
+	for boxes, want := range map[int]string{0: "Queued for a free slot. Every host's slots are taken by #1932.", 2: "Queued for 2 free slots. Every host's slots are taken by #1932."} {
 		v, j, tail := shortWaitOf(t, busyMachine(domain.HostShort{}), boxes)
 		if v == nil || v.Line() != want || j.Reason != string(domain.WaitSlotsTaken) || tail != waitTag(v) {
 			t.Errorf("boxes %d: wait = %+v, tail %q, want %q", boxes, v, tail, want)
@@ -89,7 +89,7 @@ func TestATaskHoldingTwoSlotsThatAShortageHoldsSaysTheShortage(t *testing.T) {
 // The row tail and the tag beside the run title say a reconnecting machine as the other waits for a machine do.
 func TestAReconnectingWaitIsTaggedQueuedForAMachine(t *testing.T) {
 	v := waitViewOf(domain.Wait{Kind: domain.WaitReconnecting, Machines: []domain.RunnerID{"m1"}}, domain.Machine{ID: "m1", Name: "engine-03"})
-	if got := waitTag(v); got != "queued for a machine" {
-		t.Errorf("tag %q, want queued for a machine", got)
+	if got := waitTag(v); got != "queued for a host" {
+		t.Errorf("tag %q, want queued for a host", got)
 	}
 }

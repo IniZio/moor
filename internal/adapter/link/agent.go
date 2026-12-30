@@ -3,6 +3,7 @@ package link
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -27,6 +28,8 @@ type AgentConfig struct {
 	Proto   int
 	Timeout time.Duration
 	HTTP    *http.Client
+	// Facts reads what the host has, for each hello. Nil sends none.
+	Facts func(context.Context) *domain.HostFacts
 }
 
 // Dial opens the WebSocket, runs the runner half of the handshake and returns the socket, still
@@ -61,6 +64,11 @@ func Dial(ctx context.Context, cfg AgentConfig) (*websocket.Conn, wire.Welcome, 
 
 func agentHandshake(ctx context.Context, hs hsio, cfg AgentConfig, host string) (wire.Welcome, error) {
 	hello := wire.Hello{Runner: string(cfg.Runner), Proto: cfg.Proto, Build: cfg.Build, OS: cfg.OS, Arch: cfg.Arch}
+	if cfg.Facts != nil {
+		if f := cfg.Facts(ctx); f != nil {
+			hello.Facts, _ = json.Marshal(f)
+		}
+	}
 	if err := hs.write(ctx, wire.KindHello, hello); err != nil {
 		return wire.Welcome{}, err
 	}

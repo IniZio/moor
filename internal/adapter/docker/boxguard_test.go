@@ -306,15 +306,15 @@ func TestABoxWhoseMemoryCannotBeSplitStartsAsBeforeAndItsRowSaysWhy(t *testing.T
 	}{
 		{
 			"small", "docker update --memory 768m --memory-swap 768m BOX",
-			"memory guard: off on this machine, as the Box's limit of 768 MiB is under 1.0 GiB",
+			"memory guard: off on this host, as the Box's limit of 768 MiB is under 1.0 GiB",
 		},
 		{
 			"noexec", "docker exec -u " + BoxUID + " BOX ln -sf /nowhere/ok /run/user/" + BoxUID + "/memory-guard-ok",
-			"memory guard: off on this machine, as docker exec failed once the Box's memory was split, so the split was taken down",
+			"memory guard: off on this host, as docker exec failed once the Box's memory was split, so the split was taken down",
 		},
 		{
 			"oldimage", "docker exec -u 0 BOX sed -i /cgroup2/d /usr/local/bin/box-entry.sh",
-			"memory guard: off on this machine, as the Box image is older than the memory guard",
+			"memory guard: off on this host, as the Box image is older than the memory guard",
 		},
 	} {
 		t.Run(string(c.task), func(t *testing.T) {

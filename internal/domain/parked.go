@@ -92,11 +92,11 @@ const BeganByItself = "its agent began a turn by itself"
 
 // ReasonBeganByItselfSlotBack is why a thread's task that gave up its slot, and whose agent began a turn by itself, runs
 // again once its machine gives it a slot.
-const ReasonBeganByItselfSlotBack = "its agent began a turn by itself, and its machine has a slot for it again"
+const ReasonBeganByItselfSlotBack = "its agent began a turn by itself, and its host has a slot for it again"
 
 // SlotBackLine is typed to an agent owed no answer whose task has its slot again, SlotBackStoppedLine when a Box does not run.
 const (
-	SlotBackLine        = "moor: this task has its machine slot again."
+	SlotBackLine        = "moor: this task has its host slot again."
 	SlotBackStoppedLine = SlotBackLine + " Its Boxes are stopped with their files kept: box_start one before a command in it."
 )
 
@@ -108,11 +108,11 @@ func SlotBackWords(boxes []NamedBox) string {
 }
 
 // ErrSlotGivenUp refuses a Box to a task that gave up its slot, which the call itself asks for again.
-var ErrSlotGivenUp = fmt.Errorf("%w: this task gave up its machine slot while it waited for a person, and now waits to get it back: end your turn, and a line arrives in your terminal when it has", ErrRefused)
+var ErrSlotGivenUp = fmt.Errorf("%w: this task gave up its host slot while it waited for a person, and now waits to get it back: end your turn, and a line arrives in your terminal when it has", ErrRefused)
 
 // ErrIdleSlotGivenUp refuses a publish to a thread's task that gave up its slot while it was idle. The publish asks for the
 // slot again, and the line that says the slot is back tells the agent to publish again.
-var ErrIdleSlotGivenUp = fmt.Errorf("%w: this thread gave up its machine slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again", ErrRefused)
+var ErrIdleSlotGivenUp = fmt.Errorf("%w: this thread gave up its host slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again", ErrRefused)
 
 // SlotBackLineID names the line typed after the slot-back note at seq of run, so a runner types it once.
 func SlotBackLineID(run, seq int64) string { return fmt.Sprintf("slot-back-%d-%d", run, seq) }

@@ -322,12 +322,12 @@ func TestASignedInPersonSeesTheirLoginWhereTheirKeyIsStored(t *testing.T) {
 	if done := v.signIn("mia"); done.status != http.StatusOK {
 		t.Fatalf("sign-in: %d %s", done.status, done.body)
 	}
-	if added := v.send(http.MethodPost, "/api/machines", nil, "Accept", "application/json"); added.status != http.StatusCreated ||
+	if added := v.send(http.MethodPost, "/api/hosts", nil, "Accept", "application/json"); added.status != http.StatusCreated ||
 		!strings.Contains(added.body, `"enrolled_by":"`+key+`"`) || !strings.Contains(added.body, `"enrolled_by_login":"mia"`) {
-		t.Fatalf("add a machine: %d %s", added.status, added.body)
+		t.Fatalf("add a host: %d %s", added.status, added.body)
 	}
-	page := v.get("/machines")
+	page := v.get("/hosts")
 	if page.status != http.StatusOK || !strings.Contains(page.body, "<span>mia</span>") || strings.Contains(page.body, key) {
-		t.Fatalf("the Machines page does not show mia by login: %d %s", page.status, page.body)
+		t.Fatalf("the Hosts page does not show mia by login: %d %s", page.status, page.body)
 	}
 }

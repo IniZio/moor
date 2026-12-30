@@ -212,7 +212,7 @@ func TestATaskThatEndedWithNoResultEndsItsCheckNeutralWithTheReason(t *testing.T
 		t.Fatal(err)
 	}
 	got := cr.checks.only(t).check
-	if !got.Finished || got.Conclusion != domain.CheckNeutral || got.Title != "machine revoked" || got.ResultURL != "" || got.RunURL == "" {
+	if !got.Finished || got.Conclusion != domain.CheckNeutral || got.Title != "host revoked" || got.ResultURL != "" || got.RunURL == "" {
 		t.Errorf("check %+v", got)
 	}
 }

@@ -42,7 +42,7 @@ func (v runView) stopRow() *ledgerRow {
 	var s stepView
 	switch {
 	case v.Stop == stopRevoked:
-		s.Name = "Stopped: machine revoked"
+		s.Name = "Stopped: host revoked"
 	case v.Stop == stopReplaced && !v.has(partAgent):
 		s = v.replaced("Stopped:")
 	default:

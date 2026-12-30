@@ -28,14 +28,14 @@ func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, boo
 	}
 	m, err := c.cfg.Store.Machine(ctx, t.Runner)
 	if errors.Is(err, domain.ErrNotFound) {
-		return "", false, fmt.Errorf("terminal of %s: its machine is gone: %w", id, domain.ErrNoSession)
+		return "", false, fmt.Errorf("terminal of %s: its host is gone: %w", id, domain.ErrNoSession)
 	}
 	if err != nil {
 		return "", false, fmt.Errorf("terminal of %s: %w", id, err)
 	}
 	switch {
 	case m.Holder == "" || c.cfg.Clock.Now().Sub(m.HeardAt) > HolderFresh:
-		return "", false, fmt.Errorf("terminal of %s: its machine is not linked: %w", id, domain.ErrLinkMoving)
+		return "", false, fmt.Errorf("terminal of %s: its host is not linked: %w", id, domain.ErrLinkMoving)
 	case m.Holder == c.cfg.Holder:
 		return "", false, fmt.Errorf("terminal of %s: its link is starting or ending on this replica: %w", id, domain.ErrLinkMoving)
 	}

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/hostcheck"
 	"github.com/IniZio/moor/internal/machine"
@@ -80,6 +81,17 @@ func command(ctx context.Context, name string, args ...string) (string, error) {
 		return "", err //nolint:wrapcheck // the check shows the command's own words
 	}
 	return text, nil
+}
+
+// factsWithin bounds the read, so a Docker that never answers shows as one that does not, and the link still comes up.
+const factsWithin = 10 * time.Second
+
+// readFacts is what each hello tells the portal of this host.
+func readFacts(ctx context.Context) *hostcheck.Facts {
+	ctx, cancel := context.WithTimeout(ctx, factsWithin)
+	defer cancel()
+	f := thisHost().read(ctx)
+	return &f
 }
 
 // check prints the host's facts, one line per need, and fails when a lack stops every task. -json prints the facts

@@ -30,7 +30,7 @@ type hostRig struct {
 	home  string
 	sshed string
 	seen  []string
-	// linkedOn is the look at GET /api/machines that first says the machine is linked, 0 for never.
+	// linkedOn is the look at GET /api/hosts that first says the machine is linked, 0 for never.
 	linkedOn int
 	looks    int
 	waits    int
@@ -79,20 +79,20 @@ cd "$HOST_HOME" && HOME="$HOST_HOME" exec sh -c "$last"`)
 		_ = json.NewEncoder(w).Encode(u)
 	})
 	mux.HandleFunc("GET /download/v1.0.0/"+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(tgz) })
-	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /api/hosts", func(w http.ResponseWriter, _ *http.Request) {
 		g.looks++
 		state := "joining"
 		if g.linkedOn > 0 && g.looks >= g.linkedOn {
 			state = "linked"
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"machines":[{"id":"m-other","state":"linked"},{"id":"m-abc","state":"`+state+`"}]}`)
+		_, _ = io.WriteString(w, `{"hosts":[{"id":"m-other","state":"linked"},{"id":"m-abc","state":"`+state+`"}]}`)
 	})
-	mux.HandleFunc("POST /api/machines", func(w http.ResponseWriter, r *http.Request) {
-		g.seen = append(g.seen, "POST /api/machines")
+	mux.HandleFunc("POST /api/hosts", func(w http.ResponseWriter, r *http.Request) {
+		g.seen = append(g.seen, "POST /api/hosts")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		_, _ = io.WriteString(w, `{"machine":{"id":"m-abc"},"join_command":"moor-runner join -portal `+g.srv.URL+` -id m-abc -token TOK -key runner.key"}`)
+		_, _ = io.WriteString(w, `{"host":{"id":"m-abc"},"join_command":"moor-runner join -portal `+g.srv.URL+` -id m-abc -token TOK -key runner.key"}`)
 	})
 	g.srv = httptest.NewServer(mux)
 	t.Cleanup(g.srv.Close)
@@ -165,6 +165,17 @@ func TestHostAddPrintsEachCommandBeforeItRunsAsksOnceAndJoins(t *testing.T) {
 		t.Errorf("ssh ran with %q", sshed)
 	}
 	t.Logf("moor host add:\n%s", out)
+}
+
+func TestHostAddCallsTheHostsAddressAndTheOldOneIsNeverAsked(t *testing.T) {
+	g := newHostRig(t, fullHost, true)
+	out, errText, code := g.add(t, false, "", "me@devbox", "--yes")
+	if code != 0 {
+		t.Fatalf("exit %d: %s\n%s", code, errText, out)
+	}
+	if got := strings.Join(g.seen, " "); !strings.Contains(got, "POST /api/hosts") || strings.Contains(got, "machines") {
+		t.Errorf("the portal was asked %q, want POST /api/hosts and nothing at /api/hosts", got)
+	}
 }
 
 func TestHostAddSaysLinkedOnlyOnceThePortalSaysSo(t *testing.T) {
@@ -256,7 +267,7 @@ func TestHostAddStopsOnAHostThatCannotRunATask(t *testing.T) {
 func TestHostAddOnAMoorThatPublishesNoRunnerNamesTheOtherPath(t *testing.T) {
 	g := newHostRig(t, fullHost, false)
 	_, errText, code := g.add(t, false, "", "me@devbox", "--yes")
-	if code != 1 || !strings.Contains(errText, "publishes no runner") || !strings.Contains(errText, "Add a machine") || g.changed() {
+	if code != 1 || !strings.Contains(errText, "publishes no runner") || !strings.Contains(errText, "Add a host") || g.changed() {
 		t.Fatalf("exit %d err %q", code, errText)
 	}
 }

@@ -187,7 +187,7 @@ func answeredText(a domain.Ask) string {
 	case domain.AnswerDelivered:
 		return text + "Typed to the agent.\n"
 	case domain.AnswerDue:
-		return text + cmp.Or(a.Undelivered, "It is typed to the agent once the task has a machine slot again.") + "\n"
+		return text + cmp.Or(a.Undelivered, "It is typed to the agent once the task has a host slot again.") + "\n"
 	case domain.AnswerUndelivered:
 		return text + "Not sent to the agent: " + a.Undelivered + "\n"
 	case domain.AnswerNotNeeded:

@@ -15,7 +15,7 @@ import (
 const warmBudget = 2 * time.Hour
 
 // noMessage is why a build failed when the runner's error says nothing on its first line, so it still ends failed.
-const noMessage = "the machine reported an error with no message"
+const noMessage = "the host reported an error with no message"
 
 // warmBuild sends the machine's next warm build unless one is under way from this link. A build the runner failed is
 // recorded as failed. One cut short by the link, or answered busy by a runner about to update, stays building, and the

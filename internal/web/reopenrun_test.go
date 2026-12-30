@@ -30,7 +30,7 @@ func TestAReopenedTaskShowsTheStepsOfItsNewestRunAndWorkedTimeWithoutTheGap(t *t
 		got = append(got, s.At+" "+s.Name+" "+s.Dur)
 	}
 	want := []string{
-		"11:47 Wait for a machine 6s", "11:47 Start the containers 2s", "11:47 Desk ready 3s",
+		"11:47 Wait for a host 6s", "11:47 Start the containers 2s", "11:47 Desk ready 3s",
 		"11:47 Check out example-org/shop-web 17s", "11:47 Send the prompt 3s",
 	}
 	if len(got) != len(want) {
@@ -72,7 +72,7 @@ func TestAReopenedTaskWaitingForAMachineIsAtItsFirstStep(t *testing.T) {
 		state(min2(5, 0), domain.Done, domain.Queued, "reopened by Mia").note(min2(5, 0), domain.PhaseReopened, "Mia").rows
 	v := buildRun(taskIn("9", domain.Queued), rows, start.Add(min2(5, 9)))
 	steps := partOf(t, v, "setup").Steps
-	if steps[0].Name != "Wait for a machine" || steps[0].Mark != domain.GroupRunning || steps[0].Dur != "9s" || steps[0].At != "11:47" {
-		t.Errorf("first step %+v, want waiting for a machine since 11:47 for 9s", steps[0])
+	if steps[0].Name != "Wait for a host" || steps[0].Mark != domain.GroupRunning || steps[0].Dur != "9s" || steps[0].At != "11:47" {
+		t.Errorf("first step %+v, want waiting for a host since 11:47 for 9s", steps[0])
 	}
 }

@@ -30,7 +30,7 @@ func (h *holding) offerSession(ctx context.Context, t domain.Task, s *wire.TaskS
 	case !found || saved.Harness != t.Harness:
 		return
 	case h.proto < wire.ProtoRestore:
-		h.unresumed(ctx, t, "its machine's runner is too old to put it back")
+		h.unresumed(ctx, t, "its host's runner is too old to put it back")
 		return
 	}
 	files := make([]wire.SessionGet, 0, len(saved.Files))

@@ -63,10 +63,10 @@ func (s *Store) NoteRoom(ctx context.Context, id domain.RunnerID, gen int64, roo
 	if room != nil {
 		b, err := json.Marshal(docOf(*room))
 		if err != nil {
-			return false, fmt.Errorf("note machine room: %w", err)
+			return false, fmt.Errorf("note host room: %w", err)
 		}
 		doc = b
 	}
-	n, err := s.exec(ctx, "note machine room", "UPDATE machines SET room = $3 WHERE id = $1 AND link_gen = $2 AND revoked_at IS NULL", string(id), gen, doc)
+	n, err := s.exec(ctx, "note host room", "UPDATE machines SET room = $3 WHERE id = $1 AND link_gen = $2 AND revoked_at IS NULL", string(id), gen, doc)
 	return n == 1, err
 }

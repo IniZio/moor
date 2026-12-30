@@ -423,7 +423,7 @@ func buildRefusal(repo domain.Repo, err error) string {
 	case errors.Is(err, domain.ErrNotAllowed):
 		return notAllowed(repo.Path)
 	case errors.Is(err, domain.ErrNoMachineAlive):
-		return "No machine is online to build on."
+		return "No host is online to build on."
 	}
 	return ""
 }

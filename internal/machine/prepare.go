@@ -83,7 +83,7 @@ func (h *holding) saveStep(ctx context.Context, t domain.Task, row domain.WarmRo
 	case !errors.As(err, &we) || we.Code == wire.CodeCancelled || we.Code == wire.CodeBusy:
 		return s, err
 	case we.Code == wire.CodeUnknownOp:
-		s.Failure = "the state could not be saved: this machine's runner is too old"
+		s.Failure = "the state could not be saved: this host's runner is too old"
 	default:
 		s.Failure = "the state could not be saved: " + we.Msg
 	}

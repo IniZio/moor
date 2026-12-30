@@ -20,16 +20,16 @@ func htmlOf(t *testing.T, c templ.Component) string {
 
 func TestTheSettingsListMarksOnlyTheCurrentSectionAndNamesTheVersion(t *testing.T) {
 	t.Parallel()
-	notes := map[string]sectionNote{"machines": {Text: "3 online"}, "connections": {Text: "1 missing", Warn: true}}
+	notes := map[string]sectionNote{"hosts": {Text: "3 online"}, "connections": {Text: "1 missing", Warn: true}}
 	html := htmlOf(t, settingsFrame(page{Settings: 3, Notes: notes}, "network"))
 	if n := strings.Count(html, "aria-current"); n != 1 {
 		t.Errorf("%d sections are current, want 1: %s", n, html)
 	}
 	for _, want := range []string{
 		`aria-label="Settings"`, `href="/settings/network" aria-current="page"><span class="os-sidebar-text">Network</span>`, `href="/repositories"><span class="os-sidebar-text">Repositories</span>`,
-		`href="/machines"><span class="os-sidebar-text">Machines</span>`, `href="/settings/connections"><span class="os-sidebar-text">Connections</span>`, `href="/settings/yaml"><span class="os-sidebar-text">As YAML</span>`,
+		`href="/hosts"><span class="os-sidebar-text">Hosts</span>`, `href="/settings/connections"><span class="os-sidebar-text">Connections</span>`, `href="/settings/yaml"><span class="os-sidebar-text">As YAML</span>`,
 		"Organisation settings · v3", `<span id="setnote-history" class="os-sidebar-count">3</span></a>`,
-		`<span id="setnote-machines" class="os-sidebar-count">3 online</span>`,
+		`<span id="setnote-hosts" class="os-sidebar-count">3 online</span>`,
 		`<span id="setnote-connections" class="os-sidebar-count"><span class="mo-st-warn">1 missing</span></span>`,
 	} {
 		if !strings.Contains(html, want) {

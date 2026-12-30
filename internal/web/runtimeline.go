@@ -407,7 +407,7 @@ func (tl *timeline) stopped() stopCause {
 	switch {
 	case tl.endState == domain.Superseded:
 		return stopReplaced
-	case tl.endState == domain.Cancelled && tl.endReason == domain.ReasonMachineRevoked:
+	case tl.endState == domain.Cancelled && (tl.endReason == domain.ReasonMachineRevoked || tl.endReason == domain.ReasonMachineRevokedBefore):
 		return stopRevoked
 	case tl.endState == domain.Cancelled:
 		return stopPerson

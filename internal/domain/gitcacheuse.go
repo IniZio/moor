@@ -203,7 +203,7 @@ func (u GitCacheUse) outcome() string {
 	case GitCacheHit:
 		return " Reused " + mirror + ", already up to date."
 	case GitCacheFilled:
-		return fmt.Sprintf(" Made this machine's copy of %s: fetched %s in %s. Later starts on this repository here reuse it.", mirror, gcBytes(f.FillBytes), gcDuration(f.FillSeconds))
+		return fmt.Sprintf(" Made this host's copy of %s: fetched %s in %s. Later starts on this repository here reuse it.", mirror, gcBytes(f.FillBytes), gcDuration(f.FillSeconds))
 	case GitCacheRefreshed:
 		return fmt.Sprintf(" Brought %s up to date: fetched %s in %s.", mirror, gcBytes(f.FillBytes), gcDuration(f.FillSeconds))
 	case GitCacheNotUsed:

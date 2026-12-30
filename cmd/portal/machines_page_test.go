@@ -63,24 +63,24 @@ func (a *app) join(id, token, name string) {
 func (a *app) act(person, id, action string) reply {
 	a.t.Helper()
 	if action == "remove" {
-		return a.do(hx(req{method: http.MethodDelete, path: "/api/machines/" + id, person: person}))
+		return a.do(hx(req{method: http.MethodDelete, path: "/api/hosts/" + id, person: person}))
 	}
-	return a.do(hx(req{method: http.MethodPost, path: "/api/machines/" + id + "/" + action, person: person}))
+	return a.do(hx(req{method: http.MethodPost, path: "/api/hosts/" + id + "/" + action, person: person}))
 }
 
 func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, withPublicURL)
-	r := a.do(get("Mia", "/machines"))
-	r.has(t, http.StatusOK, "Add machine", "No machines yet", "Tasks wait in the queue until you add one.", "Only the person who added a machine can drain, disconnect, revoke or remove it.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
-	r.lacks(t, "Nothing here yet.", "Choose Add machine", `src="http`, "https://")
+	r := a.do(get("Mia", "/hosts"))
+	r.has(t, http.StatusOK, "Add host", "No hosts yet", "Tasks wait in the queue until you add one.", "Only the person who added a host can drain, disconnect, revoke or remove it.", `hx-ext="sse"`, `sse-connect="/api/hosts/events?since=`)
+	r.lacks(t, "Nothing here yet.", "Choose Add host", `src="http`, "https://")
 	mine, token := a.addMachine("Mia")
 	a.join(mine, token, "host-a")
 	theirs, token := a.addMachine("Ken")
 	a.join(theirs, token, "host-b")
-	page := a.do(get("Mia", "/machines"))
-	page.has(t, http.StatusOK, "2 machines · 0 online · 0 tasks running", `<span id="setnote-machines" class="os-sidebar-count">0 online</span>`)
-	page.lacks(t, "No machines yet")
+	page := a.do(get("Mia", "/hosts"))
+	page.has(t, http.StatusOK, "2 hosts · 0 online · 0 tasks running", `<span id="setnote-hosts" class="os-sidebar-count">0 online</span>`)
+	page.lacks(t, "No hosts yet")
 	mineRow, theirRow := rowOf(t, page.body, mine), rowOf(t, page.body, theirs)
 	for _, want := range []string{"host-a", "Offline", "<span>Mia</span>", "(you)", `aria-label="Actions for host-a"`} {
 		if !strings.Contains(mineRow, want) {
@@ -93,9 +93,9 @@ func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *
 		}
 	}
 	if strings.Contains(theirRow, "Actions for") || strings.Contains(theirRow, "menuitem") || strings.Contains(theirRow, "(you)") {
-		t.Errorf("a member who did not enrol the machine sees a menu: %s", theirRow)
+		t.Errorf("a member who did not enrol the host sees a menu: %s", theirRow)
 	}
-	if !strings.Contains(rowOf(t, a.do(get("Ken", "/machines")).body, theirs), `aria-label="Actions for host-b"`) {
+	if !strings.Contains(rowOf(t, a.do(get("Ken", "/hosts")).body, theirs), `aria-label="Actions for host-b"`) {
 		t.Error("the enroller does not see the menu on a refresh as Ken")
 	}
 }
@@ -114,8 +114,8 @@ func TestTheMenuItemsFollowTheStateAndRemoveComesOnlyAfterARevoke(t *testing.T) 
 	p.act("Mia", revoked, "revoke").has(t, http.StatusOK)
 	m := enrol(t, p, "host-on")
 	m.run(t, p.addr)
-	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
-	page := p.do(get("Mia", "/machines"))
+	eventually(t, "the host linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
+	page := p.do(get("Mia", "/hosts"))
 	for _, c := range []struct {
 		id, state string
 		items     []string
@@ -145,17 +145,17 @@ func TestAJoiningRowCanBeRemovedByItsEnrollerAndItsTokenStopsWorking(t *testing.
 	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
-	a.do(get("Mia", "/api/machines/"+id+"/ask?verb=remove")).has(t, http.StatusOK, "Remove", `hx-delete="/api/machines/`+id+`"`)
-	a.do(get("Ken", "/api/machines/"+id+"/ask?verb=remove")).has(t, http.StatusForbidden)
+	a.do(get("Mia", "/api/hosts/"+id+"/ask?verb=remove")).has(t, http.StatusOK, "Remove", `hx-delete="/api/hosts/`+id+`"`)
+	a.do(get("Ken", "/api/hosts/"+id+"/ask?verb=remove")).has(t, http.StatusForbidden)
 	a.act("Ken", id, "remove").has(t, http.StatusForbidden)
 	a.act("Mia", id, "remove").has(t, http.StatusOK, " removed.")
 	if _, ok := a.machines("Mia")[id]; ok {
-		t.Error("a removed joining machine is still listed")
+		t.Error("a removed joining host is still listed")
 	}
 	body, _ := joinBody(t, id, token, "host-a")
 	a.do(joinReq(body)).has(t, http.StatusForbidden)
 	if _, ok := a.machines("Mia")[id]; ok {
-		t.Error("a join with the token of a removed machine brought it back")
+		t.Error("a join with the token of a removed host brought it back")
 	}
 }
 
@@ -164,13 +164,13 @@ func TestAMachineThatJoinedIsNotRemovedBeforeARevoke(t *testing.T) {
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "host-a")
-	a.do(get("Mia", "/api/machines/"+id+"/ask?verb=remove")).has(t, http.StatusConflict, "Revoke the machine before you remove it.")
-	a.act("Mia", id, "remove").has(t, http.StatusConflict, "Revoke the machine before you remove it.")
+	a.do(get("Mia", "/api/hosts/"+id+"/ask?verb=remove")).has(t, http.StatusConflict, "Revoke the host before you remove it.")
+	a.act("Mia", id, "remove").has(t, http.StatusConflict, "Revoke the host before you remove it.")
 	if got := a.machines("Mia")[id]; got.State != "offline" {
-		t.Errorf("a refused removal changed the machine: %+v", got)
+		t.Errorf("a refused removal changed the host: %+v", got)
 	}
 	a.act("Mia", id, "drain").has(t, http.StatusOK)
-	a.act("Mia", id, "remove").has(t, http.StatusConflict, "Revoke the machine before you remove it.")
+	a.act("Mia", id, "remove").has(t, http.StatusConflict, "Revoke the host before you remove it.")
 }
 
 func TestADrainingRowOffersResumeThatPostsToTheResumeRoute(t *testing.T) {
@@ -178,17 +178,17 @@ func TestADrainingRowOffersResumeThatPostsToTheResumeRoute(t *testing.T) {
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
-	if row := rowOf(t, a.do(get("Mia", "/machines")).body, id); strings.Contains(row, "Resume") {
-		t.Errorf("a machine in service offers Resume: %s", row)
+	if row := rowOf(t, a.do(get("Mia", "/hosts")).body, id); strings.Contains(row, "Resume") {
+		t.Errorf("a host in service offers Resume: %s", row)
 	}
 	a.act("Mia", id, "drain").has(t, http.StatusOK)
-	row := rowOf(t, a.do(get("Mia", "/machines")).body, id)
-	if !strings.Contains(row, `hx-post="/api/machines/`+id+`/resume"`) {
+	row := rowOf(t, a.do(get("Mia", "/hosts")).body, id)
+	if !strings.Contains(row, `hx-post="/api/hosts/`+id+`/resume"`) {
 		t.Errorf("the draining row's Resume does not post to its route: %s", row)
 	}
 	a.act("Mia", id, "resume").has(t, http.StatusOK)
-	if row := rowOf(t, a.do(hx(get("Mia", "/api/machines"))).body, id); strings.Contains(row, "Resume") {
-		t.Errorf("a resumed machine still offers Resume: %s", row)
+	if row := rowOf(t, a.do(hx(get("Mia", "/api/hosts"))).body, id); strings.Contains(row, "Resume") {
+		t.Errorf("a resumed host still offers Resume: %s", row)
 	}
 }
 
@@ -203,13 +203,13 @@ func menuOf(row string) []string {
 func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, withPublicURL)
-	add := a.do(hx(req{method: http.MethodPost, path: "/api/machines", person: "Mia"}))
-	add.has(t, http.StatusCreated, "Add a machine", `id="joincmd"`, `<span class="mo-st-pair">moor-runner join</span> <span class="mo-st-pair">-portal https://portal.example.com</span> <span class="mo-st-pair">-id m-`, "Copy the command", "Done", `data-copy="joincmd"`,
-		"Cancel and revoke", "Waiting for the machine to link.")
+	add := a.do(hx(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"}))
+	add.has(t, http.StatusCreated, "Add a host", `id="joincmd"`, `<span class="mo-st-pair">moor-runner join</span> <span class="mo-st-pair">-portal https://portal.example.com</span> <span class="mo-st-pair">-id m-`, "Copy the command", "Done", `data-copy="joincmd"`,
+		"Cancel and revoke", "Waiting for the host to link.")
 	if !expiryText.MatchString(add.body) {
 		t.Errorf("the box lacks the one line of words under the command: %s", add.body)
 	}
-	if add.header.Get("HX-Trigger") != "machines-changed" {
+	if add.header.Get("HX-Trigger") != "hosts-changed" {
 		t.Errorf("HX-Trigger = %q, the rows must refresh at once", add.header.Get("HX-Trigger"))
 	}
 	m := joinToken.FindStringSubmatch(add.body)
@@ -217,13 +217,13 @@ func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 		t.Fatalf("no token in the join command: %s", add.body)
 	}
 	id := between(t, add.body, `data-machine="`, `"`)
-	if !strings.Contains(add.body, `hx-post="/api/machines/`+id+`/revoke"`) {
-		t.Errorf("Cancel and revoke does not revoke the machine the command is for: %s", add.body)
+	if !strings.Contains(add.body, `hx-post="/api/hosts/`+id+`/revoke"`) {
+		t.Errorf("Cancel and revoke does not revoke the host the command is for: %s", add.body)
 	}
 	for name, r := range map[string]reply{
-		"the page":      a.do(get("Mia", "/machines")),
-		"the rows":      a.do(hx(get("Mia", "/api/machines"))),
-		"the JSON list": a.do(get("Mia", "/api/machines")),
+		"the page":      a.do(get("Mia", "/hosts")),
+		"the rows":      a.do(hx(get("Mia", "/api/hosts"))),
+		"the JSON list": a.do(get("Mia", "/api/hosts")),
 	} {
 		r.has(t, http.StatusOK)
 		r.lacks(t, m[1], "moor-runner join")
@@ -231,9 +231,9 @@ func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 			r.has(t, http.StatusOK, "Joining")
 		}
 	}
-	again := a.do(hx(req{method: http.MethodPost, path: "/api/machines", person: "Mia"}))
+	again := a.do(hx(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"}))
 	if other := joinToken.FindStringSubmatch(again.body); other == nil || other[1] == m[1] {
-		t.Errorf("a second Add machine must give a new token: %v", other)
+		t.Errorf("a second Add host must give a new token: %v", other)
 	}
 }
 
@@ -245,7 +245,7 @@ func TestRowActionsAnswerWithTheToastsOfThePortalPage(t *testing.T) {
 	check := func(r reply, want string) {
 		t.Helper()
 		r.has(t, http.StatusOK, want, `id="notes"`)
-		if r.header.Get("HX-Reswap") != "none" || r.header.Get("HX-Trigger") != "machines-changed" {
+		if r.header.Get("HX-Reswap") != "none" || r.header.Get("HX-Trigger") != "hosts-changed" {
 			t.Errorf("an action must leave the page as it is and refresh the rows: %v", r.header)
 		}
 	}
@@ -258,10 +258,10 @@ func TestRowActionsAnswerWithTheToastsOfThePortalPage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check(a.act("Mia", id, "revoke"), "build-1 revoked. Its 2 running tasks failed with the reason &#34;machine revoked&#34;.")
+	check(a.act("Mia", id, "revoke"), "build-1 revoked. Its 2 running tasks failed with the reason &#34;host revoked&#34;.")
 	check(a.act("Mia", id, "remove"), "build-1 removed.")
 	if _, ok := a.machines("Mia")[id]; ok {
-		t.Error("a removed machine is still listed")
+		t.Error("a removed host is still listed")
 	}
 	lone, token := a.addMachine("Mia")
 	a.join(lone, token, "build-2")
@@ -273,7 +273,7 @@ func TestAnotherMemberIsRefusedEveryActionAndEveryAsk(t *testing.T) {
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
-	const msg = "Only the member who added this machine can change it."
+	const msg = "Only the member who added this host can change it."
 	for _, action := range []string{"drain", "disconnect", "revoke", "remove"} {
 		r := a.act("Ken", id, action)
 		r.has(t, http.StatusForbidden, msg, `id="notes"`)
@@ -281,10 +281,10 @@ func TestAnotherMemberIsRefusedEveryActionAndEveryAsk(t *testing.T) {
 			t.Errorf("a refused %s must not refresh the rows", action)
 		}
 	}
-	a.do(hx(get("Ken", "/api/machines/"+id+"/ask?verb=revoke"))).has(t, http.StatusForbidden, msg)
-	a.do(hx(get("Ken", "/api/machines/"+id+"/menu"))).has(t, http.StatusForbidden, msg)
+	a.do(hx(get("Ken", "/api/hosts/"+id+"/ask?verb=revoke"))).has(t, http.StatusForbidden, msg)
+	a.do(hx(get("Ken", "/api/hosts/"+id+"/menu"))).has(t, http.StatusForbidden, msg)
 	if got := a.machines("Mia")[id]; got.State != "offline" {
-		t.Errorf("a refused member changed the machine: %+v", got)
+		t.Errorf("a refused member changed the host: %+v", got)
 	}
 }
 
@@ -293,16 +293,16 @@ func TestRevokeAndRemoveAskInTheRowBeforeTheyAct(t *testing.T) {
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
-	ask := a.do(hx(get("Mia", "/api/machines/"+id+"/ask?verb=revoke")))
-	ask.has(t, http.StatusOK, "Revoke build-1?", `hx-post="/api/machines/`+id+`/revoke"`, "Keep", `hx-get="/api/machines/`+id+`/menu"`, `id="act-`+id+`"`)
+	ask := a.do(hx(get("Mia", "/api/hosts/"+id+"/ask?verb=revoke")))
+	ask.has(t, http.StatusOK, "Revoke build-1?", `hx-post="/api/hosts/`+id+`/revoke"`, "Keep", `hx-get="/api/hosts/`+id+`/menu"`, `id="act-`+id+`"`)
 	ask.lacks(t, "menuitem")
-	a.do(hx(get("Mia", "/api/machines/"+id+"/ask?verb=remove"))).has(t, http.StatusConflict, "Revoke the machine before you remove it.")
-	a.do(hx(get("Mia", "/api/machines/"+id+"/ask?verb=drain"))).has(t, http.StatusNotFound)
-	a.do(hx(get("Mia", "/api/machines/nope/ask?verb=revoke"))).has(t, http.StatusNotFound)
+	a.do(hx(get("Mia", "/api/hosts/"+id+"/ask?verb=remove"))).has(t, http.StatusConflict, "Revoke the host before you remove it.")
+	a.do(hx(get("Mia", "/api/hosts/"+id+"/ask?verb=drain"))).has(t, http.StatusNotFound)
+	a.do(hx(get("Mia", "/api/hosts/nope/ask?verb=revoke"))).has(t, http.StatusNotFound)
 	a.act("Mia", id, "revoke").has(t, http.StatusOK)
-	rm := a.do(hx(get("Mia", "/api/machines/"+id+"/ask?verb=remove")))
-	rm.has(t, http.StatusOK, "Remove build-1?", `hx-delete="/api/machines/`+id+`"`, "Keep")
-	menu := a.do(hx(get("Mia", "/api/machines/"+id+"/menu")))
+	rm := a.do(hx(get("Mia", "/api/hosts/"+id+"/ask?verb=remove")))
+	rm.has(t, http.StatusOK, "Remove build-1?", `hx-delete="/api/hosts/`+id+`"`, "Keep")
+	menu := a.do(hx(get("Mia", "/api/hosts/"+id+"/menu")))
 	menu.has(t, http.StatusOK, `id="act-`+id+`"`, "Remove")
 	menu.lacks(t, "Revoke build-1?")
 }
@@ -311,21 +311,21 @@ func TestTheMachineStreamTellsOfAChangeOnAnotherPortalAndOfNothingElse(t *testin
 	t.Parallel()
 	a := newApp(t, withPublicURL)
 	b := a.peer()
-	page := a.do(get("Mia", "/machines"))
-	stamp := between(t, page.body, `sse-connect="/api/machines/events?since=`, `"`)
-	page.has(t, http.StatusOK, `hx-trigger="sse:machines[`, `machines-changed from:body"`, `hx-get="/api/machines"`)
-	changes := streamOf(t, b.handler, "/api/machines/events?since="+stamp, nil)
+	page := a.do(get("Mia", "/hosts"))
+	stamp := between(t, page.body, `sse-connect="/api/hosts/events?since=`, `"`)
+	page.has(t, http.StatusOK, `hx-trigger="sse:hosts[`, `hosts-changed from:body"`, `hx-get="/api/hosts"`)
+	changes := streamOf(t, b.handler, "/api/hosts/events?since="+stamp, nil)
 	quiet(t, changes, 1500*time.Millisecond)
 	a.addMachine("Mia")
 	f := next(t, changes)
-	if f.typ != "machines" || f.data == "" || f.data == stamp {
-		t.Errorf("machines event = %+v, stamp was %q", f, stamp)
+	if f.typ != "hosts" || f.data == "" || f.data == stamp {
+		t.Errorf("hosts event = %+v, stamp was %q", f, stamp)
 	}
-	stale := streamOf(t, b.handler, "/api/machines/events?since=0.0", nil)
-	if f := next(t, stale); f.typ != "machines" {
+	stale := streamOf(t, b.handler, "/api/hosts/events?since=0.0", nil)
+	if f := next(t, stale); f.typ != "hosts" {
 		t.Errorf("a stream opened with an old stamp must tell at once, got %+v", f)
 	}
-	a.do(get("", "/api/machines/events")).has(t, http.StatusUnauthorized)
+	a.do(get("", "/api/hosts/events")).has(t, http.StatusUnauthorized)
 }
 
 func TestARowGoesOnlineAndCountsItsTasksOnTheNextRefresh(t *testing.T) {
@@ -334,18 +334,18 @@ func TestARowGoesOnlineAndCountsItsTasksOnTheNextRefresh(t *testing.T) {
 	p.withRepos()
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")
-	before := p.do(hx(get("Mia", "/api/machines")))
+	before := p.do(hx(get("Mia", "/api/hosts")))
 	before.has(t, http.StatusOK, "Offline")
 	if got := before.header.Get("Vary"); !strings.Contains(got, "HX-Request") {
 		t.Errorf("Vary = %q, the same URL answers JSON and a fragment", got)
 	}
 	m.run(t, p.addr)
 	eventually(t, "the row online", func() bool {
-		return strings.Contains(rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id), ">Online</span>")
+		return strings.Contains(rowOf(t, p.do(hx(get("Mia", "/api/hosts"))).body, m.id), ">Online</span>")
 	})
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
-	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
+	row := rowOf(t, p.do(hx(get("Mia", "/api/hosts"))).body, m.id)
 	if !strings.Contains(row, `<td data-align="end" data-kind="numeric">1</td>`) {
 		t.Errorf("the row does not count its running task: %s", row)
 	}
@@ -395,18 +395,18 @@ func TestAMachineShowsUpdatingWhileTheOfferIsStillOut(t *testing.T) {
 	p := updatingReplica(t)
 	m := enrol(t, p, "host-a")
 	_, end := m.runUpdating(t, p.addr)
-	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
+	row := rowOf(t, p.do(hx(get("Mia", "/api/hosts"))).body, m.id)
 	for _, want := range []string{">Updating</span>", "Updating to 1.0.0-nightly.9."} {
 		if !strings.Contains(row, want) {
-			t.Errorf("the row of a machine whose update is out lacks %q: %s", want, row)
+			t.Errorf("the row of a host whose update is out lacks %q: %s", want, row)
 		}
 	}
 	if state, build := updateOf(t, p, m.id); state != "updating" || build != "1.0.0-nightly.9" {
-		t.Errorf("the JSON of a machine whose update is out: %q to %q", state, build)
+		t.Errorf("the JSON of a host whose update is out: %q to %q", state, build)
 	}
 	end(errors.New("no space left on device"))
 	eventually(t, "the row says the swap failed", func() bool {
-		row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
+		row := rowOf(t, p.do(hx(get("Mia", "/api/hosts"))).body, m.id)
 		return strings.Contains(row, "Not updated to 1.0.0-nightly.9: no space left on device") && strings.Contains(row, ">Online</span>")
 	})
 }
@@ -417,11 +417,11 @@ func TestAMachineTheRunnerRefusedToUpdateSaysWhyOnItsRow(t *testing.T) {
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)
 	eventually(t, "the row says the runner refused the update", func() bool {
-		return strings.Contains(rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id), "Not updated to 1.0.0-nightly.9: this runner does not update itself")
+		return strings.Contains(rowOf(t, p.do(hx(get("Mia", "/api/hosts"))).body, m.id), "Not updated to 1.0.0-nightly.9: this runner does not update itself")
 	})
-	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
+	row := rowOf(t, p.do(hx(get("Mia", "/api/hosts"))).body, m.id)
 	if !strings.Contains(row, ">Online</span>") || strings.Contains(row, "updating") {
-		t.Errorf("a machine that refused the update must stay online, not updating: %s", row)
+		t.Errorf("a host that refused the update must stay online, not updating: %s", row)
 	}
 	if state, _ := updateOf(t, p, m.id); state != "refused" {
 		t.Errorf("the JSON of a refused update says %q", state)
@@ -431,7 +431,7 @@ func TestAMachineTheRunnerRefusedToUpdateSaysWhyOnItsRow(t *testing.T) {
 // updateOf reads the update state and build the machines JSON gives the machine.
 func updateOf(t *testing.T, p *replica, id string) (state, build string) {
 	t.Helper()
-	r := p.do(get("Mia", "/api/machines"))
+	r := p.do(get("Mia", "/api/hosts"))
 	r.has(t, http.StatusOK)
 	var out struct {
 		Machines []struct {
@@ -440,7 +440,7 @@ func updateOf(t *testing.T, p *replica, id string) (state, build string) {
 				State string `json:"state"`
 				Build string `json:"build"`
 			} `json:"update"`
-		} `json:"machines"`
+		} `json:"hosts"`
 	}
 	if err := json.Unmarshal([]byte(r.body), &out); err != nil {
 		t.Fatal(err)
@@ -450,6 +450,6 @@ func updateOf(t *testing.T, p *replica, id string) (state, build string) {
 			return m.Update.State, m.Update.Build
 		}
 	}
-	t.Fatalf("no machine %s in %s", id, r.body)
+	t.Fatalf("no host %s in %s", id, r.body)
 	return "", ""
 }

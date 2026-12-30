@@ -251,7 +251,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Get("/tasks", s.tasksPage)
 		r.With(s.onTask(seeTask)).Get("/tasks/{id}", s.runPage)
 		r.With(s.onTask(seeTask)).Get("/tasks/{id}/{part}", s.runPage)
-		r.Get("/machines", s.machinesPage)
+		r.Get("/hosts", s.machinesPage)
 		r.Get("/settings", s.settingsPage)
 		r.Get("/settings/connections", s.connectionsPage)
 		r.Get("/settings/network", s.networkPage)

@@ -28,7 +28,7 @@ func TestStartingTheDeskAndBoxShowsEachPullTheContainersAndWhenEachIsReady(t *te
 		note(sec(56), domain.PhaseStarted, "").note(sec(70), domain.PhaseBox, "").note(sec(80), domain.PhaseDesk, "build-1").
 		note(sec(83), domain.PhaseCheckout, "main at 5f0e2b1").note(sec(84), domain.PhasePrompt, "").state(sec(84), domain.Starting, domain.Running, "up")
 	want := []string{
-		"Wait for a machine 6s queued at 11:42:03/picked by build-1 at 11:42:09",
+		"Wait for a host 6s queued at 11:42:03/picked by build-1 at 11:42:09",
 		"Pull moor-fresh-box:rv 4s took 3.1s",
 		"Pull moor-fresh-desk:rv 42s took 41.2s",
 		"Start the containers 4s ",
@@ -51,7 +51,7 @@ func TestTheWarmStateLineLeadsTheContainersStepUnderSetUp(t *testing.T) {
 	line := "Warm state 3f9a2c from main at 8d1e04f, built 2 days ago"
 	s := started(&script{id: "145"}).note(sec(7), domain.PhaseWarm, line).
 		note(sec(8), domain.PhaseStarted, "").note(sec(15), domain.PhaseBox, "").note(sec(17), domain.PhaseDesk, "build-1")
-	if got := stepLines(t, s); len(got) < 2 || got[1] != "Start the containers 2s "+line+"/images already on the machine" {
+	if got := stepLines(t, s); len(got) < 2 || got[1] != "Start the containers 2s "+line+"/images already on the host" {
 		t.Fatalf("steps = %q", got)
 	}
 	older := started(&script{id: "145"}).note(sec(7), domain.PhaseWarm, "Cold: "+domain.ColdNone).note(sec(9), domain.PhaseBox, "")
@@ -64,7 +64,7 @@ func TestAWarmFailureTheLineCutFollowsInFullOnItsOwnLine(t *testing.T) {
 	line, reason := "Cold: "+domain.ColdFailed+". A newer build, abcdef, failed: check out: fatal…", "check out: fatal: clone of 'git@example.org:org/lib.git' failed"
 	s := started(&script{id: "145"}).note(sec(7), domain.PhaseWarm, line+"\n"+reason).
 		note(sec(8), domain.PhaseStarted, "").note(sec(15), domain.PhaseBox, "").note(sec(17), domain.PhaseDesk, "build-1")
-	if got := stepLines(t, s); len(got) < 2 || got[1] != "Start the containers 2s "+line+"/"+reason+"/images already on the machine" {
+	if got := stepLines(t, s); len(got) < 2 || got[1] != "Start the containers 2s "+line+"/"+reason+"/images already on the host" {
 		t.Fatalf("steps = %q", got)
 	}
 }
@@ -95,16 +95,16 @@ func TestAStartThatPulledNothingSaysTheImagesWereAlreadyOnTheMachine(t *testing.
 	s := started(&script{id: "145"}).
 		note(sec(8), domain.PhaseStarted, "").note(sec(15), domain.PhaseBox, "").note(sec(17), domain.PhaseDesk, "build-1")
 	got := stepLines(t, s)
-	if len(got) < 2 || got[1] != "Start the containers 2s images already on the machine" {
-		t.Fatalf("steps = %q, want the containers step to say the images were already on the machine", got)
+	if len(got) < 2 || got[1] != "Start the containers 2s images already on the host" {
+		t.Fatalf("steps = %q, want the containers step to say the images were already on the host", got)
 	}
 	var html strings.Builder
 	step := partOf(t, buildRun(taskIn("145", domain.Running), s.rows, start.Add(min2(2, 0))), "setup").Steps[1]
 	if err := stepRow("setup", 1, step).Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
-	if got := html.String(); !strings.Contains(got, "images already on the machine") || strings.Contains(got, "Nothing to show yet.") {
-		t.Errorf("the step renders %q, want the images already on the machine and not the empty-log text", got)
+	if got := html.String(); !strings.Contains(got, "images already on the host") || strings.Contains(got, "Nothing to show yet.") {
+		t.Errorf("the step renders %q, want the images already on the host and not the empty-log text", got)
 	}
 }
 
@@ -113,7 +113,7 @@ func TestAStartThatPulledKeepsItsPullLinesAndNeverSaysTheImagesWereOnTheMachine(
 		note(sec(8), domain.PhasePulling, "moor-fresh-box:rv").note(sec(50), domain.PhasePulled, "moor-fresh-box:rv in 41.9s").
 		note(sec(56), domain.PhaseStarted, "")
 	got := strings.Join(stepLines(t, s), "\n")
-	if !strings.Contains(got, "Pull moor-fresh-box:rv 44s took 41.9s") || strings.Contains(got, "already on the machine") {
+	if !strings.Contains(got, "Pull moor-fresh-box:rv 44s took 41.9s") || strings.Contains(got, "already on the host") {
 		t.Errorf("steps = %q", got)
 	}
 }

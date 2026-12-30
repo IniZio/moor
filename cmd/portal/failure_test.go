@@ -40,8 +40,8 @@ func TestAFailedTaskLeadsWithAPlainLineANextStepAndFoldsTheRawReason(t *testing.
 	cases := []struct {
 		name, from, reason, line, next string
 	}{
-		{"no machine", "running", "machine revoked", "The machine running this task went away.", "A new run starts on a machine that is online."},
-		{"no machine left the containers", "running", "the task containers are gone from its machine", "The machine running this task went away.", "A new run starts on a machine that is online."},
+		{"no host", "running", "host revoked", "The host running this task went away.", "A new run starts on a host that is online."},
+		{"no host left the containers", "running", "the task containers are gone from its host", "The host running this task went away.", "A new run starts on a host that is online."},
 		{"checkout", "starting", "check out github.com/example-org/shop-web: fatal: repository not found", "The Box could not check out the repository.", "Check that the repository still exists and the app can read it, then re-run it."},
 		{"setup", "starting", "setup failed: make: *** [setup] Error 2", "The Box did not finish its setup.", "Fix the setup command, then re-run it."},
 		{"out of memory", "running", "Box container exited with code 137 (OOMKilled, limit 8 GiB)", "The Box ran out of memory.", "Re-run it with a smaller task, such as one page at a time."},

@@ -176,7 +176,7 @@ func (s *Service) linked(ctx context.Context) ([]domain.RunnerID, error) {
 func (s *Service) linkedMachines(ctx context.Context) ([]domain.Machine, error) {
 	ms, err := s.cfg.Machines.Machines(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("machines: %w", err)
+		return nil, fmt.Errorf("hosts: %w", err)
 	}
 	now := s.cfg.Clock.Now()
 	return slices.DeleteFunc(ms, func(m domain.Machine) bool { return m.State(now) != domain.MachineLinked }), nil
@@ -216,7 +216,7 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 	for _, m := range machines {
 		on, known := box(m)
 		if !known {
-			s.cfg.Log.Info("no warm state: the machine is revoked, or has not named its Box image and layout yet", "repo", repo, "machine", m)
+			s.cfg.Log.Info("no warm state: the host is revoked, or has not named its Box image and layout yet", "repo", repo, "machine", m)
 			continue
 		}
 		row.Machine, row.Key, row.Box, row.Dir = m, on.Key(), on.Box, on.Dir
@@ -278,7 +278,7 @@ func (s *Service) inputsOn(ctx context.Context, in domain.WarmInputs) (func(doma
 	}
 	ms, err := s.cfg.Machines.Machines(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("machines: %w", err)
+		return nil, fmt.Errorf("hosts: %w", err)
 	}
 	return func(id domain.RunnerID) (domain.WarmInputs, bool) {
 		i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == id })

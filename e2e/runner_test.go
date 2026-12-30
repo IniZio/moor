@@ -63,7 +63,7 @@ func joined(t *testing.T, pt *portal, runnerBin, keyFile string) string {
 	var added struct {
 		JoinCommand string `json:"join_command"`
 	}
-	pt.call(t, "POST", "/api/machines", nil, &added)
+	pt.call(t, "POST", "/api/hosts", nil, &added)
 	m := joinLine.FindStringSubmatch(added.JoinCommand)
 	if m == nil {
 		t.Fatalf("join command %q", added.JoinCommand)
@@ -77,9 +77,9 @@ func joined(t *testing.T, pt *portal, runnerBin, keyFile string) string {
 
 func machineState(t *testing.T, pt *portal, id string) string {
 	var rows struct {
-		Machines []struct{ ID, State string } `json:"machines"`
+		Machines []struct{ ID, State string } `json:"hosts"`
 	}
-	pt.call(t, "GET", "/api/machines", nil, &rows)
+	pt.call(t, "GET", "/api/hosts", nil, &rows)
 	for _, r := range rows.Machines {
 		if r.ID == id {
 			return r.State

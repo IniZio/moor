@@ -94,10 +94,10 @@ var waitNotes = map[domain.WaitKind]waitNote{
 		return string(a.Spec.Name) + " #" + string(a.ID)
 	}},
 	domain.WaitMachineSmall: {domain.PhaseQueuedForMachine, func(h *holding, _ *queueRead, t domain.Task, v domain.PlaceVerdict) string {
-		return fmt.Sprintf("waits for a machine with %d slots; %s has %d", t.Slots(), h.id, v.Slots)
+		return fmt.Sprintf("waits for a host with %d slots; %s has %d", t.Slots(), h.id, v.Slots)
 	}},
 	domain.WaitOtherMachine: {domain.PhaseQueuedForMachine, func(_ *holding, _ *queueRead, _ domain.Task, v domain.PlaceVerdict) string {
-		return "waits for " + string(v.Machine) + ", the machine it prepares"
+		return "waits for " + string(v.Machine) + ", the host it prepares"
 	}},
 	domain.WaitRunnerOld: {domain.PhaseQueuedForRunner, func(_ *holding, _ *queueRead, _ domain.Task, v domain.PlaceVerdict) string {
 		return v.Detail

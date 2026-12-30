@@ -32,7 +32,7 @@ func (k *keepRig) wantNotedOnce(t *testing.T, id domain.TaskID, why string) {
 func (k *keepRig) wantNotNoted(t *testing.T, id domain.TaskID, why string) {
 	t.Helper()
 	if slices.Contains(k.noteTexts(id), why) {
-		t.Errorf("%s, which the machine keeps, was noted released", id)
+		t.Errorf("%s, which the host keeps, was noted released", id)
 	}
 }
 
@@ -80,7 +80,7 @@ func TestAMachineHoldingMoreEndedTasksThanItKeepsReleasesTheEarliestEndedWithANo
 	if got, want := slices.Compact(slices.Sorted(slices.Values(k.link.rels))), []string{"t1", "t2"}; !slices.Equal(got, want) {
 		t.Fatalf("released %v, want the two that ended earliest, %v, and never the running t5", k.link.rels, want)
 	}
-	const why = "containers released: the machine keeps its 2 most recent ended tasks"
+	const why = "containers released: the host keeps its 2 most recent ended tasks"
 	for _, id := range []domain.TaskID{"t1", "t2"} {
 		k.wantNotedOnce(t, id, why)
 	}

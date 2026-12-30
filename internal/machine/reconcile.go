@@ -21,7 +21,7 @@ import (
 func (h *holding) reconcile(ctx context.Context) error {
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
-		return fmt.Errorf("tasks on the machine: %w", err)
+		return fmt.Errorf("tasks on the host: %w", err)
 	}
 	revived := h.revivedAt(ctx, on)
 	var listed wire.TaskListReply
@@ -49,7 +49,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 func (h *holding) lost(ctx context.Context, t domain.Task, listed []wire.ListedTask, revived map[domain.TaskID]time.Time) error {
 	i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(t.ID) })
 	if i < 0 {
-		return h.fail(ctx, t, "the task's containers are gone from its machine")
+		return h.fail(ctx, t, "the task's containers are gone from its host")
 	}
 	at, read := revived[t.ID]
 	if listed[i].Run != t.Run || h.revives() && !read {
@@ -143,7 +143,7 @@ func (h *holding) act(ctx context.Context, hd held) error {
 		record := func(ctx context.Context, id domain.TaskID) (task.Outcome, error) {
 			return h.c.cfg.Tasks.ReleasedOverCap(ctx, id, h.c.cfg.KeepEnded)
 		}
-		return h.release(ctx, hd.t, f, record, "releasing an ended task past the machine's cap")
+		return h.release(ctx, hd.t, f, record, "releasing an ended task past the host's cap")
 	case stop:
 		if !h.mayGo(ctx, hd.t, f, hd.t.State == domain.Queued && hd.t.Runner == h.id) {
 			return nil
@@ -172,7 +172,7 @@ func (c *Control) Expire(ctx context.Context) {
 func (c *Control) expire(ctx context.Context) error {
 	ms, err := c.cfg.Store.Machines(ctx)
 	if err != nil {
-		return fmt.Errorf("machines: %w", err)
+		return fmt.Errorf("hosts: %w", err)
 	}
 	now := c.cfg.Clock.Now()
 	var errs []error

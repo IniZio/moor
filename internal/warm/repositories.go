@@ -114,7 +114,7 @@ func (s *Service) machineList(ctx context.Context) ([]domain.Machine, error) {
 	}
 	ms, err := s.cfg.Machines.Machines(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("machines: %w", err)
+		return nil, fmt.Errorf("hosts: %w", err)
 	}
 	now := s.cfg.Clock.Now()
 	return slices.DeleteFunc(ms, func(m domain.Machine) bool {

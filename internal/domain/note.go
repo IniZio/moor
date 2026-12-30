@@ -82,7 +82,7 @@ const (
 	// the work trees the task's start record keeps.
 	PhaseQueuedForRunner = "queued for a newer runner"
 	// PhaseQueuedForMachine says another machine left the queued task, which prepares the machine its detail names.
-	PhaseQueuedForMachine = "queued for its machine"
+	PhaseQueuedForMachine = "queued for its host"
 	// PhaseQueuedBehind says a task that another task started waits for the run of the same saved task on the same
 	// repository that was made before it. Its detail is that saved task's name and the run's number.
 	PhaseQueuedBehind = "queued behind"
@@ -142,7 +142,11 @@ const ReasonStopped = "cancelled"
 
 // ReasonMachineRevoked is why a task ended when a person revoked its machine: failed when it had started there, and
 // cancelled when it was a Prepare task still queued for that machine.
-const ReasonMachineRevoked = "machine revoked"
+const ReasonMachineRevoked = "host revoked"
+
+// ReasonMachineRevokedBefore is what ReasonMachineRevoked said before moor said host, which tasks that ended earlier,
+// and a portal copy that has not rolled yet, still store.
+const ReasonMachineRevokedBefore = "machine revoked"
 
 // ReasonIdleDone is why a free-prompt task went to done on its first run: its agent's turn ended cleanly with nothing
 // published, and it did not work again for IdleDone.
@@ -159,7 +163,7 @@ const ReasonWoken = "a message woke it"
 const ReasonWorking = "its agent works again"
 
 // ReasonWokenSlotBack is why an idle threaded task a message woke after it gave up its slot runs again.
-const ReasonWokenSlotBack = "woken by a message, and its machine has a slot for it again"
+const ReasonWokenSlotBack = "woken by a message, and its host has a slot for it again"
 
 // ReasonNoTurn is why a thread's task a message ran is idle again: its runner reported no turn within TurnBeginsWithin.
 const ReasonNoTurn = "no turn began after the last message"

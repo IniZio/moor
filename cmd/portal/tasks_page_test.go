@@ -45,7 +45,7 @@ func TestStartedTasksShowAsOneColumnOfRowsWithTheirState(t *testing.T) {
 	a.do(startJSON("Ken", "example-org/shop-web", "Fix links")).has(t, http.StatusCreated)
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK, `2 tasks`, `href="/tasks/1"`, `href="/tasks/2"`,
-		`Add a coupon &lt;b&gt;field&lt;/b&gt;`, `<span class="mo-mono">example-org/shop-web</span>`, `mo-task-who">Mia</span>`, `mo-task-who">Ken</span>`, `mo-task-age">just now</time>`, `>Queued for a machine</span>`,
+		`Add a coupon &lt;b&gt;field&lt;/b&gt;`, `<span class="mo-mono">example-org/shop-web</span>`, `mo-task-who">Mia</span>`, `mo-task-who">Ken</span>`, `mo-task-age">just now</time>`, `>Queued for a host</span>`,
 		`id="filters"`, `name="q"`, `placeholder="Search tasks"`, `<select id="savedf"`, `>Every saved task</option>`,
 		`<option value="/tasks?from=prompt">From a prompt</option>`, `<option value="/tasks?spec=PR+evidence">PR evidence</option>`,
 		`<option value="/tasks?spec=Dependency+check">Dependency check</option>`, `tasks/broken.yaml`,

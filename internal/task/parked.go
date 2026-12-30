@@ -203,7 +203,7 @@ func (e env) slotBack(t domain.Task, _ Report) (decision, error) {
 		t.Awaits = domain.AwaitsPerson
 		return decision{task: t, rows: []row{note}}, nil
 	}
-	back := op{signal: domain.Answered, reason: "answered, and its machine has a slot for it again"}
+	back := op{signal: domain.Answered, reason: "answered, and its host has a slot for it again"}
 	switch {
 	case t.Awaits == domain.AwaitsWoken && byItself:
 		back = op{signal: domain.Steered, reason: domain.ReasonBeganByItselfSlotBack}

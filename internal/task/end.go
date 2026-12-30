@@ -124,7 +124,7 @@ func (s *Service) ReleasedOverCap(ctx context.Context, id domain.TaskID, keep in
 			return decision{task: t}, err
 		}
 		t.KeepUntil = e.now
-		text := domain.NoteText(domain.PhaseReleased, fmt.Sprintf("the machine keeps its %d most recent ended tasks", keep))
+		text := domain.NoteText(domain.PhaseReleased, fmt.Sprintf("the host keeps its %d most recent ended tasks", keep))
 		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: text}}}}, nil
 	})
 }

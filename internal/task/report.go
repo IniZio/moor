@@ -169,7 +169,7 @@ func (e env) slotTaken(t domain.Task, r Report) (decision, error) {
 		return decision{task: t}, nil
 	}
 	if t.Prepare != nil && t.Prepare.Machine != r.Runner {
-		return decision{}, fmt.Errorf("task %s: %w: it prepares machine %s", t.ID, domain.ErrRefused, t.Prepare.Machine)
+		return decision{}, fmt.Errorf("task %s: %w: it prepares host %s", t.ID, domain.ErrRefused, t.Prepare.Machine)
 	}
 	d, err := e.run(t, op{signal: domain.SlotFree, reason: "slot taken on " + string(r.Runner)})
 	d.task.Runner = r.Runner

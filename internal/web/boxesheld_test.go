@@ -38,7 +38,7 @@ func queuedHolding(boxes int) domain.Task {
 func TestAQueuedTaskThatHoldsTwoBoxesSaysItWaitsForTwoFreeSlots(t *testing.T) {
 	s := &server{deps: Deps{Tasks: parentTask{oneTask{t: queuedHolding(2)}}, Machines: slotsFull{}}}
 	v := s.waitsFor(context.Background(), queuedHolding(2))
-	if v == nil || v.Line() != "Queued for 2 free slots. Every machine's slots are taken by #12." || waitTag(v) != "queued for 2 free slots" {
+	if v == nil || v.Line() != "Queued for 2 free slots. Every host's slots are taken by #12." || waitTag(v) != "queued for 2 free slots" {
 		t.Fatalf("wait = %+v, want the long and the short reason to say 2 free slots", v)
 	}
 	rows := make([]rowView, 1)
@@ -52,7 +52,7 @@ func TestAQueuedTaskThatHoldsOneBoxReadsAsItAlwaysDid(t *testing.T) {
 	s := &server{deps: Deps{Tasks: parentTask{oneTask{t: queuedHolding(0)}}, Machines: slotsFull{}}}
 	for _, boxes := range []int{0, 1} {
 		v := s.waitsFor(context.Background(), queuedHolding(boxes))
-		if v == nil || v.Line() != "Queued for a free slot. Every machine's slots are taken by #12." || waitTag(v) != "queued for a free slot" {
+		if v == nil || v.Line() != "Queued for a free slot. Every host's slots are taken by #12." || waitTag(v) != "queued for a free slot" {
 			t.Errorf("boxes %d: wait = %+v, want a free slot", boxes, v)
 		}
 		rows := make([]rowView, 1)

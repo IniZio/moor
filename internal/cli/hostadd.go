@@ -107,7 +107,7 @@ func (h hostAdd) run(ctx context.Context, s session) error {
 	h.name = cmp(h.name, node)
 	var w wire.Update
 	if err := s.fetch(ctx, http.MethodGet, "/api/runner/release?"+url.Values{"os": {goos}, "arch": {goarch}}.Encode(), nil, &w); err != nil {
-		return fmt.Errorf("the runner for %s/%s: %w; run the command from Add a machine on the host instead", goos, goarch, err)
+		return fmt.Errorf("the runner for %s/%s: %w; run the command from Add a host on the host instead", goos, goarch, err)
 	}
 	bin, err := fetchRunner(ctx, w, goos, goarch)
 	if err != nil {
@@ -155,12 +155,12 @@ func (h hostAdd) check(ctx context.Context) (hostcheck.Facts, error) {
 
 func (h hostAdd) join(ctx context.Context, s session, facts hostcheck.Facts) error {
 	var added struct {
-		Machine struct {
+		Host struct {
 			ID string `json:"id"`
-		} `json:"machine"`
+		} `json:"host"`
 		JoinCommand string `json:"join_command"`
 	}
-	if err := s.fetch(ctx, http.MethodPost, "/api/machines", nil, &added, http.StatusCreated); err != nil {
+	if err := s.fetch(ctx, http.MethodPost, "/api/hosts", nil, &added, http.StatusCreated); err != nil {
 		return fmt.Errorf("add the host: %w", err)
 	}
 	cmd, ok := strings.CutPrefix(added.JoinCommand, runnerrelease.Binary+" join ")
@@ -176,7 +176,7 @@ func (h hostAdd) join(ctx context.Context, s session, facts hostcheck.Facts) err
 		return err
 	}
 	_, _ = io.WriteString(h.env.Out, out+"\n")
-	if err := h.waitLinked(ctx, s, added.Machine.ID, logCommand.FindString(out)); err != nil {
+	if err := h.waitLinked(ctx, s, added.Host.ID, logCommand.FindString(out)); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(h.env.Out, "%s is linked. %s\n", h.name, facts.Summary())
@@ -211,15 +211,15 @@ func (h hostAdd) neverLinked(logs string) error {
 // linked is whether the portal's list of machines, as the Machines page reads it, has the machine linked.
 func (h hostAdd) linked(ctx context.Context, s session, id string) (bool, error) {
 	var list struct {
-		Machines []struct {
+		Hosts []struct {
 			ID    string `json:"id"`
 			State string `json:"state"`
-		} `json:"machines"`
+		} `json:"hosts"`
 	}
-	if err := s.fetch(ctx, http.MethodGet, "/api/machines", nil, &list); err != nil {
+	if err := s.fetch(ctx, http.MethodGet, "/api/hosts", nil, &list); err != nil {
 		return false, fmt.Errorf("ask the portal whether %s is linked: %w", h.name, err)
 	}
-	for _, m := range list.Machines {
+	for _, m := range list.Hosts {
 		if m.ID == id {
 			return m.State == "linked", nil
 		}

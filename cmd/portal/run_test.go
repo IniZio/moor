@@ -165,7 +165,7 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 	noResult.lacks(t, `href="/tasks/7/result"`)
 	a.do(get("Mia", "/tasks/7/activity")).has(t, http.StatusOK, `href="/tasks/7/activity" data-tab="activity" aria-current`, "<dd>Mia · ", "from a prompt", "main at", "5f0e2b1", `id="lock"`)
 	setup := a.do(get("Mia", "/tasks/7/setup"))
-	setup.has(t, http.StatusOK, `href="/tasks/7/activity" data-tab="activity" aria-current`, "Wait for a machine", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
+	setup.has(t, http.StatusOK, `href="/tasks/7/activity" data-tab="activity" aria-current`, "Wait for a host", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
 		"queued at 12:00:00", "picked by build-1 at 12:00:06", "desk up: build-1", "box up: box:dev", ">main<", "at 5f0e2b1", "typed by Mia", "Prompt of 7", "second line")
 }
 

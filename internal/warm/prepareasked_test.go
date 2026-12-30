@@ -40,7 +40,7 @@ func TestAPrepareAThreadsApplyQueuedIsMarkedWithTheThread(t *testing.T) {
 	q, err := r.svc.BuildNowFor(context.Background(), shop, "Mia", "77", 9)
 	r.svc.Wait()
 	if err != nil || !slices.Equal(q.Queued, []string{"build-1", "build-2"}) || len(p.starts) != 2 {
-		t.Fatalf("BuildNowFor: %+v, %v, %d starts, want a Prepare on each machine", q, err, len(p.starts))
+		t.Fatalf("BuildNowFor: %+v, %v, %d starts, want a Prepare on each host", q, err, len(p.starts))
 	}
 	for _, s := range p.starts {
 		if s.Mark.Asked != "77" || s.Mark.Apply != 9 || s.By != "Mia" {
@@ -110,7 +110,7 @@ func TestTheApplysLastPrepareTellsOnceInFixedWords(t *testing.T) {
 	r.step(ready, domain.PrepareStep{From: domain.WarmChecking})
 	r.svc.TaskEnded(ended(ready))
 	got := told()
-	want := "Prepare of " + shop.String() + " ended: failed on 1 of 2 machines (https://moor.test/x)"
+	want := "Prepare of " + shop.String() + " ended: failed on 1 of 2 hosts (https://moor.test/x)"
 	if len(got) != 1 || lineOf(got[0]) != want {
 		t.Errorf("told %+v, want one end whose line is %q", got, want)
 	}
@@ -156,7 +156,7 @@ func TestAnEarlierApplysPreparesCountInNoLaterEnd(t *testing.T) {
 		t.Fatalf("%d starts, want two for each Apply", len(p.starts))
 	}
 	if len(got) != 2 || got[1].Apply != 9 || got[1].Machines != 2 || got[1].Failed != 0 {
-		t.Errorf("told %+v, want Apply 8's end and then Apply 9's, of two machines, both ready", got)
+		t.Errorf("told %+v, want Apply 8's end and then Apply 9's, of two hosts, both ready", got)
 	}
 }
 

@@ -48,7 +48,7 @@ func newWarmRigWith(t *testing.T, opt func(*config), files map[string]string, sp
 	m := enrol(t, p, "host-a")
 	m.host.warmOutput = "installed 41 packages\nall set"
 	m.run(t, p.addr)
-	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
+	eventually(t, "the host linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
 	_, db := p.tasks()
 	eventually(t, "the runner's layout noted, which a build waits for", func() bool {
 		ms, err := db.Machines(context.Background())
@@ -103,7 +103,7 @@ func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAnd
 		}
 	}
 	if body := r.shopRow(); !strings.Contains(body, "host-a") || !strings.Contains(body, ">None yet<") {
-		t.Errorf("the shop page does not list its machine and that it has no build yet: %s", body)
+		t.Errorf("the shop page does not list its host and that it has no build yet: %s", body)
 	}
 	if docs := repoRow(t, page.body, "repo-github-com-example-org-docs"); !strings.Contains(docs, "make docs") {
 		t.Errorf("a repository with only a home folder is not listed with its setup command: %s", docs)
@@ -149,7 +149,7 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 					State, Failure, Output string
 					ImageBytes             int64 `json:"image_bytes"`
 				} `json:"last"`
-			} `json:"machines"`
+			} `json:"hosts"`
 		} `json:"repository"`
 	}
 	one := r.do(get("Mia", "/api/repositories/github.com/example-org/shop-web"))
@@ -159,7 +159,7 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 	}
 	m := got.Repository.Machines[0]
 	if m.Ready.State != "ready" || m.Ready.Branch != "main" || m.Last.State != "failed" || !strings.Contains(m.Last.Output, "step one\nboom") || !strings.Contains(m.Warm, "Ready, built") {
-		t.Errorf("machine JSON = %+v", m)
+		t.Errorf("host JSON = %+v", m)
 	}
 	list := r.do(get("Mia", "/api/repositories"))
 	list.has(t, http.StatusOK, `"repositories":[`, `"repository":"github.com/example-org/shop-web"`, `"setup":"make setup"`)
@@ -181,10 +181,10 @@ func TestBuildNowRefusesInPlainWordsAndAnUnknownRepositoryIsNotFound(t *testing.
 	r.do(req{method: http.MethodPost, path: shopBuild}).has(t, http.StatusUnauthorized)
 	r.do(get("", "/api/repositories")).has(t, http.StatusUnauthorized)
 	r.m.stop()
-	eventually(t, "the machine offline", func() bool { return r.machines("Mia")[r.m.id].State == "offline" })
-	r.do(req{method: http.MethodPost, path: shopBuild, person: "Mia"}).has(t, http.StatusConflict, "No machine is online to build on.")
+	eventually(t, "the host offline", func() bool { return r.machines("Mia")[r.m.id].State == "offline" })
+	r.do(req{method: http.MethodPost, path: shopBuild, person: "Mia"}).has(t, http.StatusConflict, "No host is online to build on.")
 	if body := r.shopRow(); !strings.Contains(body, "offline") {
-		t.Errorf("an offline machine is not marked: %s", body)
+		t.Errorf("an offline host is not marked: %s", body)
 	}
 }
 

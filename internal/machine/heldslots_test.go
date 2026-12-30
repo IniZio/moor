@@ -50,7 +50,7 @@ func TestAQueuedTaskThatHoldsTwoSlotsWaitsForTwoFreeSlots(t *testing.T) {
 	k.queueHolding("q1", 2)
 	k.place()
 	if got := k.load("q1"); got.State != domain.Queued || k.link.started("q1") {
-		t.Fatalf("q1, which holds two slots, is %s on a machine with one free slot, want queued", got.State)
+		t.Fatalf("q1, which holds two slots, is %s on a host with one free slot, want queued", got.State)
 	}
 	k.end("a1")
 	k.place()
@@ -115,7 +115,7 @@ func TestATaskStartsABoxInsideTheSlotsItHoldsOnAMachineWithMoreSlotsTakenThanItH
 func TestATaskIsRefusedABoxBeyondWhatItHoldsWhenTheSlotsAreHeld(t *testing.T) {
 	k := twoSlotRig(t)
 	out := k.ensureNamed("api", false)
-	want := "this machine has no free slot for Box api: its 3 slots are held by 2 running tasks. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\""
+	want := "this host has no free slot for Box api: its 3 slots are held by 2 running tasks. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\""
 	if out.Result != BoxStartFailed || out.Reason != want {
 		t.Fatalf("t1's second Box got %+v, want refused: %q", out, want)
 	}
@@ -127,7 +127,7 @@ func TestTheRefusalNamesARunningBoxOfATaskThatHoldsNoSlot(t *testing.T) {
 	k.link.parts["t2"] = []wire.ListedPart{{Name: "desk", State: "running"}, {Name: "box", State: "running"}}
 	k.link.parts["k0"] = []wire.ListedPart{{Name: "desk", State: "running"}, {Name: "box", State: "exited"}, {Name: "box-api", State: "running"}}
 	out := k.ensureNamed("web", false)
-	want := "this machine has no free slot for Box web: its 3 slots are held by 2 running tasks and 1 more running Box. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\""
+	want := "this host has no free slot for Box web: its 3 slots are held by 2 running tasks and 1 more running Box. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\""
 	if out.Result != BoxStartFailed || out.Reason != want {
 		t.Fatalf("t1's second Box got %+v, want refused: %q", out, want)
 	}
@@ -139,13 +139,13 @@ func TestATaskThatHoldsMoreSlotsThanTheMachineHasIsNotedAndTheNextOneStarts(t *t
 	k.queueHolding("q2", 1)
 	k.place()
 	if got := k.load("q1"); got.State != domain.Queued || k.link.started("q1") {
-		t.Fatalf("q1, which holds four, is %s on a machine of three slots, want queued", got.State)
+		t.Fatalf("q1, which holds four, is %s on a host of three slots, want queued", got.State)
 	}
 	if n := k.notes("q1", domain.PhaseQueuedForMachine); n != 1 {
 		t.Fatalf("q1 has %d notes of %q, want one", n, domain.PhaseQueuedForMachine)
 	}
 	if !k.link.started("q2") {
-		t.Fatal("q2 did not start after the task the machine passed")
+		t.Fatal("q2 did not start after the task the host passed")
 	}
 }
 

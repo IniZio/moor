@@ -29,7 +29,7 @@ var idRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 // host can serve more than one portal, and the id may not leave the unit folder.
 func unitFor(exe string, o options) (unit, error) {
 	if !idRE.MatchString(o.id) {
-		return unit{}, fmt.Errorf("machine id %q cannot name a service", o.id)
+		return unit{}, fmt.Errorf("host id %q cannot name a service", o.id)
 	}
 	argv := []string{exe, "-portal", o.portal, "-id", o.id, "-key", o.keyFile, "-prefix", o.prefix}
 	for _, f := range []struct{ flag, image string }{{"-box-image", o.images.Box}, {"-desk-image", o.images.Desk}, {"-relay-image", o.images.Relay}, {"-proxy-image", o.images.Proxy}} {

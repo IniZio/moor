@@ -160,7 +160,7 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 func fieldsOf(t domain.Task) []inboxField {
 	out := []inboxField{{Name: "State", Value: stateLabel(t)}}
 	if t.Runner != "" {
-		out = append(out, inboxField{Name: "Machine", Value: string(t.Runner), Mono: true})
+		out = append(out, inboxField{Name: "Host", Value: string(t.Runner), Mono: true})
 	}
 	if t.Harness != "" {
 		out = append(out, inboxField{Name: "Agent", Value: t.Harness})

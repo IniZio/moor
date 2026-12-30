@@ -43,7 +43,7 @@ func TestATaskRunsOnTheImagesThePortalNamesNotTheRunnersFlags(t *testing.T) {
 			t.Errorf("the %s runs %v, want the portal's %s", part, got, want)
 		}
 	}
-	pt.call(t, "POST", "/api/machines/"+id+"/revoke", nil, nil)
+	pt.call(t, "POST", "/api/hosts/"+id+"/revoke", nil, nil)
 	select {
 	case err := <-sh.done:
 		must(t, err)

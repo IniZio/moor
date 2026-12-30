@@ -172,7 +172,7 @@ func TestARunnerErrorWithNoMessageEndsTheBuildFailed(t *testing.T) {
 		}
 		<-l.sent
 		h.wg.Wait()
-		if got := q.endings(); len(got) != 1 || got[0] != "k1 the machine reported an error with no message" {
+		if got := q.endings(); len(got) != 1 || got[0] != "k1 the host reported an error with no message" {
 			t.Errorf("message %q: endings %q", msg, got)
 		}
 	}

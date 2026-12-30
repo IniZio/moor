@@ -207,9 +207,9 @@ const wantThreadTable = `174 rows, 52 differ
 10d done on an error, reopened, turn ends thread develop: running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running,running>running
 11 idle done, reopened, publishes v1     thread develop: running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
-                                                now:     error task person-1: transition refused: this thread gave up its machine slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again
+                                                now:     error task person-1: transition refused: this thread gave up its host slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again
 11b same, then review turn ends          thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>done,done>running,running>done
-                                                now:     error task person-1: transition refused: this thread gave up its machine slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again
+                                                now:     error task person-1: transition refused: this thread gave up its host slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again
 12b failed with v1 before its turn ended, reopened thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>failed,failed>queued,queued>starting,starting>running,running>done
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>failed,failed>queued,queued>starting,starting>running,running>running
 13b same, then review turn ends          thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>failed,failed>queued,queued>starting,starting>running,running>done
@@ -235,7 +235,7 @@ const wantThreadTable = `174 rows, 52 differ
 24 idle for ten minutes                  thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>running,running>waiting awaits=idle-parked
 25 parked, a message, slot back          thread develop: running reason="someone else typed" delivers=[] typed=0 path=starting>running,running>done,done>running awaits=
-                                                now:     running reason="woken by a message, and its machine has a slot for it again" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>running awaits=
+                                                now:     running reason="woken by a message, and its host has a slot for it again" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>running awaits=
 26 parked, woken, turn ends              thread develop: done reason="answered in the session; no new version" delivers=[] typed=0 path=starting>running,running>done,done>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>running,running>waiting awaits=idle
 27 idle for a day                        thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
@@ -273,5 +273,5 @@ const wantThreadTable = `174 rows, 52 differ
 44 idle, a line, a working line, the time passes thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
                                                 now:     running reason="a message woke it" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
 45 parked, publishes                     thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
-                                                now:     error task person-1: transition refused: this thread gave up its machine slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again awaits=woken
+                                                now:     error task person-1: transition refused: this thread gave up its host slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again awaits=woken
 `

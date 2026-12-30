@@ -189,7 +189,7 @@ func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.Bo
 // startRunning starts the Box name of the running task t.
 func (h *holding) startRunning(ctx context.Context, t domain.Task, name domain.BoxName, fresh bool, reason string) (BoxOutcome, error) {
 	if (name != domain.MainBox || fresh) && h.proto < wire.ProtoNamedBox {
-		return BoxOutcome{Result: BoxStartFailed, Reason: "this task's machine runs one Box per task: its runner is older than named and fresh Boxes"}, nil
+		return BoxOutcome{Result: BoxStartFailed, Reason: "this task's host runs one Box per task: its runner is older than named and fresh Boxes"}, nil
 	}
 	if !h.boxOps() {
 		return BoxOutcome{Result: BoxWasRunning}, nil
@@ -289,7 +289,7 @@ func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxN
 	}
 	var listed wire.TaskListReply
 	if err := call(ctx, h.link, wire.KindTaskList, wire.TaskList{}, &listed); err != nil {
-		return "", fmt.Errorf("box of %s: list the machine's tasks: %w", t.ID, err)
+		return "", fmt.Errorf("box of %s: list the host's tasks: %w", t.ID, err)
 	}
 	i := slices.IndexFunc(listed.Tasks, func(lt wire.ListedTask) bool { return lt.Task == string(t.ID) })
 	if i >= 0 && slices.Contains(runningBoxes(listed.Tasks[i]), name) {
@@ -297,14 +297,14 @@ func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxN
 	}
 	m, err := h.c.cfg.Store.Machine(ctx, h.id)
 	if err != nil {
-		return "", fmt.Errorf("box of %s: read machine: %w", t.ID, err)
+		return "", fmt.Errorf("box of %s: read host: %w", t.ID, err)
 	}
 	if m.Update.State == domain.UpdateUpdating {
-		return "", fmt.Errorf("box %s of %s: the machine restarts for an update: %w", name, t.ID, domain.ErrLinkMoving)
+		return "", fmt.Errorf("box %s of %s: the host restarts for an update: %w", name, t.ID, domain.ErrLinkMoving)
 	}
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
-		return "", fmt.Errorf("box of %s: tasks on the machine: %w", t.ID, err)
+		return "", fmt.Errorf("box of %s: tasks on the host: %w", t.ID, err)
 	}
 	hs := holders(on)
 	up := wire.ListedTask{Fence: fenceOf(t), Parts: []wire.ListedPart{{Name: name.Part(), State: "running"}}}
@@ -323,7 +323,7 @@ func noFreeSlot(name domain.BoxName, slots, tasks, loose int) string {
 	if loose > 0 {
 		by += " and " + counted(loose, "more running Box", "more running Boxes")
 	}
-	return fmt.Sprintf("this machine has no free slot for Box %s: its %d slots are held by %s. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\"", name, slots, by)
+	return fmt.Sprintf("this host has no free slot for Box %s: its %d slots are held by %s. A saved task that needs more than one Box at once declares it with the boxes key, as in \"boxes: 2\"", name, slots, by)
 }
 
 func counted(n int, one, many string) string {

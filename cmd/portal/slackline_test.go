@@ -62,10 +62,10 @@ func TestAThreadsStatusSaysItWaitsForASlot(t *testing.T) {
 	}
 	t.Logf("task %s queued first: %q", one.Task, posted[0].Text)
 	t.Logf("task %s queued second: %q", two.Task, posted[1].Text)
-	if want := watched("*shop-web* · Fix the login copy · Waiting for a free machine slot · runs on Kai's key · may read and push · <https://moor.test/tasks/"+string(one.Task)+"|Open in moor>", one.Task); posted[0].Text != want {
+	if want := watched("*shop-web* · Fix the login copy · Waiting for a free host slot · runs on Kai's key · may read and push · <https://moor.test/tasks/"+string(one.Task)+"|Open in moor>", one.Task); posted[0].Text != want {
 		t.Errorf("first status %q, want %q", posted[0].Text, want)
 	}
-	if want := watched("*shop-web* · Fix the login copy · Waiting for a free machine slot · runs on Kai's key · may read and push · <https://moor.test/tasks/"+string(two.Task)+"|Open in moor>", two.Task); posted[1].Text != want {
+	if want := watched("*shop-web* · Fix the login copy · Waiting for a free host slot · runs on Kai's key · may read and push · <https://moor.test/tasks/"+string(two.Task)+"|Open in moor>", two.Task); posted[1].Text != want {
 		t.Errorf("second status %q, want %q", posted[1].Text, want)
 	}
 	queued, err := p.db.Load(context.Background(), one.Task)
@@ -79,7 +79,7 @@ func TestAThreadsStatusSaysItWaitsForASlot(t *testing.T) {
 	}
 	p.ends.wait()
 	got, _ := r.fake.Message(shopChan, posted[0].TS)
-	t.Logf("task %s taken by a machine: %q", one.Task, got.Text)
+	t.Logf("task %s taken by a host: %q", one.Task, got.Text)
 	if want := statusWith("Running", one.Task); got.Text != want || r.posts() != 2 {
 		t.Errorf("status %q after %d posts, want %q after the two posts and edits only", got.Text, r.posts(), want)
 	}
@@ -108,10 +108,10 @@ func TestAThreadsStatusFollowsItsTaskThroughIdleAndASlotGivenUp(t *testing.T) {
 		do    func()
 		words string
 	}{
-		{"its machine took it", func() {}, "Running"},
+		{"its host took it", func() {}, "Running"},
 		{"its agent's turn ended", func() { w.turnEnds(1) }, "Idle: reply here to continue"},
 		{"ten idle minutes", func() { w.clock.Advance(domain.ParkAfter); w.sweep() }, "Idle: reply here to continue"},
-		{"a person's line", func() { w.say(0, "and the header") }, "Waiting for a free machine slot to carry on"},
+		{"a person's line", func() { w.say(0, "and the header") }, "Waiting for a free host slot to carry on"},
 		{"its slot came back", func() { w.report(task.Report{Kind: task.SlotBack, Run: 1, Runner: "r1"}) }, "Running"},
 	}
 	for _, s := range steps {
@@ -152,7 +152,7 @@ func TestAThreadsStatusSaysItNeedsAnAnswerAndWhenItsBoxesAreStopped(t *testing.T
 	}
 	answered := w.lineOf()
 	t.Logf("parked, then answered: %q", answered)
-	if want := statusWith("Waiting for a free machine slot to carry on", w.id); answered != want {
+	if want := statusWith("Waiting for a free host slot to carry on", w.id); answered != want {
 		t.Errorf("answered: status %q, want %q", answered, want)
 	}
 	w.report(task.Report{Kind: task.SlotBack, Run: 1, Runner: "r1"})
@@ -179,7 +179,7 @@ func TestAThreadsStatusKeepsWhoseKeyUntilItsTaskEnds(t *testing.T) {
 	t.Logf("first post: %q", first)
 	t.Logf("one turn, idle: %q", idle)
 	t.Logf("ended: %q", ended)
-	if want := watched(statusWith("Waiting for a free machine slot", w.id), w.id); first != want {
+	if want := watched(statusWith("Waiting for a free host slot", w.id), w.id); first != want {
 		t.Errorf("first post %q, want %q", first, want)
 	}
 	if want := statusWith("Idle: reply here to continue", w.id); idle != want {

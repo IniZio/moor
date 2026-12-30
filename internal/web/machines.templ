@@ -28,25 +28,25 @@ func argSpans(command string) string {
 	return strings.Join(pairs, " ")
 }
 
-func machinePath(id, tail string) string { return "/api/machines/" + id + "/" + tail }
+func machinePath(id, tail string) string { return "/api/hosts/" + id + "/" + tail }
 
 // runnerNote says how the machine gets moor-runner before it runs the join command.
 func runnerNote(get string) string {
 	if get == "" {
-		return "Without moor-runner on the machine yet, build it from moor's source with make runner-dist: this moor publishes no runner release."
+		return "Without moor-runner on the host yet, build it from moor's source with make runner-dist: this moor publishes no runner release."
 	}
-	return "Without moor-runner on the machine yet, first run this to put it in ~/.local/bin, with arm64 in place of amd64 on an aarch64 machine:"
+	return "Without moor-runner on the host yet, first run this to put it in ~/.local/bin, with arm64 in place of amd64 on an aarch64 host:"
 }
 
 // joinNote says how long the join command works, which the dialog says once.
 func joinNote(minutes int) string {
-	return "Run this on the machine. The command works once and expires in " + plural(minutes, "minute") + ". It is not shown again after you close this."
+	return "Run this on the host. The command works once and expires in " + plural(minutes, "minute") + ". It is not shown again after you close this."
 }
 
 templ addButton() {
-	<button id="addbtn" type="button" class="os-button" data-variant="primary" data-size="sm" hx-post="/api/machines" hx-target="#addbox" hx-swap="innerHTML">
+	<button id="addbtn" type="button" class="os-button" data-variant="primary" data-size="sm" hx-post="/api/hosts" hx-target="#addbox" hx-swap="innerHTML">
 		@osIcon("plus")
-		Add machine
+		Add host
 	</button>
 }
 
@@ -54,7 +54,7 @@ templ addButton() {
 // the machine joins, which machines.js tells from the rows, and Cancel and revoke revokes the machine it is for.
 templ joinBox(id, command string, minutes int, get string) {
 	<dialog id="joindlg" class="os-dialog-popup" aria-labelledby="joindlg-title" aria-describedby="joindlg-text" data-machine={ id } data-autoshow>
-		<h2 class="os-dialog-title" id="joindlg-title">Add a machine</h2>
+		<h2 class="os-dialog-title" id="joindlg-title">Add a host</h2>
 		<p class="os-dialog-text" id="joindlg-text">{ joinNote(minutes) }</p>
 		<div class="os-dialog-body">
 			<div class="mo-st-enrol">
@@ -75,7 +75,7 @@ templ joinBox(id, command string, minutes int, get string) {
 				</div>
 				<p class="mo-st-wait">
 					@stateGlyph("setup", "")
-					Waiting for the machine to link. This closes by itself when it does.
+					Waiting for the host to link. This closes by itself when it does.
 				</p>
 			</div>
 		</div>
@@ -140,7 +140,7 @@ templ confirmCell(v machineRowView, verb string) {
 			<div class="os-dialog-actions">
 				<button class="os-button" data-variant="quiet" data-size="md" type="button" hx-get={ machinePath(v.ID, "menu") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML" data-keep-button autofocus>Keep</button>
 				if verb == "Remove" {
-					<button class="os-button" data-variant="danger" data-size="md" type="button" hx-delete={ "/api/machines/" + v.ID } hx-swap="none">Remove</button>
+					<button class="os-button" data-variant="danger" data-size="md" type="button" hx-delete={ "/api/hosts/" + v.ID } hx-swap="none">Remove</button>
 				} else {
 					<button class="os-button" data-variant="danger" data-size="md" type="button" hx-post={ machinePath(v.ID, "revoke") } hx-swap="none">Revoke</button>
 				}
@@ -151,7 +151,7 @@ templ confirmCell(v machineRowView, verb string) {
 
 // machineAskText says what a revoke or a remove does, under its question.
 var machineAskText = map[string]string{
-	"Revoke": "Its running tasks fail with the reason \"machine revoked\", and it cannot link again.",
+	"Revoke": "Its running tasks fail with the reason \"host revoked\", and it cannot link again.",
 	"Remove": "It leaves this list. To use it again, add it with a new command.",
 }
 
@@ -203,6 +203,25 @@ templ machineRows(rows []machineRowView) {
 				@actionsCell(v)
 			</td>
 		</tr>
+		if len(v.Can) > 0 || v.CanNote != "" {
+			<tr data-detail>
+				<td colspan="7">
+					for _, l := range v.Can {
+						<div class="mo-st-note">
+							<span class="mo-mono mo-sv-muted">{ l.Mark }</span>
+							if l.OK {
+								<span class="mo-sv-muted">{ l.Text }</span>
+							} else {
+								<span class="mo-st-warn">{ l.Text }</span>
+							}
+						</div>
+					}
+					if v.CanNote != "" {
+						<span class="mo-sv-muted mo-st-note">{ v.CanNote }</span>
+					}
+				</td>
+			</tr>
+		}
 		if v.Update != "" {
 			<tr data-detail>
 				<td colspan="7">
@@ -221,7 +240,7 @@ templ machineRows(rows []machineRowView) {
 templ machinesRefreshed(rows []machineRowView) {
 	@machineRows(rows)
 	@leadOOB(machinesLead(rows))
-	@settingsNote("machines", machinesNote(rows), true, false)
+	@settingsNote("hosts", machinesNote(rows), true, false)
 }
 
 templ leadOOB(text string) {
@@ -229,14 +248,14 @@ templ leadOOB(text string) {
 }
 
 templ machinesScreen(v machinesView) {
-	@layout(v.Page, "settings", settingsBar("machines", leadText(machinesLead(v.Rows)), addButton())) {
-		@settingsFrame(v.Page, "machines") {
-			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
-				<table class="os-table mo-st-machines" data-row-actions="always" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Machines">
+	@layout(v.Page, "settings", settingsBar("hosts", leadText(machinesLead(v.Rows)), addButton())) {
+		@settingsFrame(v.Page, "hosts") {
+			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/hosts/events?since=" + v.Stamp }>
+				<table class="os-table mo-st-machines" data-row-actions="always" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Hosts">
 					<colgroup><col width="180"/><col/><col width="56"/><col data-hide="below-1200" width="152"/><col data-hide="below-1200" width="148"/><col width="80"/><col width="48"/></colgroup>
 					<thead>
 						<tr>
-							<th scope="col">Machine</th>
+							<th scope="col">Host</th>
 							<th scope="col">State</th>
 							<th scope="col" data-align="end">Tasks</th>
 							<th scope="col">Runner</th>
@@ -245,11 +264,11 @@ templ machinesScreen(v machinesView) {
 							<th scope="col"><span class="os-visually-hidden">Actions</span></th>
 						</tr>
 					</thead>
-					<tbody id="mrows" hx-get="/api/machines" hx-trigger="sse:machines[!rowsBusy()], machines-changed from:body" hx-swap="morph:innerHTML">
+					<tbody id="mrows" hx-get="/api/hosts" hx-trigger="sse:hosts[!rowsBusy()], hosts-changed from:body" hx-swap="morph:innerHTML">
 						@machineRows(v.Rows)
 					</tbody>
 				</table>
-				<p class="mo-st-foot">Only the person who added a machine can drain, disconnect, revoke or remove it.</p>
+				<p class="mo-st-foot">Only the person who added a host can drain, disconnect, revoke or remove it.</p>
 				<div id="addbox"></div>
 			</div>
 		}

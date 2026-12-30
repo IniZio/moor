@@ -28,7 +28,7 @@ func TestResultReadOfATaskWithNoResultSaysItsStateAndWhatToDo(t *testing.T) {
 	g.preload(t, "12", shopWeb, "github.com/mia")
 	srv := g.portal(t)
 	for state, want := range map[domain.State]string{
-		domain.Queued:     "task 12 is queued: waiting for a machine. Read again later.\n",
+		domain.Queued:     "task 12 is queued: waiting for a host. Read again later.\n",
 		domain.Starting:   "task 12 is starting, no result yet. Read again later.\n",
 		domain.Running:    "task 12 is running, no result yet. Read again later.\n",
 		domain.Delivering: "task 12 is delivering, no result yet. Read again later.\n",

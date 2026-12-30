@@ -137,7 +137,7 @@ func (d *Docker) CheckWarm(ctx context.Context, b WarmBuild) (WarmChecked, error
 	image, volume := d.warmNames(b.Key)
 	ws, ok := d.readyWarm(ctx, b.Key, image, volume)
 	if !ok {
-		return WarmChecked{}, errors.Join(ctx.Err(), fmt.Errorf("docker: the saved state %s is not on this machine", b.Key))
+		return WarmChecked{}, errors.Join(ctx.Err(), fmt.Errorf("docker: the saved state %s is not on this host", b.Key))
 	}
 	bd := d.builder()
 	if _, err := bd.clear(ctx); err != nil {

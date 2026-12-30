@@ -45,7 +45,7 @@ func TestAGitHubMentionThatWakesAnIdleThreadTaskMovesItsStatusLine(t *testing.T)
 	if want := statusWith("Idle: reply here to continue", w.id); parked != want {
 		t.Fatalf("parked status %q, want %q", parked, want)
 	}
-	if want := statusWith("Waiting for a free machine slot to carry on", w.id); line != want || w.posts() != 1 || w.updates() != before+1 {
+	if want := statusWith("Waiting for a free host slot to carry on", w.id); line != want || w.posts() != 1 || w.updates() != before+1 {
 		t.Errorf("status %q after %d posts and %d edits, want %q by one edit", line, w.posts(), w.updates()-before, want)
 	}
 }
