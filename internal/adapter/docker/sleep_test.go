@@ -151,6 +151,7 @@ func (b asleepBox) sleepAndCheck(t *testing.T, dir string, before uint64) {
 }
 
 func TestSleepBoxHoldsProcessAndConnection(t *testing.T) {
+	t.Parallel()
 	b := upForSleep(t, "slept")
 	ctx := context.Background()
 	first := b.startCounter(t)
@@ -219,6 +220,7 @@ func fields3(t *testing.T, reply string) (pid, conn string, n int) {
 }
 
 func TestSleepBoxTwiceChangesNothing(t *testing.T) {
+	t.Parallel()
 	b := upForSleep(t, "twice")
 	ctx := context.Background()
 	if _, err := b.d.SleepBox(ctx, b.key, domain.MainBox); err != nil {
@@ -242,6 +244,7 @@ func TestSleepBoxTwiceChangesNothing(t *testing.T) {
 }
 
 func TestSleepBoxStopAndRemove(t *testing.T) {
+	t.Parallel()
 	b := upForSleep(t, "stopsleep")
 	ctx := context.Background()
 	if _, err := b.d.SleepBox(ctx, b.key, domain.MainBox); err != nil {

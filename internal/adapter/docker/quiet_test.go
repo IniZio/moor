@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ const localPage = "http://127.0.0.1:8765/"
 // so one wait covers all three. The Box egress proxy must refuse nothing, as every outside request in that time would be
 // a browser's own.
 func TestBoxBrowserAsksForNoHostOnItsOwn(t *testing.T) {
+	t.Parallel()
 	d, err := New(adapter(t))
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +62,7 @@ func TestBoxBrowserAsksForNoHostOnItsOwn(t *testing.T) {
 	blocked.mu.Unlock()
 	var opened time.Time
 	for _, r := range roads {
-		if out, err := r.run(r.open); err != nil || !strings.HasSuffix(out, "local") {
+		if out, err := r.run(r.open); err != nil || !slices.Contains(strings.Split(out, "\n"), "local") {
 			t.Fatalf("%s: open the local page: %v: %s", r.name, err, out)
 		}
 		opened = time.Now()

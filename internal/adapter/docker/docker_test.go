@@ -194,6 +194,7 @@ func waitFile(t *testing.T, container, path string) string {
 }
 
 func TestTaskLifecycle(t *testing.T) {
+	t.Parallel()
 	cfg := adapter(t)
 	d, err := New(cfg)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 // TestBoxScreen watches and steers a Box's display through Docker.Screen, the runner's Host.Screen, and checks that a
 // viewer that ends, by close or by its context, leaves none of its processes in the Box while another viewer goes on.
 func TestBoxScreen(t *testing.T) {
+	t.Parallel()
 	d, err := New(adapter(t))
 	if err != nil {
 		t.Fatal(err)
