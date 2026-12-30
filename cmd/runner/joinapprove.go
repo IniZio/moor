@@ -76,7 +76,7 @@ func hostData(id string) (string, error) {
 		base = filepath.Join(home, ".local", "share")
 	}
 	if !idRE.MatchString(id) {
-		return "", fmt.Errorf("machine id %q cannot name a folder", id)
+		return "", fmt.Errorf("host id %q cannot name a folder", id)
 	}
 	dir := filepath.Join(base, "moor-runner", id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
