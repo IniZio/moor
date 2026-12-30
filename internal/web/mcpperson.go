@@ -23,7 +23,8 @@ type personScope struct {
 	account *domain.ForgeAccount
 	sight   domain.Sight
 	// agent says the bearer was issued to an agent, which acts as the person but decides no proposal.
-	agent bool
+	agent    bool
+	approved bool
 }
 
 // personBearer reads a bearer as a request to the HTTP API is read: a service token sees every repository, and a
@@ -81,6 +82,9 @@ func (p personScope) in(ctx context.Context) context.Context {
 	ctx = context.WithValue(context.WithValue(ctx, personKey{}, p.person), sightKey{}, p.sight)
 	if p.account != nil {
 		ctx = context.WithValue(ctx, accountKey{}, *p.account)
+	}
+	if p.approved {
+		ctx = context.WithValue(ctx, approvedKey{}, true)
 	}
 	return ctx
 }

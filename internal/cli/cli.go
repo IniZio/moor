@@ -129,13 +129,18 @@ func login(ctx context.Context, args []string, env Env) error {
 		DeviceCode string `json:"device_code"`
 		UserCode   string `json:"user_code"`
 		VerifyURI  string `json:"verification_uri"`
+		Complete   string `json:"verification_uri_complete"`
 		Interval   int    `json:"interval"`
 		ExpiresIn  int    `json:"expires_in"`
 	}
-	if code, err := (session{Portal: base}).call(ctx, http.MethodPost, "/signin/device", nil, &d); err != nil || code != http.StatusOK {
+	if code, err := (session{Portal: base}).call(ctx, http.MethodPost, "/signin/device", map[string]string{"name": deviceName()}, &d); err != nil || code != http.StatusOK {
 		return fmt.Errorf("start the sign-in: %d %w", code, err)
 	}
-	_, _ = fmt.Fprintf(env.Out, "Open %s and enter %s\n", d.VerifyURI, d.UserCode)
+	if d.Complete != "" {
+		_, _ = fmt.Fprintf(env.Out, "Open %s and approve\n", d.Complete)
+	} else {
+		_, _ = fmt.Fprintf(env.Out, "Open %s and enter %s\n", d.VerifyURI, d.UserCode)
+	}
 	return poll(ctx, base, d.DeviceCode, time.Duration(d.Interval)*time.Second, time.Duration(d.ExpiresIn)*time.Second, env)
 }
 

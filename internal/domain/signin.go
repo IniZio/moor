@@ -65,10 +65,10 @@ type NewPullRequest struct {
 }
 
 // Device is a device flow under way: the code the portal polls with, the code the person types at VerifyURL, and how
-// often to poll and for how long.
+// often to poll and for how long. VerifyComplete, when set, is VerifyURL with the code in it.
 type Device struct {
-	Code, UserCode, VerifyURL string
-	Interval, ExpiresIn       time.Duration
+	Code, UserCode, VerifyURL, VerifyComplete string
+	Interval, ExpiresIn                       time.Duration
 }
 
 // ServiceToken is a service token as listed: its name, who made it and when. Its value is never kept.

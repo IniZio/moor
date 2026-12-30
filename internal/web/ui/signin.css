@@ -8,6 +8,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     overflow-y: auto;
   }
+  .mo-signin-lone { grid-template-columns: minmax(0, 1fr); }
   .mo-signin-card {
     align-self: center;
     justify-self: center;
