@@ -38,19 +38,36 @@ func (s *server) installRoute(r chi.Router) {
 // installText is the install script of this portal's build, or noCommand when it has no release address, a dev build,
 // or no public address to tell the person to sign in at.
 func (s *server) installText() string {
-	build, release, portal := s.cfg.Build, releaseBase(s.cfg.ReleaseURL), s.public
-	if build == "dev" || !versionName.MatchString(build) || release == "" || portal == "" {
+	values, ok := s.installValues()
+	if !ok {
 		return noCommand
 	}
 	var b strings.Builder
-	err := installScript.Execute(&b, map[string]string{
-		"Build": build, "Base": shellQuote(release + "/v" + build), "Login": shellQuote("moor login -portal " + portal),
-		"Asset": wire.CLIAsset(build, "${os}", "${arch}"),
-	})
-	if err != nil {
+	if err := installScript.Execute(&b, values); err != nil {
 		return noCommand
 	}
 	return b.String()
+}
+
+// installValues is what the script is filled with, and false where this portal can serve no real one. The Hosts and
+// Boxes pages ask it too, so that they show the install line only where it works.
+func (s *server) installValues() (map[string]string, bool) {
+	build, release, portal := s.cfg.Build, releaseBase(s.cfg.ReleaseURL), s.public
+	if build == "dev" || !versionName.MatchString(build) || release == "" || portal == "" {
+		return nil, false
+	}
+	return map[string]string{
+		"Build": build, "Base": shellQuote(release + "/v" + build), "Login": shellQuote("Next: moor login -portal " + portal),
+		"Asset": wire.CLIAsset(build, "${os}", "${arch}"),
+	}, true
+}
+
+// installLine is the line a person pastes on their own computer, or empty where this portal serves no real /install.sh.
+func (s *server) installLine() string {
+	if _, ok := s.installValues(); !ok {
+		return ""
+	}
+	return "curl -fsSL " + s.public + "/install.sh | sh"
 }
 
 // releaseBase is the release address without a trailing slash, empty when it is not an http or https address.

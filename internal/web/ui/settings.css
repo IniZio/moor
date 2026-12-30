@@ -26,6 +26,9 @@
   .mo-st-bad { color: var(--moor-bad); }
   .mo-st-bad .mo-glyph, .mo-st-problem .mo-glyph { display: inline-block; margin-inline-end: 6px; vertical-align: -3px; }
   .mo-st-foot { margin: 10px 8px 0; max-inline-size: 86ch; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-st-foot code { padding-inline: 2px; font-size: inherit; }
+  .mo-sv > .mo-st-foot:first-child { margin-block-end: 8px; }
+  .mo-st-enrol .mo-st-foot { margin: 6px 0 12px; }
   .mo-st-person { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 0; white-space: nowrap; }
   .mo-st-go { white-space: nowrap; }
   .mo-st-go > * + * { margin-inline-start: 4px; }
@@ -72,6 +75,9 @@
   .mo-st-state[data-tone='warn'] .mo-st-state-word { color: var(--moor-needs); font-weight: var(--os-weight-strong); }
   .mo-st-state[data-tone='off'] .mo-st-state-word { color: var(--os-muted); }
   .mo-st-note { font-size: var(--os-text-small); line-height: var(--os-lh-small); }
+  .mo-st-slots { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .mo-st-slots-form { display: inline-flex; align-items: center; gap: 6px; }
+  .mo-st-slots-form .os-input { inline-size: 64px; }
   /* Beside the table's columns a state keeps its glyph and word whole, and its reason ends in an ellipsis. A Box's
      long branch clips in its cell, and the notes and the build output under a row wrap inside the pane. */
   @media (width >= 640px) {

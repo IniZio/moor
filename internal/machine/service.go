@@ -51,6 +51,8 @@ func hashToken(token string) []byte {
 // runner-dist builds it under this name, and a test fails when the two drift.
 const RunnerBinary = "moor-runner"
 
+const runnerKey = "runner.key"
+
 // Add makes a machine enrolled by the person and returns the join command, the only place its token
 // ever shows.
 func (s *Service) Add(ctx context.Context, by domain.Person) (domain.Enrolled, error) {
@@ -62,11 +64,11 @@ func (s *Service) Add(ctx context.Context, by domain.Person) (domain.Enrolled, e
 		return domain.Enrolled{}, fmt.Errorf("add host: %w", err)
 	}
 	m := domain.Machine{ID: id, EnrolledBy: by, CreatedAt: now, JoinExpiresAt: now.Add(JoinTTL)}
-	cmd := fmt.Sprintf("%s join -portal %s -id %s -token %s -key runner.key", RunnerBinary, s.portalURL, id, token)
+	cmd := fmt.Sprintf("%s join -portal %s -id %s -token %s -key %s", RunnerBinary, s.portalURL, id, token, runnerKey)
 	if s.runnerArgs != "" {
 		cmd += " " + s.runnerArgs
 	}
-	return domain.Enrolled{Machine: m, JoinCommand: cmd, ExpiresAt: add.JoinExpiresAt}, nil
+	return domain.Enrolled{Machine: m, JoinCommand: cmd, ExpiresAt: add.JoinExpiresAt, Token: token, Key: runnerKey, Args: strings.Fields(s.runnerArgs)}, nil
 }
 
 // JoinInput is what a runner sends to join.
@@ -145,6 +147,25 @@ func (s *Service) Act(ctx context.Context, id domain.RunnerID, by domain.Person,
 		return acted, fmt.Errorf("%s %s: %w", a, id, err)
 	}
 	return acted, nil
+}
+
+// SetSlots sets how many tasks the machine runs at once for the member who enrolled it, or clears the number for nil so the
+// runner's applies. Each link reads it from the row on its next tick, so it takes hold without a relink.
+func (s *Service) SetSlots(ctx context.Context, id domain.RunnerID, by domain.Person, slots *int) error {
+	if slots != nil && !domain.ValidSlots(*slots) {
+		return fmt.Errorf("set slots of %s: %w", id, domain.ErrBadSlots)
+	}
+	m, err := s.store.Machine(ctx, id)
+	if err != nil {
+		return fmt.Errorf("set slots of %s: %w", id, err)
+	}
+	if m.EnrolledBy != by {
+		return fmt.Errorf("set slots of %s: %w", id, domain.ErrNotEnroller)
+	}
+	if err := s.store.SetMachineSlots(ctx, id, slots); err != nil {
+		return fmt.Errorf("set slots of %s: %w", id, err)
+	}
+	return nil
 }
 
 // resume puts a draining machine back in service. Clearing the drain twice is harmless, so two resumes

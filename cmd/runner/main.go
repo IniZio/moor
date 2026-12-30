@@ -27,9 +27,22 @@ var version = "dev"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		slog.Error("runner", "err", err)
+		report(os.Stderr, os.Args[1:], err)
 		os.Exit(1)
 	}
+}
+
+// byHand are the commands a person runs and reads to its end, whose error is the last sentence they read.
+var byHand = map[string]bool{"join": true, "check": true}
+
+// report writes how the command in args failed: one plain line for a command run by hand, else a log record, as a
+// service manager's journal keeps the long-running runner's.
+func report(w io.Writer, args []string, err error) {
+	if len(args) > 0 && byHand[args[0]] {
+		_, _ = fmt.Fprintf(w, "moor-runner: %v\n", err)
+		return
+	}
+	slog.Error("runner", "err", err)
 }
 
 // options are what a runner needs to serve a portal: where it dials, who it is, the key it proves it
@@ -53,7 +66,7 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.StringVar(&o.images.Desk, "desk-image", "", "desk image of a task whose start names none")
 	fs.StringVar(&o.images.Relay, "relay-image", "", "relay image of a task whose start names none")
 	fs.StringVar(&o.images.Proxy, "proxy-image", "", "proxy image of a task whose start names none")
-	fs.IntVar(&o.slots, "slots", 1, "tasks this host runs at once")
+	fs.IntVar(&o.slots, "slots", 1, "tasks this host runs at once to start with; the member who added the host changes it on the Hosts page, which then outranks this")
 	fs.StringVar(&o.cloneURL, "clone-url", runner.DefaultCloneURL, "clone URL of a task's repository, {host} and {path} filled in")
 	fs.BoolVar(&o.keepImages, "keep-old-images", false, "leave the task images of other releases on the host instead of removing the ones no container uses")
 	fs.Int64Var(&o.gitFreeFloor, "git-cache-free-floor", domain.DefaultGitCacheLimits().FreeFloor,
@@ -157,7 +170,7 @@ func serve(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: readFacts}
+	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: helloFacts(thisHost(), o.id)}
 	var h runner.Host = host{d}
 	if o.keepImages {
 		h = keepingImages{host{d}}

@@ -1,0 +1,41 @@
+#!/bin/sh
+# Adds this Linux computer to moor as a host: it puts moor-runner in ~/.local/bin, checks the host and asks you to
+# approve it in the browser. It needs curl, tar and sha256sum, and no root.
+set -eu
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+os=$(uname -s)
+[ "$os" = Linux ] || fail "A moor host runs Linux, not $os."
+arch=$(uname -m)
+case "$arch" in
+x86_64 | amd64) url={{.AMD64}} want={{.AMD64Sum}} ;;
+aarch64 | arm64) url={{.ARM64}} want={{.ARM64Sum}} ;;
+*) fail "moor publishes its runner for x86_64 and arm64 processors, not $arch." ;;
+esac
+[ -n "${HOME:-}" ] || fail "HOME is not set, so there is no folder to put moor-runner in."
+command -v curl >/dev/null 2>&1 || fail "curl is not installed, so moor-runner cannot be downloaded."
+command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is not installed, so the download cannot be checked."
+dir=$(mktemp -d) || fail "Could not make a temporary folder."
+trap 'rm -rf "$dir"' EXIT
+
+echo {{.Downloading}}
+curl -fsSL -o "$dir/runner.tar.gz" "$url" || fail "Could not download $url."
+echo "Checking the download against the sum this moor gave."
+got=$(sha256sum "$dir/runner.tar.gz" | cut -d ' ' -f 1)
+[ "$got" = "$want" ] || fail "The download does not match the sum this moor gave, so nothing was installed."
+tar -xzf "$dir/runner.tar.gz" -C "$dir" moor-runner || fail "Could not unpack moor-runner."
+
+dest="$HOME/.local/bin"
+echo "Putting moor-runner in $dest."
+mkdir -p "$dest" || fail "Could not make $dest."
+chmod 755 "$dir/moor-runner"
+mv "$dir/moor-runner" "$dest/moor-runner.new" && mv "$dest/moor-runner.new" "$dest/moor-runner" || fail "Could not put moor-runner in $dest."
+
+echo "Checking this host, then asking you to approve it in the browser."
+rm -rf "$dir"
+trap - EXIT
+exec "$dest/moor-runner" join -portal {{.Portal}}

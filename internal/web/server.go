@@ -206,6 +206,7 @@ type server struct {
 	originHosts []string
 	// public is PublicURL as a policy source, empty when it is not an http or https address.
 	public string
+	join   joinRead
 }
 
 // newServer is the server with the conversation of tasks over its parts.
@@ -316,6 +317,7 @@ func (s *server) openRoutes(r chi.Router, static fs.FS, guard func(http.Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	r.Get("/readyz", s.readyz)
 	s.installRoute(r)
+	s.joinRoute(r)
 	r.Handle("/static/*", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
 	s.screenRoutes(r)
 }

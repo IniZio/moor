@@ -14,7 +14,16 @@ type DeviceSignIn struct {
 	Started, Expires time.Time
 	Decision         DeviceDecision
 	Person           Person
+	For              ApprovalFor
 }
+
+// ApprovalFor is what an approval lets its command do once approved: act as the person, or add a host as theirs.
+type ApprovalFor string
+
+const (
+	ApprovalSignIn ApprovalFor = ""
+	ApprovalHost   ApprovalFor = "host"
+)
 
 type DeviceDecision string
 

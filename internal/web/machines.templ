@@ -43,11 +43,52 @@ func joinNote(minutes int) string {
 	return "Run this on the host. The command works once and expires in " + plural(minutes, "minute") + ". It is not shown again after you close this."
 }
 
-templ addButton() {
-	<button id="addbtn" type="button" class="os-button" data-variant="primary" data-size="sm" hx-post="/api/hosts" hx-target="#addbox" hx-swap="innerHTML">
-		@osIcon("plus")
-		Add host
-	</button>
+// addButton opens the dialog of lines that is on the page when join is not empty, and else asks the portal for a join
+// command, which makes the host row the command is for.
+templ addButton(join string) {
+	if join != "" {
+		<button id="addbtn" type="button" class="os-button" data-variant="primary" data-size="sm" commandfor="hostdlg" command="show-modal">
+			@osIcon("plus")
+			Add host
+		</button>
+	} else {
+		<button id="addbtn" type="button" class="os-button" data-variant="primary" data-size="sm" hx-post="/api/hosts" hx-target="#addbox" hx-swap="innerHTML">
+			@osIcon("plus")
+			Add host
+		</button>
+	}
+}
+
+// hostLines is the dialog that tells how to add a host with a line to paste. It is on the page from the start and makes
+// no host: the host appears in the rows when it is approved, which the page's stream tells.
+templ hostLines(join, install string) {
+	<dialog id="hostdlg" class="os-dialog-popup" aria-labelledby="hostdlg-title">
+		<h2 class="os-dialog-title" id="hostdlg-title">Add a host</h2>
+		<div class="os-dialog-body">
+			<div class="mo-st-enrol">
+				<p class="os-dialog-text">On the host, paste this line.</p>
+				@cmdBox("joinline", "Copy the line", join)
+				<p class="mo-st-foot">It checks the host, then gives a link to approve in your browser. It needs no root.</p>
+				<p class="os-dialog-text">Or from your own computer, over ssh:</p>
+				@cmdBox("hostaddline", "Copy the command", "moor host add user@host")
+				if install != "" {
+					<p class="mo-st-foot">No moor command yet? Run <code class="mo-mono">{ install }</code> then <code class="mo-mono">moor login</code>.</p>
+				}
+			</div>
+		</div>
+		<div class="os-dialog-actions">
+			<button type="button" class="os-button" data-variant="primary" data-size="md" commandfor="hostdlg" command="close" autofocus>Done</button>
+		</div>
+	</dialog>
+}
+
+templ cmdBox(id, label, text string) {
+	<div class="mo-st-cmdbox">
+		<code id={ id } class="mo-mono">{ text }</code>
+		<button type="button" class="os-icon-button" data-size="sm" aria-label={ label } data-copy={ id }>
+			@osIcon("copy")
+		</button>
+	</div>
 }
 
 // joinBox is the dialog that shows the join command once, with how to get the runner before it. It closes by itself once
@@ -203,6 +244,31 @@ templ machineRows(rows []machineRowView) {
 				@actionsCell(v)
 			</td>
 		</tr>
+		if v.Slots.Show {
+			<tr data-detail>
+				<td colspan="7">
+					<div class="mo-st-slots mo-st-note">
+						if v.You {
+							<label class="mo-sv-muted" for={ "slots-" + v.ID }>Slots</label>
+							<form class="mo-st-slots-form" hx-post={ machinePath(v.ID, "slots") } hx-trigger="change, submit" hx-swap="none">
+								<span class="mo-sv-muted">{ strconv.Itoa(v.Slots.InUse) + " of" }</span>
+								<input class="os-input" data-size="sm" type="number" id={ "slots-" + v.ID } name="slots" min="1" max="99" step="1" inputmode="numeric" value={ strconv.Itoa(v.Slots.N) } aria-label={ "Slots of " + v.Name } autocomplete="off"/>
+								<span class="mo-sv-muted">in use</span>
+							</form>
+						} else {
+							<span class="mo-sv-muted">Slots</span>
+							<span class="mo-sv-muted">{ v.Slots.Text() }</span>
+						}
+						if v.Slots.Set {
+							<span class="mo-sv-muted">{ v.Slots.SetNote() }</span>
+							if v.You {
+								<button type="button" class="os-button" data-variant="quiet" data-size="sm" hx-post={ machinePath(v.ID, "slots") } hx-vals='{"slots": ""}' hx-swap="none">Use the runner's number</button>
+							}
+						}
+					</div>
+				</td>
+			</tr>
+		}
 		if len(v.Can) > 0 || v.CanNote != "" {
 			<tr data-detail>
 				<td colspan="7">
@@ -248,7 +314,7 @@ templ leadOOB(text string) {
 }
 
 templ machinesScreen(v machinesView) {
-	@layout(v.Page, "settings", settingsBar("hosts", leadText(machinesLead(v.Rows)), addButton())) {
+	@layout(v.Page, "settings", settingsBar("hosts", leadText(machinesLead(v.Rows)), addButton(v.Join))) {
 		@settingsFrame(v.Page, "hosts") {
 			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/hosts/events?since=" + v.Stamp }>
 				<table class="os-table mo-st-machines" data-row-actions="always" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Hosts">
@@ -269,7 +335,11 @@ templ machinesScreen(v machinesView) {
 					</tbody>
 				</table>
 				<p class="mo-st-foot">Only the person who added a host can drain, disconnect, revoke or remove it.</p>
-				<div id="addbox"></div>
+				<div id="addbox">
+					if v.Join != "" {
+						@hostLines(v.Join, v.Install)
+					}
+				</div>
 			</div>
 		}
 	}

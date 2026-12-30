@@ -17,10 +17,10 @@ import (
 // Approvals is a command line's sign-in that a signed-in person approves on the portal's own page. A SignIn with no
 // device flow of its own may offer it.
 type Approvals interface {
-	ApprovalStart(ctx context.Context, name string) (domain.Device, error)
-	ApprovalFinish(ctx context.Context, deviceCode string) (session, login string, err error)
+	ApprovalStart(ctx context.Context, name string, purpose domain.ApprovalFor) (domain.Device, error)
+	ApprovalFinish(ctx context.Context, deviceCode string, purpose domain.ApprovalFor) (d domain.DeviceSignIn, session string, err error)
 	ApprovalAsk(ctx context.Context, userCode string) (domain.DeviceSignIn, error)
-	ApprovalDecide(ctx context.Context, userCode string, by domain.Person, approve bool) error
+	ApprovalDecide(ctx context.Context, userCode string, by domain.Person, approve bool) (domain.ApprovalFor, error)
 }
 
 const (
@@ -46,7 +46,7 @@ func providerSignedOnly(next http.Handler) http.Handler {
 
 func (s *server) approvalRoutes(r chi.Router, guard func(http.Handler) http.Handler, a Approvals) {
 	r.Post(devicePagePath, func(w http.ResponseWriter, r *http.Request) { approvalStart(w, r, a) })
-	r.Post(devicePagePath+"/token", func(w http.ResponseWriter, r *http.Request) { deviceToken(w, r, a.ApprovalFinish) })
+	r.Post(devicePagePath+"/token", func(w http.ResponseWriter, r *http.Request) { s.approvalToken(w, r, a) })
 	people := r.With(guard, s.person, peopleOnly, providerSignedOnly)
 	people.Get(devicePagePath, func(w http.ResponseWriter, r *http.Request) { s.approvalPage(w, r, a) })
 	people.Post(devicePagePath+"/approve", func(w http.ResponseWriter, r *http.Request) { s.approvalDecide(w, r, a, true) })
@@ -55,7 +55,8 @@ func (s *server) approvalRoutes(r chi.Router, guard func(http.Handler) http.Hand
 
 func approvalStart(w http.ResponseWriter, r *http.Request, a Approvals) {
 	var in struct {
-		Name string `json:"name"`
+		Name string             `json:"name"`
+		For  domain.ApprovalFor `json:"for"`
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in); err != nil {
@@ -68,7 +69,11 @@ func approvalStart(w http.ResponseWriter, r *http.Request, a Approvals) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The name is at most 60 printable characters."})
 		return
 	}
-	d, err := a.ApprovalStart(r.Context(), name)
+	if in.For != domain.ApprovalSignIn && in.For != domain.ApprovalHost {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Send for as host, or leave it out for a sign-in."})
+		return
+	}
+	d, err := a.ApprovalStart(r.Context(), name, in.For)
 	writeDevice(w, r, d, err)
 }
 
@@ -86,28 +91,31 @@ func (s *server) approvalPage(w http.ResponseWriter, r *http.Request, a Approval
 		serverError(w, r, err)
 	default:
 		s.renderApproval(w, r, http.StatusOK, deviceView{
-			Who: shownName(r.Context()), Code: d.ShownCode(), Name: d.Name, Started: d.Started.UTC().Format("15:04 UTC, 2 Jan"),
+			Who: shownName(r.Context()), Code: d.ShownCode(), Name: d.Name, Started: d.Started.UTC().Format("15:04 UTC, 2 Jan"), Host: d.For == domain.ApprovalHost,
 		})
 	}
 }
 
 func (s *server) approvalDecide(w http.ResponseWriter, r *http.Request, a Approvals, approve bool) {
-	err := a.ApprovalDecide(r.Context(), r.PostFormValue("code"), personOf(r.Context()), approve)
+	purpose, err := a.ApprovalDecide(r.Context(), r.PostFormValue("code"), personOf(r.Context()), approve)
+	what, verb := "Sign-in", map[bool]string{true: "approved", false: "refused"}[approve]
+	if purpose == domain.ApprovalHost {
+		what = "Host"
+	}
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		s.renderApproval(w, r, http.StatusNotFound, deviceView{Note: noteCodeGone})
 	case err != nil:
 		serverError(w, r, err)
-	case approve:
-		s.renderApproval(w, r, http.StatusOK, deviceView{Done: "Sign-in approved"})
 	default:
-		s.renderApproval(w, r, http.StatusOK, deviceView{Done: "Sign-in refused"})
+		s.renderApproval(w, r, http.StatusOK, deviceView{Done: what + " " + verb, Host: purpose == domain.ApprovalHost})
 	}
 }
 
 type deviceView struct {
 	Note, Done               string
 	Who, Code, Name, Started string
+	Host                     bool
 }
 
 func (s *server) renderApproval(w http.ResponseWriter, r *http.Request, status int, v deviceView) {
