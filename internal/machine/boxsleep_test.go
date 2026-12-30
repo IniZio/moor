@@ -53,9 +53,9 @@ func (k *keepRig) sentTexts() []string {
 
 func TestParkedTaskBoxSleeps(t *testing.T) {
 	k := sleepRig(t)
-	k.tick()
+	k.reconcile()
 	k.wantAsleep("t1")
-	k.tick()
+	k.reconcile()
 	if n := k.link.count(wire.KindBoxSleep); n != 1 {
 		t.Fatalf("box.sleep sent %d times over two ticks, want once", n)
 	}
@@ -67,7 +67,7 @@ func TestParkedTaskBoxSleeps(t *testing.T) {
 func TestDoneTaskBoxSleeps(t *testing.T) {
 	k := boxRig(t, wire.ProtoBoxSleep)
 	k.end("t1")
-	k.tick()
+	k.reconcile()
 	k.wantAsleep("t1")
 	if got := k.load("t1").State; got != domain.Done {
 		t.Fatalf("the task is %s after its Box slept", got)
@@ -77,7 +77,7 @@ func TestDoneTaskBoxSleeps(t *testing.T) {
 func TestOldRunnerStopsBox(t *testing.T) {
 	k := boxRig(t, wire.ProtoBoxSleep-1)
 	k.end("t1")
-	k.tick()
+	k.reconcile()
 	if n, stops := k.link.count(wire.KindBoxSleep), k.link.count(wire.KindBoxStop); n != 0 || stops != 1 {
 		t.Fatalf("a runner below box.sleep got %d sleeps and %d stops, want one stop", n, stops)
 	}
@@ -88,7 +88,7 @@ func TestOldRunnerStopsBox(t *testing.T) {
 
 func TestSlotBackWakesBeforeLine(t *testing.T) {
 	k := sleepRig(t)
-	k.tick()
+	k.reconcile()
 	k.answer("t1")
 	k.placeOnce()
 	k.link.mu.Lock()
@@ -108,7 +108,7 @@ func TestSlotBackWakesBeforeLine(t *testing.T) {
 func TestASlotBackAfterAStopSaysTheBoxesAreStopped(t *testing.T) {
 	k := parkedRig(t)
 	k.h.proto = wire.ProtoBoxSleep - 1
-	k.tick()
+	k.reconcile()
 	k.answer("t1")
 	k.placeOnce()
 	want := "moor: this task has its host slot again. Its Boxes are stopped with their files kept: box_start one before a command in it."
@@ -120,8 +120,8 @@ func TestASlotBackAfterAStopSaysTheBoxesAreStopped(t *testing.T) {
 func TestABoxThatCouldNotPauseStops(t *testing.T) {
 	k := sleepRig(t)
 	k.link.sleepErr = &wire.Error{Code: wire.CodeInternal, Msg: "docker: pause: cgroup frozen"}
-	k.tick()
-	k.tick()
+	k.reconcile()
+	k.reconcile()
 	if n, stops := k.link.count(wire.KindBoxSleep), k.link.count(wire.KindBoxStop); n != 1 || stops != 1 {
 		t.Fatalf("%d sleeps and %d stops over two ticks, want one of each", n, stops)
 	}
@@ -137,8 +137,8 @@ func TestABoxWhoseMemoryStayedInPlaceStaysAsleep(t *testing.T) {
 	k := sleepRig(t)
 	k.link.sleepErr = &wire.Error{Code: wire.CodeInternal, Msg: "docker: the Box is paused, but its memory was not pushed out: exit 1"}
 	k.link.sleepPaused = true
-	k.tick()
-	k.tick()
+	k.reconcile()
+	k.reconcile()
 	if n, stops := k.link.count(wire.KindBoxSleep), k.link.count(wire.KindBoxStop); n != 1 || stops != 0 {
 		t.Fatalf("%d sleeps and %d stops over two ticks, want one sleep and no stop", n, stops)
 	}
@@ -152,7 +152,7 @@ func TestABoxWhoseMemoryStayedInPlaceStaysAsleep(t *testing.T) {
 
 func TestAWakeThatFailsFailsTheBox(t *testing.T) {
 	k := sleepRig(t)
-	k.tick()
+	k.reconcile()
 	k.link.boxErr = &wire.Error{Code: wire.CodeInternal, Msg: "docker: unpause: no such container"}
 	k.answer("t1")
 	k.placeOnce()
@@ -173,7 +173,7 @@ func TestTheFloorWakesATaskThatHoldsItsSlotAndStopsNone(t *testing.T) {
 	k := boxRig(t, wire.ProtoBoxSleep)
 	k.fallAsleep("t1")
 	k.link.swap = swapOf(0)
-	k.tick()
+	k.reconcile()
 	if stops, starts := k.link.count(wire.KindBoxStop), k.link.count(wire.KindBoxStart); stops != 0 || starts != 1 {
 		t.Fatalf("%d stops and %d starts of a running task's sleeping Box, want one wake and no stop", stops, starts)
 	}
@@ -191,11 +191,11 @@ func TestAMessageDuringTheSleepEndsWithTheBoxAwake(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	k.tick()
+	k.reconcile()
 	if got := k.sentTexts(); len(got) != 0 {
 		t.Fatalf("typed %q while the Box fell asleep, want the line held for its wake", got)
 	}
-	k.tick()
+	k.reconcile()
 	k.tickOnce()
 	if got := k.boxStates("t1"); got[len(got)-1] != "ready:" || k.link.boxState("t1") != "running" {
 		t.Fatalf("Box rows %q with the Box %s, want it awake and ready", got, k.link.boxState("t1"))
@@ -209,8 +209,11 @@ func TestATickDuringTheSleepSendsNoSecondSleep(t *testing.T) {
 	k := sleepRig(t)
 	release := make(chan struct{})
 	k.link.inSleep = func() { <-release }
-	k.reconcile()
-	k.reconcile()
+	for range 2 {
+		if err := k.h.reconcile(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	close(release)
 	k.h.wg.Wait()
 	if n := k.link.count(wire.KindBoxSleep); n != 1 {
@@ -221,9 +224,9 @@ func TestATickDuringTheSleepSendsNoSecondSleep(t *testing.T) {
 func TestAnAsleepTaskIsReleasedAtTheEndOfItsWindow(t *testing.T) {
 	k := boxRig(t, wire.ProtoBoxSleep)
 	k.end("t1")
-	k.tick()
+	k.reconcile()
 	k.clock.Advance(window)
-	k.tick()
+	k.reconcile()
 	if !slices.Equal(k.link.rels, []string{"t1"}) || k.link.count(wire.KindBoxStop) != 0 {
 		t.Fatalf("released %v after %d stops, want t1 released with its Box asleep", k.link.rels, k.link.count(wire.KindBoxStop))
 	}
@@ -251,7 +254,7 @@ func TestATickWakesABoxTheRunnerListsPausedUnderAReadyRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.link.parts["t1"][1].State = "paused"
-	k.tick()
+	k.reconcile()
 	if n := k.link.count(wire.KindBoxStart); n != 1 || k.link.boxState("t1") != "running" {
 		t.Fatalf("%d box.start with the Box %s, want one wake of the paused Box", n, k.link.boxState("t1"))
 	}
@@ -264,12 +267,12 @@ func TestASleepWhoseReplyWasLostIsWokenBeforeTheSlotBackLine(t *testing.T) {
 	k := sleepRig(t)
 	k.link.sleepErr = &wire.Error{Code: wire.CodeCancelled, Msg: "the link closed"}
 	k.link.sleepPaused = true
-	k.tick()
+	k.reconcile()
 	if got := k.boxStates("t1"); got[len(got)-1] != "ready:" || k.link.boxState("t1") != "paused" {
 		t.Fatalf("Box rows %q with the Box %s, want a ready row over a paused Box", got, k.link.boxState("t1"))
 	}
 	k.answer("t1")
-	k.tick()
+	k.reconcile()
 	k.placeOnce()
 	k.link.mu.Lock()
 	start, send := slices.Index(k.link.ops, wire.KindBoxStart), slices.Index(k.link.ops, wire.KindTermSend)
@@ -323,7 +326,7 @@ func (l *fakeLink) boxState(task string) string {
 // stays open.
 func TestALineToAParkedTaskIsTypedOnlyOnceItsBoxIsAwake(t *testing.T) {
 	k := sleepRig(t)
-	k.tick()
+	k.reconcile()
 	said := domain.MessageData{Role: domain.RolePerson, By: "mei", Text: "and the header", Source: domain.SourceTyped, ID: "line-header", Held: domain.HeldScreen}
 	if _, err := k.svc.Hear(context.Background(), "t1", said); err != nil {
 		t.Fatal(err)

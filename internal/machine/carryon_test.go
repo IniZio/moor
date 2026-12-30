@@ -14,7 +14,7 @@ func TestALineThatCarriesADoneTaskOnWaitsForItsWake(t *testing.T) {
 	k := boxRig(t, wire.ProtoBoxSleep)
 	k.link.typedAtOnce = true
 	k.end("t1")
-	k.tick()
+	k.reconcile()
 	if got := k.link.boxState("t1"); got != "paused" {
 		t.Fatalf("the done task's Box is %s, want it asleep", got)
 	}
@@ -41,7 +41,7 @@ func TestAHeldLineHandedWhileTheBoxSleepsWaitsForTheSweep(t *testing.T) {
 	k := boxRig(t, wire.ProtoBoxSleep)
 	k.link.typedAtOnce = true
 	k.end("t1")
-	k.tick()
+	k.reconcile()
 	k.h.c.mu.Lock()
 	k.h.c.links[k.h.id] = k.h
 	k.h.c.mu.Unlock()

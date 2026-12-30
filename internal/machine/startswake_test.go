@@ -18,7 +18,7 @@ func TestAWaitForStartedTasksWakesTheBoxBeforeTheLine(t *testing.T) {
 	if _, err := k.svc.Report(context.Background(), "t1", task.Report{Kind: task.BoxMoved, Run: 1, Box: domain.BoxReady}); err != nil {
 		t.Fatal(err)
 	}
-	k.tick()
+	k.reconcile()
 	if got := k.link.boxState("t1"); got != "paused" {
 		t.Fatalf("the waiting task's Box is %s, want it asleep", got)
 	}

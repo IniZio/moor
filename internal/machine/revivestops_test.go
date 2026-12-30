@@ -55,7 +55,7 @@ func stoppedInTurn(t *testing.T, order []string) *keepRig {
 	for _, p := range order {
 		k.clock.Advance(5 * time.Second)
 		k.exits("t1", p, 137)
-		k.tick()
+		k.reconcile()
 		if got := k.load("t1"); got.State != domain.Running {
 			t.Fatalf("after the %s stopped the task is %s: %s", p, got.State, got.Failure)
 		}
@@ -69,16 +69,16 @@ func TestAPartThatExitsWithinTenMinutesOfTheStartMoorGaveItFailsTheTask(t *testi
 	k.taskOn("t1")
 	k.allUp("t1")
 	k.exits("t1", "desk", 137)
-	k.tick()
+	k.reconcile()
 	k.clock.Advance(2 * time.Minute)
 	k.exits("t1", "relay", 0)
-	k.tick()
+	k.reconcile()
 	if got := k.load("t1"); got.State != domain.Running {
 		t.Fatalf("after the relay's first exit the task is %s: %s", got.State, got.Failure)
 	}
 	k.clock.Advance(time.Minute)
 	k.exits("t1", "desk", 137)
-	k.tick()
+	k.reconcile()
 	want := "the desk container exited with code 137 again, 3 minutes after moor started it again"
 	if got := k.load("t1"); got.State != domain.Failed || got.Failure != want {
 		t.Errorf("the task is %s with %q, want failed with %q", got.State, got.Failure, want)

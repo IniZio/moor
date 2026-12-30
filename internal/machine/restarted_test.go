@@ -29,7 +29,7 @@ func asleepAndCounted(t *testing.T) (*keepRig, *atomic.Int64) {
 	k := sleepRig(t)
 	reads := &atomic.Int64{}
 	k.h.c.cfg.Store = rowReads{Store: k.h.c.cfg.Store, n: reads}
-	k.tick()
+	k.reconcile()
 	k.wantAsleep("t1")
 	return k, reads
 }
@@ -39,7 +39,7 @@ func asleepAndCounted(t *testing.T) (*keepRig, *atomic.Int64) {
 func TestASleepingBoxTheMachineRestartedOverIsStopped(t *testing.T) {
 	k, reads := asleepAndCounted(t)
 	k.link.parts["t1"][1].State = "exited"
-	k.tick()
+	k.reconcile()
 	if got := k.boxStates("t1"); got[len(got)-1] != "stopped:" {
 		t.Fatalf("Box rows %q, want the last stopped as its host restarted", got)
 	}
@@ -48,7 +48,7 @@ func TestASleepingBoxTheMachineRestartedOverIsStopped(t *testing.T) {
 	}
 	rows, n := len(k.mem.Events("t1")), reads.Load()
 	for range 3 {
-		k.tick()
+		k.reconcile()
 	}
 	if got := len(k.mem.Events("t1")); got != rows || reads.Load() != n {
 		t.Fatalf("three more ticks wrote %d rows and read rows %d times, want none: a parked task with a stopped Box costs nothing", got-rows, reads.Load()-n)
@@ -64,7 +64,7 @@ func TestASleepingBoxStaysAsleepWhileTheRunnerListsItPaused(t *testing.T) {
 	k, reads := asleepAndCounted(t)
 	rows, n := len(k.mem.Events("t1")), reads.Load()
 	for range 3 {
-		k.tick()
+		k.reconcile()
 	}
 	if got := len(k.mem.Events("t1")); got != rows || reads.Load() != n {
 		t.Fatalf("three ticks over a paused Box wrote %d rows and read rows %d times, want none", got-rows, reads.Load()-n)
@@ -75,14 +75,14 @@ func TestASleepingBoxStaysAsleepWhileTheRunnerListsItPaused(t *testing.T) {
 func TestABoxThatSleptAgainAfterARestartIsStoppedByTheNextRestart(t *testing.T) {
 	k, _ := asleepAndCounted(t)
 	k.link.parts["t1"][1].State = "exited"
-	k.tick()
+	k.reconcile()
 	k.link.parts["t1"][1].State = "paused"
 	if _, err := k.svc.Report(context.Background(), "t1", task.Report{Kind: task.BoxMoved, Run: 1, Box: domain.BoxAsleep}); err != nil {
 		t.Fatal(err)
 	}
-	k.tick()
+	k.reconcile()
 	k.link.parts["t1"][1].State = "exited"
-	k.tick()
+	k.reconcile()
 	if got := k.boxStates("t1"); got[len(got)-1] != "stopped:" {
 		t.Fatalf("Box rows %q, want the second restart to stop it too", got)
 	}
