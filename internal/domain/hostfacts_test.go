@@ -1,7 +1,6 @@
 package domain_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -9,8 +8,21 @@ import (
 
 func fitHostFacts() domain.HostFacts {
 	swap := uint64(4 << 30)
-	return domain.HostFacts{KVM: true, KVMOpen: true, Tun: true, TunOpen: true, SwapFree: &swap, SwapFloor: 1 << 30,
-		Processors: 4, CPUFloor: 2, UserManager: true, Linger: true}
+	return domain.HostFacts{
+		KVM: true, KVMOpen: true, Tun: true, TunOpen: true, SwapFree: &swap, SwapFloor: 1 << 30,
+		Processors: 4, CPUFloor: 2, UserManager: true, Linger: true,
+	}
+}
+
+// lacksAlone fails unless f lacks need alone and says so in want, the sentence moor host add ends with.
+func lacksAlone(t *testing.T, f domain.HostFacts, need, want string) {
+	t.Helper()
+	if lacking := append(f.Stopping(), f.Short()...); len(lacking) != 1 || lacking[0] != need {
+		t.Errorf("%s: the host lacks %q, want %q alone", need, lacking, need)
+	}
+	if got := f.Summary(); got != want {
+		t.Errorf("%s: summary %q, want %q", need, got, want)
+	}
 }
 
 // Each need's name is what the host lacks when it fails, so every sentence built from the name reads as a lack.
@@ -35,18 +47,7 @@ func TestEachNeedTheHostFailsReadsAsALackInEverySentenceBuiltFromItsName(t *test
 		named[c.need] = true
 		f := fitHostFacts()
 		c.fail(&f)
-		lacking := append(f.Stopping(), f.Short()...)
-		if len(lacking) != 1 || lacking[0] != c.need {
-			t.Errorf("%s: the host lacks %q, want %q alone", c.need, lacking, c.need)
-		}
-		if got := f.Summary(); got != c.want {
-			t.Errorf("%s: summary %q, want %q", c.need, got, c.want)
-		}
-		if stop := f.Stopping(); len(stop) > 0 {
-			if got := "this host cannot run a task without " + strings.Join(stop, ", "); got != "this host cannot run a task without "+c.need {
-				t.Errorf("%s: %q", c.need, got)
-			}
-		}
+		lacksAlone(t, f, c.need, c.want)
 	}
 	for _, l := range fitHostFacts().Lines() {
 		if !named[l.Need] {
