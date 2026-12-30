@@ -40,13 +40,13 @@ func NewApprovals(store DeviceStore, verifyURL string, now func() time.Time, ope
 	return &Approvals{store: store, verify: verifyURL, now: now, open: open}
 }
 
-func (a *Approvals) ApprovalStart(ctx context.Context, name string) (domain.Device, error) {
+func (a *Approvals) ApprovalStart(ctx context.Context, name string, purpose domain.ApprovalFor) (domain.Device, error) {
 	code, err := userCode()
 	if err != nil {
 		return domain.Device{}, err
 	}
 	device, now := random(), a.now()
-	d := domain.DeviceSignIn{UserCode: code, DeviceHash: hash(device), Name: name, Started: now, Expires: now.Add(deviceLife)}
+	d := domain.DeviceSignIn{UserCode: code, DeviceHash: deviceHash(purpose, device), Name: name, Started: now, Expires: now.Add(deviceLife), For: purpose}
 	if err := a.store.AddDeviceSignIn(ctx, d); err != nil {
 		return domain.Device{}, fmt.Errorf("start a device sign-in: %w", err)
 	}
@@ -64,33 +64,52 @@ func (a *Approvals) ApprovalAsk(ctx context.Context, typed string) (domain.Devic
 	return d, nil
 }
 
-func (a *Approvals) ApprovalDecide(ctx context.Context, typed string, by domain.Person, approve bool) error {
+// ApprovalDecide records the person's decision and tells what the approval was for.
+func (a *Approvals) ApprovalDecide(ctx context.Context, typed string, by domain.Person, approve bool) (domain.ApprovalFor, error) {
+	asked, err := a.ApprovalAsk(ctx, typed)
+	if err != nil {
+		return "", err
+	}
 	d := domain.DeviceRefused
 	if approve {
 		d = domain.DeviceApproved
 	}
 	if err := a.store.DecideDeviceSignIn(ctx, typedCode(typed), a.now(), d, by); err != nil {
-		return fmt.Errorf("decide a device sign-in: %w", err)
+		return "", fmt.Errorf("decide a device sign-in: %w", err)
 	}
-	return nil
+	return asked.For, nil
 }
 
-// ApprovalFinish polls the sign-in of the device code once. Approved, it gives the person's new session and their
-// name, one time only. Unknown or past its time it is refused as the forge refuses an expired code.
-func (a *Approvals) ApprovalFinish(ctx context.Context, device string) (string, string, error) {
-	d, err := a.store.TakeDeviceSignIn(ctx, hash(device), a.now())
+// ApprovalFinish polls the approval for purpose of the device code once. Approved, it gives the approval with the
+// person who approved it, one time only, and for a sign-in their new session too. Unknown or past its time it is refused
+// as the forge refuses an expired code.
+func (a *Approvals) ApprovalFinish(ctx context.Context, device string, purpose domain.ApprovalFor) (domain.DeviceSignIn, string, error) {
+	d, err := a.store.TakeDeviceSignIn(ctx, deviceHash(purpose, device), a.now())
 	switch {
+	case err == nil && d.For != purpose:
+		return d, "", fmt.Errorf("%w: the device code is unknown or past its time", domain.ErrTokenRefused)
 	case errors.Is(err, domain.ErrNotFound):
-		return "", "", fmt.Errorf("%w: the device code is unknown or past its time", domain.ErrTokenRefused)
+		return d, "", fmt.Errorf("%w: the device code is unknown or past its time", domain.ErrTokenRefused)
 	case err != nil:
-		return "", "", fmt.Errorf("poll a device sign-in: %w", err)
+		return d, "", fmt.Errorf("poll a device sign-in: %w", err)
 	case d.Decision == domain.DevicePending:
-		return "", "", domain.ErrDevicePending
+		return d, "", domain.ErrDevicePending
 	case d.Decision == domain.DeviceRefused:
-		return "", "", domain.ErrDeviceRefused
+		return d, "", domain.ErrDeviceRefused
+	case purpose != domain.ApprovalSignIn:
+		return d, "", nil
 	}
 	session, err := a.open(d.Person)
-	return session, string(d.Person), err
+	return d, session, err
+}
+
+// deviceHash keeps a host approval's code apart from a sign-in's, so that no poll for one finds the other, and an
+// older portal, which hashes the code alone, never answers a host approval with a session.
+func deviceHash(purpose domain.ApprovalFor, device string) []byte {
+	if purpose == domain.ApprovalSignIn {
+		return hash(device)
+	}
+	return hash(string(purpose) + ":" + device)
 }
 
 func userCode() (string, error) {

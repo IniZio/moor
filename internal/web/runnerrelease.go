@@ -10,6 +10,9 @@ import (
 // RunnerReleases names this portal's runner release for a host's system and processor type, and where its tarball is.
 type RunnerReleases interface {
 	Release(ctx context.Context, os, arch string) (wire.Update, error)
+	// Signed is the release only when the release key built into the portal signed its sum line, as join.sh, which
+	// checks no signature, hands that sum to the host.
+	Signed(ctx context.Context, os, arch string) (wire.Update, error)
 	Asset(os, arch string) string
 }
 

@@ -167,6 +167,9 @@ type Enrolled struct {
 	Machine     Machine
 	JoinCommand string
 	ExpiresAt   time.Time
+	// Token, Key and Args are the join command's one-time token, key file and the operator's runner flags.
+	Token, Key string
+	Args       []string
 }
 
 // MachineActed is what a row action did: the machine as it was before, and how many tasks a revoke failed.

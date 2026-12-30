@@ -7,7 +7,7 @@ templ deviceApprovePage(p page, v deviceView) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="moor-build" content={ p.Build }/>
-			<title>Approve a sign-in</title>
+			<title>{ map[bool]string{true: "Add a host", false: "Approve a sign-in"}[v.Host] }</title>
 			<link rel="icon" href="data:,"/>
 			<link rel="stylesheet" href="/static/app.css"/>
 			@osHead()
@@ -24,7 +24,17 @@ templ deviceApprovePage(p page, v deviceView) {
 							switch {
 								case v.Done != "":
 									<h1 class="mo-signin-title" id="device-title">{ v.Done }</h1>
-									<p class="mo-signin-text">Go back to your terminal.</p>
+									if v.Host {
+										<p class="mo-signin-text">Go back to its terminal.</p>
+									} else {
+										<p class="mo-signin-text">Go back to your terminal.</p>
+									}
+								case v.Code != "" && v.Host:
+									<h1 class="mo-signin-title" id="device-title">Add a host to { orDefault(p.Org, "moor") }</h1>
+									<p class="mo-signin-text">You are signed in as { v.Who }.</p>
+									<p class="mo-signin-text">A computer asks to join as a host you add. It says it is: { orDefault(v.Name, "no name") } (its own words, which moor cannot check).</p>
+									<p class="mo-signin-text">It started at { v.Started }, with the code <span class="mo-mono">{ v.Code }</span>. Tasks will run on it.</p>
+									@approvalButtons(v.Code)
 								case v.Code != "":
 									<h1 class="mo-signin-title" id="device-title">Approve a sign-in to { orDefault(p.Org, "moor") }</h1>
 									<p class="mo-signin-text">You are signed in as { v.Who }.</p>
@@ -34,15 +44,7 @@ templ deviceApprovePage(p page, v deviceView) {
 										<p class="mo-signin-text">A command asks to act as you. It gave no name.</p>
 									}
 									<p class="mo-signin-text">It started at { v.Started }, with the code <span class="mo-mono">{ v.Code }</span>.</p>
-									<p class="mo-signin-note" role="alert">Approve only if you started this yourself just now.</p>
-									<form class="mo-signin-button" method="post" action="/signin/device/approve">
-										<input type="hidden" name="code" value={ v.Code }/>
-										<button class="os-button mo-signin-button" data-variant="primary" data-size="md" type="submit">Approve</button>
-									</form>
-									<form class="mo-signin-button" method="post" action="/signin/device/refuse">
-										<input type="hidden" name="code" value={ v.Code }/>
-										<button class="os-button mo-signin-button" data-size="md" type="submit">Refuse</button>
-									</form>
+									@approvalButtons(v.Code)
 								default:
 									<h1 class="mo-signin-title" id="device-title">Approve a sign-in to { orDefault(p.Org, "moor") }</h1>
 									<p class="mo-signin-text">{ v.Note }</p>
@@ -57,4 +59,16 @@ templ deviceApprovePage(p page, v deviceView) {
 			</div>
 		</body>
 	</html>
+}
+
+templ approvalButtons(code string) {
+	<p class="mo-signin-note" role="alert">Approve only if you started this yourself just now.</p>
+	<form class="mo-signin-button" method="post" action="/signin/device/approve">
+		<input type="hidden" name="code" value={ code }/>
+		<button class="os-button mo-signin-button" data-variant="primary" data-size="md" type="submit">Approve</button>
+	</form>
+	<form class="mo-signin-button" method="post" action="/signin/device/refuse">
+		<input type="hidden" name="code" value={ code }/>
+		<button class="os-button mo-signin-button" data-size="md" type="submit">Refuse</button>
+	</form>
 }

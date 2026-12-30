@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -109,5 +110,35 @@ func TestTheSameBuildGetsNothingAndAnOldBuildIsToldToUpdateByHand(t *testing.T) 
 	old := machine.Peer{ID: "m1", Build: "1.0.0-nightly.3"}
 	if _, note, ok := rs.Update(context.Background(), old); ok || !strings.Contains(note, "by hand") {
 		t.Fatalf("a build that sends no platform: %q, %v", note, ok)
+	}
+}
+
+func TestOnlyAReleaseTheReleaseKeySignedIsSigned(t *testing.T) {
+	t.Parallel()
+	pub, key, _ := ed25519.GenerateKey(nil)
+	_, other, _ := ed25519.GenerateKey(nil)
+	name := "moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz"
+	for _, c := range []struct {
+		name string
+		sig  []byte
+		key  ed25519.PublicKey
+		ok   bool
+	}{
+		{"signed by the release key", ed25519.Sign(key, wire.SumLine(sum, name)), pub, true},
+		{"signed by another key", ed25519.Sign(other, wire.SumLine(sum, name)), pub, false},
+		{"a signature over another sum", ed25519.Sign(key, wire.SumLine(strings.Repeat("9", 64), name)), pub, false},
+		{"no signature", nil, pub, false},
+		{"no release key built in", ed25519.Sign(key, wire.SumLine(sum, name)), nil, false},
+	} {
+		f, rs := releaseHost(t)
+		rs.key = func() (ed25519.PublicKey, error) { return c.key, nil }
+		f.put(asset+".sha256", wire.SumLine(sum, name))
+		if c.sig != nil {
+			f.put(asset+".sha256.sig", c.sig)
+		}
+		u, err := rs.Signed(context.Background(), "linux", "arm64")
+		if got := err == nil; got != c.ok || (c.ok && u.SHA256 != sum) {
+			t.Errorf("%s: %+v, %v, want signed %v", c.name, u, err, c.ok)
+		}
 	}
 }

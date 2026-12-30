@@ -266,19 +266,32 @@ func deviceToken(w http.ResponseWriter, r *http.Request, finish func(context.Con
 		return
 	}
 	session, login, err := finish(r.Context(), in.DeviceCode)
+	writeFinished(w, r, err, signInEnds, map[string]string{"token": session, "login": login})
+}
+
+// approvalEnds is what a command reads when its approval ends with no answer: past its time or refused.
+type approvalEnds struct{ late, refused string }
+
+var (
+	signInEnds = approvalEnds{late: "Sign-in did not finish. Start it again.", refused: "The sign-in was refused in the browser."}
+	hostEnds   = approvalEnds{late: "The approval ran out of time. Run the line again.", refused: "The host was refused in the browser."}
+)
+
+// writeFinished answers a device poll: 202 while the person has not decided, a refusal, or done once decided.
+func writeFinished(w http.ResponseWriter, r *http.Request, err error, ends approvalEnds, done any) {
 	switch {
 	case errors.Is(err, domain.ErrDevicePending):
 		writeJSON(w, http.StatusAccepted, map[string]string{"error": "authorization_pending"})
 	case errors.Is(err, domain.ErrNoRepository):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": noRepository})
 	case errors.Is(err, domain.ErrTokenRefused):
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Sign-in did not finish. Start it again."})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": ends.late})
 	case errors.Is(err, domain.ErrDeviceRefused):
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "The sign-in was refused in the browser."})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": ends.refused})
 	case err != nil:
 		serverError(w, r, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]string{"token": session, "login": login})
+		writeJSON(w, http.StatusOK, done)
 	}
 }
 
