@@ -197,26 +197,22 @@ func (a proxyAPI) buildPolicy(ctx context.Context, id domain.TaskID, token strin
 	return p.WithPreset(), err
 }
 
-// kindFor is kind, with the task as a proxy that judges no push rule must be given it when pushRules is unset.
-func (a proxyAPI) kindFor(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.ProxyKind, domain.Task, error) {
-	kind, t, err := a.kind(ctx, task, token)
-	if err == nil && !pushRules {
-		t = t.WithoutPushRules()
-	}
-	return kind, t, err
-}
-
 func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, says domain.ProxyUnderstands) (domain.Policy, error) {
 	if domain.IsWarmBuild(task) {
 		return a.buildPolicy(ctx, task, token)
 	}
 	if domain.IsHeldBox(task) {
-		return a.heldPolicy(ctx, task, token)
+		return a.heldPolicy(ctx, task, token, says.PushRules)
 	}
 	kind, t, err := a.kindFor(ctx, task, token, says.PushRules)
 	if err != nil {
 		return domain.Policy{}, err
 	}
+	return a.policyOf(ctx, kind, t)
+}
+
+// policyOf is the policy of t's proxy of kind.
+func (a proxyAPI) policyOf(ctx context.Context, kind domain.ProxyKind, t domain.Task) (domain.Policy, error) {
 	p, reads, err := taskPolicy(ctx, a.svc, a.reads, kind, a.portal, t)
 	if err != nil {
 		return domain.Policy{}, err
@@ -230,7 +226,7 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, 
 	if p.OwnPulls, err = a.ownPulls(ctx, t); err != nil {
 		return domain.Policy{}, err
 	}
-	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
+	p.DefaultBranch, err = a.defaultBranch(ctx, t.ID, t.Repo)
 	p.Pushes = a.pushTargets(ctx, t)
 	p.DefaultPush = t.DefaultPushes()
 	p.NoOwnPush = !t.PushesOwn()
@@ -380,12 +376,17 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 		return a.svc.BuildValue(ctx, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 	}
 	if domain.IsHeldBox(task) {
-		return a.heldValue(ctx, task, token, credential)
+		return a.heldValue(ctx, task, token, credential, repository, pushRules)
 	}
 	kind, t, err := a.kindFor(ctx, task, token, pushRules)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
+	return a.valueOf(ctx, kind, t, credential, repository)
+}
+
+// valueOf is what credential adds for repository on t's proxy of kind.
+func (a proxyAPI) valueOf(ctx context.Context, kind domain.ProxyKind, t domain.Task, credential, repository string) (domain.CredentialValue, error) {
 	reads, err := a.reads.ofTask(ctx, t)
 	if err != nil {
 		return domain.CredentialValue{}, err
@@ -433,8 +434,7 @@ func (a proxyAPI) Blocked(ctx context.Context, task domain.TaskID, token string,
 	if err != nil {
 		return err
 	}
-	h.Task, h.Proxy = task, kind
-	return a.svc.RecordBlocked(ctx, h) //nolint:wrapcheck // the web branches on the service's own errors
+	return a.recordBlocked(ctx, task, kind, h)
 }
 
 // Output records a write of the task that its forge accepted. A warm build produces nothing a person reads, so its
@@ -453,8 +453,7 @@ func (a proxyAPI) Output(ctx context.Context, id domain.TaskID, token string, d 
 	if _, _, err := a.kind(ctx, id, token); err != nil {
 		return err
 	}
-	_, err := a.tasks.RecordOutput(ctx, id, d)
-	return err //nolint:wrapcheck // the web branches on the service's own errors
+	return a.recordOutput(ctx, id, d)
 }
 
 // ModelLimit notes a usage limit of the task's model host, which only its desk proxy sees, or that the limit ended.
