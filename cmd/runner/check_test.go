@@ -77,7 +77,7 @@ func TestCheckWithoutKVMSaysWhatToDoAndFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "/dev/kvm") {
 		t.Fatalf("err = %v, want a refusal naming /dev/kvm", err)
 	}
-	if !strings.HasPrefix(lines[1], "no   /dev/kvm") || !strings.Contains(lines[1], "kvm group") {
+	if !strings.HasPrefix(lines[1], "no   /dev/kvm") || !strings.Contains(lines[1], "nested virtualisation") {
 		t.Errorf("kvm line %q", lines[1])
 	}
 	t.Logf("moor-runner check:\n%s\n%v", strings.Join(lines, "\n"), err)

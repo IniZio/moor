@@ -9,11 +9,16 @@ import (
 	"strings"
 )
 
-// Facts are what one host has. Docker is empty when Docker answers for the runner's user, else what it said.
+// Facts are what one host has. Docker is empty when Docker answers for the runner's user, else what it said. KVM and Tun
+// say the device is there; KVMOpen and TunOpen say this user opens it, which only matters under a Rootless daemon,
+// as a daemon that runs as root hands the device to a Box whoever asks.
 type Facts struct {
 	Docker      string  `json:"docker"`
+	Rootless    bool    `json:"rootless"`
 	KVM         bool    `json:"kvm"`
+	KVMOpen     bool    `json:"kvm_open"`
 	Tun         bool    `json:"tun"`
+	TunOpen     bool    `json:"tun_open"`
 	SwapFree    *uint64 `json:"swap_free,omitempty"`
 	SwapFloor   uint64  `json:"swap_floor"`
 	Processors  int     `json:"processors"`
@@ -28,6 +33,19 @@ type Line struct {
 	OK    bool
 	Text  string
 	Stops bool
+}
+
+// device is the need for a device every Box is given: there on the host and, under a rootless daemon, open to this user.
+func (f Facts) device(path string, there, open bool, missing, shut string) Line {
+	switch {
+	case !there:
+		return Line{path, false, path + " is missing, and every Box is given it: " + missing, true}
+	case f.Rootless && !open:
+		return Line{path, false, path + " does not open for this user, whose Docker runs as this user, and every Box is given it: " + shut, true}
+	case f.Rootless:
+		return Line{path, true, path + " opens for this user, whose Docker runs as this user", true}
+	}
+	return Line{path, true, path + " is there, and Docker gives it to every Box", true}
 }
 
 func gib(b uint64) string { return strconv.FormatFloat(float64(b)/(1<<30), 'f', 1, 64) + " GiB" }
@@ -47,10 +65,8 @@ func (f Facts) Lines() []Line {
 	return []Line{
 		{"Docker", f.Docker == "", pick(f.Docker == "", "Docker answers for this user",
 			"Docker does not answer for this user ("+f.Docker+"): install Docker, or add this user to the docker group"), true},
-		{"/dev/kvm", f.KVM, pick(f.KVM, "/dev/kvm opens for this user",
-			"/dev/kvm does not open for this user, and every Box is given it: turn on KVM (nested virtualisation on a VM) and add this user to the kvm group"), true},
-		{"/dev/net/tun", f.Tun, pick(f.Tun, "/dev/net/tun opens for this user",
-			"/dev/net/tun does not open for this user, and every Box is given it: load the tun module"), true},
+		f.device("/dev/kvm", f.KVM, f.KVMOpen, "turn on KVM (nested virtualisation on a VM)", "add this user to the kvm group"),
+		f.device("/dev/net/tun", f.Tun, f.TunOpen, "load the tun module", "let this user open it, as its owner or group"),
 		{"free swap", swap >= f.SwapFloor, pick(swap >= f.SwapFloor, "free swap "+gib(swap)+", at least the "+gib(f.SwapFloor)+" floor",
 			"free swap "+gib(swap)+", under the "+gib(f.SwapFloor)+" floor: sleeping Boxes are stopped to free it. Add swap"), false},
 		{"processors", f.Processors >= f.CPUFloor, pick(f.Processors >= f.CPUFloor, strconv.Itoa(f.Processors)+" processors, at least the floor of "+strconv.Itoa(f.CPUFloor),

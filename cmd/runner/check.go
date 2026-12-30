@@ -31,12 +31,15 @@ func thisHost() hostProbe {
 
 // read is the host's facts against the floors the portal places tasks by.
 func (p hostProbe) read(ctx context.Context) hostcheck.Facts {
+	kvm, tun := filepath.Join(p.dev, "kvm"), filepath.Join(p.dev, "net", "tun")
 	f := hostcheck.Facts{
-		KVM: opens(filepath.Join(p.dev, "kvm")), Tun: opens(filepath.Join(p.dev, "net", "tun")),
+		KVM: exists(kvm), KVMOpen: opens(kvm), Tun: exists(tun), TunOpen: opens(tun),
 		SwapFloor: machine.DefaultSwapFloor, Processors: p.processors, CPUFloor: machine.DefaultCPUFloor,
 	}
-	if _, err := command(ctx, "docker", "info", "--format", "{{.ServerVersion}}"); err != nil {
+	if info, err := command(ctx, "docker", "info", "--format", "{{.ServerVersion}}|{{.SecurityOptions}}"); err != nil {
 		f.Docker = err.Error()
+	} else {
+		f.Rootless = strings.Contains(info, "rootless")
 	}
 	if b, err := os.ReadFile(p.meminfo); err == nil {
 		f.SwapFree = runner.SwapFree(string(b))
@@ -50,7 +53,14 @@ func (p hostProbe) read(ctx context.Context) hostcheck.Facts {
 	return f
 }
 
-// opens tells whether this user may open the device for reading and writing, as Docker hands it to a Box.
+// exists tells whether the host has the device. The runner passes it to Docker by path and never opens it, so a daemon
+// running as root hands it to a Box whether or not this user could.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// opens tells whether this user may open the device for reading and writing, which a rootless daemon, running as this user, needs.
 func opens(path string) bool {
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
