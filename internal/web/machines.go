@@ -2,8 +2,11 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -19,6 +22,8 @@ type MachineService interface {
 	Queue(ctx context.Context) ([]domain.QueuedTask, error)
 	Add(ctx context.Context, by domain.Person) (domain.Enrolled, error)
 	Act(ctx context.Context, id domain.RunnerID, by domain.Person, a domain.MachineAction) (domain.MachineActed, error)
+	// SetSlots sets the host's slots for the member who added it, and clears them for nil.
+	SetSlots(ctx context.Context, id domain.RunnerID, by domain.Person, slots *int) error
 }
 
 type jsonMachine struct {
@@ -26,7 +31,13 @@ type jsonMachine struct {
 	Name       string `json:"name"`
 	State      string `json:"state"`
 	Running    int    `json:"running"`
-	EnrolledBy string `json:"enrolled_by"`
+	// Slots is how many tasks the host runs at once: SlotsSet when a person set one, else SlotsReported. InUse is how
+	// many tasks hold a slot there.
+	Slots         int  `json:"slots"`
+	SlotsSet      *int `json:"slots_set"`
+	SlotsReported int  `json:"slots_reported"`
+	InUse         int  `json:"in_use"`
+	EnrolledBy    string `json:"enrolled_by"`
 	// EnrolledByLogin is the forge login of an EnrolledBy that is a forge account, which EnrolledBy keeps as its key.
 	EnrolledByLogin string     `json:"enrolled_by_login,omitempty"`
 	Build           string     `json:"build"`
@@ -57,6 +68,7 @@ func jsonUpdateOf(u domain.MachineUpdate) jsonUpdate {
 func (s *server) jsonMachineOf(r *http.Request, m domain.Machine, n personNames) jsonMachine {
 	out := jsonMachine{
 		ID: string(m.ID), Name: m.Name, State: string(m.State(s.now())), Running: m.Unfinished(),
+		Slots: m.SlotCount(), SlotsSet: m.SlotsSet, SlotsReported: m.Slots, InUse: m.Running,
 		EnrolledBy: string(m.EnrolledBy), EnrolledByLogin: n.login(m.EnrolledBy), Build: m.Build, UpdateNote: updateText(m.Update), Update: jsonUpdateOf(m.Update),
 		Controls: m.EnrolledBy == personOf(r.Context()), Can: m.Can,
 	}
@@ -96,6 +108,7 @@ func (s *server) machineRoutes(r chi.Router) {
 	r.Get("/api/runner/release", s.runnerRelease)
 	people := r.With(peopleOnly)
 	people.Post("/api/hosts", s.addMachine)
+	people.Post("/api/hosts/{id}/slots", s.setMachineSlots)
 	people.Post("/api/hosts/{id}/{action}", s.actOnMachine)
 	people.Delete("/api/hosts/{id}", s.removeMachine)
 }
@@ -126,6 +139,78 @@ func (s *server) actOnMachine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.actMachine(w, r, a)
+}
+
+const msgBadSlots = "Slots must be a whole number from 1 to 99, or null to use what the runner reports."
+
+// readSlots reads the number a person set, from a JSON body or from the form the page sends, where an empty field goes
+// back to the runner's. It tells false for a body that is not a number from 1 to 99 or null.
+func readSlots(w http.ResponseWriter, r *http.Request) (slots *int, ok bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	var raw string
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		var body struct {
+			Slots json.RawMessage `json:"slots"`
+		}
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&body); err != nil || dec.More() || body.Slots == nil {
+			return nil, false
+		}
+		raw = string(body.Slots)
+		if raw == "null" {
+			return nil, true
+		}
+	} else {
+		if r.ParseForm() != nil {
+			return nil, false
+		}
+		if raw = strings.TrimSpace(r.PostForm.Get("slots")); raw == "" {
+			return nil, true
+		}
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || !domain.ValidSlots(n) {
+		return nil, false
+	}
+	return &n, true
+}
+
+// setMachineSlots sets how many tasks the host runs at once, or with null goes back to what its runner reports.
+func (s *server) setMachineSlots(w http.ResponseWriter, r *http.Request) {
+	slots, ok := readSlots(w, r)
+	if !ok {
+		refusal(w, r, http.StatusBadRequest, msgBadSlots)
+		return
+	}
+	err := s.deps.Machines.SetSlots(r.Context(), domain.RunnerID(chi.URLParam(r, "id")), personOf(r.Context()), slots)
+	switch {
+	case err == nil:
+		slotsSetReply(w, r, slots)
+	case errors.Is(err, domain.ErrNotFound):
+		http.NotFound(w, r)
+	case errors.Is(err, domain.ErrNotEnroller):
+		refusal(w, r, http.StatusForbidden, msgNotEnroller)
+	case errors.Is(err, domain.ErrBadSlots):
+		refusal(w, r, http.StatusBadRequest, msgBadSlots)
+	default:
+		serverError(w, r, err)
+	}
+}
+
+// slotsSetReply answers a page with a toast and a nudge to refresh the rows, and anything else with no content.
+func slotsSetReply(w http.ResponseWriter, r *http.Request, slots *int) {
+	if !isHTMX(r) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	text := "The host runs the runner's number of tasks at once."
+	if slots != nil {
+		text = "The host runs " + plural(*slots, "task") + " at once."
+	}
+	w.Header().Set("HX-Reswap", "none")
+	w.Header().Set("HX-Trigger", machinesChanged)
+	render(w, r, http.StatusOK, toastResponse(toastOK, text))
 }
 
 func (s *server) removeMachine(w http.ResponseWriter, r *http.Request) {

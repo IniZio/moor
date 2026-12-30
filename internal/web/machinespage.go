@@ -58,6 +58,34 @@ type machineRowView struct {
 	// Can lists what the host has, the lacks that stop every task first. CanNote speaks for a host that linked and said none.
 	Can     []canLineView
 	CanNote string
+	Slots   slotsView
+}
+
+// slotsView is a host's slots as its row shows them. Show is false until the host has a number to show. Set is true when
+// a person's number differs from the one the runner reports, which Reported then says.
+type slotsView struct {
+	Show     bool
+	InUse, N int
+	Reported int
+	Set      bool
+}
+
+// Text is the numbers for a person who cannot change them.
+func (v slotsView) Text() string {
+	return strconv.Itoa(v.InUse) + " of " + strconv.Itoa(v.N) + " in use"
+}
+
+// SetNote is the line that says the number is not the runner's.
+func (v slotsView) SetNote() string {
+	return "Set here. The runner reports " + strconv.Itoa(v.Reported) + "."
+}
+
+func slotsViewOf(m domain.Machine, state domain.MachineState) slotsView {
+	n := m.SlotCount()
+	if m.Name == "" || state == domain.MachineRevoked || n == 0 {
+		return slotsView{}
+	}
+	return slotsView{Show: true, InUse: m.Running, N: n, Reported: m.Slots, Set: m.SlotsSet != nil && m.Slots > 0 && m.Slots != n}
 }
 
 // canLineView is one line of hostcheck as the row shows it: yes or no, then the words.
@@ -185,6 +213,7 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 	if v.You {
 		v.Items = menuByState[state]
 	}
+	v.Slots = slotsViewOf(m, state)
 	switch {
 	case m.Can != nil:
 		v.Can = canLines(*m.Can)
