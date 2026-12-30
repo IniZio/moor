@@ -71,7 +71,7 @@ func TestABoxIsMadeWithTheSleepAfterAskedUpToTwelveHours(t *testing.T) {
 	}
 	k := &heldKeeper{}
 	w := ask(heldServer(t, k), http.MethodPost, "/api/boxes", `{"name":"api","sleep_after":"13h"}`, "kai@example.com")
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "A Box sleeps after at most 12 hours without use") || len(k.asked) != 0 {
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "A Box sleeps after 5 minutes to 12 hours without use") || len(k.asked) != 0 {
 		t.Fatalf("13h: %d %s, asked %v, want 400 and no make", w.Code, w.Body, k.asked)
 	}
 }
@@ -194,5 +194,18 @@ func TestAnAsleepHeldBoxReadsHowToWakeItForItsOwnerAlone(t *testing.T) {
 		if strings.Contains(other, not) {
 			t.Errorf("Mia's page shows %q", not)
 		}
+	}
+}
+
+func TestAnAsleepHeldBoxThatCouldNotWakeReadsWhyAndThatStartTriesAgain(t *testing.T) {
+	k := kaisBox()
+	k.boxes[0].State, k.boxes[0].Reason = domain.HeldBoxAsleep, "the disk is full"
+	h := heldServer(t, k)
+	wantIn(t, "kai's Boxes page", get(h, "/boxes", "text/html", "kai@example.com").Body.String(),
+		"Could not wake: the disk is full. ssh api.moor or Start tries again.")
+	other := get(h, "/boxes", "text/html", "Mia").Body.String()
+	wantIn(t, "Mia's Boxes page", other, "the disk is full")
+	if strings.Contains(other, "Could not wake") || strings.Contains(other, "tries again") {
+		t.Error("Mia's page tells her to wake kai's Box")
 	}
 }

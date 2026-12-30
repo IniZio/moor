@@ -188,8 +188,8 @@ func (h *holding) sleepHeld(ctx context.Context, key domain.TaskID, idle bool) e
 	return nil
 }
 
-// startHeld starts the containers of the held Box of key while its row runs. A host that cannot start them fails the
-// Box with its reason.
+// startHeld starts the containers of the held Box of key while its row runs. A host that cannot start them puts the
+// row back to sleep with its reason, so the person's next Start or ssh tries again.
 func (h *holding) startHeld(ctx context.Context, key domain.TaskID) error {
 	defer h.heldLock(key)()
 	b, err := h.c.heldRow(ctx, key)
@@ -201,8 +201,8 @@ func (h *holding) startHeld(ctx context.Context, key domain.TaskID) error {
 	switch {
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 		reason, _ := failureOf(we.Msg)
-		if err := h.c.cfg.Boxes.MoveBox(ctx, key, domain.HeldBoxRunning, domain.HeldBoxFailed, reason, h.c.cfg.Clock.Now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return fmt.Errorf("fail Box %s: %w", key, err)
+		if err := h.c.cfg.Boxes.MoveBox(ctx, key, domain.HeldBoxRunning, domain.HeldBoxAsleep, reason, h.c.cfg.Clock.Now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return fmt.Errorf("put Box %s back to sleep: %w", key, err)
 		}
 		return fmt.Errorf("start Box %s: %w", key, domain.BoxRefusal(fmt.Sprintf("Box %s could not wake: %s", b.Name, reason)))
 	case err != nil:

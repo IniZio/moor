@@ -19,7 +19,7 @@ type Box struct {
 	Name  BoxName // one per owner
 	Host  RunnerID
 	State HeldBoxState
-	// Reason is why a failed Box failed, in words a person reads.
+	// Reason is why a failed Box failed, or why an asleep one could not wake, in words a person reads.
 	Reason string
 	Task   TaskID // the task working in it now, empty for none
 	// SleepAfter is how long it runs with nothing working in it before it sleeps, zero for never.
@@ -32,22 +32,24 @@ type Box struct {
 	ChangedAt time.Time
 }
 
-// DefaultSleepAfter is the sleep_after of a Box made without one, and MaxSleepAfter the longest a person may set.
+// DefaultSleepAfter is the sleep_after of a Box made without one, and MinSleepAfter and MaxSleepAfter the shortest and
+// longest a person may set. Use is written at most once a minute, so a shorter one would sleep under a typing person.
 const (
 	DefaultSleepAfter = time.Hour
+	MinSleepAfter     = 5 * time.Minute
 	MaxSleepAfter     = 12 * time.Hour
 )
 
 // ErrSleepAfter is a sleep_after a Box does not take.
-var ErrSleepAfter = errors.New("A Box sleeps after at most 12 hours without use: send a duration such as \"90m\" or \"2h\", or \"never\".") //nolint:staticcheck // a person reads it whole
+var ErrSleepAfter = errors.New("A Box sleeps after 5 minutes to 12 hours without use: send a duration such as \"90m\" or \"2h\", or \"never\".") //nolint:staticcheck // a person reads it whole
 
-// ParseSleepAfter reads a sleep_after as a person types it: a duration up to MaxSleepAfter, or "0" or "never" for never.
+// ParseSleepAfter reads a sleep_after as a person types it: a duration from MinSleepAfter to MaxSleepAfter, or "0" or "never" for never.
 func ParseSleepAfter(s string) (time.Duration, error) {
 	if s == "never" || s == "0" {
 		return 0, nil
 	}
 	d, err := time.ParseDuration(s)
-	if err != nil || d < 0 || d > MaxSleepAfter {
+	if err != nil || d < MinSleepAfter || d > MaxSleepAfter {
 		return 0, ErrSleepAfter
 	}
 	return d, nil
