@@ -1,5 +1,3 @@
-# Sourced by whole-guard.sh and agent-test-guard.sh: who counts as an agent, what a WHOLE reason is, what a refusal says.
-# CLAUDECODE is set by Claude Code, CODEX_SANDBOX by Codex on macOS and CODEX_SANDBOX_NETWORK_DISABLED by its sandboxed commands, CURSOR_AGENT by Cursor's agent shells. MOOR_AGENT is for any other harness.
 moor_agent_vars="CLAUDECODE CODEX_SANDBOX CODEX_SANDBOX_NETWORK_DISABLED CURSOR_AGENT MOOR_AGENT"
 
 moor_is_agent() {
