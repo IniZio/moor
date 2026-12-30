@@ -3,7 +3,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -18,15 +17,10 @@ import (
 
 const fakeRunner = "#!/bin/sh\necho \"$*\" > \"$JOIN_LOG\"\n"
 
-// joinKey stands in for the release key built into the portal.
-var joinKey = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize))
-
-// verifiedReleases is a portal's runner release whose sum it read, the same for each processor type. sign is the
-// signature published beside it, the release key's over the sum line when nil.
+// verifiedReleases is a portal's runner release whose sum it read, the same for each processor type.
 type verifiedReleases struct {
-	sum  string
-	err  error
-	sign func(asset string) []byte
+	sum string
+	err error
 }
 
 func (v verifiedReleases) Asset(goos, arch string) string {
@@ -37,12 +31,11 @@ func (v verifiedReleases) Release(_ context.Context, goos, arch string) (wire.Up
 	if v.err != nil {
 		return wire.Update{}, v.err
 	}
-	asset := wire.RunnerAsset(installBuild, goos, arch)
-	sig := ed25519.Sign(joinKey, wire.SumLine(v.sum, asset))
-	if v.sign != nil {
-		sig = v.sign(asset)
-	}
-	return wire.Update{Build: installBuild, URL: v.Asset(goos, arch), SHA256: v.sum, Signature: sig}, nil
+	return wire.Update{Build: installBuild, URL: v.Asset(goos, arch), SHA256: v.sum}, nil
+}
+
+func (v verifiedReleases) Signed(ctx context.Context, goos, arch string) (wire.Update, error) {
+	return v.Release(ctx, goos, arch)
 }
 
 func sumOf(b []byte) string {
@@ -52,13 +45,8 @@ func sumOf(b []byte) string {
 
 func joinScriptOf(t *testing.T, cfg Config, rel RunnerReleases) string {
 	t.Helper()
-	return joinScriptKeyed(t, cfg, rel, joinKey.Public().(ed25519.PublicKey))
-}
-
-func joinScriptKeyed(t *testing.T, cfg Config, rel RunnerReleases, key ed25519.PublicKey) string {
-	t.Helper()
 	cfg.UserHeader = "X-User"
-	h, err := New(cfg, Deps{RunnerReleases: rel, ReleaseKey: key})
+	h, err := New(cfg, Deps{RunnerReleases: rel})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,38 +168,4 @@ func TestJoinScriptSaysWhyInOneSentenceAndAddsNothing(t *testing.T) {
 		}
 		res.wantNothingInstalled(t, c.name)
 	}
-}
-
-func TestJoinScriptWritesOnlyASumSignedByTheReleaseKey(t *testing.T) {
-	t.Parallel()
-	tarball := tarOf(t, "moor-runner", fakeRunner)
-	sum := sumOf(tarball)
-	_, other, _ := ed25519.GenerateKey(nil)
-	for _, c := range []struct {
-		name string
-		sign func(asset string) []byte
-	}{
-		{"a signature by another key", func(asset string) []byte { return ed25519.Sign(other, wire.SumLine(sum, asset)) }},
-		{"a signature over another sum", func(asset string) []byte {
-			return ed25519.Sign(joinKey, wire.SumLine(sumOf([]byte("another tarball")), asset))
-		}},
-		{"no signature", func(string) []byte { return nil }},
-	} {
-		script := joinScriptOf(t, releasedConfig(), verifiedReleases{sum: sum, sign: c.sign})
-		if script != noRunner {
-			t.Errorf("%s: /join.sh is not the no-runner script:\n%s", c.name, script)
-		}
-	}
-	wantJoined(t, "x86_64", "amd64", runJoin(t, joinScriptOf(t, releasedConfig(), verifiedReleases{sum: sum}), joinRun{os: "Linux", arch: "x86_64", tarball: tarball}))
-}
-
-func TestJoinScriptOfAPortalWithNoReleaseKeyAddsNoHost(t *testing.T) {
-	t.Parallel()
-	tarball := tarOf(t, "moor-runner", fakeRunner)
-	script := joinScriptKeyed(t, releasedConfig(), verifiedReleases{sum: sumOf(tarball)}, nil)
-	res := runJoin(t, script, joinRun{os: "Linux", arch: "x86_64", tarball: tarball})
-	if res.exit != 1 || !strings.Contains(res.stderr, "no runner") || res.joined != "" {
-		t.Fatalf("exit %d, stderr %q, joined %q, want the no-runner script", res.exit, res.stderr, res.joined)
-	}
-	res.wantNothingInstalled(t, "no release key")
 }

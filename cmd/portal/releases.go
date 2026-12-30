@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/machine"
+	"github.com/IniZio/moor/internal/runnerrelease"
 	"github.com/IniZio/moor/internal/web"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -24,10 +25,12 @@ type releases struct {
 	http        *http.Client
 	mu          sync.Mutex
 	known       map[string]wire.Update
+	// key is the release key built into the portal, nil when none is.
+	key func() (ed25519.PublicKey, error)
 }
 
 func newReleases(base, build string, client *http.Client) *releases {
-	return &releases{base: base, build: build, http: client, known: map[string]wire.Update{}}
+	return &releases{base: base, build: build, http: client, known: map[string]wire.Update{}, key: runnerrelease.Key}
 }
 
 const maxSumFile = 4 << 10
@@ -49,6 +52,25 @@ func (rs *releases) Update(ctx context.Context, p machine.Peer) (wire.Update, st
 // Release is the update for a host of os and arch, which moor host add fetches before the host has a runner.
 func (rs *releases) Release(ctx context.Context, os, arch string) (wire.Update, error) {
 	return rs.lookup(ctx, os, arch)
+}
+
+// Signed is the release for os and arch once the release key built into this portal is known to have signed its sum line.
+func (rs *releases) Signed(ctx context.Context, os, arch string) (wire.Update, error) {
+	key, err := rs.key()
+	switch {
+	case err != nil:
+		return wire.Update{}, err
+	case key == nil:
+		return wire.Update{}, errors.New("this portal has no release key built in to check its runner release with")
+	}
+	u, err := rs.lookup(ctx, os, arch)
+	if err != nil {
+		return wire.Update{}, err
+	}
+	if err := runnerrelease.Admit(key, u, os, arch); err != nil {
+		return wire.Update{}, err //nolint:wrapcheck // the check's own words
+	}
+	return u, nil
 }
 
 // Asset is where this build's tarball for os and arch is.

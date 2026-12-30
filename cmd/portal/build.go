@@ -22,7 +22,6 @@ import (
 	"github.com/IniZio/moor/internal/inbound"
 	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/repospec"
-	"github.com/IniZio/moor/internal/runnerrelease"
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/signin"
 	"github.com/IniZio/moor/internal/task"
@@ -106,10 +105,6 @@ func (wallClock) Wait(ctx context.Context, d time.Duration) bool {
 
 // assemble opens the store and wires the services into the web handler. cmd is the one place that knows every adapter.
 func assemble(ctx context.Context, cfg config) (*portal, error) {
-	releaseKey, err := runnerrelease.Key()
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the key's own words
-	}
 	db, box, err := openStore(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -148,7 +143,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	deps := web.Deps{
 		Keyboard: keyboard, ScreenSeat: screenSeat,
 		Settings: svc, Links: db, RepoSpecs: repoSpecs, PromptSettings: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, Notes: tasks, ScreenLog: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
-		Machines: rn.machines, RunnerReleases: rn.runnerReleases(), ReleaseKey: releaseKey, PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, SSH: terms{rn.control}, Screens: terms{rn.control}, Run: events, Events: readers(),
+		Machines: rn.machines, RunnerReleases: rn.runnerReleases(), PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, SSH: terms{rn.control}, Screens: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: proxies, Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)},
 		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), TaskSpec: publishSpec(db), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies)).saving(svc).carding(cards).knowing(repos.Allowed, func(ctx context.Context) string { return domain.AppInstallURL(hub.Slug(ctx)) }).building(warms.BuildNowFor), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Replies: replies, Echo: replies, TaskStarts: events, Skills: skills, Repositories: warms, Repos: repos, App: hub,
 		Home: homeFiles(cfg), HomeRepo: cfg.home.repo, SignIn: webSignIn(cfg, signIn, db, box), Connect: newConnect(cfg, db, box), Sights: webSights(signIn), People: webPeople(signIn, db),
