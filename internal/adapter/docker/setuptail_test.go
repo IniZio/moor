@@ -66,9 +66,8 @@ func runsOf(t *testing.T, box string) string {
 // the line runs once in all.
 func setupJoined(t *testing.T, d *Docker, task domain.TaskID) {
 	box := d.name(task, string(Box))
-	old := setupPoll
-	setupPoll = 200 * time.Millisecond
-	defer func() { setupPoll = old }()
+	old := setupPoll.Swap(int64(200 * time.Millisecond))
+	defer setupPoll.Store(old)
 	resetSetup(t, box)
 	joinsARunningLine(t, d, task, box)
 	resetSetup(t, box)
