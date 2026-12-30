@@ -11,8 +11,10 @@ import (
 )
 
 const (
-	execPoll    = time.Second
-	maxExecWait = 600 * time.Second
+	execPoll = time.Second
+	// execFirstPoll is how soon a wait looks again at a command that runs; each look waits twice as long, up to execPoll.
+	execFirstPoll = 50 * time.Millisecond
+	maxExecWait   = 600 * time.Second
 	// execGrace is how long a kill waits for an exec to end after each signal.
 	execGrace = 5 * time.Second
 )
@@ -136,7 +138,7 @@ func (r *Runner) killExec(task string, e domain.Exec) (ExecLook, error) {
 
 func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (ExecLook, error) {
 	deadline := time.Now().Add(wait)
-	for {
+	for pause := execFirstPoll; ; pause = min(pause*2, execPoll) {
 		look, err := r.cfg.Host.LookExec(r.ctx, task, e.Box, e.N)
 		switch {
 		case err != nil:
@@ -147,7 +149,7 @@ func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (Exec
 			return look, nil
 		}
 		select {
-		case <-time.After(execPoll):
+		case <-time.After(pause):
 		case <-r.ctx.Done():
 			return look, fmt.Errorf("runner: wait for exec %d: %w", e.N, r.ctx.Err())
 		}

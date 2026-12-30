@@ -328,7 +328,7 @@ func (d *Docker) waitReady(ctx context.Context, l layout) error {
 }
 
 func (d *Docker) waitPart(ctx context.Context, name string, cmd []string) error {
-	for {
+	for pause := 25 * time.Millisecond; ; pause = min(pause*2, 250*time.Millisecond) {
 		_, err := d.run(ctx, append([]string{"exec", name}, cmd...)...)
 		if err == nil {
 			return nil
@@ -339,7 +339,7 @@ func (d *Docker) waitPart(ctx context.Context, name string, cmd []string) error 
 			defer cancel()
 			logs, _ := d.run(lctx, "logs", "--tail", "20", name)
 			return fmt.Errorf("docker: %s not ready: %w; last probe: %w; logs: %s", name, ctx.Err(), err, logs)
-		case <-time.After(250 * time.Millisecond):
+		case <-time.After(pause):
 		}
 	}
 }
