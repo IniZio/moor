@@ -25,6 +25,8 @@ type Facts struct {
 	CPUFloor    int     `json:"cpu_floor"`
 	UserManager bool    `json:"user_manager"`
 	Linger      bool    `json:"linger"`
+	// Runners is the moor runner services of this user that run here, which would share Docker and its prefix.
+	Runners []string `json:"runners,omitempty"`
 }
 
 // Line is one need: whether the host has it, what the person reads, and whether its lack stops every task.
@@ -75,6 +77,8 @@ func (f Facts) Lines() []Line {
 			"no systemd user manager answers: join runs the runner in its shell, which stops when the shell closes"), false},
 		{"linger", f.Linger, pick(f.Linger, "linger is on: the runner keeps running after you log out",
 			"linger is off: the runner stops when you log out. Run loginctl enable-linger"), false},
+		{"another runner", len(f.Runners) == 0, pick(len(f.Runners) == 0, "no other moor runner runs here",
+			strings.Join(f.Runners, ", ")+" already runs a moor runner here: remove that host in the portal, which ends its runner, then join again"), true},
 	}
 }
 

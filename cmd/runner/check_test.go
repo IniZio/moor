@@ -61,7 +61,7 @@ func TestCheckSaysYesToEachNeedOfAHostThatHasThemAll(t *testing.T) {
 	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
-	if len(lines) != 7 {
+	if len(lines) != 8 {
 		t.Fatalf("%d lines, want one per need: %q", len(lines), lines)
 	}
 	for _, l := range lines {

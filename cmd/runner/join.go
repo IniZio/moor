@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,11 +46,15 @@ func parseJoin(args []string) (joinOptions, error) {
 	if err := fs.Parse(args); err != nil {
 		return o, fmt.Errorf("flags: %w", err)
 	}
-	if o.portal == "" || o.id == "" || o.token == "" || o.keyFile == "" {
-		return o, errors.New("join needs -portal, -id, -token and -key")
+	approve := o.portal != "" && o.id == "" && o.token == "" && o.keyFile == ""
+	if !approve && (o.portal == "" || o.id == "" || o.token == "" || o.keyFile == "") {
+		return o, errors.New("join needs -portal, -id, -token and -key, or -portal alone to approve the host in the browser")
 	}
 	if err := checkSlots(o.slots); err != nil {
 		return o, err
+	}
+	if approve {
+		return o, nil
 	}
 	abs, err := filepath.Abs(o.keyFile)
 	if err != nil {
@@ -129,8 +134,15 @@ func join(ctx context.Context, args []string, env joinEnv) error {
 		return err
 	}
 	if !o.enrolOnly && env.facts != nil {
-		if err := printChecked(env.out, env.facts(ctx)); err != nil {
+		f := env.facts(ctx)
+		f.Runners = slices.DeleteFunc(f.Runners, func(u string) bool { return o.id != "" && u == unitName(o.id) })
+		if err := printChecked(env.out, f); err != nil {
 			return fmt.Errorf("not joined: %w", err)
+		}
+	}
+	if o.id == "" {
+		if o, err = approveHost(ctx, o, args, env.out); err != nil {
+			return err
 		}
 	}
 	key, err := keyFor(o.keyFile)

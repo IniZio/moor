@@ -46,11 +46,30 @@ func (p hostProbe) read(ctx context.Context) hostcheck.Facts {
 	}
 	_, err := command(ctx, "systemctl", "--user", "show-environment")
 	f.UserManager = err == nil
+	if f.UserManager {
+		f.Runners = runningRunners(ctx)
+	}
 	if u, err := user.Current(); err == nil {
 		out, err := command(ctx, "loginctl", "show-user", u.Username, "--property=Linger", "--value")
 		f.Linger = err == nil && out == "yes"
 	}
 	return f
+}
+
+// runningRunners is the moor runner services that run for this user. One that a revoke ended stays installed but
+// shares nothing, so only a running one counts.
+func runningRunners(ctx context.Context) []string {
+	out, err := command(ctx, "systemctl", "--user", "list-units", "--plain", "--no-legend", "--state=active,activating", "moor-runner-*.service")
+	if err != nil {
+		return nil
+	}
+	var units []string
+	for _, line := range strings.Split(out, "\n") {
+		if name, _, _ := strings.Cut(strings.TrimSpace(line), " "); strings.HasPrefix(name, "moor-runner-") {
+			units = append(units, name)
+		}
+	}
+	return units
 }
 
 // exists tells whether the host has the device. The runner passes it to Docker by path and never opens it, so a daemon
