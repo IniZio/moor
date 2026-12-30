@@ -333,7 +333,7 @@ func (d *Docker) waitReady(ctx context.Context, l layout) error {
 const explainEnv = "BOX_READY_WHY=1"
 
 func (d *Docker) waitPart(ctx context.Context, name string, cmd []string) error {
-	for pause := 25 * time.Millisecond; ; pause = min(pause*2, 250*time.Millisecond) {
+	for {
 		_, err := d.run(ctx, append([]string{"exec", name}, cmd...)...)
 		if err == nil {
 			return nil
@@ -341,7 +341,7 @@ func (d *Docker) waitPart(ctx context.Context, name string, cmd []string) error 
 		select {
 		case <-ctx.Done():
 			return d.notReady(ctx, name, cmd, err)
-		case <-time.After(pause):
+		case <-time.After(250 * time.Millisecond):
 		}
 	}
 }
