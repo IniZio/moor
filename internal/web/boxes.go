@@ -151,7 +151,7 @@ func heldRow(b domain.Box, names personNames, hosts map[domain.RunnerID]string, 
 	}
 	switch {
 	case v.Wakes() && b.Reason != "":
-		v.Note = "Could not wake: " + b.Reason + " ssh " + v.SSH() + " or Start tries again."
+		v.Note = "Could not wake: " + strings.TrimSuffix(b.Reason, ".") + ". ssh " + v.SSH() + " or Start tries again."
 	case v.Wakes():
 		v.Note = "ssh " + v.SSH() + " or Start wakes it."
 	}
