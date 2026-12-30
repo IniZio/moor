@@ -98,9 +98,13 @@ moor.lua: moor boxes failed, no Boxes declared: moor: not signed in
 
 ## What was run
 
-These ran against a private rex server. A stand-in `moor` printed a saved answer of `moor boxes -json`, and no ssh went to any Box. They showed the host list above and a new Box appearing after a reload. They also showed each failure above leaving rex up with no hosts. The action's open step ran with a stand-in `ssh`.
+On 30 Dec 2026, against a live moor, from a private rex server with the file above:
 
-An earlier trial used a live Box with the `*.moor` block and a rex binary in the Box. There, `rex -S ssh://t2602.moor` ran `session ls`, `new`, `send` and `capture`.
+- With four Boxes running, `rex hosts list` showed four hosts, the same names `moor boxes` printed as running.
+- A task started after that. Its Box `t2607` showed as a host after `rex config reload`.
+- `rex -S t2607 session ls` said rex was not in the Box. After the copy above, `rex -S t2607 new livecheck` made a session in the checkout and `session ls` listed it. The copy of 49 MB took 23 to 42 seconds.
+
+With a stand-in `moor`, each failure in the section above left rex up with no hosts. The action's open step ran with a stand-in `ssh`.
 
 The picker itself needs a rex app to show the list, and `rex do` cannot show it, so it was not run.
 
