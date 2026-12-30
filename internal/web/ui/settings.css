@@ -75,6 +75,12 @@
   .mo-st-state[data-tone='warn'] .mo-st-state-word { color: var(--moor-needs); font-weight: var(--os-weight-strong); }
   .mo-st-state[data-tone='off'] .mo-st-state-word { color: var(--os-muted); }
   .mo-st-note { font-size: var(--os-text-small); line-height: var(--os-lh-small); }
+  .mo-st-can > summary { list-style: none; cursor: pointer; }
+  .mo-st-can > summary::-webkit-details-marker { display: none; }
+  .mo-st-can > summary::before { content: '▸'; display: inline-block; inline-size: 12px; color: var(--os-muted); }
+  .mo-st-can[open] > summary::before { content: '▾'; }
+  /* An open list holds every line, so the lacks shown under the closed one would be said twice. */
+  .mo-st-can[open] + .mo-st-fails { display: none; }
   .mo-st-slots { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
   .mo-st-slots-form { display: inline-flex; align-items: center; gap: 6px; }
   .mo-st-slots-form .os-input { inline-size: 64px; }
@@ -182,6 +188,10 @@
 
     .mo-st-go .os-button { min-block-size: 36px; }
     .mo-st-foot { margin-inline: 0; }
+    /* A Box's links and its ssh line wrap inside the row, so the whole name and its copy button show. */
+    .os-table[data-phone='list'] > tbody > tr > td.mo-st-reach { white-space: normal; overflow: visible; text-overflow: clip; }
+    .mo-st-reach .mo-st-ssh { display: inline-flex; align-items: center; gap: 4px; max-inline-size: 100%; vertical-align: middle; }
+    .mo-st-reach code { min-inline-size: 0; overflow-wrap: anywhere; }
     .mo-st-conn .mo-st-person .os-avatar { display: none; }
     /* Who stored a key gives way to the value beside it: the name ends in an ellipsis, the date stays whole. */
     .os-table[data-phone='list'].mo-st-conn > tbody > tr > td.mo-st-by[data-align='end'] { min-width: 0; justify-self: stretch; }
