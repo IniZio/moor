@@ -158,8 +158,8 @@ func TestSSHToAnAsleepBoxWakesItAndOnlyBytesInCountAsUse(t *testing.T) {
 	}
 }
 
-// A Start on another replica moves the row only, so an ssh into a Box whose row runs still has the host start it first.
-func TestSSHToARunningBoxHasItsHostStartItFirst(t *testing.T) {
+// An ssh into a Box whose row runs goes straight to its host; only a host that finds it asleep has it started.
+func TestSSHToARunningBoxAsksNoWake(t *testing.T) {
 	k := kaisBox()
 	l := &talkLinks{}
 	s, err := New(Config{UserHeader: "X-User"}, Deps{BoxList: boxTasks, Machines: boxHosts{}, HeldBoxes: k, Terms: l, SSH: l})
@@ -173,8 +173,8 @@ func TestSSHToARunningBoxHasItsHostStartItFirst(t *testing.T) {
 		t.Fatalf("ssh into the running Box: %v", err)
 	}
 	defer func() { _ = c.CloseNow() }()
-	if !slices.Equal(k.asked, []string{"wake box-1"}) {
-		t.Fatalf("asked %v, want one wake before the connection", k.asked)
+	if len(k.asked) != 0 {
+		t.Fatalf("asked %v, want no wake before the connection", k.asked)
 	}
 }
 
