@@ -66,7 +66,7 @@ func (s *server) waitsOver(ctx context.Context, ms []domain.Machine, order []dom
 }
 
 // read is the tasks of order, each read once, as a machine's pass reads them. A task that cannot be read holds one slot. A
-// task whose run ahead cannot be read is left out, as the pass holds it back.
+// task whose run ahead cannot be read, and one in a held Box, are left out, as the pass holds them back.
 func (s *server) read(ctx context.Context, order []domain.QueuedTask, asked map[domain.TaskID]domain.Task) []walked {
 	out := make([]walked, 0, len(order))
 	for _, q := range order {
@@ -77,6 +77,9 @@ func (s *server) read(ctx context.Context, order []domain.QueuedTask, asked map[
 				out = append(out, walked{id: q.ID})
 				continue
 			}
+		}
+		if t.InBox != "" {
+			continue
 		}
 		behind, ok := s.behind(ctx, t, known)
 		if ok {

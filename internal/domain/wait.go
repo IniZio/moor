@@ -39,6 +39,8 @@ const (
 	WaitOtherMachine WaitKind = "other_machine"
 	// WaitRunnerOld is a task that needs more than a machine's runner can do.
 	WaitRunnerOld WaitKind = "runner_old"
+	// WaitInBox is a queued task started in a held Box, which waits for that Box: for the task working in it, or for its making.
+	WaitInBox WaitKind = "in_box"
 	// WaitBehindWake is a task behind a task on the machine that carries on first, once its slots fit.
 	WaitBehindWake WaitKind = "behind_wake"
 )
