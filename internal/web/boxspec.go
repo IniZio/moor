@@ -1,0 +1,77 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// BoxSpecKeeper keeps a held Box's own lines, ref being its id or a name by holds. Only its maker reads or saves them.
+type BoxSpecKeeper interface {
+	BoxSpec(ctx context.Context, by domain.Person, ref string) (domain.SettingsVersion, error)
+	SaveBoxSpec(ctx context.Context, by domain.Person, ref string, base int, text string) (domain.SettingsVersion, error)
+}
+
+// boxSpec answers the newest version of the Box's lines, version 0 with no text before the first save.
+func (s *server) boxSpec(w http.ResponseWriter, r *http.Request) {
+	ref := chi.URLParam(r, "ref")
+	v, err := s.deps.BoxSpecs.BoxSpec(r.Context(), personOf(r.Context()), ref)
+	if !s.boxSpecRefused(w, r, ref, err) {
+		writeJSON(w, http.StatusOK, map[string]any{"text": v.Text, "version": v.N})
+	}
+}
+
+// saveBoxSpec saves {base, text} as the Box's next lines and answers the new version, a refused line and a stale base
+// as a saved task's save answers them.
+func (s *server) saveBoxSpec(w http.ResponseWriter, r *http.Request) {
+	ref, ctx := chi.URLParam(r, "ref"), r.Context()
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var in struct {
+		Base int    `json:"base"`
+		Text string `json:"text"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if dec.Decode(&in) != nil || in.Base < 0 {
+		refuse(w, r, http.StatusBadRequest, "Send the Box's lines as {\"base\": the version you read, \"text\": \"permissions: ...\"}.")
+		return
+	}
+	v, err := s.deps.BoxSpecs.SaveBoxSpec(ctx, personOf(ctx), ref, in.Base, in.Text)
+	var invalid *domain.InvalidSettingsError
+	var stale *domain.StaleSettingsError
+	switch {
+	case errors.As(err, &invalid):
+		refused(w, r, invalid.Problems)
+	case errors.As(err, &stale):
+		cur, err := s.deps.BoxSpecs.BoxSpec(ctx, personOf(ctx), ref)
+		if !s.boxSpecRefused(w, r, ref, err) {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error": "Not saved. Someone saved v" + strconv.Itoa(cur.N) + " while you were editing.", "newest": cur.N, "version": cur.N, "text": cur.Text,
+			})
+		}
+	case !s.boxSpecRefused(w, r, ref, err):
+		writeJSON(w, http.StatusOK, map[string]any{"version": v.N})
+	}
+}
+
+// boxSpecRefused answers err, a refusal as the other Box doors answer it, and says whether it answered.
+func (s *server) boxSpecRefused(w http.ResponseWriter, r *http.Request, ref string, err error) bool {
+	code, why := boxRefusal(err, ref)
+	switch {
+	case code != 0:
+		refuse(w, r, code, why)
+	case errors.Is(err, domain.ErrNotFound):
+		http.NotFound(w, r)
+	case err != nil:
+		serverError(w, r, err)
+	default:
+		return false
+	}
+	return true
+}

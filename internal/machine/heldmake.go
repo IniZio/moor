@@ -189,7 +189,7 @@ func (c *Control) DeleteBox(ctx context.Context, by domain.Person, ref string) e
 	if c.cfg.Boxes == nil {
 		return fmt.Errorf("delete Box %s: %w", ref, domain.ErrNotFound)
 	}
-	b, err := c.boxOf(ctx, by, ref)
+	b, err := c.BoxOf(ctx, by, ref)
 	if err != nil {
 		return err
 	}
@@ -211,7 +211,8 @@ func (c *Control) DeleteBox(ctx context.Context, by domain.Person, ref string) e
 	return nil
 }
 
-func (c *Control) boxOf(ctx context.Context, by domain.Person, ref string) (domain.Box, error) {
+// BoxOf is the held Box ref names for by: its id, or a name by holds.
+func (c *Control) BoxOf(ctx context.Context, by domain.Person, ref string) (domain.Box, error) {
 	if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
 		return c.cfg.Boxes.BoxByKey(ctx, domain.HeldBoxKey(id)) //nolint:wrapcheck // the store names the key
 	}

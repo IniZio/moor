@@ -78,7 +78,7 @@ func (c *Control) ownBox(ctx context.Context, by domain.Person, ref string, act 
 	if c.cfg.Boxes == nil {
 		return domain.Box{}, fmt.Errorf("%s Box %s: %w", act, ref, domain.ErrNotFound)
 	}
-	b, err := c.boxOf(ctx, by, ref)
+	b, err := c.BoxOf(ctx, by, ref)
 	if err != nil {
 		return b, err
 	}

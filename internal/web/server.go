@@ -197,6 +197,8 @@ type Deps struct {
 	// HeldBoxes makes, deletes and lists the Boxes people hold. Left nil, the Boxes page lists none and offers no New Box.
 	HeldBoxes HeldBoxKeeper
 	BoxStarts BoxStarts
+	// BoxSpecs keeps each held Box's own lines for its maker. Left nil, the portal serves no /api/boxes/{ref}/spec.
+	BoxSpecs BoxSpecKeeper
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }

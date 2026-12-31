@@ -154,15 +154,22 @@ func (s *Store) NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time)
 	return s.changeBox(ctx, "note box use", "used_at = GREATEST(used_at, $2)", key, at)
 }
 
+// DeleteBox deletes the Box's row and every version of its own lines at once, so no later Box finds them.
 func (s *Store) DeleteBox(ctx context.Context, key domain.TaskID) error {
-	n, err := s.exec(ctx, "delete box", "DELETE FROM boxes WHERE key = $1", string(key))
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return fmt.Errorf("delete box %s: %w", key, domain.ErrNotFound)
-	}
-	return nil
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "DELETE FROM boxes WHERE key = $1", string(key))
+		if err != nil {
+			return fmt.Errorf("delete box %s: %w", key, err)
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("delete box %s: %w", key, domain.ErrNotFound)
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM task_specs WHERE file = $1", domain.BoxSpecFile(key)); err != nil {
+			return fmt.Errorf("delete the lines of box %s: %w", key, err)
+		}
+		return nil
+	})
+	return err //nolint:wrapcheck // each step names the Box
 }
 
 func (s *Store) MoveBox(ctx context.Context, key domain.TaskID, from, to domain.HeldBoxState, reason string, at time.Time) error {
