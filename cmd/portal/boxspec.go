@@ -55,7 +55,7 @@ func (s boxSpecs) SaveBoxSpec(ctx context.Context, by domain.Person, ref string,
 		}
 		return domain.SettingsVersion{}, &domain.StaleSettingsError{Newest: newest.N}
 	}
-	return v, err //nolint:wrapcheck // the store names the file
+	return v, err
 }
 
 // mine is the key of the Box ref names while by may change its lines: a held Box by its id or a name by holds, else the
@@ -84,7 +84,7 @@ func (s boxSpecs) taskBox(ctx context.Context, by domain.Person, id domain.TaskI
 	}
 	switch {
 	case err != nil:
-		return "", err //nolint:wrapcheck // the store names the task
+		return "", err
 	case !kept || t.InBox != "":
 		return "", fmt.Errorf("the Box of task %s: %w", id, domain.ErrNotFound)
 	case by != t.StartedBy || t.StartedBy.Kind() == domain.PersonEvent:
@@ -137,6 +137,15 @@ func newestLines(ctx context.Context, db *store.Store, key domain.TaskID) (domai
 		return domain.SettingsVersion{}, nil
 	}
 	return v, err //nolint:wrapcheck // the store names the file
+}
+
+// ownPolicy is the policy of t's proxy of kind, with on its Box proxy the lines of the Box moor made for t last.
+func (a proxyAPI) ownPolicy(ctx context.Context, kind domain.ProxyKind, t domain.Task) (domain.Policy, error) {
+	p, err := a.policyOf(ctx, kind, t)
+	if err != nil || kind != domain.BoxProxy {
+		return p, err
+	}
+	return a.withBoxLines(ctx, p, t.ID)
 }
 
 // withBoxLines is p, whichever layers served it, with the own lines of the Box of key, held or a task's, last.

@@ -187,13 +187,20 @@ func (h *holding) act(ctx context.Context, hd held) error {
 		}
 		return h.release(ctx, hd.t, f, record, "releasing an ended task past the host's cap")
 	case stop:
-		if !h.mayGo(ctx, hd.t, f, hd.t.State == domain.Queued && hd.t.Runner == h.id) {
-			return nil
-		}
-		if hd.t.ID == "" || hd.t.Runner == h.id && !hd.t.State.Live() {
-			if err := h.boxLinesGone(ctx, domain.TaskID(f.Task)); err != nil {
-				return err
-			}
+		return h.stop(ctx, hd)
+	}
+	return nil
+}
+
+// stop removes a task's containers, and the lines of its Box when it is gone or ended here.
+func (h *holding) stop(ctx context.Context, hd held) error {
+	f := hd.lt.Fence
+	if !h.mayGo(ctx, hd.t, f, hd.t.State == domain.Queued && hd.t.Runner == h.id) {
+		return nil
+	}
+	if hd.t.ID == "" || hd.t.Runner == h.id && !hd.t.State.Live() {
+		if err := h.boxLinesGone(ctx, domain.TaskID(f.Task)); err != nil {
+			return err
 		}
 	}
 	h.log.Info("stopping a task the portal no longer wants", "task", f.Task, "run", f.Run)
