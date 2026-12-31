@@ -64,6 +64,51 @@ func TestATaskStartedInAHeldBoxWorksInItAndLeavesItsFilesThere(t *testing.T) {
 	l.cancel(t)
 }
 
+// A person writes a file in their Box over ssh and puts it to sleep, then starts a task in it: the task wakes the Box
+// and its agent reads the file.
+func TestATaskStartedInAnAsleepHeldBoxWakesItAndReadsItsFile(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}})
+	portal := headerProxy(t, l.pt.addr, "Mia")
+	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
+	must(t, err)
+	c, ok := sshSetUp(t, l, "main")
+	if !ok {
+		return
+	}
+	c.host = "api.moor"
+	if out, err := c.ssh(c.host, "echo kept > ~/note.txt").CombinedOutput(); err != nil {
+		t.Fatalf("write a file over ssh: %v %q", err, out)
+	}
+	postWant(t, portal+"/api/boxes/api/sleep", http.StatusNoContent)
+	if got, err := l.db.BoxByKey(context.Background(), b.Key); err != nil || got.State != domain.HeldBoxAsleep {
+		t.Fatalf("Box api after its sleep reads %+v, %v, want asleep", got.State, err)
+	}
+	id := startInBox(t, l, b.Key)
+	got := playTools(t, l.prefix+"-"+string(id)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "cat ~/note.txt"})+held, 1)
+	wantText(t, "box_exec main in the woken Box api", got[0], `^kept\nexit 0 after `)
+	if row, err := l.db.BoxByKey(context.Background(), b.Key); err != nil || row.State != domain.HeldBoxRunning || row.Task != id {
+		t.Fatalf("Box api while the task works reads %+v, %v, want running with task %s", row, err, id)
+	}
+	t.Logf("the task in the woken Box read %q", got[0].text)
+	_, err = l.svc.Cancel(context.Background(), id)
+	must(t, err)
+	eventually(t, 2*time.Minute, "Box api given back", func() bool {
+		got, err := l.db.BoxByKey(context.Background(), b.Key)
+		return err == nil && got.Task == ""
+	})
+	del, err := http.NewRequest(http.MethodDelete, portal+"/api/boxes/api", nil)
+	must(t, err)
+	resp, err = http.DefaultClient.Do(del)
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
+	l.cancel(t)
+}
+
 // startInBox queues Mia's task in her Box key as POST /api/tasks with a box does, the lazy rig having no GitHub App
 // for the API's repository check, and waits for the Box's host to run it.
 func startInBox(t *testing.T, l *lazyTask, key domain.TaskID) domain.TaskID {

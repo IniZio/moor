@@ -128,7 +128,7 @@ func (s *Store) ClaimBox(ctx context.Context, key, task domain.TaskID, at time.T
 }
 
 func (s *Store) FreeBox(ctx context.Context, key, task domain.TaskID, at time.Time) error {
-	n, err := s.exec(ctx, "free box", "UPDATE boxes SET task_id = NULL, holds = holds + 1, changed_at = $3 WHERE key = $1 AND task_id = $2", string(key), string(task), at)
+	n, err := s.exec(ctx, "free box", "UPDATE boxes SET task_id = NULL, holds = holds + 1, changed_at = $3, used_at = GREATEST(used_at, $3) WHERE key = $1 AND task_id = $2", string(key), string(task), at)
 	if err != nil {
 		return err
 	}

@@ -157,7 +157,8 @@ func (b Box) EntersTask(by Person, t Task) error {
 	return b.Allows(by, ActEnter)
 }
 
-// Claimable says whether by may start a task in the Box now, and when not, why in words a person reads.
+// Claimable says whether by may start a task in the Box now, and when not, why in words a person reads. An asleep Box
+// is claimable: the task wakes it.
 func (b Box) Claimable(by Person) error {
 	if err := b.Allows(by, ActClaim); err != nil {
 		return err
@@ -179,17 +180,6 @@ func (b Box) Claimable(by Person) error {
 	return nil
 }
 
-// StartRefusal is why by may not start a task in the Box now, in words a person reads, nil when they may.
-func (b Box) StartRefusal(by Person) error {
-	if err := b.Claimable(by); err != nil {
-		return err
-	}
-	if b.State == HeldBoxAsleep {
-		return BoxRefusal(fmt.Sprintf("Box %s is asleep. Start it, then start the task.", b.Name))
-	}
-	return nil
-}
-
 // Takes is why the Box does not take task, queued in it, now, empty when it does, and whether that lasts: a Box that
 // failed or was deleted takes no task again.
 func (b Box) Takes(task TaskID) (why string, never bool) {
@@ -203,7 +193,7 @@ func (b Box) Takes(task TaskID) (why string, never bool) {
 	case b.Task != "":
 		return fmt.Sprintf("Box %s has task %s working in it. This task starts once that one ends.", b.Name, b.Task), false
 	}
-	if err := b.StartRefusal(b.Owner); err != nil {
+	if err := b.Claimable(b.Owner); err != nil {
 		return err.Error(), false
 	}
 	return "", false

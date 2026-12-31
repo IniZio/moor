@@ -257,8 +257,8 @@ func TestEachBoxATaskCannotStartInIsRefusedWithItsSentence(t *testing.T) {
 		t.Errorf("mia's start in kai's Box by its id: %v, want not its owner", err)
 	}
 	asleep := k.holdBox("web", domain.HeldBoxAsleep, "")
-	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "web"); refusalOf(err) != "Box web is asleep. Start it, then start the task." {
-		t.Errorf("a start in asleep Box %s: %v", asleep.Name, err)
+	if got, err := k.h.c.BoxToStartIn(ctx, "kai", "web"); err != nil || got.Key != asleep.Key {
+		t.Errorf("a start in asleep Box %s: %+v, %v, want it", asleep.Name, got, err)
 	}
 	if err := k.mem.ClaimBox(ctx, b.Key, "41", k.clock.Now()); err != nil {
 		t.Fatal(err)
