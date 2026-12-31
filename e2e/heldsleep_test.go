@@ -44,14 +44,7 @@ func TestAHeldBoxPutToSleepRefusesSSHUntilStartWakesItWithItsFiles(t *testing.T)
 		t.Fatalf("the asleep Box's containers %q, want its Box paused", states)
 	}
 	eventually(t, time.Minute, "the asleep Box's slot free", func() bool { return !roomHolds(t, l, b.Key) })
-	const refused = "Box api was put to sleep; moor box start api wakes it."
-	if out, err := c.ssh(c.host, "true").CombinedOutput(); err == nil || !strings.Contains(string(out), refused) {
-		t.Fatalf("ssh api.moor to the Box put to sleep: %v %q, want it refused with %q", err, out, refused)
-	}
-	time.Sleep(5 * time.Second)
-	if got, err := l.db.BoxByKey(context.Background(), b.Key); err != nil || got.State != domain.HeldBoxAsleep {
-		t.Fatalf("5 s after the refused ssh the Box reads %+v, %v, want asleep", got.State, err)
-	}
+	sshRefusedAsleep(t, l, c, b.Key)
 	postWant(t, portal+"/api/boxes/api/start", http.StatusNoContent)
 	out, err := c.ssh(c.host, "cat ~/note.txt").CombinedOutput()
 	if err != nil || strings.TrimSpace(string(out)) != "kept" {
@@ -65,6 +58,20 @@ func TestAHeldBoxPutToSleepRefusesSSHUntilStartWakesItWithItsFiles(t *testing.T)
 	_ = resp.Body.Close()
 	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
 	l.cancel(t)
+}
+
+// sshRefusedAsleep checks that an ssh into c's host, a Box put to sleep by hand, is refused with the sentence and leaves
+// the Box key asleep 5 s on.
+func sshRefusedAsleep(t *testing.T, l *lazyTask, c *sshClient, key domain.TaskID) {
+	t.Helper()
+	const refused = "Box api was put to sleep; moor box start api wakes it."
+	if out, err := c.ssh(c.host, "true").CombinedOutput(); err == nil || !strings.Contains(string(out), refused) {
+		t.Fatalf("ssh %s to the Box put to sleep: %v %q, want it refused with %q", c.host, err, out, refused)
+	}
+	time.Sleep(5 * time.Second)
+	if got, err := l.db.BoxByKey(context.Background(), key); err != nil || got.State != domain.HeldBoxAsleep {
+		t.Fatalf("5 s after the refused ssh the Box reads %+v, %v, want asleep", got.State, err)
+	}
 }
 
 // sshLeftOpen opens an ssh session into c's host that runs on, and gives a check that it ends within a wait.
