@@ -32,7 +32,7 @@ type proposalRig struct {
 	root string
 }
 
-func newProposalRig(t *testing.T) *proposalRig {
+func newProposalRig(t *testing.T, opts ...func(*config)) *proposalRig {
 	t.Helper()
 	r := cardRig(t)
 	p := linkedReplica(t, r)
@@ -40,6 +40,9 @@ func newProposalRig(t *testing.T) *proposalRig {
 	th, _ := p.thread(t, shopChan+"/"+root.TS)
 	key, _ := base64.StdEncoding.DecodeString(testKeyB64)
 	cfg := config{listen: "127.0.0.1:0", database: r.dsn, userHeader: userHeader, orgName: "example-org", secretKey: key, publicURL: slackPublic, notifyEvery: time.Hour}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
 	pt, err := assemble(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)

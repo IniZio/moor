@@ -42,7 +42,7 @@ type Config struct {
 	ReleaseURL string
 	// DirectSignIn sends a signed-out browser straight to the SignIn's provider, with no sign-in page.
 	DirectSignIn bool
-	// Poll is how often a task_wait reads the task, as a stream does. Zero is 1s.
+	// Poll is how often a stream and a task_wait read the database. Zero is 1s.
 	Poll time.Duration
 	// ScreenKey signs the addresses that open a Box's screen. Left empty, the portal shows no screen.
 	ScreenKey []byte

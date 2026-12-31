@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/slack/slacktest"
 )
@@ -10,7 +11,7 @@ import (
 // after it whispers nothing more.
 func TestAPressWhoseSaveRunsOutOfTimeWhispersThePagesSentenceAndAnAppliedPressNothing(t *testing.T) {
 	t.Parallel()
-	h := newProposalRig(t)
+	h := newProposalRig(t, func(c *config) { c.askLimits.save = 1500 * time.Millisecond })
 	ask, card := h.propose(t, fontsWhy, specFonts)
 	saves := holdLock(t, h.r.dsn, "LOCK TABLE repo_specs IN SHARE ROW EXCLUSIVE MODE")
 	h.press(t, slackKai, card, valueOf(h.task, ask, "Apply"))

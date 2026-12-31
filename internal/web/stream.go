@@ -57,13 +57,8 @@ func comment(sess *sse.Session) error {
 	return send(sess, m)
 }
 
-// pump runs step at once and then every pollEvery, and idle every keepAliveEvery, until the client leaves, the
+// pumpEvery runs step at once and then every `every`, and idle every keepAliveEvery, until the client leaves, the
 // server shuts down or one of them fails. The client leaving is not a failure.
-func pump(ctx context.Context, step func(context.Context) error, idle func(context.Context) error) error {
-	return pumpEvery(ctx, pollEvery, step, idle)
-}
-
-// pumpEvery is pump with a read of the database every poll.
 func pumpEvery(ctx context.Context, every time.Duration, step func(context.Context) error, idle func(context.Context) error) error {
 	if err := step(ctx); err != nil {
 		return err

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -18,13 +19,14 @@ type stampFeed struct {
 	event sse.EventType
 	stamp func(context.Context) (string, error)
 	every time.Duration
+	poll  time.Duration
 	now   func() time.Time
 	last  string
 	next  time.Time
 }
 
 func (s *server) newFeed(sess *sse.Session, event string, since string, every time.Duration, stamp func(context.Context) (string, error)) *stampFeed {
-	return &stampFeed{sess: sess, event: sse.Type(event), stamp: stamp, every: every, now: s.now, last: since, next: s.now().Add(every)}
+	return &stampFeed{sess: sess, event: sse.Type(event), poll: cmp.Or(s.cfg.Poll, pollEvery), stamp: stamp, every: every, now: s.now, last: since, next: s.now().Add(every)}
 }
 
 func (f *stampFeed) step(ctx context.Context) error {
@@ -46,7 +48,7 @@ func (f *stampFeed) idle(context.Context) error { return comment(f.sess) }
 
 // run speaks until the client leaves. A client leaving is not a failure, and any other end is logged.
 func (f *stampFeed) run(ctx context.Context, what string) {
-	if err := pump(ctx, f.step, f.idle); err != nil {
+	if err := pumpEvery(ctx, f.poll, f.step, f.idle); err != nil {
 		log.Printf("%s: %v", what, err)
 	}
 }

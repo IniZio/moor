@@ -33,7 +33,7 @@ func (a asks) decideTaskless(ctx context.Context, ask domain.Ask, answer string,
 	if err != nil {
 		return ask, err
 	}
-	saving, cancel := context.WithTimeout(w, saveWithin)
+	saving, cancel := context.WithTimeout(w, a.limits.saving())
 	tell, err := save(saving)
 	err = saveOutcome(saving, ask, err)
 	cancel()

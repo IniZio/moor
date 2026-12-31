@@ -404,6 +404,8 @@ type machineRig struct {
 	sessions *fakeSessions
 	// slots are the runner's slots, 1 when unset.
 	slots int
+	// promptWait is how long the runner waits for a session's tools before it types the prompt, its default when unset.
+	promptWait time.Duration
 	// facts, when set, is what the runner reports of its host with each hello.
 	facts *hostcheck.Facts
 	// cpuStat, when set, is the /proc/stat the runner reads every few milliseconds, in place of the host's.
@@ -429,7 +431,7 @@ func (m *machineRig) run(t *testing.T, addr string) {
 	if m.facts != nil {
 		agent.Facts = func(context.Context) *hostcheck.Facts { return m.facts }
 	}
-	cfg := runner.Config{Dial: dialer(agent), Host: m.host, Sessions: m.sessions, Machine: m.id, Slots: max(m.slots, 1), TailEvery: 20 * time.Millisecond, Memory: func() (uint64, error) { return 64 << 30, nil }}
+	cfg := runner.Config{Dial: dialer(agent), Host: m.host, Sessions: m.sessions, Machine: m.id, Slots: max(m.slots, 1), TailEvery: 20 * time.Millisecond, PromptWait: m.promptWait, Memory: func() (uint64, error) { return 64 << 30, nil }}
 	if m.cpuStat != nil {
 		cfg.CPUStat, cfg.CPUEvery = m.cpuStat, 5*time.Millisecond
 	}

@@ -67,7 +67,7 @@ func (a *app) proxyOf(id string, kind domain.ProxyKind) (*http.Client, func()) {
 		a.t.Fatal(err)
 	}
 	tok := newTokens(a.key).mint(domain.TaskID(id), kind)
-	p := proxy.New(proxy.Config{Portal: portal.URL, Task: id, Token: tok, Pass: "pw", Poll: domain.PolicyPoll, CA: ca})
+	p := proxy.New(proxy.Config{Portal: portal.URL, Task: id, Token: tok, Pass: "pw", Poll: 100 * time.Millisecond, CA: ca})
 	ctx, cancel := context.WithCancel(context.Background())
 	ran := make(chan struct{})
 	go func() { p.Run(ctx); close(ran) }()

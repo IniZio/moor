@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -187,7 +188,7 @@ func (s *server) runEvents(w http.ResponseWriter, r *http.Request) {
 		f.seen = 0
 		_, f.seat = s.deps.Keyboard.Holder(id)
 	}
-	if err := pump(r.Context(), f.step, f.idle); err != nil {
+	if err := pumpEvery(r.Context(), cmp.Or(s.cfg.Poll, pollEvery), f.step, f.idle); err != nil {
 		log.Printf("events of task %s: %v", id, err)
 	}
 }

@@ -64,6 +64,9 @@ type config struct {
 	// databaseSchema holds the portal's tables when the database is shared, and seedSettingsFile its first settings.
 	databaseSchema   string
 	seedSettingsFile string
+	// askLimits and streamPoll are set short by tests that would wait out a limit or a poll; zero keeps the product's.
+	askLimits  askLimits
+	streamPoll time.Duration
 	// dbMaxConns caps the database pool when the database url names no pool_max_conns.
 	dbMaxConns     int32
 	dbMaxConnsText string

@@ -48,10 +48,12 @@ type asks struct {
 	// channels is a Slack channel id as Slack shows it, id and name, which a slack line may name either way; nil knows its id alone.
 	channels func(ctx context.Context, id string) (slack.ChannelRef, error)
 	build    queueBuild
+	// limits are the bounds a test sets short; zero takes the constants.
+	limits askLimits
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo, linkReach{}, nil, nil}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo, linkReach{}, nil, nil, cfg.askLimits}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -117,7 +119,7 @@ func (a asks) answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	moving, cancel := context.WithTimeout(w, saveWithin)
+	moving, cancel := context.WithTimeout(w, a.limits.saving())
 	defer cancel()
 	if _, err := a.tasks.Answered(moving, id, by, others); err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
@@ -326,7 +328,7 @@ func (a asks) settle(ctx context.Context, ask domain.Ask, answer string, by doma
 	if err != nil {
 		return ask, err
 	}
-	merging, cancel := context.WithTimeout(w, saveWithin)
+	merging, cancel := context.WithTimeout(w, a.limits.saving())
 	defer cancel()
 	err = a.home.settle(merging, ask.Branch, merge)
 	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -36,6 +37,14 @@ const (
 	// saved spec's new version.
 	afterWithin = 30 * time.Second
 )
+
+// askLimits are the bounds of a decision's save, of its answer's write and of its read of what the run reaches, each its
+// constant when zero. A test that waits one out sets it short, and the leases stay as the constants make them.
+type askLimits struct{ save, answer, reach time.Duration }
+
+func (l askLimits) saving() time.Duration    { return cmp.Or(l.save, saveWithin) }
+func (l askLimits) answering() time.Duration { return cmp.Or(l.answer, answerWithin) }
+func (l askLimits) reaching() time.Duration  { return cmp.Or(l.reach, reachBound) }
 
 // errDecidingNow refuses a decider that finds another's claim on the ask, at once and never after a wait.
 var errDecidingNow = domain.ErrDecidingNow
@@ -111,7 +120,7 @@ func (e answerWriteError) Unwrap() error { return e.error }
 // answerAsk records answer on the ask, under the decider's claim when it holds one, on a write of its own limit: what
 // is left of the claim, and never less than answerWithin. The store refuses a write once the claim ran out.
 func (a asks) answerAsk(ctx context.Context, task domain.TaskID, id int64, answer, decision string, by domain.Person) (domain.Ask, error) {
-	w, cancel := context.WithTimeout(context.WithoutCancel(ctx), max(answerWithin, time.Until(a.claim.Ends)))
+	w, cancel := context.WithTimeout(context.WithoutCancel(ctx), max(a.limits.answering(), time.Until(a.claim.Ends)))
 	defer cancel()
 	var got domain.Ask
 	var err error
@@ -150,7 +159,7 @@ func tellNothing(context.Context) {}
 // saveApplied saves the proposal ask of t as the version after its base, each kind to its own document, under its own
 // limit, and gives what the save tells once the answer is recorded.
 func (a asks) saveApplied(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
-	ctx, cancel := context.WithTimeout(ctx, saveWithin)
+	ctx, cancel := context.WithTimeout(ctx, a.limits.saving())
 	defer cancel()
 	tell, err := a.saveKind(ctx, t, ask, by, sight)
 	return tell, saveOutcome(ctx, ask, err)

@@ -155,7 +155,7 @@ func (a asks) applyHeld(ctx context.Context, t domain.Task, ask domain.Ask, answ
 // call saved it, and the keys it changes over its base, as the card showed them. A base gone stale whose newest text is
 // the proposed one is the edit saved before, by a run that stopped after its save, which this call does not save again.
 func (a asks) saveHeld(ctx context.Context, ask domain.Ask, by domain.Person) (int, bool, []string, error) {
-	ctx, cancel := context.WithTimeout(ctx, saveWithin)
+	ctx, cancel := context.WithTimeout(ctx, a.limits.saving())
 	defer cancel()
 	repo := ask.Spec.Repo
 	sr := domain.RepoSettings(repo)
