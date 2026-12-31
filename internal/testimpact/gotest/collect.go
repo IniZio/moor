@@ -206,8 +206,10 @@ func Collect(opt CollectOptions) (*testimpact.Map, error) {
 	}
 	t1 := time.Now()
 	r.runAll(names, opt.Jobs, opt.Log)
-	m := &testimpact.Map{Format: testimpact.Format, Target: opt.Target, Dir: targetDir, Dirs: dirs, Ignored: ignored,
-		BuildSec: buildSec, CollectSec: time.Since(t1).Seconds(), Env: goEnv(opt.Root, l.module)}
+	m := &testimpact.Map{
+		Format: testimpact.Format, Target: opt.Target, Dir: targetDir, Dirs: dirs, Ignored: ignored,
+		BuildSec: buildSec, CollectSec: time.Since(t1).Seconds(), Env: goEnv(opt.Root, l.module),
+	}
 	m.Commit = strings.TrimSpace(string(mustOut(opt.Root, "git", "rev-parse", "HEAD")))
 	if err := fillScopes(m, opt.Root, files); err != nil {
 		return nil, err

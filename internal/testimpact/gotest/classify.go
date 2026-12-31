@@ -212,7 +212,7 @@ func (c *classifier) sameHeader(p string, o, n side) bool {
 	switch {
 	case o.ok && n.ok && o.info.Header != n.info.Header:
 		c.all("the package clause, a compiler directive or a blank import of %s changed", p)
-	case o.ok != n.ok && strings.Contains((o.info.orEmpty()).Header+(n.info.orEmpty()).Header, "\n"):
+	case o.ok != n.ok && strings.Contains(o.info.orEmpty().Header+n.info.orEmpty().Header, "\n"):
 		c.all("%s was added or removed with a build constraint, a directive or a blank import", p)
 	default:
 		c.checkImports(p, n)
