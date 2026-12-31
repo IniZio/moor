@@ -54,6 +54,8 @@ func (s *server) boxListRoutes(r chi.Router) {
 	if s.deps.BoxSpecs != nil {
 		r.Get("/api/boxes/{ref}/spec", s.boxSpec)
 		r.Put("/api/boxes/{ref}/spec", s.saveBoxSpec)
+		r.Get("/api/boxes/{ref}/blocked", s.boxBlocked)
+		r.Post("/api/boxes/{ref}/blocked/{bid}", s.allowOnBox)
 	}
 }
 

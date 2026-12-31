@@ -193,5 +193,5 @@ func (s *server) fillHeld(ctx context.Context, c *inboxCard, it domain.InboxItem
 		}
 		return
 	}
-	fillBlocked(ctx, c, it, s.orgRules(ctx))
+	fillBlocked(ctx, c, it, s.orgRules(ctx), s.makesBox(ctx, it.Task))
 }

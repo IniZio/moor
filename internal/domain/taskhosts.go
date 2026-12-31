@@ -57,11 +57,19 @@ func HostLines(was, now []HostAllow) []string {
 	return out
 }
 
-// TaskSpecAllow is what Allow, This task spec saved: Line in the spec in File, as Version.
-type TaskSpecAllow struct {
-	File    string
+// BoxAllow is what Allow, This Box saved: Line in the lines of the Box of key Box, as Version.
+type BoxAllow struct {
+	Box     TaskID
 	Line    HostAllow
 	Version int
+}
+
+// BoxKey is the key of the Box t works in: the held Box it was started in, else the Box moor made for it.
+func (t Task) BoxKey() TaskID {
+	if t.InBox != "" {
+		return t.InBox
+	}
+	return t.ID
 }
 
 // Alone tells whether h allows reads and nothing else, as a host listed alone does.
@@ -80,10 +88,10 @@ func (h HostAllow) Joined(o HostAllow) HostAllow {
 	return out
 }
 
-// TaskSpecLine is the permissions.hosts line Allow, This task spec writes for b, and false when no task spec may list
-// it. Off the forge's hosts it is the host alone, which reads it, with the refused request beside the reads when they
-// do not cover it. On a forge host it is the refused request alone, since a line there may not read the whole host.
-func (b BlockedRequest) TaskSpecLine() (HostAllow, bool) {
+// BoxLine is the permissions.hosts line Allow, This Box writes for b, and false when no line can say it. Off the
+// forge's hosts it is the host alone, which reads it, with the refused request beside the reads when they do not cover
+// it. On a forge host it is the refused request alone, since a line there may not read the whole host.
+func (b BlockedRequest) BoxLine() (HostAllow, bool) {
 	host := HostPort{Host: HostPattern(b.Host), Port: b.Port}
 	line := HostAllow{Host: host, Allow: DefaultHostAllow()}
 	reads := b.Entry == AnyText || b.Method == "GET" || b.Method == "HEAD"
@@ -96,14 +104,14 @@ func (b BlockedRequest) TaskSpecLine() (HostAllow, bool) {
 	case !reads:
 		line.Allow = append(line.Allow, entry)
 	}
-	return line, TaskHostRefusal(host, line.Alone()) == ""
+	return line, true
 }
 
-// AllowsForTaskSpec tells whether a person may allow the request by a line in the spec its task runs from: a refused
-// host or request whose line a task spec may list.
-func (b BlockedRequest) AllowsForTaskSpec() bool {
-	_, ok := b.TaskSpecLine()
-	return ok && b.Allowable() && b.Reason != DenyAsk
+// AllowsForBox tells whether a person may allow the request by a line in the lines of the Box it was refused in: a
+// refused host or request whose line a Box may hold.
+func (b BlockedRequest) AllowsForBox() bool {
+	line, ok := b.BoxLine()
+	return ok && TaskHostRefusal(line.Host, line.Alone()) == "" && b.Allowable() && b.Reason != DenyAsk
 }
 
 // AllowsForRepo tells whether a person may allow the request by a line in its repository's spec: a refused host or
@@ -115,11 +123,12 @@ func (b BlockedRequest) AllowsForRepo() bool {
 func forgeHost(h HostPattern) bool { return slices.ContainsFunc(forgeHosts, h.overlaps) }
 
 // WithSpecAllows is hosts, the lines a task holds from its spec, joined by the line of each row of list allowed for its
-// task spec. A saved spec's new version reaches only the tasks that start later, so the row carries it to this run.
+// task spec before Allow wrote to the Box. A saved spec's new version reaches only the tasks that start later, so the
+// row carries it to this run.
 func WithSpecAllows(hosts []HostAllow, list []BlockedRequest) []HostAllow {
 	out := slices.Clone(hosts)
 	for _, b := range list {
-		line, ok := b.TaskSpecLine()
+		line, ok := b.BoxLine()
 		if b.Decision != AllowedTaskSpec || !ok {
 			continue
 		}

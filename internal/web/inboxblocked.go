@@ -52,8 +52,8 @@ type blockedScope struct {
 }
 
 // fillBlocked sets the card of a scope's refused hosts: a row per host with its own choices, and the choices that
-// settle every listed host at once.
-func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org orgRuleOf) {
+// settle every listed host at once. The Box is a choice of a card of one task, to maker of that task's Box.
+func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org orgRuleOf, maker bool) {
 	t, hosts := it.Task, it.Hosts()
 	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(it.Blocked[0].ID), 10)
 	c.Head, c.Source = "Blocked requests", ""
@@ -63,11 +63,11 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org org
 		}
 		return
 	}
-	written := slices.ContainsFunc(it.On(), func(t domain.Task) bool { return t.SpecVersion > 0 })
+	uncovered := func(b domain.BlockedRequest) bool { return org.of(b.Host, b.Port) == "" }
 	scopes := []blockedScope{
 		{"allow_task", "This task", "this task", domain.BlockedRequest.AllowsForTask, func(n int) bool { return n == 1 }},
-		{"allow_task_spec", scopeLabel(t), specName(t), domain.BlockedRequest.AllowsForTaskSpec, func(int) bool { return t.Spec == nil || written }},
-		{"allow_repo", "This repository", t.Repo.Name(), func(b domain.BlockedRequest) bool { return b.AllowsForRepo() && org.of(b.Host, b.Port) == "" }, func(int) bool { return true }},
+		{"allow_box", "This Box", "this Box", func(b domain.BlockedRequest) bool { return b.AllowsForBox() && uncovered(b) }, func(n int) bool { return n == 1 && maker && len(it.On()) == 1 }},
+		{"allow_repo", "This repository", t.Repo.Name(), func(b domain.BlockedRequest) bool { return b.AllowsForRepo() && uncovered(b) }, func(int) bool { return true }},
 	}
 	offered := map[string]bool{}
 	for _, h := range hosts {
@@ -115,7 +115,7 @@ func blockedHostRow(h domain.BlockedHost, t domain.Task, scopes []blockedScope) 
 	}
 	for _, o := range scopes {
 		taken := slices.DeleteFunc(slices.Clone(h.Entries), func(b domain.BlockedRequest) bool { return !o.takes(b) })
-		if o.fits(tasks) && len(taken) > 0 && !named(row.Choices, o.label) {
+		if o.fits(tasks) && len(taken) > 0 {
 			row.Choices = append(row.Choices, blockedChoice{Action: o.action, Label: o.label, Says: grantSays(o.action, h.Name(), taken, t)})
 		}
 	}
@@ -125,21 +125,7 @@ func blockedHostRow(h domain.BlockedHost, t domain.Task, scopes []blockedScope) 
 }
 
 // widest ranks the Allow choices by how far they reach.
-var widest = map[string]int{"allow_repo": 0, "allow_task_spec": 1, "allow_task": 2}
-
-// scopeLabel names the spec t runs from in a row's menu: the task itself when it has no saved task.
-func scopeLabel(t domain.Task) string {
-	if t.Spec == nil {
-		return "This task"
-	}
-	return "This saved task"
-}
-
-// named tells whether a row already offers a choice of that label. A prompt task's own spec is "this task" as Allow
-// for this task is, so a host with a request an ask entry holds offers that one alone, the first of the scopes.
-func named(choices []blockedChoice, label string) bool {
-	return slices.ContainsFunc(choices, func(c blockedChoice) bool { return c.Label == label })
-}
+var widest = map[string]int{"allow_repo": 0, "allow_box": 1, "allow_task": 2}
 
 func hostTasks(h domain.BlockedHost) int {
 	var ids []domain.TaskID
@@ -173,19 +159,9 @@ func (c *capture) Write(p []byte) (int, error) {
 }
 func (c *capture) WriteHeader(status int) { c.status = status }
 
-// promptCard tells whether the card holding the requests card runs from no saved task.
-func promptCard(box domain.Inbox, card []domain.BlockedID) bool {
-	for _, it := range box.Waiting {
-		if it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(card, b.ID) }) {
-			return it.Task.Spec == nil
-		}
-	}
-	return false
-}
-
 var inboxDecisions = map[domain.Decision]string{
 	domain.AllowedForTask: "Allowed for this task.", domain.AllowedRepo: "Allowed for the repository.",
-	domain.AllowedTaskSpec: "Allowed for the saved task.", domain.Dismissed: "Dismissed.",
+	domain.AllowedBox: "Allowed for this Box.", domain.Dismissed: "Dismissed.",
 	domain.DismissedRepo: "Dismissed for the repository.",
 }
 
@@ -217,9 +193,6 @@ func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := cmp.Or(inboxDecisions[domain.Decision(got.Decision)], "Done.")
-	if got.Decision == string(domain.AllowedTaskSpec) && promptCard(box, card) {
-		msg = "Allowed for this task."
-	}
 	holds := func(it domain.InboxItem) bool {
 		return it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(card, b.ID) })
 	}

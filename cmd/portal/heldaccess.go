@@ -134,7 +134,7 @@ func (a proxyAPI) repoPolicy(ctx context.Context, b domain.Box, pushRules bool) 
 	return p.WithPreset(), nil
 }
 
-// heldBlocked records a request a held Box's proxy refused on the task working in it, or else only logs it.
+// heldBlocked records a request a held Box's proxy refused on the task working in it, or else on the Box, for its maker.
 func (a proxyAPI) heldBlocked(ctx context.Context, key domain.TaskID, token string, h domain.BlockedHit) error {
 	b, err := a.held(ctx, key, token)
 	if err != nil {
@@ -147,8 +147,7 @@ func (a proxyAPI) heldBlocked(ctx context.Context, key domain.TaskID, token stri
 	case works:
 		return a.recordBlocked(ctx, t.ID, domain.BoxProxy, h)
 	}
-	a.log.Info("held Box request refused", "box", key, "owner", b.Owner, "machine", b.Host, "host", h.Host, "method", h.Method, "path", h.Path, "reason", h.Reason)
-	return nil
+	return a.recordBlocked(ctx, b.Key, domain.BoxProxy, h)
 }
 
 // heldOutput records a write of a held Box its forge accepted on the task working in it, or else only logs it.

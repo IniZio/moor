@@ -46,7 +46,7 @@ func (s *server) rowNow(r *http.Request) (blockedRowView, bool) {
 	bid, _ := strconv.ParseInt(chi.URLParam(r, "bid"), 10, 64)
 	for _, b := range s.blockedList(r.Context(), t.ID) {
 		if int64(b.ID) == bid {
-			row, _ := blockedRowOf(b, t, s.orgRules(r.Context()))
+			row, _ := blockedRowOf(b, t, s.orgRules(r.Context()), s.makesBox(r.Context(), t))
 			return row, true
 		}
 	}

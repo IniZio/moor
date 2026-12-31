@@ -324,9 +324,12 @@ const (
 	AllowedForTask Decision = "allowed_task"
 	// AllowedRepo is an Allow saved to the spec of the task's repository, which every task on it reads.
 	AllowedRepo Decision = "allowed_repo"
-	// AllowedTaskSpec is an Allow saved as a permissions.hosts line of the spec the task runs from.
+	// AllowedTaskSpec is an Allow saved as a permissions.hosts line of the spec the task runs from, before Allow wrote
+	// to the Box: a row decided so still carries its line to its run.
 	AllowedTaskSpec Decision = "allowed_task_spec"
-	Dismissed       Decision = "dismissed"
+	// AllowedBox is an Allow saved as a permissions.hosts line of the Box the request was refused in.
+	AllowedBox Decision = "allowed_box"
+	Dismissed  Decision = "dismissed"
 	// DismissedRepo is a Dismiss for every task on the row's repository: a new refusal of the same entry on the same
 	// host of a task there starts dismissed.
 	DismissedRepo Decision = "dismissed_repo"
@@ -476,7 +479,7 @@ func (b BlockedRequest) Allowable() bool {
 
 // Reviewable is true for a request nobody decided yet that a person may allow somewhere, which is what the Inbox holds.
 func (b BlockedRequest) Reviewable() bool {
-	return b.Decision == Undecided && (b.AllowsForTask() || b.AllowsForRepo() || b.AllowsForTaskSpec())
+	return b.Decision == Undecided && (b.AllowsForTask() || b.AllowsForRepo() || b.AllowsForBox())
 }
 
 // AllowsForTask tells whether a person may allow the request for its own task alone: one an org rule's ask list holds,

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
@@ -37,6 +38,10 @@ func (s boxSpecs) SaveBoxSpec(ctx context.Context, by domain.Person, ref string,
 	if err != nil {
 		return domain.SettingsVersion{}, err
 	}
+	return s.saveLines(ctx, by, key, base, text)
+}
+
+func (s boxSpecs) saveLines(ctx context.Context, by domain.Person, key domain.TaskID, base int, text string) (domain.SettingsVersion, error) {
 	if err := s.check(ctx, text); err != nil {
 		return domain.SettingsVersion{}, err
 	}
@@ -72,6 +77,104 @@ func (s boxSpecs) mine(ctx context.Context, by domain.Person, ref string) (domai
 		return "", fmt.Errorf("box %s: %w", b.Key, domain.ErrNotFound)
 	}
 	return b.Key, b.Allows(by, domain.ActSpec) //nolint:wrapcheck // its error is the sentence a person reads
+}
+
+// makerOf refuses by unless by may change the lines of the Box of key, by the rule mine has for a Box a person names.
+func (s boxSpecs) makerOf(ctx context.Context, by domain.Person, key domain.TaskID) error {
+	if !domain.IsHeldBox(key) {
+		_, err := s.taskBox(ctx, by, key)
+		return err
+	}
+	b, err := s.db.BoxByKey(ctx, key)
+	switch {
+	case err != nil:
+		return err //nolint:wrapcheck // the store names the Box
+	case b.State == domain.HeldBoxDeleted:
+		return fmt.Errorf("box %s: %w", b.Key, domain.ErrNotFound)
+	}
+	return b.Allows(by, domain.ActSpec) //nolint:wrapcheck // its error is the sentence a person reads
+}
+
+// MakesBox tells whether by, signed in as themselves, may change the lines of the Box of key.
+func (s boxSpecs) MakesBox(ctx context.Context, by domain.Person, key domain.TaskID) bool {
+	return by.Decides() && s.makerOf(ctx, by, key) == nil
+}
+
+// BoxBlocked lists for its maker the requests the proxy of the Box ref names refused while no task worked in it.
+func (s boxSpecs) BoxBlocked(ctx context.Context, by domain.Person, ref string) ([]domain.BlockedRequest, error) {
+	key, err := s.mine(ctx, by, ref)
+	if err != nil {
+		return nil, err
+	}
+	return s.db.BlockedRequests(ctx, key) //nolint:wrapcheck // the store names the Box
+}
+
+// AllowBox writes the lines of the refused requests ids, all of one Box, into that Box's lines as one version over the
+// newest, and decides them allowed for it. Only the Box's maker, signed in as themselves, writes them.
+func (s boxSpecs) AllowBox(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.BoxAllow, error) {
+	rows, key, err := s.boxRows(ctx, ids)
+	switch {
+	case err != nil:
+		return domain.BoxAllow{}, err
+	case !by.Decides():
+		return domain.BoxAllow{}, fmt.Errorf("%w: a person adds the line to a Box's lines from here, not the task's agent, its terminal or a service token: sign in as yourself", domain.ErrRefused)
+	}
+	if err := s.makerOf(ctx, by, key); err != nil {
+		return domain.BoxAllow{}, err
+	}
+	cur, err := newestLines(ctx, s.db, key)
+	if err != nil {
+		return domain.BoxAllow{}, err
+	}
+	text := []byte(cur.Text)
+	for _, b := range rows {
+		line, _ := b.BoxLine()
+		if text, err = yamlfile.AllowBoxHost(text, line); err != nil {
+			return domain.BoxAllow{}, fmt.Errorf("allow %s in the lines of Box %s: %w", b.Request(), key, asProblems(err))
+		}
+	}
+	v, err := s.saveLines(ctx, by, key, cur.N, string(text))
+	var invalid *domain.InvalidSettingsError
+	switch {
+	case errors.As(err, &invalid):
+		return domain.BoxAllow{}, fmt.Errorf("%w: %s", domain.ErrRefused, problemsLine(invalid.Problems))
+	case err != nil:
+		return domain.BoxAllow{}, err
+	}
+	if err := s.db.DecideBlocked(ctx, ids, domain.AllowedBox, string(by), time.Now()); err != nil {
+		return domain.BoxAllow{}, fmt.Errorf("decide blocked requests %v: %w", ids, err)
+	}
+	line, _ := rows[0].BoxLine()
+	return domain.BoxAllow{Box: key, Line: line, Version: v.N}, nil
+}
+
+// boxRows is the rows of ids and the key of the Box they were refused in: the held Box a row names when no task worked
+// in it, else its task's. Each is a refused host or request a line can say.
+func (s boxSpecs) boxRows(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, domain.TaskID, error) {
+	var rows []domain.BlockedRequest
+	var key domain.TaskID
+	for _, id := range ids {
+		b, err := s.db.BlockedRequest(ctx, id)
+		if err != nil {
+			return nil, "", fmt.Errorf("blocked request %d: %w", id, err)
+		}
+		in := b.Task
+		if !domain.IsHeldBox(in) {
+			t, err := s.db.Load(ctx, b.Task)
+			if err != nil {
+				return nil, "", fmt.Errorf("task %s: %w", b.Task, err)
+			}
+			in = t.BoxKey()
+		}
+		if _, ok := b.BoxLine(); !ok || !b.Allowable() || b.Reason == domain.DenyAsk || key != "" && in != key {
+			return nil, "", fmt.Errorf("%w: %s cannot be allowed in the lines of Box %s", domain.ErrRefused, b.Request(), in)
+		}
+		key, rows = in, append(rows, b)
+	}
+	if len(rows) == 0 {
+		return nil, "", fmt.Errorf("allow in a Box's lines: no request: %w", domain.ErrNotFound)
+	}
+	return rows, key, nil
 }
 
 // taskBox is the key of the Box moor made for task id while its Box proxy is served, for the person who started it. An
