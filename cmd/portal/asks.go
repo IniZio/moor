@@ -48,12 +48,7 @@ type asks struct {
 	// channels is a Slack channel id as Slack shows it, id and name, which a slack line may name either way; nil knows its id alone.
 	channels func(ctx context.Context, id string) (slack.ChannelRef, error)
 	build    queueBuild
-	// limits are the bounds a test sets short; zero takes the constants.
-	limits askLimits
-}
-
-func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo, linkReach{}, nil, nil, cfg.askLimits}
+	limits   askLimits
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {

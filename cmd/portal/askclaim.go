@@ -8,7 +8,11 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/repospec"
+	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/taskspec"
 )
 
 // A decision on an ask has two parts. Before its first write (the reads, the checks and GitHub's answer on the trees a
@@ -195,4 +199,8 @@ func (a asks) decisionLine(ctx context.Context, t domain.Task, ask domain.Ask, a
 	ctx, cancel := context.WithTimeout(ctx, promptsWithin)
 	defer cancel()
 	return a.allowPrompts(ctx, t, ask, by)
+}
+
+func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo, linkReach{}, nil, nil, cfg.askLimits}
 }
