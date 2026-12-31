@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +107,56 @@ func TestAHeldBoxsProxyServesTheTaskWorkingInItUntilThatTaskEnds(t *testing.T) {
 	h.report(t, "pushing a branch nobody started", pr13)
 	after := h.do(get("kai", "/api/tasks/41"))
 	after.lacks(t, "pushing a branch nobody started", pr13)
+}
+
+// keptAfter tells whether a proxy holding have keeps p: neither of p's versions falls below have's.
+func keptAfter(p, have wire.Policy) bool {
+	return p.Version >= have.Version && p.SpecVersion >= have.SpecVersion
+}
+
+// The Box's own version is below its task's, and the next task's, of another repository, below the one before. A proxy
+// keeps each policy served over the one before, and none from before a hand-over after it.
+func TestAHeldBoxsProxyKeepsEachPolicyAsTasksOfOtherRepositoriesTakeIt(t *testing.T) {
+	t.Parallel()
+	h := newHeldRig(t)
+	ctx, db := context.Background(), h.store
+	other := domain.Repo{Host: "github.com", Path: "example-org/other"}
+	for i, w := range []domain.RepoSpecWrite{{Repo: shopWeb}, {Repo: shopWeb, Base: 1}, {Repo: other}} {
+		w.Text, w.By, w.At = "hosts: [b"+strconv.Itoa(i)+".example.com]\n", "Mia", time.Now()
+		if _, err := db.SaveRepoSpec(ctx, w); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	next := working("45", domain.Running, h.b.Key)
+	next.Repo, next.Repos = other, []domain.TaskRepo{{Repo: other, Actions: []domain.ForgeAction{domain.ForgeRead}}}
+	h.seed(working("41", domain.Running, h.b.Key), next)
+	served := []wire.Policy{h.policyOf(t, h.b.Key, h.box)}
+	hands := []int{}
+	step := func(name string, handOver bool) {
+		t.Helper()
+		p := h.policyOf(t, h.b.Key, h.box)
+		if have := served[len(served)-1]; !keptAfter(p, have) {
+			t.Errorf("%s: versions %d and %d fall below %d and %d, so the proxy keeps the one before", name, p.Version, p.SpecVersion, have.Version, have.SpecVersion)
+		}
+		if handOver {
+			hands = append(hands, len(served))
+		}
+		served = append(served, p)
+	}
+	h.handOver(h.b.Key, "", "41")
+	step("taken", true)
+	cur := h.current()
+	h.do(put("Mia", cur.Version, cur.Text+"\n")).has(t, http.StatusOK)
+	step("settings saved", false)
+	h.sql("UPDATE tasks SET state = 'done' WHERE id = '41'")
+	step("its task ended", true)
+	h.handOver(h.b.Key, "41", "45")
+	step("taken by a task of another repository", true)
+	for _, i := range hands {
+		if keptAfter(served[i-1], served[i]) {
+			t.Errorf("a policy from before hand-over %d is kept after it", i)
+		}
+	}
 }
 
 // handOver gives key back from task from, when from is set, and has task to take it.
