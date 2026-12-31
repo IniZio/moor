@@ -161,6 +161,9 @@ jobs:
     if: ${{ needs.docker-scope.outputs.verdict != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    concurrency:
+      group: docker-${{ github.event_name == 'push' && 'develop' || github.ref }}-${{ matrix.shard }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
