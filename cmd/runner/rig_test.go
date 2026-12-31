@@ -32,6 +32,7 @@ var (
 type fakeHost struct {
 	sharetest.Share
 	mu    sync.Mutex
+	upErr error
 	tasks map[string]runner.Held
 	// shells are the Box shells opened, each with the Box's name as its command.
 	shells     ttys
@@ -73,9 +74,8 @@ type fakeHost struct {
 	resumes map[string]int
 	// pulls are the images asked to be pulled in the background, in order. A pull begun is told on pullBegun, and when
 	// pullGate is set it is held until the gate is closed or the pull's context ends.
-	pulls     []wire.Images
-	pullBegun chan struct{}
-	pullGate  chan struct{}
+	pulls               []wire.Images
+	pullBegun, pullGate chan struct{}
 	// pullFails, when set, is why each pull fails. tidies are the images named to each removal of old images, in order,
 	// told on tidied. tidyOut is what a removal removed and tidyFails, when set, is why it failed.
 	pullFails  string
@@ -331,8 +331,10 @@ func (h *fakeHost) asked() []runner.Checkout {
 func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.images = append(h.images, b.Images)
-	h.warms = append(h.warms, b.Warm)
+	if h.upErr != nil {
+		return h.upErr
+	}
+	h.images, h.warms = append(h.images, b.Images), append(h.warms, b.Warm)
 	for _, n := range h.upNotes {
 		b.Note(n[0], n[1])
 	}

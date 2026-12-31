@@ -127,6 +127,8 @@ const (
 	CodeCancelled  Code = "cancelled"
 	CodeRefused    Code = "refused"
 	CodeInternal   Code = "internal"
+	// CodeWarmMissing answers a Box start whose warm state is not on the host.
+	CodeWarmMissing Code = "warm_missing"
 )
 
 // Error is a failure the peer reported. errors.Is(err, &Error{Code: c}) matches on the code alone.

@@ -70,19 +70,6 @@ func (r *Runner) serve(st Stream) {
 	}
 }
 
-func asWire(err error) *wire.Error {
-	var we *wire.Error
-	switch {
-	case errors.As(err, &we):
-		return we
-	case errors.Is(err, errBadRequest):
-		return &wire.Error{Code: wire.CodeBadRequest, Msg: err.Error()}
-	case errors.Is(err, context.Canceled):
-		return &wire.Error{Code: wire.CodeCancelled, Msg: err.Error()}
-	}
-	return &wire.Error{Code: wire.CodeInternal, Msg: err.Error()}
-}
-
 func reply(st Stream, body any) error {
 	if err := st.Reply(body); err != nil {
 		return fmt.Errorf("runner: reply to %s: %w", st.Op(), err)

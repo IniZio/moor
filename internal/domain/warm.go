@@ -3,6 +3,7 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -213,7 +214,11 @@ const (
 	ColdOldBox   = "the warm state was built with an older Box image; rebuilding"
 	ColdPrepares = "this task prepares the repository for later tasks"
 	ColdNoRepo   = "this task has no repository of its own"
+	ColdMissing  = "the warm state was missing on this host; the Box starts without it"
 )
+
+// ErrWarmMissing says the host has no image or no golden volume of the warm state a Box was to start from.
+var ErrWarmMissing = errors.New("the warm state is not on this host")
 
 // PickWarm chooses from the repository's rows on the machine the newest ready one built with box, the content of the
 // machine's Box image now. An empty box, or a row that does not name its own, matches any. warmOK is false for a runner
