@@ -18,23 +18,12 @@ func fillScopes(m *testimpact.Map, root string, files []string) error {
 	declared := map[string]bool{testimpact.WalkName: true}
 	implicit := map[string]bool{}
 	for i, f := range files {
-		src, err := os.ReadFile(filepath.Join(root, f))
+		fi, err := readScopes(root, f)
 		if err != nil {
-			return fmt.Errorf("read %s: %w", f, err)
-		}
-		if infos[i], err = scanFile(f, src); err != nil {
 			return err
 		}
-		for _, n := range infos[i].Implicit {
-			implicit[n] = true
-		}
-		for _, sc := range infos[i].Scopes {
-			if propagates(sc.Kind) {
-				for _, n := range sc.Declares {
-					declared[n] = true
-				}
-			}
-		}
+		infos[i] = fi
+		noteNames(fi, declared, implicit)
 	}
 	m.Files = files
 	m.Implicit = keys(implicit)
@@ -49,13 +38,34 @@ func fillScopes(m *testimpact.Map, root string, files []string) error {
 	return nil
 }
 
+func readScopes(root, f string) (*fileInfo, error) {
+	src, err := os.ReadFile(filepath.Join(root, f))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", f, err)
+	}
+	return scanFile(f, src)
+}
+
+func noteNames(fi *fileInfo, declared, implicit map[string]bool) {
+	for _, n := range fi.Implicit {
+		implicit[n] = true
+	}
+	for _, sc := range fi.Scopes {
+		if !propagates(sc.Kind) {
+			continue
+		}
+		for _, n := range sc.Declares {
+			declared[n] = true
+		}
+	}
+}
+
 func propagates(kind string) bool { return kind == kindDecl || kind == kindTFunc || kind == kindTDecl }
 
 type tables struct {
-	names   map[string]int
-	litID   map[string]int
-	lits    []string
-	hasName func(string) bool
+	names map[string]int
+	litID map[string]int
+	lits  []string
 }
 
 func newTables(names []string) *tables {

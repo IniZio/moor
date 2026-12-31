@@ -13,8 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"github.com/IniZio/moor/internal/testimpact"
 )
 
 // Scope kinds. A func, decl, tfunc or tdecl is code or test support; a test is a test function that go test can run.
@@ -127,21 +125,31 @@ func scanFile(name string, src []byte) (*fileInfo, error) {
 // header is what a file says about itself outside its declarations and that changes how every test runs: its package, its build constraints and
 // compiler directives, and the imports a program feels without naming (blank and dot imports).
 func (p *parsed) header() string {
-	lines := []string{"package " + p.file.Name.Name}
+	lines := append(p.directives(), p.bareImports()...)
+	sort.Strings(lines)
+	return strings.Join(append([]string{"package " + p.file.Name.Name}, lines...), "\n")
+}
+
+func (p *parsed) directives() []string {
+	var out []string
 	for _, cg := range p.file.Comments {
 		for _, c := range cg.List {
 			if isDirective(c.Text) {
-				lines = append(lines, c.Text)
+				out = append(out, c.Text)
 			}
 		}
 	}
+	return out
+}
+
+func (p *parsed) bareImports() []string {
+	var out []string
 	for _, im := range p.file.Imports {
 		if im.Name != nil && (im.Name.Name == "_" || im.Name.Name == ".") && im.Path.Value != `"embed"` {
-			lines = append(lines, "import "+im.Name.Name+" "+im.Path.Value)
+			out = append(out, "import "+im.Name.Name+" "+im.Path.Value)
 		}
 	}
-	sort.Strings(lines[1:])
-	return strings.Join(lines, "\n")
+	return out
 }
 
 func isDirective(c string) bool {
@@ -242,28 +250,36 @@ func (p *parsed) specScope(d *ast.GenDecl, n ast.Node, dir string) scopeInfo {
 func (p *parsed) addSpec(sc *scopeInfo, sp ast.Spec, dir string) {
 	switch sp := sp.(type) {
 	case *ast.ValueSpec:
-		sc.Inputs = append(sc.Inputs, embedInputs(sp.Doc, dir)...)
-		for _, n := range sp.Names {
-			sc.Declares = append(sc.Declares, n.Name)
-		}
-		for _, v := range sp.Values {
-			sc.Inert = sc.Inert && inert(v)
-		}
-		if len(sp.Values) == 0 {
-			sc.Inert = true
-		}
+		addValueSpec(sc, sp, dir)
 	case *ast.TypeSpec:
-		sc.Declares = append(sc.Declares, sp.Name.Name)
-		if st, ok := sp.Type.(*ast.StructType); ok {
-			sc.Struct, sc.Fields = true, p.fieldHashes(st)
+		p.addTypeSpec(sc, sp)
+	}
+}
+
+func addValueSpec(sc *scopeInfo, sp *ast.ValueSpec, dir string) {
+	sc.Inputs = append(sc.Inputs, embedInputs(sp.Doc, dir)...)
+	for _, n := range sp.Names {
+		sc.Declares = append(sc.Declares, n.Name)
+	}
+	for _, v := range sp.Values {
+		sc.Inert = sc.Inert && inert(v)
+	}
+	if len(sp.Values) == 0 {
+		sc.Inert = true
+	}
+}
+
+func (p *parsed) addTypeSpec(sc *scopeInfo, sp *ast.TypeSpec) {
+	sc.Declares = append(sc.Declares, sp.Name.Name)
+	switch t := sp.Type.(type) {
+	case *ast.StructType:
+		sc.Struct, sc.Fields = true, p.fieldHashes(t)
+	case *ast.InterfaceType:
+		sc.Interface, sc.Fields = true, p.methodHashes(t)
+		for n := range sc.Fields {
+			sc.Declares = append(sc.Declares, n)
 		}
-		if it, ok := sp.Type.(*ast.InterfaceType); ok {
-			sc.Interface, sc.Fields = true, p.methodHashes(it)
-			for n := range sc.Fields {
-				sc.Declares = append(sc.Declares, n)
-			}
-			sort.Strings(sc.Declares[1:])
-		}
+		sort.Strings(sc.Declares[1:])
 	}
 }
 
@@ -372,83 +388,6 @@ func exprName(e ast.Expr) string {
 		return exprName(e.X)
 	}
 	return "?"
-}
-
-type sited struct {
-	Name string
-	Line int
-}
-
-// mentionsOf lists every identifier a node uses and every path-like string it holds, each with its line. A scope that calls something that walks
-// directories also mentions the pseudo-name @walk, on the line of the call.
-func (p *parsed) mentionsOf(n ast.Node) (names, lits []sited) {
-	seenN, seenL := map[sited]bool{}, map[sited]bool{}
-	add := func(m map[sited]bool, out *[]sited, name string, pos token.Pos) {
-		s := sited{name, p.line(pos)}
-		if !m[s] {
-			m[s] = true
-			*out = append(*out, s)
-		}
-	}
-	ast.Inspect(n, func(x ast.Node) bool {
-		switch x := x.(type) {
-		case *ast.Ident:
-			add(seenN, &names, x.Name, x.Pos())
-		case *ast.SelectorExpr:
-			if p.walks(x) {
-				add(seenN, &names, testimpact.WalkName, x.Pos())
-			}
-		case *ast.CallExpr:
-			if p.test && runsProgram(x) {
-				add(seenN, &names, testimpact.WalkName, x.Pos())
-			}
-		case *ast.BasicLit:
-			if s, ok := stringLit(x); ok && pathLit.MatchString(s) {
-				add(seenL, &lits, s, x.Pos())
-			}
-		}
-		return true
-	})
-	return names, lits
-}
-
-// walks reports a call that reads or runs over the real file system. Production code counts only when it scans a directory, because
-// a configured root is a path the test names, and the test's own scope holds that path.
-func (p *parsed) walks(x *ast.SelectorExpr) bool {
-	if !walkNames[x.Sel.Name] || !realFS[exprName(x.X)] {
-		return false
-	}
-	return p.test || scans[x.Sel.Name]
-}
-
-// runsProgram reports exec.Command("sh", ...) and the like, a call that names the program it runs. A program named by a variable is
-// usually a helper that runs git in a temporary directory, and git is left out for the same reason.
-func runsProgram(c *ast.CallExpr) bool {
-	sel, ok := c.Fun.(*ast.SelectorExpr)
-	if !ok || exprName(sel.X) != "exec" || (sel.Sel.Name != "Command" && sel.Sel.Name != "CommandContext") {
-		return false
-	}
-	arg := 0
-	if sel.Sel.Name == "CommandContext" {
-		arg = 1
-	}
-	if len(c.Args) <= arg {
-		return false
-	}
-	lit, ok := c.Args[arg].(*ast.BasicLit)
-	if !ok {
-		return false
-	}
-	name, ok := stringLit(lit)
-	return ok && name != "git"
-}
-
-func stringLit(x *ast.BasicLit) (string, bool) {
-	if x.Kind != token.STRING {
-		return "", false
-	}
-	s, err := strconv.Unquote(x.Value)
-	return s, err == nil
 }
 
 func keys(m map[string]bool) []string {

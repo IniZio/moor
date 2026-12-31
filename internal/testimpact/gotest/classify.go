@@ -58,15 +58,23 @@ func implicitAt(r *repo, dirs []string) map[string]bool {
 		if !covered[path.Dir(p)] {
 			continue
 		}
-		if src, err := r.old(p); err == nil {
-			if p, err := parseGo(p, src); err == nil {
-				for _, n := range interfaceMethods(p.file) {
-					out[n] = true
-				}
-			}
-		}
+		addInterfaceNames(r, p, out)
 	}
 	return out
+}
+
+func addInterfaceNames(r *repo, p string, out map[string]bool) {
+	src, err := r.old(p)
+	if err != nil {
+		return
+	}
+	parsed, err := parseGo(p, src)
+	if err != nil {
+		return
+	}
+	for _, n := range interfaceMethods(parsed.file) {
+		out[n] = true
+	}
 }
 
 func set(xs []string) map[string]bool {
@@ -186,16 +194,13 @@ func (c *classifier) compare(fc fileChange) error {
 	if err != nil {
 		return err
 	}
+	return c.compareScopes(p, o, n, hunks)
+}
+
+func (c *classifier) compareScopes(p string, o, n side, hunks []testimpact.Hunk) error {
 	olds, news := byKey(o), byKey(n)
 	for _, k := range sortedScopeKeys(olds) {
-		nw, kept := news[k]
-		switch {
-		case !kept:
-			err = c.removed(p, o, olds[k])
-		case olds[k].Hash != nw.Hash:
-			err = c.changedScope(p, o, olds[k], nw, hunks)
-		}
-		if err != nil {
+		if err := c.compareScope(p, o, olds[k], news, hunks); err != nil {
 			return err
 		}
 	}
@@ -203,6 +208,17 @@ func (c *classifier) compare(fc fileChange) error {
 		if _, had := olds[k]; !had {
 			c.added(news[k])
 		}
+	}
+	return nil
+}
+
+func (c *classifier) compareScope(p string, o side, old scopeInfo, news map[string]scopeInfo, hunks []testimpact.Hunk) error {
+	nw, kept := news[old.Key]
+	switch {
+	case !kept:
+		return c.removed(p, o, old)
+	case old.Hash != nw.Hash:
+		return c.changedScope(p, o, old, nw, hunks)
 	}
 	return nil
 }
@@ -405,9 +421,7 @@ func (c *classifier) span(p string, o side, sc scopeInfo, hunks []testimpact.Hun
 			return err
 		}
 	}
-	for _, sp := range toSpans(p, lines) {
-		c.ch.Spans = append(c.ch.Spans, sp)
-	}
+	c.ch.Spans = append(c.ch.Spans, toSpans(p, lines)...)
 	return nil
 }
 

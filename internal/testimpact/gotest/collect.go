@@ -47,9 +47,8 @@ type pkgInfo struct {
 }
 
 type listing struct {
-	module   string
-	pkgs     []pkgInfo
-	targetAt string
+	module string
+	pkgs   []pkgInfo
 }
 
 func goOut(root string, name string, args ...string) ([]byte, error) {
@@ -114,21 +113,29 @@ func (l *listing) sources(root, target string) (files []string, ignored []string
 			seenDir[d] = true
 			dirs = append(dirs, d)
 		}
-		names := append(append([]string{}, p.GoFiles...), p.CgoFiles...)
-		if isTarget {
-			names = append(append(names, p.TestGoFiles...), p.XTestGoFiles...)
-		}
-		for _, n := range names {
-			files = append(files, path.Join(d, n))
-		}
-		for _, n := range p.IgnoredGoFiles {
-			ignored = append(ignored, path.Join(d, n))
-		}
+		files = append(files, inDir(d, compiledNames(p, isTarget))...)
+		ignored = append(ignored, inDir(d, p.IgnoredGoFiles)...)
 	}
 	sort.Strings(files)
 	files = dedupe(files)
 	sort.Strings(ignored)
 	return files, dedupe(ignored), dirs, targetDir
+}
+
+func compiledNames(p pkgInfo, withTests bool) []string {
+	names := append(append([]string{}, p.GoFiles...), p.CgoFiles...)
+	if withTests {
+		names = append(append(names, p.TestGoFiles...), p.XTestGoFiles...)
+	}
+	return names
+}
+
+func inDir(d string, names []string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, path.Join(d, n))
+	}
+	return out
 }
 
 func dedupe(s []string) []string {
@@ -188,7 +195,7 @@ func Collect(opt CollectOptions) (*testimpact.Map, error) {
 	if err != nil {
 		return nil, fmt.Errorf("make a scratch folder: %w", err)
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	r := &runner{bin: filepath.Join(tmp, "target.test"), dir: filepath.Join(opt.Root, targetDir), module: l.module, timeout: opt.Timeout, tmp: tmp, regionID: map[string]int{}}
 	if r.timeout == 0 {
 		r.timeout = 10 * time.Minute
@@ -274,7 +281,7 @@ func (r *runner) runAll(names []string, jobs int, log io.Writer) {
 	close(ch)
 	wg.Wait()
 	if log != nil {
-		fmt.Fprintf(log, "ran %d tests\n", len(names))
+		_, _ = fmt.Fprintf(log, "ran %d tests\n", len(names))
 	}
 }
 
@@ -296,7 +303,7 @@ func (r *runner) runOne(i int, name string) {
 		t.Status = testimpact.StatusSkip
 	}
 	ran := r.readProfile(prof)
-	os.Remove(prof)
+	_ = os.Remove(prof)
 	r.mu.Lock()
 	r.tests[i] = t
 	r.covered[i] = ran

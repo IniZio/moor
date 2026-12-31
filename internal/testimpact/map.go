@@ -10,6 +10,7 @@ import (
 	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -102,13 +103,10 @@ func (m *Map) Write(path string) error {
 	if err != nil {
 		return fmt.Errorf("create map file: %w", err)
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(buf.Bytes()); err != nil {
-		tmp.Close()
-		return fmt.Errorf("write map: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("write map: %w", err)
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, werr := tmp.Write(buf.Bytes())
+	if cerr := tmp.Close(); werr != nil || cerr != nil {
+		return fmt.Errorf("write map: %w", errors.Join(werr, cerr))
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return fmt.Errorf("save map: %w", err)
@@ -122,7 +120,7 @@ func Read(path string) (*Map, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open map: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	zr, err := gzip.NewReader(f)
 	if err != nil {
 		return nil, fmt.Errorf("read map %s: %w", path, err)
