@@ -69,10 +69,15 @@ func (c *Control) execHolder(ctx context.Context, id domain.TaskID) (*holding, d
 		return nil, domain.Task{}, wire.Fence{}, fmt.Errorf("box of %s: its runner speaks protocol %d, before %d, which runs commands in a Box: %w: %w", id, h.proto, wire.ProtoBoxExec, domain.ErrOldRunner, domain.ErrRefused)
 	}
 	t, err := c.cfg.Store.Load(ctx, id)
-	if err == nil {
-		err = c.slotGivenUp(ctx, t)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return h, domain.Task{}, f, nil
+	case err != nil:
+		return nil, t, f, fmt.Errorf("box of %s: %w", id, err)
+	case !t.State.HasSession():
+		return nil, t, f, fmt.Errorf("box of %s: the task is no longer running here: %w", id, domain.ErrNoSession)
 	}
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+	if err := c.slotGivenUp(ctx, t); err != nil {
 		return nil, t, f, fmt.Errorf("box of %s: %w", id, err)
 	}
 	return h, t, f, nil

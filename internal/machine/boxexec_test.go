@@ -150,3 +150,57 @@ func fenceOfBody(body any) wire.Fence {
 	}
 	return wire.Fence{}
 }
+
+// execDirs is the Dir each box.exec sent says its command starts in.
+func execDirs(l *execLink) []string {
+	var dirs []string
+	for _, body := range l.bodies() {
+		if ex, ok := body.(wire.BoxExec); ok {
+			dirs = append(dirs, ex.Dir)
+		}
+	}
+	return dirs
+}
+
+func TestAnExecInAHeldBoxStartsInWorkspaceWhereSSHLandsWhetherOrNoTaskWorksInIt(t *testing.T) {
+	k, _ := makeRig(t, 2, wire.ProtoHeldBox)
+	l := &execLink{}
+	k.h.link, k.h.proto = l, wire.ProtoBoxExec
+	t.Cleanup(k.h.c.hold(k.h))
+	k.taskOn("t1")
+	free, worked := k.holdBox("free", domain.HeldBoxRunning, ""), k.holdBox("worked", domain.HeldBoxRunning, "t1")
+	for _, b := range []domain.Box{free, worked} {
+		if _, err := k.h.c.BoxExec(context.Background(), b.Key, domain.MainBox, "pwd"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if dirs := execDirs(l); !slices.Equal(dirs, []string{"", ""}) {
+		t.Errorf("commands in held Boxes started in %q below /workspace, want /workspace itself twice", dirs)
+	}
+}
+
+func TestAnExecInATasksBoxStartsInTheTasksTree(t *testing.T) {
+	k, l := execRig(t, wire.ProtoBoxExec)
+	k.h.c.cfg.Store = recordsStore{readStore: k.h.c.cfg.Store.(readStore), locks: map[domain.TaskID]*domain.Lock{
+		"t1": {Layout: domain.LayoutPerRepo, Repos: []domain.LockRepo{{Repo: appRepo.String(), Tree: true}}},
+	}}
+	if _, err := k.h.c.BoxExec(context.Background(), "t1", "web", "pwd"); err != nil {
+		t.Fatal(err)
+	}
+	if dirs := execDirs(l); !slices.Equal(dirs, []string{"app"}) {
+		t.Errorf("a command in task t1's Box started in %q, want its tree app", dirs)
+	}
+}
+
+func TestAnExecInTheBoxOfATaskThatNoLongerHasASessionIsRefused(t *testing.T) {
+	k, l := execRig(t, wire.ProtoBoxExec)
+	if _, err := k.svc.End(context.Background(), "t1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.h.c.BoxExec(context.Background(), "t1", "web", "pwd"); !errors.Is(err, domain.ErrNoSession) {
+		t.Errorf("BoxExec in the Box of an ended task gave %v, want no session", err)
+	}
+	if sent := l.bodies(); len(sent) != 0 {
+		t.Errorf("sent %+v for a task with no session", sent)
+	}
+}
