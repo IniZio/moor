@@ -36,13 +36,13 @@ func hostRule(p wire.Policy, host string) (wire.PolicyRule, bool) {
 	return got[0], true
 }
 
-func TestARefusedHostRowOffersThisRepositoryAndThisTaskSpecAndNoAlways(t *testing.T) {
+func TestARefusedHostRowOffersThisRepositoryAndThisBoxAndNoAlways(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
 	a.report(tk, "41", fontsReport)
 	before := a.current()
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This repository<", ">This task<", "&#34;action&#34;:&#34;allow_task_spec&#34;")
+	page.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This repository<", ">This Box<", "&#34;action&#34;:&#34;allow_box&#34;")
 	page.lacks(t, ">Always<", ">This saved task<", `"action":"allow"}`)
 	if got := a.decideOn("41", 0, "allow"); got.code != http.StatusBadRequest {
 		t.Errorf("the old Always action answered %d %s", got.code, got.body)
@@ -58,61 +58,25 @@ func TestAnAskListRowOffersThisTaskAlone(t *testing.T) {
 	a.report(tk, "41", askedReport)
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This task<", "&#34;action&#34;:&#34;allow_task&#34;")
-	page.lacks(t, ">Always<", "&#34;allow_repo&#34;", ">This saved task<")
-	a.decideOn("41", 0, "allow_task_spec").has(t, http.StatusConflict)
+	page.lacks(t, ">Always<", "&#34;allow_repo&#34;", ">This saved task<", ">This Box<")
+	a.decideOn("41", 0, "allow_box").has(t, http.StatusConflict)
 }
 
-func TestThisTaskSpecOnASavedSpecSavesItsNextVersionAndTheRunGetsTheHostAtItsNextPolicyRead(t *testing.T) {
+func TestThisBoxOnAForgeHostWritesTheRefusedRequestAndOffersNoRepository(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
-	a.sweepTask("51", advisorySpec)
-	other := fromSpec(seeded("52", 5, domain.Running, "Mia"), "cve-sweep")
-	other.SpecVersion = 1
-	a.seed(other)
-	a.report(tk, "51", fontsReport)
-	before := a.current()
-	if _, ok := hostRule(a.boxPolicy(tk, "51"), "fonts.example.com"); ok {
-		t.Fatal("fonts.example.com is allowed before the Allow")
-	}
-	a.pressAs("Ana", "51", 0, "allow_task_spec").has(t, http.StatusOK, "Added fonts.example.com to tasks/cve-sweep.yaml as v2")
-	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
-	if err != nil || v.N != 2 || !strings.Contains(v.Text, "    - fonts.example.com\n") || v.SavedBy != "Ana" ||
-		v.Note != "Allow, This task spec on blocked request fonts.example.com GET /css of task #51" {
-		t.Fatalf("%s v%d by %s, note %q (%v):\n%s", sweepFile, v.N, v.SavedBy, v.Note, err, v.Text)
-	}
-	r, ok := hostRule(a.boxPolicy(tk, "51"), "fonts.example.com")
-	if !ok || r.Credential != "" || !slices.Equal(r.Allow, []string{"GET|HEAD /**"}) {
-		t.Errorf("task 51's fonts.example.com rule %+v (%v), want the host line with no credential", r, ok)
-	}
-	if _, ok := hostRule(a.boxPolicy(tk, "52"), "fonts.example.com"); ok {
-		t.Error("task 52, also running from v1, got the host")
-	}
-	if got := a.loadTask("51"); got.SpecVersion != 1 {
-		t.Errorf("task 51 moved to spec v%d", got.SpecVersion)
-	}
-	if after := a.current(); after.Version != before.Version {
-		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
-	}
-	page := a.do(get("Mia", "/tasks/51"))
-	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this saved task")
-	page.lacks(t, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`)
-}
-
-func TestThisTaskSpecOnAForgeHostWritesTheRefusedRequestAndOffersNoRepository(t *testing.T) {
-	t.Parallel()
-	a, tk := accessApp(t)
-	a.sweepTask("51", advisorySpec)
-	a.report(tk, "51", dependabotReport)
-	page := a.do(get("Mia", "/tasks/51"))
-	page.has(t, http.StatusOK, ">This saved task<")
+	a.startOwn("61")
+	a.report(tk, "61", strings.Replace(dependabotReport, `"task":"51"`, `"task":"41"`, 1))
+	page := a.do(get("Mia", "/tasks/61"))
+	page.has(t, http.StatusOK, ">This Box<")
 	page.lacks(t, "&#34;allow_repo&#34;", ">Always<")
-	a.pressAs("Ana", "51", 0, "allow_task_spec").has(t, http.StatusOK, "Added api.github.com")
-	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
-	if err != nil || v.N != 2 || !strings.Contains(v.Text, "GET /advisories/**") || !strings.Contains(v.Text, "GET /repos/example-org/shop-web/dependabot/alerts") {
-		t.Fatalf("%s v%d (%v):\n%s", sweepFile, v.N, err, v.Text)
+	a.pressAs("Mia", "61", 0, "allow_box").has(t, http.StatusOK, "Added api.github.com")
+	v, err := a.store().LatestTaskSpec(context.Background(), domain.BoxSpecFile("61"))
+	if err != nil || v.N != 1 || !strings.Contains(v.Text, "GET /repos/example-org/shop-web/dependabot/alerts") {
+		t.Fatalf("the Box's lines v%d (%v):\n%s", v.N, err, v.Text)
 	}
 	allowed := false
-	for _, r := range rulesFor(a.boxPolicy(tk, "51"), "api.github.com") {
+	for _, r := range rulesFor(a.boxPolicy(tk, "61"), "api.github.com") {
 		allowed = allowed || slices.Contains(r.Allow, "GET /repos/example-org/shop-web/dependabot/alerts")
 	}
 	if !allowed {
@@ -120,32 +84,32 @@ func TestThisTaskSpecOnAForgeHostWritesTheRefusedRequestAndOffersNoRepository(t 
 	}
 }
 
-func TestThisTaskSpecOnATaskWithItsOwnSpecWritesThatOneAndTheRunHoldsIt(t *testing.T) {
+func TestThisBoxOnATaskWithItsOwnSpecWritesTheBoxsLinesAndLeavesTheSpec(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
 	a.startOwn("61")
 	a.report(tk, "61", fontsReport)
-	a.pressAs("Ana", "61", 0, "allow_task_spec").has(t, http.StatusOK, "Added fonts.example.com to task/61 as v2")
-	v, err := a.store().LatestTaskSpec(context.Background(), domain.OwnSpecFile("61"))
-	if err != nil || v.N != 2 || !strings.Contains(v.Text, "  hosts:\n    - fonts.example.com\n") || v.SavedBy != "Ana" {
-		t.Fatalf("task/61 v%d by %s (%v):\n%s", v.N, v.SavedBy, err, v.Text)
+	a.pressAs("Mia", "61", 0, "allow_box").has(t, http.StatusOK, "Added fonts.example.com to the lines of this Box as v1")
+	v, err := a.store().LatestTaskSpec(context.Background(), domain.BoxSpecFile("61"))
+	if err != nil || v.N != 1 || !strings.Contains(v.Text, "  hosts:\n    - fonts.example.com\n") || v.SavedBy != "Mia" {
+		t.Fatalf("the Box's lines v%d by %s (%v):\n%s", v.N, v.SavedBy, err, v.Text)
 	}
-	if got := a.loadTask("61"); got.SpecVersion != 2 {
-		t.Errorf("task 61 holds spec v%d, want v2", got.SpecVersion)
+	if got := a.loadTask("61"); got.SpecVersion != 1 {
+		t.Errorf("task 61 holds spec v%d, want v1 kept", got.SpecVersion)
 	}
 	if r, ok := hostRule(a.boxPolicy(tk, "61"), "fonts.example.com"); !ok || r.Credential != "" {
 		t.Errorf("task 61's fonts.example.com rules %+v, want one with no credential", rulesFor(a.boxPolicy(tk, "61"), "fonts.example.com"))
 	}
 }
 
-func TestOnlyAPersonSignedInAsThemselvesPressesThisTaskSpec(t *testing.T) {
+func TestOnlyAPersonSignedInAsThemselvesPressesThisBox(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
 	a.startOwn("61")
 	a.report(tk, "61", fontsReport)
-	a.pressAs("agent", "61", 0, "allow_task_spec").has(t, http.StatusConflict, "a person")
-	if v, err := a.store().LatestTaskSpec(context.Background(), domain.OwnSpecFile("61")); err != nil || v.N != 1 {
-		t.Errorf("task/61 v%d (%v), want v1 kept", v.N, err)
+	a.pressAs("agent", "61", 0, "allow_box").has(t, http.StatusConflict, "a person")
+	if _, err := a.store().LatestTaskSpec(context.Background(), domain.BoxSpecFile("61")); err == nil {
+		t.Error("the agent's Allow wrote the Box's lines")
 	}
 }
 

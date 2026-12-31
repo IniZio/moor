@@ -41,8 +41,8 @@ func TestDontNotifyAgainForTheTaskStaysOnItsTaskAndAllowStillReplacesIt(t *testi
 	a.report(tk, "43", fontsReport)
 	inboxDetails(a, "Mia").has(t, http.StatusOK, "fonts.example.com")
 
-	allowed := a.decideOn("41", 0, "allow_task_spec")
-	allowed.has(t, http.StatusOK, "Allowed for this task")
+	allowed := a.pressAs("Mia", "41", 0, "allow_box")
+	allowed.has(t, http.StatusOK, "Allowed for this Box")
 	allowed.lacks(t, "mo-host-state", "Notify again")
 }
 

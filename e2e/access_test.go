@@ -377,7 +377,7 @@ func refusedThenAllowed(t *testing.T, pt *portal, box string, id domain.TaskID) 
 	if !strings.Contains(out, " 403 ") || !strings.Contains(strings.ToLower(out), "x-deny-reason: host_not_allowed") || !strings.Contains(out, "moor refused GET http://later-api.test/x\n") {
 		t.Fatalf("the unlisted host answered:\n%s", out)
 	}
-	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "later-api.test:80 GET /x"), allowTry{"allow_task_spec", `curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x`})
+	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "later-api.test:80 GET /x"), allowTry{"allow_box", `curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x`})
 }
 
 // graphQL posts a GraphQL document from the Box with gh's token, the placeholder its environment holds.

@@ -30,11 +30,11 @@ func TestEachAllowChoiceSaysWhatItGrantsThenForWhom(t *testing.T) {
 		{"allow_task", []domain.BlockedRequest{tunnel}, fromSpec, "Every request to fonts.example.com, for this task."},
 		{"allow_repo", []domain.BlockedRequest{get}, fromSpec, "Only this request, for every task started on shop-web."},
 		{"allow_repo", []domain.BlockedRequest{get, more, post}, fromSpec, "Only these 3 requests, for every task started on shop-web."},
-		{"allow_task_spec", []domain.BlockedRequest{get, more}, fromSpec, "Every read on fonts.example.com, for every task from Dependency check. This task gets it now."},
-		{"allow_task_spec", []domain.BlockedRequest{post}, fromSpec, "Every read on fonts.example.com, plus this request, for every task from Dependency check. This task gets it now."},
-		{"allow_task_spec", []domain.BlockedRequest{get, post}, fromSpec, "Every read on fonts.example.com, plus this request, for every task from Dependency check. This task gets it now."},
-		{"allow_task_spec", []domain.BlockedRequest{forge}, fromSpec, "Only this request, for every task from Dependency check. This task gets it now."},
-		{"allow_task_spec", []domain.BlockedRequest{get}, prompt, "Every read on fonts.example.com, for this task and its re-runs. This task gets it now."},
+		{"allow_box", []domain.BlockedRequest{get, more}, fromSpec, "Every read on fonts.example.com, for every task in this Box until it is deleted."},
+		{"allow_box", []domain.BlockedRequest{post}, fromSpec, "Every read on fonts.example.com, plus this request, for every task in this Box until it is deleted."},
+		{"allow_box", []domain.BlockedRequest{get, post}, fromSpec, "Every read on fonts.example.com, plus this request, for every task in this Box until it is deleted."},
+		{"allow_box", []domain.BlockedRequest{forge}, fromSpec, "Only this request, for every task in this Box until it is deleted."},
+		{"allow_box", []domain.BlockedRequest{get}, prompt, "Every read on fonts.example.com, for every task in this Box until it is deleted."},
 	} {
 		if got := grantSays(tt.action, tt.rows[0].Host, tt.rows, tt.task); got != tt.want {
 			t.Errorf("%s over %d requests says %q, want %q", tt.action, len(tt.rows), got, tt.want)

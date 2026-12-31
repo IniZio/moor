@@ -151,14 +151,18 @@ func TestAnAppliedHostProposalTellsTheAgentWhichHostItReachesAndWhenTheProxyLets
 	}
 }
 
-// The fault of 27 Dec: a person allowed the host on the blocked request (v2), the agent proposed the same host with a
+// The fault of 27 Dec: a person allowed the host in the task's stored prompt (v2), the agent proposed the same host with a
 // prompt change over v2, and the Apply (v3) was typed "No change to access." although the run reached the host.
 func TestAnApplyOverAVersionThatAlreadyHoldsTheHostSaysTheRunReachesItAndNeverNoChange(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
 	v1 := a.startOwn("61")
 	a.report(tk, "61", `{"task":"61","host":"`+advisoryHost+`","port":443,"method":"GET","path":"/x","entry":"GET /x","reason":"host_not_allowed"}`)
-	a.pressAs("Mia", "61", 0, "allow_task_spec").has(t, http.StatusOK, "Added "+advisoryHost+" to task/61 as v2")
+	read := []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}
+	w := domain.TaskSpecWrite{File: "task/61", Base: 1, Text: withHosts(v1, advisoryHost), By: "Mia"}
+	if _, err := a.service().ApplySpec(context.Background(), "61", w, read, domain.Sight{}); err != nil {
+		t.Fatal(err)
+	}
 	v2, err := a.store().LatestTaskSpec(context.Background(), "task/61")
 	if err != nil || v2.N != 2 || strings.Contains(v1, advisoryHost) || !strings.Contains(v2.Text, advisoryHost) {
 		t.Fatalf("task/61 is v%d (%v), want v2 with %s", v2.N, err, advisoryHost)
