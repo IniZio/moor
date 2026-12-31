@@ -15,7 +15,7 @@ func runtimeCPUs() int { return runtime.NumCPU() }
 // fillScopes parses the files the map covers and stores their scopes. A name is kept in the map only when a changed scope can pass it on.
 func fillScopes(m *testimpact.Map, root string, files []string) error {
 	infos := make([]*fileInfo, len(files))
-	declared := map[string]bool{testimpact.WalkName: true, reflectName: true}
+	declared := map[string]bool{testimpact.WalkName: true}
 	implicit := map[string]bool{}
 	for i, f := range files {
 		src, err := os.ReadFile(filepath.Join(root, f))
@@ -69,9 +69,13 @@ func newTables(names []string) *tables {
 func (t *tables) scope(file int, sc scopeInfo) testimpact.Scope {
 	out := testimpact.Scope{File: file, Kind: sc.Kind, Key: sc.Key, Start: sc.Start, End: sc.End, Test: sc.Test, Inputs: sc.Inputs, Propagate: propagates(sc.Kind)}
 	if out.Propagate {
-		out.Declares = t.nameIDs(sc.Declares)
+		own := sc.Declares
+		if sc.Interface {
+			own = own[:1]
+		}
+		out.Declares = t.nameIDs(own)
 	}
-	out.Mentions = t.nameIDs(sc.Mentions)
+	out.Mentions = t.nameIDs(without(sc.Mentions, sc.Declares))
 	for _, l := range sc.Lits {
 		id, ok := t.litID[l]
 		if !ok {
@@ -80,6 +84,18 @@ func (t *tables) scope(file int, sc scopeInfo) testimpact.Scope {
 			t.lits = append(t.lits, l)
 		}
 		out.Lits = append(out.Lits, id)
+	}
+	return out
+}
+
+// without drops the names a scope declares from what it mentions, so that a scope is not reached by the name it is the definition of.
+func without(names, own []string) []string {
+	drop := set(own)
+	var out []string
+	for _, n := range names {
+		if !drop[n] {
+			out = append(out, n)
+		}
 	}
 	return out
 }

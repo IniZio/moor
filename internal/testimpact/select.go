@@ -1,6 +1,7 @@
 package testimpact
 
 import (
+	"fmt"
 	"path"
 	"sort"
 	"strings"
@@ -30,6 +31,8 @@ type Change struct {
 type Options struct {
 	// ByScope selects every test that ran any part of a scope a changed line lies in, not only the tests that ran the changed lines.
 	ByScope bool
+	// Explain fills Selection.Why with the changes that select the most tests.
+	Explain bool
 }
 
 // Selection is the tests to run.
@@ -40,6 +43,8 @@ type Selection struct {
 	Run []string
 	// Total is the number of tests in the map. New counts selected tests the map does not know. Unproven counts selected tests that did not pass when the map was built.
 	Total, New, Unproven int
+	// Why lists, for Options.Explain, each change with the number of tests it selects alone, the largest first.
+	Why []string
 }
 
 // Count is the number of tests Select asks to run.
@@ -308,7 +313,11 @@ func (m *Map) Select(ch Change, opt Options) Selection {
 	if p.reason != "" {
 		return Selection{All: true, Reason: p.reason, Total: sel.Total}
 	}
-	return p.finish(ch, sel)
+	out := p.finish(ch, sel)
+	if opt.Explain {
+		out.Why = m.explain(ch, opt)
+	}
+	return out
 }
 
 func (p *picker) finish(ch Change, sel Selection) Selection {
@@ -355,4 +364,32 @@ func (m *Map) ScopeCoverage() []int {
 		}
 	}
 	return count
+}
+
+// explain selects with each part of a change alone and reports how many tests each part brings.
+func (m *Map) explain(ch Change, opt Options) []string {
+	opt.Explain = false
+	type item struct {
+		what string
+		n    int
+	}
+	var items []item
+	count := func(what string, part Change) {
+		items = append(items, item{what, len(m.Select(part, opt).Run)})
+	}
+	for _, sp := range ch.Spans {
+		count(fmt.Sprintf("lines %s:%d-%d", sp.File, sp.Start, sp.End), Change{Spans: []Span{sp}})
+	}
+	for _, n := range ch.Names {
+		count("name "+n, Change{Names: []string{n}})
+	}
+	for _, p := range ch.Paths {
+		count("file "+p, Change{Paths: []string{p}})
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].n > items[j].n })
+	var out []string
+	for i := 0; i < len(items) && i < 8; i++ {
+		out = append(out, fmt.Sprintf("%5d %s", items[i].n, items[i].what))
+	}
+	return out
 }

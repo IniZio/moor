@@ -17,6 +17,9 @@ import (
 // a changed struct type; a package-level variable whose initializer does more than build a value.
 func Classify(root string, m *testimpact.Map, from, to string) (testimpact.Change, error) {
 	c := &classifier{r: &repo{root: root, from: from, to: to}, m: m, dirs: set(m.Dirs), ignored: set(m.Ignored), files: set(m.Files), changed: map[string]bool{}, implicit: set(m.Implicit)}
+	if from != m.Commit {
+		c.implicit = implicitAt(c.r, m.Dirs)
+	}
 	fcs, err := c.r.changes()
 	if err != nil {
 		return testimpact.Change{}, err
@@ -33,6 +36,37 @@ func Classify(root string, m *testimpact.Map, from, to string) (testimpact.Chang
 		}
 	}
 	return c.ch, nil
+}
+
+var implicitCache = map[string]map[string]bool{}
+
+// implicitAt reads the interface method names of the covered directories at the revision a diff starts from. It is for replaying old changes
+// against a newer map, where the names the map holds include ones declared after the change.
+func implicitAt(r *repo, dirs []string) map[string]bool {
+	if got, ok := implicitCache[r.from]; ok {
+		return got
+	}
+	out := map[string]bool{}
+	implicitCache[r.from] = out
+	listed, err := r.git("grep", "-l", "-e", "interface", r.from, "--", "*.go")
+	if err != nil {
+		return out
+	}
+	covered := set(dirs)
+	for _, l := range strings.Split(strings.TrimSpace(listed), "\n") {
+		_, p, _ := strings.Cut(l, ":")
+		if !covered[path.Dir(p)] {
+			continue
+		}
+		if src, err := r.old(p); err == nil {
+			if p, err := parseGo(p, src); err == nil {
+				for _, n := range interfaceMethods(p.file) {
+					out[n] = true
+				}
+			}
+		}
+	}
+	return out
 }
 
 func set(xs []string) map[string]bool {
@@ -92,7 +126,9 @@ func (c *classifier) goFile(fc fileChange) error {
 	case c.ignored[p] && !c.touchesConstraint(p):
 		return nil
 	case !c.files[p] && fc.Status != "A":
-		c.all("the map has no entry for %s", p)
+		if c.r.from == c.m.Commit {
+			c.all("the map has no entry for %s", p)
+		}
 		return nil
 	}
 	return c.compare(fc)
@@ -230,8 +266,10 @@ func risky(sc scopeInfo) string {
 		return "an init function"
 	case sc.Key == "TestMain":
 		return "TestMain"
-	case (sc.Kind == kindDecl || sc.Kind == kindTDecl) && !sc.Inert:
+	case sc.Kind == kindDecl && !sc.Inert:
 		return "a package-level variable that runs code to get its value"
+	case sc.Kind == kindTDecl && !sc.Inert && strings.HasPrefix(sc.Key, "var:_"):
+		return "a blank package-level variable that runs code"
 	}
 	return ""
 }
@@ -277,10 +315,10 @@ func (c *classifier) added(sc scopeInfo) {
 
 func (c *classifier) changedScope(p string, o side, old, nw scopeInfo, hunks []testimpact.Hunk) error {
 	switch {
-	case old.Struct && nw.Struct:
-		c.structChanged(old, nw)
-	case old.Struct != nw.Struct:
-		c.all("%s changed between a struct and another type", nw.Key)
+	case (old.Struct && nw.Struct) || (old.Interface && nw.Interface):
+		c.membersChanged(old, nw)
+	case old.Struct != nw.Struct || old.Interface != nw.Interface:
+		c.all("%s changed between a struct, an interface or another type", nw.Key)
 	case risky(old) != "" || risky(nw) != "":
 		c.all("%s changed in %s: %s", nw.Key, p, firstNonEmpty(risky(old), risky(nw)))
 	case old.Method != nw.Method:
@@ -300,12 +338,15 @@ func (c *classifier) changedScope(p string, o side, old, nw scopeInfo, hunks []t
 	return nil
 }
 
-// structChanged names what a changed struct touches: the type, each field that was added, removed or edited, and the scopes that look at fields by reflection.
-func (c *classifier) structChanged(old, nw scopeInfo) {
-	c.ch.Names = append(c.ch.Names, nw.Declares...)
-	c.ch.Names = append(c.ch.Names, reflectName)
+// membersChanged names what a changed struct or interface touches. A struct's layout is seen through its values, and code that makes a value of the type names
+// the type, so the type is named, and so is each field or method that was removed or edited. An interface is seen through its methods alone, so only the methods
+// that were added, removed or edited are named.
+func (c *classifier) membersChanged(old, nw scopeInfo) {
+	if nw.Struct {
+		c.ch.Names = append(c.ch.Names, nw.Key[strings.Index(nw.Key, ":")+1:])
+	}
 	for f, h := range nw.Fields {
-		if old.Fields[f] != h {
+		if old.Fields[f] != h && (nw.Interface || old.Fields[f] != "") {
 			c.ch.Names = append(c.ch.Names, f)
 		}
 	}

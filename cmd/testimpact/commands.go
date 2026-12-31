@@ -54,6 +54,7 @@ func selectCmd(args []string) error {
 	from := fl.String("from", "", "revision the diff starts at, default the commit the map was built at")
 	to := fl.String("to", "", "revision the diff ends at, default the working tree")
 	byScope := fl.Bool("by-scope", false, "select by whole function, not by changed lines")
+	explain := fl.Bool("explain", false, "print the changes that select the most tests")
 	list := fl.Bool("list", false, "print one test name per line after the first line")
 	if err := fl.Parse(args); err != nil {
 		return fmt.Errorf("parse flags: %w", err)
@@ -69,12 +70,15 @@ func selectCmd(args []string) error {
 	if err != nil {
 		return fmt.Errorf("classify the change: %w", err)
 	}
-	sel := m.Select(ch, testimpact.Options{ByScope: *byScope})
+	sel := m.Select(ch, testimpact.Options{ByScope: *byScope, Explain: *explain})
 	if sel.All {
 		fmt.Printf("all %d %s\n", sel.Total, sel.Reason)
 		return nil
 	}
 	fmt.Printf("some %d %d\n", len(sel.Run), sel.Total)
+	for _, w := range sel.Why {
+		fmt.Fprintln(os.Stderr, w)
+	}
 	if *list {
 		fmt.Println(strings.Join(sel.Run, "\n"))
 		return nil

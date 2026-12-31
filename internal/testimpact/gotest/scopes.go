@@ -17,9 +17,6 @@ import (
 	"github.com/IniZio/moor/internal/testimpact"
 )
 
-// reflectName is the pseudo-name of the scopes that look at a value's fields by reflection or encode it, so a change of a struct reaches them.
-const reflectName = "@reflect"
-
 // Scope kinds. A func, decl, tfunc or tdecl is code or test support; a test is a test function that go test can run.
 const (
 	kindFunc  = "func"
@@ -42,6 +39,7 @@ type scopeInfo struct {
 	Method     bool
 	Init       bool
 	Struct     bool
+	Interface  bool
 	Inert      bool
 	// Fields maps each field of a struct type to a hash of its declaration, tag included.
 	Fields map[string]string
@@ -56,10 +54,10 @@ type fileInfo struct {
 }
 
 var (
-	pathLit      = regexp.MustCompile(`^[A-Za-z0-9_./@~{}*+-]{3,160}$`)
-	testName     = regexp.MustCompile(`^(Test|Example|Fuzz)([^a-z]|$)`)
-	reflectNames = set([]string{"Marshal", "MarshalIndent", "Unmarshal", "NewEncoder", "NewDecoder", "Encode", "Decode", "Execute", "ExecuteTemplate", "ValueOf", "TypeOf", "DeepEqual", "RowToStructByName", "RowToStructByPos", "RowToAddrOfStructByName", "CollectRows"})
-	walkNames    = map[string]bool{"Walk": true, "WalkDir": true, "Glob": true, "ReadDir": true, "Command": true, "CommandContext": true, "DirFS": true, "FileServer": true}
+	pathLit   = regexp.MustCompile(`^[A-Za-z0-9_./@~{}*+-]{3,160}$`)
+	testName  = regexp.MustCompile(`^(Test|Example|Fuzz)([^a-z]|$)`)
+	walkNames = map[string]bool{"Walk": true, "WalkDir": true, "Glob": true, "ReadDir": true, "Command": true, "CommandContext": true, "DirFS": true, "Dir": true}
+	realFS    = set([]string{"os", "filepath", "ioutil", "exec", "http"})
 )
 
 func tokenHash(src []byte) string {
@@ -259,13 +257,27 @@ func (p *parsed) addSpec(sc *scopeInfo, sp ast.Spec, dir string) {
 			sc.Struct, sc.Fields = true, p.fieldHashes(st)
 		}
 		if it, ok := sp.Type.(*ast.InterfaceType); ok {
-			for _, m := range it.Methods.List {
-				for _, n := range m.Names {
-					sc.Declares = append(sc.Declares, n.Name)
-				}
+			sc.Interface, sc.Fields = true, p.methodHashes(it)
+			for n := range sc.Fields {
+				sc.Declares = append(sc.Declares, n)
 			}
+			sort.Strings(sc.Declares[1:])
 		}
 	}
+}
+
+func (p *parsed) methodHashes(it *ast.InterfaceType) map[string]string {
+	out := map[string]string{}
+	for _, m := range it.Methods.List {
+		h := tokenHash(p.text(m.Pos(), m.End()))
+		if len(m.Names) == 0 {
+			out[exprName(m.Type)] = h
+		}
+		for _, n := range m.Names {
+			out[n.Name] = h
+		}
+	}
+	return out
 }
 
 func (p *parsed) fieldHashes(st *ast.StructType) map[string]string {
@@ -369,11 +381,8 @@ func mentionsOf(n ast.Node) (names, lits []string) {
 		case *ast.Ident:
 			ns[x.Name] = true
 		case *ast.SelectorExpr:
-			if walkNames[x.Sel.Name] {
+			if walkNames[x.Sel.Name] && realFS[exprName(x.X)] {
 				ns[testimpact.WalkName] = true
-			}
-			if reflectNames[x.Sel.Name] {
-				ns[reflectName] = true
 			}
 		case *ast.BasicLit:
 			if x.Kind == token.STRING {
