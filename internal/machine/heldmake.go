@@ -20,11 +20,12 @@ func heldFence(key domain.TaskID) wire.Fence { return wire.Fence{Task: string(ke
 // runner serves box.make. The row starts creating, and the replica that holds the host's link makes the Box. With no
 // such host it makes no row and answers a domain.BoxRefusal.
 func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error) {
-	return c.MakeBoxSleepingAfter(ctx, owner, name, domain.DefaultSleepAfter)
+	return c.MakeBoxFor(ctx, owner, name, domain.DefaultSleepAfter, domain.Repo{})
 }
 
-// MakeBoxSleepingAfter is MakeBox of a Box that sleeps by itself after sleepAfter without use, never when it is zero.
-func (c *Control) MakeBoxSleepingAfter(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration) (domain.Box, error) {
+// MakeBoxFor is MakeBox of a Box that sleeps by itself after sleepAfter without use, never when it is zero, made for
+// repo: checked out and set up in it while it is made, none for the zero Repo. Who may make it is the caller's check.
+func (c *Control) MakeBoxFor(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration, repo domain.Repo) (domain.Box, error) {
 	if c.cfg.Boxes == nil {
 		return domain.Box{}, errors.New("make Box: this portal keeps no held Boxes")
 	}
@@ -51,7 +52,7 @@ func (c *Control) MakeBoxSleepingAfter(ctx context.Context, owner domain.Person,
 	if refusal != "" {
 		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, domain.BoxRefusal(refusal))
 	}
-	b, err := c.cfg.Boxes.MakeBox(ctx, domain.Box{Owner: owner, Name: n, Host: host, State: domain.HeldBoxCreating, SleepAfter: sleepAfter, CreatedAt: now, ChangedAt: now})
+	b, err := c.cfg.Boxes.MakeBox(ctx, domain.Box{Owner: owner, Name: n, Host: host, Repo: repo, State: domain.HeldBoxCreating, SleepAfter: sleepAfter, CreatedAt: now, ChangedAt: now})
 	if err != nil {
 		return domain.Box{}, fmt.Errorf("make Box %s of %s: %w", n, owner, err)
 	}

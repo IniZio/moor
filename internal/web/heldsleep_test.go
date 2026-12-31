@@ -18,9 +18,13 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func (k *heldKeeper) MakeBoxSleepingAfter(_ context.Context, owner domain.Person, name string, after time.Duration) (domain.Box, error) {
-	k.asked = append(k.asked, fmt.Sprintf("make %s %s after %v", owner, name, after))
-	return domain.Box{ID: 2, Key: domain.HeldBoxKey(2), Owner: owner, Name: domain.BoxName(name), Host: "m1", State: domain.HeldBoxCreating, SleepAfter: after}, k.err
+func (k *heldKeeper) MakeBoxFor(_ context.Context, owner domain.Person, name string, after time.Duration, repo domain.Repo) (domain.Box, error) {
+	asked := fmt.Sprintf("make %s %s after %v", owner, name, after)
+	if repo != (domain.Repo{}) {
+		asked += " for " + repo.String()
+	}
+	k.asked = append(k.asked, asked)
+	return domain.Box{ID: 2, Key: domain.HeldBoxKey(2), Owner: owner, Name: domain.BoxName(name), Host: "m1", Repo: repo, State: domain.HeldBoxCreating, SleepAfter: after}, k.err
 }
 
 func (k *heldKeeper) SleepHeldBox(_ context.Context, by domain.Person, ref string) error {

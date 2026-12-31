@@ -64,7 +64,7 @@ func (p personScope) addBoxNew(s *server, m *mcp.Server) {
 			var b domain.Box
 			after, err := askedSleep(in.SleepAfter)
 			if err == nil {
-				b, err = s.makeHeld(ctx, name, after)
+				b, err = s.makeHeld(ctx, name, after, "")
 			}
 			if err != nil {
 				return boxAnswer(err, name, "")

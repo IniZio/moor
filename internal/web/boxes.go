@@ -25,11 +25,11 @@ type BoxLister interface {
 
 // HeldBoxKeeper makes, deletes and lists the Boxes people hold. A name is empty for moor to pick one, and ref is a Box's
 // id or a name by holds.
-// A Box made by MakeBox sleeps after moor's default. WakeBox wakes an asleep Box of key for its owner's ssh, and
+// A Box made by MakeBox sleeps after moor's default and has no repository. WakeBox wakes an asleep Box of key for its owner's ssh, and
 // BoxUsed notes a person's bytes going into it.
 type HeldBoxKeeper interface {
 	MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error)
-	MakeBoxSleepingAfter(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration) (domain.Box, error)
+	MakeBoxFor(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration, repo domain.Repo) (domain.Box, error)
 	DeleteBox(ctx context.Context, by domain.Person, ref string) error
 	SleepHeldBox(ctx context.Context, by domain.Person, ref string) error
 	StartHeldBox(ctx context.Context, by domain.Person, ref string) error
@@ -251,7 +251,7 @@ func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var b domain.Box
 	if err == nil {
-		b, err = s.makeHeld(ctx, name, after)
+		b, err = s.makeHeld(ctx, name, after, "")
 	}
 	if code, why := boxRefusal(err, name); code != 0 {
 		refuse(w, r, code, why)
@@ -268,12 +268,26 @@ func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// makeHeld makes the signed-in person's held Box, sleeping after moor's default when after is nil.
-func (s *server) makeHeld(ctx context.Context, name string, after *time.Duration) (domain.Box, error) {
-	if after == nil {
+// makeHeld makes the signed-in person's held Box, sleeping after moor's default when after is nil, for the repository
+// repo names, none when it is empty. Whoever may start a task on that repository may make it, as startRepo says, and
+// anyone else's make is a *startRefusal.
+func (s *server) makeHeld(ctx context.Context, name string, after *time.Duration, repo string) (domain.Box, error) {
+	if after == nil && repo == "" {
 		return s.deps.HeldBoxes.MakeBox(ctx, personOf(ctx), name) //nolint:wrapcheck // its error is the sentence a person reads
 	}
-	return s.deps.HeldBoxes.MakeBoxSleepingAfter(ctx, personOf(ctx), name, *after) //nolint:wrapcheck // its error is the sentence a person reads
+	sleepAfter := domain.DefaultSleepAfter
+	if after != nil {
+		sleepAfter = *after
+	}
+	var made domain.Repo
+	if repo != "" {
+		r, why, status := s.startRepo(ctx, repo)
+		if why != "" {
+			return domain.Box{}, &startRefusal{status, why}
+		}
+		made = r
+	}
+	return s.deps.HeldBoxes.MakeBoxFor(ctx, personOf(ctx), name, sleepAfter, made) //nolint:wrapcheck // its error is the sentence a person reads
 }
 
 // madeRow is the Box b the signed-in person made, as the list shows it.
@@ -285,7 +299,10 @@ func (s *server) madeRow(ctx context.Context, b domain.Box) jsonBox {
 // delete of name with, and zero for an error that is no refusal.
 func boxRefusal(err error, name string) (int, string) {
 	var refusal domain.BoxRefusal
+	var start *startRefusal
 	switch {
+	case errors.As(err, &start):
+		return start.status, start.why
 	case errors.Is(err, domain.ErrNotBoxOwner):
 		return http.StatusForbidden, domain.ErrNotBoxOwner.Error()
 	case errors.As(err, &refusal):

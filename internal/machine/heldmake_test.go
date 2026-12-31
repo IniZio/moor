@@ -76,6 +76,18 @@ func TestAMadeBoxIsCreatingOnAHostWithRoomThenRunsOnceItsHostMakesIt(t *testing.
 	}
 }
 
+func TestABoxMadeForARepositoryKeepsItOnItsRow(t *testing.T) {
+	k, _ := makeRig(t, 1, wire.ProtoHeldBox)
+	shop := domain.Repo{Host: "github.com", Path: "acme/shop"}
+	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, shop)
+	if err != nil || b.Repo != shop {
+		t.Fatalf("made %+v, %v, want it made for %s", b, err, shop)
+	}
+	if got, err := k.boxRow(b.Key); err != nil || got.Repo != shop {
+		t.Fatalf("the row is %+v, %v, want it made for %s", got, err, shop)
+	}
+}
+
 func TestABoxTheHostCannotMakeFailsWithTheHostsReason(t *testing.T) {
 	k, l := makeRig(t, 1, wire.ProtoHeldBox)
 	l.err = &wire.Error{Code: wire.CodeInternal, Msg: "runner: make Box box-1: docker: no box image\nmore detail"}
