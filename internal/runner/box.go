@@ -234,6 +234,7 @@ func (r *Runner) sleepEach(h Held, only domain.BoxName) ([]wire.BoxSlept, error)
 		if err != nil {
 			return nil, fmt.Errorf("runner: sleep Box %s of %s: %w", name, h.Fence.Task, err)
 		}
+		r.endSSH(h.Fence.Task, name)
 		out = append(out, wire.BoxSlept{Name: name.Field(), Memory: held.Memory, Swap: held.Swap})
 	}
 	return out, nil

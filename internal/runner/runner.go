@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -160,6 +161,8 @@ type job struct {
 	stopping int
 	// flights are the checkouts beside the session, by repository.
 	flights map[wire.Repo]*flight
+	// sshs are the ssh connections carried into the task's Boxes, each with its Box, under mu. A sleep ends its Box's.
+	sshs map[io.Closer]domain.BoxName
 	// execs are the commands that outlived their calls, under mu: see watchedExec.
 	execs map[domain.Exec]*watchedExec
 	// boxWatch are the Boxes whose execs a watcher looks at, under mu: one per Box.
