@@ -18,7 +18,9 @@ const boxUsage = `       moor box new [NAME] [-sleep-after 2h|never] [-repo OWNE
        moor box start NAME   Start a sleeping Box you made
        moor box rm NAME   delete a Box you made
        moor box spec NAME [-f FILE]   print the lines of a Box you made; with -f, save FILE as its lines over the version just read
-       moor box run NAME [-wait] [-access LIST] -repo OWNER/NAME [-harness H] PROMPT   start a task that works in your Box NAME; with -wait, a Box still being made, or one with a task working in it, makes it queue; -access LIST, words separated by commas, is what the task may do on GitHub for this run, such as push,pull_request`
+       moor box run NAME [-wait] [-access LIST] -repo OWNER/NAME [-harness H] PROMPT   start a task that works in your Box NAME; with -wait, a Box still being made, or one with a task working in it, makes it queue; -access LIST, words separated by commas, is what the task may do on GitHub for this run, such as push,pull_request
+       moor box blocked NAME [-json]   one line per request your Box's proxy refused that nobody has decided yet: id, host:port, method, path, how many times
+       moor box allow NAME ID   allow the refused request ID of your Box into the Box's own lines`
 
 var errNoRoute = errors.New("no such Box")
 
@@ -35,7 +37,15 @@ var onBoxVerbs = map[string]onBox{
 	"start": {http.MethodPost, func(n string) string { return "/api/boxes/" + url.PathEscape(n) + "/start" }, "Box %s is running.\n"},
 }
 
-// box makes, sleeps, starts or deletes a Box the person holds, as the portal's Boxes page does, or starts a task in one.
+// boxWithArgs are the verbs that read their own arguments after the Box's name.
+var boxWithArgs = map[string]func(session, context.Context, []string, Env) error{
+	"spec":    session.boxSpec,
+	"blocked": session.boxBlocked,
+	"allow":   session.boxAllow,
+}
+
+// box makes, sleeps, starts or deletes a Box the person holds, as the portal's Boxes page does, starts a task in one, or
+// lists and allows what its proxy refused.
 func box(ctx context.Context, args []string, env Env) error {
 	if len(args) == 0 {
 		return errors.New("usage:" + strings.TrimPrefix(boxUsage, "      "))
@@ -50,7 +60,7 @@ func box(ctx context.Context, args []string, env Env) error {
 		name = rest[0]
 	case verb == "run" && len(rest) == 0:
 		return errors.New("moor box run takes the name of a Box\n" + boxUsage)
-	case verb == "run", verb == "spec" && len(rest) > 0:
+	case verb == "run", boxWithArgs[verb] != nil && len(rest) > 0:
 	case verb == "new":
 		var err error
 		if name, sleepAfter, repo, err = parseNewBox(rest, env); err != nil {
@@ -68,8 +78,8 @@ func box(ctx context.Context, args []string, env Env) error {
 		return s.actOnBox(ctx, act, name, env)
 	case verb == "run":
 		return s.runInBox(ctx, rest, env)
-	case verb == "spec":
-		return s.boxSpec(ctx, rest, env)
+	case boxWithArgs[verb] != nil:
+		return boxWithArgs[verb](s, ctx, rest, env)
 	}
 	return s.newBox(ctx, name, sleepAfter, repo, env)
 }
