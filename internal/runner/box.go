@@ -11,7 +11,7 @@ import (
 
 // boxSpecOf is what the Box of a start that wants it at once is made from.
 func boxSpecOf(s wire.TaskStart) wire.BoxSpec {
-	return wire.BoxSpec{Repo: s.Repo, Ref: s.Ref, Commit: s.Commit, Setup: s.Setup, Proxies: s.Proxies, BoxEnv: s.BoxEnv, Images: s.Images, Warm: s.Warm, EtcHosts: s.EtcHosts}
+	return wire.BoxSpec{Repo: s.Repo, Ref: s.Ref, Commit: s.Commit, Setup: s.Setup, Proxies: s.Proxies, BoxEnv: s.BoxEnv, Images: s.Images, Warm: s.Warm, EtcHosts: s.EtcHosts, Git: s.Git}
 }
 
 // ensureBox makes the named Box of f run, checked out and set up, from what the host shows: a missing Box is made from b,
@@ -40,7 +40,7 @@ func (r *Runner) fillBox(ctx context.Context, j *job, f wire.Fence, name domain.
 		return got, err
 	}
 	if !joined {
-		c := r.checkoutOf(f.Task, b.Repo, b.Ref, b.Commit)
+		c := r.checkoutOf(f.Task, b.Repo, b.Ref, b.Commit, b.Git)
 		c.Box, c.Dir = asField(name), dir
 		if co, err = r.cfg.Host.Checkout(ctx, c); err != nil {
 			return got, fmt.Errorf("check out %s/%s: %w", b.Repo.Host, b.Repo.Path, err)

@@ -26,6 +26,10 @@ type ControlConfig struct {
 	Access  func(t domain.Task) wire.ProxyAccess
 	BoxEnv  func(ctx context.Context, t domain.Task) []wire.EnvVar
 	DeskEnv func(ctx context.Context, t domain.Task) []wire.EnvVar
+	// Logins and AppSlug give the git identity of a task's commits: the starter's GitHub login, and the GitHub App's
+	// slug for a task an event started. Unset, or empty, the task has none.
+	Logins  func(ctx context.Context, keys []domain.Person) (map[domain.Person]string, error)
+	AppSlug func(ctx context.Context) string
 	Setup   func(ctx context.Context, t domain.Task) (string, error)
 	// Admit, when set, refuses a task's start that makes no Box, before its desk starts, as Setup refuses one that does:
 	// a *RefusedStart fails the task with its reason and any other error holds the start back to the next tick.

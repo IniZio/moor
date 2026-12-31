@@ -276,7 +276,7 @@ func (r *Runner) up(ctx context.Context, j *job, s wire.TaskStart, resumed bool)
 // readerCheckout checks the repository out before the task has a Box, through its mirror filled first, and notes both.
 // The mirror never fails the start; a broken one is removed, so the next start fills afresh. It gives the commit checked out.
 func (r *Runner) readerCheckout(ctx context.Context, j *job, s wire.TaskStart) (string, error) {
-	c := r.checkoutOf(s.Task, s.Repo, s.Ref, s.Commit)
+	c := r.checkoutOf(s.Task, s.Repo, s.Ref, s.Commit, s.Git)
 	c.Reader = &Reader{Fence: s.Fence}
 	if s.Images != nil {
 		c.Reader.Images = *s.Images
@@ -353,8 +353,12 @@ func (r *Runner) resume(ctx context.Context, j *job, f wire.Fence) error {
 }
 
 // checkoutOf is what the task checks out: the event's ref and commit, or with none the default branch.
-func (r *Runner) checkoutOf(task string, repo wire.Repo, ref, commit string) Checkout {
-	return Checkout{Task: task, URL: r.cloneURL(repo), Host: repo.Host, Ref: ref, Commit: commit}
+func (r *Runner) checkoutOf(task string, repo wire.Repo, ref, commit string, git *wire.GitIdentity) Checkout {
+	c := Checkout{Task: task, URL: r.cloneURL(repo), Host: repo.Host, Ref: ref, Commit: commit}
+	if git != nil {
+		c.Git = *git
+	}
+	return c
 }
 
 func (r *Runner) cloneURL(repo wire.Repo) string {

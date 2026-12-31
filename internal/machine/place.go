@@ -259,6 +259,7 @@ func (h *holding) lazy() bool { return h.proto >= wire.ProtoLazyBox }
 func (h *holding) startOf(ctx context.Context, t domain.Task) wire.TaskStart {
 	s := startOf(t, h.c.cfg.Access(t))
 	s.Images = h.images(t.Lock)
+	s.Git = h.gitIdentityOf(ctx, t)
 	s.TypePrompt = t.Lock == nil || t.Lock.PromptTyped
 	if h.c.cfg.DeskEnv != nil {
 		s.DeskEnv = h.c.cfg.DeskEnv(ctx, t)
@@ -419,7 +420,7 @@ func (h *holding) boxSpec(ctx context.Context, t domain.Task, setup string) wire
 func (h *holding) freshSpec(ctx context.Context, t domain.Task) wire.BoxSpec {
 	s := wire.BoxSpec{
 		Repo: wire.Repo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)}, Ref: t.Ref, Commit: string(t.Commit),
-		Proxies: h.c.cfg.Access(t), Images: h.images(t.Lock),
+		Proxies: h.c.cfg.Access(t), Images: h.images(t.Lock), Git: h.gitIdentityOf(ctx, t),
 	}
 	if t.Layout() == domain.LayoutPerRepo {
 		s.Repo, s.Ref, s.Commit, s.Dir = wire.Repo{}, "", "", t.BoxDir()

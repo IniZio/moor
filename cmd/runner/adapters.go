@@ -241,7 +241,7 @@ func (h host) Resumed(ctx context.Context, f wire.Fence) (int, error) {
 // Checkout checks the task's repository out in its Box, or for a reader checkout in a container of the Box image, then
 // through the mirror the reader names.
 func (h host) Checkout(ctx context.Context, c runner.Checkout) (runner.CheckedOut, error) {
-	in := docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit, Dir: c.Dir, Guard: c.Guard}
+	in := docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit, Dir: c.Dir, Guard: c.Guard, Name: c.Git.Name, Email: c.Git.Email}
 	if rd := c.Reader; rd != nil {
 		in.Mirror, in.MirrorBound = rd.Mirror, rd.MirrorBound
 		got, err := h.d.ReaderCheckout(ctx, keyOf(rd.Fence), images(rd.Images), in)

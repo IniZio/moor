@@ -25,6 +25,8 @@ type Checkout struct {
 	Guard       bool
 	Mirror      domain.Repo
 	MirrorBound int64
+	// Name and Email are the identity the tree's own git config gets at each start, none when empty.
+	Name, Email string
 }
 
 // CheckedOut is what a checkout gives: what was checked out, such as "main at 5f0e2b19c4d7", the whole hash of the
@@ -52,7 +54,7 @@ const treeRefused = 4
 // adds the forge credential on the wire. The Box user's git config sends SSH URLs, submodules' too, over HTTPS: the proxy adds
 // it there as well. Any other SSH or git:// URL is refused at once, naming it, since the Box has no route for it. That config
 // is written before the marker is looked at, so a Box that finds the work tree a reader container checked out gets it
-// too. LFS files stay pointers: no filter runs on a checkout. The marker, written last, makes a repeat keep the work tree
+// too, and so is the starter's identity in the tree's own config, as the starter of a kept tree may differ. LFS files stay pointers: no filter runs on a checkout. The marker, written last, makes a repeat keep the work tree
 // as it is and say what the first run checked out. A run cut short before the marker held no work, since the session starts only after it, so the next
 // run starts afresh. The clone is blobless: all commits and trees, and a file's content only once a checkout, diff or
 // blame reads it, which git then fetches through the same proxy rules. A forge that ignores the filter sends it all.
@@ -65,7 +67,8 @@ const treeRefused = 4
 // the mirror's path: a broken mirror often exits 0 and quietly fetches everything from the forge. With guard, a directory
 // that holds anything but a checkout moor began is refused and left as it is, as a Box a person holds may hold their own.
 const checkoutScript = `set -eu
-url=$1 host=$2 ref=$3 commit=$4 mirror=${5:-} bound=${6:-0} dir=${7:-} guard=${8:-}
+url=$1 host=$2 ref=$3 commit=$4 mirror=${5:-} bound=${6:-0} dir=${7:-} guard=${8:-} gname=${9:-} gemail=${10:-}
+ident() { if [ -n "$gname" ]; then git config user.name "$gname"; fi; if [ -n "$gemail" ]; then git config user.email "$gemail"; fi; }
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1
 mkdir -p "/workspace/$dir"
 cd "/workspace/$dir"
@@ -82,13 +85,14 @@ git config --global --add "$forge" "git@$host:"
 git config --global --add "$forge" "ssh://git@$host/"
 git config --global protocol.ssh.allow never
 git config --global protocol.git.allow never
-if [ -f .git/moor-checkout ]; then [ ! -f .git/moor-setup-exit ] || echo moor-kept; echo "moor-head $(git rev-parse HEAD)"; echo "$(cat .git/moor-checkout)$(cat .git/moor-left-out 2>/dev/null)"; exit 0; fi
+if [ -f .git/moor-checkout ]; then ident; [ ! -f .git/moor-setup-exit ] || echo moor-kept; echo "moor-head $(git rev-parse HEAD)"; echo "$(cat .git/moor-checkout)$(cat .git/moor-left-out 2>/dev/null)"; exit 0; fi
 if [ -n "$mirror" ]; then
 	exec 3>&2 2>/tmp/moor-checkout.err
 	trap 'cat /tmp/moor-checkout.err >&3' EXIT
 fi
 rm -rf .git
 git init -q
+ident
 : >.git/moor-begun
 if [ -n "$mirror" ]; then
 	if [ -f "$mirror/moor-mirror" ]; then echo "$mirror/objects" >.git/objects/info/alternates
@@ -229,7 +233,7 @@ func (d *Docker) runReader(ctx context.Context, k Key, l layout, im Images, c Ch
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
 		return checkoutRun{exit: -1, err: err}
 	}
-	args := append(d.readerArgsAs(k, l, im, m, name), "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, m.path, strconv.FormatInt(c.MirrorBound, 10), c.Dir, c.guard())
+	args := append(d.readerArgsAs(k, l, im, m, name), "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, m.path, strconv.FormatInt(c.MirrorBound, 10), c.Dir, c.guard(), c.Name, c.Email)
 	return runCheckout(ctx, args)
 }
 
@@ -340,7 +344,7 @@ func (d *Docker) Resumed(ctx context.Context, t domain.TaskID) (int, error) {
 // this one waits for it, then finds its marker. Its git runs in the Box's group work, as the repository decides how much
 // memory it takes.
 func checkoutArgs(box string, c Checkout) []string {
-	return []string{"exec", "-u", BoxUID, box, "sh", "-c", IntoWork + "\n" + checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir, c.guard()}
+	return []string{"exec", "-u", BoxUID, box, "sh", "-c", IntoWork + "\n" + checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir, c.guard(), c.Name, c.Email}
 }
 
 func (c Checkout) guard() string {
