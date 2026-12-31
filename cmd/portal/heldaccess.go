@@ -42,8 +42,7 @@ func (a proxyAPI) working(ctx context.Context, b domain.Box) (domain.Task, bool,
 	return t, t.State.Live() && t.InBox == b.Key, nil
 }
 
-// heldPolicy is the policy of the task working in the Box as its own Box proxy reads it, or else the held Box's own,
-// with the Box's own lines on top either way.
+// heldPolicy is the policy of the task working in the Box as its own Box proxy reads it, or else the held Box's own.
 func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token string, pushRules bool) (domain.Policy, error) {
 	b, err := a.held(ctx, key, token)
 	if err != nil {

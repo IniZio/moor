@@ -2,8 +2,7 @@ package domain
 
 import "slices"
 
-// BoxSpecDir holds a held Box's own lines in task_specs, box/<key>: only its maker edits them, and they are never listed
-// or proposed as a saved task.
+// BoxSpecDir holds a held Box's own lines in task_specs, box/<key>, never listed or proposed as a saved task.
 const BoxSpecDir = "box/"
 
 // BoxHostRule names the rule of each host a held Box's own lines list.
@@ -12,8 +11,7 @@ const BoxHostRule = "box-host"
 // BoxSpecFile is the document of the held Box key's own lines.
 func BoxSpecFile(key TaskID) string { return BoxSpecDir + string(key) }
 
-// BoxSpec is a held Box's own lines: the hosts it may reach on top of what Settings, its repository's settings and
-// the task working in it give.
+// BoxSpec is a held Box's own lines: hosts it may reach on top of Settings, its repository's and its task's.
 type BoxSpec struct {
 	Hosts []HostAllow
 }
@@ -30,9 +28,8 @@ func (s Settings) BoxHostRefusals(spec BoxSpec) []RepoSpecRefusal {
 	return out
 }
 
-// WithBoxHosts adds the hosts of the Box's lines after every other rule, each with no credential, as WithTaskHosts
-// does. A host an organisation rule that adds a credential covers is left out, since Settings may change after the
-// save. The policy's version moves with the lines', so a running proxy takes an edit.
+// WithBoxHosts adds the Box's hosts last with no credential, as WithTaskHosts does, leaving out one a keyed organisation
+// rule covers, since Settings may change after the save. The version moves with the lines', so a proxy takes an edit.
 func (p Policy) WithBoxHosts(spec BoxSpec, version int, org Settings) Policy {
 	p.Rules = slices.Clone(p.Rules)
 	p.Version += version

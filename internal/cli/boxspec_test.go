@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// specPortal answers a read of Box api's lines with version 2 of text, and a save with version 3, keeping each save.
 func specPortal(t *testing.T, text string) (*httptest.Server, *[]boxAsk) {
 	t.Helper()
 	var saves []boxAsk

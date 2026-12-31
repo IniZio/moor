@@ -18,7 +18,6 @@ type BoxSpecKeeper interface {
 	SaveBoxSpec(ctx context.Context, by domain.Person, ref string, base int, text string) (domain.SettingsVersion, error)
 }
 
-// boxSpec answers the newest version of the Box's lines, version 0 with no text before the first save.
 func (s *server) boxSpec(w http.ResponseWriter, r *http.Request) {
 	ref := chi.URLParam(r, "ref")
 	v, err := s.deps.BoxSpecs.BoxSpec(r.Context(), personOf(r.Context()), ref)
@@ -60,7 +59,6 @@ func (s *server) saveBoxSpec(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// boxSpecRefused answers err, a refusal as the other Box doors answer it, and says whether it answered.
 func (s *server) boxSpecRefused(w http.ResponseWriter, r *http.Request, ref string, err error) bool {
 	code, why := boxRefusal(err, ref)
 	switch {

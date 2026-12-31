@@ -30,9 +30,8 @@ func (s boxSpecs) BoxSpec(ctx context.Context, by domain.Person, ref string) (do
 	return newestLines(ctx, s.db, b.Key)
 }
 
-// SaveBoxSpec saves text as the next version of the lines of the Box ref names over version base. A line the parser or
-// the organisation's Settings refuse is an *domain.InvalidSettingsError, a base that is not the newest a
-// *domain.StaleSettingsError, and a text equal to the newest makes no version.
+// SaveBoxSpec saves text over version base of the Box's lines. A refused line is an *domain.InvalidSettingsError, a
+// stale base a *domain.StaleSettingsError, and a text equal to the newest makes no version.
 func (s boxSpecs) SaveBoxSpec(ctx context.Context, by domain.Person, ref string, base int, text string) (domain.SettingsVersion, error) {
 	b, err := s.mine(ctx, by, ref)
 	if err != nil {
@@ -56,7 +55,6 @@ func (s boxSpecs) SaveBoxSpec(ctx context.Context, by domain.Person, ref string,
 	return v, err //nolint:wrapcheck // the store names the file
 }
 
-// mine is the Box ref names while it lives, refused to anyone but its maker.
 func (s boxSpecs) mine(ctx context.Context, by domain.Person, ref string) (domain.Box, error) {
 	b, err := s.boxes.BoxOf(ctx, by, ref)
 	switch {
@@ -87,7 +85,6 @@ func (s boxSpecs) check(ctx context.Context, text string) error {
 	return nil
 }
 
-// lineHolding is the first line, from 1, that holds host, or 0.
 func lineHolding(text, host string) int {
 	for i, l := range strings.Split(text, "\n") {
 		if strings.Contains(l, host) {
@@ -97,7 +94,6 @@ func lineHolding(text, host string) int {
 	return 0
 }
 
-// newestLines is the newest version of the Box key's lines, version 0 with no text before the first save.
 func newestLines(ctx context.Context, db *store.Store, key domain.TaskID) (domain.SettingsVersion, error) {
 	v, err := db.LatestTaskSpec(ctx, domain.BoxSpecFile(key))
 	if errors.Is(err, domain.ErrNotFound) {

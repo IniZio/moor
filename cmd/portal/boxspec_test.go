@@ -23,7 +23,6 @@ func (h heldRig) putSpec(person string, base int, text string) reply {
 	return h.do(req{method: http.MethodPut, path: h.specPath(), person: person, json: true, body: string(b)})
 }
 
-// savedSpec saves text as kai's next version of the Box's lines and gives that version.
 func (h heldRig) savedSpec(t *testing.T, base int, text string) int {
 	t.Helper()
 	got := h.putSpec("kai", base, text)
@@ -35,7 +34,6 @@ func (h heldRig) savedSpec(t *testing.T, base int, text string) int {
 	return out.Version
 }
 
-// boxLine is the rule p gives host by itself, with no credential, as a Box's own line does.
 func boxLine(p wire.Policy, host string) bool {
 	return slices.ContainsFunc(p.Rules, func(r wire.PolicyRule) bool { return slices.Contains(r.Hosts, host) && r.Credential == "" })
 }
