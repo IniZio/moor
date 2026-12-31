@@ -41,7 +41,7 @@ RACE_FLAG := $(if $(filter 0,$(RACE)),,-race)
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: test-changed test-map test-map-held guard-test-map scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm warm-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: test-changed test-map test-map-held guard-test-map scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm warm-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test clean-images
 
 # Raise a tool's version and all four checksums together, from the release's checksums file.
 TOOL := $(shell uname -s | tr A-Z a-z)-$(shell uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -171,6 +171,7 @@ scripts-selftest:
 	sh scripts/test-map-selftest.sh
 	sh scripts/ci-matrix-check.sh
 	sh scripts/docker-scope-selftest.sh
+	sh scripts/clean-images-selftest.sh
 
 format:
 	golangci-lint fmt ./...
@@ -234,6 +235,16 @@ images: binaries
 	@pids=; for i in $(IMAGES); do $(IMAGE_BUILD) $(BUILD_FLAGS) -t $(IMAGE_PREFIX)$$i:$(IMAGE_TAG) images/$$i & pids="$$pids $$!"; done; \
 	rc=0; for p in $$pids; do wait $$p || rc=1; done; exit $$rc
 	@echo "images: built $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG))"
+	@[ -n "$(KEEP_BUILD_CACHE)" ] || { out=$$(docker builder prune -f --filter until=48h 2>&1) && echo "images: pruned build cache unused for 48h, reclaimed $$(echo "$$out" | sed -n 's/^Total[^:]*:[[:space:]]*//p' | tail -n 1)" || echo "images: build cache prune failed, ignored: $$out"; }
+
+# clean-images removes $(IMAGE_PREFIX)* images of other tags that no container uses. DRY=1 lists them and removes nothing.
+clean-images:
+	@used=$$(docker ps -aq | xargs -r docker inspect --format '{{.Image}}'); n=0; \
+	for l in $$(docker images --no-trunc --format '{{.ID}}={{.Repository}}:{{.Tag}}'); do id=$${l%%=*}; ref=$${l#*=}; \
+		case $$ref in $(IMAGE_PREFIX)*:$(IMAGE_TAG)) continue;; $(IMAGE_PREFIX)*) ;; *) continue;; esac; \
+		echo "$$used" | grep -qxF "$$id" && continue; \
+		if [ -n "$(DRY)" ]; then echo "would remove $$ref"; elif docker rmi "$$ref" >/dev/null 2>&1; then echo "removed $$ref"; else continue; fi; n=$$((n+1)); \
+	done; echo "clean-images: $$n image(s) $(if $(DRY),would be removed,removed)"
 
 release-images: binaries
 	@for i in $(RELEASE_IMAGES); do docker buildx build $(BUILD_FLAGS) \

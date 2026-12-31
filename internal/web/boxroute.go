@@ -289,7 +289,7 @@ func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	var err error
 	switch a.Op {
 	case "start":
-		out, err = s.deps.Boxes.BoxExec(r.Context(), id, name, a.Command)
+		out, err = s.startExec(r.Context(), id, name, a.Command)
 	case "wait":
 		out, err = s.deps.Boxes.BoxExecWait(r.Context(), id, name, a.N, a.Seconds)
 	case "kill":
@@ -299,7 +299,10 @@ func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 		return
 	}
 	var refused *wire.Error
+	var woke domain.BoxRefusal
 	switch {
+	case errors.As(err, &woke):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": string(woke)})
 	case errors.Is(err, domain.ErrOldRunner):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "this task's runner is too old for exec; the box command still works for it"})
 	case errors.As(err, &refused) && refused.Code == wire.CodeRefused:
@@ -312,6 +315,16 @@ func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	default:
 		writeJSON(w, http.StatusOK, out)
 	}
+}
+
+// startExec starts command in the Box. A held Box is woken first, here where its host's link is, as an ssh into it is.
+func (s *server) startExec(ctx context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error) {
+	if domain.IsHeldBox(id) && s.deps.HeldBoxes != nil {
+		if err := s.deps.HeldBoxes.WakeBox(ctx, id); err != nil {
+			return wire.BoxExecStarted{}, fmt.Errorf("wake Box %s: %w", id, err)
+		}
+	}
+	return s.deps.Boxes.BoxExec(ctx, id, name, command) //nolint:wrapcheck // execOpHere answers its error as it did before the wake
 }
 
 func (s *server) stopHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
