@@ -208,7 +208,7 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, 
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	return a.policyOf(ctx, kind, t)
+	return a.ownPolicy(ctx, kind, t)
 }
 
 // policyOf is the policy of t's proxy of kind.

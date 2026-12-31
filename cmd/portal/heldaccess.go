@@ -64,7 +64,7 @@ func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token strin
 		}
 	}
 	if err == nil {
-		p, err = a.withBoxLines(ctx, p, b)
+		p, err = a.withBoxLines(ctx, p, b.Key)
 	}
 	if err != nil {
 		return domain.Policy{}, fmt.Errorf("held Box %s policy: %w", key, err)

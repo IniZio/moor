@@ -187,8 +187,20 @@ func (h *holding) act(ctx context.Context, hd held) error {
 		}
 		return h.release(ctx, hd.t, f, record, "releasing an ended task past the host's cap")
 	case stop:
-		if !h.mayGo(ctx, hd.t, f, hd.t.State == domain.Queued && hd.t.Runner == h.id) {
-			return nil
+		return h.stop(ctx, hd)
+	}
+	return nil
+}
+
+// stop removes a task's containers, and the lines of its Box when it is gone or ended here.
+func (h *holding) stop(ctx context.Context, hd held) error {
+	f := hd.lt.Fence
+	if !h.mayGo(ctx, hd.t, f, hd.t.State == domain.Queued && hd.t.Runner == h.id) {
+		return nil
+	}
+	if hd.t.ID == "" || hd.t.Runner == h.id && !hd.t.State.Live() {
+		if err := h.boxLinesGone(ctx, domain.TaskID(f.Task)); err != nil {
+			return err
 		}
 	}
 	h.log.Info("stopping a task the portal no longer wants", "task", f.Task, "run", f.Run)
@@ -253,8 +265,23 @@ func (h *holding) release(ctx context.Context, t domain.Task, f wire.Fence, reco
 	if !h.mayGo(ctx, t, f, true) {
 		return nil
 	}
+	if err := h.boxLinesGone(ctx, t.ID); err != nil {
+		return err
+	}
 	h.log.Info(why, "task", f.Task, "run", f.Run)
 	return tickCall(ctx, h.link, wire.KindTaskRelease, wire.TaskRelease{Task: f.Task}, nil)
+}
+
+// boxLinesGone deletes the own lines of the Box moor made for id as that Box goes for good: a task gone, or ended here
+// and not queued again or moved away. A repeat finds none and deletes nothing.
+func (h *holding) boxLinesGone(ctx context.Context, id domain.TaskID) error {
+	if h.c.cfg.Boxes == nil {
+		return nil
+	}
+	if err := h.c.cfg.Boxes.DeleteBoxSpec(ctx, id); err != nil {
+		return fmt.Errorf("the lines of the Box of %s: %w", id, err)
+	}
+	return nil
 }
 
 // verdict is verdictOf with the newer-run question answered from the store, which only a finished task asks.

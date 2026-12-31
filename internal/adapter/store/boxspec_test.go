@@ -29,3 +29,31 @@ func TestDeletingABoxDeletesItsOwnLines(t *testing.T) {
 		t.Errorf("after the delete the Box's lines read %+v, %v, want none", v, err)
 	}
 }
+
+func TestDeletingATaskBoxsLinesDeletesEveryVersionOnceAndLeavesOthers(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := freshStore(t)
+	at := time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC)
+	save := func(key domain.TaskID, base int) {
+		t.Helper()
+		if _, err := s.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: domain.BoxSpecFile(key), Base: base, Text: "permissions:\n  hosts: [docs.example.org]\n", By: "kai", At: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("41", 0)
+	save("41", 1)
+	save("42", 0)
+	for range 2 {
+		if err := s.DeleteBoxSpec(ctx, "41"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v, err := s.LatestTaskSpec(ctx, domain.BoxSpecFile("41")); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("after the delete the task Box's lines read %+v, %v, want none", v, err)
+	}
+	if _, err := s.LatestTaskSpec(ctx, domain.BoxSpecFile("42")); err != nil {
+		t.Errorf("another Box's lines went too: %v", err)
+	}
+	save("41", 0)
+}

@@ -22,6 +22,12 @@ func (s *Store) LatestTaskSpec(ctx context.Context, file string) (domain.Setting
 	return v, err
 }
 
+// DeleteBoxSpec deletes every version of the own lines of the Box of key. A Box with none is no error.
+func (s *Store) DeleteBoxSpec(ctx context.Context, key domain.TaskID) error {
+	_, err := s.exec(ctx, "delete the lines of box "+string(key), "DELETE FROM task_specs WHERE file = $1", domain.BoxSpecFile(key))
+	return err
+}
+
 // TaskSpecAt is version n of the task spec in file, or ErrNotFound when it has none.
 func (s *Store) TaskSpecAt(ctx context.Context, file string, n int) (domain.SettingsVersion, error) {
 	v, err := scanSettings(s.db.QueryRow(ctx, selectTaskSpecs+"AND version = $2", file, n))
