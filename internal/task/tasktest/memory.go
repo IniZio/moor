@@ -311,6 +311,13 @@ func (m *Memory) LatestTaskSpec(_ context.Context, file string) (domain.Settings
 	return domain.SettingsVersion{}, fmt.Errorf("task spec %s: %w", file, domain.ErrNotFound)
 }
 
+func (m *Memory) DeleteBoxSpec(_ context.Context, key domain.TaskID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.specs = slices.DeleteFunc(m.specs, func(w domain.TaskSpecWrite) bool { return w.File == domain.BoxSpecFile(key) })
+	return nil
+}
+
 func (m *Memory) specVersions(file string) int {
 	n := 0
 	for _, w := range m.specs {

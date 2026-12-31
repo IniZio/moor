@@ -208,7 +208,11 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string, 
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	return a.policyOf(ctx, kind, t)
+	p, err := a.policyOf(ctx, kind, t)
+	if err != nil || kind != domain.BoxProxy {
+		return p, err
+	}
+	return a.withBoxLines(ctx, p, t.ID)
 }
 
 // policyOf is the policy of t's proxy of kind.
