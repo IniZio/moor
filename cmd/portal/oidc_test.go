@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"net/url"
@@ -339,5 +340,26 @@ func TestOIDCKeepsTheNameTheProviderGivesAtEachSignIn(t *testing.T) {
 		if err != nil || names["ana@example.com"] != c.want {
 			t.Errorf("%s: the kept name is %q (%v), want %q", c.name, names["ana@example.com"], err, c.want)
 		}
+	}
+}
+
+// unreachableInfo is a profiled user whose userinfo endpoint answers 500.
+type unreachableInfo struct{ profiled }
+
+func (unreachableInfo) Userinfo([]string) ([]byte, error) { return nil, errors.New("userinfo is down") }
+
+func TestOIDCSignsAPersonInWithoutANameWhenUserinfoFails(t *testing.T) {
+	t.Parallel()
+	a, m, _ := oidcPortal(t)
+	a.exec("INSERT INTO person_names (person, name) VALUES ('ana@example.com', 'Old Name')")
+	m.QueueUser(unreachableInfo{profiled{&mockoidc.MockUser{Subject: "u9", Email: "ana@example.com"}, nil, nil}})
+	b := newBrowser(t, a)
+	b.do(http.MethodGet, b.approve(b.toProvider("/").String()))
+	if code, me := b.me(); code != http.StatusOK || me["name"] != "ana@example.com" {
+		t.Fatalf("/api/me: %d %v", code, me)
+	}
+	names, err := a.store().Names(context.Background(), []domain.Person{"ana@example.com"})
+	if err != nil || names["ana@example.com"] != "" {
+		t.Errorf("the kept name is %q (%v), want none", names["ana@example.com"], err)
 	}
 }

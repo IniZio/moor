@@ -190,7 +190,8 @@ func (c personClaims) or(other personClaims) personClaims {
 }
 
 // person is the verified email and the name of the ID token the provider gave with t. What the token lacks, as Authgear
-// gives a public client no profile in it, the portal reads at the userinfo endpoint with t's access token.
+// gives a public client no profile in it, the portal reads at the userinfo endpoint with t's access token. A userinfo
+// endpoint that fails fails the sign-in only when the token has no email.
 func (p *provider) person(ctx context.Context, t *oauth2.Token) (email, name string, err error) {
 	raw, _ := t.Extra("id_token").(string)
 	if raw == "" {
@@ -206,10 +207,12 @@ func (p *provider) person(ctx context.Context, t *oauth2.Token) (email, name str
 	}
 	if claims.Email == "" || claims.name() == "" {
 		info, err := p.userinfo(ctx, t, id.Subject)
-		if err != nil {
+		switch {
+		case err == nil:
+			claims = claims.or(info)
+		case claims.Email == "":
 			return "", "", err
 		}
-		claims = claims.or(info)
 	}
 	if claims.Email == "" || (claims.Verified != nil && !*claims.Verified) {
 		return "", "", fmt.Errorf("%w: no verified email", domain.ErrTokenRefused)
