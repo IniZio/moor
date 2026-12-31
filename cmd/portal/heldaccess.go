@@ -53,10 +53,15 @@ func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token strin
 		return domain.Policy{}, err
 	}
 	var p domain.Policy
-	if works {
+	switch {
+	case works:
 		p, err = a.policyOf(ctx, domain.BoxProxy, withPushRules(t, pushRules))
-	} else if p, err = a.svc.HeldPolicy(ctx); err == nil {
-		p = p.WithPreset()
+	case b.Repo != (domain.Repo{}):
+		p, err = a.repoPolicy(ctx, b, pushRules)
+	default:
+		if p, err = a.svc.HeldPolicy(ctx); err == nil {
+			p = p.WithPreset()
+		}
 	}
 	if err != nil {
 		return domain.Policy{}, fmt.Errorf("held Box %s policy: %w", key, err)
@@ -65,8 +70,8 @@ func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token strin
 	return p, nil
 }
 
-// heldValue is a credential of the task working in the Box, as its own Box proxy is given it. With none working the
-// Box has no repository to scope one to, and every credential is refused.
+// heldValue is a credential of the task working in the Box, or with none of a prompt on the repository the Box was
+// made for, as its own Box proxy is given it. A Box with neither has no repository to scope one to, and is refused.
 func (a proxyAPI) heldValue(ctx context.Context, key domain.TaskID, token, credential, repository string, pushRules bool) (domain.CredentialValue, error) {
 	b, err := a.held(ctx, key, token)
 	if err != nil {
@@ -76,10 +81,54 @@ func (a proxyAPI) heldValue(ctx context.Context, key domain.TaskID, token, crede
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	if !works {
+	switch {
+	case works:
+	case b.Repo != (domain.Repo{}):
+		if t, err = a.prompted(ctx, b); err != nil {
+			return domain.CredentialValue{}, err
+		}
+	default:
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on a held Box's proxy: %w", credential, domain.ErrNotFound)
 	}
 	return a.valueOf(ctx, domain.BoxProxy, withPushRules(t, pushRules), credential, repository)
+}
+
+// prompted is the task a person's prompt on the repository b was made for would be now, with the access that
+// repository's newest settings give a prompt. Read at each policy read, it follows a change of those settings.
+func (a proxyAPI) prompted(ctx context.Context, b domain.Box) (domain.Task, error) {
+	grants, _, err := a.specs.PromptForge(ctx, b.Repo)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("held Box %s access on %s: %w", b.Key, b.Repo, err)
+	}
+	repos, err := domain.ResolveGrants(domain.PromptGrants(grants), b.Repo)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("held Box %s access on %s: %w", b.Key, b.Repo, err)
+	}
+	return b.PromptTask(repos), nil
+}
+
+// repoPolicy is the policy of a held Box made for a repository while no task works in it: a prompt's on that repository
+// under the newest settings and repository settings, with nothing a task's own record adds.
+func (a proxyAPI) repoPolicy(ctx context.Context, b domain.Box, pushRules bool) (domain.Policy, error) {
+	t, err := a.prompted(ctx, b)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	t = withPushRules(t, pushRules)
+	p, reads, err := taskPolicy(ctx, a.svc, a.reads, domain.BoxProxy, a.portal, t)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	if p, _, err = a.specs.Merge(ctx, p, t.SettingsRepo()); err != nil {
+		return domain.Policy{}, err //nolint:wrapcheck // the service names the repository
+	}
+	if p.OwnPulls, err = a.ownPulls(ctx, t); err != nil {
+		return domain.Policy{}, err
+	}
+	p.DefaultBranch, p.Pushes = a.branches.of(ctx, t.Repo), a.pushTargets(ctx, t)
+	p.DefaultPush, p.NoOwnPush = t.DefaultPushes(), !t.PushesOwn()
+	p.APIGrants = a.apiGrants(ctx, t, reads)
+	return p.WithPreset(), nil
 }
 
 // heldBlocked records a request a held Box's proxy refused on the task working in it, or else only logs it.

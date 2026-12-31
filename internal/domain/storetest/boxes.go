@@ -55,6 +55,7 @@ func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
 		run  func(*testing.T, BoxStore)
 	}{
 		{"a made Box reads back by key, by name and in lists", boxReadsBack},
+		{"a Box made for a repository keeps it", boxKeepsRepo},
 		{"a name is one per owner and shared across owners", boxNames},
 		{"a Box keeps its state, host and task", boxMoves},
 		{"a deleted Box goes alone", boxDeletes},
@@ -87,6 +88,18 @@ func makeBox(t *testing.T, s BoxStore, owner domain.Person, name domain.BoxName)
 		t.Fatalf("make %s's Box %s: %v", owner, name, err)
 	}
 	return b
+}
+
+func boxKeepsRepo(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	repo := domain.Repo{Host: "github.com", Path: "acme/shop"}
+	b, err := s.MakeBox(ctx, domain.Box{Owner: "kai", Name: "shop", Repo: repo, State: domain.HeldBoxCreating, CreatedAt: boxAt, ChangedAt: boxAt})
+	if err != nil || b.Repo != repo {
+		t.Fatalf("made %+v, %v, want repository %s", b, err, repo)
+	}
+	if got, err := s.BoxByKey(ctx, b.Key); err != nil || got.Repo != repo {
+		t.Fatalf("read back %+v, %v, want repository %s", got, err, repo)
+	}
 }
 
 func boxReadsBack(t *testing.T, s BoxStore) {

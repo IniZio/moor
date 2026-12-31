@@ -16,6 +16,7 @@ import (
 type boxNewArgs struct {
 	Name       string `json:"name,omitempty" jsonschema:"the new Box's name; left out, moor picks one"`
 	SleepAfter string `json:"sleep_after,omitempty" jsonschema:"how long the Box may sit idle before it sleeps, such as 30m or 2h, or 0 to never; left out, moor's default"`
+	Repository string `json:"repository,omitempty" jsonschema:"owner/name of a repository to check out in /workspace and set up while the Box is made; left out, the Box starts empty"`
 }
 
 type boxNamedArgs struct {
@@ -57,6 +58,7 @@ func (p personScope) addBoxTools(s *server, m *mcp.Server) {
 
 func (p personScope) addBoxNew(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "box_new", Description: "Make a computer that stays yours until you delete it. It sleeps after sleep_after idle and wakes when used. " +
+		"With repository, it has that repository checked out and set up, as a task on it would; a failed setup leaves the Box failed with its last lines in note. " +
 		"Answers the Box as JSON; its ssh field is the name box_exec takes."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in boxNewArgs) (*mcp.CallToolResult, any, error) {
 			ctx = p.in(ctx)
@@ -64,7 +66,7 @@ func (p personScope) addBoxNew(s *server, m *mcp.Server) {
 			var b domain.Box
 			after, err := askedSleep(in.SleepAfter)
 			if err == nil {
-				b, err = s.makeHeld(ctx, name, after)
+				b, err = s.makeHeld(ctx, name, after, strings.TrimSpace(in.Repository))
 			}
 			if err != nil {
 				return boxAnswer(err, name, "")

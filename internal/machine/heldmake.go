@@ -20,11 +20,12 @@ func heldFence(key domain.TaskID) wire.Fence { return wire.Fence{Task: string(ke
 // runner serves box.make. The row starts creating, and the replica that holds the host's link makes the Box. With no
 // such host it makes no row and answers a domain.BoxRefusal.
 func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error) {
-	return c.MakeBoxSleepingAfter(ctx, owner, name, domain.DefaultSleepAfter)
+	return c.MakeBoxFor(ctx, owner, name, domain.DefaultSleepAfter, domain.Repo{})
 }
 
-// MakeBoxSleepingAfter is MakeBox of a Box that sleeps by itself after sleepAfter without use, never when it is zero.
-func (c *Control) MakeBoxSleepingAfter(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration) (domain.Box, error) {
+// MakeBoxFor is MakeBox of a Box that sleeps by itself after sleepAfter without use, never when it is zero, made for
+// repo: checked out and set up in it while it is made, none for the zero Repo. Who may make it is the caller's check.
+func (c *Control) MakeBoxFor(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration, repo domain.Repo) (domain.Box, error) {
 	if c.cfg.Boxes == nil {
 		return domain.Box{}, errors.New("make Box: this portal keeps no held Boxes")
 	}
@@ -47,11 +48,11 @@ func (c *Control) MakeBoxSleepingAfter(ctx context.Context, owner domain.Person,
 		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, err)
 	}
 	now := c.cfg.Clock.Now()
-	host, refusal := hostForBox(n, ms, all, now)
+	host, refusal := hostForBox(n, ms, all, now, repo != (domain.Repo{}))
 	if refusal != "" {
 		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, domain.BoxRefusal(refusal))
 	}
-	b, err := c.cfg.Boxes.MakeBox(ctx, domain.Box{Owner: owner, Name: n, Host: host, State: domain.HeldBoxCreating, SleepAfter: sleepAfter, CreatedAt: now, ChangedAt: now})
+	b, err := c.cfg.Boxes.MakeBox(ctx, domain.Box{Owner: owner, Name: n, Host: host, Repo: repo, State: domain.HeldBoxCreating, SleepAfter: sleepAfter, CreatedAt: now, ChangedAt: now})
 	if err != nil {
 		return domain.Box{}, fmt.Errorf("make Box %s of %s: %w", n, owner, err)
 	}
@@ -89,13 +90,17 @@ func (c *Control) boxNameFor(ctx context.Context, owner domain.Person, name stri
 	}
 }
 
-// hostForBox is the linked host with the most free slots for Box name whose runner serves box.make, or else why none
-// takes it, in words for the person making the Box: the slot refusal of the fullest host that serves it, or the old
+// hostForBox is the linked host with the most free slots for Box name whose runner serves box.make, of a repository too
+// when forRepo, or else why none takes it, in words for the person making the Box: the slot refusal of the fullest host that serves it, or the old
 // runner's when none does.
-func hostForBox(name domain.BoxName, ms []domain.Machine, boxes []domain.Box, now time.Time) (domain.RunnerID, string) {
+func hostForBox(name domain.BoxName, ms []domain.Machine, boxes []domain.Box, now time.Time, forRepo bool) (domain.RunnerID, string) {
+	need := wire.ProtoHeldBox
+	if forRepo {
+		need = wire.ProtoBoxRepo
+	}
 	best, most, old, full, fullSlots := domain.RunnerID(""), 0, "", "", 0
 	for _, m := range ms {
-		free, why := roomForBox(name, m, boxes, now)
+		free, why := roomForBox(name, m, boxes, now, need)
 		switch {
 		case free > most:
 			best, most = m.ID, free
@@ -117,13 +122,13 @@ type roomRefusal struct {
 	old   bool
 }
 
-// roomForBox is the slots m has free for Box name, or why it takes none; nothing for a host not linked or about to stop.
-func roomForBox(name domain.BoxName, m domain.Machine, boxes []domain.Box, now time.Time) (int, roomRefusal) {
+// roomForBox is the slots m has free for Box name on a runner of proto need or newer, or why it takes none; nothing for a host not linked or about to stop.
+func roomForBox(name domain.BoxName, m domain.Machine, boxes []domain.Box, now time.Time, need int) (int, roomRefusal) {
 	r := m.Room
 	switch {
 	case m.State(now) != domain.MachineLinked || r == nil || r.Updating || r.Draining:
 		return 0, roomRefusal{}
-	case r.Proto < wire.ProtoHeldBox:
+	case r.Proto < need:
 		return 0, roomRefusal{old: true, text: fmt.Sprintf("No host can make Box %s yet. %s's runner is updating or too old, and the Box can be made once it has updated.", name, cmp.Or(m.Name, string(m.ID)))}
 	}
 	if live := liveRoom(m.ID, *r, boxes); live.Takes() {
@@ -279,15 +284,22 @@ func (h *holding) settleBox(ctx context.Context, b domain.Box, main string) {
 	})
 }
 
+// makeHeld has the host make b, check out its repository and run its setup line, and records the Box running, or failed
+// with why: the host's first line, or a refusal whole, as a failed setup's last lines are a person's to read.
 func (h *holding) makeHeld(ctx context.Context, b domain.Box) error {
-	acc := h.c.cfg.Access(domain.Task{ID: b.Key})
-	acc.DeskToken, acc.TaskToken = "", ""
-	im := h.c.cfg.Images
-	err := call(ctx, h.link, wire.KindBoxMake, wire.BoxMake{Fence: heldFence(b.Key), Proxies: acc, Images: &im}, &wire.BoxMakeReply{})
+	m, err := h.boxMake(ctx, b)
+	if err == nil {
+		err = call(ctx, h.link, wire.KindBoxMake, m, &wire.BoxMakeReply{})
+	}
 	to, reason := domain.HeldBoxRunning, ""
 	var we *wire.Error
+	var refused *RefusedStart
 	switch {
 	case err == nil:
+	case errors.As(err, &refused):
+		to, reason = domain.HeldBoxFailed, refused.Reason
+	case errors.As(err, &we) && we.Code == wire.CodeRefused:
+		to, reason = domain.HeldBoxFailed, we.Msg
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 		to = domain.HeldBoxFailed
 		reason, _ = failureOf(we.Msg)
@@ -299,6 +311,29 @@ func (h *holding) makeHeld(ctx context.Context, b domain.Box) error {
 		return nil
 	}
 	return err //nolint:wrapcheck // the store names the Box
+}
+
+// boxMake is what the host makes b from: its proxies' access and the images, and for a Box made for a repository that
+// repository and the setup line a task on it would run now.
+func (h *holding) boxMake(ctx context.Context, b domain.Box) (wire.BoxMake, error) {
+	t := b.PromptTask(nil)
+	acc := h.c.cfg.Access(t)
+	acc.DeskToken, acc.TaskToken = "", ""
+	im := h.c.cfg.Images
+	m := wire.BoxMake{Fence: heldFence(b.Key), Proxies: acc, Images: &im}
+	if b.Repo == (domain.Repo{}) {
+		return m, nil
+	}
+	l := domain.Lock{Repos: lockRepos(t), Layout: domain.LayoutPerRepo}
+	if err := h.lockVersions(ctx, t, &l); err != nil {
+		return m, err
+	}
+	t.Lock = &l
+	line, err := h.setupLine(ctx, t)
+	m.Repo, m.Setup = wire.Repo{Host: string(b.Repo.Host), Path: string(b.Repo.Path)}, line
+	m.Repos = []wire.RepoStart{{Repo: m.Repo}}
+	m.Git = h.gitIdentityOf(ctx, t)
+	return m, err
 }
 
 func (h *holding) dropHeld(ctx context.Context, b domain.Box) error {

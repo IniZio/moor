@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-const boxUsage = `       moor box new [NAME] [-sleep-after 2h|never]   make a Box of your own, named NAME or by moor when left out; it sleeps by itself after that long unused
+const boxUsage = `       moor box new [NAME] [-sleep-after 2h|never] [-repo OWNER/NAME]   make a Box of your own, named NAME or by moor when left out; it sleeps by itself after that long unused; with -repo it has that repository checked out in /workspace and set up
        moor box sleep NAME   Sleep a Box you made
        moor box start NAME   Start a sleeping Box you made
        moor box rm NAME   delete a Box you made
@@ -40,7 +40,7 @@ func box(ctx context.Context, args []string, env Env) error {
 	}
 	verb, rest := args[0], args[1:]
 	act, acts := onBoxVerbs[verb]
-	var name, sleepAfter string
+	var name, sleepAfter, repo string
 	switch {
 	case acts && len(rest) != 1:
 		return fmt.Errorf("moor box %s takes the name of one Box\n%s", verb, boxUsage)
@@ -51,7 +51,7 @@ func box(ctx context.Context, args []string, env Env) error {
 	case verb == "run":
 	case verb == "new":
 		var err error
-		if name, sleepAfter, err = parseNewBox(rest, env); err != nil {
+		if name, sleepAfter, repo, err = parseNewBox(rest, env); err != nil {
 			return err
 		}
 	default:
@@ -67,18 +67,19 @@ func box(ctx context.Context, args []string, env Env) error {
 	case verb == "run":
 		return s.runInBox(ctx, rest, env)
 	}
-	return s.newBox(ctx, name, sleepAfter, env)
+	return s.newBox(ctx, name, sleepAfter, repo, env)
 }
 
-// parseNewBox reads the name and -sleep-after in either order, as host add reads its flags.
-func parseNewBox(args []string, env Env) (name, sleepAfter string, err error) {
+// parseNewBox reads the name, -sleep-after and -repo in any order, as host add reads its flags.
+func parseNewBox(args []string, env Env) (name, sleepAfter, repo string, err error) {
 	fs := flag.NewFlagSet("box new", flag.ContinueOnError)
 	fs.SetOutput(env.Err)
 	fs.StringVar(&sleepAfter, "sleep-after", "", "how long the Box runs unused before it sleeps by itself: 5m to 12h, or never; one hour when left out")
+	fs.StringVar(&repo, "repo", "", "the repository to check out in the Box and set up while it is made, OWNER/NAME; left out, the Box starts empty")
 	var names []string
 	for rest := args; ; rest = fs.Args()[1:] {
 		if err := fs.Parse(rest); err != nil {
-			return "", "", fmt.Errorf("box new: %w", err)
+			return "", "", "", fmt.Errorf("box new: %w", err)
 		}
 		if fs.NArg() == 0 {
 			break
@@ -86,15 +87,18 @@ func parseNewBox(args []string, env Env) (name, sleepAfter string, err error) {
 		names = append(names, fs.Arg(0))
 	}
 	if len(names) > 1 {
-		return "", "", errors.New("moor box new takes at most one name\n" + boxUsage)
+		return "", "", "", errors.New("moor box new takes at most one name\n" + boxUsage)
 	}
-	return strings.Join(names, ""), sleepAfter, nil
+	return strings.Join(names, ""), sleepAfter, repo, nil
 }
 
-func (s session) newBox(ctx context.Context, name, sleepAfter string, env Env) error {
+func (s session) newBox(ctx context.Context, name, sleepAfter, repo string, env Env) error {
 	body := map[string]string{"name": name}
 	if sleepAfter != "" {
 		body["sleep_after"] = sleepAfter
+	}
+	if repo != "" {
+		body["repository"] = repo
 	}
 	var made listedBox
 	err := s.boxCall(ctx, http.MethodPost, "/api/boxes", body, http.StatusCreated, &made)

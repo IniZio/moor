@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,95 @@ func TestAMadeBoxIsCreatingOnAHostWithRoomThenRunsOnceItsHostMakesIt(t *testing.
 	k.reconcile()
 	if len(l.makes) != 1 {
 		t.Errorf("a running Box was made again: %d box.make", len(l.makes))
+	}
+}
+
+func TestABoxMadeForARepositoryKeepsItOnItsRow(t *testing.T) {
+	k, _ := makeRig(t, 1, wire.ProtoBoxRepo)
+	shop := domain.Repo{Host: "github.com", Path: "acme/shop"}
+	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, shop)
+	if err != nil || b.Repo != shop {
+		t.Fatalf("made %+v, %v, want it made for %s", b, err, shop)
+	}
+	if got, err := k.boxRow(b.Key); err != nil || got.Repo != shop {
+		t.Fatalf("the row is %+v, %v, want it made for %s", got, err, shop)
+	}
+}
+
+func TestTheMakeOfABoxForARepositorySendsItAndTheSetupLineATaskOnItRuns(t *testing.T) {
+	k, l := makeRig(t, 1, wire.ProtoBoxRepo)
+	shop := domain.Repo{Host: "github.com", Path: "acme/shop"}
+	k.h.c.cfg.Setup = func(_ context.Context, t domain.Task) (string, error) {
+		if t.Repo != shop || t.StartedBy != "kai" || t.Lock == nil {
+			return "", nil
+		}
+		return "make setup", nil
+	}
+	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.reconcile()
+	want := wire.Repo{Host: "github.com", Path: "acme/shop"}
+	if len(l.makes) != 1 || l.makes[0].Repo != want || len(l.makes[0].Repos) != 1 || l.makes[0].Repos[0].Repo != want || l.makes[0].Setup != "make setup" {
+		t.Fatalf("the host was sent %+v, want one box.make of %s with its setup line", l.makes, shop)
+	}
+	if got, _ := k.boxRow(b.Key); got.State != domain.HeldBoxRunning {
+		t.Errorf("after the make the row is %+v, want running", got)
+	}
+}
+
+func TestTheMakeOfABoxForARepositoryCarriesItsOwnersGitIdentityAndOfOneForNoneNoIdentity(t *testing.T) {
+	k, l := makeRig(t, 2, wire.ProtoBoxRepo)
+	k.h.c.cfg.Logins = func(context.Context, []domain.Person) (map[domain.Person]string, error) {
+		return map[domain.Person]string{"github.com/1234567": "kai-w"}, nil
+	}
+	shop := domain.Repo{Host: "github.com", Path: "acme/shop"}
+	if _, err := k.h.c.MakeBoxFor(context.Background(), "github.com/1234567", "shop", time.Hour, shop); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.h.c.MakeBox(context.Background(), "github.com/1234567", "bare"); err != nil {
+		t.Fatal(err)
+	}
+	k.reconcile()
+	want := &wire.GitIdentity{Name: "kai-w", Email: "1234567+kai-w@users.noreply.github.com"}
+	var withRepo, bare int
+	for _, m := range l.makes {
+		switch {
+		case m.Repo != (wire.Repo{}) && reflect.DeepEqual(m.Git, want):
+			withRepo++
+		case m.Repo == (wire.Repo{}) && m.Git == nil:
+			bare++
+		}
+	}
+	if len(l.makes) != 2 || withRepo != 1 || bare != 1 {
+		t.Fatalf("the host was sent %+v, want the Box for a repository with %+v and the one for none with no identity", l.makes, *want)
+	}
+}
+
+func TestABoxWhoseSetupFailedFailsWithTheLinesLastLines(t *testing.T) {
+	k, l := makeRig(t, 1, wire.ProtoBoxRepo)
+	l.err = &wire.Error{Code: wire.CodeRefused, Msg: "The setup line failed: make setup\nE: no package left-pad"}
+	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, domain.Repo{Host: "github.com", Path: "acme/shop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.reconcile()
+	if got, _ := k.boxRow(b.Key); got.State != domain.HeldBoxFailed || got.Reason != l.err.Msg {
+		t.Fatalf("the row is %+v, want failed with %q", got, l.err.Msg)
+	}
+	k.reconcile()
+	if len(l.makes) != 1 {
+		t.Errorf("a failed Box was made again: %d box.make", len(l.makes))
+	}
+}
+
+func TestNoHostOfAnOlderRunnerMakesABoxForARepository(t *testing.T) {
+	k, _ := makeRig(t, 1, wire.ProtoClaim)
+	_, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, domain.Repo{Host: "github.com", Path: "acme/shop"})
+	var refusal domain.BoxRefusal
+	if !errors.As(err, &refusal) || !strings.Contains(string(refusal), "runner is updating or too old") {
+		t.Fatalf("made with %v, want the old runner's refusal", err)
 	}
 }
 
@@ -148,7 +238,7 @@ func TestABoxRefusalIsOneSentenceAboutAHostForAPersonNotATask(t *testing.T) {
 			"No host can make Box web yet. engine-03's runner is updating or too old, and the Box can be made once it has updated.",
 		},
 	} {
-		host, why := hostForBox("web", c.ms, nil, now)
+		host, why := hostForBox("web", c.ms, nil, now, false)
 		if host != "" || why != c.want {
 			t.Errorf("%s: host %q, refusal %q, want %q", c.name, host, why, c.want)
 		}

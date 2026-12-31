@@ -189,6 +189,13 @@ func TestBoxNewSendsSleepAfterAsTypedBeforeOrAfterTheName(t *testing.T) {
 	}
 }
 
+func TestBoxNewSendsTheRepositoryToCheckOutInTheBox(t *testing.T) {
+	srv, ask := boxMakingPortal(t, http.StatusCreated, madeBoxJSON)
+	if _, _, code := run(t, srv, "box", "new", "api", "-repo", "example-org/shop-web"); code != 0 || strings.ReplaceAll(ask.body, " ", "") != `{"name":"api","repository":"example-org/shop-web"}` {
+		t.Errorf("exit %d, sent %q, want the name and the repository", code, ask.body)
+	}
+}
+
 func TestBoxNewWithNeverAndNoNameSendsNeverForTheBoxMoorNames(t *testing.T) {
 	srv, ask := boxMakingPortal(t, http.StatusCreated, madeBoxJSON)
 	if _, _, code := run(t, srv, "box", "new", "-sleep-after", "never"); code != 0 || strings.ReplaceAll(ask.body, " ", "") != `{"name":"","sleep_after":"never"}` {

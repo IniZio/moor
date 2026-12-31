@@ -253,8 +253,8 @@ func (s Settings) BuildPolicyFor(version int, reads ReadSet, stored []string) Po
 	return out
 }
 
-// HeldPolicyFor is what the Box egress proxy of a held Box enforces: the portal alone, no rule and no preset. No
-// repository or task is bound to the Box, and what more it may reach while nobody works in it is not decided yet.
+// HeldPolicyFor is what the Box egress proxy of a held Box made for no repository enforces while no task works in it:
+// the portal alone, no rule and no preset.
 func (Settings) HeldPolicyFor(version int) Policy {
 	return Policy{Version: version, Set: map[string]bool{}}
 }
