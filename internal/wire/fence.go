@@ -1,5 +1,7 @@
 package wire
 
+import "fmt"
+
 // Verdict is what a slot does with a launch aimed at its task.
 type Verdict uint8
 
@@ -12,6 +14,11 @@ const (
 // NoLaunch is a runner's refusal of an op aimed at a launch of a task it does not run, as before the task's desk is
 // there or after it is gone.
 const NoLaunch = "the host does not run this launch of the task"
+
+// BoxAsleep is a runner's refusal of a reach into the Box name of a launch, which the host keeps paused.
+func BoxAsleep(name string) string {
+	return fmt.Sprintf("Box %s is asleep. A reply in its thread wakes it", name)
+}
 
 // Newer reports whether a aims at a later box generation than b, or at a later run of the same one.
 func Newer(a, b Fence) bool {
