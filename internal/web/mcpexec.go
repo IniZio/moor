@@ -39,56 +39,76 @@ type execKillArgs struct {
 	Exec int    `json:"exec" jsonschema:"the exec's id, as box_exec gave it"`
 }
 
-func (t taskScope) addExec(s *server, m *mcp.Server) {
-	mcp.AddTool(m, &mcp.Tool{Name: "box_exec", Description: "Run a command in one of this task's running Boxes and wait up to wait_seconds for it to end. " +
-		"A command still running then runs on: the answer gives its exec id for box_exec_wait and box_exec_kill."},
+// execTarget is the Box an exec tool's call reaches: the id its link is held under, the Box's name there, the name the
+// caller used for it, the seconds to wait, and what notes the call as use of the Box.
+type execTarget struct {
+	id   domain.TaskID
+	box  domain.BoxName
+	as   string
+	wait int
+	used func()
+}
+
+// execResolver reads an exec tool's name and wait into the Box it reaches, or why the call is refused. op is start, wait
+// or kill.
+type execResolver func(ctx context.Context, raw string, wait *int, op string) (execTarget, string, error)
+
+// execDescriptions are what the three exec tools tell the agent that reads them, for exec, wait and kill.
+type execDescriptions [3]string
+
+func (t taskScope) execTarget(s *server) execResolver {
+	return func(ctx context.Context, raw string, wait *int, _ string) (execTarget, string, error) {
+		name, secs, why, err := s.execCall(ctx, t.task, raw, wait)
+		if why != "" || err != nil {
+			return execTarget{}, why, err
+		}
+		return execTarget{id: t.task, box: name, as: string(name), wait: secs, used: func() {}}, "", nil
+	}
+}
+
+func (s *server) addExecTools(m *mcp.Server, resolve execResolver, desc execDescriptions) {
+	mcp.AddTool(m, &mcp.Tool{Name: "box_exec", Description: desc[0]},
 		func(ctx context.Context, req *mcp.CallToolRequest, in execArgs) (*mcp.CallToolResult, any, error) {
-			name, wait, why, err := s.execCall(ctx, t.task, in.Name, in.WaitSeconds)
+			tg, why, err := resolve(ctx, in.Name, in.WaitSeconds, "start")
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
 			began := time.Now()
 			var started wire.BoxExecStarted
-			if why, err := s.execOp(ctx, t.task, name, execAsk{Op: "start", Command: in.Command}, &started, "the command may have started, and no exec id came back\n"); why != "" || err != nil {
+			tg.used()
+			if why, err := s.execOp(ctx, tg.id, tg.box, execAsk{Op: "start", Command: in.Command}, &started, "the command may have started, and no exec id came back\n"); why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
-			got, why, err := s.waitExec(ctx, req, t.task, name, execAsk{Op: "wait", N: started.N, Seconds: wait}, "")
+			got, why, err := s.waitExec(ctx, req, tg, execAsk{Op: "wait", N: started.N, Seconds: tg.wait}, "")
 			if why != "" || err != nil {
-				return toolRefusal(fmt.Sprintf("%sexec %d started in Box %s; box_exec_wait it\n", why, started.N, name)), nil, err
+				return toolRefusal(fmt.Sprintf("%sexec %d started in Box %s; box_exec_wait it\n", why, started.N, tg.as)), nil, err
 			}
-			return toolText(execText(name, got, 0, time.Since(began))), nil, nil
+			return toolText(execText(tg.as, got, 0, time.Since(began))), nil, nil
 		})
-}
-
-func (t taskScope) addExecWait(s *server, m *mcp.Server) {
-	mcp.AddTool(m, &mcp.Tool{Name: "box_exec_wait", Description: "Wait again up to wait_seconds for an exec box_exec started to end, " +
-		"and show its output past after_bytes."},
+	mcp.AddTool(m, &mcp.Tool{Name: "box_exec_wait", Description: desc[1]},
 		func(ctx context.Context, req *mcp.CallToolRequest, in execWaitArgs) (*mcp.CallToolResult, any, error) {
-			name, wait, why, err := s.execCall(ctx, t.task, in.Name, in.WaitSeconds)
+			tg, why, err := resolve(ctx, in.Name, in.WaitSeconds, "wait")
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
 			began := time.Now()
-			again := fmt.Sprintf(`box_exec_wait {"name":%q,"exec":%d,"after_bytes":%d} again`+"\n", name, in.Exec, in.AfterBytes)
-			got, why, err := s.waitExec(ctx, req, t.task, name, execAsk{Op: "wait", N: in.Exec, Seconds: wait}, again)
+			again := fmt.Sprintf(`box_exec_wait {"name":%q,"exec":%d,"after_bytes":%d} again`+"\n", tg.as, in.Exec, in.AfterBytes)
+			got, why, err := s.waitExec(ctx, req, tg, execAsk{Op: "wait", N: in.Exec, Seconds: tg.wait}, again)
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
 			got.Bytes = max(got.Bytes, in.AfterBytes)
-			return toolText(execText(name, got, in.AfterBytes, time.Since(began))), nil, nil
+			return toolText(execText(tg.as, got, in.AfterBytes, time.Since(began))), nil, nil
 		})
-}
-
-func (t taskScope) addExecKill(s *server, m *mcp.Server) {
-	mcp.AddTool(m, &mcp.Tool{Name: "box_exec_kill", Description: "Stop an exec box_exec started, with every process it started, and show how it ended."},
+	mcp.AddTool(m, &mcp.Tool{Name: "box_exec_kill", Description: desc[2]},
 		func(ctx context.Context, req *mcp.CallToolRequest, in execKillArgs) (*mcp.CallToolResult, any, error) {
-			name, _, why, err := s.execCall(ctx, t.task, in.Name, nil)
+			tg, why, err := resolve(ctx, in.Name, nil, "kill")
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
 			began := time.Now()
-			again := fmt.Sprintf(`box_exec_kill {"name":%q,"exec":%d} again`+"\n", name, in.Exec)
-			got, why, err := s.waitExec(ctx, req, t.task, name, execAsk{Op: "kill", N: in.Exec}, again)
+			again := fmt.Sprintf(`box_exec_kill {"name":%q,"exec":%d} again`+"\n", tg.as, in.Exec)
+			got, why, err := s.waitExec(ctx, req, tg, execAsk{Op: "kill", N: in.Exec}, again)
 			switch {
 			case why != "" || err != nil:
 				return toolRefusal(why), nil, err
@@ -96,7 +116,7 @@ func (t taskScope) addExecKill(s *server, m *mcp.Server) {
 				// A runner before Gone answers a kill that left no exit code like this, and cannot say why.
 				return toolText(outputText(got, 0) + fmt.Sprintf("no exit code was recorded for exec %d\n", got.N)), nil, nil
 			}
-			return toolText(execText(name, got, 0, time.Since(began))), nil, nil
+			return toolText(execText(tg.as, got, 0, time.Since(began))), nil, nil
 		})
 }
 
@@ -113,8 +133,9 @@ func (s *server) execCall(ctx context.Context, id domain.TaskID, raw string, wai
 	if why != "" || err != nil {
 		return "", 0, why, err
 	}
-	if wait != nil && (*wait < 0 || *wait > maxExecWait) {
-		return "", 0, fmt.Sprintf("wait_seconds is 0 to %d, not %d\n", maxExecWait, *wait), nil
+	secs, why := execWaitOf(wait)
+	if why != "" {
+		return "", 0, why, nil
 	}
 	box, why, err := s.madeBox(ctx, id, name)
 	if why != "" || err != nil {
@@ -123,22 +144,34 @@ func (s *server) execCall(ctx context.Context, id domain.TaskID, raw string, wai
 	if why, ok := notRunning[box.State]; ok {
 		return "", 0, fmt.Sprintf(why, name), nil
 	}
-	if wait == nil {
-		return name, defaultExecWait, "", nil
+	return name, secs, "", nil
+}
+
+// execWaitOf is the seconds an exec tool waits, and why the call is refused when its wait is out of bounds.
+func execWaitOf(wait *int) (int, string) {
+	switch {
+	case wait == nil:
+		return defaultExecWait, ""
+	case *wait < 0 || *wait > maxExecWait:
+		return 0, fmt.Sprintf("wait_seconds is 0 to %d, not %d\n", maxExecWait, *wait)
 	}
-	return name, *wait, "", nil
+	return *wait, ""
 }
 
 // waitExec runs a wait or kill where the task's link is, telling a desk that asked for progress that it still waits.
 // A wait this replica stops during answers as one whose time ran out with the exec running.
-func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, id domain.TaskID, name domain.BoxName, a execAsk, again string) (wire.BoxExecResult, string, error) {
+func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, tg execTarget, a execAsk, again string) (wire.BoxExecResult, string, error) {
 	var got wire.BoxExecResult
 	var why string
 	var err error
 	waited, stop := s.untilStopping(ctx)
 	defer stop()
-	tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), fmt.Sprintf("exec %d in Box %s running", a.N, name), func() {
-		why, err = s.execOp(waited, id, name, a, &got, again)
+	if a.Op == "wait" {
+		tg.used()
+		defer tg.used()
+	}
+	tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), fmt.Sprintf("exec %d in Box %s running", a.N, tg.as), func() {
+		why, err = s.execOp(waited, tg.id, tg.box, a, &got, again)
 	})
 	switch {
 	case (why == "" && err == nil) || waited.Err() == nil || ctx.Err() != nil:
@@ -146,7 +179,7 @@ func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, id doma
 	case a.Op == "kill":
 		return got, "this portal replica stopped before the kill ended\n" + again, nil
 	}
-	e := domain.Exec{Box: name, N: a.N}
+	e := domain.Exec{Box: tg.box, N: a.N}
 	return wire.BoxExecResult{BoxExecStarted: wire.BoxExecStarted{N: e.N, Log: e.Log(), RC: e.RC()}}, "", nil
 }
 
@@ -169,7 +202,7 @@ func (s *server) execOp(ctx context.Context, id domain.TaskID, name domain.BoxNa
 
 // execText is how an exec stands as the agent reads it: its output past byte after, then how it ended, that it was lost,
 // or how to go on with it.
-func execText(name domain.BoxName, got wire.BoxExecResult, after int64, took time.Duration) string {
+func execText(name string, got wire.BoxExecResult, after int64, took time.Duration) string {
 	text := outputText(got, after)
 	secs := int(took.Seconds())
 	switch {

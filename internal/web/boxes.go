@@ -246,39 +246,62 @@ const msgBoxName = "A Box name is a lower-case letter, then up to 19 of a-z, 0-9
 // makeBox makes the signed-in person's held Box and answers it as the list shows it; the page's form reloads the page.
 func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
 	name, after, err := askedBox(w, r)
-	if errors.Is(err, domain.ErrSleepAfter) {
-		refuse(w, r, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, domain.ErrSleepAfter) {
 		refuse(w, r, http.StatusBadRequest, "Send a Box name as {\"name\": \"api\"}, or none for moor to pick one.")
 		return
 	}
 	ctx := r.Context()
 	var b domain.Box
-	if after == nil {
-		b, err = s.deps.HeldBoxes.MakeBox(ctx, personOf(ctx), name)
-	} else {
-		b, err = s.deps.HeldBoxes.MakeBoxSleepingAfter(ctx, personOf(ctx), name, *after)
+	if err == nil {
+		b, err = s.makeHeld(ctx, name, after)
 	}
-	var refusal domain.BoxRefusal
+	if code, why := boxRefusal(err, name); code != 0 {
+		refuse(w, r, code, why)
+		return
+	}
 	switch {
-	case errors.Is(err, domain.ErrExists):
-		refuse(w, r, http.StatusConflict, "You already have a Box named "+name+".")
-	case errors.As(err, &refusal):
-		refuse(w, r, http.StatusConflict, string(refusal))
-	case errors.Is(err, domain.ErrTaskSSHName):
-		refuse(w, r, http.StatusBadRequest, domain.ErrTaskSSHName.Error())
-	case errors.Is(err, domain.ErrBadBoxName):
-		refuse(w, r, http.StatusBadRequest, msgBoxName)
 	case err != nil:
 		serverError(w, r, err)
 	case isHTMX(r):
 		w.Header().Set("HX-Refresh", "true")
 		w.WriteHeader(http.StatusCreated)
 	default:
-		writeJSON(w, http.StatusCreated, jsonOf(heldRow(b, s.namesOf(ctx, b.Owner), s.hostNames(ctx), b.Owner)))
+		writeJSON(w, http.StatusCreated, s.madeRow(ctx, b))
 	}
+}
+
+// makeHeld makes the signed-in person's held Box, sleeping after moor's default when after is nil.
+func (s *server) makeHeld(ctx context.Context, name string, after *time.Duration) (domain.Box, error) {
+	if after == nil {
+		return s.deps.HeldBoxes.MakeBox(ctx, personOf(ctx), name) //nolint:wrapcheck // its error is the sentence a person reads
+	}
+	return s.deps.HeldBoxes.MakeBoxSleepingAfter(ctx, personOf(ctx), name, *after) //nolint:wrapcheck // its error is the sentence a person reads
+}
+
+// madeRow is the Box b the signed-in person made, as the list shows it.
+func (s *server) madeRow(ctx context.Context, b domain.Box) jsonBox {
+	return jsonOf(heldRow(b, s.namesOf(ctx, b.Owner), s.hostNames(ctx), b.Owner))
+}
+
+// boxRefusal is the status and the one sentence both doors to the held Boxes answer a refused make, sleep, start or
+// delete of name with, and zero for an error that is no refusal.
+func boxRefusal(err error, name string) (int, string) {
+	var refusal domain.BoxRefusal
+	switch {
+	case errors.Is(err, domain.ErrNotBoxOwner):
+		return http.StatusForbidden, domain.ErrNotBoxOwner.Error()
+	case errors.As(err, &refusal):
+		return http.StatusConflict, string(refusal)
+	case errors.Is(err, domain.ErrExists):
+		return http.StatusConflict, "You already have a Box named " + name + "."
+	case errors.Is(err, domain.ErrTaskSSHName):
+		return http.StatusBadRequest, domain.ErrTaskSSHName.Error()
+	case errors.Is(err, domain.ErrBadBoxName):
+		return http.StatusBadRequest, msgBoxName
+	case errors.Is(err, domain.ErrSleepAfter):
+		return http.StatusBadRequest, err.Error()
+	}
+	return 0, ""
 }
 
 // askedBox reads the name a make asks for and its sleep_after, nil for moor's default: a form field from the page, or
@@ -315,13 +338,12 @@ func askedBox(w http.ResponseWriter, r *http.Request) (string, *time.Duration, e
 // and one already where it is asked to be is left there.
 func (s *server) actOnBox(act func(context.Context, domain.Person, string) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		err := act(r.Context(), personOf(r.Context()), chi.URLParam(r, "ref"))
-		var refusal domain.BoxRefusal
+		ref := chi.URLParam(r, "ref")
+		err := act(r.Context(), personOf(r.Context()), ref)
+		code, why := boxRefusal(err, ref)
 		switch {
-		case errors.Is(err, domain.ErrNotBoxOwner):
-			refuse(w, r, http.StatusForbidden, domain.ErrNotBoxOwner.Error())
-		case errors.As(err, &refusal):
-			refuse(w, r, http.StatusConflict, string(refusal))
+		case code != 0:
+			refuse(w, r, code, why)
 		case errors.Is(err, domain.ErrNotFound):
 			http.NotFound(w, r)
 		case err != nil:
@@ -337,13 +359,12 @@ func (s *server) actOnBox(act func(context.Context, domain.Person, string) error
 
 // deleteBox deletes a held Box by its id or by a name the signed-in person holds; only its owner may.
 func (s *server) deleteBox(w http.ResponseWriter, r *http.Request) {
-	err := s.deps.HeldBoxes.DeleteBox(r.Context(), personOf(r.Context()), chi.URLParam(r, "ref"))
-	var refusal domain.BoxRefusal
+	ref := chi.URLParam(r, "ref")
+	err := s.deps.HeldBoxes.DeleteBox(r.Context(), personOf(r.Context()), ref)
+	code, why := boxRefusal(err, ref)
 	switch {
-	case errors.Is(err, domain.ErrNotBoxOwner):
-		refuse(w, r, http.StatusForbidden, domain.ErrNotBoxOwner.Error())
-	case errors.As(err, &refusal):
-		refuse(w, r, http.StatusConflict, string(refusal))
+	case code != 0:
+		refuse(w, r, code, why)
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
 	case err != nil:

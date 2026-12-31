@@ -61,9 +61,12 @@ func (t taskScope) addBoxTools(s *server, m *mcp.Server) {
 		})
 	t.addStart(s, m)
 	t.addPort(s, m)
-	t.addExec(s, m)
-	t.addExecWait(s, m)
-	t.addExecKill(s, m)
+	s.addExecTools(m, t.execTarget(s), execDescriptions{
+		"Run a command in one of this task's running Boxes and wait up to wait_seconds for it to end. " +
+			"A command still running then runs on: the answer gives its exec id for box_exec_wait and box_exec_kill.",
+		"Wait again up to wait_seconds for an exec box_exec started to end, and show its output past after_bytes.",
+		"Stop an exec box_exec started, with every process it started, and show how it ended.",
+	})
 }
 
 func (t taskScope) addPort(s *server, m *mcp.Server) {

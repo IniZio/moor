@@ -33,60 +33,82 @@ const sshMessage = 1 << 20
 // When another replica holds the link, the connection hops there.
 func (s *server) boxSSH(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
-	noBox := "no Box " + name + ", or you may not enter it"
-	to, ok := domain.ParseSSHName(name)
+	door, err := s.enterable(r.Context(), name)
+	var refusal domain.BoxRefusal
 	switch {
-	case !ok:
-		http.Error(w, noBox, http.StatusNotFound)
+	case errors.Is(err, domain.ErrNotFound):
+		http.Error(w, noBoxWords(name), http.StatusNotFound)
 		return
-	case to.Task == "":
-		s.heldSSH(w, r, to.Box, noBox)
-		return
-	}
-	id, box := to.Task, to.Box
-	sight := sightOf(r.Context())
-	t, err := s.loadSeen(r.Context(), sight, id)
-	if err == nil {
-		err = s.entersTaskBox(r.Context(), personOf(r.Context()), t)
-	}
-	switch {
-	case errors.Is(err, domain.ErrNotFound) || (err == nil && sight.Refusal(t.Repo) != ""):
-		http.Error(w, noBox, http.StatusNotFound)
+	case errors.As(err, &refusal):
+		http.Error(w, string(refusal), http.StatusConflict)
 		return
 	case err != nil:
 		serverError(w, r, err)
 		return
+	case door.held != nil:
+		s.heldSSH(w, r, *door.held)
+		return
 	}
-	holder, here, err := s.boxHolder(r.Context(), id, string(box))
+	holder, here, err := s.boxHolder(r.Context(), door.id, string(door.box))
 	if err == nil && !here {
-		err = s.hop(w, r, holder, "/internal/box-ssh/"+string(id)+"/"+string(box))
+		err = s.hop(w, r, holder, "/internal/box-ssh/"+string(door.id)+"/"+string(door.box))
 	}
 	if err != nil {
-		s.sshRefused(w, r, id, err)
+		s.sshRefused(w, r, door.id, err)
 		return
 	}
 	if here {
-		s.sshHere(w, r, id, box, &websocket.AcceptOptions{OriginPatterns: s.originHosts})
+		s.sshHere(w, r, door.id, door.box, &websocket.AcceptOptions{OriginPatterns: s.originHosts})
 	}
 }
 
-// heldSSH carries the connection into the signed-in person's held Box name, on the replica that holds its host's link,
-// which wakes it first when it is asleep. Only a running or asleep Box is entered; any other state, a wake refused or a
-// host away says so in one sentence.
-func (s *server) heldSSH(w http.ResponseWriter, r *http.Request, name domain.BoxName, noBox string) {
-	ctx := r.Context()
-	b, err := s.heldBoxNamed(ctx, personOf(ctx), name)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		http.Error(w, noBox, http.StatusNotFound)
-		return
-	case err != nil:
-		serverError(w, r, err)
-		return
-	case b.State != domain.HeldBoxRunning && b.State != domain.HeldBoxAsleep:
-		http.Error(w, heldNotRunning(b), http.StatusConflict)
-		return
+// boxDoor is the Box a name as ssh takes it reaches: a task's Box by the task's id, or the person's own held Box, which
+// is under its key in main.
+type boxDoor struct {
+	id   domain.TaskID
+	box  domain.BoxName
+	held *domain.Box
+}
+
+// noBoxWords is the one refusal for a name that is no Box, or one the person may not enter.
+func noBoxWords(name string) string { return "no Box " + name + ", or you may not enter it" }
+
+// enterable is the Box the signed-in person reaches by name as ssh reads it, and whether they may: domain.ErrNotFound
+// for a name that is no Box or one they may not enter, and a domain.BoxRefusal for their own held Box that neither runs nor
+// sleeps. Every door that takes such a name asks it here.
+func (s *server) enterable(ctx context.Context, name string) (boxDoor, error) {
+	to, ok := domain.ParseSSHName(name)
+	if !ok {
+		return boxDoor{}, domain.ErrNotFound
 	}
+	if to.Task == "" {
+		b, err := s.heldBoxNamed(ctx, personOf(ctx), to.Box)
+		switch {
+		case err != nil:
+			return boxDoor{}, err
+		case b.State != domain.HeldBoxRunning && b.State != domain.HeldBoxAsleep:
+			return boxDoor{}, domain.BoxRefusal(heldNotRunning(b))
+		}
+		return boxDoor{id: b.Key, box: domain.MainBox, held: &b}, nil
+	}
+	sight := sightOf(ctx)
+	t, err := s.loadSeen(ctx, sight, to.Task)
+	if err == nil {
+		err = s.entersTaskBox(ctx, personOf(ctx), t)
+	}
+	switch {
+	case err == nil && sight.Refusal(t.Repo) != "":
+		return boxDoor{}, domain.ErrNotFound
+	case err != nil:
+		return boxDoor{}, err
+	}
+	return boxDoor{id: to.Task, box: to.Box}, nil
+}
+
+// heldSSH carries the connection into the held Box b the signed-in person may enter, on the replica that holds its
+// host's link, which wakes it first when it is asleep. A wake refused or a host away says so in one sentence.
+func (s *server) heldSSH(w http.ResponseWriter, r *http.Request, b domain.Box) {
+	ctx := r.Context()
 	holder, here, err := s.deps.Terms.TermHolder(ctx, b.Key)
 	switch {
 	case err == nil && !here:
@@ -94,18 +116,28 @@ func (s *server) heldSSH(w http.ResponseWriter, r *http.Request, name domain.Box
 	case err == nil && b.State == domain.HeldBoxAsleep:
 		err = s.deps.HeldBoxes.WakeBox(ctx, b.Key)
 	}
-	var refusal domain.BoxRefusal
-	switch {
-	case errors.As(err, &refusal):
-		http.Error(w, string(refusal), http.StatusConflict)
-	case errors.Is(err, domain.ErrNoSession):
-		host := cmp.Or(s.hostNames(ctx)[b.Host], string(b.Host))
-		http.Error(w, fmt.Sprintf("Box %s cannot be entered now, since its host %s is away.", b.Name, host), http.StatusServiceUnavailable)
+	switch code, why := s.heldUnreachable(ctx, b, err); {
+	case code != 0:
+		http.Error(w, why, code)
 	case err != nil:
 		s.sshRefused(w, r, b.Key, err)
 	case here:
 		s.sshHere(w, r, b.Key, domain.MainBox, &websocket.AcceptOptions{OriginPatterns: s.originHosts})
 	}
+}
+
+// heldUnreachable is the status and sentence for why a wake of, or a connection into, the held Box b failed with err, and
+// zero for an error it has no sentence for.
+func (s *server) heldUnreachable(ctx context.Context, b domain.Box, err error) (int, string) {
+	var refusal domain.BoxRefusal
+	switch {
+	case errors.As(err, &refusal):
+		return http.StatusConflict, string(refusal)
+	case errors.Is(err, domain.ErrNoSession):
+		host := cmp.Or(s.hostNames(ctx)[b.Host], string(b.Host))
+		return http.StatusServiceUnavailable, fmt.Sprintf("Box %s cannot be entered now, since its host %s is away.", b.Name, host)
+	}
+	return 0, ""
 }
 
 // heldBoxNamed is by's held Box of name that by may enter, domain.ErrNotFound for none.
