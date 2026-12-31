@@ -1,7 +1,7 @@
 # How this task works
 
 ## The Box
-- Each repository you may read is at /workspace/<name>, its CLAUDE.md and AGENTS.md loaded (on an older machine, the one repository is /workspace). Read and edit with your file tools; they need no Box. Box commands start in the run's repository. The skills the organisation gives this task are at /skills, also in the Box shell, read-only.
+- Each repository you may read is at /workspace/<name>, its CLAUDE.md and AGENTS.md loaded (on an older machine, the one repository is /workspace). Read and edit with your file tools; they need no Box, and see the Box's files only under /workspace, /share and /skills (read-only): a file written elsewhere, such as /tmp or a home folder, is on one side only, so put a file both must see under /workspace or /share. Box commands start in the run's repository. The skills the organisation gives this task are at /skills, also in the Box shell, read-only.
 - Looking around needs no Box: ls, cat, head, find, rg, grep, sed -n, jq and git log, show, diff or status run on the desk, joined by |, && or ; and after a first cd. Anything else starts the Box,
   which can take minutes; if it is still starting, run the command again, and if it failed, report why. Exit codes are shown; do not echo them.
 - The Box has git, gh, psql, ffmpeg, Chromium with agent-browser, and mise with Node 26, pnpm, Python 3.14 and uv. Its
