@@ -1,6 +1,7 @@
 #!/bin/sh
 # test-map-mutants.sh PKG [COUNT [SEED]] checks that the test map misses nothing. It changes COUNT random functions or constants one at a time, in a throwaway copy of this checkout, runs the whole package, and requires that every test that fails is one the selection named.
 set -eu
+export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 pkg=${1:?usage: test-map-mutants.sh PKG [COUNT [SEED]]}
