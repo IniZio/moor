@@ -84,6 +84,7 @@ up() {
     fi
     sleep 1
   done
+  docker exec $c adb shell settings put global hide_error_dialogs 1 >/dev/null 2>&1
   usable
   kind=$(started)
   case $kind in
