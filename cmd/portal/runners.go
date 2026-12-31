@@ -28,6 +28,7 @@ import (
 	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/web"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -247,6 +248,18 @@ func (a acts) Cancel(ctx context.Context, id domain.TaskID) (task.Outcome, error
 	out, err := a.Service.Cancel(ctx, id)
 	if err == nil {
 		a.control.Stop(context.WithoutCancel(ctx), out.Effects)
+	}
+	return out, err //nolint:wrapcheck // the web branches on the task service's own errors
+}
+
+// End answers once the held Box the task worked in is free, within half the request's time, so a delete of the Box or
+// the next task in it is taken at once.
+func (a acts) End(ctx context.Context, id domain.TaskID) (task.Outcome, error) {
+	out, err := a.Service.End(ctx, id)
+	if err == nil {
+		wait, cancel := context.WithTimeout(ctx, web.RequestDeadline/2)
+		a.control.GivenBack(wait, out.Task)
+		cancel()
 	}
 	return out, err //nolint:wrapcheck // the web branches on the task service's own errors
 }

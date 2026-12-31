@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -171,6 +172,23 @@ func (h *holding) lentReady(ctx context.Context, t domain.Task) {
 	boxes, err := h.boxStates(ctx, t)
 	if prior, _ := priorOf(boxes, domain.MainBox); err == nil && prior != domain.BoxReady {
 		h.boxMoved(ctx, t, domain.MainBox, domain.BoxReady, domain.BoxHolder{Name: b.Name}.Said(string(b.Owner)))
+	}
+}
+
+// GivenBack waits until the held Box t worked in names it no more, as its host's give-back leaves it, or ctx ends: the
+// desk goes before the Box is free, as both share the Box's launch. A task in no Box, or one given back, waits for none.
+func (c *Control) GivenBack(ctx context.Context, t domain.Task) {
+	tick := time.NewTicker(c.cfg.Tick)
+	defer tick.Stop()
+	for t.InBox != "" {
+		if b, err := c.heldRow(ctx, t.InBox); err != nil || b.Task != t.ID {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
 	}
 }
 

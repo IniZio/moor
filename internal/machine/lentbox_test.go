@@ -307,3 +307,43 @@ func TestACloneOfAnotherRepositoryByATaskInAHeldBoxLandsInThatBox(t *testing.T) 
 		t.Fatalf("forge.clone sent %+v, want one under Box api's launch", l.sent)
 	}
 }
+
+func TestAnEndedTaskInAHeldBoxIsWaitedOnUntilItsBoxIsFreeForADeleteOrTheNextTask(t *testing.T) {
+	k, _, _ := lentRig(t)
+	ctx := context.Background()
+	k.h.c.cfg.Tick = time.Millisecond
+	k.end("t1")
+	ended := k.load("t1")
+	const busy = "Box api has task t1 working in it. End task t1 first, or wait for it to end."
+	if err := k.h.c.DeleteBox(ctx, "kai", "api"); refusalOf(err) != busy {
+		t.Fatalf("delete of Box api as t1 ends: %v, want %q", err, busy)
+	}
+	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "api", false); refusalOf(err) == "" {
+		t.Fatalf("a run in Box api as t1 ends: %v, want it refused", err)
+	}
+	freed := make(chan struct{})
+	go func() { k.h.c.GivenBack(ctx, ended); close(freed) }()
+	select {
+	case <-freed:
+		t.Fatal("the wait answered while Box api still names t1")
+	case <-time.After(20 * time.Millisecond):
+	}
+	for i := 0; ; i++ {
+		if i == 20 {
+			t.Fatal("the wait did not answer once the host gave Box api back")
+		}
+		k.pass()
+		select {
+		case <-freed:
+		case <-time.After(10 * time.Millisecond):
+			continue
+		}
+		break
+	}
+	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "api", false); err != nil {
+		t.Errorf("a run in Box api once the wait answered: %v, want it taken", err)
+	}
+	if err := k.h.c.DeleteBox(ctx, "kai", "api"); err != nil {
+		t.Errorf("delete of Box api once the wait answered: %v, want it done", err)
+	}
+}
