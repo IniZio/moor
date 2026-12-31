@@ -138,3 +138,16 @@ func shared(rel, body string) wire.SharedFile {
 	sum := sha256.Sum256([]byte(body))
 	return wire.SharedFile{Path: rel, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])}
 }
+
+// ClearShare removes every file below /share but those of the Boxes' command records.
+func (s *Share) ClearShare(context.Context, string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	keep := path.Dir(domain.ExecDir(domain.MainBox)) + "/"
+	for name := range s.files {
+		if strings.HasPrefix(name, "/share/") && !strings.HasPrefix(name, keep) {
+			delete(s.files, name)
+		}
+	}
+	return nil
+}

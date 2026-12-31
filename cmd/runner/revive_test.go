@@ -24,6 +24,9 @@ func (h *fakeHost) revive(held runner.Held, b runner.Box) error {
 	if b.NoBox {
 		want = deskPartNames
 	}
+	if !slices.ContainsFunc(held.Parts, func(x runner.Part) bool { return x.Name == "boxproxy" }) {
+		want = inPartNames
+	}
 	var gone []string
 	for _, p := range want {
 		if !slices.ContainsFunc(held.Parts, func(x runner.Part) bool { return x.Name == p }) {

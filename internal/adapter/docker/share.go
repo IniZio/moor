@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -83,6 +84,19 @@ func sharedFiles(records []string) ([]SharedFile, error) {
 		files = append(files, SharedFile{Path: rel, Size: n, SHA256: sum})
 	}
 	return files, nil
+}
+
+// shareClear removes every entry of /share but the folder $1.
+const shareClear = `cd /share && find . -mindepth 1 -maxdepth 1 ! -name "$1" -exec rm -rf -- {} +`
+
+// ClearShare empties the share of the task's Boxes, as its main Box mounts it, keeping the records of their commands.
+func (d *Docker) ClearShare(ctx context.Context, t domain.TaskID) error {
+	if err := checkTask(t); err != nil {
+		return err
+	}
+	keep := path.Base(path.Dir(domain.ExecDir(domain.MainBox)))
+	_, err := d.run(ctx, "exec", "-u", "0", d.name(t, domain.MainBox.Part()), "sh", "-c", shareClear, "sh", keep)
+	return err
 }
 
 // OpenShare streams the file at path below /share on the task's desk. Close says how the read ended.

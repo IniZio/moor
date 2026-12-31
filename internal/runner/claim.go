@@ -4,22 +4,38 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// heldBoxRuns refuses a start in the held Box in unless that Box's container runs. A start that names none passes.
-func (r *Runner) heldBoxRuns(ctx context.Context, in *wire.Fence) error {
-	if in == nil {
+// readyHeldBox refuses a start in the held Box s.In unless that Box's container runs, then empties its share for the
+// task's first launch there. A start that names none passes.
+func (r *Runner) readyHeldBox(ctx context.Context, s wire.TaskStart) error {
+	if s.In == nil {
 		return nil
 	}
-	h, _, err := r.held(ctx, in.Task)
+	h, _, err := r.held(ctx, s.In.Task)
 	if err != nil {
 		return err
 	}
 	if boxState(h, domain.MainBox) != running {
 		return &wire.Error{Code: wire.CodeRefused, Msg: "The Box this task works in is not running. Start the Box, then start the task again."}
+	}
+	return r.freshShare(ctx, s)
+}
+
+// freshShare empties the held Box's share before the first launch of s's task in it, so its desk finds nothing an earlier
+// task left there, such as the session id its launcher would resume. Emptied before the desk is made, a launch the host
+// holds any part of has found it empty, so a repeated or resumed start keeps what the task wrote since.
+func (r *Runner) freshShare(ctx context.Context, s wire.TaskStart) error {
+	h, _, err := r.held(ctx, s.Task)
+	if err != nil || slices.ContainsFunc(h.Parts, func(p Part) bool { return p.State != Missing }) {
+		return err
+	}
+	if err := r.cfg.Host.ClearShare(ctx, s.In.Task); err != nil {
+		return fmt.Errorf("runner: empty the share of the Box %s: %w", s.In.Task, err)
 	}
 	return nil
 }
