@@ -162,6 +162,93 @@ func TestSSHToABoxAsleepAfterNoUseWakesItThenEntersIt(t *testing.T) {
 	}
 }
 
+// linkedSSH is the rig's host heard just now, with its link carrying ssh.
+func (k *keepRig) linkedSSH() *sshLink {
+	linked := k.h.c.cfg.Store.(roomed)
+	linked.m.HeardAt = k.clock.Now()
+	k.h.c.cfg.Store = linked
+	l := &sshLink{fakeLink: k.link}
+	k.h.link = l
+	return l
+}
+
+// startedElsewhere is the rig's Box put to sleep, then started on a replica without the host's link, which moves the
+// row only, as the host starts the Box on its link's next pass.
+func (k *keepRig) startedElsewhere() {
+	k.t.Helper()
+	ctx := context.Background()
+	k.linkedSSH()
+	if err := k.h.c.SleepHeldBox(ctx, "kai", "api"); err != nil {
+		k.t.Fatal(err)
+	}
+	if err := NewControl(k.h.c.cfg).StartHeldBox(ctx, "kai", "api"); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
+func TestAStartOnTheReplicaWithoutTheLinkThenAnSSHGetsIntoTheStartedBox(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	k.startedElsewhere()
+	if err := k.h.c.WakeBox(ctx, b.Key); err != nil {
+		t.Fatalf("the ssh's wake on the replica with the link: %v", err)
+	}
+	st, err := k.h.c.BoxSSH(ctx, b.Key, domain.MainBox, heldKey)
+	if err != nil {
+		t.Fatalf("ssh after the start: %v", err)
+	}
+	_ = st.Close()
+	if n := k.link.count(wire.KindBoxStart); n != 1 || k.link.boxState(string(b.Key)) != "running" {
+		t.Fatalf("%d box.start with the Box %s, want the one start of the ssh and running", n, k.link.boxState(string(b.Key)))
+	}
+}
+
+func TestAnExecAfterAStartOnTheReplicaWithoutTheLinkRunsInTheStartedBox(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	k.startedElsewhere()
+	if _, err := k.h.c.BoxExec(ctx, b.Key, domain.MainBox, "make test"); err != nil {
+		t.Fatalf("exec after the start: %v", err)
+	}
+	if n := k.link.count(wire.KindBoxStart); n != 1 || k.link.boxState(string(b.Key)) != "running" {
+		t.Fatalf("%d box.start with the Box %s, want the one start of the exec and running", n, k.link.boxState(string(b.Key)))
+	}
+}
+
+func TestAnSSHAndAnExecIntoABoxItsHostRunsSendItNoStart(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	k.linkedSSH()
+	if err := k.h.c.WakeBox(ctx, b.Key); err != nil {
+		t.Fatal(err)
+	}
+	st, err := k.h.c.BoxSSH(ctx, b.Key, domain.MainBox, heldKey)
+	if err != nil {
+		t.Fatalf("ssh: %v", err)
+	}
+	_ = st.Close()
+	if _, err := k.h.c.BoxExec(ctx, b.Key, domain.MainBox, "make test"); err != nil {
+		t.Fatalf("exec: %v", err)
+	}
+	if n := k.link.count(wire.KindBoxStart); n != 0 {
+		t.Fatalf("%d box.start for a reach into a Box its host runs, want none", n)
+	}
+}
+
+// A host that finds the held Box asleep under an ssh, as a sleep just after the wake leaves it, names it by its own
+// name and says that Start wakes it.
+func TestAnSSHTheHostFindsAsleepNamesTheHeldBoxAndItsStart(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	l := k.linkedSSH()
+	l.refuse = &wire.Error{Code: wire.CodeRefused, Msg: wire.BoxAsleep(string(domain.MainBox))}
+	_, err := k.h.c.BoxSSH(ctx, b.Key, domain.MainBox, heldKey)
+	var we *wire.Error
+	if want := "Box api is asleep; moor box start api wakes it."; !errors.As(err, &we) || we.Code != wire.CodeRefused || we.Msg != want {
+		t.Fatalf("ssh into the Box asleep: %v, want the refusal %q", err, want)
+	}
+}
+
 func TestABoxItsOwnerPutToSleepRefusesAReachUntilStartWakesIt(t *testing.T) {
 	ctx := context.Background()
 	k, b := heldSleepRig(t, time.Hour)

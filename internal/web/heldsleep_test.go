@@ -158,6 +158,26 @@ func TestSSHToAnAsleepBoxWakesItAndOnlyBytesInCountAsUse(t *testing.T) {
 	}
 }
 
+// An ssh into a Box whose row runs goes straight to its host; only a host that finds it asleep has it started.
+func TestSSHToARunningBoxAsksNoWake(t *testing.T) {
+	k := kaisBox()
+	l := &talkLinks{}
+	s, err := New(Config{UserHeader: "X-User"}, Deps{BoxList: boxTasks, Machines: boxHosts{}, HeldBoxes: k, Terms: l, SSH: l})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	c, _, err := dialHeld(t, srv)
+	if err != nil {
+		t.Fatalf("ssh into the running Box: %v", err)
+	}
+	defer func() { _ = c.CloseNow() }()
+	if len(k.asked) != 0 {
+		t.Fatalf("asked %v, want no wake before the connection", k.asked)
+	}
+}
+
 func TestSSHToAnAsleepBoxOnAFullHostReadsTheSentence(t *testing.T) {
 	k := kaisBox()
 	k.boxes[0].State = domain.HeldBoxAsleep

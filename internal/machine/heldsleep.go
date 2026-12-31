@@ -135,6 +135,31 @@ func (c *Control) wake(ctx context.Context, key domain.TaskID, by waker) error {
 	return nil
 }
 
+// reachHeld makes reach into the Box name of id, and when the host finds a held Box asleep whose row runs, as a Start on
+// a replica without the host's link leaves it until the link's next pass, has the host start it and makes reach once more.
+// A held Box still asleep then is refused with the start that wakes it.
+func reachHeld[T any](ctx context.Context, c *Control, id domain.TaskID, name domain.BoxName, reach func() (T, error)) (T, error) {
+	out, err := reach()
+	if !domain.IsHeldBox(id) || !asleep(err, name) {
+		return out, err
+	}
+	b, rerr := c.heldRow(ctx, id)
+	if rerr != nil {
+		return out, err
+	}
+	if h, here := c.held(b.Host); here && b.State == domain.HeldBoxRunning && h.startHeld(ctx, id) == nil {
+		if out, err = reach(); !asleep(err, name) {
+			return out, err
+		}
+	}
+	return out, fmt.Errorf("reach Box %s: %w", b.Key, &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("Box %s is asleep; moor box start %s wakes it.", b.Name, b.Name)})
+}
+
+func asleep(err error, name domain.BoxName) bool {
+	var we *wire.Error
+	return errors.As(err, &we) && we.Code == wire.CodeRefused && we.Msg == wire.BoxAsleep(string(name))
+}
+
 // startWoken is startHeld for a row wake just marked running, which it puts back to sleep when the host did not start
 // the Box and gave no refusal, so the Box gives its slot back; a refusal put it to sleep with its reason already.
 func (h *holding) startWoken(ctx context.Context, key domain.TaskID) error {

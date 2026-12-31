@@ -19,5 +19,7 @@ func (c *Control) BoxSSH(ctx context.Context, id domain.TaskID, name domain.BoxN
 	if h, ok := c.held(host); ok && h.proto < wire.ProtoBoxSSH {
 		return nil, fmt.Errorf("ssh into %s in Box %s: its runner speaks protocol %d, before %d, which carries it: %w: %w", id, name, h.proto, wire.ProtoBoxSSH, domain.ErrOldRunner, domain.ErrRefused)
 	}
-	return c.openAt(ctx, host, id, wire.KindBoxSSH, wire.BoxSSH{Fence: f, Name: name.Field(), Key: key}, nil)
+	return reachHeld(ctx, c, id, name, func() (Stream, error) {
+		return c.openAt(ctx, host, id, wire.KindBoxSSH, wire.BoxSSH{Fence: f, Name: name.Field(), Key: key}, nil)
+	})
 }

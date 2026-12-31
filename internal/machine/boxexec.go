@@ -20,10 +20,12 @@ func (c *Control) BoxExec(ctx context.Context, id domain.TaskID, name domain.Box
 	if err := h.savingRefusal(ctx, t); err != nil {
 		return out, err
 	}
-	if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: f, Name: name.Field(), Command: command, Dir: t.BoxDir()}, &out); err != nil {
-		return out, fmt.Errorf("exec in Box %s of %s: %w", name, id, err)
-	}
-	return out, nil
+	return reachHeld(ctx, c, id, name, func() (wire.BoxExecStarted, error) {
+		if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: f, Name: name.Field(), Command: command, Dir: t.BoxDir()}, &out); err != nil {
+			return out, fmt.Errorf("exec in Box %s of %s: %w", name, id, err)
+		}
+		return out, nil
+	})
 }
 
 // BoxExecWait waits up to seconds for exec n of the task's Box name to end, and gives how it stands then: ended, gone

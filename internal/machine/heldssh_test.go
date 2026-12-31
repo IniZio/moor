@@ -9,17 +9,30 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// sshLink keeps the box.ssh ops it is asked.
+// sshLink keeps the box.ssh ops it is asked, and refuses box.ssh and box.exec into a paused Box as a runner does.
 type sshLink struct {
 	*fakeLink
 	sshs []wire.BoxSSH
+	// refuse, when set, answers box.ssh, as a host that finds the Box not running does.
+	refuse *wire.Error
 }
 
 func (l *sshLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
-	if s, ok := body.(wire.BoxSSH); ok && op == wire.KindBoxSSH {
+	task := ""
+	switch s := body.(type) {
+	case wire.BoxSSH:
 		l.mu.Lock()
 		l.sshs = append(l.sshs, s)
 		l.mu.Unlock()
+		task = s.Task
+		if l.refuse != nil {
+			return nil, l.refuse
+		}
+	case wire.BoxExec:
+		task = s.Task
+	}
+	if task != "" && l.boxState(task) == "paused" {
+		return nil, &wire.Error{Code: wire.CodeRefused, Msg: wire.BoxAsleep(string(domain.MainBox))}
 	}
 	return l.fakeLink.Open(ctx, op, body, out)
 }
