@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -29,7 +30,7 @@ func (r *Runner) boxSSH(st Stream) error {
 	if err != nil {
 		return fmt.Errorf("runner: ssh into Box %s of %s: %w", name, s.Task, err)
 	}
-	defer func() { _ = conn.Close() }()
+	defer r.carrySSH(s.Task, name, conn)()
 	if err := reply(st, struct{}{}); err != nil {
 		return err
 	}
@@ -39,4 +40,37 @@ func (r *Runner) boxSSH(st Stream) error {
 	}()
 	_, _ = io.Copy(st, conn)
 	return nil
+}
+
+// carrySSH notes conn as an ssh connection into the task's Box name until the end it gives, which closes it.
+func (r *Runner) carrySSH(task string, name domain.BoxName, conn io.Closer) func() {
+	j := r.job(task)
+	r.mu.Lock()
+	if j.sshs == nil {
+		j.sshs = map[io.Closer]domain.BoxName{}
+	}
+	j.sshs[conn] = name
+	r.mu.Unlock()
+	return func() {
+		r.mu.Lock()
+		delete(j.sshs, conn)
+		r.mu.Unlock()
+		_ = conn.Close()
+	}
+}
+
+// endSSH closes every ssh connection carried into the task's Box name, so the far end sees it closed and not frozen.
+func (r *Runner) endSSH(task string, name domain.BoxName) {
+	j := r.job(task)
+	r.mu.Lock()
+	var gone []io.Closer
+	for conn, box := range j.sshs {
+		if box == name {
+			gone = append(gone, conn)
+		}
+	}
+	r.mu.Unlock()
+	for _, conn := range gone {
+		_ = conn.Close()
+	}
 }
