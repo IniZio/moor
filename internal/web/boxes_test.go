@@ -109,7 +109,7 @@ func TestTheBoxesApiOfAServiceSeesEveryRepository(t *testing.T) {
 func TestTheBoxesPageHasARowForEachBoxWithItsLinksAndItsSshLine(t *testing.T) {
 	body := get(boxesServer(t), "/boxes", "text/html", "Mia").Body.String()
 	wantIn(t, "the Boxes page", body,
-		"To get in from your terminal: moor ssh-config, then ssh &lt;name&gt;.moor",
+		"To get in from your terminal: moor login, then ssh &lt;name&gt;.moor",
 		`href="/tasks/12"`, "Fix the cart", `href="/tasks/9"`, "Rotate keys", "engine-03", "kai",
 		`href="/tasks/12/box?box=main"`, `href="/tasks/12/screen?box=main"`, "ssh t12.moor",
 		"running", "asleep", " · A reply in its thread wakes it.",

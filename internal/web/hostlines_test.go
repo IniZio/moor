@@ -106,7 +106,7 @@ func TestTheBoxesPageSaysHowToGetInWhereThePortalServesInstallSh(t *testing.T) {
 	t.Parallel()
 	body, _ := pageWith(t, releasedConfig(), nil, "/boxes")
 	inOrder(t, "the Boxes page", body,
-		"Get in:", "ssh &lt;name&gt;.moor", "Set up once:", "curl -fsSL "+installPortal+"/install.sh | sh", "moor login", "moor ssh-config", "<table")
+		"Get in:", "ssh &lt;name&gt;.moor", "Set up once:", "curl -fsSL "+installPortal+"/install.sh | sh", "moor login", "<table")
 	if n := strings.Count(body, "Get in:"); n != 1 {
 		t.Errorf("the line shows %d times, want once", n)
 	}
@@ -116,7 +116,7 @@ func TestTheBoxesPageSaysHowToGetInWhereThePortalServesInstallSh(t *testing.T) {
 func TestTheBoxesPageOfAPortalWithNoInstallShKeepsItsOldLine(t *testing.T) {
 	t.Parallel()
 	body, _ := pageWith(t, Config{PublicURL: installPortal}, nil, "/boxes")
-	wantIn(t, "the Boxes page", body, "To get in from your terminal: moor ssh-config")
+	wantIn(t, "the Boxes page", body, "To get in from your terminal: moor login")
 	if strings.Contains(body, "Get in:") || strings.Contains(body, "/install.sh") {
 		t.Error("the page tells to install from a portal that publishes no command")
 	}
