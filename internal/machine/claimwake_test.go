@@ -2,6 +2,7 @@ package machine
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -112,4 +113,64 @@ func TestAGiveBackCountsAsUseOfTheBox(t *testing.T) {
 	if got, _ := k.boxRow(b.Key); got.Task != "" || !got.UsedAt.Equal(k.clock.Now()) {
 		t.Fatalf("Box api given back reads task %q used at %v, want none and used now, %v", got.Task, got.UsedAt, k.clock.Now())
 	}
+}
+
+func TestAWakeTheHostDidNotDoLeavesTheTaskQueuedInTheAsleepBox(t *testing.T) {
+	for _, code := range []wire.Code{wire.CodeBusy, wire.CodeCancelled} {
+		t.Run(string(code), func(t *testing.T) { wakeNotDone(t, code) })
+	}
+}
+
+func wakeNotDone(t *testing.T, code wire.Code) {
+	t.Helper()
+	k, b := wakeRig(t, 1)
+	k.link.boxErr = &wire.Error{Code: code, Msg: "not now"}
+	k.queueIn("t1", b.Key)
+	k.place()
+	k.pass()
+	k.place()
+	want := domain.NoteText(domain.PhaseQueuedForMachine, "Box api did not wake this time, as its host did not start it. The task starts once the Box wakes.")
+	if got := k.load("t1"); got.State != domain.Queued || len(k.startsOf("t1")) != 0 || countOf(k.noteTexts("t1"), want) != 1 {
+		t.Fatalf("t1 is %s with %d starts and notes %q, want queued with no start and one note %q", got.State, len(k.startsOf("t1")), k.noteTexts("t1"), want)
+	}
+	if got, _ := k.boxRow(b.Key); got.State != domain.HeldBoxAsleep || got.Task != "t1" {
+		t.Fatalf("Box api reads %s with task %q, want asleep and still t1's", got.State, got.Task)
+	}
+	k.link.boxErr = nil
+	k.place()
+	if starts := k.startsOf("t1"); len(starts) != 1 || !inBoxStart(starts[0], b.Key) || k.heldState(b.Key) != domain.HeldBoxRunning {
+		t.Fatalf("t1 was sent %+v with the Box %s once the host answered, want one start in the woken Box", starts, k.heldState(b.Key))
+	}
+}
+
+func TestAWakingBoxHoldsItsSlotWhileItsHostStartsIt(t *testing.T) {
+	ctx := context.Background()
+	k, b := wakeRig(t, 1)
+	room := &domain.Room{Slots: 1, Free: 1, Proto: wire.ProtoClaim}
+	k.h.c.cfg.Store = roomed{Store: k.h.c.cfg.Store, m: domain.Machine{ID: "r1", Name: "engine-03", PubKey: []byte{1}, Holder: "p1", HeardAt: k.clock.Now(), Room: room}}
+	web := k.holdBox("web", domain.HeldBoxAsleep, "")
+	k.link.parts[string(web.Key)] = []wire.ListedPart{{Name: "box", State: "paused"}}
+	var during error
+	k.h.link = &startingLink{fakeLink: k.link, during: func() { during = k.h.c.WakeBox(ctx, web.Key) }}
+	if err := k.h.c.WakeBox(ctx, b.Key); err != nil {
+		t.Fatal(err)
+	}
+	var refused domain.BoxRefusal
+	if want := "No free slot to wake Box web. engine-03's 1 slot is held by other work."; !errors.As(during, &refused) || string(refused) != want {
+		t.Fatalf("a wake of Box web while Box api starts on a host with one free slot: %v, want %q", during, want)
+	}
+}
+
+// startingLink runs during, once, while the first box.start is under way.
+type startingLink struct {
+	*fakeLink
+	during func()
+}
+
+func (l *startingLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
+	if during := l.during; op == wire.KindBoxStart && during != nil {
+		l.during = nil
+		during()
+	}
+	return l.fakeLink.Open(ctx, op, body, out)
 }

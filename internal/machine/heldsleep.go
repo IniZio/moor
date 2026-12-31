@@ -89,9 +89,9 @@ func (c *Control) ownBox(ctx context.Context, by domain.Person, ref string, act 
 }
 
 // WakeBox wakes the asleep held Box of key when its host has a free slot, and refuses with a domain.BoxRefusal naming
-// what holds the slots when it has none. Its row runs from then; this replica, when it holds the host's link, starts its
-// containers before it answers, and else the link's next pass does. Every wake comes here: an ssh's, a person's Start,
-// and a task's queued in the Box.
+// what holds the slots when it has none. Its row runs from then, so the Box holds its slot; this replica, when it holds
+// the host's link, starts its containers before it answers, and else the link's next pass does. A start the host did not
+// do puts the row back to sleep. Every wake comes here: an ssh's, a person's Start, and a task's queued in the Box.
 func (c *Control) WakeBox(ctx context.Context, key domain.TaskID) error {
 	return c.wake(ctx, key, false)
 }
@@ -121,9 +121,24 @@ func (c *Control) wake(ctx context.Context, key domain.TaskID, roomed bool) erro
 		return fmt.Errorf("wake Box %s: %w", key, err)
 	}
 	if h, ok := c.held(b.Host); ok {
-		return h.startHeld(ctx, key)
+		return h.startWoken(ctx, key)
 	}
 	return nil
+}
+
+// startWoken is startHeld for a row wake just marked running, which it puts back to sleep when the host did not start
+// the Box and gave no refusal, so the Box gives its slot back; a refusal put it to sleep with its reason already.
+func (h *holding) startWoken(ctx context.Context, key domain.TaskID) error {
+	err := h.startHeld(ctx, key)
+	var refused domain.BoxRefusal
+	if err == nil || errors.As(err, &refused) {
+		return err
+	}
+	moved := h.c.cfg.Boxes.MoveBox(context.WithoutCancel(ctx), key, domain.HeldBoxRunning, domain.HeldBoxAsleep, "", h.c.cfg.Clock.Now())
+	if moved != nil && !errors.Is(moved, domain.ErrNotFound) {
+		return errors.Join(err, fmt.Errorf("put Box %s back to sleep: %w", key, moved))
+	}
+	return err
 }
 
 func (c *Control) heldRow(ctx context.Context, key domain.TaskID) (domain.Box, error) {

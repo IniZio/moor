@@ -111,17 +111,19 @@ func (h *holding) noteQueued(ctx context.Context, t domain.Task, why string) {
 }
 
 // wakeIn wakes the asleep Box t holds, by the one wake path and in the slot the pass kept for it, then starts t in it.
-// A wake the host refuses fails t with why; the next pass gives the Box back.
-func (h *holding) wakeIn(ctx context.Context, t domain.Task) {
-	err := h.c.wake(ctx, t.InBox, true)
+// A wake the host refuses fails t with why; the next pass gives the Box back. One the host did not do leaves t queued
+// in the Box it still holds, with a note, for the next pass.
+func (h *holding) wakeIn(ctx context.Context, w wakeLine) {
+	err := h.c.wake(ctx, w.t.InBox, true)
 	var refused domain.BoxRefusal
 	switch {
 	case errors.As(err, &refused):
-		h.failQueued(ctx, t, string(refused))
+		h.failQueued(ctx, w.t, string(refused))
 	case err != nil:
-		h.log.Info("Box of a queued task not woken", "task", t.ID, "err", err)
+		h.log.Info("Box of a queued task not woken", "task", w.t.ID, "err", err)
+		h.noteQueued(ctx, w.t, fmt.Sprintf("Box %s did not wake this time, as its host did not start it. The task starts once the Box wakes.", w.box))
 	default:
-		h.startIn(ctx, t)
+		h.startIn(ctx, w.t)
 	}
 }
 
