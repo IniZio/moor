@@ -130,7 +130,17 @@ func (b displayBox) waitTerminal(t *testing.T) {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
+	t.Logf("the desktop's programs and the log's end:\n%s", b.desktopState())
 	t.Errorf("15 s after the click the windows are %q, want a terminal", win)
+}
+
+// desktopState lists the desktop's programs with seconds run and resident KiB, then the last 30 lines of its log: whether the terminal started.
+func (b displayBox) desktopState() string {
+	out, err := exec.Command("docker", "exec", b.box, "sh", "-c", `ps -eo pid,etimes,rss,args | grep -E '[l]xterminal|[t]int2|[o]penbox|[X]vfb|[i]desk|[b]ox-desktop'; tail -n 30 /run/user/$(id -u)/desktop.log`).CombinedOutput()
+	if err != nil {
+		return fmt.Sprintf("%s(%v)", out, err)
+	}
+	return string(out)
 }
 
 func (b displayBox) browserAboveThePanel(t *testing.T) {
