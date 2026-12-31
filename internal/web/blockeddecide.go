@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -51,4 +53,45 @@ func (s *server) rowNow(r *http.Request) (blockedRowView, bool) {
 		}
 	}
 	return blockedRowView{}, false
+}
+
+// allowTaskSpec saves the request's line to the spec the task runs from. Its toast names the version.
+func (s *server) allowTaskSpec(w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person) {
+	got, err := s.deps.Blocked.AllowTaskSpec(r.Context(), ids, by)
+	var stale *domain.StaleSettingsError
+	switch {
+	case errors.As(err, &stale), errors.Is(err, domain.ErrStaleSettings):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "The saved task changed while saving. Choose Allow again."})
+		return
+	case errors.Is(err, domain.ErrRefused):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	case err != nil:
+		blockedError(w, r, err)
+		return
+	}
+	msg := fmt.Sprintf("Added %s to %s as v%d. This task uses it from now on.", got.Line.Host, got.File, got.Version)
+	s.decided(w, r, msg, map[string]any{"decision": string(domain.AllowedTaskSpec), "file": got.File, "version": got.Version})
+}
+
+// allowBox saves the request's line to the lines of the Box it was refused in. Its toast names the version.
+func (s *server) allowBox(w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person) {
+	got, err := s.deps.Blocked.AllowBox(r.Context(), ids, by)
+	var stale *domain.StaleSettingsError
+	switch {
+	case errors.As(err, &stale), errors.Is(err, domain.ErrStaleSettings):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "This Box's lines changed while saving. Choose Allow again."})
+		return
+	case errors.Is(err, domain.ErrNotBoxOwner):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only the person who made this Box allows for it."})
+		return
+	case errors.Is(err, domain.ErrRefused):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	case err != nil:
+		blockedError(w, r, err)
+		return
+	}
+	msg := fmt.Sprintf("Added %s to the lines of this Box as v%d. Allowed for this Box. It lasts until the Box is deleted.", got.Line.Host, got.Version)
+	s.decided(w, r, msg, map[string]any{"decision": string(domain.AllowedBox), "host": got.Line.Host.String(), "box": got.Box, "version": got.Version})
 }

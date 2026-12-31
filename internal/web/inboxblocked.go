@@ -52,7 +52,8 @@ type blockedScope struct {
 }
 
 // fillBlocked sets the card of a scope's refused hosts: a row per host with its own choices, and the choices that
-// settle every listed host at once. The Box is a choice of a card of one task, to maker of that task's Box.
+// settle every listed host at once. The Box is a choice of a card of one task, to maker of that task's Box, and the
+// saved task one of a card whose runs started from a version kept in moor.
 func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org orgRuleOf, maker bool) {
 	t, hosts := it.Task, it.Hosts()
 	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(it.Blocked[0].ID), 10)
@@ -64,9 +65,11 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org org
 		return
 	}
 	uncovered := func(b domain.BlockedRequest) bool { return org.of(b.Host, b.Port) == "" }
+	written := slices.ContainsFunc(it.On(), func(t domain.Task) bool { return t.SpecVersion > 0 })
 	scopes := []blockedScope{
 		{"allow_task", "This task", "this task", domain.BlockedRequest.AllowsForTask, func(n int) bool { return n == 1 }},
 		{"allow_box", "This Box", "this Box", func(b domain.BlockedRequest) bool { return b.AllowsForBox() && uncovered(b) }, func(n int) bool { return n == 1 && maker && len(it.On()) == 1 }},
+		{"allow_task_spec", "This saved task", specName(t), domain.BlockedRequest.AllowsForBox, func(int) bool { return t.Spec != nil && written }},
 		{"allow_repo", "This repository", t.Repo.Name(), func(b domain.BlockedRequest) bool { return b.AllowsForRepo() && uncovered(b) }, func(int) bool { return true }},
 	}
 	offered := map[string]bool{}
@@ -125,7 +128,7 @@ func blockedHostRow(h domain.BlockedHost, t domain.Task, scopes []blockedScope) 
 }
 
 // widest ranks the Allow choices by how far they reach.
-var widest = map[string]int{"allow_repo": 0, "allow_box": 1, "allow_task": 2}
+var widest = map[string]int{"allow_repo": 0, "allow_task_spec": 1, "allow_box": 2, "allow_task": 3}
 
 func hostTasks(h domain.BlockedHost) int {
 	var ids []domain.TaskID
@@ -161,7 +164,7 @@ func (c *capture) WriteHeader(status int) { c.status = status }
 
 var inboxDecisions = map[domain.Decision]string{
 	domain.AllowedForTask: "Allowed for this task.", domain.AllowedRepo: "Allowed for the repository.",
-	domain.AllowedBox: "Allowed for this Box.", domain.Dismissed: "Dismissed.",
+	domain.AllowedTaskSpec: "Allowed for the saved task.", domain.AllowedBox: "Allowed for this Box.", domain.Dismissed: "Dismissed.",
 	domain.DismissedRepo: "Dismissed for the repository.",
 }
 

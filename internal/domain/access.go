@@ -324,8 +324,7 @@ const (
 	AllowedForTask Decision = "allowed_task"
 	// AllowedRepo is an Allow saved to the spec of the task's repository, which every task on it reads.
 	AllowedRepo Decision = "allowed_repo"
-	// AllowedTaskSpec is an Allow saved as a permissions.hosts line of the spec the task runs from, before Allow wrote
-	// to the Box: a row decided so still carries its line to its run.
+	// AllowedTaskSpec is an Allow saved as a permissions.hosts line of the spec the task runs from.
 	AllowedTaskSpec Decision = "allowed_task_spec"
 	// AllowedBox is an Allow saved as a permissions.hosts line of the Box the request was refused in.
 	AllowedBox Decision = "allowed_box"

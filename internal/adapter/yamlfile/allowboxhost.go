@@ -9,7 +9,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// AllowBoxHost joins line to the permissions.hosts of a Box's lines by an edit of that key alone, so every other line
+// AllowBoxHost joins line to the permissions.hosts of a Box's lines or a saved task by an edit of that key alone, so every other line
 // stays as typed. A host listed keeps what it allows and gains line's requests. A line that only reads is written as
 // the host alone.
 func AllowBoxHost(text []byte, line domain.HostAllow) ([]byte, error) {

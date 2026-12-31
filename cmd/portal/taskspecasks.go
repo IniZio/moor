@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -318,9 +319,86 @@ func (a asks) treesGained(ctx context.Context, t domain.Task, next []domain.Task
 	return out, nil
 }
 
-// blockedRequests are the settings service's blocked requests, whose Allow, This Box writes through boxSpecs.
+// blockedRequests are the settings service's blocked requests, whose Allow, This saved task writes through asks and
+// Allow, This Box through boxSpecs.
 type blockedRequests struct {
 	*settings.Service
 	asks
 	boxSpecs
+}
+
+// AllowTaskSpec writes the requests' lines into their tasks' saved task as one version and settles them in every task
+// of it, whose rows carry the line to runs already started. Only a person signed in as themselves writes it.
+func (a asks) AllowTaskSpec(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.TaskSpecAllow, error) {
+	rows, t, err := a.specAllowable(ctx, ids, by)
+	if err != nil {
+		return domain.TaskSpecAllow{}, err
+	}
+	cur, err := a.taskSpecOf(ctx, t)
+	if err != nil {
+		return domain.TaskSpecAllow{}, err
+	}
+	text := []byte(cur.Text)
+	for _, b := range rows {
+		line, _ := b.BoxLine()
+		if text, err = yamlfile.AllowBoxHost(text, line); err != nil {
+			return domain.TaskSpecAllow{}, fmt.Errorf("allow %s in %s: %w", b.Request(), cur.File, asProblems(err))
+		}
+	}
+	save := domain.TaskSpecSave{File: cur.File, SettingsSave: domain.SettingsSave{Base: cur.N, Text: string(text), Note: "Allow, This task spec on blocked request " + domain.BlockedNote(rows), By: by}}
+	if _, err := a.taskSpecs.Save(ctx, save); err != nil {
+		return domain.TaskSpecAllow{}, err //nolint:wrapcheck // the service names the spec
+	}
+	scope := domain.BlockedScopeOf(rows)
+	scope.File = t.Spec.File
+	if _, err := a.db.SettleBlocked(ctx, scope, domain.AllowedTaskSpec, string(by), time.Now()); err != nil {
+		return domain.TaskSpecAllow{}, fmt.Errorf("decide blocked requests %v: %w", ids, err)
+	}
+	line, _ := rows[0].BoxLine()
+	return domain.TaskSpecAllow{File: cur.File, Line: line, Version: cur.N + 1}, nil
+}
+
+// specAllowable is the rows of ids, newest first, and the first live task of them, whose saved task takes their lines.
+func (a asks) specAllowable(ctx context.Context, ids []domain.BlockedID, by domain.Person) ([]domain.BlockedRequest, domain.Task, error) {
+	rows, tasks, err := a.blockedRows(ctx, ids)
+	if err != nil {
+		return nil, domain.Task{}, err
+	}
+	i := max(slices.IndexFunc(tasks, func(t domain.Task) bool { return t.State.Live() }), 0)
+	t := tasks[i]
+	switch {
+	case !by.Decides():
+		return rows, t, fmt.Errorf("%w: a person adds the line to %s from here, not the task's agent, its terminal or a service token: sign in as yourself", domain.ErrRefused, domain.DocNounOf(domain.SpecFileOf(t)))
+	case t.Spec == nil:
+		return rows, t, fmt.Errorf("%w: task %s runs no saved task; allow it for its Box", domain.ErrRefused, t.ID)
+	case !t.State.Live():
+		return rows, t, fmt.Errorf("%w: task %s is %s", domain.ErrRefused, t.ID, t.State)
+	case t.SpecVersion == 0:
+		return rows, t, fmt.Errorf("%w: task %s started from %s in the organisation's home, not from a version kept in moor", domain.ErrRefused, t.ID, t.Spec.File)
+	}
+	slices.SortStableFunc(rows, func(x, y domain.BlockedRequest) int { return y.LastAt.Compare(x.LastAt) })
+	return rows, t, nil
+}
+
+func (a asks) blockedRows(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, []domain.Task, error) {
+	var rows []domain.BlockedRequest
+	var tasks []domain.Task
+	for _, id := range ids {
+		b, err := a.db.BlockedRequest(ctx, id)
+		if err != nil {
+			return nil, nil, fmt.Errorf("blocked request %d: %w", id, err)
+		}
+		t, err := a.db.Load(ctx, b.Task)
+		if err != nil {
+			return nil, nil, fmt.Errorf("task %s: %w", b.Task, err)
+		}
+		rows, tasks = append(rows, b), append(tasks, t)
+		if !b.AllowsForBox() || t.SpecRef() != tasks[0].SpecRef() {
+			return nil, nil, fmt.Errorf("%w: %s cannot be allowed in the saved task of task %s", domain.ErrRefused, b.Request(), tasks[0].ID)
+		}
+	}
+	if len(rows) == 0 {
+		return nil, nil, fmt.Errorf("allow in a saved task: no request: %w", domain.ErrNotFound)
+	}
+	return rows, tasks, nil
 }
