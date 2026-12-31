@@ -134,7 +134,7 @@ func (h *holding) endedLine(ctx context.Context, t domain.Task) (wakeLine, bool)
 // the next tick and types nothing.
 func (h *holding) wake(ctx context.Context, w wakeLine) {
 	if w.box != "" {
-		h.wakeIn(ctx, w.t)
+		h.wakeIn(ctx, w)
 		return
 	}
 	if w.t.WantsSlot() {

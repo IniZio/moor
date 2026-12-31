@@ -113,3 +113,31 @@ func TestAGiveBackCountsAsUseOfTheBox(t *testing.T) {
 		t.Fatalf("Box api given back reads task %q used at %v, want none and used now, %v", got.Task, got.UsedAt, k.clock.Now())
 	}
 }
+
+func TestAWakeTheHostDidNotDoLeavesTheTaskQueuedInTheAsleepBox(t *testing.T) {
+	for _, code := range []wire.Code{wire.CodeBusy, wire.CodeCancelled} {
+		t.Run(string(code), func(t *testing.T) { wakeNotDone(t, code) })
+	}
+}
+
+func wakeNotDone(t *testing.T, code wire.Code) {
+	t.Helper()
+	k, b := wakeRig(t, 1)
+	k.link.boxErr = &wire.Error{Code: code, Msg: "not now"}
+	k.queueIn("t1", b.Key)
+	k.place()
+	k.pass()
+	k.place()
+	want := domain.NoteText(domain.PhaseQueuedForMachine, "Box api did not wake this time, as its host did not start it. The task starts once the Box wakes.")
+	if got := k.load("t1"); got.State != domain.Queued || len(k.startsOf("t1")) != 0 || countOf(k.noteTexts("t1"), want) != 1 {
+		t.Fatalf("t1 is %s with %d starts and notes %q, want queued with no start and one note %q", got.State, len(k.startsOf("t1")), k.noteTexts("t1"), want)
+	}
+	if got, _ := k.boxRow(b.Key); got.State != domain.HeldBoxAsleep || got.Task != "t1" {
+		t.Fatalf("Box api reads %s with task %q, want asleep and still t1's", got.State, got.Task)
+	}
+	k.link.boxErr = nil
+	k.place()
+	if starts := k.startsOf("t1"); len(starts) != 1 || !inBoxStart(starts[0], b.Key) || k.heldState(b.Key) != domain.HeldBoxRunning {
+		t.Fatalf("t1 was sent %+v with the Box %s once the host answered, want one start in the woken Box", starts, k.heldState(b.Key))
+	}
+}
