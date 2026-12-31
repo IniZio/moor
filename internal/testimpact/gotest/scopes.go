@@ -57,6 +57,7 @@ var (
 	pathLit   = regexp.MustCompile(`^[A-Za-z0-9_./@~{}*+-]{3,160}$`)
 	testName  = regexp.MustCompile(`^(Test|Example|Fuzz)([^a-z]|$)`)
 	walkNames = map[string]bool{"Walk": true, "WalkDir": true, "Glob": true, "ReadDir": true, "Command": true, "CommandContext": true, "DirFS": true, "Dir": true}
+	scans     = map[string]bool{"Walk": true, "WalkDir": true, "Glob": true}
 	realFS    = set([]string{"os", "filepath", "ioutil", "exec", "http"})
 )
 
@@ -394,7 +395,7 @@ func (p *parsed) mentionsOf(n ast.Node) (names, lits []sited) {
 		case *ast.Ident:
 			add(seenN, &names, x.Name, x.Pos())
 		case *ast.SelectorExpr:
-			if walkNames[x.Sel.Name] && realFS[exprName(x.X)] {
+			if p.walks(x) {
 				add(seenN, &names, testimpact.WalkName, x.Pos())
 			}
 		case *ast.BasicLit:
@@ -405,6 +406,15 @@ func (p *parsed) mentionsOf(n ast.Node) (names, lits []sited) {
 		return true
 	})
 	return names, lits
+}
+
+// walks reports a call that reads or runs over the real file system. Production code counts only when it scans a directory, because
+// a configured root is a path the test names, and the test's own scope holds that path.
+func (p *parsed) walks(x *ast.SelectorExpr) bool {
+	if !walkNames[x.Sel.Name] || !realFS[exprName(x.X)] {
+		return false
+	}
+	return p.test || scans[x.Sel.Name]
 }
 
 func stringLit(x *ast.BasicLit) (string, bool) {
