@@ -120,12 +120,12 @@ func TestABlockedCardCountsItsRequestsAndListsEachHostOnceNewestFirst(t *testing
 	for _, h := range c.Hosts {
 		rows = append(rows, h.ID+" "+h.Name+" "+h.Request+" "+h.Tasks+": "+labels(h.Choices))
 	}
-	want := "6 osv.example GET /v1/query : This repository, " +
-		"3 registry.example.org GET / 2 tasks: This repository"
+	want := "6 osv.example GET /v1/query : This repository|This saved task, " +
+		"3 registry.example.org GET / 2 tasks: This repository|This saved task"
 	if got := strings.Join(rows, ", "); got != want {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
-	if got := labels(c.Choices); got != "Dismiss all|Allow all for shop-api*" {
+	if got := labels(c.Choices); got != "Dismiss all|Allow all for shop-api|Allow all for Dependency check*" {
 		t.Errorf("foot = %q", got)
 	}
 	free := inboxCard{Source: "Fix the broken links"}
@@ -146,17 +146,19 @@ func TestEachHostOffersTheChoicesOneOfItsRequestsTakesAndTheFootEveryHosts(t *te
 		name      string
 		it        domain.InboxItem
 		row, foot string
+		maker     bool
 	}{
-		{"a request an ask list holds", blockedItem(savedTask(), refusedAsk()), "This task", "Dismiss all"},
-		{"one an ask list holds in two tasks", asked, "", "Dismiss all"},
-		{"a saved task's refused host", blockedItem(savedTask(), refusedHost()), "This repository|This Box", "Dismiss all|Allow all for shop-api|Allow all for this Box*"},
-		{"a refused host beside an asked request", blockedItem(savedTask(), refusedHost(), refusedAsk()), "This repository|This Box|This task", "Dismiss all|Allow all for shop-api|Allow all for this Box*"},
-		{"a saved task read from the home", blockedItem(fromHome, refusedHost()), "This repository|This Box", "Dismiss all|Allow all for shop-api|Allow all for this Box*"},
-		{"a task with no saved task", blockedItem(blockedTask(), refusedHost()), "This repository|This Box", "Dismiss all|Allow all for shop-api|Allow all for this Box*"},
-		{"a task with no saved task beside an asked request", blockedItem(blockedTask(), refusedHost(), refusedAsk()), "This repository|This Box|This task", "Dismiss all|Allow all for shop-api|Allow all for this Box*"},
+		{"a request an ask list holds", blockedItem(savedTask(), refusedAsk()), "This task", "Dismiss all", false},
+		{"one an ask list holds in two tasks", asked, "", "Dismiss all", false},
+		{"a saved task's refused host", blockedItem(savedTask(), refusedHost()), "This repository|This saved task", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*", false},
+		{"a refused host beside an asked request", blockedItem(savedTask(), refusedHost(), refusedAsk()), "This repository|This saved task|This task", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*", false},
+		{"a saved task read from the home", blockedItem(fromHome, refusedHost()), "This repository", "Dismiss all|Allow all for shop-api*", false},
+		{"a saved task's refused host to the Box's maker", blockedItem(savedTask(), refusedHost()), "This repository|This saved task|This Box", "Dismiss all|Allow all for shop-api|Allow all for Dependency check|Allow all for this Box*", true},
+		{"a task with no saved task", blockedItem(blockedTask(), refusedHost()), "This repository|This Box", "Dismiss all|Allow all for shop-api|Allow all for this Box*", true},
+		{"a task with no saved task beside an asked request", blockedItem(blockedTask(), refusedHost(), refusedAsk()), "This repository|This Box|This task", "Dismiss all|Allow all for shop-api|Allow all for this Box*", true},
 	} {
 		var c inboxCard
-		fillBlocked(context.Background(), &c, tc.it, nil, true)
+		fillBlocked(context.Background(), &c, tc.it, nil, tc.maker)
 		if len(c.Hosts) != 1 || labels(c.Hosts[0].Choices) != tc.row || labels(c.Choices) != tc.foot {
 			t.Errorf("%s offers %+v and %q, want %q and %q", tc.name, c.Hosts, labels(c.Choices), tc.row, tc.foot)
 		}

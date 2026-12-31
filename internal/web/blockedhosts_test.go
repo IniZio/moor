@@ -54,13 +54,16 @@ func TestAHostAnOrgRuleCoversOffersNoRepositoryAndSaysWhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := out.String()
-	for _, want := range []string{"The org rule google-storage-buckets covers storage.googleapis.com; add the path there in Settings.", `href="/settings"`} {
+	for _, want := range []string{"The org rule google-storage-buckets covers storage.googleapis.com; add the path there in Settings", `href="/settings"`, "allow_task_spec"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the card lacks %q:\n%s", want, html)
 		}
 	}
-	if strings.Contains(html, "allow_repo") || strings.Contains(html, "allow_box") {
-		t.Errorf("the card offers the repository or the Box for a host an org rule covers:\n%s", html)
+	if strings.Contains(html, "allow_repo") {
+		t.Errorf("the card offers the repository for a host an org rule covers:\n%s", html)
+	}
+	if strings.Contains(html, "allow_box") {
+		t.Errorf("the card offers the Box for a host an org rule covers:\n%s", html)
 	}
 	other := runView{Blocked: blockedOf(blockedHostsList(1), blockedSpecTask, org, true)}
 	out.Reset()
@@ -145,6 +148,22 @@ func TestThisBoxIsOfferedToItsMakerAloneAndSaysItLastsUntilTheBoxIsDeleted(t *te
 	}
 	if got := labels(held, prompt, true); len(got) != 1 || got["allow_task"] != "This task: Only this request, for this task." {
 		t.Errorf("a request an ask entry holds offers %v, not one This task", got)
+	}
+}
+
+func TestASavedTaskChoiceIsOfferedOnlyOnARunOfOneAndSaysEveryTaskFromItGetsIt(t *testing.T) {
+	refused := blockedHostsList(1)[0]
+	saved := map[string]string{}
+	for _, c := range choicesOf(refused, blockedSpecTask, nil, false) {
+		saved[c.Action] = c.Label + ": " + c.Says
+	}
+	if got := saved["allow_task_spec"]; got != "This saved task: Every read on host-0.example.com, for every task from Dependency check. This task gets it now." {
+		t.Errorf("a saved task's choice reads %q", got)
+	}
+	for _, c := range choicesOf(refused, domain.Task{Repo: blockedSpecTask.Repo}, nil, true) {
+		if c.Action == "allow_task_spec" {
+			t.Error("a task with no saved task is offered a saved task")
+		}
 	}
 }
 

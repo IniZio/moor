@@ -360,6 +360,54 @@ func (a *app) blockedIDs(task domain.TaskID) []int64 {
 	return ids
 }
 
+func (a *app) sweepRun(id domain.TaskID, v int) {
+	run := fromSpec(seeded(string(id), 10, domain.Running, "Mia"), "cve-sweep")
+	run.SpecVersion = v
+	a.seed(run)
+}
+
+func TestOneAllowFromTheInboxSettlesAHostRefusedInEveryRunOfASavedTask(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	a.sweepTask("51", advisorySpec)
+	ids := []domain.TaskID{"51", "52", "53", "54", "55", "56"}
+	for i, id := range ids {
+		if i > 0 {
+			a.sweepRun(id, 1)
+		}
+		a.report(tk, id, fontsReport)
+	}
+	a.report(tk, "41", fontsReport)
+	putWatch(a, "Mia", domain.SpecScope("cve-sweep"), "all", "").has(t, http.StatusOK)
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(2))
+	mia := inboxDetails(a, "Mia")
+	mia.has(t, http.StatusOK, ">Blocked requests<", "6 tasks", ">Allow all for cve-sweep<")
+	if n := strings.Count(mia.body, ">fonts.example.com<"); n != 2 {
+		t.Fatalf("the Inbox lists fonts.example.com %d times, want once for the saved task and once for task 41", n)
+	}
+
+	res := inboxDecide(a, "56", a.blockedIDs("53")[0], "allow_task_spec", true)
+	res.has(t, http.StatusOK, "Allowed for the saved task.", oobWaiting(1), "Allowed for the saved task</span>", `data-item="blocked-41"`)
+	res.lacks(t, "cve-sweep needs")
+	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
+	if err != nil || v.N != 2 || strings.Count(v.Text, "fonts.example.com") != 1 {
+		t.Fatalf("%s v%d (%v), want one more version with the host once:\n%s", sweepFile, v.N, err, v.Text)
+	}
+	after := inboxOf(a, "Mia")
+	after.has(t, http.StatusOK, waiting(1))
+	after.lacks(t, "cve-sweep needs")
+	for _, id := range ids {
+		a.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this saved task")
+	}
+	a.sweepRun("57", 2)
+	for _, id := range append(ids, "57") {
+		if _, ok := hostRule(a.boxPolicy(tk, id), "fonts.example.com"); !ok {
+			t.Errorf("task %s, 57 started after the Allow, is refused fonts.example.com, which would ask again", id)
+		}
+	}
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(1))
+}
+
 const cdnReport = "{\"task\":\"41\",\"host\":\"cdn.example.com\",\"port\":443,\"method\":\"GET\",\"path\":\"/lib.js\",\"entry\":\"GET /lib.js\",\"reason\":\"host_not_allowed\"}"
 
 func TestAllowAllForTheRepositorySavesEveryListedHostInOneVersion(t *testing.T) {

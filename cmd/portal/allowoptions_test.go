@@ -62,6 +62,113 @@ func TestAnAskListRowOffersThisTaskAlone(t *testing.T) {
 	a.decideOn("41", 0, "allow_box").has(t, http.StatusConflict)
 }
 
+func TestThisTaskSpecOnASavedSpecSavesItsNextVersionAndTheRunGetsTheHostAtItsNextPolicyRead(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	a.sweepTask("51", advisorySpec)
+	other := fromSpec(seeded("52", 5, domain.Running, "Mia"), "cve-sweep")
+	other.SpecVersion = 1
+	a.seed(other)
+	a.report(tk, "51", fontsReport)
+	before := a.current()
+	if _, ok := hostRule(a.boxPolicy(tk, "51"), "fonts.example.com"); ok {
+		t.Fatal("fonts.example.com is allowed before the Allow")
+	}
+	a.pressAs("Ana", "51", 0, "allow_task_spec").has(t, http.StatusOK, "Added fonts.example.com to tasks/cve-sweep.yaml as v2")
+	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
+	if err != nil || v.N != 2 || !strings.Contains(v.Text, "    - fonts.example.com\n") || v.SavedBy != "Ana" ||
+		v.Note != "Allow, This task spec on blocked request fonts.example.com GET /css of task #51" {
+		t.Fatalf("%s v%d by %s, note %q (%v):\n%s", sweepFile, v.N, v.SavedBy, v.Note, err, v.Text)
+	}
+	r, ok := hostRule(a.boxPolicy(tk, "51"), "fonts.example.com")
+	if !ok || r.Credential != "" || !slices.Equal(r.Allow, []string{"GET|HEAD /**"}) {
+		t.Errorf("task 51's fonts.example.com rule %+v (%v), want the host line with no credential", r, ok)
+	}
+	if _, ok := hostRule(a.boxPolicy(tk, "52"), "fonts.example.com"); ok {
+		t.Error("task 52, also running from v1, got the host")
+	}
+	if got := a.loadTask("51"); got.SpecVersion != 1 {
+		t.Errorf("task 51 moved to spec v%d", got.SpecVersion)
+	}
+	if after := a.current(); after.Version != before.Version {
+		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
+	}
+	page := a.do(get("Mia", "/tasks/51"))
+	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this saved task")
+	page.lacks(t, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`)
+}
+
+func TestThisTaskSpecOnAForgeHostWritesTheRefusedRequestAndOffersNoRepository(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	a.sweepTask("51", advisorySpec)
+	a.report(tk, "51", dependabotReport)
+	page := a.do(get("Mia", "/tasks/51"))
+	page.has(t, http.StatusOK, ">This saved task<")
+	page.lacks(t, "&#34;allow_repo&#34;", ">Always<")
+	a.pressAs("Ana", "51", 0, "allow_task_spec").has(t, http.StatusOK, "Added api.github.com")
+	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
+	if err != nil || v.N != 2 || !strings.Contains(v.Text, "GET /advisories/**") || !strings.Contains(v.Text, "GET /repos/example-org/shop-web/dependabot/alerts") {
+		t.Fatalf("%s v%d (%v):\n%s", sweepFile, v.N, err, v.Text)
+	}
+	allowed := false
+	for _, r := range rulesFor(a.boxPolicy(tk, "51"), "api.github.com") {
+		allowed = allowed || slices.Contains(r.Allow, "GET /repos/example-org/shop-web/dependabot/alerts")
+	}
+	if !allowed {
+		t.Error("the run's policy does not allow the refused request on api.github.com")
+	}
+}
+
+// pressOn presses a choice on the task's blocked row of host as who.
+func (a *app) pressOn(who, task, host, action string) reply {
+	a.t.Helper()
+	var snap blockedSnap
+	got := a.do(get("Mia", "/api/tasks/"+task))
+	if err := json.Unmarshal([]byte(got.body), &snap); err != nil {
+		a.t.Fatalf("snapshot %v: %s", err, got.body)
+	}
+	for _, b := range snap.Blocked {
+		if strings.HasPrefix(b.Request, host) {
+			path := "/api/tasks/" + task + "/blocked/" + strconv.FormatInt(b.ID, 10)
+			return a.do(req{method: http.MethodPost, path: path, person: who, form: map[string][]string{"action": {action}}, headers: map[string]string{"HX-Request": "true"}})
+		}
+	}
+	a.t.Fatalf("task %s has no blocked row of %s: %s", task, host, got.body)
+	return reply{}
+}
+
+func TestASavedTaskRunAPersonStartedOffersTheSavedTaskAndTheBoxAndEachWritesItsOwnDocument(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: sweepFile, Text: advisorySpec, By: "Ken"}); err != nil {
+		t.Fatal(err)
+	}
+	run := fromSpec(seeded("51", 5, domain.Running, "Mia"), "cve-sweep")
+	run.StartedBy, run.Event, run.SpecVersion = "Mia", nil, 1
+	a.seed(run)
+	a.report(tk, "51", fontsReport)
+	a.report(tk, "51", cdnReport)
+	a.do(get("Mia", "/tasks/51")).has(t, http.StatusOK, ">This saved task<", ">This Box<", "&#34;action&#34;:&#34;allow_task_spec&#34;", "&#34;action&#34;:&#34;allow_box&#34;")
+	a.do(get("Ana", "/tasks/51")).lacks(t, ">This Box<")
+
+	a.pressOn("Mia", "51", "fonts.example.com", "allow_task_spec").has(t, http.StatusOK, "Added fonts.example.com to tasks/cve-sweep.yaml as v2")
+	a.pressOn("Mia", "51", "cdn.example.com", "allow_box").has(t, http.StatusOK, "Added cdn.example.com to the lines of this Box as v1")
+	spec, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
+	if err != nil || spec.N != 2 || !strings.Contains(spec.Text, "fonts.example.com") || strings.Contains(spec.Text, "cdn.example.com") {
+		t.Errorf("%s v%d (%v), want v2 with fonts.example.com alone:\n%s", sweepFile, spec.N, err, spec.Text)
+	}
+	lines, err := a.store().LatestTaskSpec(context.Background(), domain.BoxSpecFile("51"))
+	if err != nil || lines.N != 1 || !strings.Contains(lines.Text, "cdn.example.com") || strings.Contains(lines.Text, "fonts.example.com") {
+		t.Errorf("the Box's lines v%d (%v), want v1 with cdn.example.com alone:\n%s", lines.N, err, lines.Text)
+	}
+	for _, host := range []string{"fonts.example.com", "cdn.example.com"} {
+		if _, ok := hostRule(a.boxPolicy(tk, "51"), host); !ok {
+			t.Errorf("task 51 is refused %s after its Allow", host)
+		}
+	}
+}
+
 func TestThisBoxOnAForgeHostWritesTheRefusedRequestAndOffersNoRepository(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
