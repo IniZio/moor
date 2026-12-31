@@ -342,7 +342,7 @@ func (f *Fake) deviceCode(w http.ResponseWriter, r *http.Request) {
 	f.id.devices[code] = &device{login: f.id.next}
 	reply(w, http.StatusOK, map[string]any{
 		"device_code": code, "user_code": fmt.Sprintf("FAKE-%04d", f.id.n), "verification_uri": "http://" + r.Host + "/login/device",
-		"expires_in": 900, "interval": 1,
+		"expires_in": 900, "interval": 0,
 	})
 }
 

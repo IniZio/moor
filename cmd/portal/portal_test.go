@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/secretbox"
 	"github.com/IniZio/moor/internal/adapter/store"
@@ -52,7 +53,7 @@ func newAppWith(t *testing.T, ctx context.Context, dsn string, opts ...func(*con
 	if err != nil || len(key) != secretbox.KeySize {
 		t.Fatalf("test key: %v", err)
 	}
-	cfg := config{listen: "127.0.0.1:0", database: dsn, userHeader: userHeader, orgName: "example-org", secretKey: key}
+	cfg := config{listen: "127.0.0.1:0", database: dsn, userHeader: userHeader, orgName: "example-org", secretKey: key, streamPoll: 100 * time.Millisecond}
 	for _, opt := range opts {
 		opt(&cfg)
 	}

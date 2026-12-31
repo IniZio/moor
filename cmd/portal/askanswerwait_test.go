@@ -59,9 +59,10 @@ func (r *claimRig) applyAnswerHeld(ask domain.Ask) (*heldLock, <-chan error) {
 func TestAnApplyWhoseAnswerWaitsPastFiveSecondsIsStillRecorded(t *testing.T) {
 	t.Parallel()
 	r := newClaimRig(t, store.DefaultMaxConns, 0)
+	r.a.limits.answer = 500 * time.Millisecond
 	ask := r.proposal()
 	answers, done := r.applyAnswerHeld(ask)
-	time.Sleep(answerWithin + time.Second)
+	time.Sleep(r.a.limits.answering() + 500*time.Millisecond)
 	answers.release()
 	if err := <-done; err != nil {
 		t.Errorf("the Apply: %v, want it recorded", err)
@@ -102,6 +103,7 @@ func TestAnApplyAfterASavedApplyWhoseAnswerFailedIsStale(t *testing.T) {
 func TestAnApplyWhoseSaveRunsOutOfTimeSaysSoPlainly(t *testing.T) {
 	t.Parallel()
 	r := newClaimRig(t, store.DefaultMaxConns, 0)
+	r.a.limits.save = 1500 * time.Millisecond
 	ask := r.proposal()
 	saves := holdLock(t, r.dsn, "LOCK TABLE task_specs IN SHARE ROW EXCLUSIVE MODE")
 	_, err := r.decide(ask, domain.ApplyAnswer)

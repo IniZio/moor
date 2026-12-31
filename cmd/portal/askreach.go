@@ -66,7 +66,7 @@ func (a asks) reachOf(ctx context.Context, t domain.Task, c domain.SpecChange) (
 	if err == nil {
 		r.Already, err = alreadyHeld(t, base.Forge, spec.Forge, changes)
 	}
-	by := time.Now().Add(reachBound)
+	by := time.Now().Add(a.limits.reaching())
 	var before domain.Policy
 	if err == nil {
 		before, err = a.policyBy(ctx, by, t)

@@ -191,12 +191,13 @@ func slowHead(t *testing.T, api string) (front string, slow *atomic.Bool) {
 	return srv.URL, slow
 }
 
-// An Apply waits no longer than reachBound on GitHub for what the run reaches: the version is saved, the press is
+// An Apply waits no longer than its reach bound on GitHub for what the run reaches: the version is saved, the press is
 // answered, and the agent is told it could not be read. GitHub is slow on the Apply's first read alone, the one that
 // judges what the run reaches; without the bound the press waited it out.
 func TestAnApplyWhoseGitHubIsSlowAnswersInTimeSavesTheVersionAndSaysItCouldNotBeRead(t *testing.T) {
 	t.Parallel()
-	r := newHookRig(t, defaultHome())
+	const bound = 500 * time.Millisecond
+	r := newHookRig(t, defaultHome(), func(c *config) { c.askLimits.reach = bound })
 	front, slow := slowHead(t, r.fake.URL())
 	r.setApp(r.appKey)
 	r.do(put("Mia", r.current().Version, appDoc(front))).has(t, http.StatusOK)
@@ -208,8 +209,8 @@ func TestAnApplyWhoseGitHubIsSlowAnswersInTimeSavesTheVersionAndSaysItCouldNotBe
 	slow.Store(true)
 	began := time.Now()
 	r.answerAsk("61", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
-	if took := time.Since(began); took > reachBound+1500*time.Millisecond {
-		t.Errorf("the Apply answered after %v, want within %v and a little", took, reachBound)
+	if took := time.Since(began); took > bound+1500*time.Millisecond {
+		t.Errorf("the Apply answered after %v, want within %v and a little", took, bound)
 	}
 	if v, err := r.store().LatestTaskSpec(context.Background(), "task/61"); err != nil || v.N != 2 {
 		t.Errorf("task/61 is v%d (%v), want v2 saved", v.N, err)

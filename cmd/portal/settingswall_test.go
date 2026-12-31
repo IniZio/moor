@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"golang.org/x/tools/go/packages"
@@ -163,19 +164,27 @@ func TestSettingsWallRefusesEachWayRoundIt(t *testing.T) {
 	}
 }
 
-// loadModule type-checks every package of the module, past tests.
+// loadModule is every package of the module, type-checked past tests, once for all the tests that read it.
 func loadModule(t *testing.T) []*packages.Package {
 	t.Helper()
-	mode := packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports
-	pkgs, err := packages.Load(&packages.Config{Mode: mode, Dir: "../.."}, "./...")
+	pkgs, err := loadedModule()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := packages.PrintErrors(pkgs); n > 0 {
-		t.Fatalf("%d errors loading the module", n)
-	}
 	return pkgs
 }
+
+var loadedModule = sync.OnceValues(func() ([]*packages.Package, error) {
+	mode := packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports
+	pkgs, err := packages.Load(&packages.Config{Mode: mode, Dir: "../.."}, "./...")
+	if err != nil {
+		return nil, fmt.Errorf("load the module: %w", err)
+	}
+	if n := packages.PrintErrors(pkgs); n > 0 {
+		return nil, fmt.Errorf("%d errors loading the module", n)
+	}
+	return pkgs, nil
+})
 
 // wallBreaches are the places in files, of the package at path, that read raw repository settings or save settings by a
 // task's own repository.

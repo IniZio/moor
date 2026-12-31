@@ -169,7 +169,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 
 // webConfig is the web handler's config, as cfg gives it, ended when ctx ends.
 func webConfig(ctx context.Context, cfg config) web.Config {
-	return web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, ScreenKey: newTokens(cfg.secretKey).screenKey(), PublicURL: cfg.publicURL, Build: cfg.build, ReleaseURL: cfg.runnerReleaseURL, DirectSignIn: cfg.signIn.mode == signInOIDC, Stopping: ctx.Done()}
+	return web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, ScreenKey: newTokens(cfg.secretKey).screenKey(), PublicURL: cfg.publicURL, Build: cfg.build, ReleaseURL: cfg.runnerReleaseURL, DirectSignIn: cfg.signIn.mode == signInOIDC, Poll: cfg.streamPoll, Stopping: ctx.Done()}
 }
 
 // callEach is one call that calls each of fns, in order.

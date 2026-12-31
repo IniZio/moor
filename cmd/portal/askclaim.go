@@ -1,13 +1,18 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/repospec"
+	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/taskspec"
 )
 
 // A decision on an ask has two parts. Before its first write (the reads, the checks and GitHub's answer on the trees a
@@ -36,6 +41,14 @@ const (
 	// saved spec's new version.
 	afterWithin = 30 * time.Second
 )
+
+// askLimits are the bounds of a decision's save, of its answer's write and of its read of what the run reaches, each its
+// constant when zero. A test that waits one out sets it short, and the leases stay as the constants make them.
+type askLimits struct{ save, answer, reach time.Duration }
+
+func (l askLimits) saving() time.Duration    { return cmp.Or(l.save, saveWithin) }
+func (l askLimits) answering() time.Duration { return cmp.Or(l.answer, answerWithin) }
+func (l askLimits) reaching() time.Duration  { return cmp.Or(l.reach, reachBound) }
 
 // errDecidingNow refuses a decider that finds another's claim on the ask, at once and never after a wait.
 var errDecidingNow = domain.ErrDecidingNow
@@ -111,7 +124,7 @@ func (e answerWriteError) Unwrap() error { return e.error }
 // answerAsk records answer on the ask, under the decider's claim when it holds one, on a write of its own limit: what
 // is left of the claim, and never less than answerWithin. The store refuses a write once the claim ran out.
 func (a asks) answerAsk(ctx context.Context, task domain.TaskID, id int64, answer, decision string, by domain.Person) (domain.Ask, error) {
-	w, cancel := context.WithTimeout(context.WithoutCancel(ctx), max(answerWithin, time.Until(a.claim.Ends)))
+	w, cancel := context.WithTimeout(context.WithoutCancel(ctx), max(a.limits.answering(), time.Until(a.claim.Ends)))
 	defer cancel()
 	var got domain.Ask
 	var err error
@@ -150,7 +163,7 @@ func tellNothing(context.Context) {}
 // saveApplied saves the proposal ask of t as the version after its base, each kind to its own document, under its own
 // limit, and gives what the save tells once the answer is recorded.
 func (a asks) saveApplied(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) (afterSave, error) {
-	ctx, cancel := context.WithTimeout(ctx, saveWithin)
+	ctx, cancel := context.WithTimeout(ctx, a.limits.saving())
 	defer cancel()
 	tell, err := a.saveKind(ctx, t, ask, by, sight)
 	return tell, saveOutcome(ctx, ask, err)
@@ -186,4 +199,8 @@ func (a asks) decisionLine(ctx context.Context, t domain.Task, ask domain.Ask, a
 	ctx, cancel := context.WithTimeout(ctx, promptsWithin)
 	defer cancel()
 	return a.allowPrompts(ctx, t, ask, by)
+}
+
+func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo, linkReach{}, nil, nil, cfg.askLimits}
 }

@@ -242,7 +242,7 @@ func (a asks) linkReads(ctx context.Context, t domain.Task, repo domain.Repo, si
 // saveLink saves the link ask holds as the version after its base, and gives the version that holds it. A base gone
 // stale whose newest version links the channel already is the link saved before, by a run that stopped after its save.
 func (a asks) saveLink(ctx context.Context, ask domain.Ask, channel string, by domain.Person) (int, error) {
-	ctx, cancel := context.WithTimeout(ctx, saveWithin)
+	ctx, cancel := context.WithTimeout(ctx, a.limits.saving())
 	defer cancel()
 	note := fmt.Sprintf("Linked to Slack channel %s by ask #%d of task #%s", channel, ask.ID, ask.Task)
 	saved, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: ask.Spec.Repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})

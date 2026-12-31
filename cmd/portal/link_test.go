@@ -123,10 +123,11 @@ func TestTwoReplicasOnOneDatabaseStartEachTaskOnce(t *testing.T) {
 
 func TestADrainedMachineTakesNoTaskAndARevokedOneFailsItsTasks(t *testing.T) {
 	t.Parallel()
-	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0")
+	p := startReplica(t, pgtest.DSN(t), "127.0.0.1:0", func(c *config) { c.linkTick = 50 * time.Millisecond })
 	p.withRepos()
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")
+	m.promptWait = 50 * time.Millisecond
 	m.run(t, p.addr)
 	running := p.startTask("first")
 	eventually(t, "the task running", stateIs(t, db, running, domain.Running))

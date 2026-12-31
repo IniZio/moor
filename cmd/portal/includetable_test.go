@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/github"
+	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -41,17 +43,7 @@ func TestAReportThatIncludesTheCasesTableOpensWithItDrawnAndMakesTheTablesVersio
 	id, m := runningTask(t, p)
 	ctx := context.Background()
 	_, db := p.tasks()
-	tk, err := db.Load(ctx, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: tk.SpecVersion, Text: shotsSpec, By: "Mia", At: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
-	tk.SpecVersion++
-	if _, err := db.Save(ctx, domain.TaskWrite{Task: tk}); err != nil {
-		t.Fatal(err)
-	}
+	declareOwnSpec(t, db, id, shotsSpec)
 	m.host.Put("/share/report/index.md", "# Checks\n\nThe shop was checked.\n\n![[cases]]\n")
 	m.host.Put("/share/report/cases.json", `[{"case":"login","shots":["shots/a.png"],"result":"Pass"},{"case":"export","result":"Fail","note":"the file is empty"}]`)
 	m.host.Put("/share/report/shots/a.png", "PNG one")
@@ -94,17 +86,7 @@ func TestAnHTMLCheckPageWithAnIncludingReportBesideItKeepsTheTableDrawn(t *testi
 	id, m := runningTask(t, p)
 	ctx := context.Background()
 	_, db := p.tasks()
-	tk, err := db.Load(ctx, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: tk.SpecVersion, Text: shotsSpec, By: "Mia", At: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
-	tk.SpecVersion++
-	if _, err := db.Save(ctx, domain.TaskWrite{Task: tk}); err != nil {
-		t.Fatal(err)
-	}
+	declareOwnSpec(t, db, id, shotsSpec)
 	m.host.Put("/share/report/index.html", "<h1>Check page</h1>")
 	m.host.Put("/share/report/index.md", "![[cases]]\n\nBuild aaaabbbb · [Technical log](log.md)\n")
 	m.host.Put("/share/report/log.md", "# Log\n")
@@ -124,17 +106,33 @@ func TestAnHTMLCheckPageWithAnIncludingReportBesideItKeepsTheTableDrawn(t *testi
 // declareShots makes shotsSpec the spec of task id.
 func declareShots(t *testing.T, p *replica, id domain.TaskID) {
 	t.Helper()
-	ctx := context.Background()
 	_, db := p.tasks()
+	declareOwnSpec(t, db, id, shotsSpec)
+}
+
+// declareOwnSpec stores text as the own spec of task id and points the task at it. The runner writes to a running task,
+// so each try reads the task again and a save that finds it moved is made once more.
+func declareOwnSpec(t *testing.T, db *store.Store, id domain.TaskID, text string) {
+	t.Helper()
+	ctx := context.Background()
 	tk, err := db.Load(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: tk.SpecVersion, Text: shotsSpec, By: "Mia", At: time.Now()}); err != nil {
+	saved, err := db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: tk.SpecVersion, Text: text, By: "Mia", At: time.Now()})
+	if err != nil {
 		t.Fatal(err)
 	}
-	tk.SpecVersion++
-	if _, err := db.Save(ctx, domain.TaskWrite{Task: tk}); err != nil {
+	for range 50 {
+		if tk, err = db.Load(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		tk.SpecVersion = saved.N
+		if _, err = db.Save(ctx, domain.TaskWrite{Task: tk}); !errors.Is(err, domain.ErrStaleVersion) {
+			break
+		}
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 }
