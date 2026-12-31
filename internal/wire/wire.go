@@ -119,14 +119,15 @@ const (
 type Code string
 
 const (
-	CodeUnknownOp  Code = "unknown_op"
-	CodeBadRequest Code = "bad_request"
-	CodeForbidden  Code = "forbidden"
-	CodeBusy       Code = "busy"
-	CodeDraining   Code = "draining"
-	CodeCancelled  Code = "cancelled"
-	CodeRefused    Code = "refused"
-	CodeInternal   Code = "internal"
+	CodeUnknownOp   Code = "unknown_op"
+	CodeBadRequest  Code = "bad_request"
+	CodeForbidden   Code = "forbidden"
+	CodeBusy        Code = "busy"
+	CodeDraining    Code = "draining"
+	CodeCancelled   Code = "cancelled"
+	CodeRefused     Code = "refused"
+	CodeInternal    Code = "internal"
+	CodeWarmMissing Code = "warm_missing" // a Box start whose warm state is not on the host
 )
 
 // Error is a failure the peer reported. errors.Is(err, &Error{Code: c}) matches on the code alone.

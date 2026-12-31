@@ -46,8 +46,8 @@ func (d *Docker) RemoveWarm(ctx context.Context, keys []string) (WarmRemoval, er
 			out.Gone = append(out.Gone, g)
 		}
 	}
-	left, err := d.removeLeftovers(ctx)
-	out.Leftovers = left
+	left, half, err := d.removeLeftovers(ctx)
+	out.Leftovers, out.Gone = left, append(out.Gone, half...)
 	return out, errors.Join(append(errs, err)...)
 }
 
@@ -137,14 +137,14 @@ func (d *Docker) volumeBytes(ctx context.Context, images []string, volume string
 
 // removeLeftovers clears what a warm build that died left: the build Box and its network and volumes, and a warm state
 // with only one of its two objects. It does nothing while a build runs, since that build's objects look the same.
-func (d *Docker) removeLeftovers(ctx context.Context) ([]string, error) {
+func (d *Docker) removeLeftovers(ctx context.Context) ([]string, []WarmGone, error) {
 	if !d.warming.TryLock() {
-		return nil, nil
+		return nil, nil, nil
 	}
 	defer d.warming.Unlock()
 	left, err := d.builder().clear(ctx)
-	half, herr := d.removeHalfStates(ctx)
-	return append(left, half...), errors.Join(err, herr)
+	half, gone, herr := d.removeHalfStates(ctx)
+	return append(left, half...), gone, errors.Join(err, herr)
 }
 
 type warmHalf struct{ image, volume string }
@@ -183,22 +183,28 @@ func (d *Docker) warmObjects(ctx context.Context) (map[string]*warmHalf, error) 
 	return byKey, nil
 }
 
-// removeHalfStates removes the image or the volume of a key that lacks the other, when no container uses it.
-func (d *Docker) removeHalfStates(ctx context.Context) ([]string, error) {
+// removeHalfStates removes the image or the volume of a key that lacks the other, when no container uses it, and
+// names each such state gone.
+func (d *Docker) removeHalfStates(ctx context.Context) ([]string, []WarmGone, error) {
 	byKey, err := d.warmObjects(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []string
+	var states []WarmGone
 	var errs []error
 	for _, key := range slices.Sorted(maps.Keys(byKey)) {
-		gone, err := d.removeHalf(ctx, byKey[key])
+		h := byKey[key]
+		gone, err := d.removeHalf(ctx, h)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("remove the half of the warm state %s: %w", key, err))
 		}
+		if len(gone) > 0 {
+			states = append(states, WarmGone{Key: key, Image: h.image, Volume: h.volume})
+		}
 		out = append(out, gone...)
 	}
-	return out, errors.Join(errs...)
+	return out, states, errors.Join(errs...)
 }
 
 func (d *Docker) removeHalf(ctx context.Context, h *warmHalf) ([]string, error) {

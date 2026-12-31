@@ -79,6 +79,8 @@ type Warm interface {
 	// Box still runs from. sweep is true when the machine should clear what a build that died left, even with nothing to remove.
 	Tidy(ctx context.Context, machine domain.RunnerID, sweep bool, remove func(ctx context.Context, keys []string) (busy []string, err error)) error
 	Soon()
+	// Forget drops the machine's row of the warm state key, as its removal does, for a state the machine no longer has.
+	Forget(ctx context.Context, machine domain.RunnerID, key string) error
 	// Preparation is the row of the state the Prepare task t makes, or domain.ErrNotFound when it is gone.
 	Preparation(ctx context.Context, t domain.Task) (domain.WarmRow, error)
 	// Advance records step s of that state and gives the row as it then is. A step the row is past changes nothing.
