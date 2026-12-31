@@ -33,12 +33,7 @@ func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (runner.Chec
 	if h.failCheckout != "" {
 		return runner.CheckedOut{}, errors.New(h.failCheckout)
 	}
-	tree := c.Task + "/" + c.Dir
-	kept := h.trees[tree]
-	if h.trees == nil {
-		h.trees = map[string]bool{}
-	}
-	h.trees[tree] = true
+	kept := h.trees[c.Task+"/"+c.Dir]
 	if c.Ref != "" {
 		return runner.CheckedOut{What: strings.TrimPrefix(c.Ref, "refs/") + " at " + c.Commit, Kept: kept}, nil
 	}

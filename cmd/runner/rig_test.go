@@ -50,7 +50,7 @@ type fakeHost struct {
 	// checkouts are the checkouts asked for, in order. failCheckout, when set, is why each one fails.
 	checkouts    []runner.Checkout
 	failCheckout string
-	// trees are the work trees a checkout made, by task and directory: a later checkout of one keeps it.
+	// trees are the work trees a setup line ended in, by task and directory: a later checkout of one keeps it.
 	trees map[string]bool
 	// refuseCheckout, when set, refuses each guarded checkout with it, as a held Box with a person's own clone does.
 	refuseCheckout string
@@ -230,6 +230,10 @@ func (h *fakeHost) Setup(ctx context.Context, s runner.Setup, tail func(string))
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.trees == nil {
+		h.trees = map[string]bool{}
+	}
+	h.trees[s.Task+"/"+s.Dir] = true
 	if h.failSetup != "" {
 		return runner.SetupDone{}, errors.New(h.failSetup)
 	}

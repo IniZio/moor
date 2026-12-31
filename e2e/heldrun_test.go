@@ -235,6 +235,7 @@ func TestTheFirstTaskInAHeldBoxRunsItsRepositorysSetupLineAndASecondDoesNot(t *t
 	if notes := setupNotes(first); len(notes) != 1 {
 		t.Fatalf("the first task's setup notes are %q, want one", notes)
 	}
+	notedBefore(t, l, first, domain.PhaseSetup, domain.PhasePrompt)
 	_, err = l.svc.End(context.Background(), first)
 	must(t, err)
 	eventually(t, 2*time.Minute, "Box api given back", func() bool {
@@ -264,9 +265,9 @@ func TestTheFirstTaskInAHeldBoxRunsItsRepositorysSetupLineAndASecondDoesNot(t *t
 	l.cancel(t)
 }
 
-// A failing setup line in a held Box is on the task's rows as a task's own Box has it: the task is handed over, its
-// commands run, and its box_start of main answers the line's output tail.
-func TestAFailingSetupLineInAHeldBoxLeavesTheTaskRunningAndItsBoxStartTellsTheTail(t *testing.T) {
+// A failing setup line in a held Box is on the task's rows as a task's own Box has it, before the prompt: the task is
+// handed over and its commands run.
+func TestAFailingSetupLineInAHeldBoxIsNotedBeforeThePromptAndLeavesTheTaskRunning(t *testing.T) {
 	l := newLazyTask(t, lazyOpts{setup: "echo installing deps; echo 'no such package: left-pad' >&2; exit 4\n", runner: []string{"-slots", "4"}})
 	portal := headerProxy(t, l.pt.addr, "Mia")
 	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
@@ -284,11 +285,7 @@ func TestAFailingSetupLineInAHeldBoxLeavesTheTaskRunningAndItsBoxStartTellsTheTa
 	if out, errOut, code := deskShell(t, desk, "echo still-here"); code != 0 || out != "still-here\n" {
 		t.Errorf("the first command after the failed setup exited %d with %q: %s", code, out, errOut)
 	}
-	got := playTools(t, desk, call("box_start", map[string]any{"name": "main"})+held, 1)
-	if a := got[0]; !a.error || !strings.HasPrefix(a.text, "main runs, but its setup failed, its last lines:\n") || !strings.Contains(a.text, "no such package: left-pad") {
-		t.Errorf("box_start main after the failed setup answered %q (error %v), want the setup's tail", a.text, a.error)
-	}
-	t.Logf("box_start main in Box api answered %q", got[0].text)
+	notedBefore(t, l, id, domain.PhaseSetupFailed, domain.PhasePrompt)
 	_, err = l.svc.Cancel(context.Background(), id)
 	must(t, err)
 	eventually(t, 2*time.Minute, "Box api given back", func() bool {
@@ -302,6 +299,18 @@ func TestAFailingSetupLineInAHeldBoxLeavesTheTaskRunningAndItsBoxStartTellsTheTa
 	_ = resp.Body.Close()
 	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
 	l.cancel(t)
+}
+
+// notedBefore fails unless task id's first note of phase first comes before its first of then.
+func notedBefore(t *testing.T, l *lazyTask, id domain.TaskID, first, then string) {
+	t.Helper()
+	notes := noteTexts(t, l.pt, id)
+	at := func(phase string) int {
+		return slices.IndexFunc(notes, func(n string) bool { p, _ := domain.NotePhase(n); return p == phase })
+	}
+	if i, j := at(first), at(then); i < 0 || j < 0 || i > j {
+		t.Errorf("task %s's notes are %q, want %q before %q", id, notes, first, then)
+	}
 }
 
 // mainReady waits for task id's main Box to read ready, which follows the setup line its start runs.

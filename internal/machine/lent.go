@@ -89,37 +89,10 @@ func (h *holding) startLent(ctx context.Context, t domain.Task, b domain.Box, na
 	if err != nil {
 		return BoxOutcome{}, err
 	}
-	prior, _ := priorOf(boxes, name)
-	if !prior.Made() {
-		return h.setUpLent(ctx, t, b, name, prior, out)
-	}
-	if prior != domain.BoxReady {
+	if prior, _ := priorOf(boxes, name); prior != domain.BoxReady {
 		h.boxMoved(ctx, t, name, domain.BoxReady, "")
 	}
 	return out, nil
-}
-
-// setUpLent sends t's first start in the held Box b the setup line, as a Box's first start carries it, and marks main ready.
-func (h *holding) setUpLent(ctx context.Context, t domain.Task, b domain.Box, name domain.BoxName, prior domain.BoxState, out BoxOutcome) (BoxOutcome, error) {
-	line, failed, err := h.firstLine(ctx, t, name, false)
-	if failed != nil || err != nil {
-		return *failed, err
-	}
-	said := domain.BoxHolder{Name: b.Name}.Said(string(b.Owner))
-	if line == "" {
-		h.boxMoved(ctx, t, name, domain.BoxReady, said)
-		return out, nil
-	}
-	if prior != domain.BoxStarting {
-		h.boxMoved(ctx, t, name, domain.BoxStarting, "")
-	}
-	spec, in := h.freshSpec(ctx, t), heldFence(b.Key)
-	spec.Setup = line
-	set, err := h.sendBoxStart(ctx, t, name, prior, said, wire.BoxStart{Fence: fenceOf(t), In: &in, Spec: &spec})
-	if set.Result == BoxWasRunning {
-		set.Result = out.Result
-	}
-	return set, err
 }
 
 // notTheTasks refuses a task's stop of the held Box b it works in, which is its owner's to stop.

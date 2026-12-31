@@ -29,7 +29,7 @@ type Checkout struct {
 
 // CheckedOut is what a checkout gives: what was checked out, such as "main at 5f0e2b19c4d7", the whole hash of the
 // commit the work tree is at, and how it used the mirror, zero when none was asked for or the work tree was checked out before.
-// Kept says the work tree was checked out before.
+// Kept says the work tree was checked out before and a setup line ended in it, which its .git/moor-setup-exit tells.
 type CheckedOut struct {
 	What   string
 	Head   string
@@ -82,7 +82,7 @@ git config --global --add "$forge" "git@$host:"
 git config --global --add "$forge" "ssh://git@$host/"
 git config --global protocol.ssh.allow never
 git config --global protocol.git.allow never
-if [ -f .git/moor-checkout ]; then echo moor-kept; echo "moor-head $(git rev-parse HEAD)"; echo "$(cat .git/moor-checkout)$(cat .git/moor-left-out 2>/dev/null)"; exit 0; fi
+if [ -f .git/moor-checkout ]; then [ ! -f .git/moor-setup-exit ] || echo moor-kept; echo "moor-head $(git rev-parse HEAD)"; echo "$(cat .git/moor-checkout)$(cat .git/moor-left-out 2>/dev/null)"; exit 0; fi
 if [ -n "$mirror" ]; then
 	exec 3>&2 2>/tmp/moor-checkout.err
 	trap 'cat /tmp/moor-checkout.err >&3' EXIT

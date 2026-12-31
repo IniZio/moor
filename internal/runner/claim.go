@@ -40,42 +40,25 @@ func (r *Runner) freshShare(ctx context.Context, s wire.TaskStart) error {
 	return nil
 }
 
-// setUpIn runs b's setup line in the held Box in, in the work tree b.Dir when this task's start checked it out there and
-// no line has worked in it since, and tells whether it did. A failure is told again without running, as for a task's own Box.
-func (r *Runner) setUpIn(ctx context.Context, j *job, f wire.Fence, in string, b wire.BoxSpec) (bool, error) {
-	i := slices.Index(j.unset, b.Dir)
-	if i < 0 || b.Setup == "" {
-		return false, nil
-	}
-	if _, err := r.setUp(ctx, j, f, in, domain.MainBox, b); err != nil {
-		return true, err
-	}
-	j.unset = slices.Delete(j.unset, i, i+1)
-	return true, nil
-}
-
-// checkOutOne checks rs out in the held Box s.In, and gives its work tree and commit. A tree a prefetch start made
-// there waits for the task's first box start to run its setup line.
-func (r *Runner) checkOutOne(ctx context.Context, j *job, s wire.TaskStart, rs wire.RepoStart) (string, string, error) {
+// checkOutOne checks rs out in the held Box s.In, and gives its work tree and what the checkout found.
+func (r *Runner) checkOutOne(ctx context.Context, j *job, s wire.TaskStart, rs wire.RepoStart) (string, CheckedOut, error) {
 	dir := domain.Repo{Host: domain.RepoHost(rs.Repo.Host), Path: domain.RepoPath(rs.Repo.Path)}.Name()
 	c := r.checkoutOf(s.In.Task, rs.Repo, rs.Ref, rs.Commit)
 	c.Dir, c.Guard = dir, true
 	co, err := r.cfg.Host.Checkout(ctx, c)
 	if refused := (*domain.StartRefusedError)(nil); errors.As(err, &refused) {
-		return dir, "", &wire.Error{Code: wire.CodeRefused, Msg: refused.Reason}
+		return dir, co, &wire.Error{Code: wire.CodeRefused, Msg: refused.Reason}
 	}
 	if err != nil {
-		return dir, "", fmt.Errorf("check out %s in the held Box: %w", dir, err)
+		return dir, co, fmt.Errorf("check out %s in the held Box: %w", dir, err)
 	}
 	r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckout, domain.CheckoutDetail(dir, co.What)))
-	if !co.Kept && s.Prefetch {
-		j.unset = append(j.unset, dir)
-	}
-	return dir, co.Head, nil
+	return dir, co, nil
 }
 
 // checkOutIn checks each repository of s out in the held Box s.In at /workspace/<name>, keeping a tree moor checked out
-// there before and refusing one it did not, and runs the setup line of a start without prefetch in that tree.
+// there before and refusing one it did not, then runs the setup line in the tree of s.Repo unless a line ended there
+// before. A failed line is told in the task's notes, and the task starts all the same.
 func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire.TaskStartReply, error) {
 	var out wire.TaskStartReply
 	repos := s.Repos
@@ -86,24 +69,28 @@ func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire
 		}
 	}
 	commits := make([]wire.RepoCommit, 0, len(repos))
-	var dir string
+	b := boxSpecOf(s)
+	kept := true
 	for _, rs := range repos {
-		var err error
-		dir, out.Commit, err = r.checkOutOne(ctx, j, s, rs)
+		dir, co, err := r.checkOutOne(ctx, j, s, rs)
 		if err != nil {
 			return out, err
 		}
-		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: out.Commit})
+		out.Commit = co.Head
+		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: co.Head})
+		if rs.Repo == s.Repo {
+			b.Dir, kept = dir, co.Kept
+		}
 	}
 	if s.Prefetch {
 		out.Commit, out.Prefetched = "", &wire.Prefetched{Commits: commits}
+	}
+	if kept {
 		return out, nil
 	}
-	if len(repos) == 0 {
-		return out, nil
-	}
-	b := boxSpecOf(s)
-	b.Dir = dir
 	_, err := r.setUp(ctx, j, s.Fence, s.In.Task, domain.MainBox, b)
+	if se := (*setupError)(nil); errors.As(err, &se) {
+		err = nil
+	}
 	return out, err
 }
