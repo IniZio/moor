@@ -195,7 +195,7 @@ func (s *server) boxesPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, boxesScreen(s.settingsPageData(r), rows, s.installLine(), s.deps.HeldBoxes != nil))
+	render(w, r, http.StatusOK, boxesScreen(s.settingsPageData(r), rows, s.installLine(), s.deps.HeldBoxes != nil, s.repoMenuOf(r.Context())))
 }
 
 type jsonBox struct {
@@ -333,7 +333,7 @@ func askedBox(w http.ResponseWriter, r *http.Request) (string, *time.Duration, s
 		if err := r.ParseForm(); err != nil {
 			return "", nil, "", fmt.Errorf("read the Box form: %w", err)
 		}
-		return strings.TrimSpace(r.PostForm.Get("name")), nil, "", nil
+		return strings.TrimSpace(r.PostForm.Get("name")), nil, strings.TrimSpace(r.PostForm.Get("repository")), nil
 	}
 	var in struct {
 		Name       string          `json:"name"`
