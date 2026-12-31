@@ -208,7 +208,6 @@ test-quick:
 test-changed:
 	@MAKE="$(MAKE)" DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' RUN='$(RUN)' BASE='$(BASE)' sh scripts/test-changed.sh
 
-# test-map runs each test of MAP_PKGS alone with coverage on and saves what it ran, keyed by the commit, for test-changed to read.
 MAP_PKGS ?= ./cmd/portal ./internal/web ./internal/adapter/store ./internal/domain
 guard-test-map:
 	@$(WHOLE_GUARD) test-map '$(if $(filter command line,$(origin MAP_PKGS)),$(MAP_PKGS))'
