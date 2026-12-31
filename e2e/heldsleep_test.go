@@ -1,6 +1,8 @@
 package e2e
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"net/http"
 	"slices"
@@ -11,8 +13,8 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// A person writes a file in their Box over ssh, puts the Box to sleep, which pauses it and frees its slot, then ssh by
-// its name wakes it and finds the file.
+// A person writes a file in their Box over ssh, puts the Box to sleep, which pauses it, frees its slot and ends the ssh
+// session still open into it, then ssh by its name wakes it and finds the file.
 func TestAnAsleepHeldBoxWakesOnSSHWithItsFiles(t *testing.T) {
 	l := newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}})
 	portal := headerProxy(t, l.pt.addr, "Mia")
@@ -34,7 +36,25 @@ func TestAnAsleepHeldBoxWakesOnSSHWithItsFiles(t *testing.T) {
 	if out, err := c.ssh(c.host, "echo kept > ~/note.txt").CombinedOutput(); err != nil {
 		t.Fatalf("write a file over ssh: %v %q", err, out)
 	}
+	open := c.ssh(c.host, "echo up; exec sleep 600")
+	var said bytes.Buffer
+	open.Stderr = &said
+	up, err := open.StdoutPipe()
+	must(t, err)
+	must(t, open.Start())
+	if line, err := bufio.NewReader(up).ReadString('\n'); err != nil || line != "up\n" {
+		t.Fatalf("an ssh session left open in Box api: %q, %v", line, err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- open.Wait() }()
 	postWant(t, portal+"/api/boxes/api/sleep", http.StatusNoContent)
+	select {
+	case err := <-ended:
+		t.Logf("the open ssh session ended with the sleep: %v %q", err, said.String())
+	case <-time.After(15 * time.Second):
+		_ = open.Process.Kill()
+		t.Fatal("the ssh session open into Box api still ran 15s after it went to sleep")
+	}
 	states := heldStates(t, b.Key)
 	if !slices.ContainsFunc(states, func(s string) bool { return strings.HasSuffix(s, "-box=paused") }) {
 		t.Fatalf("the asleep Box's containers %q, want its Box paused", states)
