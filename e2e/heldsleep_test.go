@@ -83,16 +83,7 @@ func TestAHeldBoxAsleepAfterNoUseWakesOnSSHWithItsFiles(t *testing.T) {
 	if out, err := c.ssh(c.host, "echo kept > ~/note.txt").CombinedOutput(); err != nil {
 		t.Fatalf("write a file over ssh: %v %q", err, out)
 	}
-	eventually(t, 2*time.Minute, "Box api asleep by itself", func() bool {
-		got, err := l.db.BoxByKey(ctx, b.Key)
-		return err == nil && got.State == domain.HeldBoxAsleep
-	})
-	if got, err := l.db.BoxByKey(ctx, b.Key); err != nil || !got.ReachWakes() || got.Reason != "" {
-		t.Fatalf("the Box asleep after no use reads %q, %v, want no reason and a reach that wakes it", got.Reason, err)
-	}
-	if states := heldStates(t, b.Key); !slices.ContainsFunc(states, func(s string) bool { return strings.HasSuffix(s, "-box=paused") }) {
-		t.Fatalf("the asleep Box's containers %q, want its Box paused", states)
-	}
+	asleepByItself(t, l, b.Key)
 	out, err := c.ssh(c.host, "cat ~/note.txt").CombinedOutput()
 	if err != nil || strings.TrimSpace(string(out)) != "kept" {
 		t.Fatalf("ssh api.moor to the Box asleep after no use: %v %q, want it woken with the file", err, out)
@@ -103,6 +94,22 @@ func TestAHeldBoxAsleepAfterNoUseWakesOnSSHWithItsFiles(t *testing.T) {
 	t.Logf("woken by ssh: %q, containers %q", out, heldStates(t, b.Key))
 	deleteBoxAPI(t, l)
 	l.cancel(t)
+}
+
+// asleepByItself waits for the held Box key to sleep after no use, and checks its row marks no sleep by hand and its
+// containers are paused.
+func asleepByItself(t *testing.T, l *lazyTask, key domain.TaskID) {
+	t.Helper()
+	eventually(t, 2*time.Minute, "Box api asleep by itself", func() bool {
+		got, err := l.db.BoxByKey(context.Background(), key)
+		return err == nil && got.State == domain.HeldBoxAsleep
+	})
+	if got, err := l.db.BoxByKey(context.Background(), key); err != nil || !got.ReachWakes() || got.Reason != "" {
+		t.Fatalf("the Box asleep after no use reads %q, %v, want no reason and a reach that wakes it", got.Reason, err)
+	}
+	if states := heldStates(t, key); !slices.ContainsFunc(states, func(s string) bool { return strings.HasSuffix(s, "-box=paused") }) {
+		t.Fatalf("the asleep Box's containers %q, want its Box paused", states)
+	}
 }
 
 // sshRefusedAsleep checks that an ssh into c's host, a Box put to sleep by hand, is refused with the sentence and leaves
