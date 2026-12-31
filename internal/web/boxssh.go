@@ -87,7 +87,7 @@ func (s *server) enterable(ctx context.Context, name string) (boxDoor, error) {
 		case err != nil:
 			return boxDoor{}, err
 		case b.State != domain.HeldBoxRunning && b.State != domain.HeldBoxAsleep:
-			return boxDoor{}, domain.BoxRefusal(heldNotRunning(b)) //nolint:wrapcheck // its error is the sentence a person reads
+			return boxDoor{}, domain.BoxRefusal(heldNotRunning(b))
 		}
 		return boxDoor{id: b.Key, box: domain.MainBox, held: &b}, nil
 	}
