@@ -78,38 +78,57 @@ func SchemaDSN(t *testing.T) string {
 	return u.String()
 }
 
-// DSN returns a DSN for a database of its own that already holds every migration, dropped when the test ends. It is
-// a copy of one template that the first caller on the server migrates, so a test pays for a file copy and not for
-// the migrations. The role must be allowed to create databases. A test that needs a schema nothing has migrated,
-// or that proves how the migrations run, takes SchemaDSN or Name instead.
+// DSN returns a DSN for a database of its own that already holds every migration. It is a copy of one template that
+// the first caller on the server migrates, so a test pays for a file copy and not for the migrations, and a database a
+// finished test leaves is emptied and given to the next test (reuse.go) when others still run, so most pay for neither.
+// The role must be allowed to create databases. A test that needs a schema nothing has migrated, or that proves how the
+// migrations run, takes SchemaDSN or Name instead.
 func DSN(t *testing.T) string {
 	t.Helper()
-	dsn := BaseDSN(t)
+	return lease(t, true)
+}
+
+func lease(t *testing.T, reusable bool) string {
+	t.Helper()
+	base := BaseDSN(t)
 	ctx := context.Background()
-	template, err := migratedTemplate(ctx, dsn)
+	template, err := migratedTemplate(ctx, base)
 	if err != nil {
 		t.Fatalf("migrate the template database: %v", err)
 	}
-	name := "t_" + randomSuffix(t)
-	t.Cleanup(func() {
-		if admin, err := pgx.Connect(ctx, dsn); err == nil {
-			_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
-			_ = admin.Close(ctx)
+	held, ok := takeSpare(base)
+	if !ok {
+		held = &spare{name: "t_" + randomSuffix(t)}
+		if err := copyTemplate(ctx, base, held.name, template); err != nil {
+			t.Cleanup(func() { release(ctx, base, template, held, false) })
+			t.Fatal(err)
 		}
-	})
-	admin, err := pgx.Connect(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect to %s: %v", DSNEnv, err)
 	}
-	defer func() { _ = admin.Close(ctx) }()
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name+" TEMPLATE "+template); err != nil {
-		t.Fatalf("copy the template database (the role needs CREATEDB): %v", err)
-	}
-	copied, err := inDatabase(dsn, name)
+	copied, err := inDatabase(base, held.name)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { release(ctx, base, template, held, reusable) })
 	return copied
+}
+
+func copyTemplate(ctx context.Context, base, name, template string) error {
+	admin, err := pgx.Connect(ctx, base)
+	if err != nil {
+		return fmt.Errorf("connect to %s: %w", DSNEnv, err)
+	}
+	defer func() { _ = admin.Close(ctx) }()
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name+" TEMPLATE "+template); err != nil {
+		return fmt.Errorf("copy the template database (the role needs CREATEDB): %w", err)
+	}
+	return nil
+}
+
+func dropDatabase(ctx context.Context, base, name string) {
+	if admin, err := pgx.Connect(ctx, base); err == nil {
+		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+		_ = admin.Close(ctx)
+	}
 }
 
 // InSchema is DSN for a store that is given a schema: it returns the DSN of a database of its own and the name of the
@@ -117,7 +136,7 @@ func DSN(t *testing.T) string {
 // template's tables are renamed into it, so the store finds them where OpenIn looks and a test pays for no migration.
 func InSchema(t *testing.T) (dsn, schema string) {
 	t.Helper()
-	dsn = DSN(t)
+	dsn = lease(t, false)
 	schema = "s_" + randomSuffix(t)
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, dsn)
