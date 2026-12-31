@@ -40,6 +40,20 @@ func (r *Runner) freshShare(ctx context.Context, s wire.TaskStart) error {
 	return nil
 }
 
+// setUpIn runs b's setup line in the held Box in, in the work tree b.Dir when this task's start checked it out there and
+// no line has worked in it since. A failure is told again without running, as for a task's own Box.
+func (r *Runner) setUpIn(ctx context.Context, j *job, f wire.Fence, in string, b wire.BoxSpec) error {
+	i := slices.Index(j.unset, b.Dir)
+	if i < 0 {
+		return nil
+	}
+	if _, err := r.setUp(ctx, j, f, in, domain.MainBox, b); err != nil {
+		return err
+	}
+	j.unset = slices.Delete(j.unset, i, i+1)
+	return nil
+}
+
 // checkOutIn checks each repository of s out in the held Box s.In at /workspace/<name>, keeping a tree moor checked out
 // there before and refusing one it did not, and runs the setup line of a start without prefetch in that tree.
 func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire.TaskStartReply, error) {
@@ -65,6 +79,9 @@ func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire
 			return out, fmt.Errorf("check out %s in the held Box: %w", dir, err)
 		}
 		r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckout, domain.CheckoutDetail(dir, co.What)))
+		if !co.Kept {
+			j.unset = append(j.unset, dir)
+		}
 		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: co.Head})
 		out.Commit = co.Head
 	}

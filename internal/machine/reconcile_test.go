@@ -75,6 +75,9 @@ type fakeLink struct {
 	flip     bool
 	boxErr   *wire.Error
 	startErr *wire.Error
+	// boxStarts are the box.start bodies sent, in order, and setupFailed what each box.start answers in SetupFailed.
+	boxStarts   []wire.BoxStart
+	setupFailed string
 	// sleepErr answers box.sleep, after a pause when sleepPaused; inSleep runs while box.sleep is under way, outside mu.
 	sleepErr    *wire.Error
 	sleepPaused bool
@@ -147,6 +150,8 @@ func (l *fakeLink) record(body any) {
 		l.sends = append(l.sends, b)
 	case wire.BoxStop:
 		l.stops = append(l.stops, b.Task)
+	case wire.BoxStart:
+		l.boxStarts = append(l.boxStarts, b)
 	}
 }
 
@@ -170,6 +175,7 @@ func (l *fakeLink) box(op wire.Kind, body, out any) (Stream, error) {
 		task = b.Task
 	case wire.BoxStart:
 		task, want = b.Task, "running"
+		out.(*wire.BoxStartReply).SetupFailed = l.setupFailed
 	}
 	for i, p := range l.parts[task] {
 		if p.Name == "box" && p.State != want && l.flip {

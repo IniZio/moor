@@ -307,3 +307,35 @@ func TestACloneOfAnotherRepositoryByATaskInAHeldBoxLandsInThatBox(t *testing.T) 
 		t.Fatalf("forge.clone sent %+v, want one under Box api's launch", l.sent)
 	}
 }
+
+// setupIn starts t1's main Box in Box api with the repository's setup line, and gives the outcome.
+func setupIn(t *testing.T, k *keepRig, line string) BoxOutcome {
+	t.Helper()
+	k.h.c.cfg.Setup = func(context.Context, domain.Task) (string, error) { return line, nil }
+	out, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestTheFirstBoxStartOfATaskInAHeldBoxSendsItsSetupLineOnce(t *testing.T) {
+	k, _, b := lentRig(t)
+	if out := setupIn(t, k, "make setup"); out.Result != BoxWasRunning || out.SetupFailed != "" {
+		t.Fatalf("the first start of main in Box api: %+v, want it running and set up", out)
+	}
+	setupIn(t, k, "make setup")
+	held := heldFence(b.Key)
+	got := k.link.boxStarts
+	if len(got) != 1 || got[0].Task != "t1" || got[0].In == nil || *got[0].In != held || got[0].Spec == nil || got[0].Spec.Setup != "make setup" {
+		t.Fatalf("box.start sent %+v, want one under t1's launch in Box api with the line", got)
+	}
+}
+
+func TestAFailedSetupOfATaskInAHeldBoxIsToldOnItsFirstBoxStart(t *testing.T) {
+	k, _, _ := lentRig(t)
+	k.link.setupFailed = "make setup\nexit status 2"
+	if out := setupIn(t, k, "make setup"); out.SetupFailed != "make setup\nexit status 2" {
+		t.Fatalf("the first start of main in Box api: %+v, want its failed setup told", out)
+	}
+}

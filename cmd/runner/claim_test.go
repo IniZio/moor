@@ -3,8 +3,10 @@ package main
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -202,5 +204,103 @@ func TestARepeatedStartAndARevivedStartOfATaskInAHeldBoxKeepItsOwnShare(t *testi
 	}
 	if !shareHas(t, g, "/share/claude/session") || !shareHas(t, g, "/share/publish/req.1/index.html") {
 		t.Errorf("t1's revive lost its own session id or published page")
+	}
+}
+
+// heldSetup is task's box.start of its main Box in box-7 as its first shell sends it, with the setup line of shop-web.
+func heldSetup(task, line string) wire.BoxStart {
+	held := heldMake().Fence
+	spec := &wire.BoxSpec{Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, Dir: "shop-web", Setup: line}
+	return wire.BoxStart{Fence: wire.Fence{Task: task, Run: 1, Gen: 1}, In: &held, Spec: spec}
+}
+
+// startInHeld starts task by prefetch in box-7, then sends its first box.start with line, and gives the answer.
+func startInHeld(t *testing.T, g *rig, s *link.Session, task, line string) wire.BoxStartReply {
+	t.Helper()
+	start := prefetchStart(task, "example-org/shop-web")
+	held := heldMake().Fence
+	start.In = &held
+	if err := call(g.ctx, s, wire.KindTaskStart, start, &wire.TaskStartReply{}); err != nil {
+		t.Fatal(err)
+	}
+	var got wire.BoxStartReply
+	if err := call(g.ctx, s, wire.KindBoxStart, heldSetup(task, line), &got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestTheFirstTaskInAHeldBoxRunsItsSetupLineOnceInTheTreeItsStartCheckedOut(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindBoxMake, heldMake(), &wire.BoxMakeReply{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := startInHeld(t, g, s, "t1", "make setup"); got.SetupFailed != "" {
+		t.Fatalf("the first box.start answered %+v, want a setup that worked", got)
+	}
+	if err := call(g.ctx, s, wire.KindBoxStart, heldSetup("t1", "make setup"), &wire.BoxStartReply{}); err != nil {
+		t.Fatal(err)
+	}
+	setups := g.host.askedSetups()
+	if len(setups) != 1 || setups[0].Task != "box-7" || setups[0].Dir != "shop-web" || setups[0].Line != "make setup" {
+		t.Fatalf("set up %+v, want make setup once in box-7's shop-web", setups)
+	}
+	if n := g.host.madeBoxes(); n != 1 {
+		t.Errorf("made %d Boxes, want box-7 alone: the task works in it", n)
+	}
+}
+
+func TestASecondTaskInAHeldBoxFindsTheTreeMoorCheckedOutAndRunsNoSetup(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindBoxMake, heldMake(), &wire.BoxMakeReply{}); err != nil {
+		t.Fatal(err)
+	}
+	startInHeld(t, g, s, "t1", "make setup")
+	if err := call(g.ctx, s, wire.KindTaskStop, wire.TaskStop{Fence: wire.Fence{Task: "t1", Run: 1, Gen: 1}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	startInHeld(t, g, s, "t2", "make setup")
+	if setups := g.host.askedSetups(); len(setups) != 1 {
+		t.Fatalf("set up %+v, want t1's line alone: t2 found the tree moor checked out", setups)
+	}
+}
+
+func TestATaskInAHeldBoxWithNoSetupLineRunsNone(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindBoxMake, heldMake(), &wire.BoxMakeReply{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := startInHeld(t, g, s, "t1", ""); got != (wire.BoxStartReply{}) {
+		t.Errorf("the box.start answered %+v, want nothing done", got)
+	}
+	if setups, n := g.host.askedSetups(), g.host.madeBoxes(); len(setups) != 0 || n != 1 {
+		t.Errorf("set up %+v and made %d Boxes, want no setup and box-7 alone", setups, n)
+	}
+}
+
+func TestAFailedSetupInAHeldBoxIsToldAsAnOrdinaryTasksAndNotRunAgain(t *testing.T) {
+	g := newRig(t)
+	g.host.failSetup = "exit status 2"
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindBoxMake, heldMake(), &wire.BoxMakeReply{}); err != nil {
+		t.Fatal(err)
+	}
+	got := startInHeld(t, g, s, "t1", "make setup")
+	if !strings.Contains(got.SetupFailed, "make setup") || !strings.Contains(got.SetupFailed, "exit status 2") {
+		t.Fatalf("the box.start answered %+v, want the failed line and why", got)
+	}
+	var again wire.BoxStartReply
+	if err := call(g.ctx, s, wire.KindBoxStart, heldSetup("t1", "make setup"), &again); err != nil || again.SetupFailed != got.SetupFailed {
+		t.Fatalf("a box.start sent again answered %+v, %v, want the same failure", again, err)
+	}
+	if n, made := len(g.host.askedSetups()), g.host.madeBoxes(); n != 1 || made != 1 {
+		t.Errorf("the line ran %d times and %d Boxes were made, want once and box-7 alone", n, made)
 	}
 }

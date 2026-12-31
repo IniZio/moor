@@ -324,7 +324,13 @@ func (r *Runner) startSpecified(ctx context.Context, j *job, v hostView, s wire.
 	}
 	spec := *s.Spec
 	spec.EtcHosts = s.EtcHosts
-	got, err := r.ensureBox(ctx, j, s.Fence, name, spec, s.Fresh)
+	var got wire.BoxStartReply
+	var err error
+	if s.In != nil {
+		err = r.setUpIn(ctx, j, s.Fence, s.In.Task, spec)
+	} else {
+		got, err = r.ensureBox(ctx, j, s.Fence, name, spec, s.Fresh)
+	}
 	if se := (*setupError)(nil); errors.As(err, &se) {
 		got.SetupFailed, err = se.Error(), nil
 	}

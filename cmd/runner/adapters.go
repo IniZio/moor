@@ -254,7 +254,7 @@ func (h host) Checkout(ctx context.Context, c runner.Checkout) (runner.CheckedOu
 	if err != nil {
 		return runner.CheckedOut{}, fmt.Errorf("in the Box: %w", err)
 	}
-	return runner.CheckedOut{What: got.What, Head: got.Head}, nil
+	return runner.CheckedOut{What: got.What, Head: got.Head, Kept: got.Kept}, nil
 }
 
 func (h host) FillGitCache(ctx context.Context, f runner.GitCacheFill) (domain.GitCacheUse, error) {
