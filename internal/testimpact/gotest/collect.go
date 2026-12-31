@@ -171,6 +171,11 @@ type runner struct {
 
 // Collect builds the test binary of the target with coverage on every package it depends on, runs each test of it alone, and returns the map.
 func Collect(opt CollectOptions) (*testimpact.Map, error) {
+	root, err := filepath.Abs(opt.Root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve %s: %w", opt.Root, err)
+	}
+	opt.Root = root
 	l, err := goList(opt.Root, opt.Target)
 	if err != nil {
 		return nil, err

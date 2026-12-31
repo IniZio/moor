@@ -16,7 +16,7 @@ import (
 // a file the map has no entry for; a file that does not parse; an added or removed method or init function; a changed TestMain;
 // a changed struct type; a package-level variable whose initializer does more than build a value.
 func Classify(root string, m *testimpact.Map, from, to string) (testimpact.Change, error) {
-	c := &classifier{r: &repo{root: root, from: from, to: to}, m: m, dirs: set(m.Dirs), ignored: set(m.Ignored), files: set(m.Files), changed: map[string]bool{}}
+	c := &classifier{r: &repo{root: root, from: from, to: to}, m: m, dirs: set(m.Dirs), ignored: set(m.Ignored), files: set(m.Files), changed: map[string]bool{}, implicit: set(m.Implicit)}
 	fcs, err := c.r.changes()
 	if err != nil {
 		return testimpact.Change{}, err
@@ -44,13 +44,14 @@ func set(xs []string) map[string]bool {
 }
 
 type classifier struct {
-	r       *repo
-	m       *testimpact.Map
-	ch      testimpact.Change
-	dirs    map[string]bool
-	ignored map[string]bool
-	files   map[string]bool
-	changed map[string]bool
+	r        *repo
+	m        *testimpact.Map
+	ch       testimpact.Change
+	dirs     map[string]bool
+	ignored  map[string]bool
+	files    map[string]bool
+	changed  map[string]bool
+	implicit map[string]bool
 }
 
 func (c *classifier) all(format string, args ...any) {
@@ -229,8 +230,6 @@ func risky(sc scopeInfo) string {
 		return "an init function"
 	case sc.Key == "TestMain":
 		return "TestMain"
-	case sc.Struct:
-		return "a struct type, which reflection and encoders see"
 	case (sc.Kind == kindDecl || sc.Kind == kindTDecl) && !sc.Inert:
 		return "a package-level variable that runs code to get its value"
 	}
@@ -242,7 +241,7 @@ func (c *classifier) removed(p string, o side, sc scopeInfo) error {
 	case risky(sc) != "":
 		c.all("%s removed from %s: %s", sc.Key, p, risky(sc))
 	case sc.Method && sc.Kind == kindFunc:
-		c.all("method %s removed from %s, which may change what a type satisfies", sc.Key, p)
+		c.methodChanged(sc)
 	case sc.Kind == kindTest:
 	case sc.Kind == kindFunc:
 		return c.span(p, o, sc, nil)
@@ -252,12 +251,23 @@ func (c *classifier) removed(p string, o side, sc scopeInfo) error {
 	return nil
 }
 
+// methodChanged handles a method that was added or removed. Code that spells its name finds out through the scopes that mention it.
+// Code that never spells it can still call it when an interface declares the name, so such a method sends every test.
+func (c *classifier) methodChanged(sc scopeInfo) {
+	name := sc.Declares[0]
+	if dynamicMethods[name] || c.implicit[name] {
+		c.all("method %s was added or removed, and an interface declares that name, so code that never names it may call it", sc.Key)
+		return
+	}
+	c.ch.Names = append(c.ch.Names, name)
+}
+
 func (c *classifier) added(sc scopeInfo) {
 	switch {
 	case risky(sc) != "":
 		c.all("%s added: %s", sc.Key, risky(sc))
 	case sc.Method && sc.Kind == kindFunc:
-		c.all("method %s added, which may change what a type satisfies", sc.Key)
+		c.methodChanged(sc)
 	case sc.Kind == kindTest:
 		c.ch.Tests = append(c.ch.Tests, sc.Test)
 	case sc.Kind != kindFunc:
@@ -267,6 +277,10 @@ func (c *classifier) added(sc scopeInfo) {
 
 func (c *classifier) changedScope(p string, o side, old, nw scopeInfo, hunks []testimpact.Hunk) error {
 	switch {
+	case old.Struct && nw.Struct:
+		c.structChanged(old, nw)
+	case old.Struct != nw.Struct:
+		c.all("%s changed between a struct and another type", nw.Key)
 	case risky(old) != "" || risky(nw) != "":
 		c.all("%s changed in %s: %s", nw.Key, p, firstNonEmpty(risky(old), risky(nw)))
 	case old.Method != nw.Method:
@@ -284,6 +298,22 @@ func (c *classifier) changedScope(p string, o side, old, nw scopeInfo, hunks []t
 		return c.span(p, o, old, hunks)
 	}
 	return nil
+}
+
+// structChanged names what a changed struct touches: the type, each field that was added, removed or edited, and the scopes that look at fields by reflection.
+func (c *classifier) structChanged(old, nw scopeInfo) {
+	c.ch.Names = append(c.ch.Names, nw.Declares...)
+	c.ch.Names = append(c.ch.Names, reflectName)
+	for f, h := range nw.Fields {
+		if old.Fields[f] != h {
+			c.ch.Names = append(c.ch.Names, f)
+		}
+	}
+	for f := range old.Fields {
+		if _, kept := nw.Fields[f]; !kept {
+			c.ch.Names = append(c.ch.Names, f)
+		}
+	}
 }
 
 func firstNonEmpty(a, b string) string {
@@ -335,7 +365,6 @@ func (c *classifier) wholeInMap(p string, sc scopeInfo, _ []int) ([]int, error) 
 			return rangeLines(ms.Start, ms.End), nil
 		}
 	}
-	c.all("%s of %s is not in the map", sc.Key, p)
 	return nil, nil
 }
 

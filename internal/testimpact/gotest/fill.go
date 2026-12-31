@@ -15,7 +15,8 @@ func runtimeCPUs() int { return runtime.NumCPU() }
 // fillScopes parses the files the map covers and stores their scopes. A name is kept in the map only when a changed scope can pass it on.
 func fillScopes(m *testimpact.Map, root string, files []string) error {
 	infos := make([]*fileInfo, len(files))
-	declared := map[string]bool{testimpact.WalkName: true}
+	declared := map[string]bool{testimpact.WalkName: true, reflectName: true}
+	implicit := map[string]bool{}
 	for i, f := range files {
 		src, err := os.ReadFile(filepath.Join(root, f))
 		if err != nil {
@@ -23,6 +24,9 @@ func fillScopes(m *testimpact.Map, root string, files []string) error {
 		}
 		if infos[i], err = scanFile(f, src); err != nil {
 			return err
+		}
+		for _, n := range infos[i].Implicit {
+			implicit[n] = true
 		}
 		for _, sc := range infos[i].Scopes {
 			if propagates(sc.Kind) {
@@ -33,6 +37,7 @@ func fillScopes(m *testimpact.Map, root string, files []string) error {
 		}
 	}
 	m.Files = files
+	m.Implicit = keys(implicit)
 	m.Names = keys(declared)
 	tab := newTables(m.Names)
 	for i, fi := range infos {

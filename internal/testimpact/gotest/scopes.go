@@ -13,7 +13,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/IniZio/moor/internal/testimpact"
 )
+
+// reflectName is the pseudo-name of the scopes that look at a value's fields by reflection or encode it, so a change of a struct reaches them.
+const reflectName = "@reflect"
 
 // Scope kinds. A func, decl, tfunc or tdecl is code or test support; a test is a test function that go test can run.
 const (
@@ -38,18 +43,23 @@ type scopeInfo struct {
 	Init       bool
 	Struct     bool
 	Inert      bool
+	// Fields maps each field of a struct type to a hash of its declaration, tag included.
+	Fields map[string]string
 }
 
 type fileInfo struct {
 	Header  string
 	Imports []string
 	Scopes  []scopeInfo
+	// Implicit holds the names of methods the file declares in interface types, wherever the interface is written.
+	Implicit []string
 }
 
 var (
-	pathLit   = regexp.MustCompile(`^[A-Za-z0-9_./@~{}*+-]{3,160}$`)
-	testName  = regexp.MustCompile(`^(Test|Example|Fuzz)([^a-z]|$)`)
-	walkNames = map[string]bool{"Walk": true, "WalkDir": true, "Glob": true, "ReadDir": true, "Command": true, "CommandContext": true, "DirFS": true, "FileServer": true}
+	pathLit      = regexp.MustCompile(`^[A-Za-z0-9_./@~{}*+-]{3,160}$`)
+	testName     = regexp.MustCompile(`^(Test|Example|Fuzz)([^a-z]|$)`)
+	reflectNames = set([]string{"Marshal", "MarshalIndent", "Unmarshal", "NewEncoder", "NewDecoder", "Encode", "Decode", "Execute", "ExecuteTemplate", "ValueOf", "TypeOf", "DeepEqual", "RowToStructByName", "RowToStructByPos", "RowToAddrOfStructByName", "CollectRows"})
+	walkNames    = map[string]bool{"Walk": true, "WalkDir": true, "Glob": true, "ReadDir": true, "Command": true, "CommandContext": true, "DirFS": true, "FileServer": true}
 )
 
 func tokenHash(src []byte) string {
@@ -98,7 +108,7 @@ func scanFile(name string, src []byte) (*fileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	fi := &fileInfo{Header: p.header()}
+	fi := &fileInfo{Header: p.header(), Implicit: interfaceMethods(p.file)}
 	for _, im := range p.file.Imports {
 		fi.Imports = append(fi.Imports, strings.Trim(im.Path.Value, "\"`"))
 	}
@@ -127,7 +137,7 @@ func (p *parsed) header() string {
 		}
 	}
 	for _, im := range p.file.Imports {
-		if im.Name != nil && (im.Name.Name == "_" || im.Name.Name == ".") {
+		if im.Name != nil && (im.Name.Name == "_" || im.Name.Name == ".") && im.Path.Value != `"embed"` {
 			lines = append(lines, "import "+im.Name.Name+" "+im.Path.Value)
 		}
 	}
@@ -245,7 +255,9 @@ func (p *parsed) addSpec(sc *scopeInfo, sp ast.Spec, dir string) {
 		}
 	case *ast.TypeSpec:
 		sc.Declares = append(sc.Declares, sp.Name.Name)
-		_, sc.Struct = sp.Type.(*ast.StructType)
+		if st, ok := sp.Type.(*ast.StructType); ok {
+			sc.Struct, sc.Fields = true, p.fieldHashes(st)
+		}
 		if it, ok := sp.Type.(*ast.InterfaceType); ok {
 			for _, m := range it.Methods.List {
 				for _, n := range m.Names {
@@ -254,6 +266,20 @@ func (p *parsed) addSpec(sc *scopeInfo, sp ast.Spec, dir string) {
 			}
 		}
 	}
+}
+
+func (p *parsed) fieldHashes(st *ast.StructType) map[string]string {
+	out := map[string]string{}
+	for _, f := range st.Fields.List {
+		h := tokenHash(p.text(f.Pos(), f.End()))
+		if len(f.Names) == 0 {
+			out[exprName(f.Type)] = h
+		}
+		for _, n := range f.Names {
+			out[n.Name] = h
+		}
+	}
+	return out
 }
 
 func embedInputs(doc *ast.CommentGroup, dir string) []string {
@@ -274,14 +300,13 @@ func embedInputs(doc *ast.CommentGroup, dir string) []string {
 	return out
 }
 
-// pureCalls are the calls a package-level variable may make and still count as inert: they have no effect beyond the value they return.
-var pureCalls = map[string]bool{
-	"errors.New": true, "fmt.Errorf": true, "regexp.MustCompile": true, "regexp.MustCompilePOSIX": true, "strings.NewReplacer": true,
-	"template.Must": true, "template.New": true, "time.Duration": true,
-	"make": true, "new": true, "len": true, "string": true, "int": true, "int64": true, "float64": true, "byte": true, "rune": true,
-}
+// pureRoots are the standard packages whose functions only compute a value from their arguments, so a package-level variable that calls them is inert.
+var pureRoots = set([]string{
+	"errors", "fmt", "strings", "strconv", "regexp", "bytes", "time", "sort", "slices", "maps", "path", "filepath", "template", "url", "unicode", "utf8",
+	"math", "bits", "hex", "base64", "sha256", "make", "new", "len", "cap", "string", "int", "int32", "int64", "uint", "uint32", "uint64", "float64", "byte", "rune", "bool",
+})
 
-// inert reports whether evaluating an initializer does nothing but build a value. A call to anything else may register a handler, read a file or change
+// inert reports whether evaluating an initializer does nothing but build a value. A call to a function of this module may register a handler, read a file or change
 // state that every test sees, and a change of such a variable cannot be traced to the tests that mention it.
 func inert(e ast.Expr) bool {
 	ok := true
@@ -290,13 +315,38 @@ func inert(e ast.Expr) bool {
 		case *ast.FuncLit:
 			return false
 		case *ast.CallExpr:
-			if !pureCalls[exprName(n.Fun)] {
+			if !pureCall(n.Fun) {
 				ok = false
 			}
 		}
 		return ok
 	})
 	return ok
+}
+
+// pureCall reports whether a call is a conversion or a call of a pure standard function, possibly the start of a chain such as template.New(x).Parse(y).
+func pureCall(fun ast.Expr) bool {
+	switch f := fun.(type) {
+	case *ast.ParenExpr, *ast.ArrayType, *ast.MapType, *ast.FuncType, *ast.InterfaceType, *ast.ChanType, *ast.StarExpr:
+		return true
+	case *ast.Ident:
+		return pureRoots[f.Name]
+	case *ast.SelectorExpr:
+		return pureRoot(f.X)
+	}
+	return false
+}
+
+func pureRoot(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return pureRoots[x.Name]
+	case *ast.CallExpr:
+		return pureCall(x.Fun)
+	case *ast.SelectorExpr:
+		return pureRoot(x.X)
+	}
+	return false
 }
 
 func exprName(e ast.Expr) string {
@@ -320,7 +370,10 @@ func mentionsOf(n ast.Node) (names, lits []string) {
 			ns[x.Name] = true
 		case *ast.SelectorExpr:
 			if walkNames[x.Sel.Name] {
-				ns["@walk"] = true
+				ns[testimpact.WalkName] = true
+			}
+			if reflectNames[x.Sel.Name] {
+				ns[reflectName] = true
 			}
 		case *ast.BasicLit:
 			if x.Kind == token.STRING {
@@ -342,3 +395,29 @@ func keys(m map[string]bool) []string {
 	sort.Strings(out)
 	return out
 }
+
+// interfaceMethods lists the method names of every interface type in a file, including those written inline in a function.
+func interfaceMethods(f *ast.File) []string {
+	names := map[string]bool{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if it, ok := n.(*ast.InterfaceType); ok {
+			for _, m := range it.Methods.List {
+				for _, id := range m.Names {
+					names[id.Name] = true
+				}
+			}
+		}
+		return true
+	})
+	return keys(names)
+}
+
+// dynamicMethods are method names that the standard library and common packages call on any value that has them, so a type that gains or loses one
+// behaves differently in code that never names it.
+var dynamicMethods = set([]string{
+	"Error", "String", "GoString", "Format", "Unwrap", "Is", "As", "Scan", "Value", "Read", "Write", "Close", "Seek", "ReadFrom", "WriteTo", "ReadAt", "WriteAt",
+	"WriteString", "ReadByte", "WriteByte", "ReadRune", "UnreadByte", "UnreadRune", "Flush", "Hijack", "Push", "Pop", "Len", "Less", "Swap", "ServeHTTP",
+	"MarshalJSON", "UnmarshalJSON", "MarshalText", "UnmarshalText", "MarshalBinary", "UnmarshalBinary", "MarshalYAML", "UnmarshalYAML", "IsZero",
+	"MarshalXML", "UnmarshalXML", "MarshalBSON", "UnmarshalBSON", "Render", "Component", "Timeout", "Temporary", "Done", "Err", "Deadline", "Reset",
+	"Sum", "Size", "BlockSize", "Open", "Stat", "ReadDir", "Lock", "Unlock", "RLock", "RUnlock", "Context", "Cause", "Validate", "Equal", "Compare",
+})

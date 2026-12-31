@@ -34,8 +34,10 @@ type Map struct {
 	Regions    Regions           `json:"regions"`
 	Scopes     []Scope           `json:"scopes"`
 	Names      []string          `json:"names"`
-	Lits       []string          `json:"lits"`
-	Tests      []Test            `json:"tests"`
+	// Implicit holds method names that code can call without spelling them, because an interface it uses declares them.
+	Implicit []string `json:"implicit"`
+	Lits     []string `json:"lits"`
+	Tests    []Test   `json:"tests"`
 }
 
 // Regions are the units of coverage, stored as three parallel columns: the index of the file in Map.Files and the first and last line.
