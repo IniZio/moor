@@ -162,5 +162,11 @@ func TestATaskStartedWithWaitInABusyHeldBoxStartsWhenTheFirstEndsAndReadsItsFile
 		got, err := l.db.BoxByKey(context.Background(), b.Key)
 		return err == nil && got.Task == ""
 	})
+	del, err := http.NewRequest(http.MethodDelete, portal+"/api/boxes/api", nil)
+	must(t, err)
+	resp, err = http.DefaultClient.Do(del)
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
 	l.cancel(t)
 }
