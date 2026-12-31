@@ -29,8 +29,8 @@ shards internal/adapter/transcript
 shards internal/hostcheck
 shards internal/machine
 shards internal/runner
-shards internal/runnerrelease
 shards internal/runner/sharetest
+shards internal/runnerrelease
 shards internal/task
 built cmd/fakegithub
 built cmd/moor
@@ -51,8 +51,8 @@ built internal/inbound
 built internal/repospec
 built internal/settings
 built internal/signin
-built internal/taskspec
 built internal/task/tasktest
+built internal/taskspec
 built internal/warm
 built internal/web
 none cmd/devseed

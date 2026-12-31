@@ -33,6 +33,7 @@ shards_of() {
 
 derive() {
 	cd "$root"
+	export LC_ALL=C
 	mod=$(go list -m)
 	tmp=$(mktemp -d "${TMPDIR:-/tmp}/moor-docker-scope.XXXXXX")
 	trap 'rm -rf "$tmp"' EXIT
