@@ -75,27 +75,20 @@ func (t *tables) scope(file int, sc scopeInfo) testimpact.Scope {
 		}
 		out.Declares = t.nameIDs(own)
 	}
-	out.Mentions = t.nameIDs(without(sc.Mentions, sc.Declares))
+	drop := set(sc.Declares)
+	for _, m := range sc.Mentions {
+		if id, ok := t.names[m.Name]; ok && !drop[m.Name] {
+			out.Uses = append(out.Uses, id, m.Line)
+		}
+	}
 	for _, l := range sc.Lits {
-		id, ok := t.litID[l]
+		id, ok := t.litID[l.Name]
 		if !ok {
 			id = len(t.lits)
-			t.litID[l] = id
-			t.lits = append(t.lits, l)
+			t.litID[l.Name] = id
+			t.lits = append(t.lits, l.Name)
 		}
-		out.Lits = append(out.Lits, id)
-	}
-	return out
-}
-
-// without drops the names a scope declares from what it mentions, so that a scope is not reached by the name it is the definition of.
-func without(names, own []string) []string {
-	drop := set(own)
-	var out []string
-	for _, n := range names {
-		if !drop[n] {
-			out = append(out, n)
-		}
+		out.LitUses = append(out.LitUses, id, l.Line)
 	}
 	return out
 }

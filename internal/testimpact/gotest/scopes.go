@@ -32,8 +32,8 @@ type scopeInfo struct {
 	Start, End int
 	Test       string
 	Declares   []string
-	Mentions   []string
-	Lits       []string
+	Mentions   []sited
+	Lits       []sited
 	Inputs     []string
 	Hash       string
 	Method     bool
@@ -194,7 +194,7 @@ func (p *parsed) funcScope(d *ast.FuncDecl) scopeInfo {
 			sc.Kind, sc.Test = kindTest, d.Name.Name
 		}
 	}
-	sc.Mentions, sc.Lits = mentionsOf(d)
+	sc.Mentions, sc.Lits = p.mentionsOf(d)
 	return sc
 }
 
@@ -231,7 +231,7 @@ func (p *parsed) specScope(d *ast.GenDecl, n ast.Node, dir string) scopeInfo {
 		p.addSpec(&sc, sp, dir)
 	}
 	sc.Key = strings.ToLower(d.Tok.String()) + ":" + strings.Join(sc.Declares, ",")
-	sc.Mentions, sc.Lits = mentionsOf(n)
+	sc.Mentions, sc.Lits = p.mentionsOf(n)
 	if !d.Lparen.IsValid() {
 		sc.Inputs = embedInputs(d.Doc, dir)
 	}
@@ -373,27 +373,46 @@ func exprName(e ast.Expr) string {
 	return "?"
 }
 
-// mentionsOf lists every identifier a node uses, and the path-like strings it holds. A scope that calls something that walks directories also mentions the pseudo-name @walk.
-func mentionsOf(n ast.Node) (names, lits []string) {
-	ns, ls := map[string]bool{}, map[string]bool{}
+type sited struct {
+	Name string
+	Line int
+}
+
+// mentionsOf lists every identifier a node uses and every path-like string it holds, each with its line. A scope that calls something that walks
+// directories also mentions the pseudo-name @walk, on the line of the call.
+func (p *parsed) mentionsOf(n ast.Node) (names, lits []sited) {
+	seenN, seenL := map[sited]bool{}, map[sited]bool{}
+	add := func(m map[sited]bool, out *[]sited, name string, pos token.Pos) {
+		s := sited{name, p.line(pos)}
+		if !m[s] {
+			m[s] = true
+			*out = append(*out, s)
+		}
+	}
 	ast.Inspect(n, func(x ast.Node) bool {
 		switch x := x.(type) {
 		case *ast.Ident:
-			ns[x.Name] = true
+			add(seenN, &names, x.Name, x.Pos())
 		case *ast.SelectorExpr:
 			if walkNames[x.Sel.Name] && realFS[exprName(x.X)] {
-				ns[testimpact.WalkName] = true
+				add(seenN, &names, testimpact.WalkName, x.Pos())
 			}
 		case *ast.BasicLit:
-			if x.Kind == token.STRING {
-				if s, err := strconv.Unquote(x.Value); err == nil && pathLit.MatchString(s) {
-					ls[s] = true
-				}
+			if s, ok := stringLit(x); ok && pathLit.MatchString(s) {
+				add(seenL, &lits, s, x.Pos())
 			}
 		}
 		return true
 	})
-	return keys(ns), keys(ls)
+	return names, lits
+}
+
+func stringLit(x *ast.BasicLit) (string, bool) {
+	if x.Kind != token.STRING {
+		return "", false
+	}
+	s, err := strconv.Unquote(x.Value)
+	return s, err == nil
 }
 
 func keys(m map[string]bool) []string {

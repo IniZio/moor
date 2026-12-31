@@ -279,25 +279,53 @@ func (c *classifier) removed(p string, o side, sc scopeInfo) error {
 	case risky(sc) != "":
 		c.all("%s removed from %s: %s", sc.Key, p, risky(sc))
 	case sc.Method && sc.Kind == kindFunc:
-		c.methodChanged(sc)
+		c.methodChanged(sc, true)
 	case sc.Kind == kindTest:
 	case sc.Kind == kindFunc:
 		return c.span(p, o, sc, nil)
 	default:
-		c.ch.Names = append(c.ch.Names, sc.Declares...)
+		c.ch.Names = append(c.ch.Names, named(sc.Declares)...)
 	}
 	return nil
 }
 
+// named drops the blank identifier, which declares nothing anyone can mention.
+func named(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if n != "_" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // methodChanged handles a method that was added or removed. Code that spells its name finds out through the scopes that mention it.
 // Code that never spells it can still call it when an interface declares the name, so such a method sends every test.
-func (c *classifier) methodChanged(sc scopeInfo) {
+func (c *classifier) methodChanged(sc scopeInfo, removed bool) {
 	name := sc.Declares[0]
 	if dynamicMethods[name] || c.implicit[name] {
 		c.all("method %s was added or removed, and an interface declares that name, so code that never names it may call it", sc.Key)
 		return
 	}
-	c.ch.Names = append(c.ch.Names, name)
+	if removed {
+		c.ch.Names = append(c.ch.Names, name)
+	}
+}
+
+// universe holds the names the language declares for every package. A package-level declaration of one changes what it means to the whole package.
+var universe = set(strings.Fields("append cap clear close complex copy delete imag len make max min new panic print println real recover any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr true false iota nil"))
+
+func shadowsBuiltin(sc scopeInfo) bool {
+	if sc.Method {
+		return false
+	}
+	for _, n := range sc.Declares {
+		if universe[n] {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *classifier) added(sc scopeInfo) {
@@ -305,11 +333,11 @@ func (c *classifier) added(sc scopeInfo) {
 	case risky(sc) != "":
 		c.all("%s added: %s", sc.Key, risky(sc))
 	case sc.Method && sc.Kind == kindFunc:
-		c.methodChanged(sc)
+		c.methodChanged(sc, false)
 	case sc.Kind == kindTest:
 		c.ch.Tests = append(c.ch.Tests, sc.Test)
-	case sc.Kind != kindFunc:
-		c.ch.Names = append(c.ch.Names, sc.Declares...)
+	case shadowsBuiltin(sc):
+		c.all("%s declares a name that the language already gives a meaning to, which it changes in every file of the package", sc.Key)
 	}
 }
 
@@ -326,13 +354,13 @@ func (c *classifier) changedScope(p string, o side, old, nw scopeInfo, hunks []t
 	case nw.Kind == kindTest:
 		c.ch.Tests = append(c.ch.Tests, nw.Test)
 	case nw.Kind == kindTFunc:
-		c.ch.Names = append(c.ch.Names, nw.Declares...)
-		c.ch.Names = append(c.ch.Names, old.Declares...)
+		c.ch.Names = append(c.ch.Names, named(nw.Declares)...)
+		c.ch.Names = append(c.ch.Names, named(old.Declares)...)
 	case nw.Kind == kindFunc:
 		return c.span(p, o, old, hunks)
 	default:
-		c.ch.Names = append(c.ch.Names, nw.Declares...)
-		c.ch.Names = append(c.ch.Names, old.Declares...)
+		c.ch.Names = append(c.ch.Names, named(nw.Declares)...)
+		c.ch.Names = append(c.ch.Names, named(old.Declares)...)
 		return c.span(p, o, old, hunks)
 	}
 	return nil
@@ -343,10 +371,10 @@ func (c *classifier) changedScope(p string, o side, old, nw scopeInfo, hunks []t
 // that were added, removed or edited are named.
 func (c *classifier) membersChanged(old, nw scopeInfo) {
 	if nw.Struct {
-		c.ch.Names = append(c.ch.Names, nw.Key[strings.Index(nw.Key, ":")+1:])
+		c.ch.Names = append(c.ch.Names, nw.Declares[0])
 	}
 	for f, h := range nw.Fields {
-		if old.Fields[f] != h && (nw.Interface || old.Fields[f] != "") {
+		if was, had := old.Fields[f]; had && was != h {
 			c.ch.Names = append(c.ch.Names, f)
 		}
 	}

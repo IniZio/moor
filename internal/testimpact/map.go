@@ -17,7 +17,7 @@ import (
 )
 
 // Format is bumped when the layout of a Map changes, and a map of another format is not used.
-const Format = 2
+const Format = 3
 
 // Map is what one test package's tests covered at one commit.
 type Map struct {
@@ -60,13 +60,14 @@ type Scope struct {
 	End   int `json:"end"`
 	// Test names the test this scope is, when it is one.
 	Test string `json:"test,omitempty"`
-	// Declares and Mentions index Map.Names. A scope that Propagates passes a change of its own on to the scopes that mention what it declares.
+	// Declares indexes Map.Names. A scope that Propagates passes a change of its own on to the scopes that mention what it declares.
+	// Uses holds pairs of a name (an index of Map.Names) and the line it is mentioned on.
 	Declares  []int `json:"declares,omitempty"`
-	Mentions  []int `json:"mentions,omitempty"`
+	Uses      []int `json:"uses,omitempty"`
 	Propagate bool  `json:"propagate,omitempty"`
-	// Lits index Map.Lits, the path-like strings the scope contains. Inputs are repository paths the scope consumes, such as embedded files.
-	Lits   []int    `json:"lits,omitempty"`
-	Inputs []string `json:"inputs,omitempty"`
+	// LitUses holds pairs of a path-like string (an index of Map.Lits) and its line. Inputs are repository paths the scope consumes, such as embedded files.
+	LitUses []int    `json:"lit_uses,omitempty"`
+	Inputs  []string `json:"inputs,omitempty"`
 }
 
 // Test is one test and the regions it ran, as a bit set over Map.Regions.

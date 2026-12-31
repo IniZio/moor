@@ -63,8 +63,11 @@ type index struct {
 	regions [][]int
 	scopes  [][]int
 	bits    [][]byte
-	mention [][]int
+	uses    [][]use
 }
+
+// use is a mention of a name: the scope it is in and the line.
+type use struct{ scope, line int }
 
 func newIndex(m *Map) *index {
 	ix := &index{m: m, fileID: map[string]int{}, testID: map[string]int{}, nameID: map[string]int{}}
@@ -79,11 +82,11 @@ func newIndex(m *Map) *index {
 		ix.regions[f] = append(ix.regions[f], r)
 	}
 	ix.scopes = make([][]int, len(m.Files))
-	ix.mention = make([][]int, len(m.Names))
+	ix.uses = make([][]use, len(m.Names))
 	for s, sc := range m.Scopes {
 		ix.scopes[sc.File] = append(ix.scopes[sc.File], s)
-		for _, n := range sc.Mentions {
-			ix.mention[n] = append(ix.mention[n], s)
+		for i := 0; i+1 < len(sc.Uses); i += 2 {
+			ix.uses[sc.Uses[i]] = append(ix.uses[sc.Uses[i]], use{s, sc.Uses[i+1]})
 		}
 	}
 	for i, t := range m.Tests {
@@ -246,12 +249,7 @@ func (p *picker) litHits(paths []string) map[int]bool {
 	return hit
 }
 
-func (p *picker) scopeReadsPath(sc Scope, lits map[int]bool, paths []string) bool {
-	for _, l := range sc.Lits {
-		if lits[l] {
-			return true
-		}
-	}
+func inputsMatch(sc Scope, paths []string) bool {
 	for _, in := range sc.Inputs {
 		for _, f := range paths {
 			if inputMatches(in, f) {
@@ -262,6 +260,19 @@ func (p *picker) scopeReadsPath(sc Scope, lits map[int]bool, paths []string) boo
 	return false
 }
 
+// use marks a mention as changed. In a function, only the tests that ran the line of the mention are affected; elsewhere the whole scope is.
+func (p *picker) use(u use) {
+	sc := p.ix.m.Scopes[u.scope]
+	rs := p.ix.regionsAt(sc.File, u.line)
+	if p.opt.ByScope || sc.Propagate || sc.Test != "" || len(rs) == 0 {
+		p.scope(u.scope)
+		return
+	}
+	for _, r := range rs {
+		p.region(r)
+	}
+}
+
 // paths marks the scopes that read a changed non-source file: by a path they spell out, by an input they declare, or by walking directories.
 func (p *picker) paths(paths []string) {
 	if len(paths) == 0 {
@@ -269,8 +280,13 @@ func (p *picker) paths(paths []string) {
 	}
 	lits := p.litHits(paths)
 	for s, sc := range p.ix.m.Scopes {
-		if p.scopeReadsPath(sc, lits, paths) {
+		if inputsMatch(sc, paths) {
 			p.scope(s)
+		}
+		for i := 0; i+1 < len(sc.LitUses); i += 2 {
+			if lits[sc.LitUses[i]] {
+				p.use(use{s, sc.LitUses[i+1]})
+			}
 		}
 	}
 	if n, ok := p.ix.nameID[WalkName]; ok {
@@ -285,8 +301,8 @@ func (p *picker) closure() {
 	for len(p.queue) > 0 {
 		n := p.queue[0]
 		p.queue = p.queue[1:]
-		for _, s := range p.ix.mention[n] {
-			p.scope(s)
+		for _, u := range p.ix.uses[n] {
+			p.use(u)
 		}
 	}
 }
