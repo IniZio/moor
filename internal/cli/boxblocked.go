@@ -72,6 +72,9 @@ func (s session) boxBlocked(ctx context.Context, args []string, env Env) error {
 // boxAllow allows request id of the Box args name into the Box's own lines and says which host and, when the API
 // answers it, which version of the lines.
 func (s session) boxAllow(ctx context.Context, args []string, env Env) error {
+	if len(args) != 2 {
+		return errors.New("moor box allow takes the name of a Box and the number of a refused request\n" + boxUsage)
+	}
 	name, id := args[0], args[1]
 	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
 		return errors.New("moor box allow takes the name of a Box and the number of a refused request\n" + boxUsage)
