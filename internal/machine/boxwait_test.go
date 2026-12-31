@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 // waitsFor is the one note a task waiting for Box api has while task by works in it.
@@ -106,5 +107,63 @@ func TestAStartThatWaitsInABoxWithATaskInItIsTakenAndEveryOtherRefusalStays(t *t
 	}
 	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "api", true); refusalOf(err) != "Box api failed, so a task cannot start in it: the disk broke" {
 		t.Errorf("a waiting start in a failed Box: %v, want the refusal", err)
+	}
+}
+
+// makingRig is r1 of one slot, linked here, and kai's Box api still being made on it.
+func makingRig(t *testing.T) (*keepRig, domain.Box) {
+	t.Helper()
+	k := holdRig(t, 1)
+	k.h.proto = wire.ProtoClaim
+	k.link.flip = true
+	t.Cleanup(k.h.c.hold(k.h))
+	b := k.holdBox("api", domain.HeldBoxCreating, "")
+	k.link.held = append(k.link.held, string(b.Key))
+	k.link.parts[string(b.Key)] = []wire.ListedPart{{Name: "box", State: "running"}}
+	return k, b
+}
+
+func TestATaskWaitingForABoxBeingMadeHasOneNoteIsNeverClaimedAndStartsOnceItRuns(t *testing.T) {
+	k, b := makingRig(t)
+	const note = "Box api is still being made. This task starts once it is ready."
+	want := domain.NoteText(domain.PhaseQueuedForMachine, note)
+	k.queueIn("t1", b.Key)
+	k.place()
+	k.place()
+	if row, _ := k.boxRow(b.Key); row.Task != "" || row.Holds != 0 || k.load("t1").State != domain.Queued || len(k.startsOf("t1")) != 0 || countOf(k.noteTexts("t1"), want) != 1 {
+		t.Fatalf("Box api reads task %q with %d holds, t1 is %s with %d starts and notes %q, want it unclaimed and queued with one note %q", row.Task, row.Holds, k.load("t1").State, len(k.startsOf("t1")), k.noteTexts("t1"), want)
+	}
+	if err := k.mem.SetBoxState(context.Background(), b.Key, "r1", domain.HeldBoxRunning, k.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	k.place()
+	if row, _ := k.boxRow(b.Key); row.Task != "t1" || len(k.startsOf("t1")) != 1 || !inBoxStart(k.startsOf("t1")[0], b.Key) {
+		t.Fatalf("Box api reads task %q and t1 was sent %+v once the Box runs, want one start in it", row.Task, k.startsOf("t1"))
+	}
+}
+
+func TestATaskWaitingForABoxWhoseMakingFailedFailsWithTheSentence(t *testing.T) {
+	k, b := makingRig(t)
+	k.queueIn("t1", b.Key)
+	k.place()
+	if err := k.mem.MoveBox(context.Background(), b.Key, domain.HeldBoxCreating, domain.HeldBoxFailed, "no image", k.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	k.place()
+	const want = "Box api failed, so a task cannot start in it: no image"
+	if got := k.load("t1"); got.State != domain.Failed || got.Failure != want || len(k.startsOf("t1")) != 0 {
+		t.Fatalf("t1 is %s, %q, with %d starts, want failed with %q", got.State, got.Failure, len(k.startsOf("t1")), want)
+	}
+}
+
+func TestAStartThatWaitsInABoxBeingMadeIsTakenAndOneThatDoesNotIsToldTheWay(t *testing.T) {
+	k, _ := makingRig(t)
+	ctx := context.Background()
+	if got, err := k.h.c.BoxToStartIn(ctx, "kai", "api", true); err != nil || got.State != domain.HeldBoxCreating {
+		t.Errorf("a waiting start in Box api being made: %+v, %v, want the Box", got, err)
+	}
+	const want = "Box api is still being made. Start this task with wait and it starts when the Box is ready."
+	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "api", false); refusalOf(err) != want {
+		t.Errorf("a start with no wait in Box api being made: %v, want %q", err, want)
 	}
 }

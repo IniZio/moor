@@ -61,3 +61,11 @@ func TestBoxRunWithNoWaitSendsWaitFalse(t *testing.T) {
 		t.Errorf("the portal heard %q, want wait false", ask.body)
 	}
 }
+
+func TestBoxRunWithWaitInABoxBeingMadePrintsThatTheTaskWaitsForTheBoxNotThatItStarted(t *testing.T) {
+	srv, _ := boxMakingPortal(t, http.StatusCreated, `{"task":{"id":"42"},"box":"api","waits_for_box":true}`)
+	out, errText, code := run(t, srv, "box", "run", "api", "-wait", "-repo", "acme/app", "add a test")
+	if code != 0 || out != "Task 42 waits for Box api to be made, then starts: "+srv.URL+"/tasks/42\n" || errText != "" {
+		t.Errorf("exit %d, out %q, err %q, want the task waiting for the Box to be made", code, out, errText)
+	}
+}

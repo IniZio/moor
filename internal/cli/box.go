@@ -16,7 +16,7 @@ const boxUsage = `       moor box new [NAME] [-sleep-after 2h|never]   make a Bo
        moor box sleep NAME   Sleep a Box you made
        moor box start NAME   Start a sleeping Box you made
        moor box rm NAME   delete a Box you made
-       moor box run NAME [-wait] -repo OWNER/NAME [-harness H] PROMPT   start a task that works in your Box NAME; with -wait, one already working there makes it queue behind it`
+       moor box run NAME [-wait] -repo OWNER/NAME [-harness H] PROMPT   start a task that works in your Box NAME; with -wait, a Box still being made, or one with a task working in it, makes it queue`
 
 var errNoRoute = errors.New("no such Box")
 
@@ -116,7 +116,7 @@ func (s session) runInBox(ctx context.Context, args []string, env Env) error {
 	fs.SetOutput(env.Err)
 	repo := fs.String("repo", "", "the repository the task works on, OWNER/NAME")
 	harness := fs.String("harness", "", "the agent to run; left out, the settings' default")
-	wait := fs.Bool("wait", false, "when a task already works in the Box, queue this one behind it rather than be refused")
+	wait := fs.Bool("wait", false, "when the Box is still being made or a task already works in it, queue this one rather than be refused")
 	if err := fs.Parse(args[1:]); err != nil {
 		return fmt.Errorf("box run: %w", err)
 	}
@@ -128,6 +128,7 @@ func (s session) runInBox(ctx context.Context, args []string, env Env) error {
 		Task        struct{ ID string }
 		Box         string
 		WaitsBehind string `json:"waits_behind"`
+		WaitsForBox bool   `json:"waits_for_box"`
 	}
 	err := s.boxCall(ctx, http.MethodPost, "/api/tasks", body, http.StatusCreated, &started)
 	switch {
@@ -139,8 +140,12 @@ func (s session) runInBox(ctx context.Context, args []string, env Env) error {
 		return fmt.Errorf("This portal is being updated and did not start the task in Box %s. It queued task %s as an ordinary task: stop it, or let it run.", name, started.Task.ID) //nolint:staticcheck // a sentence the person reads
 	}
 	page := strings.TrimSuffix(s.Portal, "/") + "/tasks/" + started.Task.ID
-	if started.WaitsBehind != "" {
+	switch {
+	case started.WaitsBehind != "":
 		_, _ = fmt.Fprintf(env.Out, "Task %s waits for Box %s, behind task %s: %s\n", started.Task.ID, started.Box, started.WaitsBehind, page)
+		return nil
+	case started.WaitsForBox:
+		_, _ = fmt.Fprintf(env.Out, "Task %s waits for Box %s to be made, then starts: %s\n", started.Task.ID, started.Box, page)
 		return nil
 	}
 	_, _ = fmt.Fprintf(env.Out, "Started task %s in Box %s: %s\n", started.Task.ID, started.Box, page)

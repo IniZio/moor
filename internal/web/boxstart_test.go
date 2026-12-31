@@ -33,7 +33,11 @@ func (b *boxStarts) BoxToStartIn(_ context.Context, by domain.Person, ref string
 	if ref != "api" && ref != "3" {
 		return domain.Box{}, fmt.Errorf("box %q: %w", ref, domain.ErrNotFound)
 	}
-	return domain.Box{ID: 3, Key: domain.HeldBoxKey(3), Owner: by, Name: "api", Host: "m1", State: cmp.Or(b.state, domain.HeldBoxRunning), Task: b.busy}, nil
+	box := domain.Box{ID: 3, Key: domain.HeldBoxKey(3), Owner: by, Name: "api", Host: "m1", State: cmp.Or(b.state, domain.HeldBoxRunning), Task: b.busy}
+	if box.State == domain.HeldBoxCreating {
+		return box, box.Claimable(by, wait) //nolint:wrapcheck // a test double
+	}
+	return box, nil
 }
 
 func (b *boxStarts) TakeBoxes(_ context.Context, host domain.RunnerID) {
@@ -161,5 +165,36 @@ func TestAStartThatWaitsWithNoBoxIsRefusedWithOneSentenceAndMakesNoTask(t *testi
 	text, isErr := asPerson(t, srv, "mia.session", "task_start", map[string]any{"repository": "example-org/shop-web", "prompt": "go", "wait": true})
 	if !isErr || text != want+"\n" || len(g.mem.Tasks()) != 0 {
 		t.Errorf("the tool said %v %q with %d tasks, want %q and none", isErr, text, len(g.mem.Tasks()), want)
+	}
+}
+
+func TestAStartThatWaitsInABoxBeingMadeQueuesTheTaskAndSaysItWaitsForTheBox(t *testing.T) {
+	g := boxStartRig(&boxStarts{state: domain.HeldBoxCreating})
+	srv := g.portal(t)
+	const refused = "Box api is still being made. Start this task with wait and it starts when the Box is ready."
+	code, body := status(t, http.MethodPost, srv.URL, "mia.session", "/api/tasks", `{"repository":"example-org/shop-web","prompt":"go","box":"api"}`)
+	if code != http.StatusConflict || !strings.Contains(body, refused) || len(g.mem.Tasks()) != 0 {
+		t.Fatalf("a start with no wait: %d %s with %d tasks, want the refusal %q and none made", code, body, len(g.mem.Tasks()), refused)
+	}
+	code, body = status(t, http.MethodPost, srv.URL, "mia.session", "/api/tasks", `{"repository":"example-org/shop-web","prompt":"go","box":"api","wait":true}`)
+	var got struct {
+		Task        struct{ ID string }
+		Box         string
+		WaitsBehind string `json:"waits_behind"`
+		WaitsForBox bool   `json:"waits_for_box"`
+	}
+	if code != http.StatusCreated || json.Unmarshal([]byte(body), &got) != nil || got.Box != "api" || got.WaitsBehind != "" || !got.WaitsForBox {
+		t.Fatalf("%d %s, want the task made in Box api, waiting for the Box and behind no task", code, body)
+	}
+	if task, err := g.mem.Load(context.Background(), domain.TaskID(got.Task.ID)); err != nil || task.InBox != domain.HeldBoxKey(3) || task.State != domain.Queued {
+		t.Errorf("task %s is %s in Box %q, %v, want queued in box-3", got.Task.ID, task.State, task.InBox, err)
+	}
+	text, isErr := asPerson(t, srv, "mia.session", "task_start", map[string]any{"repository": "example-org/shop-web", "prompt": "go", "box": "api", "wait": true})
+	if isErr || text != "task 42 is queued on example-org/shop-web in Box api, waiting for the Box to be made\n" {
+		t.Errorf("the tool said %v %q, want the task waiting for the Box to be made", isErr, text)
+	}
+	text, isErr = asPerson(t, srv, "mia.session", "task_start", map[string]any{"repository": "example-org/shop-web", "prompt": "go", "box": "api"})
+	if !isErr || text != refused+"\n" {
+		t.Errorf("the tool with no wait said %v %q, want %q", isErr, text, refused)
 	}
 }

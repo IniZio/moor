@@ -371,11 +371,13 @@ func (s *server) startID(ctx context.Context, key string) (domain.TaskID, error)
 	return keyedTaskID(personOf(ctx), key), nil
 }
 
-// begun is a task a start made, with the held Box it works in and, when it waits for that Box, the task it waits behind.
+// begun is a task a start made, with the held Box it works in and, when it waits for that Box, the task it waits behind
+// or that the Box is still being made.
 type begun struct {
 	domain.Task
 	box    domain.Box
 	behind domain.TaskID
+	making bool
 }
 
 // beginTask is the one way a person's task starts, for the HTTP API and the MCP tool: the same checks and refusals,
@@ -428,7 +430,7 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (begun
 	if in.Wait {
 		behind = box.Task
 	}
-	return begun{out.Task, box, behind}, nil
+	return begun{out.Task, box, behind, in.Wait && box.State == domain.HeldBoxCreating}, nil
 }
 
 func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
@@ -450,14 +452,7 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isHTMX(r) {
-		reply := map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: started.Task}, s.namesOf(r.Context()))}
-		if started.box.Key != "" {
-			reply["box"] = started.box.Name
-		}
-		if started.behind != "" {
-			reply["waits_behind"] = started.behind
-		}
-		writeJSON(w, http.StatusCreated, reply)
+		writeJSON(w, http.StatusCreated, s.startReply(r.Context(), started))
 		return
 	}
 	menu := s.withAgent(r.Context(), s.repoMenu(r.Context()))
@@ -469,6 +464,22 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("HX-Trigger", "task-started")
 	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", started.ID, started.Repo.Path), menu))
+}
+
+// startReply is the JSON a start answers with: the task, its Box, and what it waits for: the task it waits behind, or
+// the Box's making.
+func (s *server) startReply(ctx context.Context, started begun) map[string]any {
+	reply := map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: started.Task}, s.namesOf(ctx))}
+	if started.box.Key != "" {
+		reply["box"] = started.box.Name
+	}
+	if started.behind != "" {
+		reply["waits_behind"] = started.behind
+	}
+	if started.making {
+		reply["waits_for_box"] = true
+	}
+	return reply
 }
 
 func refuseStartWith(w http.ResponseWriter, r *http.Request, status int, msg string) {

@@ -82,7 +82,8 @@ func TestWhoMayStartATaskInAHeldBoxNowAndWhyNot(t *testing.T) {
 		{"running with no task", box(HeldBoxRunning, ""), "kai", "", nil, false},
 		{"asleep with no task", box(HeldBoxAsleep, ""), "kai", "", nil, false},
 		{"asked by another person", box(HeldBoxRunning, ""), "ann", "", ErrNotBoxOwner, false},
-		{"being made", box(HeldBoxCreating, ""), "kai", "Box api is still being made, so a task cannot start in it yet.", nil, false},
+		{"being made", box(HeldBoxCreating, ""), "kai", "Box api is still being made. Start this task with wait and it starts when the Box is ready.", nil, false},
+		{"being made, to wait", box(HeldBoxCreating, ""), "kai", "", nil, true},
 		{"failed", box(HeldBoxFailed, ""), "kai", "Box api failed, so a task cannot start in it: no image", nil, false},
 		{"stopped", box(HeldBoxStopped, ""), "kai", "Box api is stopped, so a task cannot start in it.", nil, false},
 		{"deleted", box(HeldBoxDeleted, ""), "kai", "", ErrNotFound, false},
@@ -101,6 +102,31 @@ func TestWhoMayStartATaskInAHeldBoxNowAndWhyNot(t *testing.T) {
 		}
 		if got := refusalWords(err); got != c.want {
 			t.Errorf("%s: %v, want the refusal %q", c.name, err, c.want)
+		}
+	}
+}
+
+func TestWhatABoxSaysOfAQueuedTaskNowAndWhetherThatLasts(t *testing.T) {
+	box := func(state HeldBoxState, task TaskID) Box {
+		return Box{Key: HeldBoxKey(1), Owner: "kai", Name: "api", State: state, Reason: "no image", Task: task}
+	}
+	for _, c := range []struct {
+		name  string
+		b     Box
+		why   string
+		never bool
+	}{
+		{"running and free", box(HeldBoxRunning, ""), "", false},
+		{"asleep and free", box(HeldBoxAsleep, ""), "", false},
+		{"holding the task itself", box(HeldBoxRunning, "7"), "", false},
+		{"being made", box(HeldBoxCreating, ""), "Box api is still being made. This task starts once it is ready.", false},
+		{"working for another task", box(HeldBoxRunning, "41"), "Box api has task 41 working in it. This task starts once that one ends.", false},
+		{"stopped", box(HeldBoxStopped, ""), "Box api is stopped, so a task cannot start in it.", false},
+		{"failed while it was made", box(HeldBoxFailed, ""), "Box api failed, so a task cannot start in it: no image", true},
+		{"deleted", box(HeldBoxDeleted, ""), "Box api was deleted, so a task cannot start in it.", true},
+	} {
+		if why, never := c.b.Takes("7"); why != c.why || never != c.never {
+			t.Errorf("%s: %q, %v, want %q, %v", c.name, why, never, c.why, c.never)
 		}
 	}
 }

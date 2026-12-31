@@ -158,14 +158,17 @@ func (b Box) EntersTask(by Person, t Task) error {
 }
 
 // Claimable says whether by may start a task in the Box now, and when not, why in words a person reads. An asleep Box
-// is claimable: the task wakes it. With wait, a Box that has a task working in it is claimable too: the task queues.
+// is claimable: the task wakes it. With wait, a Box still being made or with a task working in it is claimable too: the
+// task queues.
 func (b Box) Claimable(by Person, wait bool) error {
 	if err := b.Allows(by, ActClaim); err != nil {
 		return err
 	}
 	switch b.State {
 	case HeldBoxCreating:
-		return BoxRefusal(fmt.Sprintf("Box %s is still being made, so a task cannot start in it yet.", b.Name))
+		if !wait {
+			return BoxRefusal(fmt.Sprintf("Box %s is still being made. Start this task with wait and it starts when the Box is ready.", b.Name))
+		}
 	case HeldBoxFailed:
 		return BoxRefusal(fmt.Sprintf("Box %s failed, so a task cannot start in it: %s", b.Name, b.Reason))
 	case HeldBoxStopped:
@@ -188,6 +191,8 @@ func (b Box) Takes(task TaskID) (why string, never bool) {
 		return fmt.Sprintf("Box %s was deleted, so a task cannot start in it.", b.Name), true
 	case b.State == HeldBoxFailed:
 		return b.Claimable(b.Owner, true).Error(), true
+	case b.State == HeldBoxCreating:
+		return fmt.Sprintf("Box %s is still being made. This task starts once it is ready.", b.Name), false
 	case b.Task == task:
 		return "", false
 	case b.Task != "":

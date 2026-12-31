@@ -203,6 +203,9 @@ func (p personScope) start(ctx context.Context, s *server, in taskStartArgs) (*m
 	if started.behind != "" {
 		where += ", behind task " + string(started.behind)
 	}
+	if started.making {
+		where += ", waiting for the Box to be made"
+	}
 	return toolText(fmt.Sprintf("task %s is %s on %s%s\n", started.ID, started.State, started.Repo.Path, where)), nil, nil
 }
 
