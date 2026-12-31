@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 )
 
@@ -16,6 +17,7 @@ const boxUsage = `       moor box new [NAME] [-sleep-after 2h|never] [-repo OWNE
        moor box sleep NAME   Sleep a Box you made
        moor box start NAME   Start a sleeping Box you made
        moor box rm NAME   delete a Box you made
+       moor box spec NAME [-f FILE]   print the lines of a Box you made; with -f, save FILE as its lines over the version just read
        moor box run NAME [-wait] [-access LIST] -repo OWNER/NAME [-harness H] PROMPT   start a task that works in your Box NAME; with -wait, a Box still being made, or one with a task working in it, makes it queue; -access LIST, words separated by commas, is what the task may do on GitHub for this run, such as push,pull_request`
 
 var errNoRoute = errors.New("no such Box")
@@ -48,7 +50,7 @@ func box(ctx context.Context, args []string, env Env) error {
 		name = rest[0]
 	case verb == "run" && len(rest) == 0:
 		return errors.New("moor box run takes the name of a Box\n" + boxUsage)
-	case verb == "run":
+	case verb == "run", verb == "spec" && len(rest) > 0:
 	case verb == "new":
 		var err error
 		if name, sleepAfter, repo, err = parseNewBox(rest, env); err != nil {
@@ -66,6 +68,8 @@ func box(ctx context.Context, args []string, env Env) error {
 		return s.actOnBox(ctx, act, name, env)
 	case verb == "run":
 		return s.runInBox(ctx, rest, env)
+	case verb == "spec":
+		return s.boxSpec(ctx, rest, env)
 	}
 	return s.newBox(ctx, name, sleepAfter, repo, env)
 }
@@ -200,13 +204,72 @@ func (s session) boxCall(ctx context.Context, method, path string, body any, wan
 	case http.StatusNotFound:
 		return errNoRoute
 	}
-	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
-	var sent struct{ Error string }
+	return sentError(resp)
+}
+
+// sentError is the sentence a refusing portal sent, each refused line of a document on its own line.
+func sentError(resp *http.Response) error {
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	var sent struct {
+		Error  string
+		Errors []struct {
+			Line    int
+			Message string
+		}
+	}
 	if json.Unmarshal(msg, &sent) == nil && sent.Error != "" {
 		return errors.New(sent.Error)
+	}
+	if len(sent.Errors) > 0 {
+		lines := make([]string, len(sent.Errors))
+		for i, p := range sent.Errors {
+			lines[i] = fmt.Sprintf("line %d: %s", p.Line, p.Message)
+		}
+		return errors.New(strings.Join(lines, "\n"))
 	}
 	if text := strings.TrimSpace(string(msg)); text != "" {
 		return errors.New(text)
 	}
 	return errors.New(resp.Status)
+}
+
+// boxSpec prints the lines of the Box args name, or with -f saves a file as its lines over the version it just read, so
+// a save over someone's newer one is refused rather than lost.
+func (s session) boxSpec(ctx context.Context, args []string, env Env) error {
+	name := args[0]
+	fs := flag.NewFlagSet("box spec", flag.ContinueOnError)
+	fs.SetOutput(env.Err)
+	from := fs.String("f", "", "a file to save as the Box's lines")
+	if err := fs.Parse(args[1:]); err != nil {
+		return fmt.Errorf("box spec: %w", err)
+	}
+	if fs.NArg() > 0 {
+		return errors.New("moor box spec takes the name of one Box\n" + boxUsage)
+	}
+	path := "/api/boxes/" + url.PathEscape(name) + "/spec"
+	var cur struct {
+		Text    string
+		Version int
+	}
+	err := s.boxCall(ctx, http.MethodGet, path, nil, http.StatusOK, &cur)
+	if errors.Is(err, errNoRoute) {
+		return fmt.Errorf("You have no Box named %s.", name) //nolint:staticcheck // a sentence the person reads
+	}
+	if err != nil {
+		return err
+	}
+	if *from == "" {
+		_, _ = fmt.Fprint(env.Out, cur.Text)
+		return nil
+	}
+	text, err := os.ReadFile(*from)
+	if err != nil {
+		return fmt.Errorf("box spec: %w", err)
+	}
+	var saved struct{ Version int }
+	if err := s.boxCall(ctx, http.MethodPut, path, map[string]any{"base": cur.Version, "text": string(text)}, http.StatusOK, &saved); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(env.Out, "Saved Box %s's lines as v%d.\n", name, saved.Version)
+	return nil
 }

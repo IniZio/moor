@@ -252,8 +252,8 @@ func (s Settings) hostRefusal(h HostPort, portal HostPattern) string {
 	if why := s.reserved(h.Host, portal); why != "" {
 		return why
 	}
-	if i := slices.IndexFunc(s.Rules, func(r Rule) bool { return r.Credential != "" && r.overlaps(h) }); i >= 0 {
-		return "is covered by the org service " + s.Rules[i].Name + ", which adds a key: change that service in settings instead"
+	if r, ok := s.keyedRule(h); ok {
+		return keyedWhy(r)
 	}
 	return ""
 }

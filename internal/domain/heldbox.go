@@ -142,6 +142,7 @@ const (
 	ActDelete BoxAct = "delete"
 	ActClaim  BoxAct = "claim"
 	ActEnter  BoxAct = "enter"
+	ActSpec   BoxAct = "change the lines of"
 )
 
 // Allows says whether by may do act to b: only its owner may, entering too while a task works in it, as a shell beside

@@ -51,6 +51,10 @@ func (s *server) boxListRoutes(r chi.Router) {
 		r.Post("/api/boxes/{ref}/sleep", s.actOnBox(s.deps.HeldBoxes.SleepHeldBox))
 		r.Post("/api/boxes/{ref}/start", s.actOnBox(s.deps.HeldBoxes.StartHeldBox))
 	}
+	if s.deps.BoxSpecs != nil {
+		r.Get("/api/boxes/{ref}/spec", s.boxSpec)
+		r.Put("/api/boxes/{ref}/spec", s.saveBoxSpec)
+	}
 }
 
 // boxRowView is a Box as one row of the Boxes page and one entry of its list in JSON tell it. Name is what a person types
