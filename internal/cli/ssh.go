@@ -32,8 +32,7 @@ var errNoSSHKey = errors.New("no key for ssh, run moor ssh-config")
 
 func (e Env) sshKey() string { return filepath.Join(e.ConfigDir, "moor", "ssh", "id_ed25519") }
 
-// sshConfig writes the block for *.moor into ~/.ssh/config, or with --print only shows it, and makes the key it names
-// when there is none.
+// sshConfig is moor ssh-config: sshSetup, or with --print only showing the block.
 func sshConfig(args []string, env Env) error {
 	fs := flag.NewFlagSet("ssh-config", flag.ContinueOnError)
 	fs.SetOutput(env.Err)
@@ -41,6 +40,12 @@ func sshConfig(args []string, env Env) error {
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("ssh-config: %w", err)
 	}
+	return sshSetup(env, *show)
+}
+
+// sshSetup writes the block for *.moor into ~/.ssh/config, or with show only shows it, and makes the key it names
+// when there is none. Moor login runs it too.
+func sshSetup(env Env, show bool) error {
 	home := env.Getenv("HOME")
 	if home == "" {
 		return errors.New("ssh-config: HOME is not set, so there is no ~/.ssh/config to write")
@@ -50,7 +55,7 @@ func sshConfig(args []string, env Env) error {
 		return fmt.Errorf("ssh-config: find this moor: %w", err)
 	}
 	block := sshBlock(moor, env.sshKey())
-	if *show {
+	if show {
 		_, _ = io.WriteString(env.Out, block)
 		return nil
 	}

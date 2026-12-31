@@ -31,11 +31,11 @@ type Env struct {
 	Getenv    func(string) string
 }
 
-const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin] | moor logout
+const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin], also sets up ssh | moor logout
        moor task ID | moor events ID | moor screen [-lines N] ID
        moor task end ID   end a task you started, so its Box is yours again
        moor task stop ID   stop a task you started, also one that still waits
-       moor ssh-config [--print] | moor ssh --stdio NAME, the ProxyCommand ssh-config writes
+       moor ssh-config [--print] sets up ssh again | moor ssh --stdio NAME, the ProxyCommand ssh-config writes
 ` + agentUsage + "\n" + hostUsage + "\n" + boxesUsage + "\n" + boxUsage
 
 // session is how later commands reach the portal: a bearer token from the device flow, or a user and password that a
@@ -116,7 +116,19 @@ func (e Env) save(s session) error {
 	return nil
 }
 
+// login signs in and then sets ssh up as moor ssh-config does. A failed ssh step is said, not failed on, since the
+// sign-in is kept.
 func login(ctx context.Context, args []string, env Env) error {
+	if err := signIn(ctx, args, env); err != nil {
+		return err
+	}
+	if err := sshSetup(env, false); err != nil {
+		_, _ = fmt.Fprintf(env.Err, "ssh was not set up (%v): moor ssh-config does it later.\n", err)
+	}
+	return nil
+}
+
+func signIn(ctx context.Context, args []string, env Env) error {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
 	fs.SetOutput(env.Err)
 	portal := fs.String("portal", env.Getenv("MOOR_PORTAL"), "the portal to sign in to (MOOR_PORTAL)")

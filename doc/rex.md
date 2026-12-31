@@ -4,9 +4,8 @@
 
 ## Set it up
 
-1. Install moor and sign in.
-2. Run `moor ssh-config` once. It writes the `*.moor` block into `~/.ssh/config`, which is how `ssh t2602.moor` finds the Box.
-3. Save the Lua below as `~/.config/rex/moor.lua` and add `require("moor")` to `~/.config/rex/init.lua`. Then run `rex config reload`.
+1. Install moor and run `moor login`. It signs you in and writes the `*.moor` block into `~/.ssh/config`, which is how `ssh t2602.moor` finds the Box. If it says ssh was not set up, run `moor ssh-config` once you have fixed what it names.
+2. Save the Lua below as `~/.config/rex/moor.lua` and add `require("moor")` to `~/.config/rex/init.lua`. Then run `rex config reload`.
 
 ```lua
 local function say(msg) io.stderr:write("moor.lua: " .. msg .. "\n") end
