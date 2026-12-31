@@ -16,7 +16,7 @@ const boxUsage = `       moor box new [NAME] [-sleep-after 2h|never]   make a Bo
        moor box sleep NAME   Sleep a Box you made
        moor box start NAME   Start a sleeping Box you made
        moor box rm NAME   delete a Box you made
-       moor box run NAME [-wait] -repo OWNER/NAME [-harness H] PROMPT   start a task that works in your Box NAME; with -wait, a Box still being made, or one with a task working in it, makes it queue`
+       moor box run NAME [-wait] [-access LIST] -repo OWNER/NAME [-harness H] PROMPT   start a task that works in your Box NAME; with -wait, a Box still being made, or one with a task working in it, makes it queue; -access LIST, words separated by commas, is what the task may do on GitHub for this run, such as push,pull_request`
 
 var errNoRoute = errors.New("no such Box")
 
@@ -117,6 +117,7 @@ func (s session) runInBox(ctx context.Context, args []string, env Env) error {
 	repo := fs.String("repo", "", "the repository the task works on, OWNER/NAME")
 	harness := fs.String("harness", "", "the agent to run; left out, the settings' default")
 	wait := fs.Bool("wait", false, "when the Box is still being made or a task already works in it, queue this one rather than be refused")
+	access := fs.String("access", "", "what the task may do on GitHub for this run: read, push, pull_request, comment, review, label; left out, what the repository's settings give")
 	if err := fs.Parse(args[1:]); err != nil {
 		return fmt.Errorf("box run: %w", err)
 	}
@@ -124,6 +125,15 @@ func (s session) runInBox(ctx context.Context, args []string, env Env) error {
 		return errors.New("moor box run takes -repo and a prompt\n" + boxUsage)
 	}
 	body := map[string]any{"repository": *repo, "prompt": strings.Join(fs.Args(), " "), "harness": *harness, "box": name, "wait": *wait}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name != "access" {
+			return
+		}
+		body["forge"] = []string{} // given and empty, the API reads none; left out, the field is not sent
+		if *access != "" {
+			body["forge"] = strings.Split(*access, ",")
+		}
+	})
 	var started struct {
 		Task        struct{ ID string }
 		Box         string
