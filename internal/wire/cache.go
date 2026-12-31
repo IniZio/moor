@@ -33,6 +33,7 @@ type WarmGone struct {
 type WarmRemoveReply struct {
 	Gone      []WarmGone `json:"gone,omitempty"`
 	Busy      []string   `json:"busy,omitempty"`
+	Failed    []string   `json:"failed,omitempty"`
 	Leftovers []string   `json:"leftovers,omitempty"`
 }
 

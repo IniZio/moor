@@ -401,7 +401,8 @@ func (r *Runner) warmBuild(st Stream) error {
 }
 
 // warmRemove removes the warm states the portal names, and what a build that died left, and logs each removal with the
-// size of its image and its volume. A Box that still runs from a state keeps it, and the answer names it.
+// size of its image and its volume. A Box that still runs from a state keeps it, and the answer names it. A failure is
+// logged and answered with what went, the failed keys named.
 func (r *Runner) warmRemove(st Stream) error {
 	var b wire.WarmRemove
 	if err := decode(st, &b); err != nil {
@@ -418,7 +419,7 @@ func (r *Runner) warmRemove(st Stream) error {
 		r.cfg.Log.Info("removed what a warm build left", "object", left)
 	}
 	if err != nil {
-		return fmt.Errorf("remove warm states: %w", err)
+		r.cfg.Log.Warn("warm states left for the next pass", "failed", got.Failed, "err", err)
 	}
 	return reply(st, got)
 }

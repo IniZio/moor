@@ -254,7 +254,8 @@ type Host interface {
 	// or ctx ended.
 	CheckWarm(ctx context.Context, c WarmCheck) (wire.WarmCheckReply, error)
 	// RemoveWarm removes the warm states of the keys, image and golden volume each, except one a container still
-	// uses, which it names as busy. It also clears what a warm build that died left. A repeat removes nothing more.
+	// uses, which it names as busy, and one it failed to remove, which it names as failed with the error. It also clears
+	// what a warm build that died left. A repeat removes nothing more.
 	RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error)
 	// Resumed records in the Box that a start of f carries on after a runner restart, and gives how many times it did.
 	Resumed(ctx context.Context, f wire.Fence) (int, error)
