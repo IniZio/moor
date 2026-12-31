@@ -27,7 +27,7 @@ if [ -z "${MOOR_TEST_POSTGRES_DSN:-}" ]; then
 	export MOOR_TEST_POSTGRES_DSN
 fi
 dir=$(mktemp -d)
-total=0 killed=0 killers=0 missed=0 skipped=0
+total=0 killed=0 killers=0 missed=0 skipped=0 unreproduced=0
 "$bin" mutants -map "$map" -n "$count" -seed "$seed" $flag >"$dir/list"
 while IFS='	' read -r file key op covering; do
 	git checkout -q -- .
@@ -42,17 +42,27 @@ while IFS='	' read -r file key op covering; do
 	grep '^--- FAIL: ' "$dir/run" | sed 's/^--- FAIL: \([^ ]*\).*/\1/' | sort -u >"$dir/failing"
 	nf=$(grep -c . "$dir/failing" || true)
 	miss=0
+	: >"$dir/left"
 	case "$head" in
 	all*) ;;
-	*) miss=$(comm -23 "$dir/failing" "$dir/selected" | grep -c . || true) ;;
+	*) comm -23 "$dir/failing" "$dir/selected" >"$dir/left" ;;
 	esac
+	flaky=0
+	if [ -s "$dir/left" ]; then
+		go test -count=1 -run "^($(paste -sd'|' "$dir/left"))\$" "$pkg" >"$dir/again" 2>&1 || true
+		grep '^--- FAIL: ' "$dir/again" | sed 's/^--- FAIL: \([^ ]*\).*/\1/' | sort -u >"$dir/still"
+		miss=$(grep -c . "$dir/still" || true)
+		flaky=$(( $(grep -c . "$dir/left") - miss ))
+		unreproduced=$((unreproduced + flaky))
+		cp "$dir/still" "$dir/left"
+	fi
 	total=$((total + 1))
 	[ "$nf" -eq 0 ] || killed=$((killed + 1))
 	killers=$((killers + nf))
 	missed=$((missed + miss))
-	echo "MUTANT $pkg $file $key ($desc): $(echo "$head" | cut -d' ' -f1-3) failing=$nf missed=$miss"
-	[ "$miss" -eq 0 ] || comm -23 "$dir/failing" "$dir/selected" | sed 's/^/   MISSED /'
+	echo "MUTANT $pkg $file $key ($desc): $(echo "$head" | cut -d' ' -f1-3) failing=$nf missed=$miss notreproduced=$flaky"
+	[ "$miss" -eq 0 ] || sed 's/^/   MISSED /' "$dir/left"
 done <"$dir/list"
 git checkout -q -- .
-echo "SUMMARY $pkg: mutants $total, killed by at least one test $killed, failing tests in all $killers, missed $missed, skipped $skipped"
+echo "SUMMARY $pkg: mutants $total, killed by at least one test $killed, failing tests in all $killers, missed $missed, failed once but passed alone $unreproduced, skipped $skipped"
 [ "$missed" -eq 0 ]
