@@ -46,9 +46,6 @@ func (s *server) boxSSH(w http.ResponseWriter, r *http.Request) {
 	id, box := to.Task, to.Box
 	sight := sightOf(r.Context())
 	t, err := s.loadSeen(r.Context(), sight, id)
-	if err == nil {
-		err = s.entersTaskBox(r.Context(), personOf(r.Context()), t)
-	}
 	switch {
 	case errors.Is(err, domain.ErrNotFound) || (err == nil && sight.Refusal(t.Repo) != ""):
 		http.Error(w, noBox, http.StatusNotFound)
