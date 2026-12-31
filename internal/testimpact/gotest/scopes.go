@@ -56,7 +56,7 @@ type fileInfo struct {
 var (
 	pathLit   = regexp.MustCompile(`^[A-Za-z0-9_./@~{}*+-]{3,160}$`)
 	testName  = regexp.MustCompile(`^(Test|Example|Fuzz)([^a-z]|$)`)
-	walkNames = map[string]bool{"Walk": true, "WalkDir": true, "Glob": true, "ReadDir": true, "Command": true, "CommandContext": true, "DirFS": true, "Dir": true}
+	walkNames = map[string]bool{"Walk": true, "WalkDir": true, "Glob": true, "ReadDir": true, "DirFS": true, "Dir": true}
 	scans     = map[string]bool{"Walk": true, "WalkDir": true, "Glob": true}
 	realFS    = set([]string{"os", "filepath", "ioutil", "exec", "http"})
 )
@@ -398,6 +398,10 @@ func (p *parsed) mentionsOf(n ast.Node) (names, lits []sited) {
 			if p.walks(x) {
 				add(seenN, &names, testimpact.WalkName, x.Pos())
 			}
+		case *ast.CallExpr:
+			if p.test && runsProgram(x) {
+				add(seenN, &names, testimpact.WalkName, x.Pos())
+			}
 		case *ast.BasicLit:
 			if s, ok := stringLit(x); ok && pathLit.MatchString(s) {
 				add(seenL, &lits, s, x.Pos())
@@ -415,6 +419,28 @@ func (p *parsed) walks(x *ast.SelectorExpr) bool {
 		return false
 	}
 	return p.test || scans[x.Sel.Name]
+}
+
+// runsProgram reports exec.Command("sh", ...) and the like, a call that names the program it runs. A program named by a variable is
+// usually a helper that runs git in a temporary directory, and git is left out for the same reason.
+func runsProgram(c *ast.CallExpr) bool {
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok || exprName(sel.X) != "exec" || (sel.Sel.Name != "Command" && sel.Sel.Name != "CommandContext") {
+		return false
+	}
+	arg := 0
+	if sel.Sel.Name == "CommandContext" {
+		arg = 1
+	}
+	if len(c.Args) <= arg {
+		return false
+	}
+	lit, ok := c.Args[arg].(*ast.BasicLit)
+	if !ok {
+		return false
+	}
+	name, ok := stringLit(lit)
+	return ok && name != "git"
 }
 
 func stringLit(x *ast.BasicLit) (string, bool) {
