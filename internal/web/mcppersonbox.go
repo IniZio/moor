@@ -11,7 +11,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/wire"
 )
 
 type boxNewArgs struct {
@@ -139,8 +138,7 @@ func (p personScope) execTarget(s *server) execResolver {
 		}
 		tg := execTarget{id: door.id, box: door.box, as: raw, wait: secs, used: func() {}}
 		if door.held == nil {
-			why, err := s.notStartedWhy(ctx, door)
-			return tg, why, err
+			return tg, "", nil
 		}
 		b := *door.held
 		tg.used = func() { s.deps.HeldBoxes.BoxUsed(ctx, b.Key) }
@@ -149,15 +147,6 @@ func (p personScope) execTarget(s *server) execResolver {
 		}
 		return tg, "", nil
 	}
-}
-
-// notStartedWhy is why a task's Box at door takes no command, in the words of the ssh door, and empty while it runs.
-func (s *server) notStartedWhy(ctx context.Context, door boxDoor) (string, error) {
-	err := s.runsBox(ctx, door.id, string(door.box))
-	if we := (*wire.Error)(nil); errors.As(err, &we) {
-		return we.Msg + "\n", nil
-	}
-	return "", err
 }
 
 // asleepExec is why an exec tool's op cannot reach the held Box b while it sleeps: a wait or a kill, or a host whose
