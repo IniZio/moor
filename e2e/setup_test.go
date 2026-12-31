@@ -108,8 +108,8 @@ func TestAFailingSetupLineFailsTheFirstCommandWithItsOutputTailAndTheTaskRunsOn(
 	if !slices.ContainsFunc(noteTexts(t, pt, id), func(n string) bool { return strings.HasPrefix(n, domain.PhaseSetupFailed+": ") }) {
 		t.Errorf("no note ends the setup step: %q", noteTexts(t, pt, id))
 	}
-	if _, errOut, code := deskShell(t, desk, "true"); code != 0 {
-		t.Errorf("the command after the failed setup exited %d: %s", code, errOut)
+	if out, errOut, code := deskShell(t, desk, "echo still-here"); code != 0 || out != "still-here\n" {
+		t.Errorf("the command after the failed setup exited %d with %q: %s", code, out, errOut)
 	}
 	_, err := svc.Cancel(context.Background(), id)
 	must(t, err)

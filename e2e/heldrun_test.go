@@ -284,8 +284,8 @@ func TestAFailingSetupLineInAHeldBoxFailsTheTasksFirstCommandWithItsTail(t *test
 	if !slices.ContainsFunc(noteTexts(t, l.pt, id), func(n string) bool { return strings.HasPrefix(n, domain.PhaseSetupFailed+": ") }) {
 		t.Errorf("no note ends the setup step: %q", noteTexts(t, l.pt, id))
 	}
-	if _, errOut, code := deskShell(t, desk, "true"); code != 0 {
-		t.Errorf("the command after the failed setup exited %d: %s", code, errOut)
+	if out, errOut, code := deskShell(t, desk, "echo still-here"); code != 0 || out != "still-here\n" {
+		t.Errorf("the command after the failed setup exited %d with %q: %s", code, out, errOut)
 	}
 	t.Logf("the first command in Box api exited %d with %q", code, failure)
 	_, err = l.svc.Cancel(context.Background(), id)

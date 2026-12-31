@@ -48,8 +48,8 @@ if [ ! -e /tmp/moor-box-started ] || ! timeout 3 /usr/bin/bash.real -c ': </dev/
   /usr/local/bin/box start --for "$line"
   rc=$?
   printf '%s BOX START rc=%s\n' "$(date +%T)" "$rc" >> /desk/log/wrapper.log
+  [ $rc -eq 124 ] || : > /tmp/moor-box-started
   [ $rc -eq 0 ] || exit $rc
-  : > /tmp/moor-box-started
 fi
 b=$(printf '%s' "$line" | base64 -w0)
 /usr/local/bin/box-ssh "$BOX_SSH" \
