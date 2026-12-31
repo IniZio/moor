@@ -312,7 +312,7 @@ func boxesRows(rows []boxRowView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			if (v.Runs() || v.Wakes()) && v.SSH() != "" {
+			if (v.Runs() || v.Wakes()) && !v.Slept && v.SSH() != "" {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<span class=\"mo-st-ssh\"><code id=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
