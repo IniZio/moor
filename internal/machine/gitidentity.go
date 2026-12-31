@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"strings"
 
@@ -11,7 +12,8 @@ import (
 const noReply = "users.noreply."
 
 // gitIdentity is what a commit of a task started by p carries. login is p's GitHub login when p is a GitHub account that
-// signed in here, and app the GitHub App's slug, which names moor's bot for a task an event started. Anyone else has none.
+// signed in here, or the name an OpenID person's sign-in gave, and app the GitHub App's slug, which names moor's bot for
+// a task an event started. Anyone else has none.
 func gitIdentity(p domain.Person, login, app string) wire.GitIdentity {
 	switch p.Kind() {
 	case domain.PersonForge:
@@ -28,7 +30,7 @@ func gitIdentity(p domain.Person, login, app string) wire.GitIdentity {
 	case domain.PersonService, domain.PersonSeed:
 	case domain.PersonNamed:
 		if name, _, ok := strings.Cut(string(p), "@"); ok && name != "" && !strings.ContainsAny(string(p), " ,") {
-			return wire.GitIdentity{Name: name, Email: string(p)}
+			return wire.GitIdentity{Name: cmp.Or(login, name), Email: string(p)}
 		}
 	}
 	return wire.GitIdentity{}
@@ -38,10 +40,14 @@ func gitIdentity(p domain.Person, login, app string) wire.GitIdentity {
 // tasks had before, and says so.
 func (h *holding) gitIdentityOf(ctx context.Context, t domain.Task) *wire.GitIdentity {
 	var login, app string
-	if _, _, ok := t.StartedBy.Forge(); ok && h.c.cfg.Logins != nil {
-		logins, err := h.c.cfg.Logins(ctx, []domain.Person{t.StartedBy})
+	names := h.c.cfg.Logins
+	if t.StartedBy.Kind() == domain.PersonNamed {
+		names = h.c.cfg.Names
+	}
+	if k := t.StartedBy.Kind(); (k == domain.PersonForge || k == domain.PersonNamed) && names != nil {
+		logins, err := names(ctx, []domain.Person{t.StartedBy})
 		if err != nil {
-			h.log.Warn("git identity: login not read", "task", t.ID, "err", err)
+			h.log.Warn("git identity: name not read", "task", t.ID, "err", err)
 		}
 		login = logins[t.StartedBy]
 	}

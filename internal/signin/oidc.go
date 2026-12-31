@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,13 +26,14 @@ type OIDCConfig struct {
 	Issuer, ClientID, ClientSecret, RedirectURL, Resource string
 }
 
-// OIDC signs people in through an OpenID provider with the authorization code and PKCE. It stores nothing: the
-// pending sign-in and the session are sealed cookies, and the person is the email the provider vouches for. It reads
+// OIDC signs people in through an OpenID provider with the authorization code and PKCE. It stores only the person's
+// name: the pending sign-in and the session are sealed cookies, and the person is the email the provider vouches for. It reads
 // the provider's discovery document at the first sign-in, so the portal starts while the provider is away.
 type OIDC struct {
-	cfg OIDCConfig
-	box Sealer
-	now func() time.Time
+	cfg   OIDCConfig
+	box   Sealer
+	names Names
+	now   func() time.Time
 
 	mu sync.Mutex
 	p  *provider
@@ -47,8 +49,13 @@ type provider struct {
 	info     *oidc.Provider
 }
 
-func NewOIDC(cfg OIDCConfig, box Sealer, now func() time.Time) *OIDC {
-	return &OIDC{cfg: cfg, box: box, now: now}
+// Names keeps the name each sign-in gives a person, empty for none.
+type Names interface {
+	SaveName(ctx context.Context, p domain.Person, name string) error
+}
+
+func NewOIDC(cfg OIDCConfig, box Sealer, names Names, now func() time.Time) *OIDC {
+	return &OIDC{cfg: cfg, box: box, names: names, now: now}
 }
 
 // provider reads the discovery document once it has been read without error.
@@ -66,7 +73,7 @@ func (o *OIDC) provider(ctx context.Context) (*provider, error) {
 	o.p = &provider{
 		oauth: oauth2.Config{
 			ClientID: o.cfg.ClientID, ClientSecret: o.cfg.ClientSecret, RedirectURL: o.cfg.RedirectURL,
-			Endpoint: p.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "email"},
+			Endpoint: p.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "email", "profile"},
 		},
 		verifier: p.VerifierContext(ctx, &oidc.Config{ClientID: o.cfg.ClientID, Now: o.now}),
 		access:   p.VerifierContext(ctx, &oidc.Config{ClientID: o.cfg.Resource, Now: o.now}),
@@ -138,9 +145,12 @@ func (o *OIDC) Finish(ctx context.Context, cookie, state, code string) (string, 
 	if err != nil {
 		return "", "", fmt.Errorf("exchange the code: %w", err)
 	}
-	email, err := p.email(ctx, t)
+	email, name, err := p.person(ctx, t)
 	if err != nil {
 		return "", "", err
+	}
+	if err := o.names.SaveName(ctx, domain.Person(email), name); err != nil {
+		return "", "", fmt.Errorf("save the name of %s: %w", email, err)
 	}
 	s, err := sealCookie(o.box, session{Kind: kindSession, Email: email, At: o.now()})
 	return s, pend.Return, err
@@ -151,41 +161,68 @@ func (o *OIDC) ApprovedSessionFor(p domain.Person) (string, error) {
 	return sealCookie(o.box, session{Kind: kindSession, Email: string(p), At: o.now(), Approved: true})
 }
 
-// emailClaims are the claims that name the person, in the ID token or at the userinfo endpoint.
-type emailClaims struct {
-	Email    string `json:"email"`
-	Verified *bool  `json:"email_verified"`
+// personClaims are the claims that name the person, in the ID token or at the userinfo endpoint.
+type personClaims struct {
+	Email      string `json:"email"`
+	Verified   *bool  `json:"email_verified"`
+	Name       string `json:"name"`
+	GivenName  string `json:"given_name"`
+	FamilyName string `json:"family_name"`
 }
 
-// email is the verified email of the ID token the provider gave with t. An ID token without one, as Authgear gives a
-// public client, sends the portal to the userinfo endpoint with t's access token for it.
-func (p *provider) email(ctx context.Context, t *oauth2.Token) (string, error) {
+// name is the name claim, or else the given and family names joined.
+func (c personClaims) name() string {
+	if n := strings.TrimSpace(c.Name); n != "" {
+		return n
+	}
+	return strings.TrimSpace(strings.TrimSpace(c.GivenName) + " " + strings.TrimSpace(c.FamilyName))
+}
+
+// or fills what c lacks, the email or the name, from other.
+func (c personClaims) or(other personClaims) personClaims {
+	if c.Email == "" {
+		c.Email, c.Verified = other.Email, other.Verified
+	}
+	if c.name() == "" {
+		c.Name, c.GivenName, c.FamilyName = other.Name, other.GivenName, other.FamilyName
+	}
+	return c
+}
+
+// person is the verified email and the name of the ID token the provider gave with t. What the token lacks, as Authgear
+// gives a public client no profile in it, the portal reads at the userinfo endpoint with t's access token. A userinfo
+// endpoint that fails fails the sign-in only when the token has no email.
+func (p *provider) person(ctx context.Context, t *oauth2.Token) (email, name string, err error) {
 	raw, _ := t.Extra("id_token").(string)
 	if raw == "" {
-		return "", fmt.Errorf("%w: no ID token", domain.ErrTokenRefused)
+		return "", "", fmt.Errorf("%w: no ID token", domain.ErrTokenRefused)
 	}
 	id, err := p.verifier.Verify(ctx, raw)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", domain.ErrTokenRefused, err)
+		return "", "", fmt.Errorf("%w: %w", domain.ErrTokenRefused, err)
 	}
-	var claims emailClaims
+	var claims personClaims
 	if err := id.Claims(&claims); err != nil {
-		return "", fmt.Errorf("%w: %w", domain.ErrTokenRefused, err)
+		return "", "", fmt.Errorf("%w: %w", domain.ErrTokenRefused, err)
 	}
-	if claims.Email == "" {
-		if claims, err = p.userinfo(ctx, t, id.Subject); err != nil {
-			return "", err
+	if claims.Email == "" || claims.name() == "" {
+		info, err := p.userinfo(ctx, t, id.Subject)
+		switch {
+		case err == nil:
+			claims = claims.or(info)
+		case claims.Email == "":
+			return "", "", err
 		}
 	}
 	if claims.Email == "" || (claims.Verified != nil && !*claims.Verified) {
-		return "", fmt.Errorf("%w: no verified email", domain.ErrTokenRefused)
+		return "", "", fmt.Errorf("%w: no verified email", domain.ErrTokenRefused)
 	}
-	return claims.Email, nil
+	return claims.Email, claims.name(), nil
 }
 
 // userinfo is what the userinfo endpoint says of the subject the ID token named.
-func (p *provider) userinfo(ctx context.Context, t *oauth2.Token, subject string) (emailClaims, error) {
-	var claims emailClaims
+func (p *provider) userinfo(ctx context.Context, t *oauth2.Token, subject string) (personClaims, error) {
+	var claims personClaims
 	info, err := p.info.UserInfo(ctx, oauth2.StaticTokenSource(t))
 	if err != nil {
 		return claims, fmt.Errorf("read the userinfo endpoint: %w", err)
