@@ -26,7 +26,7 @@ type askAnswerArgs struct {
 
 type taskSteerArgs struct {
 	Task string `json:"task" jsonschema:"the task's number"`
-	Text string `json:"text" jsonschema:"the line to type to the task's agent"`
+	Text string `json:"text" jsonschema:"what to say to the task's agent; it may be many lines"`
 }
 
 // addAskTools gives a person's own agent the task page's asks and its message box: what the agent of a task asked,
@@ -44,7 +44,7 @@ func (p personScope) addAskTools(s *server, m *mcp.Server) {
 				return p.askAnswer(p.in(ctx), s, in)
 			})
 	}
-	mcp.AddTool(m, &mcp.Tool{Name: "task_steer", Description: "Type one line to a task's agent, as the message box of its page does. " +
+	mcp.AddTool(m, &mcp.Tool{Name: "task_steer", Description: "Type a message to a task's agent, one line or many, as the message box of its page does. " +
 		"The answer says whether the line was sent, held until the agent is ready, or not sent and why, such as another person holding the keyboard."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in taskSteerArgs) (*mcp.CallToolResult, any, error) {
 			return p.steer(p.in(ctx), s, in)
