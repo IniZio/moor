@@ -91,11 +91,12 @@ type Reader struct {
 }
 
 // CheckedOut is what a checkout gives: what it checked out, such as "main at 5f0e2b19c4d7", its whole hash, and how a
-// reader checkout used the mirror, zero when it had none.
+// reader checkout used the mirror, zero when it had none. Kept says it found the work tree moor checked out before.
 type CheckedOut struct {
 	What   string
 	Head   string
 	Mirror domain.MirrorCheckout
+	Kept   bool
 }
 
 // GitCache is how the runner uses the mirror of a task's repository on this machine. Wait bounds the time a start

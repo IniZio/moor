@@ -161,19 +161,6 @@ func (h *holding) failQueued(ctx context.Context, t domain.Task, why string) {
 	h.report(ctx, t.ID, task.Report{Kind: task.PartFailed, Run: out.Task.Run, Text: why})
 }
 
-// lentReady notes once a run that the main Box of t, which started in a held Box, is that Box, up as the task starts.
-func (h *holding) lentReady(ctx context.Context, t domain.Task) {
-	b, err := h.c.heldRow(ctx, t.InBox)
-	if err != nil {
-		h.log.Warn("Box of a started task not read", "task", t.ID, "err", err)
-		return
-	}
-	boxes, err := h.boxStates(ctx, t)
-	if prior, _ := priorOf(boxes, domain.MainBox); err == nil && prior != domain.BoxReady {
-		h.boxMoved(ctx, t, domain.MainBox, domain.BoxReady, domain.BoxHolder{Name: b.Name}.Said(string(b.Owner)))
-	}
-}
-
 // giveBoxesBack frees each Box on this host whose task no longer lives, once its launch is released: its desk, desk
 // proxy and own networks and volumes, never the Box's. Each step is safe to repeat on a later pass.
 func (h *holding) giveBoxesBack(ctx context.Context, listed []wire.ListedTask) error {

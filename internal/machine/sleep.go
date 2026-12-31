@@ -164,7 +164,7 @@ func (h *holding) wakeBox(ctx context.Context, t domain.Task, n domain.BoxName) 
 		return err
 	}
 	if prior, _ := priorOf(boxes, n); prior != domain.BoxReady || slices.Contains(h.listedPaused(t.ID), n) {
-		_, err = h.sendBoxStart(ctx, t, n, prior, start)
+		_, err = h.sendBoxStart(ctx, t, n, prior, "", start)
 	}
 	return err
 }

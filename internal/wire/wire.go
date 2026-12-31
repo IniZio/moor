@@ -394,6 +394,9 @@ type BoxStart struct {
 	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 	// Spec is what a Box that does not exist yet is made from. Without it the Box is one the task already has, stopped.
 	Spec *BoxSpec `json:"spec,omitempty"`
+	// In is the held Box the task works in: no Box is made, and Spec's setup line runs once in the work tree Spec.Dir
+	// when the task's start checked that tree out there, which the reply's Started tells.
+	In *Fence `json:"in,omitempty"`
 }
 
 // EtcHost is a name the Box resolves. Addr is an IP address, or "box" for the Box's own address.

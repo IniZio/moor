@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,4 +212,104 @@ func TestATaskStartedWithWaitInABusyHeldBoxStartsWhenTheFirstEndsAndReadsItsFile
 	_ = resp.Body.Close()
 	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
 	l.cancel(t)
+}
+
+// The repository's setup line writes a file. The first task in a held Box runs it in the work tree its start checked
+// out there and reads the file; a second task in the same Box finds that tree, runs no setup and still reads the file.
+func TestTheFirstTaskInAHeldBoxRunsItsRepositorysSetupLineAndASecondDoesNot(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{setup: "echo installed > setup-ran.txt\n", runner: []string{"-slots", "4"}})
+	portal := headerProxy(t, l.pt.addr, "Mia")
+	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
+	must(t, err)
+	setupNotes := func(id domain.TaskID) []string {
+		return slices.DeleteFunc(noteTexts(t, l.pt, id), func(n string) bool { return !strings.HasPrefix(n, domain.PhaseSetup+": ") })
+	}
+	first := startInBox(t, l, b.Key)
+	mainReady(t, l, first)
+	got := playTools(t, l.prefix+"-"+string(first)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "cat setup-ran.txt; pwd"})+held, 1)
+	wantText(t, "box_exec main in the first task", got[0], `^installed\n/workspace/shop-web\nexit 0 after `)
+	if notes := setupNotes(first); len(notes) != 1 {
+		t.Fatalf("the first task's setup notes are %q, want one", notes)
+	}
+	_, err = l.svc.End(context.Background(), first)
+	must(t, err)
+	eventually(t, 2*time.Minute, "Box api given back", func() bool {
+		got, err := l.db.BoxByKey(context.Background(), b.Key)
+		return err == nil && got.Task == "" && got.State == domain.HeldBoxRunning
+	})
+	second := startInBox(t, l, b.Key)
+	mainReady(t, l, second)
+	got = playTools(t, l.prefix+"-"+string(second)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "cat setup-ran.txt"})+held, 1)
+	wantText(t, "box_exec main in the second task", got[0], `^installed\nexit 0 after `)
+	if notes := setupNotes(second); len(notes) != 0 {
+		t.Errorf("the second task's setup notes are %q, want none", notes)
+	}
+	t.Logf("the first task's setup: %q; the second task read: %q", setupNotes(first), got[0].text)
+	_, err = l.svc.Cancel(context.Background(), second)
+	must(t, err)
+	eventually(t, 2*time.Minute, "Box api given back again", func() bool {
+		got, err := l.db.BoxByKey(context.Background(), b.Key)
+		return err == nil && got.Task == ""
+	})
+	del, err := http.NewRequest(http.MethodDelete, portal+"/api/boxes/api", nil)
+	must(t, err)
+	resp, err = http.DefaultClient.Do(del)
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
+	l.cancel(t)
+}
+
+// A failing setup line in a held Box is on the task's rows as a task's own Box has it: the task is handed over, its
+// commands run, and its box_start of main answers the line's output tail.
+func TestAFailingSetupLineInAHeldBoxLeavesTheTaskRunningAndItsBoxStartTellsTheTail(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{setup: "echo installing deps; echo 'no such package: left-pad' >&2; exit 4\n", runner: []string{"-slots", "4"}})
+	portal := headerProxy(t, l.pt.addr, "Mia")
+	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
+	must(t, err)
+	id := startInBox(t, l, b.Key)
+	mainReady(t, l, id)
+	desk := l.prefix + "-" + string(id) + "-desk"
+	eventually(t, time.Minute, "a note ends the setup step", func() bool {
+		return slices.ContainsFunc(noteTexts(t, l.pt, id), func(n string) bool { return strings.HasPrefix(n, domain.PhaseSetupFailed+": ") })
+	})
+	if out, errOut, code := deskShell(t, desk, "echo still-here"); code != 0 || out != "still-here\n" {
+		t.Errorf("the first command after the failed setup exited %d with %q: %s", code, out, errOut)
+	}
+	got := playTools(t, desk, call("box_start", map[string]any{"name": "main"})+held, 1)
+	if a := got[0]; !a.error || !strings.HasPrefix(a.text, "main runs, but its setup failed, its last lines:\n") || !strings.Contains(a.text, "no such package: left-pad") {
+		t.Errorf("box_start main after the failed setup answered %q (error %v), want the setup's tail", a.text, a.error)
+	}
+	t.Logf("box_start main in Box api answered %q", got[0].text)
+	_, err = l.svc.Cancel(context.Background(), id)
+	must(t, err)
+	eventually(t, 2*time.Minute, "Box api given back", func() bool {
+		got, err := l.db.BoxByKey(context.Background(), b.Key)
+		return err == nil && got.Task == ""
+	})
+	del, err := http.NewRequest(http.MethodDelete, portal+"/api/boxes/api", nil)
+	must(t, err)
+	resp, err = http.DefaultClient.Do(del)
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
+	l.cancel(t)
+}
+
+// mainReady waits for task id's main Box to read ready, which follows the setup line its start runs.
+func mainReady(t *testing.T, l *lazyTask, id domain.TaskID) {
+	t.Helper()
+	eventually(t, 3*time.Minute, "main of "+string(id)+" ready", func() bool {
+		rows, err := l.db.EventsAfter(context.Background(), id, 0, 1000)
+		must(t, err)
+		return slices.Contains(domain.BoxStatesOf(rows), domain.NamedBox{Name: domain.MainBox, State: domain.BoxReady, Detail: "Box api of Mia"})
+	})
 }

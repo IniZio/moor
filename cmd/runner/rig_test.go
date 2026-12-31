@@ -50,6 +50,8 @@ type fakeHost struct {
 	// checkouts are the checkouts asked for, in order. failCheckout, when set, is why each one fails.
 	checkouts    []runner.Checkout
 	failCheckout string
+	// trees are the work trees a checkout made, by task and directory: a later checkout of one keeps it.
+	trees map[string]bool
 	// refuseCheckout, when set, refuses each guarded checkout with it, as a held Box with a person's own clone does.
 	refuseCheckout string
 	// setups are the setup lines asked for, in order. failSetup, when set, is why each fails, and setupOut is what a
@@ -199,58 +201,6 @@ func (h *fakeHost) pulled() []wire.Images {
 
 // fakeCommit is what the fake host says it checked out.
 const fakeCommit = "5f0e2b19c4d7"
-
-func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (runner.CheckedOut, error) {
-	if c.Reader != nil {
-		return h.gatedReader(ctx, c)
-	}
-	if h.checkoutBegun != nil {
-		h.checkoutBegun <- struct{}{}
-	}
-	if h.checkoutGate != nil {
-		select {
-		case <-h.checkoutGate:
-		case <-ctx.Done():
-			return runner.CheckedOut{}, fmt.Errorf("fake host: %w", ctx.Err())
-		}
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.checkouts = append(h.checkouts, c)
-	if h.refuseCheckout != "" && c.Guard {
-		return runner.CheckedOut{}, &domain.StartRefusedError{Reason: h.refuseCheckout}
-	}
-	if h.failCheckout != "" {
-		return runner.CheckedOut{}, errors.New(h.failCheckout)
-	}
-	if c.Ref != "" {
-		return runner.CheckedOut{What: strings.TrimPrefix(c.Ref, "refs/") + " at " + c.Commit}, nil
-	}
-	return runner.CheckedOut{What: "main at " + fakeCommit, Head: fakeHead}, nil
-}
-
-func (h *fakeHost) readerCheckout(c runner.Checkout) (runner.CheckedOut, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.readers = append(h.readers, c)
-	if h.failReader != "" {
-		return runner.CheckedOut{}, errors.New(h.failReader)
-	}
-	var mc domain.MirrorCheckout
-	if c.Reader.Mirror != (domain.Repo{}) {
-		mc = fakeMirrorCheckout()
-		if h.mirrorCheckout != (domain.MirrorCheckout{}) {
-			mc = h.mirrorCheckout
-		}
-	}
-	return runner.CheckedOut{What: "main at " + fakeCommit, Head: fakeHead, Mirror: mc}, nil
-}
-
-func (h *fakeHost) askedReaders() []runner.Checkout {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return append([]runner.Checkout(nil), h.readers...)
-}
 
 func (h *fakeHost) madeBoxes() int {
 	h.mu.Lock()
