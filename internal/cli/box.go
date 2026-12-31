@@ -12,42 +12,92 @@ import (
 	"strings"
 )
 
-const boxUsage = `       moor box new [NAME]   make a Box of your own, named NAME or by moor when left out
+const boxUsage = `       moor box new [NAME] [-sleep-after 2h|never]   make a Box of your own, named NAME or by moor when left out; it sleeps by itself after that long unused
+       moor box sleep NAME   Sleep a Box you made
+       moor box start NAME   Start a sleeping Box you made
        moor box rm NAME   delete a Box you made
        moor box run NAME -repo OWNER/NAME [-harness H] PROMPT   start a task that works in your Box NAME`
 
 var errNoRoute = errors.New("no such Box")
 
-// box makes or deletes a Box the person holds, as the portal's Boxes page does.
+// onBox is a verb that acts on one Box by name: the call it makes, what it answers, and the line it prints.
+type onBox struct {
+	method string
+	path   func(name string) string
+	done   string
+}
+
+var onBoxVerbs = map[string]onBox{
+	"rm":    {http.MethodDelete, func(n string) string { return "/api/boxes/" + url.PathEscape(n) }, "Deleted Box %s.\n"},
+	"sleep": {http.MethodPost, func(n string) string { return "/api/boxes/" + url.PathEscape(n) + "/sleep" }, "Box %s is asleep.\n"},
+	"start": {http.MethodPost, func(n string) string { return "/api/boxes/" + url.PathEscape(n) + "/start" }, "Box %s is running.\n"},
+}
+
+// box makes, sleeps, starts or deletes a Box the person holds, as the portal's Boxes page does, or starts a task in one.
 func box(ctx context.Context, args []string, env Env) error {
-	if len(args) == 0 || (args[0] != "new" && args[0] != "rm" && args[0] != "run") {
+	if len(args) == 0 {
 		return errors.New("usage:" + strings.TrimPrefix(boxUsage, "      "))
 	}
 	verb, rest := args[0], args[1:]
+	act, acts := onBoxVerbs[verb]
+	var name, sleepAfter string
 	switch {
-	case verb == "new" && len(rest) > 1:
-		return errors.New("moor box new takes at most one name\n" + boxUsage)
-	case verb == "rm" && len(rest) != 1:
-		return errors.New("moor box rm takes the name of one Box\n" + boxUsage)
+	case acts && len(rest) != 1:
+		return fmt.Errorf("moor box %s takes the name of one Box\n%s", verb, boxUsage)
+	case acts:
+		name = rest[0]
 	case verb == "run" && len(rest) == 0:
 		return errors.New("moor box run takes the name of a Box\n" + boxUsage)
+	case verb == "run":
+	case verb == "new":
+		var err error
+		if name, sleepAfter, err = parseNewBox(rest, env); err != nil {
+			return err
+		}
+	default:
+		return errors.New("usage:" + strings.TrimPrefix(boxUsage, "      "))
 	}
 	s, err := env.load()
 	if err != nil {
 		return err
 	}
-	switch verb {
-	case "rm":
-		return s.removeBox(ctx, rest[0], env)
-	case "run":
+	switch {
+	case acts:
+		return s.actOnBox(ctx, act, name, env)
+	case verb == "run":
 		return s.runInBox(ctx, rest, env)
 	}
-	return s.newBox(ctx, strings.Join(rest, ""), env)
+	return s.newBox(ctx, name, sleepAfter, env)
 }
 
-func (s session) newBox(ctx context.Context, name string, env Env) error {
+// parseNewBox reads the name and -sleep-after in either order, as host add reads its flags.
+func parseNewBox(args []string, env Env) (name, sleepAfter string, err error) {
+	fs := flag.NewFlagSet("box new", flag.ContinueOnError)
+	fs.SetOutput(env.Err)
+	fs.StringVar(&sleepAfter, "sleep-after", "", "how long the Box runs unused before it sleeps by itself: 5m to 12h, or never; one hour when left out")
+	var names []string
+	for rest := args; ; rest = fs.Args()[1:] {
+		if err := fs.Parse(rest); err != nil {
+			return "", "", fmt.Errorf("box new: %w", err)
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		names = append(names, fs.Arg(0))
+	}
+	if len(names) > 1 {
+		return "", "", errors.New("moor box new takes at most one name\n" + boxUsage)
+	}
+	return strings.Join(names, ""), sleepAfter, nil
+}
+
+func (s session) newBox(ctx context.Context, name, sleepAfter string, env Env) error {
+	body := map[string]string{"name": name}
+	if sleepAfter != "" {
+		body["sleep_after"] = sleepAfter
+	}
 	var made listedBox
-	err := s.boxCall(ctx, http.MethodPost, "/api/boxes", map[string]string{"name": name}, http.StatusCreated, &made)
+	err := s.boxCall(ctx, http.MethodPost, "/api/boxes", body, http.StatusCreated, &made)
 	if errors.Is(err, errNoRoute) {
 		return errors.New("this portal does not make Boxes for people")
 	}
@@ -90,15 +140,15 @@ func (s session) runInBox(ctx context.Context, args []string, env Env) error {
 	return nil
 }
 
-func (s session) removeBox(ctx context.Context, name string, env Env) error {
-	err := s.boxCall(ctx, http.MethodDelete, "/api/boxes/"+url.PathEscape(name), nil, http.StatusNoContent, nil)
+func (s session) actOnBox(ctx context.Context, act onBox, name string, env Env) error {
+	err := s.boxCall(ctx, act.method, act.path(name), nil, http.StatusNoContent, nil)
 	if errors.Is(err, errNoRoute) {
 		return fmt.Errorf("You have no Box named %s.", name) //nolint:staticcheck // a sentence the person reads
 	}
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(env.Out, "Deleted Box %s.\n", name)
+	_, _ = fmt.Fprintf(env.Out, act.done, name)
 	return nil
 }
 
