@@ -35,7 +35,6 @@ CHECKS := $(CI_STATIC) test
 CI_UNIT := $(if $(STORE_TESTS),test-no-portal,test)
 CI_STORE := $(STORE_TESTS) $(DOCKER_TESTS)
 UNIT_PART ?=
-# RACE=0 runs the unit, store and Docker tests without the race detector. CI sets it on a pull request and leaves it on for a push to develop.
 RACE ?= 1
 export RACE
 RACE_FLAG := $(if $(filter 0,$(RACE)),,-race)
