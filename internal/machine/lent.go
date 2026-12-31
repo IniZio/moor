@@ -105,5 +105,5 @@ func workedIn(b domain.Box) error {
 	if b.Task == "" {
 		return nil
 	}
-	return domain.BoxRefusal(fmt.Sprintf("Box %s has task %s working in it. Stop the task first, or wait for it to end.", b.Name, b.Task))
+	return domain.BoxRefusal(fmt.Sprintf("Box %s has task %s working in it. End task %s first, or wait for it to end.", b.Name, b.Task, b.Task))
 }

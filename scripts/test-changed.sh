@@ -26,10 +26,12 @@ status=0
 ran=
 left="importers of what you changed, every other package, the race detector, the Docker tests"
 did() { ran="${ran:+$ran; }$1"; }
+scope=none
 finish() {
 	verdict=passed
 	[ "$status" -eq 0 ] || verdict=FAILED
-	echo "test-changed: $verdict. Ran: ${ran:-nothing}. Left for GitHub: $left. Took $(elapsed)."
+	shards=$(sh "$root/scripts/docker-scope.sh" --shards "$scope" | tr -d '[]"' | tr ',' ' ')
+	echo "test-changed: $verdict. Ran: ${ran:-nothing}. Left for GitHub: $left. Docker shards a pull request runs for this change: ${shards:-none}, and develop runs all five after the merge. Took $(elapsed)."
 	exit "$status"
 }
 
@@ -69,6 +71,8 @@ if [ -z "$changed" ] && [ -z "$docker_run" ]; then
 	exit 0
 fi
 
+scope=$(printf '%s\n' "$changed" | sh "$root/scripts/docker-scope.sh" -)
+
 # Sort each changed file into the Go package it belongs to (the nearest directory with .go files, inside this module) and into the cheap check for its kind.
 : >"$tmp/pkgs"
 : >"$tmp/checks"
@@ -80,6 +84,7 @@ printf '%s\n' "$changed" | while IFS= read -r f; do
 	*.templ) echo generate-check >>"$tmp/checks" ;;
 	internal/web/ui/*.css) echo css >>"$tmp/checks" ;;
 	scripts/*.sh | scripts/*.awk) echo "script $f" >>"$tmp/checks" ;;
+	scripts/docker-scope.pkgs) echo "script scripts/docker-scope.sh" >>"$tmp/checks" ;;
 	lint/* | .golangci.yml) echo lint >>"$tmp/checks" ;;
 	.github/workflows/*) echo workflow >>"$tmp/checks" ;;
 	deploy/chart/* | deploy/chart-*) echo chart >>"$tmp/checks" ;;

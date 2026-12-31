@@ -7,7 +7,7 @@ description: >-
 inputs:
   kind:
     description: >-
-      static for the vet and lint builds and the golangci-lint cache (ci-static), race for the -race builds (ci-unit and ci-store).
+      static for the vet and lint builds and the golangci-lint cache (ci-static), norace for the test builds of a pull request (ci-unit, ci-store and the Docker shards), race for the -race test builds of a push to develop.
     required: true
   restore-build:
     description: Set to false to restore the module cache only, which is what the job that saves the build caches does.

@@ -75,7 +75,30 @@ jobs:
         with:
           kind: race
           restore-build: "false"
-      - run: make warm-race
+      - run: make warm
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.caches.outputs.build-path }}
+          key: ${{ steps.caches.outputs.build-key }}
+
+  norace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: caches
+        uses: ./.github/actions/go-cache
+        with:
+          kind: norace
+          restore-build: "false"
+      - run: make warm RACE=0
       - if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
