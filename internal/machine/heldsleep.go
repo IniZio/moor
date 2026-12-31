@@ -119,13 +119,8 @@ func (c *Control) wake(ctx context.Context, key domain.TaskID, by waker) error {
 	if b.State != domain.HeldBoxAsleep {
 		return fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(fmt.Sprintf("Box %s is %s and cannot be started now.", b.Name, b.State)))
 	}
-	if by == wakeReach && !b.ReachWakes() {
-		return fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(fmt.Sprintf("Box %s was put to sleep; moor box start %s wakes it.", b.Name, b.Name)))
-	}
-	if by != wakeQueued {
-		if err := c.wakeRefusal(ctx, b); err != nil {
-			return err
-		}
+	if err := c.wakeRefusal(ctx, b, by); err != nil {
+		return err
 	}
 	err = c.cfg.Boxes.MoveBox(ctx, key, domain.HeldBoxAsleep, domain.HeldBoxRunning, "", c.cfg.Clock.Now())
 	if errors.Is(err, domain.ErrNotFound) {
@@ -166,9 +161,15 @@ func (c *Control) heldRow(ctx context.Context, key domain.TaskID) (domain.Box, e
 	return b, nil
 }
 
-// wakeRefusal is why b's host takes no wake of it now, a domain.BoxRefusal, from the room of the host's last pass as the
-// rows are now.
-func (c *Control) wakeRefusal(ctx context.Context, b domain.Box) error {
+// wakeRefusal is why b takes no wake by by now, a domain.BoxRefusal: a reach into a Box its owner put to sleep, or for
+// all but a queued task, whose pass kept the slot, no room in the room of the host's last pass as the rows are now.
+func (c *Control) wakeRefusal(ctx context.Context, b domain.Box, by waker) error {
+	switch {
+	case by == wakeReach && !b.ReachWakes():
+		return fmt.Errorf("wake Box %s: %w", b.Key, domain.BoxRefusal(fmt.Sprintf("Box %s was put to sleep; moor box start %s wakes it.", b.Name, b.Name)))
+	case by == wakeQueued:
+		return nil
+	}
 	ms, err := c.cfg.Store.Machines(ctx)
 	if err != nil {
 		return fmt.Errorf("wake Box %s: %w", b.Key, err)
