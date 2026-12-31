@@ -9,31 +9,18 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// AllowTaskHost joins line to the permissions.hosts of a task spec, saved or a task's own, and keeps the rest of the
-// document as typed. A host the spec lists keeps what it allows and gains line's requests. A line that only reads is
-// written as the host alone.
-func AllowTaskHost(text []byte, line domain.HostAllow) ([]byte, error) {
+// AllowBoxHost joins line to the permissions.hosts of a Box's lines or a saved task by an edit of that key alone, so every other line
+// stays as typed. A host listed keeps what it allows and gains line's requests. A line that only reads is written as
+// the host alone.
+func AllowBoxHost(text []byte, line domain.HostAllow) ([]byte, error) {
 	doc, err := load(text)
 	if err != nil {
 		return nil, err
 	}
-	if doc == nil || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("%w: a saved task is a mapping", ErrInvalid)
+	hosts := seq(false, nil)
+	if listed := listedHosts(doc); listed != nil {
+		hosts.Content = slices.Clone(listed.Content)
 	}
-	perms := value(doc.Content[0], "permissions")
-	if perms == nil || perms.Kind != yaml.MappingNode {
-		drop(doc.Content[0], "permissions")
-		perms = mapping()
-		doc.Content[0].Content = append(doc.Content[0].Content, str("permissions"), perms)
-	}
-	perms.Style = 0
-	hosts := value(perms, "hosts")
-	if hosts == nil || hosts.Kind != yaml.SequenceNode {
-		drop(perms, "hosts")
-		hosts = seq(false, nil)
-		perms.Content = append(perms.Content, str("hosts"), hosts)
-	}
-	hosts.Style = 0
 	i := slices.IndexFunc(hosts.Content, func(item *yaml.Node) bool { return hostOfItem(item) == line.Host })
 	if i < 0 {
 		hosts.Content = append(hosts.Content, hostItem(line))
@@ -44,7 +31,25 @@ func AllowTaskHost(text []byte, line domain.HostAllow) ([]byte, error) {
 		}
 		hosts.Content[i] = hostItem(was.Joined(line))
 	}
-	return encode(doc)
+	out, err := yaml.Marshal(hosts)
+	if err != nil {
+		return nil, fmt.Errorf("the hosts of a Box's lines: %w", err)
+	}
+	return ApplyEdits(text, []domain.SpecEdit{{Key: "permissions.hosts", Value: string(out)}})
+}
+
+func listedHosts(doc *yaml.Node) *yaml.Node {
+	if doc == nil || doc.Content[0].Kind != yaml.MappingNode {
+		return nil
+	}
+	perms := value(doc.Content[0], "permissions")
+	if perms == nil || perms.Kind != yaml.MappingNode {
+		return nil
+	}
+	if hosts := value(perms, "hosts"); hosts != nil && hosts.Kind == yaml.SequenceNode {
+		return hosts
+	}
+	return nil
 }
 
 // itemAllows is what a hosts item allows: reads for a host alone, else its entries.

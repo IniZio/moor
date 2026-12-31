@@ -331,7 +331,7 @@ func TestARunningTasksRefusedHostsAreOneInboxCardWithARowEachForTheStarterAndWat
 	putWatch(a, "Ken", domain.RepoScope(shopWeb), "all", "").has(t, http.StatusOK)
 	mia := inboxOf(a, "Mia")
 	mia.has(t, http.StatusOK, "Blocked request", ">api.example.com<", "DELETE /items/1", ">fonts.example.com<", "GET /css", "You started this task",
-		"&#34;action&#34;:&#34;allow_task_spec&#34;", "&#34;action&#34;:&#34;allow_repo&#34;", ">Dismiss all<", ">Allow all for shop-web<", waiting(1))
+		"&#34;action&#34;:&#34;allow_box&#34;", "&#34;action&#34;:&#34;allow_repo&#34;", ">Dismiss all<", ">Allow all for shop-web<", waiting(1))
 	mia.lacks(t, "Stop watching", " needs ")
 	inboxOf(a, "Ken").has(t, http.StatusOK, ">fonts.example.com<", "You watch example-org/shop-web", "Stop watching example-org/shop-web", waiting(1))
 	inboxOf(a, "Ana").has(t, http.StatusOK, waiting(0))
@@ -449,19 +449,19 @@ func TestMarkAllDoneLeavesABlockedRequestAndAWatchedQuestionAsStillNeedingAnAnsw
 	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(3), "Prompt of 54")
 }
 
-func TestAnInboxAllowOnATaskWithNoSavedTaskSaysItIsForThisTask(t *testing.T) {
+func TestAnInboxAllowOnATaskWithNoSavedTaskSaysItIsForThisBox(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
 	a.report(tk, "41", fontsReport)
 	mia := inboxDetails(a, "Mia")
-	mia.has(t, http.StatusOK, ">Allow all for this task<")
-	if n := strings.Count(mia.body, `>This task<span class="os-menu-description">`) - strings.Count(mia.body, `>This task<span class="os-menu-description">Stays`); n != 1 {
-		t.Errorf("the Inbox offers Allow for this task %d times, want once, on fonts.example.com's row", n)
+	mia.has(t, http.StatusOK, ">Allow all for this Box<")
+	if n := strings.Count(mia.body, `>This Box<span class="os-menu-description">`); n != 1 {
+		t.Errorf("the Inbox offers Allow for this Box %d times, want once, on fonts.example.com's row", n)
 	}
-	res := inboxDecide(a, "41", a.blockedIDs("41")[0], "allow_task_spec", false)
-	res.has(t, http.StatusOK, "Allowed for this task.")
+	res := inboxDecide(a, "41", a.blockedIDs("41")[0], "allow_box", false)
+	res.has(t, http.StatusOK, "Allowed for this Box.")
 	res.lacks(t, "saved task")
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, "Allowed for this task<")
+	page.has(t, http.StatusOK, "Allowed for this Box<")
 	page.lacks(t, "Allowed for this saved task")
 }

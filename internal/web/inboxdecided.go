@@ -18,6 +18,8 @@ func decidedHead(it domain.InboxItem, title string) string {
 		return "Dismissed " + host + " for " + t.Repo.Name()
 	case domain.AllowedTaskSpec:
 		return "Allowed " + host + " for " + specName(t)
+	case domain.AllowedBox:
+		return "Allowed " + host + " for this Box"
 	case domain.AllowedForTask:
 		return "Allowed " + host + " for " + title
 	case domain.Allowed:

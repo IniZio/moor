@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
@@ -16,6 +17,36 @@ import (
 type BoxSpecKeeper interface {
 	BoxSpec(ctx context.Context, by domain.Person, ref string) (domain.SettingsVersion, error)
 	SaveBoxSpec(ctx context.Context, by domain.Person, ref string, base int, text string) (domain.SettingsVersion, error)
+	// BoxBlocked lists the requests the Box's proxy refused while no task worked in it.
+	BoxBlocked(ctx context.Context, by domain.Person, ref string) ([]domain.BlockedRequest, error)
+}
+
+// boxBlocked serves GET /api/boxes/{ref}/blocked to the Box's maker.
+func (s *server) boxBlocked(w http.ResponseWriter, r *http.Request) {
+	ref := chi.URLParam(r, "ref")
+	list, err := s.deps.BoxSpecs.BoxBlocked(r.Context(), personOf(r.Context()), ref)
+	if !s.boxSpecRefused(w, r, ref, err) {
+		writeJSON(w, http.StatusOK, map[string]any{"blocked_requests": jsonBlockedOf(list)})
+	}
+}
+
+// allowOnBox serves POST /api/boxes/{ref}/blocked/{bid} with allow_box, the one Allow a refusal with no task takes.
+func (s *server) allowOnBox(w http.ResponseWriter, r *http.Request) {
+	ref, by := chi.URLParam(r, "ref"), personOf(r.Context())
+	list, err := s.deps.BoxSpecs.BoxBlocked(r.Context(), by, ref)
+	if s.boxSpecRefused(w, r, ref, err) {
+		return
+	}
+	bid, err := strconv.ParseInt(chi.URLParam(r, "bid"), 10, 64)
+	if err != nil || s.deps.Blocked == nil || !slices.ContainsFunc(list, func(b domain.BlockedRequest) bool { return int64(b.ID) == bid }) {
+		http.NotFound(w, r)
+		return
+	}
+	if actionOf(w, r) != "allow_box" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow_box."})
+		return
+	}
+	s.allowBox(w, r, []domain.BlockedID{domain.BlockedID(bid)}, by)
 }
 
 func (s *server) boxSpec(w http.ResponseWriter, r *http.Request) {

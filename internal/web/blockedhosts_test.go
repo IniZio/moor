@@ -32,7 +32,7 @@ func TestTheBlockedLineCountsTheRequestsAndTheSectionShowsTheFirstEightGroups(t 
 		{n: 8, title: "8 requests were blocked", shown: 8},
 		{n: 39, title: "39 requests were blocked", shown: 8, fold: 31},
 	} {
-		v := blockedOf(blockedHostsList(tt.n), blockedSpecTask, nil)
+		v := blockedOf(blockedHostsList(tt.n), blockedSpecTask, nil, false)
 		if v.Title != tt.title || len(v.Hosts) != tt.shown || len(v.More) != tt.fold {
 			t.Errorf("%d hosts: title %q, %d shown, %d folded", tt.n, v.Title, len(v.Hosts), len(v.More))
 		}
@@ -48,7 +48,7 @@ func TestAHostAnOrgRuleCoversOffersNoRepositoryAndSaysWhere(t *testing.T) {
 		}
 		return ""
 	})
-	v := runView{Blocked: blockedOf(list, blockedSpecTask, org)}
+	v := runView{Blocked: blockedOf(list, blockedSpecTask, org, true)}
 	var out strings.Builder
 	if err := blockedBox(v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
@@ -62,7 +62,10 @@ func TestAHostAnOrgRuleCoversOffersNoRepositoryAndSaysWhere(t *testing.T) {
 	if strings.Contains(html, "allow_repo") {
 		t.Errorf("the card offers the repository for a host an org rule covers:\n%s", html)
 	}
-	other := runView{Blocked: blockedOf(blockedHostsList(1), blockedSpecTask, org)}
+	if strings.Contains(html, "allow_box") {
+		t.Errorf("the card offers the Box for a host an org rule covers:\n%s", html)
+	}
+	other := runView{Blocked: blockedOf(blockedHostsList(1), blockedSpecTask, org, true)}
 	out.Reset()
 	_ = blockedBox(other).Render(context.Background(), &out)
 	if !strings.Contains(out.String(), "allow_repo") || strings.Contains(out.String(), "The org rule") {
@@ -71,7 +74,7 @@ func TestAHostAnOrgRuleCoversOffersNoRepositoryAndSaysWhere(t *testing.T) {
 }
 
 func TestTheBlockedSectionDrawsOneLineThatOpensTheGroupsWithAnExpandableEntryList(t *testing.T) {
-	v := runView{Blocked: blockedOf(blockedHostsList(10), blockedSpecTask, nil)}
+	v := runView{Blocked: blockedOf(blockedHostsList(10), blockedSpecTask, nil, false)}
 	var out strings.Builder
 	if err := blockedBox(v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
@@ -124,36 +127,54 @@ func TestTheTaskJSONCarriesTheGroupedHostsBesideTheEntries(t *testing.T) {
 // blockedSpecTask is a task that runs from a saved task, whose blocked rows a repository may not widen.
 var blockedSpecTask = domain.Task{Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Spec: &domain.Spec{Name: "Dependency check"}}
 
-func TestAPromptTaskNamesItsOwnSpecChoiceThisTaskOnceOnEachRow(t *testing.T) {
+func TestThisBoxIsOfferedToItsMakerAloneAndSaysItLastsUntilTheBoxIsDeleted(t *testing.T) {
 	prompt := domain.Task{Repo: blockedSpecTask.Repo}
 	refused, held := blockedHostsList(2)[0], blockedHostsList(2)[1]
 	held.Reason = domain.DenyAsk
-	labels := func(b domain.BlockedRequest, on domain.Task) map[string]string {
+	labels := func(b domain.BlockedRequest, on domain.Task, maker bool) map[string]string {
 		out := map[string]string{}
-		for _, c := range choicesOf(b, on, nil) {
+		for _, c := range choicesOf(b, on, nil, maker) {
 			out[c.Action] = c.Label + ": " + c.Says
 		}
 		return out
 	}
-	if got := labels(refused, prompt)["allow_task_spec"]; got != "This task: Every read on host-0.example.com, for this task and its re-runs. This task gets it now." {
-		t.Errorf("a prompt task's own spec choice reads %q", got)
+	for _, on := range []domain.Task{prompt, blockedSpecTask} {
+		if got := labels(refused, on, true)["allow_box"]; got != "This Box: Every read on host-0.example.com, for every task in this Box until it is deleted." {
+			t.Errorf("the Box choice reads %q", got)
+		}
+		if _, ok := labels(refused, on, false)["allow_box"]; ok {
+			t.Error("someone who did not make the Box is offered it")
+		}
 	}
-	if got := labels(refused, blockedSpecTask)["allow_task_spec"]; got != "This saved task: Every read on host-0.example.com, for every task from Dependency check. This task gets it now." {
-		t.Errorf("a saved task's choice reads %q", got)
-	}
-	if got := labels(held, prompt); len(got) != 1 || got["allow_task"] != "This task: Only this request, for this task." {
+	if got := labels(held, prompt, true); len(got) != 1 || got["allow_task"] != "This task: Only this request, for this task." {
 		t.Errorf("a request an ask entry holds offers %v, not one This task", got)
 	}
 }
 
+func TestASavedTaskChoiceIsOfferedOnlyOnARunOfOneAndSaysEveryTaskFromItGetsIt(t *testing.T) {
+	refused := blockedHostsList(1)[0]
+	saved := map[string]string{}
+	for _, c := range choicesOf(refused, blockedSpecTask, nil, false) {
+		saved[c.Action] = c.Label + ": " + c.Says
+	}
+	if got := saved["allow_task_spec"]; got != "This saved task: Every read on host-0.example.com, for every task from Dependency check. This task gets it now." {
+		t.Errorf("a saved task's choice reads %q", got)
+	}
+	for _, c := range choicesOf(refused, domain.Task{Repo: blockedSpecTask.Repo}, nil, true) {
+		if c.Action == "allow_task_spec" {
+			t.Error("a task with no saved task is offered a saved task")
+		}
+	}
+}
+
 func TestTheBlockedFoldIsOneLineOpenOnlyWhileTheTaskRuns(t *testing.T) {
-	asking := runView{Live: true, Asking: true, Blocked: blockedOf(blockedHostsList(3), blockedSpecTask, nil)}
+	asking := runView{Live: true, Asking: true, Blocked: blockedOf(blockedHostsList(3), blockedSpecTask, nil, false)}
 	var asked strings.Builder
 	if err := blockedBox(asking).Render(context.Background(), &asked); err != nil || strings.Contains(asked.String(), "mo-blocked\" open>") {
 		t.Errorf("open while an ask waits: %v", err)
 	}
 	for _, live := range []bool{true, false} {
-		v := runView{Live: live, Blocked: blockedOf(blockedHostsList(3), blockedSpecTask, nil)}
+		v := runView{Live: live, Blocked: blockedOf(blockedHostsList(3), blockedSpecTask, nil, false)}
 		var out strings.Builder
 		if err := blockedBox(v).Render(context.Background(), &out); err != nil {
 			t.Fatal(err)

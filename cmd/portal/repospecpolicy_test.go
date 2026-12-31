@@ -153,8 +153,8 @@ func TestAllowForThisRepositoryRefusesAHostAnOrgRuleCovers(t *testing.T) {
 	a, tk := accessApp(t)
 	a.report(tk, "41", itemsReport)
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, "The org rule staging covers api.example.com; add the path there in Settings, or allow it for this task.", "&#34;action&#34;:&#34;allow_task_spec&#34;")
-	page.lacks(t, "&#34;allow_repo&#34;")
+	page.has(t, http.StatusOK, "The org rule staging covers api.example.com; add the path there in Settings.")
+	page.lacks(t, "&#34;allow_repo&#34;", "&#34;allow_box&#34;")
 	got := a.decideOn("41", 0, "allow_repo")
 	if got.code != http.StatusConflict {
 		t.Fatalf("allow_repo on a request the org staging rule refused: %d %s", got.code, got.body)

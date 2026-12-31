@@ -21,8 +21,12 @@ import (
 type BlockedRequests interface {
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
 	AllowForTask(ctx context.Context, ids []domain.BlockedID, by domain.Person) error
-	// AllowTaskSpec writes the request's line into the spec the task runs from, which this run gets at once.
+	// AllowTaskSpec writes the request's line into the saved task the task runs from, which this run gets at once.
 	AllowTaskSpec(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.TaskSpecAllow, error)
+	// AllowBox writes the requests' lines into the lines of the Box they were refused in, which its proxy gets at once.
+	AllowBox(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.BoxAllow, error)
+	// MakesBox tells whether by may change the lines of the Box of key.
+	MakesBox(ctx context.Context, by domain.Person, key domain.TaskID) bool
 	Dismiss(ctx context.Context, ids []domain.BlockedID, by domain.Person) error
 	// DismissForRepo dismisses the requests for every task on their repositories.
 	DismissForRepo(ctx context.Context, ids []domain.BlockedID, by domain.Person) error
@@ -67,7 +71,8 @@ type allowOption struct {
 // lives on a spec.
 var allowOptions = []allowOption{
 	{"allow_repo", "This repository", "", domain.BlockedRequest.AllowsForRepo},
-	{"allow_task_spec", "This saved task", "", domain.BlockedRequest.AllowsForTaskSpec},
+	{"allow_task_spec", "This saved task", "", domain.BlockedRequest.AllowsForBox},
+	{"allow_box", "This Box", "", domain.BlockedRequest.AllowsForBox},
 	{"allow_task", "This task", "", domain.BlockedRequest.AllowsForTask},
 }
 
@@ -94,28 +99,19 @@ func (s *server) orgRules(ctx context.Context) orgRuleOf {
 	return f
 }
 
-// choicesOf are the options b offers on t, each saying what it grants. The repository is not one when an org rule
-// covers b's host: the repository's settings may not name it, as AllowBlocked refuses.
-func choicesOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) []allowOption {
+// choicesOf are the options b offers on t, each saying what it grants. Neither the repository nor the Box is one when
+// an org rule covers b's host, the Box is one only to its maker, and the saved task only when t runs one.
+func choicesOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf, maker bool) []allowOption {
 	var out []allowOption
 	for _, c := range allowOptions {
-		if c.Action == "allow_repo" && org.of(b.Host, b.Port) != "" || !c.offers(b) {
+		covered := (c.Action == "allow_repo" || c.Action == "allow_box") && org.of(b.Host, b.Port) != ""
+		if covered || c.Action == "allow_box" && !maker || c.Action == "allow_task_spec" && t.Spec == nil || !c.offers(b) {
 			continue
 		}
-		c.Label = c.labelOn(t)
 		c.Says = grantSays(c.Action, domain.BlockedHost{Host: b.Host, Port: b.Port}.Name(), []domain.BlockedRequest{b}, t)
 		out = append(out, c)
 	}
 	return out
-}
-
-// labelOn is the choice's label on t's rows. A prompt task's spec is its own, which its re-runs read, so the saved
-// task choice is the task there.
-func (c allowOption) labelOn(t domain.Task) string {
-	if c.Action == "allow_task_spec" && t.Spec == nil {
-		return "This task"
-	}
-	return c.Label
 }
 
 // blockedHostView is one host's group. Its Rows are the entries it sums, each with its own Allow.
@@ -150,22 +146,23 @@ var decidedText = map[domain.Decision]string{
 	domain.AllowedForTask:  "Allowed for this task",
 	domain.AllowedRepo:     "Allowed for this repository",
 	domain.AllowedTaskSpec: "Allowed for this saved task",
+	domain.AllowedBox:      "Allowed for this Box",
 	domain.Dismissed:       "Dismissed",
 	domain.DismissedRepo:   "Dismissed for this repository",
 }
 
 // blockedRowOf is b's row on t's page, each choice saying what it grants for b alone.
-func blockedRowOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) (row blockedRowView, open bool) {
+func blockedRowOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf, maker bool) (row blockedRowView, open bool) {
 	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Shown: shownRequest(b), Times: strconv.Itoa(b.Count) + "×", Repo: t.Repo.Name()}
 	if b.Quiet() {
-		row.State, row.Choices, row.Menu, row.Again = decidedText[b.Decision], choicesOf(b, t, org), true, true
+		row.State, row.Choices, row.Menu, row.Again = decidedText[b.Decision], choicesOf(b, t, org, maker), true, true
 		return row, false
 	}
 	if text, ok := decidedText[b.Decision]; ok {
 		row.State, row.InSettings = decidedOn(text, b.Decision, t.Spec == nil), b.Decision == domain.Allowed
 		return row, false
 	}
-	row.Choices = choicesOf(b, t, org)
+	row.Choices = choicesOf(b, t, org, maker)
 	row.Menu = len(row.Choices) > 0 || b.Reviewable()
 	if len(row.Choices) == 0 {
 		row.State = notAllowable(b, t.Spec == nil)
@@ -173,13 +170,12 @@ func blockedRowOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) (row bl
 	return row, true
 }
 
-// orgCoversNote is the line a host shows when the org rule covers it: a repository cannot name it, so the path goes on
-// the rule, or on the task's spec when one of the host's requests may be allowed there, which is the task's own when
-// prompt.
-func orgCoversNote(rule string, h domain.BlockedHost, prompt bool) string {
+// orgCoversNote is the line a host shows when the org rule covers it: neither a repository nor a Box may name it, so
+// the path goes on the rule, or on the saved task t runs from when one of the host's requests may be allowed there.
+func orgCoversNote(rule string, h domain.BlockedHost, t domain.Task) string {
 	note := "The org rule " + rule + " covers " + h.Host + "; add the path there in Settings"
-	if slices.ContainsFunc(h.Entries, func(b domain.BlockedRequest) bool { return b.Decision == domain.Undecided && b.AllowsForTaskSpec() }) {
-		note += ", or allow it for " + ownOrSaved(prompt)
+	if t.Spec != nil && slices.ContainsFunc(h.Entries, func(b domain.BlockedRequest) bool { return b.Decision == domain.Undecided && b.AllowsForBox() }) {
+		note += ", or allow it for " + ownOrSaved(false)
 	}
 	return note + "."
 }
@@ -200,7 +196,7 @@ func decidedOn(text string, d domain.Decision, prompt bool) string {
 	return text
 }
 
-func blockedHostOf(i int, h domain.BlockedHost, t domain.Task, org orgRuleOf) blockedHostView {
+func blockedHostOf(i int, h domain.BlockedHost, t domain.Task, org orgRuleOf, maker bool) blockedHostView {
 	v := blockedHostView{ID: "blocked-host-" + strconv.Itoa(i), Name: h.Name(), Requests: plural(h.Requests, "request"), Reason: h.Reason, Seen: "at " + hhmm(h.FirstAt)}
 	for _, m := range h.Methods {
 		v.Methods += ", " + string(m)
@@ -210,11 +206,11 @@ func blockedHostOf(i int, h domain.BlockedHost, t domain.Task, org orgRuleOf) bl
 		v.Seen = "first " + hhmm(h.FirstAt) + ", last " + hhmm(h.LastAt)
 	}
 	for _, b := range h.Entries {
-		row, _ := blockedRowOf(b, t, org)
+		row, _ := blockedRowOf(b, t, org, maker)
 		v.Rows = append(v.Rows, row)
 	}
 	if rule := org.of(h.Host, h.Port); rule != "" && slices.ContainsFunc(h.Entries, func(b domain.BlockedRequest) bool { return b.Decision == domain.Undecided && b.AllowsForRepo() }) {
-		v.Note = orgCoversNote(rule, h, t.Spec == nil)
+		v.Note = orgCoversNote(rule, h, t)
 	}
 	return v
 }
@@ -226,12 +222,12 @@ func plural(n int, word string) string {
 	return strconv.Itoa(n) + " " + word + "s"
 }
 
-// blockedOf groups t's list by host and titles it by its open count.
-func blockedOf(list []domain.BlockedRequest, t domain.Task, org orgRuleOf) blockedView {
+// blockedOf groups t's list by host and titles it by its open count. The Box is a choice when maker made t's Box.
+func blockedOf(list []domain.BlockedRequest, t domain.Task, org orgRuleOf, maker bool) blockedView {
 	var v blockedView
 	open := 0
 	for _, b := range list {
-		row, isOpen := blockedRowOf(b, t, org)
+		row, isOpen := blockedRowOf(b, t, org, maker)
 		if isOpen {
 			open++
 		}
@@ -240,9 +236,9 @@ func blockedOf(list []domain.BlockedRequest, t domain.Task, org orgRuleOf) block
 	hosts := domain.BlockedHosts(list)
 	for i, h := range hosts {
 		if i < shownHosts {
-			v.Hosts = append(v.Hosts, blockedHostOf(i, h, t, org))
+			v.Hosts = append(v.Hosts, blockedHostOf(i, h, t, org, maker))
 		} else {
-			v.More = append(v.More, blockedHostOf(i, h, t, org))
+			v.More = append(v.More, blockedHostOf(i, h, t, org, maker))
 		}
 	}
 	switch open {
@@ -277,6 +273,11 @@ func notAllowable(b domain.BlockedRequest, own bool) string {
 		return text
 	}
 	return "Needs a rule in settings"
+}
+
+// makesBox tells whether the person signed in may change the lines of the Box t works in.
+func (s *server) makesBox(ctx context.Context, t domain.Task) bool {
+	return s.deps.Blocked != nil && s.deps.Blocked.MakesBox(ctx, personOf(ctx), t.BoxKey())
 }
 
 // blockedList reads the task's blocked requests for a page. A failed read draws the page without them.
@@ -363,10 +364,10 @@ func (s *server) decideAll(w http.ResponseWriter, r *http.Request, ids []domain.
 		return
 	}
 	press, ok := map[string]func(http.ResponseWriter, *http.Request, []domain.BlockedID, domain.Person){
-		"allow_task": s.allowTask, "allow_repo": s.allowRepo, "allow_task_spec": s.allowTaskSpec,
+		"allow_task": s.allowTask, "allow_repo": s.allowRepo, "allow_task_spec": s.allowTaskSpec, "allow_box": s.allowBox,
 	}[action]
 	if !ok {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow_task, allow_repo, allow_task_spec, dismiss, dismiss_repo or notify_again."})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow_task, allow_repo, allow_task_spec, allow_box, dismiss, dismiss_repo or notify_again."})
 		return
 	}
 	press(w, r, ids, by)
@@ -380,25 +381,6 @@ func (s *server) allowTask(w http.ResponseWriter, r *http.Request, ids []domain.
 	}
 	msg := "Allowed for task #" + string(taskID(r)) + " only. It ends with the task; settings are unchanged."
 	s.decided(w, r, msg, map[string]string{"decision": string(domain.AllowedForTask)})
-}
-
-// allowTaskSpec saves the request's line to the spec the task runs from. Its toast names the version.
-func (s *server) allowTaskSpec(w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person) {
-	got, err := s.deps.Blocked.AllowTaskSpec(r.Context(), ids, by)
-	var stale *domain.StaleSettingsError
-	switch {
-	case errors.As(err, &stale), errors.Is(err, domain.ErrStaleSettings):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "The saved task changed while saving. Choose Allow again."})
-		return
-	case errors.Is(err, domain.ErrRefused):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-		return
-	case err != nil:
-		blockedError(w, r, err)
-		return
-	}
-	msg := fmt.Sprintf("Added %s to %s as v%d. This task uses it from now on.", got.Line.Host, got.File, got.Version)
-	s.decided(w, r, msg, map[string]any{"decision": string(domain.AllowedTaskSpec), "file": got.File, "version": got.Version})
 }
 
 // allowRepo saves the request to the spec of the task's repository. Its toast names the version, which every task on
@@ -439,7 +421,7 @@ func (s *server) repoRefusal(ctx context.Context, task domain.TaskID, ids []doma
 			continue
 		}
 		if rule := org.of(b.Host, b.Port); rule != "" {
-			return orgCoversNote(rule, domain.BlockedHost{Host: b.Host, Entries: []domain.BlockedRequest{b}}, false)
+			return orgCoversNote(rule, domain.BlockedHost{Host: b.Host}, domain.Task{})
 		}
 	}
 	return "This request cannot be allowed for the repository: its settings may not name it."

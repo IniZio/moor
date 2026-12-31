@@ -377,7 +377,7 @@ func refusedThenAllowed(t *testing.T, pt *portal, box string, id domain.TaskID) 
 	if !strings.Contains(out, " 403 ") || !strings.Contains(strings.ToLower(out), "x-deny-reason: host_not_allowed") || !strings.Contains(out, "moor refused GET http://later-api.test/x\n") {
 		t.Fatalf("the unlisted host answered:\n%s", out)
 	}
-	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "later-api.test:80 GET /x"), allowTry{"allow_task_spec", `curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x`})
+	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "later-api.test:80 GET /x"), allowTry{"allow_box", `curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x`})
 }
 
 // graphQL posts a GraphQL document from the Box with gh's token, the placeholder its environment holds.
@@ -468,7 +468,10 @@ func specHost(t *testing.T, db *store.Store, svc *task.Service, box, up string, 
 	}
 	v1, err := db.LatestTaskSpec(context.Background(), domain.OwnSpecFile(id))
 	must(t, err)
-	text := strings.Replace(v1.Text, "  hosts:\n", "  hosts:\n    - advisory.test:80\n", 1)
+	text := strings.Replace(v1.Text, "permissions:\n", "permissions:\n  hosts:\n    - advisory.test:80\n", 1)
+	if text == v1.Text {
+		t.Fatalf("the own spec has no permissions to add a host under:\n%s", v1.Text)
+	}
 	grants := []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}
 	_, err = svc.ApplySpec(context.Background(), id, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: v1.N, Text: text, By: "Mia"}, grants, domain.Sight{})
 	must(t, err)
