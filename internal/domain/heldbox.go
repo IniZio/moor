@@ -18,6 +18,8 @@ type Box struct {
 	Owner Person
 	Name  BoxName // one per owner
 	Host  RunnerID
+	// Repo is the repository the Box was made for, checked out and set up in it; the zero Repo for a Box made with none.
+	Repo  Repo
 	State HeldBoxState
 	// Reason is why a failed Box failed, or why an asleep one could not wake, in words a person reads.
 	Reason string
