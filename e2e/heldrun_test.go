@@ -301,14 +301,18 @@ func TestAFailingSetupLineInAHeldBoxIsNotedBeforeThePromptAndLeavesTheTaskRunnin
 	l.cancel(t)
 }
 
-// notedBefore fails unless task id's first note of phase first comes before its first of then.
+// notedBefore waits for task id's first note of phase then, and fails unless its first of phase first comes before it.
 func notedBefore(t *testing.T, l *lazyTask, id domain.TaskID, first, then string) {
 	t.Helper()
-	notes := noteTexts(t, l.pt, id)
+	var notes []string
 	at := func(phase string) int {
 		return slices.IndexFunc(notes, func(n string) bool { p, _ := domain.NotePhase(n); return p == phase })
 	}
-	if i, j := at(first), at(then); i < 0 || j < 0 || i > j {
+	eventually(t, time.Minute, "a note "+then+" for task "+string(id), func() bool {
+		notes = noteTexts(t, l.pt, id)
+		return at(then) >= 0
+	})
+	if i, j := at(first), at(then); i < 0 || i > j {
 		t.Errorf("task %s's notes are %q, want %q before %q", id, notes, first, then)
 	}
 }
