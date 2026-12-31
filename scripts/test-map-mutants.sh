@@ -1,12 +1,15 @@
 #!/bin/sh
-# test-map-mutants.sh PKG [COUNT [SEED]] checks that the test map misses nothing. It changes COUNT random functions or constants one at a time, in a throwaway copy of this checkout, runs the whole package, and requires that every test that fails is one the selection named.
+# test-map-mutants.sh PKG [COUNT [SEED [decls]]] checks that the test map misses nothing. It changes COUNT random functions, or with decls package-level constants and variables, one at a time, in a throwaway copy of this checkout, runs the whole package, and requires that every test that fails is one the selection named.
 set -eu
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
-pkg=${1:?usage: test-map-mutants.sh PKG [COUNT [SEED]]}
+pkg=${1:?usage: test-map-mutants.sh PKG [COUNT [SEED [decls]]]}
 count=${2:-10}
 seed=${3:-1}
+kind=${4:-}
+flag=
+[ "$kind" != decls ] || flag=-decls
 cd "$root"
 map=$(sh scripts/test-map.sh find "$pkg")
 [ -n "$map" ] || { echo "test-map-mutants: no map of $pkg, run make test-map first" >&2; exit 1; }
@@ -25,7 +28,7 @@ if [ -z "${MOOR_TEST_POSTGRES_DSN:-}" ]; then
 fi
 dir=$(mktemp -d)
 total=0 killed=0 killers=0 missed=0 skipped=0
-"$bin" mutants -map "$map" -n "$count" -seed "$seed" >"$dir/list"
+"$bin" mutants -map "$map" -n "$count" -seed "$seed" $flag >"$dir/list"
 while IFS='	' read -r file key op covering; do
 	git checkout -q -- .
 	desc=$("$bin" mutate -file "$file" -key "$key" -op "$op" 2>/dev/null) || { skipped=$((skipped + 1)); echo "SKIP $pkg $file $key: no mutation applies"; continue; }

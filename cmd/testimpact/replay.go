@@ -157,6 +157,7 @@ func mutantsCmd(args []string) error {
 	mp := fl.String("map", "", "map file")
 	n := fl.Int("n", 20, "how many")
 	seed := fl.Int64("seed", 1, "random seed")
+	decls := fl.Bool("decls", false, "pick package-level constants and variables, run or not, instead of covered functions")
 	if err := fl.Parse(args); err != nil {
 		return fmt.Errorf("parse flags: %w", err)
 	}
@@ -167,7 +168,7 @@ func mutantsCmd(args []string) error {
 	cov := m.ScopeCoverage()
 	var pool []int
 	for s, sc := range m.Scopes {
-		if cov[s] > 0 && (sc.Kind == "func" || (sc.Kind == "decl" && (strings.HasPrefix(sc.Key, "const:") || strings.HasPrefix(sc.Key, "var:")))) && !strings.HasSuffix(m.Files[sc.File], "_templ.go") {
+		if mutable(m.Files[sc.File], sc, cov[s], *decls) {
 			pool = append(pool, s)
 		}
 	}
@@ -177,6 +178,17 @@ func mutantsCmd(args []string) error {
 		fmt.Printf("%s\t%s\t%d\t%d\n", m.Files[sc.File], sc.Key, i, cov[pool[i]])
 	}
 	return nil
+}
+
+func mutable(file string, sc testimpact.Scope, covered int, decls bool) bool {
+	if strings.HasSuffix(file, "_templ.go") || strings.HasSuffix(file, "_test.go") {
+		return false
+	}
+	isDecl := sc.Kind == "decl" && (strings.HasPrefix(sc.Key, "const:") || strings.HasPrefix(sc.Key, "var:"))
+	if decls {
+		return isDecl
+	}
+	return covered > 0 && sc.Kind == "func"
 }
 
 func mutateCmd(args []string) error {
