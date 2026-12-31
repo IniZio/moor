@@ -442,7 +442,7 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.B
 	var we *wire.Error
 	switch {
 	case errors.As(err, &we) && we.Code == wire.CodeWarmMissing && start.Spec != nil && start.Spec.Warm != nil:
-		return h.startCold(ctx, t, name, prior, start)
+		return h.startCold(ctx, t, name, prior, said, start)
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 		h.boxMoved(ctx, t, name, domain.BoxFailed, we.Msg)
 		return BoxOutcome{Result: BoxStartFailed, Reason: we.Msg}, nil
