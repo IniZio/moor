@@ -252,7 +252,7 @@ func (h *holding) settleBox(ctx context.Context, b domain.Box, main string) {
 	case b.State == domain.HeldBoxDeleted:
 		do = h.dropHeld
 	case b.State == domain.HeldBoxRunning && main == "paused":
-		do = func(ctx context.Context, b domain.Box) error { return h.startHeld(ctx, b.Key, domain.HeldBoxRunning) }
+		do = func(ctx context.Context, b domain.Box) error { return h.startHeld(ctx, b.Key) }
 	case b.State == domain.HeldBoxAsleep && main == "running":
 		do = func(ctx context.Context, b domain.Box) error { return h.sleepHeld(ctx, b.Key, false) }
 	case main == "running" && b.SleepsBy(h.c.cfg.Clock.Now()):

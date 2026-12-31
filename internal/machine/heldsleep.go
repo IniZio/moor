@@ -89,9 +89,9 @@ func (c *Control) ownBox(ctx context.Context, by domain.Person, ref string, act 
 }
 
 // WakeBox wakes the asleep held Box of key when its host has a free slot, and refuses with a domain.BoxRefusal naming
-// what holds the slots when it has none. This replica, when it holds the host's link, starts its containers and marks
-// its row running once the host says they run; else the row runs at once and the link's next pass starts them. Every wake comes here: an ssh's, a person's Start,
-// and a task's queued in the Box.
+// what holds the slots when it has none. Its row runs from then, so the Box holds its slot; this replica, when it holds
+// the host's link, starts its containers before it answers, and else the link's next pass does. A start the host did not
+// do puts the row back to sleep. Every wake comes here: an ssh's, a person's Start, and a task's queued in the Box.
 func (c *Control) WakeBox(ctx context.Context, key domain.TaskID) error {
 	return c.wake(ctx, key, false)
 }
@@ -106,15 +106,12 @@ func (c *Control) wake(ctx context.Context, key domain.TaskID, roomed bool) erro
 		return nil
 	}
 	if b.State != domain.HeldBoxAsleep {
-		return notStartable(b)
+		return fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(fmt.Sprintf("Box %s is %s and cannot be started now.", b.Name, b.State)))
 	}
 	if !roomed {
 		if err := c.wakeRefusal(ctx, b); err != nil {
 			return err
 		}
-	}
-	if h, ok := c.held(b.Host); ok {
-		return h.startHeld(ctx, key, domain.HeldBoxAsleep)
 	}
 	err = c.cfg.Boxes.MoveBox(ctx, key, domain.HeldBoxAsleep, domain.HeldBoxRunning, "", c.cfg.Clock.Now())
 	if errors.Is(err, domain.ErrNotFound) {
@@ -123,7 +120,25 @@ func (c *Control) wake(ctx context.Context, key domain.TaskID, roomed bool) erro
 	if err != nil {
 		return fmt.Errorf("wake Box %s: %w", key, err)
 	}
+	if h, ok := c.held(b.Host); ok {
+		return h.startWoken(ctx, key)
+	}
 	return nil
+}
+
+// startWoken is startHeld for a row wake just marked running, which it puts back to sleep when the host did not start
+// the Box and gave no refusal, so the Box gives its slot back; a refusal put it to sleep with its reason already.
+func (h *holding) startWoken(ctx context.Context, key domain.TaskID) error {
+	err := h.startHeld(ctx, key)
+	var refused domain.BoxRefusal
+	if err == nil || errors.As(err, &refused) {
+		return err
+	}
+	moved := h.c.cfg.Boxes.MoveBox(context.WithoutCancel(ctx), key, domain.HeldBoxRunning, domain.HeldBoxAsleep, "", h.c.cfg.Clock.Now())
+	if moved != nil && !errors.Is(moved, domain.ErrNotFound) {
+		return errors.Join(err, fmt.Errorf("put Box %s back to sleep: %w", key, moved))
+	}
+	return err
 }
 
 func (c *Control) heldRow(ctx context.Context, key domain.TaskID) (domain.Box, error) {
@@ -196,39 +211,25 @@ func (h *holding) sleepHeld(ctx context.Context, key domain.TaskID, idle bool) e
 	return nil
 }
 
-// startHeld starts the containers of the held Box of key while its row reads from, and marks an asleep row running
-// once the host says they run. A host that refuses puts the row to sleep with its reason, so the next Start, ssh or task
-// tries again; one that did not answer leaves the row as it was.
-func (h *holding) startHeld(ctx context.Context, key domain.TaskID, from domain.HeldBoxState) error {
+// startHeld starts the containers of the held Box of key while its row runs. A host that cannot start them puts the
+// row back to sleep with its reason, so the person's next Start or ssh tries again.
+func (h *holding) startHeld(ctx context.Context, key domain.TaskID) error {
 	defer h.heldLock(key)()
 	b, err := h.c.heldRow(ctx, key)
-	switch {
-	case err != nil, b.State == domain.HeldBoxRunning && from == domain.HeldBoxAsleep:
+	if err != nil || b.State != domain.HeldBoxRunning {
 		return err
-	case b.State != from && from == domain.HeldBoxAsleep:
-		return notStartable(b)
-	case b.State != from:
-		return nil
 	}
 	err = call(ctx, h.link, wire.KindBoxStart, wire.BoxStart{Fence: heldFence(key)}, &wire.BoxStartReply{})
 	var we *wire.Error
 	switch {
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 		reason, _ := failureOf(we.Msg)
-		if err := h.c.cfg.Boxes.MoveBox(ctx, key, from, domain.HeldBoxAsleep, reason, h.c.cfg.Clock.Now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		if err := h.c.cfg.Boxes.MoveBox(ctx, key, domain.HeldBoxRunning, domain.HeldBoxAsleep, reason, h.c.cfg.Clock.Now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return fmt.Errorf("put Box %s back to sleep: %w", key, err)
 		}
 		return fmt.Errorf("start Box %s: %w", key, domain.BoxRefusal(fmt.Sprintf("Box %s could not wake: %s", b.Name, reason)))
 	case err != nil:
 		return fmt.Errorf("start Box %s: %w: %w", key, domain.ErrLinkMoving, err)
-	case from == domain.HeldBoxAsleep:
-		if err := h.c.cfg.Boxes.MoveBox(ctx, key, from, domain.HeldBoxRunning, "", h.c.cfg.Clock.Now()); err != nil {
-			return fmt.Errorf("mark Box %s running: %w", key, err)
-		}
 	}
 	return nil
-}
-
-func notStartable(b domain.Box) error {
-	return fmt.Errorf("wake Box %s: %w", b.Key, domain.BoxRefusal(fmt.Sprintf("Box %s is %s and cannot be started now.", b.Name, b.State)))
 }
