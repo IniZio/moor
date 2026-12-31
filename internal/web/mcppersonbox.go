@@ -56,20 +56,13 @@ func (p personScope) addBoxTools(s *server, m *mcp.Server) {
 	}
 }
 
-func (p personScope) addHeldTools(s *server, m *mcp.Server) {
+func (p personScope) addBoxNew(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "box_new", Description: "Make a Box of your own, as POST /api/boxes does, and answer it as box_list shows it."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in boxNewArgs) (*mcp.CallToolResult, any, error) {
 			ctx = p.in(ctx)
 			name := strings.TrimSpace(in.Name)
 			var b domain.Box
-			var after *time.Duration
-			var err error
-			if in.SleepAfter != "" {
-				var d time.Duration
-				if d, err = domain.ParseSleepAfter(in.SleepAfter); err == nil {
-					after = &d
-				}
-			}
+			after, err := askedSleep(in.SleepAfter)
 			if err == nil {
 				b, err = s.makeHeld(ctx, name, after)
 			}
@@ -82,6 +75,19 @@ func (p personScope) addHeldTools(s *server, m *mcp.Server) {
 			}
 			return toolText(string(body) + "\n"), nil, nil
 		})
+}
+
+// askedSleep reads a sleep_after that is typed as a person types it, nil for none given.
+func askedSleep(typed string) (*time.Duration, error) {
+	if typed == "" {
+		return nil, nil
+	}
+	after, err := domain.ParseSleepAfter(typed)
+	return &after, err //nolint:wrapcheck // its error is the sentence a person reads
+}
+
+func (p personScope) addHeldTools(s *server, m *mcp.Server) {
+	p.addBoxNew(s, m)
 	for _, c := range []struct {
 		name, what, done string
 		act              func(context.Context, domain.Person, string) error
@@ -142,10 +148,19 @@ func (p personScope) execTarget(s *server) execResolver {
 		if op != "start" {
 			return execTarget{}, fmt.Sprintf(notRunning[domain.BoxAsleep], b.Name), nil
 		}
-		err = s.deps.HeldBoxes.WakeBox(ctx, b.Key)
-		if _, why := s.heldUnreachable(ctx, b, err); why != "" {
-			return execTarget{}, why + "\n", nil
-		}
-		return tg, "", err
+		why, err = s.wakeForExec(ctx, b)
+		return tg, why, err
 	}
+}
+
+// wakeForExec wakes the asleep held Box b for a command, and says why it stays asleep when its host cannot.
+func (s *server) wakeForExec(ctx context.Context, b domain.Box) (string, error) {
+	err := s.deps.HeldBoxes.WakeBox(ctx, b.Key)
+	if _, why := s.heldUnreachable(ctx, b, err); why != "" {
+		return why + "\n", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("wake Box %s: %w", b.Name, err)
+	}
+	return "", nil
 }

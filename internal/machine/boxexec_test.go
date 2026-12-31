@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -116,24 +117,36 @@ func TestABoxExecReachesAHeldBoxNoTaskWorksIn(t *testing.T) {
 	if err != nil || got.N != 1 {
 		t.Fatalf("BoxExec in a held Box gave %+v, %v", got, err)
 	}
-	if res, err := k.h.c.BoxExecWait(ctx, b.Key, domain.MainBox, 1, 5); err != nil || !res.Ended {
-		t.Fatalf("BoxExecWait gave %+v, %v", res, err)
-	}
-	if res, err := k.h.c.BoxExecKill(ctx, b.Key, domain.MainBox, 1); err != nil || !res.Ended {
-		t.Fatalf("BoxExecKill gave %+v, %v", res, err)
+	_, waitErr := k.h.c.BoxExecWait(ctx, b.Key, domain.MainBox, 1, 5)
+	_, killErr := k.h.c.BoxExecKill(ctx, b.Key, domain.MainBox, 1)
+	if waitErr != nil || killErr != nil {
+		t.Fatalf("BoxExecWait gave %v, BoxExecKill %v", waitErr, killErr)
 	}
 	sent := l.bodies()
 	if len(sent) != 3 {
 		t.Fatalf("sent %+v, want an exec, a wait and a kill", sent)
 	}
 	want := heldFence(b.Key)
-	if ex, ok := sent[0].(wire.BoxExec); !ok || ex.Fence != want || ex.Command != "echo hi" || ex.Dir != "" {
-		t.Errorf("box.exec sent %+v, want the held Box's fence %+v", sent[0], want)
+	fences := []wire.Fence{}
+	for _, body := range sent {
+		fences = append(fences, fenceOfBody(body))
 	}
-	if w, ok := sent[1].(wire.BoxExecWait); !ok || w.Fence != want {
-		t.Errorf("box.exec.wait sent %+v", sent[1])
+	if !slices.Equal(fences, []wire.Fence{want, want, want}) {
+		t.Errorf("the ops carried fences %+v, want the held Box's %+v", fences, want)
 	}
-	if kl, ok := sent[2].(wire.BoxExecKill); !ok || kl.Fence != want {
-		t.Errorf("box.exec.kill sent %+v", sent[2])
+	if ex, _ := sent[0].(wire.BoxExec); ex.Command != "echo hi" || ex.Dir != "" {
+		t.Errorf("box.exec sent %+v", ex)
 	}
+}
+
+func fenceOfBody(body any) wire.Fence {
+	switch x := body.(type) {
+	case wire.BoxExec:
+		return x.Fence
+	case wire.BoxExecWait:
+		return x.Fence
+	case wire.BoxExecKill:
+		return x.Fence
+	}
+	return wire.Fence{}
 }

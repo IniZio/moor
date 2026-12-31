@@ -67,7 +67,13 @@ func (t taskScope) execTarget(s *server) execResolver {
 }
 
 func (s *server) addExecTools(m *mcp.Server, resolve execResolver, desc execDescriptions) {
-	mcp.AddTool(m, &mcp.Tool{Name: "box_exec", Description: desc[0]},
+	s.addExec(m, resolve, desc[0])
+	s.addExecWait(m, resolve, desc[1])
+	s.addExecKill(m, resolve, desc[2])
+}
+
+func (s *server) addExec(m *mcp.Server, resolve execResolver, desc string) {
+	mcp.AddTool(m, &mcp.Tool{Name: "box_exec", Description: desc},
 		func(ctx context.Context, req *mcp.CallToolRequest, in execArgs) (*mcp.CallToolResult, any, error) {
 			tg, why, err := resolve(ctx, in.Name, in.WaitSeconds, "start")
 			if why != "" || err != nil {
@@ -85,7 +91,10 @@ func (s *server) addExecTools(m *mcp.Server, resolve execResolver, desc execDesc
 			}
 			return toolText(execText(tg.as, got, 0, time.Since(began))), nil, nil
 		})
-	mcp.AddTool(m, &mcp.Tool{Name: "box_exec_wait", Description: desc[1]},
+}
+
+func (s *server) addExecWait(m *mcp.Server, resolve execResolver, desc string) {
+	mcp.AddTool(m, &mcp.Tool{Name: "box_exec_wait", Description: desc},
 		func(ctx context.Context, req *mcp.CallToolRequest, in execWaitArgs) (*mcp.CallToolResult, any, error) {
 			tg, why, err := resolve(ctx, in.Name, in.WaitSeconds, "wait")
 			if why != "" || err != nil {
@@ -100,7 +109,10 @@ func (s *server) addExecTools(m *mcp.Server, resolve execResolver, desc execDesc
 			got.Bytes = max(got.Bytes, in.AfterBytes)
 			return toolText(execText(tg.as, got, in.AfterBytes, time.Since(began))), nil, nil
 		})
-	mcp.AddTool(m, &mcp.Tool{Name: "box_exec_kill", Description: desc[2]},
+}
+
+func (s *server) addExecKill(m *mcp.Server, resolve execResolver, desc string) {
+	mcp.AddTool(m, &mcp.Tool{Name: "box_exec_kill", Description: desc},
 		func(ctx context.Context, req *mcp.CallToolRequest, in execKillArgs) (*mcp.CallToolResult, any, error) {
 			tg, why, err := resolve(ctx, in.Name, nil, "kill")
 			if why != "" || err != nil {

@@ -80,24 +80,27 @@ var heldCalls = []heldCall{
 	{"box_delete", http.MethodDelete, "/api/boxes/api", "", map[string]any{"name": "api"}},
 }
 
-func TestBoxToolsAskWhatTheBoxesApiAsks(t *testing.T) {
-	ask := func(k *heldKeeper, tool bool) {
-		srv := newPersonRig().toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList = k, boxesOf{} })
-		for _, c := range heldCalls {
-			if tool {
-				if text, isErr := asPerson(t, srv, "mia.session", c.tool, c.args); isErr {
-					t.Fatalf("%s: %s", c.tool, text)
-				}
-			} else if code, text := apiSays(t, srv.URL, "mia.session", c.method, c.path, c.body); code >= 400 {
+// callAll makes every call of heldCalls on a portal over k, through the tools or the API.
+func callAll(t *testing.T, k *heldKeeper, tool bool) {
+	t.Helper()
+	srv := newPersonRig().toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList = k, boxesOf{} })
+	for _, c := range heldCalls {
+		if !tool {
+			if code, text := apiSays(t, srv.URL, "mia.session", c.method, c.path, c.body); code >= 400 {
 				t.Fatalf("%s: %d %s", c.path, code, text)
 			}
+		} else if text, isErr := asPerson(t, srv, "mia.session", c.tool, c.args); isErr {
+			t.Fatalf("%s: %s", c.tool, text)
 		}
 	}
-	viaApi, viaTools := miasBox(domain.HeldBoxRunning), miasBox(domain.HeldBoxRunning)
-	ask(viaApi, false)
-	ask(viaTools, true)
-	if len(viaApi.asked) != len(heldCalls) || !slices.Equal(viaApi.asked, viaTools.asked) {
-		t.Errorf("the API asked %q, the tools asked %q", viaApi.asked, viaTools.asked)
+}
+
+func TestBoxToolsAskWhatTheBoxesApiAsks(t *testing.T) {
+	viaAPI, viaTools := miasBox(domain.HeldBoxRunning), miasBox(domain.HeldBoxRunning)
+	callAll(t, viaAPI, false)
+	callAll(t, viaTools, true)
+	if len(viaAPI.asked) != len(heldCalls) || !slices.Equal(viaAPI.asked, viaTools.asked) {
+		t.Errorf("the API asked %q, the tools asked %q", viaAPI.asked, viaTools.asked)
 	}
 }
 
