@@ -58,7 +58,7 @@ func (r *Runner) checkOutOne(ctx context.Context, j *job, s wire.TaskStart, rs w
 
 // checkOutIn checks each repository of s out in the held Box s.In at /workspace/<name>, keeping a tree moor checked out
 // there before and refusing one it did not, then runs the setup line in the tree of s.Repo unless a line ended there
-// before. A failed line is told in the task's notes, and the task starts all the same.
+// before. A failed line is told in the notes of s's fence and is a *setupError.
 func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire.TaskStartReply, error) {
 	var out wire.TaskStartReply
 	repos := heldRepos(s)
@@ -83,9 +83,6 @@ func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire
 		return out, nil
 	}
 	_, err := r.setUp(ctx, j, s.Fence, s.In.Task, domain.MainBox, b)
-	if se := (*setupError)(nil); errors.As(err, &se) {
-		err = nil
-	}
 	return out, err
 }
 

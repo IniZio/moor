@@ -191,6 +191,9 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 	switch {
 	case s.In != nil:
 		out, err = r.checkOutIn(ctx, j, s)
+		if se := (*setupError)(nil); errors.As(err, &se) {
+			err = nil
+		}
 	case s.Prefetch:
 		var commits []wire.RepoCommit
 		commits, later = r.placeRepos(ctx, j, s)
