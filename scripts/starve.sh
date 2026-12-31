@@ -11,7 +11,7 @@ count=${COUNT:-20}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 race=
-[ -z "${RACE:-}" ] || race=-race
+[ "${RACE:-0}" = 0 ] || race=-race
 dir=$(go list -f '{{.Dir}}' "$pkg")
 nice -n 19 go test $race -c -o "$tmp/t.test" "$pkg"
 cd "$dir"
