@@ -138,14 +138,19 @@ func TestBoxNewAnswersTheBoxAsTheApiDoesAndRefusesASleepAfterTheApiRefuses(t *te
 
 // personExec is a portal with a held Box api of mia's in state, task 41 of mia's repository running, and the Boxes of a
 // desk that answer every exec with result.
-func personExec(t *testing.T, state domain.HeldBoxState, result wire.BoxExecResult) (usedKeeper, *fakeBoxes, *httptest.Server) {
+func personExec(t *testing.T, state domain.HeldBoxState, result wire.BoxExecResult, tune ...func(*Config, *Deps)) (usedKeeper, *fakeBoxes, *httptest.Server) {
 	t.Helper()
 	g := newPersonRig()
 	g.preload(t, "41", shopWeb, "github.com/mia")
 	g.setState("41", domain.Running)
 	k := usedKeeper{heldKeeper: miasBox(state), used: make(chan domain.TaskID, 8)}
 	b := &fakeBoxes{result: result}
-	return k, b, g.toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList, d.Boxes, d.SSH = k, boxesOf{}, b, &heldLinks{} })
+	return k, b, g.toolPortal(t, func(c *Config, d *Deps) {
+		d.HeldBoxes, d.BoxList, d.Boxes, d.SSH = k, boxesOf{}, b, &heldLinks{}
+		for _, f := range tune {
+			f(c, d)
+		}
+	})
 }
 
 var ended = wire.BoxExecResult{Ended: true, Head: "hi\n", Bytes: 3}
@@ -190,6 +195,41 @@ func TestAnExecWakesAnAsleepBoxOfTheCallerFirstAndRefusesWhenTheHostHasNoRoom(t 
 	text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": "api", "command": "echo again"})
 	if !isErr || text != "No host has a free slot for Box api.\n" || len(b.commands) != 1 {
 		t.Errorf("with no room: error %v, %q, started %q", isErr, text, b.commands)
+	}
+}
+
+func TestAnExecOnTheReplicaWithoutTheLinkWakesTheAsleepBoxOnTheHolderAndRunsTheCommand(t *testing.T) {
+	far, _, holder := personExec(t, domain.HeldBoxAsleep, ended)
+	near, nearBoxes, srv := personExec(t, domain.HeldBoxAsleep, ended, func(_ *Config, d *Deps) { d.Terms = farTerms{holder: holder.URL} })
+	text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": "api", "command": "cat /workspace/kept.txt"})
+	if isErr || !strings.HasPrefix(text, "hi\n") {
+		t.Fatalf("error %v, text %q", isErr, text)
+	}
+	if len(near.asked) != 0 || !slices.Equal(far.asked, []string{"wake box-1"}) || len(nearBoxes.commands) != 0 {
+		t.Errorf("woke %q here and %q on the holder; started here %q", near.asked, far.asked, nearBoxes.commands)
+	}
+}
+
+func TestAnExecWhoseWakeTheHostRefusesAnswersTheSSHDoorsSentence(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		terms func(*Deps)
+		err   error
+	}{
+		{"no slot", func(*Deps) {}, domain.BoxRefusal("No free slot to wake Box api. engine-03 holds 2 Boxes.")},
+		{"host away", func(d *Deps) { d.Terms = &heldLinks{holderErr: domain.ErrLinkMoving} }, nil},
+	} {
+		k, b, srv := personExec(t, domain.HeldBoxAsleep, ended, func(cfg *Config, d *Deps) {
+			cfg.RelinkWait, d.Machines = time.Millisecond, boxHosts{}
+			c.terms(d)
+		})
+		k.err = c.err
+		_, want := apiSays(t, srv.URL, "mia.session", http.MethodGet, "/api/ssh/api", "")
+		k.err = c.err
+		text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": "api", "command": "echo hi"})
+		if !isErr || text != want+"\n" || len(b.commands) != 0 || strings.Contains(text, "main") || strings.Contains(text, "thread") {
+			t.Errorf("%s: ssh said %q, box_exec %v %q, started %q", c.name, want, isErr, text, b.commands)
+		}
 	}
 }
 
