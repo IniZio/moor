@@ -115,23 +115,27 @@ templ getInLine(install string) {
 	}
 }
 
-// newBox makes a Box of the name typed, or of one moor picks when none is.
-templ newBox() {
+// newBox makes a Box of the name typed, or of one moor picks when none is, for the repository picked as a task's box
+// picks it, or for none.
+templ newBox(menu repoMenu) {
 	<form class="os-input-group" data-size="sm" hx-post="/api/boxes" hx-swap="none">
 		<input class="os-input-group-control" name="name" aria-label="Box name" placeholder="Name (optional)" autocomplete="off" pattern="[a-z][a-z0-9\-]{0,19}"/>
+		if len(menu.Seen) > 0 {
+			@repoPick(menu)
+		}
 		<button class="os-button" data-size="sm" type="submit">New Box</button>
 	</form>
 }
 
-func boxesEnd(canMake bool) templ.Component {
+func boxesEnd(canMake bool, menu repoMenu) templ.Component {
 	if canMake {
-		return newBox()
+		return newBox(menu)
 	}
 	return nil
 }
 
-templ boxesScreen(p page, rows []boxRowView, install string, canMake bool) {
-	@layout(p, "settings", settingsBar("boxes", leadText(boxesLead(rows)), boxesEnd(canMake))) {
+templ boxesScreen(p page, rows []boxRowView, install string, canMake bool, menu repoMenu) {
+	@layout(p, "settings", settingsBar("boxes", leadText(boxesLead(rows)), boxesEnd(canMake, menu))) {
 		@settingsFrame(p, "boxes") {
 			<div class="mo-sv">
 				if canMake {

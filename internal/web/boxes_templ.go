@@ -547,8 +547,9 @@ func getInLine(install string) templ.Component {
 	})
 }
 
-// newBox makes a Box of the name typed, or of one moor picks when none is.
-func newBox() templ.Component {
+// newBox makes a Box of the name typed, or of one moor picks when none is, for the repository picked as a task's box
+// picks it, or for none.
+func newBox(menu repoMenu) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -565,7 +566,17 @@ func newBox() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<form class=\"os-input-group\" data-size=\"sm\" hx-post=\"/api/boxes\" hx-swap=\"none\"><input class=\"os-input-group-control\" name=\"name\" aria-label=\"Box name\" placeholder=\"Name (optional)\" autocomplete=\"off\" pattern=\"[a-z][a-z0-9\\-]{0,19}\"> <button class=\"os-button\" data-size=\"sm\" type=\"submit\">New Box</button></form>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<form class=\"os-input-group\" data-size=\"sm\" hx-post=\"/api/boxes\" hx-swap=\"none\"><input class=\"os-input-group-control\" name=\"name\" aria-label=\"Box name\" placeholder=\"Name (optional)\" autocomplete=\"off\" pattern=\"[a-z][a-z0-9\\-]{0,19}\"> ")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if len(menu.Seen) > 0 {
+			templ_7745c5c3_Err = repoPick(menu).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<button class=\"os-button\" data-size=\"sm\" type=\"submit\">New Box</button></form>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -573,14 +584,14 @@ func newBox() templ.Component {
 	})
 }
 
-func boxesEnd(canMake bool) templ.Component {
+func boxesEnd(canMake bool, menu repoMenu) templ.Component {
 	if canMake {
-		return newBox()
+		return newBox(menu)
 	}
 	return nil
 }
 
-func boxesScreen(p page, rows []boxRowView, install string, canMake bool) templ.Component {
+func boxesScreen(p page, rows []boxRowView, install string, canMake bool, menu repoMenu) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -621,12 +632,12 @@ func boxesScreen(p page, rows []boxRowView, install string, canMake bool) templ.
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<div class=\"mo-sv\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<div class=\"mo-sv\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if canMake {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<p class=\"mo-st-foot\">A Box you make here holds a slot of its host while it runs, and sleeps after an hour without use.</p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<p class=\"mo-st-foot\">A Box you make here holds a slot of its host while it runs, and sleeps after an hour without use.</p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -637,7 +648,7 @@ func boxesScreen(p page, rows []boxRowView, install string, canMake bool) templ.
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<table class=\"os-table mo-st-machines\" data-row-actions=\"always\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Boxes\"><colgroup><col width=\"120\"><col><col width=\"264\"><col data-hide=\"below-1200\" width=\"120\"><col data-hide=\"below-1200\" width=\"120\"><col width=\"300\"></colgroup> <thead><tr><th scope=\"col\">Box</th><th scope=\"col\">Task</th><th scope=\"col\">State</th><th scope=\"col\">Host</th><th scope=\"col\">Started by</th><th scope=\"col\">Get in</th></tr></thead> <tbody id=\"brows\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<table class=\"os-table mo-st-machines\" data-row-actions=\"always\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Boxes\"><colgroup><col width=\"120\"><col><col width=\"264\"><col data-hide=\"below-1200\" width=\"120\"><col data-hide=\"below-1200\" width=\"120\"><col width=\"300\"></colgroup> <thead><tr><th scope=\"col\">Box</th><th scope=\"col\">Task</th><th scope=\"col\">State</th><th scope=\"col\">Host</th><th scope=\"col\">Started by</th><th scope=\"col\">Get in</th></tr></thead> <tbody id=\"brows\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -645,7 +656,7 @@ func boxesScreen(p page, rows []boxRowView, install string, canMake bool) templ.
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</tbody></table></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "</tbody></table></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -657,7 +668,7 @@ func boxesScreen(p page, rows []boxRowView, install string, canMake bool) templ.
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = layout(p, "settings", settingsBar("boxes", leadText(boxesLead(rows)), boxesEnd(canMake))).Render(templ.WithChildren(ctx, templ_7745c5c3_Var33), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layout(p, "settings", settingsBar("boxes", leadText(boxesLead(rows)), boxesEnd(canMake, menu))).Render(templ.WithChildren(ctx, templ_7745c5c3_Var33), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -49,5 +50,43 @@ func TestABoxIsMadeForARepositoryOnlyWhereATaskMayStart(t *testing.T) {
 	}
 	if n := len(k.asked); n != 1 {
 		t.Errorf("asked %v, want no make for a refused repository", k.asked)
+	}
+}
+
+// formMake posts the Boxes page's form the way htmx does, with fields as a form body.
+func formMake(h http.Handler, fields string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, "/api/boxes", strings.NewReader(fields))
+	r.Header.Set("X-User", "kai@example.com")
+	r.Header.Set("HX-Request", "true")
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestTheNewBoxFormPicksARepositoryFromTheListATaskPicksFrom(t *testing.T) {
+	page := get(repoServer(t, kaisBox()), "/boxes", "text/html", "kai@example.com").Body.String()
+	form := page[strings.Index(page, `hx-post="/api/boxes"`):]
+	wantIn(t, "the New Box form", form[:strings.Index(form, "</form>")], `id="rpick"`, `aria-label="Repository"`, "example-org/shop-web", `hx-get="/api/repositories/pick"`)
+	if bare := get(heldServer(t, kaisBox()), "/boxes", "text/html", "kai@example.com").Body.String(); strings.Contains(bare, `id="rpick"`) {
+		t.Error("a portal that lists no repository offers a picker")
+	}
+}
+
+func TestTheNewBoxFormMakesTheBoxForTheRepositoryPickedOrForNone(t *testing.T) {
+	k := kaisBox()
+	if w := formMake(repoServer(t, k), "name=shop&repository=example-org/shop-web"); w.Code != http.StatusCreated || w.Header().Get("HX-Refresh") != "true" {
+		t.Fatalf("a form make for a repository: %d %v, want 201 and a refresh", w.Code, w.Header())
+	}
+	if w := formMake(repoServer(t, k), "name=bare"); w.Code != http.StatusCreated {
+		t.Fatalf("a form make with no repository: %d %s", w.Code, w.Body)
+	}
+	want := []string{"make kai@example.com shop after 1h0m0s for github.com/example-org/shop-web", "make kai@example.com bare"}
+	if !slices.Equal(k.asked, want) {
+		t.Errorf("asked %v, want %v", k.asked, want)
+	}
+	w := formMake(repoServer(t, k), "name=x&repository=example-org/payroll")
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), domain.NotInstalled("example-org/payroll")) || !strings.Contains(w.Body.String(), "os-toast") {
+		t.Errorf("a form make for a repository moor is not on: %d %s, want 422 with the sentence in a toast", w.Code, w.Body)
 	}
 }
