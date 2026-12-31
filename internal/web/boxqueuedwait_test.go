@@ -76,21 +76,43 @@ func TestAQueuedTaskNamesItsHeldBoxNotTheHostQueue(t *testing.T) {
 	}
 }
 
+// boxFirst is one linked host with a slot free and a queue whose head, task 2681, is the one in a held Box, then 2682.
+type boxFirst struct{ noMachines }
+
+func (boxFirst) Machines(context.Context) ([]domain.Machine, error) {
+	return queueOfThree{}.Machines(context.Background())
+}
+
+func (boxFirst) Queue(context.Context) ([]domain.QueuedTask, error) {
+	return []domain.QueuedTask{{ID: "2681", Slots: 2}, {ID: "2682", Slots: 1}}, nil
+}
+
 func TestATaskInAHeldBoxIsNotAheadOfAnotherInTheQueue(t *testing.T) {
 	const box domain.TaskID = "box-1"
-	tasks := queuedByID{by: map[domain.TaskID]domain.Task{"2680": queuedIn("2680", ""), "2681": queuedIn("2681", box), "2682": queuedIn("2682", "")}}
-	s := &server{deps: Deps{Tasks: tasks, Machines: queueOfThree{}, HeldBoxes: &heldKeeper{boxes: []domain.Box{{Key: box, Name: "setupgate", State: domain.HeldBoxRunning, Task: "2678"}}}}}
-	ws := s.queuedWaits(context.Background(), mustMachines(t, queueOfThree{}), []domain.Task{queuedIn("2682", "")})
-	if w := ws["2682"]; w.Kind != domain.WaitBehindQueued || len(w.Tasks) != 1 || w.Tasks[0] != "2680" {
-		t.Errorf("wait of 2682 = %+v, want it behind 2680 alone, as the host's pass leaves the Box task 2681 out", w)
+	for _, slots := range []int{1, 2} {
+		inBox := queuedIn("2681", box)
+		inBox.Boxes = slots
+		tasks := queuedByID{by: map[domain.TaskID]domain.Task{"2681": inBox, "2682": queuedIn("2682", "")}}
+		s := &server{deps: Deps{Tasks: tasks, Machines: boxFirst{}, HeldBoxes: &heldKeeper{boxes: []domain.Box{{Key: box, Name: "setupgate", State: domain.HeldBoxRunning, Task: "2678"}}}}}
+		ms, _ := boxFirst{}.Machines(context.Background())
+		w := s.queuedWaits(context.Background(), ms, []domain.Task{queuedIn("2682", "")})["2682"]
+		if w.Kind != "" || len(w.Tasks) != 0 {
+			t.Errorf("the Box task holds %d slots: wait of 2682 = %+v, want none, as the host's pass leaves the Box task out and starts 2682", slots, w)
+		}
 	}
 }
 
-func mustMachines(t *testing.T, m queueOfThree) []domain.Machine {
-	t.Helper()
-	ms, err := m.Machines(context.Background())
-	if err != nil {
-		t.Fatal(err)
+func TestATaskInAnAsleepBoxThatWakesNextPassShowsNoWait(t *testing.T) {
+	const box domain.TaskID = "box-1"
+	tasks := queuedByID{by: map[domain.TaskID]domain.Task{"2680": queuedIn("2680", ""), "2681": queuedIn("2681", box)}}
+	s := &server{deps: Deps{Tasks: tasks, Machines: queueOfThree{}, HeldBoxes: &heldKeeper{boxes: []domain.Box{{Key: box, Name: "setupgate", State: domain.HeldBoxAsleep}}}}}
+	in := queuedIn("2681", box)
+	if v := s.waitsFor(context.Background(), in); v != nil {
+		t.Errorf("the task page says %q, want no wait: the Box takes the task on the next pass, not the host's queue", v.Line())
 	}
-	return ms
+	rows := make([]rowView, 1)
+	s.markBehind(context.Background(), []domain.TaskListing{{Task: in}}, rows)
+	if rows[0].Wait != "" {
+		t.Errorf("the list tags the row %q, want no tag", rows[0].Wait)
+	}
 }
