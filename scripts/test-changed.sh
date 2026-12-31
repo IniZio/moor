@@ -31,7 +31,7 @@ finish() {
 	verdict=passed
 	[ "$status" -eq 0 ] || verdict=FAILED
 	shards=$(sh "$root/scripts/docker-scope.sh" --shards "$scope" | tr -d '[]"' | tr ',' ' ')
-	echo "test-changed: $verdict. Ran: ${ran:-nothing}. Left for GitHub: $left. Docker shards a pull request runs for this change: ${shards:-none}, the rest after the merge. Took $(elapsed)."
+	echo "test-changed: $verdict. Ran: ${ran:-nothing}. Left for GitHub: $left. Docker shards a pull request runs for this change: ${shards:-none}, and develop runs all five after the merge. Took $(elapsed)."
 	exit "$status"
 }
 
