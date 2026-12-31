@@ -49,6 +49,15 @@ func inOrder(actions []ForgeAction) []ForgeAction {
 	return out
 }
 
+// PromptGrants are the grants a prompt started on its repository takes from grants, those the repository's settings
+// give prompts: those, or read on the repository alone when they set none.
+func PromptGrants(grants []ForgeGrant) []ForgeGrant {
+	if len(grants) == 0 {
+		return []ForgeGrant{{Here: true, Actions: []ForgeAction{ForgeRead}}}
+	}
+	return grants
+}
+
 // SettingsAccess is what the repository's prompt settings, at version, give a prompt started on repo. No grants is none
 // set, which reads.
 func SettingsAccess(repo Repo, grants []ForgeGrant, version int) StartAccess {

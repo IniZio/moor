@@ -110,12 +110,8 @@ func (s *Service) startingAccess(ctx context.Context, in StartInput) (StartInput
 	if err != nil {
 		return in, "", err
 	}
-	got := domain.SettingsAccess(in.Repo, grants, version)
-	in.Forge = grants
-	if got.Source == domain.AccessDefault {
-		in.Forge = []domain.ForgeGrant{{Here: true, Actions: got.Actions}}
-	}
-	return in, domain.StartNote(got), nil
+	in.Forge = domain.PromptGrants(grants)
+	return in, domain.StartNote(domain.SettingsAccess(in.Repo, grants, version)), nil
 }
 
 // amongAccess gives in the access each repository of Among gives prompts, on that repository alone, and lists them in its

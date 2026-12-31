@@ -316,7 +316,7 @@ func (h *holding) makeHeld(ctx context.Context, b domain.Box) error {
 // boxMake is what the host makes b from: its proxies' access and the images, and for a Box made for a repository that
 // repository and the setup line a task on it would run now.
 func (h *holding) boxMake(ctx context.Context, b domain.Box) (wire.BoxMake, error) {
-	t := b.PromptTask()
+	t := b.PromptTask(nil)
 	acc := h.c.cfg.Access(t)
 	acc.DeskToken, acc.TaskToken = "", ""
 	im := h.c.cfg.Images
