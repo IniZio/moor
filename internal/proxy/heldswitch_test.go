@@ -35,14 +35,19 @@ func (h heldRig) passes(path string) (bool, string) {
 	return resp.StatusCode == http.StatusOK, body
 }
 
-// heldPolicy is the policy a held Box b is served at its step i: GET /step-i alone, with the credential while a task works.
+// heldPolicy is the policy a held Box b is served at its step i at version 1.
 func (h heldRig) heldPolicy(i int, b domain.Box, works bool) wire.Policy {
+	return h.heldPolicyAt(i, 1, b, works)
+}
+
+// heldPolicyAt is b's policy at step i, at version as the portal serves it: GET /step-i, with the credential if works.
+func (h heldRig) heldPolicyAt(i, version int, b domain.Box, works bool) wire.Policy {
 	r := rule("s", h.up, "GET /step-"+strconv.Itoa(i))
 	if works {
 		r = withCred(r, "github", bearerSecret)
 	}
-	pol := policy(1, r)
-	pol.SpecVersion = b.HeldSpecVersion(3, works)
+	pol := policy(b.HeldVersion(version, works), r)
+	pol.SpecVersion = b.HeldVersion(3, works)
 	return pol
 }
 
@@ -74,6 +79,39 @@ func TestAHeldBoxsProxyKeepsEachPolicyThePortalServesAsItsBoxIsTakenAndGivenBack
 	}
 }
 
+// As on the live service, the Box's own policy is at a lower version than its task's, which a settings save moves
+// on, and the next task, of another repository, is at a lower version than the one before.
+func TestAHeldBoxsProxyKeepsEachPolicyWhenItsTasksVersionsDifferFromTheBoxsOwn(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	h := heldRig{rig: g, t: t, up: hostPort(g.tlsUp)}
+	steps := []struct {
+		name    string
+		version int
+		b       domain.Box
+		works   bool
+	}{
+		{"free", 41, domain.Box{Holds: 0}, false},
+		{"taken", 53, domain.Box{Holds: 1, Task: "41"}, true},
+		{"settings saved", 54, domain.Box{Holds: 1, Task: "41"}, true},
+		{"ended", 42, domain.Box{Holds: 1, Task: "41"}, false},
+		{"given back", 42, domain.Box{Holds: 2}, false},
+		{"taken by another repository's task", 50, domain.Box{Holds: 3, Task: "52"}, true},
+	}
+	var served []wire.Policy
+	for i, s := range steps {
+		served = append(served, h.heldPolicyAt(i, s.version, s.b, s.works))
+		h.serve(served[i])
+		ok, body := h.passes("/step-" + strconv.Itoa(i))
+		if !ok || s.works != strings.Contains(body, value) {
+			t.Fatalf("%s: its own policy is not the one the proxy enforces (credential %v): %s", s.name, s.works, body)
+		}
+	}
+	h.serve(served[1])
+	if ok, _ := h.passes("/step-1"); ok {
+		t.Errorf("a policy from before the last hand-over replaced the next task's")
+	}
+}
+
 // While a task works in a held Box, an older portal copy serves the Box's narrow policy at spec version 0. The proxy
 // keeps the task's.
 func TestAHeldBoxsProxyKeepsItsTasksPolicyOverAnOlderPortalCopysNarrowOne(t *testing.T) {
@@ -96,7 +134,7 @@ func TestAHeldBoxsProxyServesNoCachedCredentialOnceItsTaskEnded(t *testing.T) {
 	up := hostPort(g.tlsUp)
 	b := domain.Box{Holds: 1, Task: "41"}
 	pol := policy(1, withCred(rule("github", up, "GET /**"), "github", bearerSecret))
-	pol.SpecVersion = b.HeldSpecVersion(3, true)
+	pol.SpecVersion = b.HeldVersion(3, true)
 	g.portal.set(pol)
 	if err := g.p.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
@@ -104,7 +142,7 @@ func TestAHeldBoxsProxyServesNoCachedCredentialOnceItsTaskEnded(t *testing.T) {
 	if resp, body := do(t, g.client, "GET", "https://"+up+"/x", nil); resp.StatusCode != http.StatusOK || !strings.Contains(body, value) {
 		t.Fatalf("while the task works: %s: %s", resp.Status, body)
 	}
-	pol.SpecVersion = b.HeldSpecVersion(3, false)
+	pol.SpecVersion = b.HeldVersion(3, false)
 	g.portal.mu.Lock()
 	g.portal.policy, g.portal.refuse = pol, "the Box's task has ended"
 	g.portal.mu.Unlock()

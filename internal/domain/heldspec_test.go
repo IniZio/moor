@@ -6,8 +6,8 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// Every policy a held Box's proxy is served must carry a spec version above the one before it, or the proxy keeps the
-// one before: free, then taken by a task at any spec, then that task ended, then given back.
+// Every policy a held Box's proxy is served must carry a settings and spec version above the one before it, or the
+// proxy keeps the one before: free, then taken by a task at any version, then that task ended, then given back.
 func TestAHeldBoxsSpecVersionRisesAtEveryClaimEndAndGiveBack(t *testing.T) {
 	const step = 1 << 20
 	free := func(holds int64) domain.Box { return domain.Box{Holds: holds} }
@@ -24,12 +24,12 @@ func TestAHeldBoxsSpecVersionRisesAtEveryClaimEndAndGiveBack(t *testing.T) {
 		{"taken by a task at spec 3", taken(1), 3, true, step + 3},
 		{"a spec past the room it has", taken(1), 5 * step, true, 2*step - 2},
 		{"its task ended, not given back", taken(1), 3, false, 2*step - 1},
-		{"given back", free(2), 3, false, 2 * step},
+		{"given back, at the Box's own version 41", free(2), 41, false, 2*step + 41},
 		{"taken again", taken(3), 0, true, 3 * step},
 	}
 	prev := -1
 	for _, c := range cases {
-		got := c.b.HeldSpecVersion(c.spec, c.works)
+		got := c.b.HeldVersion(c.spec, c.works)
 		if got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}

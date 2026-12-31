@@ -61,7 +61,7 @@ func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token strin
 	if err != nil {
 		return domain.Policy{}, fmt.Errorf("held Box %s policy: %w", key, err)
 	}
-	p.SpecVersion = b.HeldSpecVersion(t.SpecVersion, works)
+	p.Version, p.SpecVersion = b.HeldVersion(p.Version, works), b.HeldVersion(t.SpecVersion, works)
 	return p, nil
 }
 
