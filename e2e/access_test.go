@@ -17,6 +17,7 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
+	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
 )
@@ -468,9 +469,10 @@ func specHost(t *testing.T, db *store.Store, svc *task.Service, box, up string, 
 	}
 	v1, err := db.LatestTaskSpec(context.Background(), domain.OwnSpecFile(id))
 	must(t, err)
-	text := strings.Replace(v1.Text, "  hosts:\n", "  hosts:\n    - advisory.test:80\n", 1)
+	text, err := yamlfile.ApplyEdits([]byte(v1.Text), []domain.SpecEdit{{Key: "permissions.hosts", Value: "[advisory.test:80]"}})
+	must(t, err)
 	grants := []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}
-	_, err = svc.ApplySpec(context.Background(), id, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: v1.N, Text: text, By: "Mia"}, grants, domain.Sight{})
+	_, err = svc.ApplySpec(context.Background(), id, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: v1.N, Text: string(text), By: "Mia"}, grants, domain.Sight{})
 	must(t, err)
 	eventually(t, 30*time.Second, "the proxy reading the spec's host", func() bool { return inBox(t, box, get) == "200" })
 	logs := mustRun(t, "docker", "logs", up)
