@@ -41,17 +41,17 @@ func (r *Runner) freshShare(ctx context.Context, s wire.TaskStart) error {
 }
 
 // setUpIn runs b's setup line in the held Box in, in the work tree b.Dir when this task's start checked it out there and
-// no line has worked in it since. A failure is told again without running, as for a task's own Box.
-func (r *Runner) setUpIn(ctx context.Context, j *job, f wire.Fence, in string, b wire.BoxSpec) error {
+// no line has worked in it since, and tells whether it did. A failure is told again without running, as for a task's own Box.
+func (r *Runner) setUpIn(ctx context.Context, j *job, f wire.Fence, in string, b wire.BoxSpec) (bool, error) {
 	i := slices.Index(j.unset, b.Dir)
-	if i < 0 {
-		return nil
+	if i < 0 || b.Setup == "" {
+		return false, nil
 	}
 	if _, err := r.setUp(ctx, j, f, in, domain.MainBox, b); err != nil {
-		return err
+		return true, err
 	}
 	j.unset = slices.Delete(j.unset, i, i+1)
-	return nil
+	return true, nil
 }
 
 // checkOutOne checks rs out in the held Box s.In, and gives its work tree and commit. A tree a prefetch start made

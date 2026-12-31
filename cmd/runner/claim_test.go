@@ -207,7 +207,7 @@ func TestARepeatedStartAndARevivedStartOfATaskInAHeldBoxKeepItsOwnShare(t *testi
 	}
 }
 
-// heldSetup is task's box.start of its main Box in box-7 as its first shell sends it, with the setup line of shop-web.
+// heldSetup is task's box.start of its main Box in box-7 as the portal sends it at the task's start, with shop-web's line.
 func heldSetup(task, line string) wire.BoxStart {
 	held := heldMake().Fence
 	spec := &wire.BoxSpec{Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, Dir: "shop-web", Setup: line}

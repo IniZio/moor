@@ -175,7 +175,8 @@ func (l *fakeLink) box(op wire.Kind, body, out any) (Stream, error) {
 		task = b.Task
 	case wire.BoxStart:
 		task, want = b.Task, "running"
-		out.(*wire.BoxStartReply).SetupFailed = l.setupFailed
+		r := out.(*wire.BoxStartReply)
+		r.SetupFailed, r.Started = l.setupFailed, b.In != nil
 	}
 	for i, p := range l.parts[task] {
 		if p.Name == "box" && p.State != want && l.flip {

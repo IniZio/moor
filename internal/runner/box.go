@@ -327,7 +327,7 @@ func (r *Runner) startSpecified(ctx context.Context, j *job, v hostView, s wire.
 	var got wire.BoxStartReply
 	var err error
 	if s.In != nil {
-		err = r.setUpIn(ctx, j, s.Fence, s.In.Task, spec)
+		got.Started, err = r.setUpIn(ctx, j, s.Fence, s.In.Task, spec)
 	} else {
 		got, err = r.ensureBox(ctx, j, s.Fence, name, spec, s.Fresh)
 	}

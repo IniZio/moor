@@ -88,15 +88,84 @@ func TestAStartInARunningHeldBoxOnAFullHostIsSentAtOnceWithTheBoxAsItsIn(t *test
 	if got, _ := k.boxRow(b.Key); got.Task != "t1" || got.Holds != b.Holds+1 {
 		t.Errorf("Box api reads task %q with holds %d, want t1 and %d", got.Task, got.Holds, b.Holds+1)
 	}
-	if got := domain.BoxStatesOf(k.mem.Events("t1")); len(got) != 0 {
-		t.Errorf("t1's Boxes read %+v before its first box start, want none", got)
+	want := []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady, Detail: "Box api of kai"}}
+	if got := domain.BoxStatesOf(k.mem.Events("t1")); !slices.Equal(got, want) {
+		t.Errorf("t1's Boxes read %+v, want %+v", got, want)
 	}
+}
+
+// setupStart starts kai's task t1 in Box api, whose repository has a setup line, and gives t1's main Box as its rows read.
+func setupStart(t *testing.T, k *keepRig, b domain.Box) domain.NamedBox {
+	t.Helper()
+	k.h.c.cfg.Setup = func(context.Context, domain.Task) (string, error) { return "make setup", nil }
+	k.queueIn("t1", b.Key)
+	k.place()
+	if got := k.load("t1"); got.State != domain.Running {
+		t.Fatalf("t1 is %s after its start, want running", got.State)
+	}
+	main, _ := priorBox(k.mem.Events("t1"))
+	return main
+}
+
+func priorBox(rows []domain.EventRow) (domain.NamedBox, bool) {
+	for _, nb := range domain.BoxStatesOf(rows) {
+		if nb.Name == domain.MainBox {
+			return nb, true
+		}
+	}
+	return domain.NamedBox{}, false
+}
+
+// setUpStarts are the box.start bodies sent in Box api with the setup line.
+func (k *keepRig) setUpStarts(b domain.Box) []wire.BoxStart {
+	k.link.mu.Lock()
+	defer k.link.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(k.link.boxStarts), func(s wire.BoxStart) bool {
+		return s.Task != "t1" || s.In == nil || *s.In != heldFence(b.Key) || s.Spec == nil || s.Spec.Setup != "make setup"
+	})
+}
+
+func TestAStartInAHeldBoxRunsTheSetupLineInOneBoxStartBeforeTheTaskIsHandedOver(t *testing.T) {
+	k, b := claimRig(t)
+	main := setupStart(t, k, b)
+	if n := k.link.count(wire.KindBoxStart); n != 1 || len(k.setUpStarts(b)) != 1 {
+		t.Fatalf("t1's start sent %d box.start, %+v, want one in Box api with the line", n, k.link.boxStarts)
+	}
+	if want := (domain.NamedBox{Name: domain.MainBox, State: domain.BoxReady, Detail: "Box api of kai"}); main != want {
+		t.Errorf("t1's main reads %+v, want %+v", main, want)
+	}
+}
+
+func TestAFailedSetupLineInAHeldBoxStillHandsTheTaskOverAndItsBoxStartTellsTheTail(t *testing.T) {
+	k, b := claimRig(t)
+	k.link.setupFailed = "make setup\nexit status 2"
+	if main := setupStart(t, k, b); main.State != domain.BoxReady {
+		t.Fatalf("t1's main reads %+v after a failed setup, want ready", main)
+	}
+	out, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false, "")
+	if err != nil || out.Setup == nil || out.Setup.Failed != "make setup\nexit status 2" {
+		t.Fatalf("box start of main gave %+v, %v, want the failed setup's tail", out, err)
+	}
+	if n := len(k.setUpStarts(b)); n != 1 {
+		t.Errorf("%d box.start with the line sent, want the line run once", n)
+	}
+}
+
+func TestAHeldBoxStartCutShortAtTheTaskStartRunsTheSetupLineAtTheFirstBoxStart(t *testing.T) {
+	k, b := claimRig(t)
+	k.link.boxErr = &wire.Error{Code: wire.CodeBusy, Msg: "the runner restarts for an update"}
+	if main := setupStart(t, k, b); main.State != domain.BoxStarting {
+		t.Fatalf("t1's main reads %+v after a start cut short, want starting", main)
+	}
+	k.link.boxErr = nil
 	if _, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false, ""); err != nil {
 		t.Fatal(err)
 	}
-	want := []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady, Detail: "Box api of kai"}}
-	if got := domain.BoxStatesOf(k.mem.Events("t1")); !slices.Equal(got, want) {
-		t.Errorf("t1's Boxes read %+v after its first box start, want %+v", got, want)
+	if got := k.setUpStarts(b); len(got) != 2 {
+		t.Fatalf("box.start with the line sent %+v, want it again at the first box start", got)
+	}
+	if main, _ := priorBox(k.mem.Events("t1")); main.State != domain.BoxReady {
+		t.Errorf("t1's main reads %+v, want ready", main)
 	}
 }
 
