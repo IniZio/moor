@@ -75,7 +75,7 @@ func (h *holding) startLent(ctx context.Context, t domain.Task, b domain.Box, na
 	}
 	out := BoxOutcome{Result: BoxWasRunning}
 	if b.State != domain.HeldBoxRunning {
-		err := h.c.WakeBox(ctx, b.Key)
+		err := h.c.wake(ctx, b.Key, wakeStart)
 		var refused domain.BoxRefusal
 		switch {
 		case errors.As(err, &refused):

@@ -201,6 +201,40 @@ func TestAnAsleepHeldBoxReadsHowToWakeItForItsOwnerAlone(t *testing.T) {
 	}
 }
 
+func TestABoxItsOwnerPutToSleepReadsThatStartWakesIt(t *testing.T) {
+	k := kaisBox()
+	k.boxes[0].State, k.boxes[0].Reason = domain.HeldBoxAsleep, domain.SleptByHand
+	h := heldServer(t, k)
+	mine := get(h, "/boxes", "text/html", "kai@example.com").Body.String()
+	wantIn(t, "kai's Boxes page", mine, "Start wakes it.")
+	if strings.Contains(mine, "or Start wakes it") || strings.Contains(mine, domain.SleptByHand) {
+		t.Error("the Box its owner put to sleep reads that ssh wakes it, or its mark")
+	}
+	var got struct{ Boxes []struct{ Name, Note string } }
+	if err := json.Unmarshal(get(h, "/api/boxes", "", "kai@example.com").Body.Bytes(), &got); err != nil || !slices.ContainsFunc(got.Boxes, func(b struct{ Name, Note string }) bool {
+		return b.Name == "api" && b.Note == "Start wakes it."
+	}) {
+		t.Errorf("box_list reads %+v %v, want api's note %q", got.Boxes, err, "Start wakes it.")
+	}
+}
+
+// Its owner put api to sleep, so ssh into it is refused and the row offers Start and Delete; web slept after no use, so
+// ssh wakes it and its ssh line stays.
+func TestABoxItsOwnerPutToSleepOffersNoSSHLineAndOneAsleepAfterNoUseKeepsIt(t *testing.T) {
+	k := kaisBox()
+	k.boxes[0].State, k.boxes[0].Reason = domain.HeldBoxAsleep, domain.SleptByHand
+	web := k.boxes[0]
+	web.ID, web.Key, web.Name, web.Reason = 3, "box-3", "web", ""
+	k.boxes = append(k.boxes, web)
+	mine := get(heldServer(t, k), "/boxes", "text/html", "kai@example.com").Body.String()
+	wantIn(t, "kai's Boxes page", mine, `hx-post="/api/boxes/1/start"`, `hx-delete="/api/boxes/1"`, "ssh web.moor", "Copy ssh web.moor")
+	for _, not := range []string{"ssh api.moor", "Copy ssh api.moor"} {
+		if strings.Contains(mine, not) {
+			t.Errorf("the page of the Box its owner put to sleep shows %q", not)
+		}
+	}
+}
+
 func TestAnAsleepHeldBoxThatCouldNotWakeReadsWhyAndThatStartTriesAgain(t *testing.T) {
 	k := kaisBox()
 	k.boxes[0].State, k.boxes[0].Reason = domain.HeldBoxAsleep, "the disk is full"

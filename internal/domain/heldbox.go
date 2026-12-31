@@ -21,7 +21,7 @@ type Box struct {
 	// Repo is the repository the Box was made for, checked out and set up in it; the zero Repo for a Box made with none.
 	Repo  Repo
 	State HeldBoxState
-	// Reason is why a failed Box failed, or why an asleep one could not wake, in words a person reads.
+	// Reason is why a failed Box failed, or why an asleep one could not wake, in words a person reads, or SleptByHand.
 	Reason string
 	Task   TaskID // the task working in it now, empty for none
 	// SleepAfter is how long it runs with nothing working in it before it sleeps, zero for never.
@@ -101,6 +101,12 @@ func (s HeldBoxState) TakesSlot() bool { return s == HeldBoxCreating || s == Hel
 // Listed says whether by sees the Box in the Boxes list. Every signed-in person does; this is the one place that
 // decides it, and the other answer, its owner alone, is by == b.Owner.
 func (b Box) Listed(_ Person) bool { return b.State != HeldBoxDeleted }
+
+// SleptByHand is the Reason of a held Box its owner put to sleep, which only a start or a task wakes, and every wake clears.
+const SleptByHand = "put to sleep by its owner"
+
+// ReachWakes says whether a person reaching into the asleep Box, by ssh or exec, wakes it: not when its owner put it to sleep.
+func (b Box) ReachWakes() bool { return b.Reason != SleptByHand }
 
 // BoxRefusal is why moor made no held Box, in words a person reads.
 type BoxRefusal string

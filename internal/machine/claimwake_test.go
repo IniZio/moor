@@ -43,6 +43,19 @@ func TestAStartInAnAsleepHeldBoxWakesItAndSendsOneStartInIt(t *testing.T) {
 	}
 }
 
+func TestATaskStartsInABoxItsOwnerPutToSleep(t *testing.T) {
+	k, b := wakeRig(t, 1)
+	if err := k.mem.MoveBox(context.Background(), b.Key, domain.HeldBoxAsleep, domain.HeldBoxAsleep, domain.SleptByHand, k.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	k.queueIn("t1", b.Key)
+	k.place()
+	k.place()
+	if starts := k.startsOf("t1"); len(starts) != 1 || !inBoxStart(starts[0], b.Key) || k.heldState(b.Key) != domain.HeldBoxRunning {
+		t.Fatalf("t1 was sent %+v with the Box %s, want one start in the woken Box", starts, k.heldState(b.Key))
+	}
+}
+
 func TestAStartInAnAsleepBoxOnAFullHostWaitsFirstInLineWithTheSentence(t *testing.T) {
 	k, b := wakeRig(t, 2)
 	k.taskOn("a1")

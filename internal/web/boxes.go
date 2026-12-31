@@ -70,6 +70,8 @@ type boxRowView struct {
 	Mine bool
 	// SleepAfter is a held Box's, as a person types it, and Repo the owner/name of the repository it was made for.
 	SleepAfter, Repo string
+	// Slept says its owner put the asleep Box to sleep, so ssh into it is refused and only Start wakes it.
+	Slept bool
 }
 
 // boxGlyphKinds is the glyph before the state word, as stateGlyph draws it.
@@ -147,12 +149,14 @@ func heldRow(b domain.Box, names personNames, hosts map[domain.RunnerID]string, 
 	v := boxRowView{
 		Name: string(b.Name), Box: b.Name, Key: b.Owner, By: names.label(b.Owner), ByFull: names.of(b.Owner), Login: names.login(b.Owner),
 		Host: cmp.Or(hosts[b.Host], string(b.Host)), State: boxShellStates[state].word, Kind: boxGlyphKinds[state], Note: b.Reason,
-		ID: b.ID, Mine: b.Owner == me, SleepAfter: domain.SleepAfterWords(b.SleepAfter),
+		ID: b.ID, Mine: b.Owner == me, Slept: !b.ReachWakes(), SleepAfter: domain.SleepAfterWords(b.SleepAfter),
 	}
 	if b.Repo != (domain.Repo{}) {
 		v.Repo = string(b.Repo.Path)
 	}
 	switch {
+	case v.Wakes() && !b.ReachWakes():
+		v.Note = "Start wakes it."
 	case v.Wakes() && b.Reason != "":
 		v.Note = "Could not wake: " + strings.TrimSuffix(b.Reason, ".") + ". ssh " + v.SSH() + " or Start tries again."
 	case v.Wakes():

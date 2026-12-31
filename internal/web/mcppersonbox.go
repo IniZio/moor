@@ -94,7 +94,7 @@ func (p personScope) addHeldTools(s *server, m *mcp.Server) {
 		name, what, done string
 		act              func(context.Context, domain.Person, string) error
 	}{
-		{"box_sleep", "Put your Box to sleep now, keeping its files; box_exec or box_start wakes it. Answers one line.", "sleeps", s.deps.HeldBoxes.SleepHeldBox},
+		{"box_sleep", "Put your Box to sleep now, keeping its files; box_start wakes it. Answers one line.", "sleeps", s.deps.HeldBoxes.SleepHeldBox},
 		{"box_start", "Wake your sleeping Box as it was. Answers one line.", "starts", s.deps.HeldBoxes.StartHeldBox},
 		{"box_delete", "Delete your Box for good, with everything in it. Answers one line.", "is deleted", s.deps.HeldBoxes.DeleteBox},
 	} {
@@ -151,13 +151,13 @@ func (p personScope) execTarget(s *server) execResolver {
 	}
 }
 
-// asleepExec is why an exec tool's op cannot reach the held Box b while it sleeps: a wait or a kill, or a host whose
-// link no replica holds. A start goes on to the replica that holds the link, which wakes the Box.
+// asleepExec is why an exec tool's op cannot reach the held Box b while it sleeps: a wait or a kill, a start into a Box
+// its owner put to sleep, or a host whose link no replica holds. A start goes on to the replica that holds the link, which wakes the Box.
 func (s *server) asleepExec(ctx context.Context, b domain.Box, op string) (string, error) {
 	switch {
 	case b.State != domain.HeldBoxAsleep:
 		return "", nil
-	case op != "start":
+	case op != "start" || !b.ReachWakes():
 		return fmt.Sprintf(notRunning[domain.BoxAsleep], b.Name), nil
 	}
 	_, _, err := s.deps.Terms.TermHolder(ctx, b.Key)
