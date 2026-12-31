@@ -109,6 +109,7 @@ func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]
 		h.busy, h.busyUsers = busy, users
 		h.mu.Unlock()
 	}
+	h.forgetGone(ctx, ask, reply.Gone)
 	return slices.Concat(busy, reply.Failed), err
 }
 

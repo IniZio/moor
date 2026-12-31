@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -13,11 +14,25 @@ import (
 
 // queueWarm is a warm service with a queue of builds for r1, which records how each ended.
 type queueWarm struct {
-	mu    sync.Mutex
-	queue []domain.WarmBuild
-	ended []string
-	soon  int
-	prep  domain.WarmRow
+	mu     sync.Mutex
+	queue  []domain.WarmBuild
+	ended  []string
+	soon   int
+	prep   domain.WarmRow
+	forgot []string
+}
+
+func (q *queueWarm) Forget(_ context.Context, machine domain.RunnerID, key string) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.forgot = append(q.forgot, string(machine)+" "+key)
+	return nil
+}
+
+func (q *queueWarm) forgotten() []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return slices.Clone(q.forgot)
 }
 
 func (q *queueWarm) Preparation(context.Context, domain.Task) (domain.WarmRow, error) {

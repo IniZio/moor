@@ -402,6 +402,15 @@ func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool,
 	return s.dropRows(ctx, drop, busy)
 }
 
+// Forget drops the machine's row of the warm state key, as Tidy drops a removed one.
+func (s *Service) Forget(ctx context.Context, machine domain.RunnerID, key string) error {
+	rows, err := s.cfg.Store.MachineWarm(ctx, machine)
+	if err != nil {
+		return fmt.Errorf("warm states of %s: %w", machine, err)
+	}
+	return s.dropRows(ctx, slices.DeleteFunc(rows, func(w domain.WarmRow) bool { return w.Key != key }), nil)
+}
+
 func keysOf(rows []domain.WarmRow, want func(domain.WarmRow) bool) []string {
 	var out []string
 	for _, w := range rows {
