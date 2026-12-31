@@ -14,8 +14,8 @@ import (
 )
 
 // A person writes a file in their Box over ssh, puts the Box to sleep, which pauses it, frees its slot and ends the ssh
-// session still open into it, then ssh by its name wakes it and finds the file.
-func TestAnAsleepHeldBoxWakesOnSSHWithItsFiles(t *testing.T) {
+// session still open into it. A new ssh is refused with the sentence and leaves it asleep; Start wakes it with the file.
+func TestAHeldBoxPutToSleepRefusesSSHUntilStartWakesItWithItsFiles(t *testing.T) {
 	l := newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}})
 	portal := headerProxy(t, l.pt.addr, "Mia")
 	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
@@ -44,14 +44,20 @@ func TestAnAsleepHeldBoxWakesOnSSHWithItsFiles(t *testing.T) {
 		t.Fatalf("the asleep Box's containers %q, want its Box paused", states)
 	}
 	eventually(t, time.Minute, "the asleep Box's slot free", func() bool { return !roomHolds(t, l, b.Key) })
+	const refused = "Box api was put to sleep; moor box start api wakes it."
+	if out, err := c.ssh(c.host, "true").CombinedOutput(); err == nil || !strings.Contains(string(out), refused) {
+		t.Fatalf("ssh api.moor to the Box put to sleep: %v %q, want it refused with %q", err, out, refused)
+	}
+	time.Sleep(5 * time.Second)
+	if got, err := l.db.BoxByKey(context.Background(), b.Key); err != nil || got.State != domain.HeldBoxAsleep {
+		t.Fatalf("5 s after the refused ssh the Box reads %+v, %v, want asleep", got.State, err)
+	}
+	postWant(t, portal+"/api/boxes/api/start", http.StatusNoContent)
 	out, err := c.ssh(c.host, "cat ~/note.txt").CombinedOutput()
 	if err != nil || strings.TrimSpace(string(out)) != "kept" {
-		t.Fatalf("ssh api.moor to the asleep Box: %v %q, want it woken with the file", err, out)
+		t.Fatalf("ssh api.moor after Start: %v %q, want the file", err, out)
 	}
-	if got, err := l.db.BoxByKey(context.Background(), b.Key); err != nil || got.State != domain.HeldBoxRunning {
-		t.Fatalf("after the ssh the Box reads %+v, %v, want running", got.State, err)
-	}
-	t.Logf("woken by ssh: %q, containers %q", out, heldStates(t, b.Key))
+	t.Logf("woken by Start: %q, containers %q", out, heldStates(t, b.Key))
 	del, err := http.NewRequest(http.MethodDelete, portal+"/api/boxes/api", nil)
 	must(t, err)
 	resp, err = http.DefaultClient.Do(del)
