@@ -142,25 +142,28 @@ func (p personScope) execTarget(s *server) execResolver {
 		}
 		b := *door.held
 		tg.used = func() { s.deps.HeldBoxes.BoxUsed(ctx, b.Key) }
-		if b.State != domain.HeldBoxAsleep {
-			return tg, "", nil
+		if why, err := s.asleepExec(ctx, b, op); why != "" || err != nil {
+			return execTarget{}, why, err
 		}
-		if op != "start" {
-			return execTarget{}, fmt.Sprintf(notRunning[domain.BoxAsleep], b.Name), nil
-		}
-		why, err = s.wakeForExec(ctx, b)
-		return tg, why, err
+		return tg, "", nil
 	}
 }
 
-// wakeForExec wakes the asleep held Box b for a command, and says why it stays asleep when its host cannot.
-func (s *server) wakeForExec(ctx context.Context, b domain.Box) (string, error) {
-	err := s.deps.HeldBoxes.WakeBox(ctx, b.Key)
+// asleepExec is why an exec tool's op cannot reach the held Box b while it sleeps: a wait or a kill, or a host whose
+// link no replica holds. A start goes on to the replica that holds the link, which wakes the Box.
+func (s *server) asleepExec(ctx context.Context, b domain.Box, op string) (string, error) {
+	switch {
+	case b.State != domain.HeldBoxAsleep:
+		return "", nil
+	case op != "start":
+		return fmt.Sprintf(notRunning[domain.BoxAsleep], b.Name), nil
+	}
+	_, _, err := s.deps.Terms.TermHolder(ctx, b.Key)
 	if _, why := s.heldUnreachable(ctx, b, err); why != "" {
 		return why + "\n", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("wake Box %s: %w", b.Name, err)
+		return "", fmt.Errorf("find the link of Box %s: %w", b.Name, err)
 	}
 	return "", nil
 }
