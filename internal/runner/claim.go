@@ -61,13 +61,7 @@ func (r *Runner) checkOutOne(ctx context.Context, j *job, s wire.TaskStart, rs w
 // before. A failed line is told in the task's notes, and the task starts all the same.
 func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire.TaskStartReply, error) {
 	var out wire.TaskStartReply
-	repos := s.Repos
-	if !s.Prefetch {
-		repos = nil
-		if s.Repo != (wire.Repo{}) {
-			repos = []wire.RepoStart{{Repo: s.Repo, Ref: s.Ref, Commit: s.Commit}}
-		}
-	}
+	repos := heldRepos(s)
 	commits := make([]wire.RepoCommit, 0, len(repos))
 	b := boxSpecOf(s)
 	kept := true
@@ -93,4 +87,15 @@ func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire
 		err = nil
 	}
 	return out, err
+}
+
+// heldRepos are the repositories s checks out in its held Box: its Repos with prefetch, else its Repo, when it has one.
+func heldRepos(s wire.TaskStart) []wire.RepoStart {
+	if s.Prefetch {
+		return s.Repos
+	}
+	if s.Repo == (wire.Repo{}) {
+		return nil
+	}
+	return []wire.RepoStart{{Repo: s.Repo, Ref: s.Ref, Commit: s.Commit}}
 }
