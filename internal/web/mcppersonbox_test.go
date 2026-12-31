@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -140,12 +141,18 @@ func TestBoxNewAnswersTheBoxAsTheApiDoesAndRefusesASleepAfterTheApiRefuses(t *te
 // desk that answer every exec with result.
 func personExec(t *testing.T, state domain.HeldBoxState, result wire.BoxExecResult) (usedKeeper, *fakeBoxes, *httptest.Server) {
 	t.Helper()
+	_, k, b, srv := personExecRig(t, state, result)
+	return k, b, srv
+}
+
+func personExecRig(t *testing.T, state domain.HeldBoxState, result wire.BoxExecResult) (*personRig, usedKeeper, *fakeBoxes, *httptest.Server) {
+	t.Helper()
 	g := newPersonRig()
 	g.preload(t, "41", shopWeb, "github.com/mia")
 	g.setState("41", domain.Running)
 	k := usedKeeper{heldKeeper: miasBox(state), used: make(chan domain.TaskID, 8)}
 	b := &fakeBoxes{result: result}
-	return k, b, g.toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList, d.Boxes, d.SSH = k, boxesOf{}, b, &heldLinks{} })
+	return g, k, b, g.toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList, d.Boxes, d.SSH = k, boxesOf{}, b, &heldLinks{} })
 }
 
 var ended = wire.BoxExecResult{Ended: true, Head: "hi\n", Bytes: 3}
@@ -193,8 +200,23 @@ func TestAnExecWakesAnAsleepBoxOfTheCallerFirstAndRefusesWhenTheHostHasNoRoom(t 
 	}
 }
 
+// boxesUp reports task id's Boxes names ready, as its box starts do.
+func boxesUp(t *testing.T, svc *task.Service, id domain.TaskID, names ...domain.BoxName) {
+	t.Helper()
+	reports := []task.Report{{Kind: task.SlotTaken, Runner: "m1"}, {Kind: task.PartsUp, Run: 1, Runner: "m1"}}
+	for _, n := range names {
+		reports = append(reports, task.Report{Kind: task.BoxMoved, Run: 1, Box: domain.BoxReady, BoxName: n})
+	}
+	for _, r := range reports {
+		if _, err := svc.Report(context.Background(), id, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestATaskNumberRunsACommandInTheBoxesOfATaskTheCallerMaySee(t *testing.T) {
-	_, b, srv := personExec(t, domain.HeldBoxRunning, ended)
+	g, _, b, srv := personExecRig(t, domain.HeldBoxRunning, ended)
+	boxesUp(t, g.svc, "41", domain.MainBox, "base")
 	for name, want := range map[string]string{"t41": "wait main 4 60", "t41-base": "wait base 4 60"} {
 		b.commands, b.execAsks = nil, nil
 		text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": name, "command": "echo hi"})
@@ -205,6 +227,27 @@ func TestATaskNumberRunsACommandInTheBoxesOfATaskTheCallerMaySee(t *testing.T) {
 	text, isErr := asPerson(t, srv, "cy.session", "box_exec", map[string]any{"name": "t41", "command": "echo hi"})
 	if _, want := apiSays(t, srv.URL, "cy.session", http.MethodGet, "/api/ssh/t41", ""); !isErr || text != want+"\n" || want != "no Box t41, or you may not enter it" {
 		t.Errorf("someone who may not see task 41: error %v, %q, ssh said %q", isErr, text, want)
+	}
+}
+
+func TestATaskBeforeItsFirstBoxStartTakesNoCommandByItsNameAndItsHeldBoxStillDoes(t *testing.T) {
+	g, _, b, srv := personExecRig(t, domain.HeldBoxRunning, ended)
+	if _, err := g.svc.StartByPerson(context.Background(), task.StartInput{ID: "42", Repo: shopWeb, Prompt: "p", By: "github.com/mia", InBox: "box-1"}); err != nil {
+		t.Fatal(err)
+	}
+	g.setState("42", domain.Running)
+	for _, name := range []string{"t41", "t42"} {
+		code, want := apiSays(t, srv.URL, "mia.session", http.MethodGet, "/api/ssh/"+name, "")
+		text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": name, "command": "echo hi"})
+		if code != http.StatusConflict || want != "this task has no Box main" || !isErr || text != want+"\n" {
+			t.Errorf("%s: ssh said %d %q, box_exec %v %q", name, code, want, isErr, text)
+		}
+	}
+	if len(b.commands) != 0 {
+		t.Fatalf("a task with no Box started %q", b.commands)
+	}
+	if text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": "api", "command": "echo hi"}); isErr || !strings.HasPrefix(text, "hi\n") || b.asked[0] != "box-1" {
+		t.Errorf("Box api by its name: error %v, %q, asked %v", isErr, text, b.asked)
 	}
 }
 

@@ -54,6 +54,26 @@ func (r *Runner) setUpIn(ctx context.Context, j *job, f wire.Fence, in string, b
 	return nil
 }
 
+// checkOutOne checks rs out in the held Box s.In, and gives its work tree and commit. A tree a prefetch start made
+// there waits for the task's first box start to run its setup line.
+func (r *Runner) checkOutOne(ctx context.Context, j *job, s wire.TaskStart, rs wire.RepoStart) (string, string, error) {
+	dir := domain.Repo{Host: domain.RepoHost(rs.Repo.Host), Path: domain.RepoPath(rs.Repo.Path)}.Name()
+	c := r.checkoutOf(s.In.Task, rs.Repo, rs.Ref, rs.Commit)
+	c.Dir, c.Guard = dir, true
+	co, err := r.cfg.Host.Checkout(ctx, c)
+	if refused := (*domain.StartRefusedError)(nil); errors.As(err, &refused) {
+		return dir, "", &wire.Error{Code: wire.CodeRefused, Msg: refused.Reason}
+	}
+	if err != nil {
+		return dir, "", fmt.Errorf("check out %s in the held Box: %w", dir, err)
+	}
+	r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckout, domain.CheckoutDetail(dir, co.What)))
+	if !co.Kept && s.Prefetch {
+		j.unset = append(j.unset, dir)
+	}
+	return dir, co.Head, nil
+}
+
 // checkOutIn checks each repository of s out in the held Box s.In at /workspace/<name>, keeping a tree moor checked out
 // there before and refusing one it did not, and runs the setup line of a start without prefetch in that tree.
 func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire.TaskStartReply, error) {
@@ -68,22 +88,12 @@ func (r *Runner) checkOutIn(ctx context.Context, j *job, s wire.TaskStart) (wire
 	commits := make([]wire.RepoCommit, 0, len(repos))
 	var dir string
 	for _, rs := range repos {
-		dir = domain.Repo{Host: domain.RepoHost(rs.Repo.Host), Path: domain.RepoPath(rs.Repo.Path)}.Name()
-		c := r.checkoutOf(s.In.Task, rs.Repo, rs.Ref, rs.Commit)
-		c.Dir, c.Guard = dir, true
-		co, err := r.cfg.Host.Checkout(ctx, c)
-		if refused := (*domain.StartRefusedError)(nil); errors.As(err, &refused) {
-			return out, &wire.Error{Code: wire.CodeRefused, Msg: refused.Reason}
-		}
+		var err error
+		dir, out.Commit, err = r.checkOutOne(ctx, j, s, rs)
 		if err != nil {
-			return out, fmt.Errorf("check out %s in the held Box: %w", dir, err)
+			return out, err
 		}
-		r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckout, domain.CheckoutDetail(dir, co.What)))
-		if !co.Kept {
-			j.unset = append(j.unset, dir)
-		}
-		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: co.Head})
-		out.Commit = co.Head
+		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: out.Commit})
 	}
 	if s.Prefetch {
 		out.Commit, out.Prefetched = "", &wire.Prefetched{Commits: commits}

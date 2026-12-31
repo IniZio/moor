@@ -185,9 +185,6 @@ func (h *holding) started(ctx context.Context, t domain.Task, settings int) {
 		h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseSettings, "v"+strconv.Itoa(settings))})
 	}
 	h.report(ctx, t.ID, task.Report{Kind: task.PartsUp, Run: t.Run, Text: h.upText()})
-	if t.InBox != "" {
-		h.lentReady(ctx, t)
-	}
 	h.handStarted(ctx, t)
 }
 

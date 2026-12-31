@@ -105,8 +105,9 @@ func (h *holding) setUpLent(ctx context.Context, t domain.Task, b domain.Box, na
 	if failed != nil || err != nil {
 		return *failed, err
 	}
+	said := domain.BoxHolder{Name: b.Name}.Said(string(b.Owner))
 	if line == "" {
-		h.boxMoved(ctx, t, name, domain.BoxReady, "")
+		h.boxMoved(ctx, t, name, domain.BoxReady, said)
 		return out, nil
 	}
 	if prior != domain.BoxStarting {
@@ -114,7 +115,7 @@ func (h *holding) setUpLent(ctx context.Context, t domain.Task, b domain.Box, na
 	}
 	spec, in := h.freshSpec(ctx, t), heldFence(b.Key)
 	spec.Setup = line
-	set, err := h.sendBoxStart(ctx, t, name, prior, wire.BoxStart{Fence: fenceOf(t), In: &in, Spec: &spec})
+	set, err := h.sendBoxStart(ctx, t, name, prior, said, wire.BoxStart{Fence: fenceOf(t), In: &in, Spec: &spec})
 	if set.Result == BoxWasRunning {
 		set.Result = out.Result
 	}

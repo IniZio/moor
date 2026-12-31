@@ -34,8 +34,8 @@ func TestATaskStartedInAHeldBoxWorksInItAndLeavesItsFilesThere(t *testing.T) {
 	}
 	first := startInBox(t, l, b.Key)
 	got := playTools(t, l.prefix+"-"+string(first)+"-desk",
-		call("box_exec", map[string]any{"name": "main", "command": "cat ~/note.txt > /workspace/seen.txt && pwd >> /workspace/seen.txt && touch first-was-here"})+held, 1)
-	wantText(t, "box_exec main in Box api", got[0], `^exit 0 after `)
+		call("box_start", map[string]any{"name": "main"})+call("box_exec", map[string]any{"name": "main", "command": "cat ~/note.txt > /workspace/seen.txt && pwd >> /workspace/seen.txt && touch first-was-here"})+held, 2)
+	wantText(t, "box_exec main in Box api", got[1], `^exit 0 after `)
 	_, err = l.svc.End(context.Background(), first)
 	must(t, err)
 	eventually(t, 2*time.Minute, "Box api given back", func() bool {
@@ -47,9 +47,9 @@ func TestATaskStartedInAHeldBoxWorksInItAndLeavesItsFilesThere(t *testing.T) {
 		t.Fatalf("the Box after the task holds %q, %v, want the person's file and the task's", out, err)
 	}
 	second := startInBox(t, l, b.Key)
-	got = playTools(t, l.prefix+"-"+string(second)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "ls first-was-here"})+held, 1)
-	wantText(t, "box_exec main in the second task", got[0], `^first-was-here\nexit 0 after `)
-	t.Logf("Box api after the first task: %q; the second task found: %q", out, got[0].text)
+	got = playTools(t, l.prefix+"-"+string(second)+"-desk", call("box_start", map[string]any{"name": "main"})+call("box_exec", map[string]any{"name": "main", "command": "ls first-was-here"})+held, 2)
+	wantText(t, "box_exec main in the second task", got[1], `^first-was-here\nexit 0 after `)
+	t.Logf("Box api after the first task: %q; the second task found: %q", out, got[1].text)
 	_, err = l.svc.Cancel(context.Background(), second)
 	must(t, err)
 	eventually(t, 2*time.Minute, "Box api given back again", func() bool {
@@ -89,12 +89,12 @@ func TestATaskStartedInAnAsleepHeldBoxWakesItAndReadsItsFile(t *testing.T) {
 		t.Fatalf("Box api after its sleep reads %+v, %v, want asleep", got.State, err)
 	}
 	id := startInBox(t, l, b.Key)
-	got := playTools(t, l.prefix+"-"+string(id)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "cat ~/note.txt"})+held, 1)
-	wantText(t, "box_exec main in the woken Box api", got[0], `^kept\nexit 0 after `)
+	got := playTools(t, l.prefix+"-"+string(id)+"-desk", call("box_start", map[string]any{"name": "main"})+call("box_exec", map[string]any{"name": "main", "command": "cat ~/note.txt"})+held, 2)
+	wantText(t, "box_exec main in the woken Box api", got[1], `^kept\nexit 0 after `)
 	if row, err := l.db.BoxByKey(context.Background(), b.Key); err != nil || row.State != domain.HeldBoxRunning || row.Task != id {
 		t.Fatalf("Box api while the task works reads %+v, %v, want running with task %s", row, err, id)
 	}
-	t.Logf("the task in the woken Box read %q", got[0].text)
+	t.Logf("the task in the woken Box read %q", got[1].text)
 	_, err = l.svc.Cancel(context.Background(), id)
 	must(t, err)
 	eventually(t, 2*time.Minute, "Box api given back", func() bool {
@@ -187,8 +187,8 @@ func TestATaskStartedWithWaitInABusyHeldBoxStartsWhenTheFirstEndsAndReadsItsFile
 	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
 	must(t, err)
 	first := startInBox(t, l, b.Key)
-	got := playTools(t, l.prefix+"-"+string(first)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "echo first > /workspace/first.txt"})+held, 1)
-	wantText(t, "box_exec main in the first task", got[0], `^exit 0 after `)
+	got := playTools(t, l.prefix+"-"+string(first)+"-desk", call("box_start", map[string]any{"name": "main"})+call("box_exec", map[string]any{"name": "main", "command": "echo first > /workspace/first.txt"})+held, 2)
+	wantText(t, "box_exec main in the first task", got[1], `^exit 0 after `)
 	second := queueInBox(t, l, b.Key)
 	time.Sleep(10 * time.Second)
 	if st, err := l.db.Load(context.Background(), second); err != nil || st.State != domain.Queued {
@@ -197,8 +197,8 @@ func TestATaskStartedWithWaitInABusyHeldBoxStartsWhenTheFirstEndsAndReadsItsFile
 	_, err = l.svc.End(context.Background(), first)
 	must(t, err)
 	eventually(t, 3*time.Minute, "the waiting task running", taskIs(t, l.db, second, domain.Running))
-	got = playTools(t, l.prefix+"-"+string(second)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "cat /workspace/first.txt"})+held, 1)
-	wantText(t, "box_exec main in the second task", got[0], `^first\nexit 0 after `)
+	got = playTools(t, l.prefix+"-"+string(second)+"-desk", call("box_start", map[string]any{"name": "main"})+call("box_exec", map[string]any{"name": "main", "command": "cat /workspace/first.txt"})+held, 2)
+	wantText(t, "box_exec main in the second task", got[1], `^first\nexit 0 after `)
 	_, err = l.svc.Cancel(context.Background(), second)
 	must(t, err)
 	eventually(t, 2*time.Minute, "Box api given back", func() bool {
@@ -229,8 +229,8 @@ func TestTheFirstTaskInAHeldBoxRunsItsRepositorysSetupLineAndASecondDoesNot(t *t
 		return slices.DeleteFunc(noteTexts(t, l.pt, id), func(n string) bool { return !strings.HasPrefix(n, domain.PhaseSetup+": ") })
 	}
 	first := startInBox(t, l, b.Key)
-	got := playTools(t, l.prefix+"-"+string(first)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "cat setup-ran.txt; pwd"})+held, 1)
-	wantText(t, "box_exec main in the first task", got[0], `^installed\n/workspace/shop-web\nexit 0 after `)
+	got := playTools(t, l.prefix+"-"+string(first)+"-desk", call("box_start", map[string]any{"name": "main"})+call("box_exec", map[string]any{"name": "main", "command": "cat setup-ran.txt; pwd"})+held, 2)
+	wantText(t, "box_exec main in the first task", got[1], `^installed\n/workspace/shop-web\nexit 0 after `)
 	if notes := setupNotes(first); len(notes) != 1 {
 		t.Fatalf("the first task's setup notes are %q, want one", notes)
 	}
@@ -241,15 +241,56 @@ func TestTheFirstTaskInAHeldBoxRunsItsRepositorysSetupLineAndASecondDoesNot(t *t
 		return err == nil && got.Task == "" && got.State == domain.HeldBoxRunning
 	})
 	second := startInBox(t, l, b.Key)
-	got = playTools(t, l.prefix+"-"+string(second)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "cat setup-ran.txt"})+held, 1)
-	wantText(t, "box_exec main in the second task", got[0], `^installed\nexit 0 after `)
+	got = playTools(t, l.prefix+"-"+string(second)+"-desk", call("box_start", map[string]any{"name": "main"})+call("box_exec", map[string]any{"name": "main", "command": "cat setup-ran.txt"})+held, 2)
+	wantText(t, "box_exec main in the second task", got[1], `^installed\nexit 0 after `)
 	if notes := setupNotes(second); len(notes) != 0 {
 		t.Errorf("the second task's setup notes are %q, want none", notes)
 	}
-	t.Logf("the first task's setup: %q; the second task read: %q", setupNotes(first), got[0].text)
+	t.Logf("the first task's setup: %q; the second task read: %q", setupNotes(first), got[1].text)
 	_, err = l.svc.Cancel(context.Background(), second)
 	must(t, err)
 	eventually(t, 2*time.Minute, "Box api given back again", func() bool {
+		got, err := l.db.BoxByKey(context.Background(), b.Key)
+		return err == nil && got.Task == ""
+	})
+	del, err := http.NewRequest(http.MethodDelete, portal+"/api/boxes/api", nil)
+	must(t, err)
+	resp, err = http.DefaultClient.Do(del)
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
+	l.cancel(t)
+}
+
+// A failing setup line in a held Box is told on the task's first shell command, as a task's own Box tells it: the
+// command exits 125 with the line's output tail, and the next command runs.
+func TestAFailingSetupLineInAHeldBoxFailsTheTasksFirstCommandWithItsTail(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{setup: "echo installing deps; echo 'no such package: left-pad' >&2; exit 4\n", runner: []string{"-slots", "4"}})
+	portal := headerProxy(t, l.pt.addr, "Mia")
+	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
+	must(t, err)
+	id := startInBox(t, l, b.Key)
+	desk := l.prefix + "-" + string(id) + "-desk"
+	_, failure, code := deskShell(t, desk, "true")
+	for _, want := range []string{"set up github.com/example-org/shop-web with echo installing deps", "installing deps", "no such package: left-pad"} {
+		if code != 125 || !strings.Contains(failure, want) {
+			t.Errorf("the first command exited %d with %q, want 125 and %q", code, failure, want)
+		}
+	}
+	if !slices.ContainsFunc(noteTexts(t, l.pt, id), func(n string) bool { return strings.HasPrefix(n, domain.PhaseSetupFailed+": ") }) {
+		t.Errorf("no note ends the setup step: %q", noteTexts(t, l.pt, id))
+	}
+	if _, errOut, code := deskShell(t, desk, "true"); code != 0 {
+		t.Errorf("the command after the failed setup exited %d: %s", code, errOut)
+	}
+	t.Logf("the first command in Box api exited %d with %q", code, failure)
+	_, err = l.svc.Cancel(context.Background(), id)
+	must(t, err)
+	eventually(t, 2*time.Minute, "Box api given back", func() bool {
 		got, err := l.db.BoxByKey(context.Background(), b.Key)
 		return err == nil && got.Task == ""
 	})

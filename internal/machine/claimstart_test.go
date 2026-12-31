@@ -88,9 +88,15 @@ func TestAStartInARunningHeldBoxOnAFullHostIsSentAtOnceWithTheBoxAsItsIn(t *test
 	if got, _ := k.boxRow(b.Key); got.Task != "t1" || got.Holds != b.Holds+1 {
 		t.Errorf("Box api reads task %q with holds %d, want t1 and %d", got.Task, got.Holds, b.Holds+1)
 	}
+	if got := domain.BoxStatesOf(k.mem.Events("t1")); len(got) != 0 {
+		t.Errorf("t1's Boxes read %+v before its first box start, want none", got)
+	}
+	if _, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false, ""); err != nil {
+		t.Fatal(err)
+	}
 	want := []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady, Detail: "Box api of kai"}}
 	if got := domain.BoxStatesOf(k.mem.Events("t1")); !slices.Equal(got, want) {
-		t.Errorf("t1's Boxes read %+v, want %+v", got, want)
+		t.Errorf("t1's Boxes read %+v after its first box start, want %+v", got, want)
 	}
 }
 
