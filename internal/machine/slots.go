@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -12,17 +13,19 @@ import (
 )
 
 // wakeLine is a task on this machine to give a slot again: one that waited for the tasks it started, which have all
-// ended, with the line of how they did, or one that gave up its slot and wants it back, with no line.
+// ended, with the line of how they did, or one that gave up its slot and wants it back, with no line, or one queued in
+// the asleep Box it holds, which box names.
 type wakeLine struct {
 	t    domain.Task
 	line string
+	box  domain.BoxName
 }
 
 // wakeable is, oldest first, the tasks on this machine that wait for the tasks they started once those all ended, or for
 // the slot they gave up, and the room they leave for queued tasks. A wake goes ahead of any queued task: one whose slots do not fit wakes nobody
 // after it and is the room's Wake, which no queued task passes.
 func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, domain.Room, error) {
-	h.takeBoxes(ctx, m)
+	boxWakes := h.takeBoxes(ctx, m)
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
 		return nil, domain.Room{}, fmt.Errorf("tasks on the host: %w", err)
@@ -33,30 +36,70 @@ func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, d
 	}
 	hs := holders(on)
 	free := h.slotsFree(m, hs, boxes)
-	room := domain.Room{
+	f := &wakeFit{listed: h.listed, boxes: boxes, hs: hs, free: free, full: free <= 0, room: domain.Room{
 		Slots: h.slotsOf(m), Holders: taskIDs(hs), Updating: m.Update.State == domain.UpdateUpdating, Draining: !m.DrainingSince.IsZero(),
 		Proto: h.proto, Typed: h.c.cfg.Lock != nil,
-	}
-	if free <= 0 {
-		room.Free, room.Taken, room.Boxes = max(free, 0), slotsWith(hs, h.listed, boxes), heldSlots(hs, boxes)
-		return nil, room, nil
-	}
-	var out []wakeLine
+	}}
 	for _, t := range on {
-		w, ok := h.endedLine(ctx, t)
-		if !ok {
-			continue
-		}
-		adds := slotsWith(append(slices.Clip(hs), t), h.listed, boxes) - slotsWith(hs, h.listed, boxes)
-		if adds > free {
-			room.Wake = &domain.QueuedTask{ID: t.ID, Slots: adds}
+		if f.shut() {
 			break
 		}
-		out, hs, free = append(out, w), append(hs, t), free-adds
-		room.Holders = append(room.Holders, t.ID)
+		if w, ok := h.endedLine(ctx, t); ok {
+			f.fits(w)
+		}
 	}
-	room.Free, room.Taken, room.Boxes = max(free, 0), slotsWith(hs, h.listed, boxes), heldSlots(hs, boxes)
-	return out, room, nil
+	waits := f.fitAll(boxWakes)
+	room := f.left()
+	for _, w := range waits {
+		h.noteQueued(ctx, w.t, fullHost("No free slot to wake Box "+string(w.box)+".", cmp.Or(m.Name, string(m.ID)), room)+" This task starts once a slot is free.")
+	}
+	return f.out, room, nil
+}
+
+// wakeFit gives one pass's wakes, in order, the slots free: on a host with none it wakes nobody, and the first wake
+// that does not fit is the room's Wake, which no wake or queued task after it passes.
+type wakeFit struct {
+	listed []wire.ListedTask
+	boxes  []domain.Box
+	hs     []domain.Task
+	free   int
+	full   bool
+	room   domain.Room
+	out    []wakeLine
+}
+
+func (f *wakeFit) shut() bool { return f.full || f.room.Wake != nil }
+
+func (f *wakeFit) fits(w wakeLine) bool {
+	if f.shut() {
+		return false
+	}
+	adds := slotsWith(append(slices.Clip(f.hs), w.t), f.listed, f.boxes) - slotsWith(f.hs, f.listed, f.boxes)
+	if adds > f.free {
+		f.room.Wake = &domain.QueuedTask{ID: w.t.ID, Slots: adds}
+		return false
+	}
+	f.out, f.hs, f.free = append(f.out, w), append(f.hs, w.t), f.free-adds
+	f.room.Holders = append(f.room.Holders, w.t.ID)
+	return true
+}
+
+// fitAll fits each of ws, giving those that do not fit.
+func (f *wakeFit) fitAll(ws []wakeLine) []wakeLine {
+	var waits []wakeLine
+	for _, w := range ws {
+		if !f.fits(w) {
+			waits = append(waits, w)
+		}
+	}
+	return waits
+}
+
+// left is the room the wakes leave for queued tasks.
+func (f *wakeFit) left() domain.Room {
+	r := f.room
+	r.Free, r.Taken, r.Boxes = max(f.free, 0), slotsWith(f.hs, f.listed, f.boxes), heldSlots(f.hs, f.boxes)
+	return r
 }
 
 func taskIDs(ts []domain.Task) []domain.TaskID {
@@ -90,6 +133,10 @@ func (h *holding) endedLine(ctx context.Context, t domain.Task) (wakeLine, bool)
 // its terminal, so the agent acts on the line only once its tools work again. A move not written leaves it waiting for
 // the next tick and types nothing.
 func (h *holding) wake(ctx context.Context, w wakeLine) {
+	if w.box != "" {
+		h.wakeIn(ctx, w.t)
+		return
+	}
 	if w.t.WantsSlot() {
 		h.giveSlotBack(ctx, w.t)
 		return

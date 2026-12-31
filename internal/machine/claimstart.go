@@ -22,7 +22,7 @@ func (c *Control) BoxToStartIn(ctx context.Context, by domain.Person, ref string
 	if err != nil {
 		return b, err
 	}
-	if err := b.StartRefusal(by); err != nil {
+	if err := b.Claimable(by); err != nil {
 		return b, err //nolint:wrapcheck // its error is the sentence a person reads
 	}
 	m, err := c.cfg.Store.Machine(ctx, b.Host)
@@ -49,51 +49,84 @@ func (c *Control) TakeBoxes(ctx context.Context, host domain.RunnerID) {
 			h.log.Warn("tasks in Boxes not taken: host not read", "err", err)
 			return
 		}
-		h.takeBoxes(ctx, m)
+		_ = h.takeBoxes(ctx, m)
 	})
 }
 
 // takeBoxes starts each task queued in a Box on this host that the Box takes: it claims the Box, then takes the slot
 // the Box holds already, so it needs none free. One the Box does not take now waits with a note, and one in a Box that
-// failed or was deleted fails with why.
-func (h *holding) takeBoxes(ctx context.Context, m domain.Machine) {
+// failed or was deleted fails with why. It gives the tasks whose claimed Box is asleep, whose wake needs a free slot.
+func (h *holding) takeBoxes(ctx context.Context, m domain.Machine) []wakeLine {
 	if h.c.cfg.Boxes == nil || !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating {
-		return
+		return nil
 	}
 	h.takes.Lock()
 	defer h.takes.Unlock()
 	queued, err := h.c.cfg.Boxes.QueuedIn(ctx, h.id)
 	if err != nil {
 		h.log.Warn("tasks in Boxes not read", "err", err)
-		return
+		return nil
 	}
+	var wakes []wakeLine
 	for _, t := range queued {
-		h.takeBox(ctx, m, t)
+		if b, asleep := h.takeBox(ctx, m, t); asleep {
+			wakes = append(wakes, wakeLine{t: t, box: b.Name})
+		}
 	}
+	return wakes
 }
 
-func (h *holding) takeBox(ctx context.Context, m domain.Machine, t domain.Task) {
+// takeBox starts t in its Box once t holds it, or says it holds the Box asleep.
+func (h *holding) takeBox(ctx context.Context, m domain.Machine, t domain.Task) (domain.Box, bool) {
 	b, err := h.c.heldRow(ctx, t.InBox)
 	if err != nil {
 		h.log.Warn("Box of a queued task not read", "task", t.ID, "err", err)
-		return
+		return b, false
 	}
 	why, never := b.Takes(t.ID)
 	switch {
 	case never:
 		h.failQueued(ctx, t, why)
-		return
+		return b, false
 	case why == "" && h.proto < wire.ProtoClaim:
 		why = fmt.Sprintf("Box %s's host %s is updating its runner. The task starts once it has updated.", b.Name, cmp.Or(m.Name, string(h.id)))
 		h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseQueuedForRunner, why)})
-		return
+		return b, false
 	case why == "" && b.Task == "":
 		why = h.claim(ctx, b, t)
 	}
-	if why != "" {
-		h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseQueuedForMachine, why)})
-		return
+	switch {
+	case why != "":
+		h.noteQueued(ctx, t, why)
+	case b.State == domain.HeldBoxAsleep:
+		return b, true
+	default:
+		h.startIn(ctx, t)
 	}
+	return b, false
+}
+
+func (h *holding) noteQueued(ctx context.Context, t domain.Task, why string) {
+	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseQueuedForMachine, why)})
+}
+
+// wakeIn wakes the asleep Box t holds, by the one wake path and in the slot the pass kept for it, then starts t in it.
+// A wake the host refuses fails t with why; the next pass gives the Box back.
+func (h *holding) wakeIn(ctx context.Context, t domain.Task) {
+	err := h.c.wake(ctx, t.InBox, true)
+	var refused domain.BoxRefusal
+	switch {
+	case errors.As(err, &refused):
+		h.failQueued(ctx, t, string(refused))
+	case err != nil:
+		h.log.Info("Box of a queued task not woken", "task", t.ID, "err", err)
+	default:
+		h.startIn(ctx, t)
+	}
+}
+
+// startIn takes the slot of the Box t holds and starts t in it.
+func (h *holding) startIn(ctx context.Context, t domain.Task) {
 	out, err := h.c.cfg.Tasks.Report(ctx, t.ID, task.Report{Kind: task.SlotTaken, Runner: h.id})
 	if err != nil || len(out.Events) == 0 {
 		h.log.Info("not claimed", "task", t.ID, "err", err)

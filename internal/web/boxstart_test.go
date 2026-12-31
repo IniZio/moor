@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 // the hosts it was asked to take Boxes on.
 type boxStarts struct {
 	err   error
+	state domain.HeldBoxState
 	taken []domain.RunnerID
 }
 
@@ -25,7 +27,7 @@ func (b *boxStarts) BoxToStartIn(_ context.Context, by domain.Person, ref string
 	if ref != "api" && ref != "3" {
 		return domain.Box{}, fmt.Errorf("box %q: %w", ref, domain.ErrNotFound)
 	}
-	return domain.Box{ID: 3, Key: domain.HeldBoxKey(3), Owner: by, Name: "api", Host: "m1", State: domain.HeldBoxRunning}, nil
+	return domain.Box{ID: 3, Key: domain.HeldBoxKey(3), Owner: by, Name: "api", Host: "m1", State: cmp.Or(b.state, domain.HeldBoxRunning)}, nil
 }
 
 func (b *boxStarts) TakeBoxes(_ context.Context, host domain.RunnerID) {
@@ -59,6 +61,16 @@ func TestAStartThatNamesABoxQueuesTheTaskInItTakesItAtOnceAndNamesIt(t *testing.
 	text, isErr := asPerson(t, srv, "mia.session", "task_start", map[string]any{"repository": "example-org/shop-web", "prompt": "go", "box": "api"})
 	if isErr || text != "task 42 is queued on example-org/shop-web in Box api\n" {
 		t.Errorf("the tool said %v %q, want the task in Box api", isErr, text)
+	}
+}
+
+func TestAStartInAnAsleepBoxQueuesTheTaskInItAndNamesIt(t *testing.T) {
+	starts := &boxStarts{state: domain.HeldBoxAsleep}
+	srv := boxStartRig(starts).portal(t)
+	code, body := status(t, http.MethodPost, srv.URL, "mia.session", "/api/tasks", `{"repository":"example-org/shop-web","prompt":"go","box":"api"}`)
+	var got struct{ Box string }
+	if code != http.StatusCreated || json.Unmarshal([]byte(body), &got) != nil || got.Box != "api" || len(starts.taken) != 1 {
+		t.Fatalf("%d %s, taken on %v, want the task made in Box api and taken at once", code, body, starts.taken)
 	}
 }
 

@@ -28,9 +28,9 @@ func TestBoxRunFailsWhenThePortalStartedAnOrdinaryTask(t *testing.T) {
 }
 
 func TestBoxRunPrintsThePortalsRefusal(t *testing.T) {
-	srv, _ := boxMakingPortal(t, http.StatusConflict, `{"error":"Box api is asleep. Start it, then start the task."}`)
+	srv, _ := boxMakingPortal(t, http.StatusConflict, `{"error":"Box api is stopped, so a task cannot start in it."}`)
 	_, errText, code := run(t, srv, "box", "run", "api", "-repo", "acme/app", "go")
-	if code != 1 || errText != "moor: Box api is asleep. Start it, then start the task.\n" {
+	if code != 1 || errText != "moor: Box api is stopped, so a task cannot start in it.\n" {
 		t.Errorf("exit %d, err %q, want the portal's sentence", code, errText)
 	}
 }

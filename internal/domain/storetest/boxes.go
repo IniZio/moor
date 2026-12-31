@@ -30,7 +30,7 @@ type BoxStore interface {
 	// It raises the Box's holds by one.
 	ClaimBox(ctx context.Context, key, task domain.TaskID, at time.Time) error
 	// FreeBox takes the Box back from task, only while task is the one that has it: domain.ErrNotFound otherwise. It
-	// raises the Box's holds by one.
+	// raises the Box's holds by one and notes a use at at, so the Box sleeps no sooner than its sleep_after from then.
 	FreeBox(ctx context.Context, key, task domain.TaskID, at time.Time) error
 	// Save writes a task, and Load reads it back: a task started in a Box reads its Box.
 	Save(ctx context.Context, w domain.TaskWrite) (domain.Task, error)
@@ -356,6 +356,9 @@ func boxFreedByItsTask(t *testing.T, s BoxStore) {
 	}
 	if err := s.FreeBox(ctx, b.Key, "12", later); err != nil {
 		t.Fatal(err)
+	}
+	if got, _ := s.BoxByKey(ctx, b.Key); !got.UsedAt.Equal(later) {
+		t.Errorf("a Box given back reads used at %v, want the give-back, %v", got.UsedAt, later)
 	}
 	if err := s.FreeBox(ctx, b.Key, "12", later); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("a second free by task 12: %v, want not found", err)

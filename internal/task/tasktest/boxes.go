@@ -108,6 +108,9 @@ func (m *Memory) FreeBox(_ context.Context, key, task domain.TaskID, at time.Tim
 		return fmt.Errorf("free box %s from task %s: %w", key, task, domain.ErrNotFound)
 	}
 	m.boxes[i].Task, m.boxes[i].ChangedAt = "", at
+	if at.After(m.boxes[i].UsedAt) {
+		m.boxes[i].UsedAt = at
+	}
 	m.boxes[i].Holds++
 	return nil
 }

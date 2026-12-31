@@ -90,8 +90,14 @@ func (c *Control) ownBox(ctx context.Context, by domain.Person, ref string, act 
 
 // WakeBox wakes the asleep held Box of key when its host has a free slot, and refuses with a domain.BoxRefusal naming
 // what holds the slots when it has none. Its row runs from then; this replica, when it holds the host's link, starts its
-// containers before it answers, and else the link's next pass does. Every wake, an ssh's or a person's Start, comes here.
+// containers before it answers, and else the link's next pass does. Every wake comes here: an ssh's, a person's Start,
+// and a task's queued in the Box.
 func (c *Control) WakeBox(ctx context.Context, key domain.TaskID) error {
+	return c.wake(ctx, key, false)
+}
+
+// wake is WakeBox, with roomed when the caller's pass kept the slot already, as for a task queued in the Box.
+func (c *Control) wake(ctx context.Context, key domain.TaskID, roomed bool) error {
 	b, err := c.heldRow(ctx, key)
 	if err != nil {
 		return err
@@ -102,16 +108,14 @@ func (c *Control) WakeBox(ctx context.Context, key domain.TaskID) error {
 	if b.State != domain.HeldBoxAsleep {
 		return fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(fmt.Sprintf("Box %s is %s and cannot be started now.", b.Name, b.State)))
 	}
-	why, err := c.wakeRefusal(ctx, b)
-	if err != nil {
-		return err
-	}
-	if why != "" {
-		return fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(why))
+	if !roomed {
+		if err := c.wakeRefusal(ctx, b); err != nil {
+			return err
+		}
 	}
 	err = c.cfg.Boxes.MoveBox(ctx, key, domain.HeldBoxAsleep, domain.HeldBoxRunning, "", c.cfg.Clock.Now())
 	if errors.Is(err, domain.ErrNotFound) {
-		return c.WakeBox(ctx, key)
+		return c.wake(ctx, key, roomed)
 	}
 	if err != nil {
 		return fmt.Errorf("wake Box %s: %w", key, err)
@@ -133,15 +137,16 @@ func (c *Control) heldRow(ctx context.Context, key domain.TaskID) (domain.Box, e
 	return b, nil
 }
 
-// wakeRefusal is why b's host takes no wake of it now, from the room of the host's last pass as the rows are now.
-func (c *Control) wakeRefusal(ctx context.Context, b domain.Box) (string, error) {
+// wakeRefusal is why b's host takes no wake of it now, a domain.BoxRefusal, from the room of the host's last pass as the
+// rows are now.
+func (c *Control) wakeRefusal(ctx context.Context, b domain.Box) error {
 	ms, err := c.cfg.Store.Machines(ctx)
 	if err != nil {
-		return "", fmt.Errorf("wake Box %s: %w", b.Key, err)
+		return fmt.Errorf("wake Box %s: %w", b.Key, err)
 	}
 	boxes, err := c.cfg.Boxes.AllBoxes(ctx)
 	if err != nil {
-		return "", fmt.Errorf("wake Box %s: %w", b.Key, err)
+		return fmt.Errorf("wake Box %s: %w", b.Key, err)
 	}
 	i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == b.Host })
 	if i < 0 || ms[i].State(c.cfg.Clock.Now()) != domain.MachineLinked || ms[i].Room == nil {
@@ -149,13 +154,13 @@ func (c *Control) wakeRefusal(ctx context.Context, b domain.Box) (string, error)
 		if i >= 0 {
 			host = cmp.Or(ms[i].Name, host)
 		}
-		return fmt.Sprintf("Box %s cannot wake now, since its host %s is away.", b.Name, host), nil
+		return fmt.Errorf("wake Box %s: %w", b.Key, domain.BoxRefusal(fmt.Sprintf("Box %s cannot wake now, since its host %s is away.", b.Name, host)))
 	}
 	m := ms[i]
 	if live := liveRoom(m.ID, *m.Room, boxes); live.Free <= 0 {
-		return fullHost("No free slot to wake Box "+string(b.Name)+".", cmp.Or(m.Name, string(m.ID)), live), nil
+		return fmt.Errorf("wake Box %s: %w", b.Key, domain.BoxRefusal(fullHost("No free slot to wake Box "+string(b.Name)+".", cmp.Or(m.Name, string(m.ID)), live)))
 	}
-	return "", nil
+	return nil
 }
 
 // heldLock is the one lock of a held Box's containers on this link, which every sleep and start of them takes.
