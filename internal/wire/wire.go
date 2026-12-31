@@ -257,8 +257,9 @@ type TaskStart struct {
 	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 	// LazyBox asks for the task to start with no Box. A peer before ProtoLazyBox sends none, which starts the Box with the task.
 	LazyBox bool `json:"lazy_box,omitempty"`
-	// Prefetch starts the agent at once and brings each of Repos in beside it at /workspace/<name>. With it Repo,
-	// Ref, Commit and Setup are unread, and an empty Repos starts the agent with no repository.
+	// Prefetch starts the agent at once and brings each of Repos in beside it at /workspace/<name>. With it Ref and
+	// Commit are unread, Repo and Setup too but for a start In a held Box, whose agent starts after Setup ran in the
+	// tree of Repo, and an empty Repos starts the agent with no repository.
 	Prefetch bool        `json:"prefetch,omitempty"`
 	Repos    []RepoStart `json:"repos,omitempty"`
 	// TypePrompt has the runner type Prompt once term.tools comes; without it the harness gets it as TASK_PROMPT.
@@ -395,9 +396,6 @@ type BoxStart struct {
 	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 	// Spec is what a Box that does not exist yet is made from. Without it the Box is one the task already has, stopped.
 	Spec *BoxSpec `json:"spec,omitempty"`
-	// In is the held Box the task works in: no Box is made, and Spec's setup line runs once in the work tree Spec.Dir
-	// when the task's start checked that tree out there, which the reply's Started tells.
-	In *Fence `json:"in,omitempty"`
 }
 
 // EtcHost is a name the Box resolves. Addr is an IP address, or "box" for the Box's own address.

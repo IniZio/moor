@@ -208,7 +208,7 @@ func (h *holding) startRunning(ctx context.Context, t domain.Task, l boxLaunch, 
 	if failed != nil || err != nil {
 		return *failed, err
 	}
-	return h.sendBoxStart(ctx, t, name, prior, "", start)
+	return h.sendBoxStart(ctx, t, name, prior, start)
 }
 
 // boxStartOf derives the start from the task's Box rows under the task's own lock: a Box never made gets its spec, a
@@ -435,14 +435,14 @@ func (h *holding) firstLine(ctx context.Context, t domain.Task, name domain.BoxN
 
 // sendBoxStart asks the runner and records the answer. A busy answer, as from a runner that restarts for an update, or a
 // link cut short records nothing and says the link is moving, so the ask waits for the next link and asks again, which
-// joins what the runner carried on with, as a task start sent again does. said is the text of its move to ready.
-func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.BoxName, prior domain.BoxState, said string, start wire.BoxStart) (BoxOutcome, error) {
+// joins what the runner carried on with, as a task start sent again does.
+func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.BoxName, prior domain.BoxState, start wire.BoxStart) (BoxOutcome, error) {
 	var out wire.BoxStartReply
 	err := call(ctx, h.link, wire.KindBoxStart, start, &out)
 	var we *wire.Error
 	switch {
 	case errors.As(err, &we) && we.Code == wire.CodeWarmMissing && start.Spec != nil && start.Spec.Warm != nil:
-		return h.startCold(ctx, t, name, prior, said, start)
+		return h.startCold(ctx, t, name, prior, start)
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 		h.boxMoved(ctx, t, name, domain.BoxFailed, we.Msg)
 		return BoxOutcome{Result: BoxStartFailed, Reason: we.Msg}, nil
@@ -454,7 +454,7 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.B
 		return BoxOutcome{}, err
 	}
 	if prior != domain.BoxReady {
-		h.boxMoved(ctx, t, name, domain.BoxReady, said)
+		h.boxMoved(ctx, t, name, domain.BoxReady, "")
 	}
 	res := BoxOutcome{Result: BoxWasRunning, StateFailed: stateFailed}
 	if !prior.Made() {

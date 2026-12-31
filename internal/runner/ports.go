@@ -91,7 +91,7 @@ type Reader struct {
 }
 
 // CheckedOut is what a checkout gives: what it checked out, such as "main at 5f0e2b19c4d7", its whole hash, and how a
-// reader checkout used the mirror, zero when it had none. Kept says it found the work tree moor checked out before.
+// reader checkout used the mirror, zero when it had none. Kept says it found the work tree moor checked out before, with a setup line ended in it.
 type CheckedOut struct {
 	What   string
 	Head   string

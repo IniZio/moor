@@ -132,7 +132,12 @@ func (h *holding) shaped(ctx context.Context, t domain.Task, s *wire.TaskStart) 
 	}
 	s.LazyBox = true
 	s.Prefetch, s.Repos = prefetchOf(t)
-	return true
+	if t.InBox == "" {
+		return true
+	}
+	line, err := h.setupLine(ctx, t)
+	s.Setup = line
+	return h.admitted(ctx, t, err)
 }
 
 // recordOf is the task's start record, refused when it needs a newer runner than this one.
@@ -179,18 +184,14 @@ func (h *holding) fillLock(ctx context.Context, t domain.Task, on wire.TaskStart
 	}
 }
 
-// started reports a start the runner took: the settings version it ran under, then the parts up. A task in a held Box
-// has its main Box started before it is handed over, which runs the setup line in the tree its start checked out; a
-// start cut short leaves main starting for the task's first box start.
+// started reports a start the runner took: the settings version it ran under, then the parts up.
 func (h *holding) started(ctx context.Context, t domain.Task, settings int) {
 	if settings > 0 {
 		h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseSettings, "v"+strconv.Itoa(settings))})
 	}
 	h.report(ctx, t.ID, task.Report{Kind: task.PartsUp, Run: t.Run, Text: h.upText()})
 	if t.InBox != "" {
-		if _, err := h.c.EnsureBox(ctx, t.ID, domain.MainBox, false, ""); err != nil {
-			h.log.Info("first start of a held Box's task left to its first box start", "task", t.ID, "err", err)
-		}
+		h.lentReady(ctx, t)
 	}
 	h.handStarted(ctx, t)
 }
