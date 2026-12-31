@@ -127,3 +127,80 @@ func TestACloneUnderAHeldBoxsFenceRefusesAFolderMoorDidNotCheckOut(t *testing.T)
 		t.Fatalf("the clone checked out %+v, want docs-site guarded, as a person's own clone may sit there", readers)
 	}
 }
+
+// firstTaskLeft writes what a first task's desk leaves in the held Box's share: the id its launcher resumes, a page it
+// published, and the record of a command still running in the Box.
+func firstTaskLeft(g *rig) {
+	g.host.Put("/share/claude/session", "ca3da7eb-043d-478d-99e9-2247d2444afd\n")
+	g.host.Put("/share/publish/req.1/index.html", "<p>t1's result</p>")
+	g.host.Put("/share/box/main/1.cmd", "npm run dev")
+}
+
+func shareHas(t *testing.T, g *rig, p string) bool {
+	t.Helper()
+	r, err := g.host.OpenShare(g.ctx, "", p)
+	if err != nil {
+		return false
+	}
+	_ = r.Close()
+	return true
+}
+
+func TestASecondTasksFirstStartInAHeldBoxFindsNothingTheFirstTaskLeftInTheShare(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindBoxMake, heldMake(), &wire.BoxMakeReply{}); err != nil {
+		t.Fatal(err)
+	}
+	first := inStart()
+	if err := call(g.ctx, s, wire.KindTaskStart, first, &wire.TaskStartReply{}); err != nil {
+		t.Fatal(err)
+	}
+	firstTaskLeft(g)
+	if err := call(g.ctx, s, wire.KindTaskStop, wire.TaskStop{Fence: first.Fence}, nil); err != nil {
+		t.Fatal(err)
+	}
+	second := inStart()
+	second.Fence = wire.Fence{Task: "t2", Run: 1, Gen: 1}
+	if err := call(g.ctx, s, wire.KindTaskStart, second, &wire.TaskStartReply{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/share/claude/session", "/share/publish/req.1/index.html"} {
+		if shareHas(t, g, p) {
+			t.Errorf("t2's first start in box-7 found %s, which t1 left", p)
+		}
+	}
+	if !shareHas(t, g, "/share/box/main/1.cmd") {
+		t.Errorf("t2's start removed the record of a command the Box still runs")
+	}
+}
+
+func TestARepeatedStartAndARevivedStartOfATaskInAHeldBoxKeepItsOwnShare(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	if err := call(g.ctx, s, wire.KindBoxMake, heldMake(), &wire.BoxMakeReply{}); err != nil {
+		t.Fatal(err)
+	}
+	start := inStart()
+	if err := call(g.ctx, s, wire.KindTaskStart, start, &wire.TaskStartReply{}); err != nil {
+		t.Fatal(err)
+	}
+	firstTaskLeft(g)
+	if err := call(g.ctx, s, wire.KindTaskStart, start, &wire.TaskStartReply{}); err != nil {
+		t.Fatal(err)
+	}
+	if !shareHas(t, g, "/share/claude/session") || !shareHas(t, g, "/share/publish/req.1/index.html") {
+		t.Errorf("t1's start sent again lost its own session id or published page")
+	}
+	stop()
+	g.reboot(t, "t1")
+	s, stop = g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindTaskStart, revived(start), nil); err != nil {
+		t.Fatalf("revive: %v", err)
+	}
+	if !shareHas(t, g, "/share/claude/session") || !shareHas(t, g, "/share/publish/req.1/index.html") {
+		t.Errorf("t1's revive lost its own session id or published page")
+	}
+}

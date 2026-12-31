@@ -87,6 +87,13 @@ func (h host) OpenShare(ctx context.Context, task, path string) (io.ReadCloser, 
 	return r, nil
 }
 
+func (h host) ClearShare(ctx context.Context, task string) error {
+	if err := h.d.ClearShare(ctx, domain.TaskID(task)); err != nil {
+		return fmt.Errorf("in the Box: %w", err)
+	}
+	return nil
+}
+
 func (h host) DeskFiles(ctx context.Context, task, dir, pattern string) ([]wire.SharedFile, error) {
 	files, err := h.d.DeskFiles(ctx, domain.TaskID(task), dir, pattern)
 	if err != nil {

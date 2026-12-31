@@ -191,7 +191,7 @@ func reviveWaits(s wire.TaskStart, err error) error {
 
 func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed bool) (wire.TaskStartReply, error) {
 	var out wire.TaskStartReply
-	if err := r.heldBoxRuns(ctx, s.In); err != nil {
+	if err := r.readyHeldBox(ctx, s); err != nil {
 		return out, err
 	}
 	if err := r.up(ctx, j, s, resumed); err != nil {

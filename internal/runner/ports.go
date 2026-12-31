@@ -211,6 +211,9 @@ type Host interface {
 	ShareFiles(ctx context.Context, task, path string) (wire.ResultScanned, error)
 	// OpenShare reads the regular file at path below /share on the task's desk.
 	OpenShare(ctx context.Context, task, path string) (io.ReadCloser, error)
+	// ClearShare empties the share of the task's Boxes but for the records of their commands (domain.ExecDir), which
+	// commands still running in a Box write to.
+	ClearShare(ctx context.Context, task string) error
 	// DeskFiles lists the files below dir (~ the desk user's home) matching the glob; OpenDesk reads one, refusing escapes.
 	DeskFiles(ctx context.Context, task, dir, pattern string) ([]wire.SharedFile, error)
 	OpenDesk(ctx context.Context, task, dir, path string) (io.ReadCloser, error)
