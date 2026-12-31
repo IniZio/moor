@@ -49,6 +49,10 @@ func TestABoxMadeForARepositoryHasItsTreeSetUpAndATaskOnItRunsNoSetup(t *testing
 	if _, err := runCmd("docker", "exec", box, "git", "-C", "/workspace/shop-web", "rev-parse", "HEAD"); err != nil {
 		t.Fatalf("the made Box has no tree of shop-web: %v", err)
 	}
+	// Mia is a name a sign-in header gave, which gitIdentity gives no identity, so the tree names no user, as a task of hers has none.
+	if name, err := runCmd("docker", "exec", box, "git", "-C", "/workspace/shop-web", "config", "--local", "--get", "user.name"); err == nil || name != "" {
+		t.Fatalf("the made Box's tree names the user %q, %v, want none for a maker with no identity", name, err)
+	}
 	id := startInBox(t, l, b.Key)
 	mainReady(t, l, id)
 	got := playTools(t, l.prefix+"-"+string(id)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "cat setup-ran.txt"})+held, 1)

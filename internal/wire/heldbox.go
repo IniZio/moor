@@ -16,6 +16,8 @@ type BoxMake struct {
 	Repo    Repo        `json:"repo,omitzero"`
 	Repos   []RepoStart `json:"repos,omitempty"`
 	Setup   string      `json:"setup,omitempty"`
+	// Git is the identity the trees of Repos get in their own git config, as a start's is.
+	Git *GitIdentity `json:"git,omitempty"`
 }
 
 type BoxMakeReply struct{}

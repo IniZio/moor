@@ -61,6 +61,20 @@ func TestABoxMadeForARepositoryChecksItOutAndSetsItUpAndATaskOnItThenRunsNoSetup
 	}
 }
 
+func TestABoxMadeForARepositoryChecksItOutWithItsMakersGitIdentity(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	m := repoMake()
+	m.Git = &wire.GitIdentity{Name: "mia-w", Email: "7+mia-w@users.noreply.github.com"}
+	if err := call(g.ctx, s, wire.KindBoxMake, m, &wire.BoxMakeReply{}); err != nil {
+		t.Fatal(err)
+	}
+	if co := g.host.asked(); len(co) != 1 || co[0].Git != *m.Git {
+		t.Fatalf("checked out %+v, want one checkout with the identity %+v", co, *m.Git)
+	}
+}
+
 func TestABoxWhoseSetupFailsIsRefusedWithTheLineAndItsLastLines(t *testing.T) {
 	g := newRig(t)
 	g.host.failSetup = "exit 1\nE: no package left-pad"

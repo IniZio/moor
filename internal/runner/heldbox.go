@@ -49,5 +49,5 @@ func (r *Runner) boxMake(st Stream) error {
 // heldStart is the start in the held Box m makes that checks out m's repositories and sets up its own.
 func heldStart(m wire.BoxMake) wire.TaskStart {
 	in := m.Fence
-	return wire.TaskStart{Fence: m.Fence, In: &in, Repo: m.Repo, Setup: m.Setup, Prefetch: true, Repos: m.Repos, Proxies: m.Proxies, Images: m.Images}
+	return wire.TaskStart{Fence: m.Fence, In: &in, Repo: m.Repo, Setup: m.Setup, Prefetch: true, Repos: m.Repos, Proxies: m.Proxies, Images: m.Images, Git: m.Git}
 }

@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +109,34 @@ func TestTheMakeOfABoxForARepositorySendsItAndTheSetupLineATaskOnItRuns(t *testi
 	}
 	if got, _ := k.boxRow(b.Key); got.State != domain.HeldBoxRunning {
 		t.Errorf("after the make the row is %+v, want running", got)
+	}
+}
+
+func TestTheMakeOfABoxForARepositoryCarriesItsOwnersGitIdentityAndOfOneForNoneNoIdentity(t *testing.T) {
+	k, l := makeRig(t, 2, wire.ProtoBoxRepo)
+	k.h.c.cfg.Logins = func(context.Context, []domain.Person) (map[domain.Person]string, error) {
+		return map[domain.Person]string{"github.com/1234567": "kai-w"}, nil
+	}
+	shop := domain.Repo{Host: "github.com", Path: "acme/shop"}
+	if _, err := k.h.c.MakeBoxFor(context.Background(), "github.com/1234567", "shop", time.Hour, shop); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.h.c.MakeBox(context.Background(), "github.com/1234567", "bare"); err != nil {
+		t.Fatal(err)
+	}
+	k.reconcile()
+	want := &wire.GitIdentity{Name: "kai-w", Email: "1234567+kai-w@users.noreply.github.com"}
+	var withRepo, bare int
+	for _, m := range l.makes {
+		switch {
+		case m.Repo != (wire.Repo{}) && reflect.DeepEqual(m.Git, want):
+			withRepo++
+		case m.Repo == (wire.Repo{}) && m.Git == nil:
+			bare++
+		}
+	}
+	if len(l.makes) != 2 || withRepo != 1 || bare != 1 {
+		t.Fatalf("the host was sent %+v, want the Box for a repository with %+v and the one for none with no identity", l.makes, *want)
 	}
 }
 

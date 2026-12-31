@@ -332,6 +332,7 @@ func (h *holding) boxMake(ctx context.Context, b domain.Box) (wire.BoxMake, erro
 	line, err := h.setupLine(ctx, t)
 	m.Repo, m.Setup = wire.Repo{Host: string(b.Repo.Host), Path: string(b.Repo.Path)}, line
 	m.Repos = []wire.RepoStart{{Repo: m.Repo}}
+	m.Git = h.gitIdentityOf(ctx, t)
 	return m, err
 }
 
