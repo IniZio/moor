@@ -354,7 +354,7 @@ func askedBox(w http.ResponseWriter, r *http.Request) (string, *time.Duration, s
 		typed = string(in.SleepAfter)
 	}
 	after, err := domain.ParseSleepAfter(typed)
-	return name, &after, repo, err
+	return name, &after, repo, err //nolint:wrapcheck // its error is the sentence a person reads
 }
 
 // actOnBox serves a sleep or a start of a held Box by its id or a name the signed-in person holds; only its owner may,
