@@ -36,25 +36,9 @@ func TestAnAsleepHeldBoxWakesOnSSHWithItsFiles(t *testing.T) {
 	if out, err := c.ssh(c.host, "echo kept > ~/note.txt").CombinedOutput(); err != nil {
 		t.Fatalf("write a file over ssh: %v %q", err, out)
 	}
-	open := c.ssh(c.host, "echo up; exec sleep 600")
-	var said bytes.Buffer
-	open.Stderr = &said
-	up, err := open.StdoutPipe()
-	must(t, err)
-	must(t, open.Start())
-	if line, err := bufio.NewReader(up).ReadString('\n'); err != nil || line != "up\n" {
-		t.Fatalf("an ssh session left open in Box api: %q, %v", line, err)
-	}
-	ended := make(chan error, 1)
-	go func() { ended <- open.Wait() }()
+	ends := sshLeftOpen(t, c)
 	postWant(t, portal+"/api/boxes/api/sleep", http.StatusNoContent)
-	select {
-	case err := <-ended:
-		t.Logf("the open ssh session ended with the sleep: %v %q", err, said.String())
-	case <-time.After(15 * time.Second):
-		_ = open.Process.Kill()
-		t.Fatal("the ssh session open into Box api still ran 15s after it went to sleep")
-	}
+	ends(15 * time.Second)
 	states := heldStates(t, b.Key)
 	if !slices.ContainsFunc(states, func(s string) bool { return strings.HasSuffix(s, "-box=paused") }) {
 		t.Fatalf("the asleep Box's containers %q, want its Box paused", states)
@@ -75,6 +59,32 @@ func TestAnAsleepHeldBoxWakesOnSSHWithItsFiles(t *testing.T) {
 	_ = resp.Body.Close()
 	eventually(t, time.Minute, "Box api gone from the list", func() bool { return heldSSHName(t, portal, "api") == "-" })
 	l.cancel(t)
+}
+
+// sshLeftOpen opens an ssh session into c's host that runs on, and gives a check that it ends within a wait.
+func sshLeftOpen(t *testing.T, c *sshClient) func(time.Duration) {
+	t.Helper()
+	open := c.ssh(c.host, "echo up; exec sleep 600")
+	var said bytes.Buffer
+	open.Stderr = &said
+	up, err := open.StdoutPipe()
+	must(t, err)
+	must(t, open.Start())
+	if line, err := bufio.NewReader(up).ReadString('\n'); err != nil || line != "up\n" {
+		t.Fatalf("an ssh session left open in %s: %q, %v", c.host, line, err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- open.Wait() }()
+	return func(wait time.Duration) {
+		t.Helper()
+		select {
+		case err := <-ended:
+			t.Logf("the open ssh session ended: %v %q", err, said.String())
+		case <-time.After(wait):
+			_ = open.Process.Kill()
+			t.Fatalf("the ssh session open into %s still ran %s on", c.host, wait)
+		}
+	}
 }
 
 func postWant(t *testing.T, url string, want int) {
