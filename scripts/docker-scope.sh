@@ -7,6 +7,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 pkgs=$root/scripts/docker-scope.pkgs
 SHARDS=5
+WAIT="internal/domain"
 
 usage() {
 	echo "usage: docker-scope.sh [--why] [BASE|-] | --shards none|shards|phone|both | --derive" >&2
@@ -52,7 +53,7 @@ derive() {
 		deps $built_cmds | grep -vxFf "$tmp/seen" >"$tmp/built" || true
 	}
 	for p in $test_pkgs; do p=${p#./}; echo "tests ${p%/...}"; done | sort -u
-	for class in phone shards built; do sed "s/^/$class /" "$tmp/$class"; done
+	for class in phone shards built; do sed "s/^/$class /" "$tmp/$class"; done | awk -v w="$WAIT" 'BEGIN { n = split(w, a, " "); for (i = 1; i <= n; i++) wait[a[i]] = 1 } $2 in wait { $1 = "wait" } { print }'
 	cat "$tmp/phone" "$tmp/shards" "$tmp/built" | sort -u >"$tmp/seen"
 	go list ./... | awk -v m="$mod" '$0 == m { print "."; next } index($0, m "/") == 1 { print substr($0, length(m) + 2) }' | sort -u | grep -vxFf "$tmp/seen" | sed 's/^/none /' || true
 	{ grep -E '^(HOST_SLOT|WHOLE_GUARD|TEST_IMAGES)' Makefile; sed -n '/^test-docker/,/^$/p' Makefile; cat internal/adapter/docker/*_test.go; } | script_refs | script_closure >"$tmp/script-phone"
@@ -130,7 +131,8 @@ printf '%s\n' "$list" | awk -v why="$why" '
 		c = pkgclass(p)
 		if (c == "none") return "none"
 		if (c == "phone") return "both"
-		if (c == "shards" || c == "built") return "shards"
+		if (c == "shards") return "shards"
+		if (c == "built" || c == "wait") return "none"
 		return "both"
 	}
 	FILENAME == ARGV[1] {

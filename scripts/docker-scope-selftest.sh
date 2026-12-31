@@ -31,7 +31,8 @@ none:cmd/devseed/main.go internal/terms/terms.go internal/domain/storetest/store
 none:internal/domain/task_test.go internal/web/home_test.go internal/adapter/store/store_test.go
 shards:e2e/runner_test.go e2e/testdata/tcpfwd/main.go cmd/runner/main.go cmd/runner/turn_test.go scripts/lock-diff
 shards:internal/runner/runner.go internal/machine/machine.go internal/adapter/store/migrations/001.sql
-shards:internal/web/home.go internal/web/static/app.js cmd/portal/main.go
+none:internal/web/home.go internal/web/static/app.js cmd/portal/main.go
+shards:internal/web/home.go internal/runner/exec.go
 shards:internal/adapter/transcript/testdata/claude.jsonl
 phone:images/phone/Dockerfile images/phone/VERSION images/phone/phone-run images/box/phone internal/adapter/docker/phone_test.go
 both:go.mod go.sum Makefile .github/workflows/ci.yaml .github/actions/go-cache/action.yml
@@ -41,7 +42,8 @@ both:scripts/test-docker.sh scripts/test-shard.sh scripts/host-slot.sh scripts/w
 both:some/new/place.txt internal/newpackage/new.go
 none:internal/newpackage/new_test.go
 both:README.md images/box/Dockerfile
-both:internal/web/home.go images/phone/Dockerfile
+phone:internal/web/home.go images/phone/Dockerfile
+both:internal/runner/exec.go images/phone/Dockerfile
 phone:README.md images/phone/Dockerfile
 shards:README.md e2e/runner_test.go
 EOF
@@ -77,7 +79,9 @@ sh "$scope" --derive >"$dir/derived"
 while read -r class path rest; do
 	case "$class" in
 	phone) check "$path reaches the phone test" says both "$path/probe.go" ;;
-	shards | built) check "$path reaches the Docker shards" reaches_shards "$path" ;;
+	shards) check "$path reaches the Docker shards" reaches_shards "$path" ;;
+	wait) check "$path is shared by every package and waits for develop" says none "$path/probe.go" ;;
+	built) check "$path is only built by the Docker tests and waits for develop" says none "$path/probe.go" ;;
 	none) check "$path reaches no Docker test" says none "$path/probe.go" ;;
 	script) check "$path counts as $rest" says "$rest" "$path" ;;
 	esac

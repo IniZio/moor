@@ -7,7 +7,7 @@ phone cmd/publish
 phone internal/adapter/docker
 phone internal/adapter/docker/dockertest
 phone internal/adapter/shadowforge
-phone internal/domain
+wait internal/domain
 phone internal/proxy
 phone internal/wire
 shards cmd/runner
