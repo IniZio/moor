@@ -136,9 +136,8 @@ type runView struct {
 	AskedBox   string
 	// ScreenLocked is why the person may not watch the task's screen, empty when they may.
 	ScreenLocked string
-	// InBox names the held Box the task works in, empty for none, and BoxShut says the reader may not enter it.
-	InBox   string
-	BoxShut bool
+	// InBox names the held Box the task works in, empty for none.
+	InBox string
 	// ScreenHand is who holds the task's screen.
 	ScreenHand screenHand
 	Produced   producedView

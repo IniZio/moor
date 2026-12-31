@@ -93,9 +93,6 @@ func (s *server) enterable(ctx context.Context, name string) (boxDoor, error) {
 	}
 	sight := sightOf(ctx)
 	t, err := s.loadSeen(ctx, sight, to.Task)
-	if err == nil {
-		err = s.entersTaskBox(ctx, personOf(ctx), t)
-	}
 	switch {
 	case err == nil && sight.Refusal(t.Repo) != "":
 		return boxDoor{}, domain.ErrNotFound

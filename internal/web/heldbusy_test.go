@@ -11,7 +11,7 @@ import (
 )
 
 func TestADeleteOfABoxATaskWorksInIsRefusedWithWhyOnTheAPIAndThePage(t *testing.T) {
-	const want = "Box api has task 41 working in it. Stop the task first, or wait for it to end."
+	const want = "Box api has task 41 working in it. End task 41 first, or wait for it to end."
 	k := kaisBox()
 	k.err = fmt.Errorf("delete Box box-1: %w", domain.BoxRefusal(want))
 	if w := ask(heldServer(t, k), http.MethodDelete, "/api/boxes/1", "", "kai@example.com"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), want) {
