@@ -32,7 +32,8 @@ type Env struct {
 }
 
 const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin] | moor logout
-       moor task ID | moor events ID | moor screen [-lines N] ID | moor task end ID   end a task you started, so its Box is yours again
+       moor task ID | moor events ID | moor screen [-lines N] ID
+       moor task end ID   end a task you started, so its Box is yours again
        moor ssh-config [--print] | moor ssh --stdio NAME, the ProxyCommand ssh-config writes
 ` + agentUsage + "\n" + hostUsage + "\n" + boxesUsage + "\n" + boxUsage
 
