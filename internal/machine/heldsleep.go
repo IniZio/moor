@@ -113,6 +113,10 @@ func (c *Control) wake(ctx context.Context, key domain.TaskID, by waker) error {
 	if err != nil {
 		return err
 	}
+	h, here := c.held(b.Host)
+	if b.State == domain.HeldBoxRunning && here {
+		return h.startHeld(ctx, key)
+	}
 	if b.State == domain.HeldBoxRunning {
 		return nil
 	}
@@ -129,7 +133,7 @@ func (c *Control) wake(ctx context.Context, key domain.TaskID, by waker) error {
 	if err != nil {
 		return fmt.Errorf("wake Box %s: %w", key, err)
 	}
-	if h, ok := c.held(b.Host); ok {
+	if here {
 		return h.startWoken(ctx, key)
 	}
 	return nil

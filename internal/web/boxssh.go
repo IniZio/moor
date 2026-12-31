@@ -103,14 +103,14 @@ func (s *server) enterable(ctx context.Context, name string) (boxDoor, error) {
 }
 
 // heldSSH carries the connection into the held Box b the signed-in person may enter, on the replica that holds its
-// host's link, which wakes it first when it is asleep. A wake refused or a host away says so in one sentence.
+// host's link, which wakes it first, as a row a Start elsewhere moved may run before its host started it. A wake refused or a host away says so in one sentence.
 func (s *server) heldSSH(w http.ResponseWriter, r *http.Request, b domain.Box) {
 	ctx := r.Context()
 	holder, here, err := s.deps.Terms.TermHolder(ctx, b.Key)
 	switch {
 	case err == nil && !here:
 		err = s.hop(w, r, holder, "/internal/box-ssh/"+string(b.Key)+"/"+string(domain.MainBox))
-	case err == nil && b.State == domain.HeldBoxAsleep:
+	case err == nil:
 		err = s.deps.HeldBoxes.WakeBox(ctx, b.Key)
 	}
 	switch code, why := s.heldUnreachable(ctx, b, err); {
