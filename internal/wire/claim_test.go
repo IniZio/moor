@@ -8,9 +8,9 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-func TestProtoClaimComesAfterHeldBoxAndIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoClaim != wire.ProtoHeldBox+1 || wire.Proto != wire.ProtoClaim {
-		t.Fatalf("ProtoClaim is %d and Proto %d, want %d for both", wire.ProtoClaim, wire.Proto, wire.ProtoHeldBox+1)
+func TestProtoBoxRepoComesAfterClaimAndIsTheNewestProtocol(t *testing.T) {
+	if wire.ProtoClaim != wire.ProtoHeldBox+1 || wire.ProtoBoxRepo != wire.ProtoClaim+1 || wire.Proto != wire.ProtoBoxRepo {
+		t.Fatalf("ProtoClaim is %d, ProtoBoxRepo %d and Proto %d, want %d, then %d for both", wire.ProtoClaim, wire.ProtoBoxRepo, wire.Proto, wire.ProtoHeldBox+1, wire.ProtoHeldBox+2)
 	}
 }
 

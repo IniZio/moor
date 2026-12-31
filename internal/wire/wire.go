@@ -29,7 +29,7 @@ import (
 // ProtoBoxSSH is the first that serves box.ssh, and ProtoHeldBox the first that serves box.make.
 // ProtoClaim is the first that reads TaskStart.In, so a start in a held Box goes to no older runner: see TaskStart.Needs.
 const (
-	Proto             = ProtoClaim
+	Proto             = ProtoBoxRepo
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
