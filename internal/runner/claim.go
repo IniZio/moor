@@ -43,7 +43,7 @@ func (r *Runner) freshShare(ctx context.Context, s wire.TaskStart) error {
 // checkOutOne checks rs out in the held Box s.In, and gives its work tree and what the checkout found.
 func (r *Runner) checkOutOne(ctx context.Context, j *job, s wire.TaskStart, rs wire.RepoStart) (string, CheckedOut, error) {
 	dir := domain.Repo{Host: domain.RepoHost(rs.Repo.Host), Path: domain.RepoPath(rs.Repo.Path)}.Name()
-	c := r.checkoutOf(s.In.Task, rs.Repo, rs.Ref, rs.Commit)
+	c := r.checkoutOf(s.In.Task, rs.Repo, rs.Ref, rs.Commit, s.Git)
 	c.Dir, c.Guard = dir, true
 	co, err := r.cfg.Host.Checkout(ctx, c)
 	if refused := (*domain.StartRefusedError)(nil); errors.As(err, &refused) {

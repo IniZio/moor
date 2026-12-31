@@ -79,7 +79,7 @@ func (r *Runner) placeRepos(ctx context.Context, j *job, s wire.TaskStart) ([]wi
 			commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: fl.placed})
 			continue
 		}
-		b := r.place(ctx, j, s.Fence, im, rs, repo)
+		b := r.place(ctx, j, s, im, rs, repo)
 		commit := b.placed
 		if commit != "" {
 			checkouts = append(checkouts, b)
@@ -93,8 +93,9 @@ func (r *Runner) placeRepos(ctx context.Context, j *job, s wire.TaskStart) ([]wi
 }
 
 // place fills one repository's mirror and places its instruction files from it into its directory.
-func (r *Runner) place(ctx context.Context, j *job, f wire.Fence, im wire.Images, rs wire.RepoStart, repo domain.Repo) beside {
-	b := r.fill(ctx, f, im, rs, repo)
+func (r *Runner) place(ctx context.Context, j *job, s wire.TaskStart, im wire.Images, rs wire.RepoStart, repo domain.Repo) beside {
+	f := s.Fence
+	b := r.fill(ctx, f, im, rs, repo, s.Git)
 	if !b.use.Used() {
 		return b
 	}
@@ -106,8 +107,8 @@ func (r *Runner) place(ctx context.Context, j *job, f wire.Fence, im wire.Images
 }
 
 // fill fills one repository's mirror and gives the checkout of its directory that borrows from it.
-func (r *Runner) fill(ctx context.Context, f wire.Fence, im wire.Images, rs wire.RepoStart, repo domain.Repo) beside {
-	c := r.checkoutOf(f.Task, rs.Repo, rs.Ref, rs.Commit)
+func (r *Runner) fill(ctx context.Context, f wire.Fence, im wire.Images, rs wire.RepoStart, repo domain.Repo, git *wire.GitIdentity) beside {
+	c := r.checkoutOf(f.Task, rs.Repo, rs.Ref, rs.Commit, git)
 	c.Dir, c.Reader = repo.Name(), &Reader{Fence: f, Images: im}
 	use, err := r.cfg.Host.FillGitCache(ctx, GitCacheFill{Fence: f, Images: im, Repo: repo, URL: c.URL, GitCache: r.cfg.GitCache})
 	if err != nil {

@@ -233,17 +233,18 @@ type Spec struct {
 
 type TaskStart struct {
 	Fence
-	Repo         Repo       `json:"repo"`
-	Ref          string     `json:"ref,omitempty"`
-	Commit       string     `json:"commit"`
-	Setup        string     `json:"setup,omitempty"`
-	Prompt       string     `json:"prompt"`
-	ReviewPrompt string     `json:"review_prompt,omitempty"`
-	Skills       []string   `json:"skills"`
-	Spec         *Spec      `json:"spec,omitempty"`
-	Event        *Event     `json:"event,omitempty"`
-	Harness      string     `json:"harness"`
-	Warm         *WarmState `json:"warm,omitempty"`
+	Repo         Repo         `json:"repo"`
+	Ref          string       `json:"ref,omitempty"`
+	Commit       string       `json:"commit"`
+	Setup        string       `json:"setup,omitempty"`
+	Prompt       string       `json:"prompt"`
+	ReviewPrompt string       `json:"review_prompt,omitempty"`
+	Skills       []string     `json:"skills"`
+	Spec         *Spec        `json:"spec,omitempty"`
+	Event        *Event       `json:"event,omitempty"`
+	Harness      string       `json:"harness"`
+	Git          *GitIdentity `json:"git,omitempty"`
+	Warm         *WarmState   `json:"warm,omitempty"`
 	// WarmState is what a portal before ProtoWarm sends, always empty. It is read and dropped.
 	WarmState     string          `json:"warm_state,omitempty"`
 	BudgetSeconds int64           `json:"budget"`
@@ -419,7 +420,8 @@ type BoxSpec struct {
 	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 	Dir      string    `json:"dir,omitempty"`
 	// Save says warm.save follows the setup line, which then runs only in a work tree nothing changed.
-	Save bool `json:"save,omitempty"`
+	Save bool         `json:"save,omitempty"`
+	Git  *GitIdentity `json:"git,omitempty"`
 }
 
 // BoxStartReply says whether the Box was stopped and is now running and answering exec. False means it already ran,

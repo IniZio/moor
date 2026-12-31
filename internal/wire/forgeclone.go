@@ -4,8 +4,9 @@ package wire
 // prefetch start does, on the task's pinned images. A runner before ProtoForgeClone is never asked.
 type ForgeClone struct {
 	Fence
-	Repo   RepoStart `json:"repo"`
-	Images *Images   `json:"images,omitempty"`
+	Repo   RepoStart    `json:"repo"`
+	Images *Images      `json:"images,omitempty"`
+	Git    *GitIdentity `json:"git,omitempty"`
 }
 
 // ForgeCloneReply is the work tree's directory below /workspace and the commit it holds.
