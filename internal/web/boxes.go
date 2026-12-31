@@ -216,18 +216,28 @@ func jsonOf(v boxRowView) jsonBox {
 	return jsonBox{ID: v.ID, Name: v.Name, Owner: string(v.Key), Task: task, Title: v.Title, StartedBy: string(v.Key), StartedByLogin: v.Login, State: v.State, Host: v.Host, SSH: v.SSH(), SleepAfter: v.SleepAfter}
 }
 
-// listBoxesSeen answers with the Boxes the person may see, each with its task, its host and the name to ssh into it.
-func (s *server) listBoxesSeen(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.boxRows(r.Context())
+// boxesSeen is the list GET /api/boxes and the box_list tool both answer with: the Boxes the person may see, each with its
+// task, its host and the name to ssh into it.
+func (s *server) boxesSeen(ctx context.Context) (map[string]any, error) {
+	rows, err := s.boxRows(ctx)
 	if err != nil {
-		serverError(w, r, err)
-		return
+		return nil, err
 	}
 	out := make([]jsonBox, len(rows))
 	for i, v := range rows {
 		out[i] = jsonOf(v)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"boxes": out})
+	return map[string]any{"boxes": out}, nil
+}
+
+// listBoxesSeen answers with the Boxes the person may see, each with its task, its host and the name to ssh into it.
+func (s *server) listBoxesSeen(w http.ResponseWriter, r *http.Request) {
+	list, err := s.boxesSeen(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 // msgBoxName is the refusal of a name the Box name rule does not take.
