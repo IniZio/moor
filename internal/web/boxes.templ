@@ -109,9 +109,9 @@ func boxStatePart(v boxRowView) string {
 // getInLine is how a person gets into a Box from a terminal, with the one-time setup after it where the portal serves it.
 templ getInLine(install string) {
 	if install != "" {
-		<p class="mo-st-foot">Get in: <code class="mo-mono">ssh &lt;name&gt;.moor</code>. Set up once: <code class="mo-mono">{ install }</code>, <code class="mo-mono">moor login</code>, <code class="mo-mono">moor ssh-config</code></p>
+		<p class="mo-st-foot">Get in: <code class="mo-mono">ssh &lt;name&gt;.moor</code>. Set up once: <code class="mo-mono">{ install }</code>, <code class="mo-mono">moor login</code></p>
 	} else {
-		<p class="mo-st-foot">To get in from your terminal: moor ssh-config, then ssh &lt;name&gt;.moor</p>
+		<p class="mo-st-foot">To get in from your terminal: moor login, then ssh &lt;name&gt;.moor</p>
 	}
 }
 
