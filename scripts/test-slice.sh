@@ -21,9 +21,13 @@ case "$k$n" in *[!0-9]* | "") usage ;; esac
 if [ "$n" -lt 1 ] || { [ -z "$check" ] && { [ "$k" -lt 1 ] || [ "$k" -gt "$n" ]; }; }; then echo "test-slice: part $k/$n is out of range" >&2; exit 2; fi
 if [ -n "$check" ]; then shift; fi
 
+race=-race
+[ "${RACE:-1}" != 0 ] || race=
+
 list_names() {
 	for pkg in "$@"; do
-		out=$(go test -race -list "$listed" "$pkg") || { printf '%s\n' "$out" >&2; echo "test-slice: go test -list failed for $pkg" >&2; exit 1; }
+		# shellcheck disable=SC2086
+		out=$(go test $race -list "$listed" "$pkg") || { printf '%s\n' "$out" >&2; echo "test-slice: go test -list failed for $pkg" >&2; exit 1; }
 		printf '%s\n' "$out" | grep -E '^(Test|Example|Fuzz)' || true
 	done | sort -u
 }

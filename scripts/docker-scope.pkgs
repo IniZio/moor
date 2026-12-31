@@ -1,0 +1,77 @@
+tests cmd/runner
+tests e2e
+tests internal/adapter/docker
+phone cmd/box
+phone cmd/proxy
+phone cmd/publish
+phone internal/adapter/docker
+phone internal/adapter/docker/dockertest
+phone internal/adapter/shadowforge
+wait internal/domain
+phone internal/proxy
+phone internal/wire
+shards cmd/runner
+shards e2e
+shards e2e/testdata/gitserver
+shards e2e/testdata/tcpfwd
+shards e2e/testdata/upstream
+shards internal/adapter/blobs
+shards internal/adapter/blobs/blobstest
+shards internal/adapter/github/githubtest
+shards internal/adapter/herdr
+shards internal/adapter/herdr/herdrtest
+shards internal/adapter/link
+shards internal/adapter/link/linktest
+shards internal/adapter/store
+shards internal/adapter/store/migrations
+shards internal/adapter/store/pgtest
+shards internal/adapter/transcript
+shards internal/hostcheck
+shards internal/machine
+shards internal/runner
+shards internal/runner/sharetest
+shards internal/runnerrelease
+shards internal/task
+built cmd/fakegithub
+built cmd/moor
+built cmd/portal
+built internal/adapter/githome
+built internal/adapter/githome/githometest
+built internal/adapter/github
+built internal/adapter/secretbox
+built internal/adapter/skillpack
+built internal/adapter/slack
+built internal/adapter/slack/slacktest
+built internal/adapter/yamlfile
+built internal/answer
+built internal/cli
+built internal/conversation
+built internal/gitcache
+built internal/inbound
+built internal/repospec
+built internal/settings
+built internal/signin
+built internal/task/tasktest
+built internal/taskspec
+built internal/warm
+built internal/web
+none cmd/devseed
+none cmd/fakeslack
+none internal/adapter/artifacts
+none internal/adapter/yamlfile/schemagen
+none internal/domain/storetest
+none internal/gitcache/gitcachetest
+none internal/settings/settingstest
+none internal/terms
+none internal/terms/termscheck
+none internal/warm/warmtest
+none scripts/gitcache-bench
+script scripts/agent-guard-lib.sh both
+script scripts/fail-blocks.sh both
+script scripts/host-slot.sh both
+script scripts/no-leftovers.sh both
+script scripts/test-docker.sh both
+script scripts/test-shard.sh both
+script scripts/whole-guard.sh both
+script scripts/with-postgres.sh both
+script scripts/lock-diff shards

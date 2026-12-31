@@ -35,10 +35,13 @@ CHECKS := $(CI_STATIC) test
 CI_UNIT := $(if $(STORE_TESTS),test-no-portal,test)
 CI_STORE := $(STORE_TESTS) $(DOCKER_TESTS)
 UNIT_PART ?=
+RACE ?= 1
+export RACE
+RACE_FLAG := $(if $(filter 0,$(RACE)),,-race)
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: test-changed scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm-race warm-race-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: test-changed scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm warm-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
 
 # Raise a tool's version and all four checksums together, from the release's checksums file.
 TOOL := $(shell uname -s | tr A-Z a-z)-$(shell uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -166,6 +169,7 @@ scripts-selftest:
 	sh scripts/whole-guard-selftest.sh
 	sh scripts/agent-test-guard-selftest.sh
 	sh scripts/ci-matrix-check.sh
+	sh scripts/docker-scope-selftest.sh
 
 format:
 	golangci-lint fmt ./...
@@ -190,10 +194,10 @@ guard-test-docker:
 test: guard-test
 	@$(HOST_SLOT) test-held
 test-held: $(CSS)
-	sh scripts/no-leftovers.sh go test -race -count=1 ./...
+	sh scripts/no-leftovers.sh go test $(RACE_FLAG) -count=1 ./...
 
 test-no-portal: guard-test-no-portal $(CSS)
-	$(if $(filter heavy,$(UNIT_PART)),go build ./... &&) sh scripts/no-leftovers.sh go test -race -count=1 $$(sh scripts/unit-pkgs.sh '$(UNIT_PART)' $(UNIT_HEAVY))
+	$(if $(filter heavy,$(UNIT_PART)),go build ./... &&) sh scripts/no-leftovers.sh go test $(RACE_FLAG) -count=1 $$(sh scripts/unit-pkgs.sh '$(UNIT_PART)' $(UNIT_HEAVY))
 
 # Store tests need a Postgres. make test skips them, test-store runs them and fails on any skip.
 test-store: guard-test-store $(CSS)
@@ -244,7 +248,7 @@ test-docker: guard-test-docker
 test-docker-held: IMAGE_TAG = $(TEST_IMAGE_TAG)
 test-docker-held: $(CSS)
 	@trap 'for i in $(RELEASE_IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
-	(go build ./cmd/portal ./cmd/runner && go test -race -count=1 -run '^$$' -exec true $(DOCKER_TEST_PKGS)) >/dev/null 2>&1 & warm=$$!; \
+	(go build ./cmd/portal ./cmd/runner && go test $(RACE_FLAG) -count=1 -run '^$$' -exec true $(DOCKER_TEST_PKGS)) >/dev/null 2>&1 & warm=$$!; \
 	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) IMAGES='$(TEST_IMAGES)' && { wait $$warm || :; } && \
 	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' SHARD='$(SHARD)' RUN='$(RUN)' sh scripts/test-docker.sh
 
@@ -277,11 +281,11 @@ ci-store: guard-ci-store
 ci-store-held:
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STORE)
 
-warm-race: $(CSS)
-	@$(HOST_SLOT) warm-race-held
-warm-race-held:
+warm: $(CSS)
+	@$(HOST_SLOT) warm-held
+warm-held:
 	go build ./...
-	go test -race -count=1 -run '^$$' -exec true ./...
+	go test $(RACE_FLAG) -count=1 -run '^$$' -exec true ./...
 
 herdr-golden:
 	go test -tags herdrgolden -run TestRecordTranscripts -count=1 ./internal/adapter/herdr/
