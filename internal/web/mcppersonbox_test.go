@@ -19,8 +19,10 @@ func TestBoxListHoldsWhatTheBoxesApiHoldsForEachCaller(t *testing.T) {
 		{ID: 1, Key: "box-1", Owner: "github.com/mia", Name: "api", Host: "m1", State: domain.HeldBoxRunning},
 		{ID: 2, Key: "box-2", Owner: "github.com/ben", Name: "docs", Host: "m1", State: domain.HeldBoxAsleep},
 	}}
-	task := domain.BoxedTask{Task: domain.Task{ID: "11", Repo: shopWeb, Prompt: "Fix the cart", StartedBy: "github.com/mia", State: domain.Running, Runner: "m1"},
-		Rows: []domain.EventRow{boxRowOf(1, "", domain.BoxReady)}}
+	task := domain.BoxedTask{
+		Task: domain.Task{ID: "11", Repo: shopWeb, Prompt: "Fix the cart", StartedBy: "github.com/mia", State: domain.Running, Runner: "m1"},
+		Rows: []domain.EventRow{boxRowOf(1, "", domain.BoxReady)},
+	}
 	srv := g.toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList = k, boxesOf{task} })
 	for _, who := range []string{"mia", "ben"} {
 		code, page := status(t, "GET", srv.URL, who+".session", "/api/boxes", "")
