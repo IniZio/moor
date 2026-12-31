@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +35,7 @@ type fakeHost struct {
 	mu    sync.Mutex
 	upErr error
 	tasks map[string]runner.Held
+	sshs  map[domain.BoxName][]net.Conn
 	// shells are the Box shells opened, each with the Box's name as its command.
 	shells     ttys
 	screens    fakeScreens

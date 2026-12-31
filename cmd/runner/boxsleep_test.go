@@ -2,9 +2,12 @@ package main
 
 import (
 	"errors"
+	"io"
+	"net"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/domain"
@@ -143,5 +146,54 @@ func TestAnAsleepBoxRefusesAShellAScreenAndACommandWithWordsThatSayAReplyWakesIt
 	}
 	if n := len(g.host.execs); n != 0 {
 		t.Errorf("the host started execs in %d Boxes, want none", n)
+	}
+}
+
+// A sleep ends each ssh connection carried into the Box it puts to sleep, so the far end sees it closed at once, and
+// leaves another Box's alone. Once the Box wakes, a new connection gets in.
+func TestASleepEndsTheSSHConnectionsIntoItsBoxAloneAndOneAfterTheWakeGetsIn(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	for _, name := range []string{"web", "api"} {
+		if _, err := askNamed(g, s, start, name, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	web, api := openSSH(t, g, s, start.Fence, "web"), openSSH(t, g, s, start.Fence, "api")
+	sleepBoxes(t, g, s, start.Fence, "web")
+	ended := make(chan error, 1)
+	go func() { _, err := io.Copy(io.Discard, web); ended <- err }()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the ssh connection into Box web still ran 5s after it went to sleep")
+	}
+	carries(t, api, g.host.sshServer("api", 0), "Box api's ssh connection after Box web slept")
+	if woke := startReply(t, g, s, start.Fence, "web"); !woke.Woke {
+		t.Fatalf("the start of the asleep Box answered %+v, want woke", woke)
+	}
+	carries(t, openSSH(t, g, s, start.Fence, "web"), g.host.sshServer("web", 1), "a new ssh connection into the woken Box web")
+}
+
+func openSSH(t *testing.T, g *rig, s *link.Session, f wire.Fence, name string) *link.Stream {
+	t.Helper()
+	st, err := s.Open(g.ctx, wire.KindBoxSSH, wire.BoxSSH{Fence: f, Name: name, Key: testSSHKey}, nil)
+	if err != nil {
+		t.Fatalf("box.ssh into %s: %v", name, err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return st
+}
+
+const testSSHKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+
+// carries fails unless bytes written to st reach the SSH server's end server.
+func carries(t *testing.T, st io.Writer, server net.Conn, what string) {
+	t.Helper()
+	go func() { _, _ = st.Write([]byte("hi")) }()
+	_ = server.SetReadDeadline(time.Now().Add(5 * time.Second))
+	got := make([]byte, 2)
+	if _, err := io.ReadFull(server, got); err != nil || string(got) != "hi" {
+		t.Fatalf("%s carried %q, %v, want hi", what, got, err)
 	}
 }
