@@ -57,9 +57,10 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d moor"
-          --health-interval 5s
+          --tmpfs /var/lib/postgresql/data
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 10
+          --health-retries 30
     env:
       # test-docker builds the multi-GB Box image, which does not fit in this job's time; the test-docker job runs it.
       MOOR_SKIP_DOCKER_TESTS: "1"
@@ -99,9 +100,10 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d moor"
-          --health-interval 5s
+          --tmpfs /var/lib/postgresql/data
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 10
+          --health-retries 30
     env:
       # test-docker builds the multi-GB Box image, which does not fit in this job's time; the test-docker job runs it.
       MOOR_SKIP_DOCKER_TESTS: "1"
