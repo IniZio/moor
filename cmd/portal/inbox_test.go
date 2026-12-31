@@ -360,12 +360,6 @@ func (a *app) blockedIDs(task domain.TaskID) []int64 {
 	return ids
 }
 
-func (a *app) sweepRun(id domain.TaskID, v int) {
-	run := fromSpec(seeded(string(id), 10, domain.Running, "Mia"), "cve-sweep")
-	run.SpecVersion = v
-	a.seed(run)
-}
-
 const cdnReport = "{\"task\":\"41\",\"host\":\"cdn.example.com\",\"port\":443,\"method\":\"GET\",\"path\":\"/lib.js\",\"entry\":\"GET /lib.js\",\"reason\":\"host_not_allowed\"}"
 
 func TestAllowAllForTheRepositorySavesEveryListedHostInOneVersion(t *testing.T) {

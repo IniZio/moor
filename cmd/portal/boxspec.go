@@ -154,17 +154,9 @@ func (s boxSpecs) boxRows(ctx context.Context, ids []domain.BlockedID) ([]domain
 	var rows []domain.BlockedRequest
 	var key domain.TaskID
 	for _, id := range ids {
-		b, err := s.db.BlockedRequest(ctx, id)
+		b, in, err := s.boxRow(ctx, id)
 		if err != nil {
-			return nil, "", fmt.Errorf("blocked request %d: %w", id, err)
-		}
-		in := b.Task
-		if !domain.IsHeldBox(in) {
-			t, err := s.db.Load(ctx, b.Task)
-			if err != nil {
-				return nil, "", fmt.Errorf("task %s: %w", b.Task, err)
-			}
-			in = t.BoxKey()
+			return nil, "", err
 		}
 		if _, ok := b.BoxLine(); !ok || !b.Allowable() || b.Reason == domain.DenyAsk || key != "" && in != key {
 			return nil, "", fmt.Errorf("%w: %s cannot be allowed in the lines of Box %s", domain.ErrRefused, b.Request(), in)
@@ -175,6 +167,21 @@ func (s boxSpecs) boxRows(ctx context.Context, ids []domain.BlockedID) ([]domain
 		return nil, "", fmt.Errorf("allow in a Box's lines: no request: %w", domain.ErrNotFound)
 	}
 	return rows, key, nil
+}
+
+func (s boxSpecs) boxRow(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, domain.TaskID, error) {
+	b, err := s.db.BlockedRequest(ctx, id)
+	if err != nil {
+		return b, "", fmt.Errorf("blocked request %d: %w", id, err)
+	}
+	if domain.IsHeldBox(b.Task) {
+		return b, b.Task, nil
+	}
+	t, err := s.db.Load(ctx, b.Task)
+	if err != nil {
+		return b, "", fmt.Errorf("task %s: %w", b.Task, err)
+	}
+	return b, t.BoxKey(), nil
 }
 
 // taskBox is the key of the Box moor made for task id while its Box proxy is served, for the person who started it. An
