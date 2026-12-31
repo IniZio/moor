@@ -60,6 +60,51 @@ func TestAHeldBoxPutToSleepRefusesSSHUntilStartWakesItWithItsFiles(t *testing.T)
 	l.cancel(t)
 }
 
+// A person writes a file in their Box over ssh and leaves it unused, so it goes to sleep by itself after its short
+// sleep-after, which pauses it and frees its slot. A new ssh by its name still wakes it and finds the file.
+func TestAHeldBoxAsleepAfterNoUseWakesOnSSHWithItsFiles(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}})
+	ctx := context.Background()
+	ms, err := l.db.Machines(ctx)
+	must(t, err)
+	if len(ms) == 0 {
+		t.Fatal("no host is linked")
+	}
+	now := time.Now()
+	b, err := l.db.MakeBox(ctx, domain.Box{Owner: "Mia", Name: "api", Host: ms[0].ID, State: domain.HeldBoxCreating, SleepAfter: 20 * time.Second, CreatedAt: now, ChangedAt: now})
+	must(t, err)
+	portal := headerProxy(t, l.pt.addr, "Mia")
+	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	c, ok := sshSetUp(t, l, "main")
+	if !ok {
+		return
+	}
+	c.host = "api.moor"
+	if out, err := c.ssh(c.host, "echo kept > ~/note.txt").CombinedOutput(); err != nil {
+		t.Fatalf("write a file over ssh: %v %q", err, out)
+	}
+	eventually(t, 2*time.Minute, "Box api asleep by itself", func() bool {
+		got, err := l.db.BoxByKey(ctx, b.Key)
+		return err == nil && got.State == domain.HeldBoxAsleep
+	})
+	if got, err := l.db.BoxByKey(ctx, b.Key); err != nil || !got.ReachWakes() || got.Reason != "" {
+		t.Fatalf("the Box asleep after no use reads %q, %v, want no reason and a reach that wakes it", got.Reason, err)
+	}
+	if states := heldStates(t, b.Key); !slices.ContainsFunc(states, func(s string) bool { return strings.HasSuffix(s, "-box=paused") }) {
+		t.Fatalf("the asleep Box's containers %q, want its Box paused", states)
+	}
+	out, err := c.ssh(c.host, "cat ~/note.txt").CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "kept" {
+		t.Fatalf("ssh api.moor to the Box asleep after no use: %v %q, want it woken with the file", err, out)
+	}
+	if got, err := l.db.BoxByKey(ctx, b.Key); err != nil || got.State != domain.HeldBoxRunning {
+		t.Fatalf("after the ssh the Box reads %+v, %v, want running", got.State, err)
+	}
+	t.Logf("woken by ssh: %q, containers %q", out, heldStates(t, b.Key))
+	deleteBoxAPI(t, l)
+	l.cancel(t)
+}
+
 // sshRefusedAsleep checks that an ssh into c's host, a Box put to sleep by hand, is refused with the sentence and leaves
 // the Box key asleep 5 s on.
 func sshRefusedAsleep(t *testing.T, l *lazyTask, c *sshClient, key domain.TaskID) {
