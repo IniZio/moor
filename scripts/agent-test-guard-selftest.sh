@@ -39,6 +39,7 @@ cd /home/me/moor && make ci
 CI_JOBS=2 make ci-unit
 sh scripts/host-slot.sh make test-docker
 make test-docker
+make test-map
 make test-store && make lint
 make -j4 test-no-portal
 timeout 600 nice -n 10 make test-no-portal
@@ -70,6 +71,7 @@ make lint
 make lint-selftest
 make test-docker RUN='TestBoxStart|TestBoxStop'
 make test-docker SHARD=2/5
+make test-map MAP_PKGS=./cmd/portal
 RUN=TestBoxStart make test-docker
 make ci-unit UNIT_PART=light
 make test-store STORE_SHARD=3/4

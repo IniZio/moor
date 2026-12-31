@@ -38,7 +38,7 @@ UNIT_PART ?=
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: test-changed scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm-race warm-race-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: test-changed test-map test-map-held guard-test-map scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm-race warm-race-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test
 
 # Raise a tool's version and all four checksums together, from the release's checksums file.
 TOOL := $(shell uname -s | tr A-Z a-z)-$(shell uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -165,6 +165,7 @@ scripts-selftest:
 	sh scripts/host-slot-selftest.sh
 	sh scripts/whole-guard-selftest.sh
 	sh scripts/agent-test-guard-selftest.sh
+	sh scripts/test-map-selftest.sh
 	sh scripts/ci-matrix-check.sh
 
 format:
@@ -206,6 +207,15 @@ test-quick:
 
 test-changed:
 	@MAKE="$(MAKE)" DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' RUN='$(RUN)' BASE='$(BASE)' sh scripts/test-changed.sh
+
+# test-map runs each test of MAP_PKGS alone with coverage on and saves what it ran, keyed by the commit, for test-changed to read.
+MAP_PKGS ?= ./cmd/portal ./internal/web ./internal/adapter/store ./internal/domain
+guard-test-map:
+	@$(WHOLE_GUARD) test-map '$(if $(filter command line,$(origin MAP_PKGS)),$(MAP_PKGS))'
+test-map: guard-test-map
+	@$(HOST_SLOT) test-map-held
+test-map-held: $(CSS)
+	@MAKE="$(MAKE)" sh scripts/test-map.sh build $(MAP_PKGS)
 
 binaries:
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/proxy/moor-proxy ./cmd/proxy

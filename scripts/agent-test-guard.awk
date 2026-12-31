@@ -86,6 +86,7 @@ function do_make(i,    t, nt, tg, j, ok) {
 		else if (t == "test-no-portal" || t == "ci-unit") ok = filled("UNIT_PART")
 		else if (t == "test-store" || t == "ci-store") ok = filled("STORE_SHARD")
 		else if (t == "test-docker") ok = filled("RUN") || filled("SHARD")
+		else if (t == "test-map") ok = filled("MAP_PKGS")
 		else continue
 		if (ok || reason_ok()) continue
 		refuse("make", t)
