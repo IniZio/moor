@@ -13,6 +13,8 @@ import (
 type sshLink struct {
 	*fakeLink
 	sshs []wire.BoxSSH
+	// refuse, when set, answers box.ssh, as a host that finds the Box not running does.
+	refuse *wire.Error
 }
 
 func (l *sshLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
@@ -20,6 +22,9 @@ func (l *sshLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream
 		l.mu.Lock()
 		l.sshs = append(l.sshs, s)
 		l.mu.Unlock()
+		if l.refuse != nil {
+			return nil, l.refuse
+		}
 	}
 	return l.fakeLink.Open(ctx, op, body, out)
 }
