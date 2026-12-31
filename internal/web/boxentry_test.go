@@ -112,26 +112,24 @@ func (g *entryRig) do(t *testing.T, method, path, accept, person string) (int, s
 	return resp.StatusCode, string(b)
 }
 
-const (
-	notFoundBody = "404 page not found\n"
-	noTaskBox    = "no Box t41.moor, or you may not enter it\n"
-)
+func TestWhoeverSeesATaskEntersTheHeldBoxItWorksIn(t *testing.T) { miaEnters(t, newEntryRig(t, true)) }
 
-func TestWhoeverSeesATaskEntersItsBoxWhetherHeldOrItsOwn(t *testing.T) {
-	for _, inBox := range []bool{true, false} {
-		g := newEntryRig(t, inBox)
-		if code, body := g.dial(t, "/api/tasks/41/box-shell", "Mia"); code != http.StatusSwitchingProtocols || !g.shellOpened() {
-			t.Errorf("inBox=%v: Mia's shell answered %d %q", inBox, code, body)
-		}
-		if code, body := g.dial(t, sshPath("t41.moor"), "Mia"); code != http.StatusSwitchingProtocols || len(g.links.asked) != 1 {
-			t.Errorf("inBox=%v: Mia's ssh t41.moor answered %d %q, carried %v", inBox, code, body, g.links.asked)
-		}
-		if code, body := g.do(t, http.MethodPost, "/api/tasks/41/box-screen/address", "", "Mia"); code != http.StatusOK || !strings.Contains(body, "sig=") {
-			t.Errorf("inBox=%v: Mia's screen address answered %d %q", inBox, code, body)
-		}
-		if ssh := listedSSH(t, g, "Mia")["t41"]; ssh != "t41.moor" {
-			t.Errorf("inBox=%v: Mia's list gives task 41 ssh %q", inBox, ssh)
-		}
+func TestWhoeverSeesATaskEntersItsBoxOfItsOwn(t *testing.T) { miaEnters(t, newEntryRig(t, false)) }
+
+// miaEnters checks Mia, who made no Box, gets a shell, an ssh connection and a screen of task 41, and its row in her list.
+func miaEnters(t *testing.T, g *entryRig) {
+	t.Helper()
+	if code, body := g.dial(t, "/api/tasks/41/box-shell", "Mia"); code != http.StatusSwitchingProtocols || !g.shellOpened() {
+		t.Errorf("Mia's shell answered %d %q", code, body)
+	}
+	if code, body := g.dial(t, sshPath("t41.moor"), "Mia"); code != http.StatusSwitchingProtocols || len(g.links.asked) != 1 {
+		t.Errorf("Mia's ssh t41.moor answered %d %q, carried %v", code, body, g.links.asked)
+	}
+	if code, body := g.do(t, http.MethodPost, "/api/tasks/41/box-screen/address", "", "Mia"); code != http.StatusOK || !strings.Contains(body, "sig=") {
+		t.Errorf("Mia's screen address answered %d %q", code, body)
+	}
+	if ssh := listedSSH(t, g, "Mia")["t41"]; ssh != "t41.moor" {
+		t.Errorf("Mia's list gives task 41 ssh %q", ssh)
 	}
 }
 
@@ -166,25 +164,27 @@ func listedSSH(t *testing.T, g *entryRig, person string) map[string]string {
 	return out
 }
 
-func TestTheBoxesListAndTaskPageOfATaskInAHeldBoxOfferItsWaysInToWhoeverSeesIt(t *testing.T) {
+func TestTheBoxesPageOffersTheWaysIntoAHeldBoxATaskWorksInToWhoeverSeesIt(t *testing.T) {
 	g := newEntryRig(t, true)
-	links := []string{"ssh t41.moor", `href="/tasks/41/box?box=main"`, `href="/tasks/41/screen?box=main"`}
 	_, list := g.do(t, http.MethodGet, "/boxes", "text/html", "Mia")
-	for _, l := range links {
+	for _, l := range []string{"ssh t41.moor", `href="/tasks/41/box?box=main"`, `href="/tasks/41/screen?box=main"`} {
 		if !strings.Contains(list, l) {
 			t.Errorf("Mia's Boxes page lacks %s", l)
 		}
 	}
+}
+
+func TestTheTaskPageOffersTheBoxAndScreenOfAHeldBoxToWhoeverSeesTheTask(t *testing.T) {
+	g := newEntryRig(t, true)
 	code, page := g.do(t, http.MethodGet, "/tasks/41", "text/html", "Mia")
 	if code != http.StatusOK || !strings.Contains(page, "Box api of kai") {
 		t.Fatalf("Mia's page of task 41 answered %d without naming Box api of kai:\n%s", code, page)
 	}
-	for _, tab := range []string{`href="/tasks/41/box"`, `href="/tasks/41/screen"`} {
+	for _, part := range []string{"box", "screen"} {
+		tab := `href="/tasks/41/` + part + `"`
 		if !strings.Contains(page, tab) {
 			t.Errorf("Mia's page lacks %s: %q", tab, regexp.MustCompile(`href="/tasks/41[^"]*"`).FindAllString(page, -1))
 		}
-	}
-	for _, part := range []string{"box", "screen"} {
 		if code, _ := g.do(t, http.MethodGet, "/tasks/41/"+part, "text/html", "Mia"); code != http.StatusOK {
 			t.Errorf("Mia's /tasks/41/%s answered %d, want the tab", part, code)
 		}
