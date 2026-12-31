@@ -34,6 +34,7 @@ type Env struct {
 const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin] | moor logout
        moor task ID | moor events ID | moor screen [-lines N] ID
        moor task end ID   end a task you started, so its Box is yours again
+       moor task stop ID   stop a task you started, also one that still waits
        moor ssh-config [--print] | moor ssh --stdio NAME, the ProxyCommand ssh-config writes
 ` + agentUsage + "\n" + hostUsage + "\n" + boxesUsage + "\n" + boxUsage
 
@@ -222,10 +223,18 @@ func logout(ctx context.Context, env Env) error {
 	return nil
 }
 
-// onTask runs a command on one task: its snapshot as JSON, its events as they come, its screen, or its end.
+// taskVerbs are the commands that change a task, each with the portal's path for it and the line printed once it is done.
+var taskVerbs = map[string]struct{ path, done string }{
+	"end":  {"/end", "Ended task %s.\n"},
+	"stop": {"/stop", "Stopped task %s.\n"},
+}
+
+// onTask runs a command on one task: its snapshot as JSON, its events as they come, its screen, its end or its stop.
 func onTask(ctx context.Context, name string, args []string, env Env) error {
-	if name == "task" && len(args) > 0 && args[0] == "end" {
-		return endTask(ctx, args[1:], env)
+	if name == "task" && len(args) > 0 {
+		if _, ok := taskVerbs[args[0]]; ok {
+			return changeTask(ctx, args[0], args[1:], env)
+		}
 	}
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(env.Err)
@@ -257,23 +266,23 @@ func onTask(ctx context.Context, name string, args []string, env Env) error {
 	return readTask(ctx, name, id, resp, env.Out)
 }
 
-// endTask ends a task as the End button of its page does, and prints the portal's sentence when it refuses.
-func endTask(ctx context.Context, args []string, env Env) error {
+// changeTask ends or stops a task as the button of its page does, and prints the portal's sentence when it refuses.
+func changeTask(ctx context.Context, verb string, args []string, env Env) error {
 	if len(args) != 1 {
-		return errors.New("moor task end ID takes one task id")
+		return fmt.Errorf("moor task %s ID takes one task id", verb)
 	}
 	s, err := env.load()
 	if err != nil {
 		return err
 	}
-	err = s.boxCall(ctx, http.MethodPost, "/api/tasks/"+url.PathEscape(args[0])+"/end", nil, http.StatusOK, nil)
+	err = s.boxCall(ctx, http.MethodPost, "/api/tasks/"+url.PathEscape(args[0])+taskVerbs[verb].path, nil, http.StatusOK, nil)
 	if errors.Is(err, errNoRoute) {
 		return fmt.Errorf("no task #%s", args[0])
 	}
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(env.Out, "Ended task %s.\n", args[0])
+	_, _ = fmt.Fprintf(env.Out, taskVerbs[verb].done, args[0])
 	return nil
 }
 

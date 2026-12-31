@@ -149,14 +149,17 @@ func (b Box) Allows(by Person, act BoxAct) error {
 }
 
 // Claimable says whether by may start a task in the Box now, and when not, why in words a person reads. An asleep Box
-// is claimable: the task wakes it.
-func (b Box) Claimable(by Person) error {
+// is claimable: the task wakes it. With wait, a Box still being made or with a task working in it is claimable too: the
+// task queues.
+func (b Box) Claimable(by Person, wait bool) error {
 	if err := b.Allows(by, ActClaim); err != nil {
 		return err
 	}
 	switch b.State {
 	case HeldBoxCreating:
-		return BoxRefusal(fmt.Sprintf("Box %s is still being made, so a task cannot start in it yet.", b.Name))
+		if !wait {
+			return BoxRefusal(fmt.Sprintf("Box %s is still being made. Start this task with wait and it starts when the Box is ready.", b.Name))
+		}
 	case HeldBoxFailed:
 		return BoxRefusal(fmt.Sprintf("Box %s failed, so a task cannot start in it: %s", b.Name, b.Reason))
 	case HeldBoxStopped:
@@ -165,8 +168,8 @@ func (b Box) Claimable(by Person) error {
 		return fmt.Errorf("Box %s: %w", b.Key, ErrNotFound)
 	case HeldBoxRunning, HeldBoxAsleep:
 	}
-	if b.Task != "" {
-		return BoxRefusal(fmt.Sprintf("Box %s has task %s working in it. Start this task once that one ends, or in another Box.", b.Name, b.Task))
+	if b.Task != "" && !wait {
+		return BoxRefusal(fmt.Sprintf("Box %s has task %s working in it. Start this task with wait and it starts when that one ends, or start it in another Box.", b.Name, b.Task))
 	}
 	return nil
 }
@@ -178,13 +181,15 @@ func (b Box) Takes(task TaskID) (why string, never bool) {
 	case b.State == HeldBoxDeleted:
 		return fmt.Sprintf("Box %s was deleted, so a task cannot start in it.", b.Name), true
 	case b.State == HeldBoxFailed:
-		return b.Claimable(b.Owner).Error(), true
+		return b.Claimable(b.Owner, true).Error(), true
+	case b.State == HeldBoxCreating:
+		return fmt.Sprintf("Box %s is still being made. This task starts once it is ready.", b.Name), false
 	case b.Task == task:
 		return "", false
 	case b.Task != "":
 		return fmt.Sprintf("Box %s has task %s working in it. This task starts once that one ends.", b.Name, b.Task), false
 	}
-	if err := b.Claimable(b.Owner); err != nil {
+	if err := b.Claimable(b.Owner, true); err != nil {
 		return err.Error(), false
 	}
 	return "", false

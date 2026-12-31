@@ -247,28 +247,28 @@ func (s hostNamed) Machine(context.Context, domain.RunnerID) (domain.Machine, er
 func TestEachBoxATaskCannotStartInIsRefusedWithItsSentence(t *testing.T) {
 	k, b := claimRig(t)
 	ctx := context.Background()
-	if got, err := k.h.c.BoxToStartIn(ctx, "kai", "api"); err != nil || got.Key != b.Key {
+	if got, err := k.h.c.BoxToStartIn(ctx, "kai", "api", false); err != nil || got.Key != b.Key {
 		t.Fatalf("kai's running Box api: %+v, %v, want it", got, err)
 	}
-	if _, err := k.h.c.BoxToStartIn(ctx, "mia", "api"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := k.h.c.BoxToStartIn(ctx, "mia", "api", false); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("mia's start in a Box named api she does not hold: %v, want not found", err)
 	}
-	if _, err := k.h.c.BoxToStartIn(ctx, "mia", "1"); !errors.Is(err, domain.ErrNotBoxOwner) {
+	if _, err := k.h.c.BoxToStartIn(ctx, "mia", "1", false); !errors.Is(err, domain.ErrNotBoxOwner) {
 		t.Errorf("mia's start in kai's Box by its id: %v, want not its owner", err)
 	}
 	asleep := k.holdBox("web", domain.HeldBoxAsleep, "")
-	if got, err := k.h.c.BoxToStartIn(ctx, "kai", "web"); err != nil || got.Key != asleep.Key {
+	if got, err := k.h.c.BoxToStartIn(ctx, "kai", "web", false); err != nil || got.Key != asleep.Key {
 		t.Errorf("a start in asleep Box %s: %+v, %v, want it", asleep.Name, got, err)
 	}
 	if err := k.mem.ClaimBox(ctx, b.Key, "41", k.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "api"); refusalOf(err) != "Box api has task 41 working in it. Start this task once that one ends, or in another Box." {
+	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "api", false); refusalOf(err) != "Box api has task 41 working in it. Start this task with wait and it starts when that one ends, or start it in another Box." {
 		t.Errorf("a second start in Box api: %v", err)
 	}
 	old := k.holdBox("db", domain.HeldBoxRunning, "")
 	k.h.c.cfg.Store = hostNamed{Store: k.h.c.cfg.Store, m: domain.Machine{ID: "r1", Name: "engine-03", Room: &domain.Room{Proto: wire.ProtoHeldBox}}}
-	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "db"); refusalOf(err) != "Box db's host engine-03 is updating its runner. Start the task once it has updated." {
+	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "db", false); refusalOf(err) != "Box db's host engine-03 is updating its runner. Start the task once it has updated." {
 		t.Errorf("a start in Box %s on a host with an old runner: %v", old.Name, err)
 	}
 }
