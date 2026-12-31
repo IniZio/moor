@@ -215,6 +215,40 @@ type startBody struct {
 	Harness    string `json:"harness"`
 	// Forge is what the task may do on its repository for this one run: the repository's default when left out, none when empty.
 	Forge []string `json:"forge"`
+	// Box is the caller's held Box the task works in, its name or id; empty for a task with Boxes of its own.
+	Box string `json:"box"`
+}
+
+// BoxStarts finds the held Box a person's task may start in now, and has the copy that holds its host's link start
+// the tasks queued in its Boxes at once. Left nil, no start names a Box.
+type BoxStarts interface {
+	BoxToStartIn(ctx context.Context, by domain.Person, ref string) (domain.Box, error)
+	TakeBoxes(ctx context.Context, host domain.RunnerID)
+}
+
+// startBox is the held Box in names that its caller may start a task in, a zero Box for none, or why not.
+func (s *server) startBox(ctx context.Context, in startBody) (domain.Box, error) {
+	ref := strings.TrimSpace(in.Box)
+	if ref == "" {
+		return domain.Box{}, nil
+	}
+	notFound := &startRefusal{http.StatusNotFound, "You have no Box named " + ref + "."}
+	if s.deps.BoxStarts == nil {
+		return domain.Box{}, notFound
+	}
+	b, err := s.deps.BoxStarts.BoxToStartIn(ctx, personOf(ctx), ref)
+	var refused domain.BoxRefusal
+	switch {
+	case errors.As(err, &refused):
+		return b, &startRefusal{http.StatusConflict, string(refused)}
+	case errors.Is(err, domain.ErrNotBoxOwner):
+		return b, &startRefusal{http.StatusForbidden, domain.ErrNotBoxOwner.Error()}
+	case errors.Is(err, domain.ErrNotFound):
+		return b, notFound
+	case err != nil:
+		return b, fmt.Errorf("box %s: %w", ref, err)
+	}
+	return b, nil
 }
 
 // readStart reads the repository and prompt a person gave, from a JSON body or from the form htmx sends.
@@ -329,26 +363,36 @@ func (s *server) startID(ctx context.Context, key string) (domain.TaskID, error)
 	return keyedTaskID(personOf(ctx), key), nil
 }
 
+// begun is a task a start made, with the held Box it works in.
+type begun struct {
+	domain.Task
+	box domain.Box
+}
+
 // beginTask is the one way a person's task starts, for the HTTP API and the MCP tool: the same checks and refusals,
 // each a *startRefusal. A start sent again with the same key and inputs gives the task it made.
-func (s *server) beginTask(ctx context.Context, in startBody, key string) (domain.Task, error) {
+func (s *server) beginTask(ctx context.Context, in startBody, key string) (begun, error) {
 	prompt := strings.TrimSpace(in.Prompt)
 	if prompt == "" {
-		return domain.Task{}, refusedStart(msgEmptyPrompt)
+		return begun{}, refusedStart(msgEmptyPrompt)
 	}
 	forge, err := forgeOf(in.Forge)
 	if err != nil {
-		return domain.Task{}, refusedStart(err.Error())
+		return begun{}, refusedStart(err.Error())
 	}
 	repo, why, status := s.startRepo(ctx, strings.TrimSpace(in.Repository))
 	if why != "" {
-		return domain.Task{}, &startRefusal{status, why}
+		return begun{}, &startRefusal{status, why}
+	}
+	box, err := s.startBox(ctx, in)
+	if err != nil {
+		return begun{}, err
 	}
 	id, err := s.startID(ctx, key)
 	if err != nil {
-		return domain.Task{}, err
+		return begun{}, err
 	}
-	start := task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(ctx), Harness: strings.TrimSpace(in.Harness), RepoDefault: in.Forge == nil}
+	start := task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(ctx), Harness: strings.TrimSpace(in.Harness), RepoDefault: in.Forge == nil, InBox: box.Key}
 	if !start.RepoDefault {
 		start.Forge = []domain.ForgeGrant{{Here: true, Actions: forge}}
 	}
@@ -358,17 +402,20 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (domai
 	var cannotRun *domain.StartRefusedError
 	switch {
 	case errors.As(err, &unread):
-		return domain.Task{}, refusedStart(unread.Error())
+		return begun{}, refusedStart(unread.Error())
 	case errors.As(err, &cannotRun):
-		return domain.Task{}, refusedStart(cannotRun.Error())
+		return begun{}, refusedStart(cannotRun.Error())
 	case errors.Is(err, domain.ErrBadHarness):
-		return domain.Task{}, refusedStart(msgBadHarness)
+		return begun{}, refusedStart(msgBadHarness)
 	case errors.As(err, &taken):
-		return domain.Task{}, refusedStart(keyTaken(taken.Differs))
+		return begun{}, refusedStart(keyTaken(taken.Differs))
 	case err != nil:
-		return domain.Task{}, fmt.Errorf("start a task: %w", err)
+		return begun{}, fmt.Errorf("start a task: %w", err)
 	}
-	return out.Task, nil
+	if box.Key != "" {
+		s.deps.BoxStarts.TakeBoxes(ctx, box.Host)
+	}
+	return begun{out.Task, box}, nil
 }
 
 func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
@@ -390,7 +437,11 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusCreated, map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: started}, s.namesOf(r.Context()))})
+		reply := map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: started.Task}, s.namesOf(r.Context()))}
+		if started.box.Key != "" {
+			reply["box"] = started.box.Name
+		}
+		writeJSON(w, http.StatusCreated, reply)
 		return
 	}
 	menu := s.withAgent(r.Context(), s.repoMenu(r.Context()))

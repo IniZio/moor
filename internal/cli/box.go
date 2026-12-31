@@ -15,7 +15,8 @@ import (
 const boxUsage = `       moor box new [NAME] [-sleep-after 2h|never]   make a Box of your own, named NAME or by moor when left out; it sleeps by itself after that long unused
        moor box sleep NAME   Sleep a Box you made
        moor box start NAME   Start a sleeping Box you made
-       moor box rm NAME   delete a Box you made`
+       moor box rm NAME   delete a Box you made
+       moor box run NAME -repo OWNER/NAME [-harness H] PROMPT   start a task that works in your Box NAME`
 
 var errNoRoute = errors.New("no such Box")
 
@@ -32,34 +33,39 @@ var onBoxVerbs = map[string]onBox{
 	"start": {http.MethodPost, func(n string) string { return "/api/boxes/" + url.PathEscape(n) + "/start" }, "Box %s is running.\n"},
 }
 
-// box makes, sleeps, starts or deletes a Box the person holds, as the portal's Boxes page does.
+// box makes, sleeps, starts or deletes a Box the person holds, as the portal's Boxes page does, or starts a task in one.
 func box(ctx context.Context, args []string, env Env) error {
 	if len(args) == 0 {
 		return errors.New("usage:" + strings.TrimPrefix(boxUsage, "      "))
 	}
 	verb, rest := args[0], args[1:]
 	act, acts := onBoxVerbs[verb]
-	if !acts && verb != "new" {
-		return errors.New("usage:" + strings.TrimPrefix(boxUsage, "      "))
-	}
 	var name, sleepAfter string
-	if acts {
-		if len(rest) != 1 {
-			return fmt.Errorf("moor box %s takes the name of one Box\n%s", verb, boxUsage)
-		}
+	switch {
+	case acts && len(rest) != 1:
+		return fmt.Errorf("moor box %s takes the name of one Box\n%s", verb, boxUsage)
+	case acts:
 		name = rest[0]
-	} else {
+	case verb == "run" && len(rest) == 0:
+		return errors.New("moor box run takes the name of a Box\n" + boxUsage)
+	case verb == "run":
+	case verb == "new":
 		var err error
 		if name, sleepAfter, err = parseNewBox(rest, env); err != nil {
 			return err
 		}
+	default:
+		return errors.New("usage:" + strings.TrimPrefix(boxUsage, "      "))
 	}
 	s, err := env.load()
 	if err != nil {
 		return err
 	}
-	if acts {
+	switch {
+	case acts:
 		return s.actOnBox(ctx, act, name, env)
+	case verb == "run":
+		return s.runInBox(ctx, rest, env)
 	}
 	return s.newBox(ctx, name, sleepAfter, env)
 }
@@ -99,6 +105,38 @@ func (s session) newBox(ctx context.Context, name, sleepAfter string, env Env) e
 		return err
 	}
 	_, _ = fmt.Fprintln(env.Out, made.line())
+	return nil
+}
+
+// runInBox starts a task in the Box args name, the flags and prompt after the name. A portal that queued the task
+// without the Box, as a copy that does not know the field does, is an error, so the person can stop that task.
+func (s session) runInBox(ctx context.Context, args []string, env Env) error {
+	name := args[0]
+	fs := flag.NewFlagSet("box run", flag.ContinueOnError)
+	fs.SetOutput(env.Err)
+	repo := fs.String("repo", "", "the repository the task works on, OWNER/NAME")
+	harness := fs.String("harness", "", "the agent to run; left out, the settings' default")
+	if err := fs.Parse(args[1:]); err != nil {
+		return fmt.Errorf("box run: %w", err)
+	}
+	if *repo == "" || fs.NArg() == 0 {
+		return errors.New("moor box run takes -repo and a prompt\n" + boxUsage)
+	}
+	body := map[string]string{"repository": *repo, "prompt": strings.Join(fs.Args(), " "), "harness": *harness, "box": name}
+	var started struct {
+		Task struct{ ID string }
+		Box  string
+	}
+	err := s.boxCall(ctx, http.MethodPost, "/api/tasks", body, http.StatusCreated, &started)
+	switch {
+	case errors.Is(err, errNoRoute):
+		return fmt.Errorf("You have no Box named %s.", name) //nolint:staticcheck // a sentence the person reads
+	case err != nil:
+		return err
+	case started.Box == "":
+		return fmt.Errorf("This portal is being updated and did not start the task in Box %s. It queued task %s as an ordinary task: stop it, or let it run.", name, started.Task.ID) //nolint:staticcheck // a sentence the person reads
+	}
+	_, _ = fmt.Fprintf(env.Out, "Started task %s in Box %s: %s/tasks/%s\n", started.Task.ID, started.Box, strings.TrimSuffix(s.Portal, "/"), started.Task.ID)
 	return nil
 }
 

@@ -22,6 +22,7 @@ type wakeLine struct {
 // the slot they gave up, and the room they leave for queued tasks. A wake goes ahead of any queued task: one whose slots do not fit wakes nobody
 // after it and is the room's Wake, which no queued task passes.
 func (h *holding) wakeable(ctx context.Context, m domain.Machine) ([]wakeLine, domain.Room, error) {
+	h.takeBoxes(ctx, m)
 	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
 		return nil, domain.Room{}, fmt.Errorf("tasks on the host: %w", err)

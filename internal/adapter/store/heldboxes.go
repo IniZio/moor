@@ -138,6 +138,18 @@ func (s *Store) FreeBox(ctx context.Context, key, task domain.TaskID, at time.Ti
 	return nil
 }
 
+func (s *Store) QueuedIn(ctx context.Context, host domain.RunnerID) ([]domain.Task, error) {
+	rows, err := s.db.Query(ctx, selectTask+"WHERE state = 'queued' AND box_id IN (SELECT id FROM boxes WHERE machine_id = $1) ORDER BY created_at, id", string(host))
+	if err != nil {
+		return nil, fmt.Errorf("queued in the Boxes of %s: %w", host, err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.Task, error) { return scanTask(r) })
+	if err != nil {
+		return nil, fmt.Errorf("queued in the Boxes of %s: %w", host, err)
+	}
+	return out, nil
+}
+
 func (s *Store) NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error {
 	return s.changeBox(ctx, "note box use", "used_at = GREATEST(used_at, $2)", key, at)
 }

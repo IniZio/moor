@@ -175,6 +175,8 @@ type holding struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	starting map[domain.TaskID]bool
+	// takes keeps one take of the Boxes' queued tasks at a time, the tick's or a start's.
+	takes sync.Mutex
 	// settling holds each held Box a make or a delete is under way for on this link.
 	settling map[domain.TaskID]bool
 	// saves holds each launch whose session save began on this link, true while it runs.

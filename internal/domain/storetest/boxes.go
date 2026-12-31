@@ -43,6 +43,8 @@ type BoxStore interface {
 	MoveBox(ctx context.Context, key domain.TaskID, from, to domain.HeldBoxState, reason string, at time.Time) error
 	// AllBoxes lists every held Box, by owner then name.
 	AllBoxes(ctx context.Context) ([]domain.Box, error)
+	// QueuedIn lists the queued tasks started in a Box on the host, oldest first.
+	QueuedIn(ctx context.Context, host domain.RunnerID) ([]domain.Task, error)
 }
 
 // RunBoxes runs every held Box case on a fresh store.
@@ -66,6 +68,7 @@ func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
 		{"only the task that has a Box frees it", boxFreedByItsTask},
 		{"a Box counts every claim and free in its holds", boxHolds},
 		{"a task reads the Box it started in, none once the Box is deleted", boxOfATask},
+		{"the queued tasks in a host's Boxes list oldest first, no other task", queuedInBoxes},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -402,5 +405,27 @@ func boxOfATask(t *testing.T, s BoxStore) {
 	}
 	if got, err := s.Load(ctx, "in"); err != nil || got.InBox != "" {
 		t.Errorf("after its Box was deleted the task reads %q, %v, want none", got.InBox, err)
+	}
+}
+
+func queuedInBoxes(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	here, there := runningBox(t, s, "api"), makeBox(t, s, "kai", "web")
+	if err := s.SetBoxState(ctx, there.Key, "m2", domain.HeldBoxRunning, boxAt); err != nil {
+		t.Fatal(err)
+	}
+	tasks := []domain.Task{person("b"), person("a"), person("other"), person("plain"), person("ran")}
+	for i, key := range []domain.TaskID{here.Key, here.Key, there.Key, "", here.Key} {
+		tasks[i].InBox, tasks[i].CreatedAt = key, boxAt.Add(-time.Duration(i)*time.Minute)
+	}
+	tasks[4].State = domain.Running
+	for _, task := range tasks {
+		if _, err := s.Save(ctx, domain.TaskWrite{Task: task, Create: true, Events: eventsFrom(task.ID, 1, 1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.QueuedIn(ctx, "m1")
+	if err != nil || len(got) != 2 || got[0].ID != "a" || got[1].ID != "b" {
+		t.Errorf("queued in m1's Boxes: %+v, %v, want a then b", got, err)
 	}
 }

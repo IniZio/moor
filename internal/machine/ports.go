@@ -66,6 +66,8 @@ type HeldBoxes interface {
 	FreeBox(ctx context.Context, key, task domain.TaskID, at time.Time) error
 	DeleteBox(ctx context.Context, key domain.TaskID) error
 	NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error
+	// QueuedIn lists the queued tasks started in a Box on host, oldest first.
+	QueuedIn(ctx context.Context, host domain.RunnerID) ([]domain.Task, error)
 }
 
 // Warm picks the warm state a task starts from and gives a machine its warm builds, as package warm does.

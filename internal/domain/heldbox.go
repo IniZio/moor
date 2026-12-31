@@ -179,6 +179,36 @@ func (b Box) Claimable(by Person) error {
 	return nil
 }
 
+// StartRefusal is why by may not start a task in the Box now, in words a person reads, nil when they may.
+func (b Box) StartRefusal(by Person) error {
+	if err := b.Claimable(by); err != nil {
+		return err
+	}
+	if b.State == HeldBoxAsleep {
+		return BoxRefusal(fmt.Sprintf("Box %s is asleep. Start it, then start the task.", b.Name))
+	}
+	return nil
+}
+
+// Takes is why the Box does not take task, queued in it, now, empty when it does, and whether that lasts: a Box that
+// failed or was deleted takes no task again.
+func (b Box) Takes(task TaskID) (why string, never bool) {
+	switch {
+	case b.State == HeldBoxDeleted:
+		return fmt.Sprintf("Box %s was deleted, so a task cannot start in it.", b.Name), true
+	case b.State == HeldBoxFailed:
+		return b.Claimable(b.Owner).Error(), true
+	case b.Task == task:
+		return "", false
+	case b.Task != "":
+		return fmt.Sprintf("Box %s has task %s working in it. This task starts once that one ends.", b.Name, b.Task), false
+	}
+	if err := b.StartRefusal(b.Owner); err != nil {
+		return err.Error(), false
+	}
+	return "", false
+}
+
 // BoxHolder is a held Box that takes a slot of its host with no task working in it, as a room names it.
 type BoxHolder struct {
 	Key   TaskID
