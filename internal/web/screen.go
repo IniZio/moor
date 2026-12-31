@@ -138,9 +138,6 @@ func (s *server) screenAddressFor(w http.ResponseWriter, r *http.Request) {
 		refusal(w, r, http.StatusForbidden, why)
 		return
 	}
-	if s.shutOut(w, r) {
-		return
-	}
 	p := screenPass{Person: personOf(r.Context()), Task: taskID(r), Box: name, Mode: mode}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, screenAddressReply{Address: s.screenAddress(p, s.now().Add(screenLife)), Steer: mode == screenSteer})

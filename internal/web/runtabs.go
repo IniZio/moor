@@ -92,12 +92,12 @@ func (v runView) tabs() []string {
 }
 
 // showsBox says the Box tab is worth showing: the person may steer the task and enter its Box, which is still kept.
-func (v runView) showsBox() bool { return v.Locked == "" && !v.ContainersGone && !v.BoxShut }
+func (v runView) showsBox() bool { return v.Locked == "" && !v.ContainersGone }
 
 // showsScreen says the Screen tab is worth showing: the person may watch the task, its containers are kept, and it has
 // a Box or has not started yet.
 func (v runView) showsScreen() bool {
-	return v.ScreenLocked == "" && !v.ContainersGone && !v.BoxShut && (len(v.ShellBoxes) > 0 || v.NotStarted)
+	return v.ScreenLocked == "" && !v.ContainersGone && (len(v.ShellBoxes) > 0 || v.NotStarted)
 }
 
 // allTabs are every tab a task can show. Result is the end of the task, and Try, which is about the arm and not the task, follows it.

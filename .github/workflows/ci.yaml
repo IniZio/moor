@@ -3,10 +3,16 @@ name: CI
 on:
   pull_request:
     branches: [develop, fresh]
+  push:
+    branches: [develop]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RACE: ${{ github.event_name == 'push' && '1' || '0' }}
+  GO_CACHE_KIND: ${{ github.event_name == 'push' && 'race' || 'norace' }}
 
 permissions:
   contents: read
@@ -51,9 +57,10 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d moor"
-          --health-interval 5s
+          --tmpfs /var/lib/postgresql/data
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 10
+          --health-retries 30
     env:
       # test-docker builds the multi-GB Box image, which does not fit in this job's time; the test-docker job runs it.
       MOOR_SKIP_DOCKER_TESTS: "1"
@@ -68,7 +75,7 @@ jobs:
           cache: false
       - uses: ./.github/actions/go-cache
         with:
-          kind: race
+          kind: ${{ env.GO_CACHE_KIND }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .tools/bin
@@ -93,9 +100,10 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d moor"
-          --health-interval 5s
+          --tmpfs /var/lib/postgresql/data
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 10
+          --health-retries 30
     env:
       # test-docker builds the multi-GB Box image, which does not fit in this job's time; the test-docker job runs it.
       MOOR_SKIP_DOCKER_TESTS: "1"
@@ -110,7 +118,7 @@ jobs:
           cache: false
       - uses: ./.github/actions/go-cache
         with:
-          kind: race
+          kind: ${{ env.GO_CACHE_KIND }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .tools/bin
@@ -127,13 +135,36 @@ jobs:
     steps:
       - run: test "$PARTS_RESULT" = "success success success"
 
+  docker-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      verdict: ${{ steps.scope.outputs.verdict }}
+      shards: ${{ steps.scope.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          verdict=both
+          if [ "$EVENT" = pull_request ]; then verdict=$(sh scripts/docker-scope.sh HEAD^1); fi
+          echo "verdict=$verdict" >>"$GITHUB_OUTPUT"
+          echo "shards=$(sh scripts/docker-scope.sh --shards "$verdict")" >>"$GITHUB_OUTPUT"
+          echo "Docker tests this run needs: $verdict" >>"$GITHUB_STEP_SUMMARY"
+
   test-docker-shard:
+    needs: [docker-scope]
+    if: ${{ needs.docker-scope.outputs.verdict != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/5", "2/5", "3/5", "4/5", "5/5"]
+        shard: ${{ fromJSON(needs.docker-scope.outputs.shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -144,7 +175,7 @@ jobs:
           cache: false
       - uses: ./.github/actions/go-cache
         with:
-          kind: race
+          kind: ${{ env.GO_CACHE_KIND }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .tools/bin
@@ -173,11 +204,17 @@ jobs:
           systemctl is-active systemd-oomd || true
 
   test-docker:
-    needs: [test-docker-shard]
+    needs: [docker-scope, test-docker-shard]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
+      SCOPE_RESULT: ${{ needs.docker-scope.result }}
+      VERDICT: ${{ needs.docker-scope.outputs.verdict }}
       SHARDS_RESULT: ${{ needs.test-docker-shard.result }}
     steps:
-      - run: test "$SHARDS_RESULT" = success
+      - run: |
+          want=success
+          if [ "$VERDICT" = none ]; then want=skipped; fi
+          test "$SCOPE_RESULT" = success
+          test "$SHARDS_RESULT" = "$want"

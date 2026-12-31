@@ -99,11 +99,10 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	return v
 }
 
-// markInBox names the held Box t works in on its page, and shuts its Box and Screen tabs to all but the Box's owner.
+// markInBox names the held Box t works in on its page.
 func (s *server) markInBox(ctx context.Context, v *runView, t domain.Task) {
 	if b, err := s.taskBox(ctx, t); err == nil && b.Key != "" {
 		v.InBox = domain.BoxHolder{Key: b.Key, Name: b.Name, Owner: b.Owner}.Said(s.namesOf(ctx, b.Owner).label(b.Owner))
-		v.BoxShut = b.EntersTask(personOf(ctx), t) != nil
 	}
 }
 
