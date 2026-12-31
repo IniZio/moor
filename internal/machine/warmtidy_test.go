@@ -163,3 +163,22 @@ func TestARunnerThatDoesNotKnowTheOpKeepsTheRowsAndIsAskedNoMore(t *testing.T) {
 		t.Errorf("the runner was asked %d times, want once", len(l.sent))
 	}
 }
+
+func TestAStateTheRunnerFailedToRemoveKeepsItsRowAndIsAskedAgainOnTheNextPass(t *testing.T) {
+	w := &tidyWarm{keys: []string{"k1", "k2"}}
+	l := &removeLink{reply: wire.WarmRemoveReply{Gone: []wire.WarmGone{{Key: "k1"}}, Failed: []string{"k2"}}}
+	h, clock := tidyHolding(t, w, l, wire.ProtoWarm)
+	for range 2 {
+		clock.Advance(2 * time.Second)
+		if err := h.tidyWarm(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		h.wg.Wait()
+		if kept, _, err := w.learned(); err != nil || !slices.Equal(kept, []string{"k2"}) {
+			t.Fatalf("the service learned kept %v, %v, want k2", kept, err)
+		}
+	}
+	if len(l.sent) != 2 || !slices.Equal(l.sent[1], []string{"k1", "k2"}) {
+		t.Errorf("the runner was asked %v, want k2 again on the second pass", l.sent)
+	}
+}

@@ -16,11 +16,12 @@ type WarmGone struct {
 	ImageBytes, VolumeBytes int64
 }
 
-// WarmRemoval is what RemoveWarm did. Busy are the keys a container still uses, left whole. Leftovers name the
-// objects of builds that died, as "kind name".
+// WarmRemoval is what RemoveWarm did. Busy are the keys a container still uses, left whole. Failed are the keys whose
+// removal failed, left for the next pass. Leftovers name the objects of builds that died, as "kind name".
 type WarmRemoval struct {
 	Gone      []WarmGone
 	Busy      []string
+	Failed    []string
 	Leftovers []string
 }
 
@@ -38,6 +39,7 @@ func (d *Docker) RemoveWarm(ctx context.Context, keys []string) (WarmRemoval, er
 		switch {
 		case err != nil:
 			errs = append(errs, fmt.Errorf("remove the warm state %s: %w", key, err))
+			out.Failed = append(out.Failed, key)
 		case busy:
 			out.Busy = append(out.Busy, key)
 		case g.Image != "" || g.Volume != "":
@@ -172,11 +174,11 @@ func (d *Docker) warmObjects(ctx context.Context) (map[string]*warmHalf, error) 
 		return nil, err
 	}
 	refs = slices.DeleteFunc(refs, func(ref string) bool { return strings.Contains(ref, "<none>") })
-	if got, err = d.inspect(ctx, "image", refs); err != nil || len(got) != len(refs) {
-		return nil, errors.Join(err, errors.New("docker: image inspect answered for other images than it was asked"))
-	}
-	for i, im := range got {
-		at(im.Config.Labels[labelWarm]).image = refs[i]
+	for _, ref := range refs {
+		if got, err = d.inspect(ctx, "image", []string{ref}); err != nil || len(got) != 1 {
+			return nil, errors.Join(err, fmt.Errorf("docker: image inspect of %s gave %d answers", ref, len(got)))
+		}
+		at(got[0].Config.Labels[labelWarm]).image = ref
 	}
 	return byKey, nil
 }

@@ -198,7 +198,7 @@ func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBui
 
 func (h host) RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error) {
 	got, err := h.d.RemoveWarm(ctx, keys)
-	out := wire.WarmRemoveReply{Busy: got.Busy, Leftovers: got.Leftovers}
+	out := wire.WarmRemoveReply{Busy: got.Busy, Failed: got.Failed, Leftovers: got.Leftovers}
 	for _, g := range got.Gone {
 		out.Gone = append(out.Gone, wire.WarmGone{Key: g.Key, Image: g.Image, Volume: g.Volume, ImageBytes: g.ImageBytes, VolumeBytes: g.VolumeBytes})
 	}

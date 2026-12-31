@@ -87,7 +87,8 @@ func (h *holding) tidyWarm(ctx context.Context) error {
 }
 
 // removeWarm asks the runner to remove the keys, except those it found busy while the same task containers were up:
-// those are busy still. With nothing left to ask, the runner is asked only to sweep.
+// those are busy still. With nothing left to ask, the runner is asked only to sweep. A key the runner failed to remove
+// is kept too, and asked again on the next pass.
 func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]string, error) {
 	h.mu.Lock()
 	users := h.users
@@ -108,7 +109,7 @@ func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]
 		h.busy, h.busyUsers = busy, users
 		h.mu.Unlock()
 	}
-	return busy, err
+	return slices.Concat(busy, reply.Failed), err
 }
 
 // noteUsers records which task containers the runner lists, so a warm state found busy is asked about again only
