@@ -14,7 +14,7 @@ check() {
 (cd "$root" && go build -o "$dir/testimpact" ./cmd/testimpact)
 repo=$dir/repo
 mkdir -p "$repo/scripts" "$repo/calc"
-cp "$here/test-changed.sh" "$here/test-map.sh" "$repo/scripts/"
+cp "$here/test-changed.sh" "$here/test-map.sh" "$here/docker-scope.sh" "$here/docker-scope.pkgs" "$repo/scripts/"
 cat >"$repo/go.mod" <<'EOF'
 module example.com/m
 
