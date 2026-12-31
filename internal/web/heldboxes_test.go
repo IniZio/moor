@@ -101,7 +101,7 @@ func TestMakingABoxAnswersItAsTheListShowsItOrOneSentenceWhyNot(t *testing.T) {
 			t.Errorf("make with %v: %d %s, want 409 %q", c.err, w.Code, w.Body, c.want)
 		}
 	}
-	if w := ask(heldServer(t, k), http.MethodPost, "/api/boxes", `{"name":"web","repo":"acme/x"}`, "kai@example.com"); w.Code != http.StatusBadRequest {
+	if w := ask(heldServer(t, k), http.MethodPost, "/api/boxes", `{"name":"web","owner":"acme"}`, "kai@example.com"); w.Code != http.StatusBadRequest {
 		t.Errorf("a make with a field it does not know: %d", w.Code)
 	}
 }

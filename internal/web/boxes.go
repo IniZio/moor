@@ -68,8 +68,8 @@ type boxRowView struct {
 	// ID is a held Box's, zero for a task's, and Mine says the reader made it.
 	ID   int64
 	Mine bool
-	// SleepAfter is a held Box's, as a person types it.
-	SleepAfter string
+	// SleepAfter is a held Box's, as a person types it, and Repo the owner/name of the repository it was made for.
+	SleepAfter, Repo string
 }
 
 // boxGlyphKinds is the glyph before the state word, as stateGlyph draws it.
@@ -149,6 +149,9 @@ func heldRow(b domain.Box, names personNames, hosts map[domain.RunnerID]string, 
 		Host: cmp.Or(hosts[b.Host], string(b.Host)), State: boxShellStates[state].word, Kind: boxGlyphKinds[state], Note: b.Reason,
 		ID: b.ID, Mine: b.Owner == me, SleepAfter: domain.SleepAfterWords(b.SleepAfter),
 	}
+	if b.Repo != (domain.Repo{}) {
+		v.Repo = string(b.Repo.Path)
+	}
 	switch {
 	case v.Wakes() && b.Reason != "":
 		v.Note = "Could not wake: " + strings.TrimSuffix(b.Reason, ".") + ". ssh " + v.SSH() + " or Start tries again."
@@ -207,11 +210,13 @@ type jsonBox struct {
 	Host           string `json:"host"`
 	SSH            string `json:"ssh,omitempty"`
 	SleepAfter     string `json:"sleep_after,omitempty"`
+	Repository     string `json:"repository,omitempty"`
+	Note           string `json:"note,omitempty"`
 }
 
 func jsonOf(v boxRowView) jsonBox {
 	task, _ := strconv.Atoi(v.Task)
-	return jsonBox{ID: v.ID, Name: v.Name, Owner: string(v.Key), Task: task, Title: v.Title, StartedBy: string(v.Key), StartedByLogin: v.Login, State: v.State, Host: v.Host, SSH: v.SSH(), SleepAfter: v.SleepAfter}
+	return jsonBox{ID: v.ID, Name: v.Name, Owner: string(v.Key), Task: task, Title: v.Title, StartedBy: string(v.Key), StartedByLogin: v.Login, State: v.State, Host: v.Host, SSH: v.SSH(), SleepAfter: v.SleepAfter, Repository: v.Repo, Note: v.Note}
 }
 
 // boxesSeen is the list GET /api/boxes and the box_list tool both answer with: the Boxes the person may see, each with its
@@ -243,15 +248,15 @@ const msgBoxName = "A Box name is a lower-case letter, then up to 19 of a-z, 0-9
 
 // makeBox makes the signed-in person's held Box and answers it as the list shows it; the page's form reloads the page.
 func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
-	name, after, err := askedBox(w, r)
+	name, after, repo, err := askedBox(w, r)
 	if err != nil && !errors.Is(err, domain.ErrSleepAfter) {
-		refuse(w, r, http.StatusBadRequest, "Send a Box name as {\"name\": \"api\"}, or none for moor to pick one.")
+		refuse(w, r, http.StatusBadRequest, "Send a Box name as {\"name\": \"api\"}, or none for moor to pick one, and a repository as {\"repository\": \"example-org/shop-web\"} to check it out in the Box.")
 		return
 	}
 	ctx := r.Context()
 	var b domain.Box
 	if err == nil {
-		b, err = s.makeHeld(ctx, name, after, "")
+		b, err = s.makeHeld(ctx, name, after, repo)
 	}
 	if code, why := boxRefusal(err, name); code != 0 {
 		refuse(w, r, code, why)
@@ -319,34 +324,37 @@ func boxRefusal(err error, name string) (int, string) {
 	return 0, ""
 }
 
-// askedBox reads the name a make asks for and its sleep_after, nil for moor's default: a form field from the page, or
-// JSON with nothing but an optional name and sleep_after, a duration or 0.
-func askedBox(w http.ResponseWriter, r *http.Request) (string, *time.Duration, error) {
+// askedBox reads the name a make asks for, its sleep_after, nil for moor's default, and the repository it is made for,
+// empty for none: a form field from the page, or JSON with nothing but an optional name, sleep_after, a duration or 0,
+// and repository.
+func askedBox(w http.ResponseWriter, r *http.Request) (string, *time.Duration, string, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if isHTMX(r) {
 		if err := r.ParseForm(); err != nil {
-			return "", nil, fmt.Errorf("read the Box form: %w", err)
+			return "", nil, "", fmt.Errorf("read the Box form: %w", err)
 		}
-		return strings.TrimSpace(r.PostForm.Get("name")), nil, nil
+		return strings.TrimSpace(r.PostForm.Get("name")), nil, "", nil
 	}
 	var in struct {
 		Name       string          `json:"name"`
 		SleepAfter json.RawMessage `json:"sleep_after"`
+		Repository string          `json:"repository"`
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil && !errors.Is(err, io.EOF) {
-		return "", nil, fmt.Errorf("read the Box ask: %w", err)
+		return "", nil, "", fmt.Errorf("read the Box ask: %w", err)
 	}
+	name, repo := strings.TrimSpace(in.Name), strings.TrimSpace(in.Repository)
 	if in.SleepAfter == nil {
-		return strings.TrimSpace(in.Name), nil, nil
+		return name, nil, repo, nil
 	}
 	var typed string
 	if json.Unmarshal(in.SleepAfter, &typed) != nil {
 		typed = string(in.SleepAfter)
 	}
 	after, err := domain.ParseSleepAfter(typed)
-	return strings.TrimSpace(in.Name), &after, err
+	return name, &after, repo, err
 }
 
 // actOnBox serves a sleep or a start of a held Box by its id or a name the signed-in person holds; only its owner may,
