@@ -138,6 +138,28 @@ if [ -s "$tmp/whole" ] || [ -s "$tmp/narrow" ]; then
 		fi
 	fi
 fi
+# A package with a test map runs only the tests that reach its changed lines (scripts/test-map.sh, CONTRIBUTING.md "The test map"). The map answers "all" for a change it cannot trace, and then the package runs whole, as it does with no map.
+: >"$tmp/mapped"
+if [ -z "$run" ]; then
+	ti=
+	for d in $({ cat "$tmp/whole"; cut -f1 "$tmp/narrow"; } | sort -u); do
+		mf=$(sh scripts/test-map.sh find "./$d" 2>/dev/null) || mf=
+		[ -n "$mf" ] || continue
+		[ -n "$ti" ] || ti=$(sh scripts/test-map.sh tool 2>/dev/null) || break
+		out=$("$ti" select -root "$root" -map "$mf" 2>/dev/null) || continue
+		case "$(printf '%s\n' "$out" | sed -n 1p)" in
+		"some "*)
+			set -- $(printf '%s\n' "$out" | sed -n 1p)
+			printf '%s\t%s\t%s\t%s\n' "$d" "$2" "$3" "$(printf '%s\n' "$out" | sed -n 2p)" >>"$tmp/mapped"
+			grep -vxF "$d" "$tmp/whole" >"$tmp/whole.next" || true
+			mv "$tmp/whole.next" "$tmp/whole"
+			awk -F'\t' -v d="$d" '$1 != d' "$tmp/narrow" >"$tmp/narrow.next"
+			mv "$tmp/narrow.next" "$tmp/narrow"
+			;;
+		"all "*) echo "test-changed: the test map of $d cannot narrow this change ($(printf '%s\n' "$out" | sed -n 1p | cut -d' ' -f3-)), so all its tests run" ;;
+		esac
+	done
+fi
 gotest() { # label pattern package...
 	label=$1
 	pattern=$2
@@ -153,7 +175,7 @@ fi
 if [ -s "$tmp/whole" ] && [ -z "$run" ]; then
 	for d in $(sort -u "$tmp/whole"); do
 		count=$(cat "$d"/*_test.go 2>/dev/null | grep -c '^func Test' || true)
-		[ "$count" -le 50 ] || echo "test-changed: $d holds $count tests and all of them run. RUN='TestA|TestB' runs only the ones your change reaches."
+		[ "$count" -le 50 ] || echo "test-changed: $d holds $count tests and all of them run. make test-map once lets this run pick the ones your change reaches, and RUN='TestA|TestB' names them."
 	done
 fi
 if [ -s "$tmp/whole" ]; then
@@ -165,6 +187,17 @@ while IFS='	' read -r d names; do
 	[ -n "$d" ] || continue
 	gotest "$d (the changed test files' tests only: $(echo "$names" | tr '|' '\n' | wc -l | tr -d ' '))" "^($names)$" "./$d"
 done <"$tmp/narrow"
+
+while IFS='	' read -r d n total regex; do
+	[ -n "$d" ] || continue
+	if [ "$n" -ge "$total" ] || [ "${#regex}" -gt 100000 ]; then
+		gotest "$d ($n of $total tests, selected by the test map, so the whole package runs)" "" "./$d"
+	elif [ "$n" -eq 0 ]; then
+		gotest "$d (0 of $total tests, the map finds none that reach the change, so it only compiles)" '^$' "./$d"
+	else
+		gotest "$d ($n of $total tests, selected by the test map)" "$regex" "./$d"
+	fi
+done <"$tmp/mapped"
 
 if [ -n "$docker_run" ]; then
 	"$make" --no-print-directory test-docker RUN="$run" || status=1

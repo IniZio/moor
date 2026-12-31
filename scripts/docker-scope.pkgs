@@ -57,6 +57,7 @@ built internal/warm
 built internal/web
 none cmd/devseed
 none cmd/fakeslack
+none cmd/testimpact
 none internal/adapter/artifacts
 none internal/adapter/yamlfile/schemagen
 none internal/domain/storetest
@@ -64,6 +65,8 @@ none internal/gitcache/gitcachetest
 none internal/settings/settingstest
 none internal/terms
 none internal/terms/termscheck
+none internal/testimpact
+none internal/testimpact/gotest
 none internal/warm/warmtest
 none scripts/gitcache-bench
 script scripts/agent-guard-lib.sh both
