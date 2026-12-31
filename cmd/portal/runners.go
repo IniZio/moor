@@ -68,6 +68,8 @@ type runnerSources struct {
 	heads    func(context.Context, domain.Repo) (domain.WarmHead, error)
 	// public tells whether the forge serves a repository with no token.
 	public func(context.Context, domain.Repo) (bool, error)
+	// slug is the GitHub App's public name, which names moor's bot in the commits of a task an event started.
+	slug func(context.Context) string
 	// reports is the task service the machines report to.
 	reports machine.Tasks
 }
@@ -79,7 +81,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rel := releasesOf(cfg, rn.log)
 	rn.releases, _ = rel.(*releases)
 	rn.control = machine.NewControl(machine.ControlConfig{
-		Store: db, Boxes: db, Tasks: from.reports, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
+		Store: db, Boxes: db, Tasks: from.reports, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL), Logins: db.Logins, AppSlug: from.slug,
 		BoxEnv: ruleEnv(svc, from.specs, cfg.home.repo, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, nil, cfg.home.repo, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home, lockedSpec(db, cfg.home.repo))), EtcHosts: specEtcHosts(lockedSpec(db, cfg.home.repo)), Admit: admitStart(from.reads, from.home), Settings: db.LatestSettings, RepoSpec: newestOf(db), Home: cfg.home.repo, TaskSpec: ownSpec(db), Images: cfg.images, Lock: taskLocks(db, from.home, from.heads), Readable: readableRepos(svc, from.reads), Public: from.public, FillLock: db.FillLock, Cloned: db.RecordClone, Refused: svc.RecordBlocked, Usage: db.KeepUsage, Transcript: recordTranscript(tasks), Locked: db.LockedImages, Tick: cfg.linkTick, Holder: rn.holder, KeepEnded: cfg.keepEnded, CPUFloor: &cfg.cpuFloor, SwapFloor: cfg.swapFloorBytes(), Log: rn.log,
 		Releases: rel, Warm: from.warm, GitCache: from.git, Sessions: sessionsOf(cfg, db),
 		StartsEnded: func(ctx context.Context, id domain.TaskID) (string, bool, error) {

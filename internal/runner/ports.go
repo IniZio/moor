@@ -78,6 +78,8 @@ type Checkout struct {
 	Reader *Reader
 	// Guard refuses a directory that holds anything moor did not check out, and leaves it as it is.
 	Guard bool
+	// Git is the identity the work tree's own git config gets, as the task's start says.
+	Git wire.GitIdentity
 }
 
 // Reader is the launch a checkout before the Box is for, and the images it names: the checkout runs in the Box image.
