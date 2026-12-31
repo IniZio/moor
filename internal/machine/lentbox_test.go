@@ -233,7 +233,7 @@ func TestAPersonCannotDeleteNorSleepABoxATaskWorksIn(t *testing.T) {
 	if err := k.mem.ClaimBox(ctx, b.Key, "41", k.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
-	const want = "Box api has task 41 working in it. Stop the task first, or wait for it to end."
+	const want = "Box api has task 41 working in it. End task 41 first, or wait for it to end."
 	for name, act := range map[string]func(context.Context, domain.Person, string) error{"delete": k.h.c.DeleteBox, "sleep": k.h.c.SleepHeldBox} {
 		if err := act(ctx, "kai", "api"); refusalOf(err) != want {
 			t.Errorf("%s of a Box a task works in: %v, want %q", name, err, want)
