@@ -2,9 +2,15 @@ package web
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 func TestBoxListHoldsWhatTheBoxesApiHoldsForEachCaller(t *testing.T) {
@@ -42,4 +48,180 @@ func equalBoxes(a, b []jsonBox) bool {
 		}
 	}
 	return true
+}
+
+// apiSays is what a call of the JSON API answers: the status and its one sentence, or its body when it has none.
+func apiSays(t *testing.T, srv string, token, method, path, body string) (int, string) {
+	t.Helper()
+	code, text := status(t, method, srv, token, path, body)
+	var sent struct{ Error string }
+	if json.Unmarshal([]byte(text), &sent) == nil && sent.Error != "" {
+		return code, sent.Error
+	}
+	return code, strings.TrimSpace(text)
+}
+
+func miasBox(state domain.HeldBoxState) *heldKeeper {
+	return &heldKeeper{boxes: []domain.Box{{ID: 1, Key: "box-1", Owner: "github.com/mia", Name: "api", Host: "m1", State: state}}}
+}
+
+type heldCall struct {
+	tool, method, path, body string
+	args                     map[string]any
+}
+
+var heldCalls = []heldCall{
+	{"box_new", http.MethodPost, "/api/boxes", `{"name":"web"}`, map[string]any{"name": "web"}},
+	{"box_new", http.MethodPost, "/api/boxes", `{"name":"web","sleep_after":"1h"}`, map[string]any{"name": "web", "sleep_after": "1h"}},
+	{"box_sleep", http.MethodPost, "/api/boxes/api/sleep", "", map[string]any{"name": "api"}},
+	{"box_start", http.MethodPost, "/api/boxes/api/start", "", map[string]any{"name": "api"}},
+	{"box_delete", http.MethodDelete, "/api/boxes/api", "", map[string]any{"name": "api"}},
+}
+
+func TestBoxToolsAskWhatTheBoxesApiAsks(t *testing.T) {
+	ask := func(k *heldKeeper, tool bool) {
+		srv := newPersonRig().toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList = k, boxesOf{} })
+		for _, c := range heldCalls {
+			if tool {
+				if text, isErr := asPerson(t, srv, "mia.session", c.tool, c.args); isErr {
+					t.Fatalf("%s: %s", c.tool, text)
+				}
+			} else if code, text := apiSays(t, srv.URL, "mia.session", c.method, c.path, c.body); code >= 400 {
+				t.Fatalf("%s: %d %s", c.path, code, text)
+			}
+		}
+	}
+	viaApi, viaTools := miasBox(domain.HeldBoxRunning), miasBox(domain.HeldBoxRunning)
+	ask(viaApi, false)
+	ask(viaTools, true)
+	if len(viaApi.asked) != len(heldCalls) || !slices.Equal(viaApi.asked, viaTools.asked) {
+		t.Errorf("the API asked %q, the tools asked %q", viaApi.asked, viaTools.asked)
+	}
+}
+
+func TestBoxToolsRefuseInTheWordsOfTheBoxesApi(t *testing.T) {
+	for _, err := range []error{
+		domain.ErrExists, domain.BoxRefusal("No host has a free slot for Box web."), domain.ErrTaskSSHName, domain.ErrBadBoxName, domain.ErrNotBoxOwner,
+	} {
+		k := miasBox(domain.HeldBoxRunning)
+		k.err = err
+		srv := newPersonRig().toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList = k, boxesOf{} })
+		for _, c := range heldCalls {
+			code, want := apiSays(t, srv.URL, "mia.session", c.method, c.path, c.body)
+			text, isErr := asPerson(t, srv, "mia.session", c.tool, c.args)
+			if code < 400 || want == "" || !isErr || text != want+"\n" {
+				t.Errorf("%s with %v: the API said %d %q, the tool %v %q", c.tool, err, code, want, isErr, text)
+			}
+		}
+	}
+}
+
+func TestBoxNewAnswersTheBoxAsTheApiDoesAndRefusesASleepAfterTheApiRefuses(t *testing.T) {
+	srv := newPersonRig().toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList = miasBox(domain.HeldBoxRunning), boxesOf{} })
+	_, want := apiSays(t, srv.URL, "mia.session", http.MethodPost, "/api/boxes", `{"name":"web"}`)
+	text, isErr := asPerson(t, srv, "mia.session", "box_new", map[string]any{"name": "web"})
+	if isErr || strings.TrimSpace(text) != want || !strings.Contains(text, `"name":"web"`) {
+		t.Errorf("box_new: error %v, %q, want the API's %q", isErr, text, want)
+	}
+	code, want := apiSays(t, srv.URL, "mia.session", http.MethodPost, "/api/boxes", `{"sleep_after":"soon"}`)
+	text, isErr = asPerson(t, srv, "mia.session", "box_new", map[string]any{"sleep_after": "soon"})
+	if code != http.StatusBadRequest || !isErr || text != want+"\n" {
+		t.Errorf("a bad sleep_after: the API said %d %q, the tool %v %q", code, want, isErr, text)
+	}
+}
+
+// personExec is a portal with a held Box api of mia's in state, task 41 of mia's repository running, and the Boxes of a
+// desk that answer every exec with result.
+func personExec(t *testing.T, state domain.HeldBoxState, result wire.BoxExecResult) (usedKeeper, *fakeBoxes, *httptest.Server) {
+	t.Helper()
+	g := newPersonRig()
+	g.preload(t, "41", shopWeb, "github.com/mia")
+	g.setState("41", domain.Running)
+	k := usedKeeper{heldKeeper: miasBox(state), used: make(chan domain.TaskID, 8)}
+	b := &fakeBoxes{result: result}
+	return k, b, g.toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList, d.Boxes, d.SSH = k, boxesOf{}, b, &heldLinks{} })
+}
+
+var ended = wire.BoxExecResult{Ended: true, Head: "hi\n", Bytes: 3}
+
+func TestAMakerRunsACommandInTheirOwnBoxWithNoTaskWorkingInIt(t *testing.T) {
+	k, b, srv := personExec(t, domain.HeldBoxRunning, ended)
+	text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": "api", "command": "echo hi"})
+	if isErr || took(text) != "hi\nexit 0 after Ts\n" {
+		t.Fatalf("error %v, text %q", isErr, text)
+	}
+	if !slices.Equal(b.asked, []domain.TaskID{"box-1", "box-1"}) || b.commands[0] != "echo hi" || b.execAsks[0] != "wait main 4 60" {
+		t.Errorf("asked %v, commands %q, then %q", b.asked, b.commands, b.execAsks)
+	}
+	if k.next(time.Second) != "box-1" {
+		t.Errorf("the exec was not noted as use of box-1")
+	}
+}
+
+func TestSomeoneElseIsRefusedAnExecWithTheWordsOfTheSSHDoor(t *testing.T) {
+	_, b, srv := personExec(t, domain.HeldBoxRunning, ended)
+	for _, name := range []string{"api", "api.moor", "nobody", "t99"} {
+		code, want := apiSays(t, srv.URL, "ben.session", http.MethodGet, "/api/ssh/"+name, "")
+		text, isErr := asPerson(t, srv, "ben.session", "box_exec", map[string]any{"name": name, "command": "echo hi"})
+		if code != http.StatusNotFound || !isErr || text != want+"\n" {
+			t.Errorf("%s: ssh said %d %q, box_exec %v %q", name, code, want, isErr, text)
+		}
+	}
+	if len(b.commands) != 0 {
+		t.Errorf("a refused caller started %q", b.commands)
+	}
+}
+
+func TestAnExecWakesAnAsleepBoxOfTheCallerFirstAndRefusesWhenTheHostHasNoRoom(t *testing.T) {
+	k, b, srv := personExec(t, domain.HeldBoxAsleep, ended)
+	if text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": "api", "command": "echo hi"}); isErr || !strings.HasPrefix(text, "hi\n") {
+		t.Fatalf("error %v, text %q", isErr, text)
+	}
+	if !slices.Equal(k.asked, []string{"wake box-1"}) || len(b.commands) != 1 {
+		t.Errorf("woke %q, started %q", k.asked, b.commands)
+	}
+	k.err = domain.BoxRefusal("No host has a free slot for Box api.")
+	text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": "api", "command": "echo again"})
+	if !isErr || text != "No host has a free slot for Box api.\n" || len(b.commands) != 1 {
+		t.Errorf("with no room: error %v, %q, started %q", isErr, text, b.commands)
+	}
+}
+
+func TestATaskNumberRunsACommandInTheBoxesOfATaskTheCallerMaySee(t *testing.T) {
+	_, b, srv := personExec(t, domain.HeldBoxRunning, ended)
+	for name, want := range map[string]string{"t41": "wait main 4 60", "t41-base": "wait base 4 60"} {
+		b.commands, b.execAsks = nil, nil
+		text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": name, "command": "echo hi"})
+		if isErr || !strings.HasPrefix(text, "hi\n") || len(b.execAsks) != 1 || b.execAsks[0] != want || b.asked[0] != "41" {
+			t.Errorf("%s: error %v, %q, asked %v then %q", name, isErr, text, b.asked, b.execAsks)
+		}
+	}
+	text, isErr := asPerson(t, srv, "cy.session", "box_exec", map[string]any{"name": "t41", "command": "echo hi"})
+	if _, want := apiSays(t, srv.URL, "cy.session", http.MethodGet, "/api/ssh/t41", ""); !isErr || text != want+"\n" || want != "no Box t41, or you may not enter it" {
+		t.Errorf("someone who may not see task 41: error %v, %q, ssh said %q", isErr, text, want)
+	}
+}
+
+func TestExecWaitAndKillReachTheExecBoxExecStarted(t *testing.T) {
+	k, b, srv := personExec(t, domain.HeldBoxRunning, wire.BoxExecResult{Head: "tick\n", Bytes: 5})
+	text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": "api", "command": "sleep 99", "wait_seconds": 0})
+	if isErr || !strings.Contains(text, `still running after 0s, exec 4`) || !strings.Contains(text, `box_exec_wait {"name":"api","exec":4,"after_bytes":5}`) {
+		t.Fatalf("error %v, text %q", isErr, text)
+	}
+	text, isErr = asPerson(t, srv, "mia.session", "box_exec_wait", map[string]any{"name": "api", "exec": 4, "wait_seconds": 7, "after_bytes": 5})
+	if isErr || !strings.Contains(text, "still running after") {
+		t.Fatalf("wait: error %v, text %q", isErr, text)
+	}
+	b.result = wire.BoxExecResult{Ended: true, ExitCode: 137, Head: "tick\n", Bytes: 5}
+	text, isErr = asPerson(t, srv, "mia.session", "box_exec_kill", map[string]any{"name": "api", "exec": 4})
+	if isErr || took(text) != "tick\nexit 137 after Ts\n" {
+		t.Fatalf("kill: error %v, text %q", isErr, text)
+	}
+	want := []string{"wait main 4 0", "wait main 4 7", "kill main 4"}
+	if !slices.Equal(b.execAsks, want) || !slices.Equal(b.asked, []domain.TaskID{"box-1", "box-1", "box-1", "box-1"}) {
+		t.Errorf("asked %v then %q, want %q", b.asked, b.execAsks, want)
+	}
+	if k.next(time.Second) != "box-1" {
+		t.Errorf("no use of box-1 was noted")
+	}
 }

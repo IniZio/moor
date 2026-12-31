@@ -3,11 +3,27 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
-// addBoxTools gives a person's own agent the Boxes list, as GET /api/boxes answers it.
+type boxNewArgs struct {
+	Name       string `json:"name,omitempty" jsonschema:"the new Box's name; left out, moor picks one"`
+	SleepAfter string `json:"sleep_after,omitempty" jsonschema:"how long the Box may sit idle before it sleeps, such as 30m or 2h, or 0 to never; left out, moor's default"`
+}
+
+type boxNamedArgs struct {
+	Name string `json:"name" jsonschema:"the Box's name, or its id"`
+}
+
+// addBoxTools gives a person's own agent the Boxes list as GET /api/boxes answers it, and the Boxes they hold as the
+// routes below /api/boxes serve them.
 func (p personScope) addBoxTools(s *server, m *mcp.Server) {
 	if s.deps.BoxList == nil {
 		return
@@ -25,4 +41,111 @@ func (p personScope) addBoxTools(s *server, m *mcp.Server) {
 			}
 			return toolText(string(body) + "\n"), nil, nil
 		})
+	if s.deps.HeldBoxes == nil {
+		return
+	}
+	p.addHeldTools(s, m)
+	if s.deps.Boxes != nil {
+		s.addExecTools(m, p.execTarget(s), execDescriptions{
+			"Run a command in a Box you may enter and wait up to wait_seconds for it to end. name is what ssh takes before .moor: " +
+				"a Box you made, t41 for task 41's Box, or t41-base for its Box base. An asleep Box of yours wakes first. " +
+				"A command still running then runs on: the answer gives its exec id for box_exec_wait and box_exec_kill.",
+			"Wait again up to wait_seconds for an exec box_exec started to end, and show its output past after_bytes.",
+			"Stop an exec box_exec started, with every process it started, and show how it ended.",
+		})
+	}
+}
+
+func (p personScope) addHeldTools(s *server, m *mcp.Server) {
+	mcp.AddTool(m, &mcp.Tool{Name: "box_new", Description: "Make a Box of your own, as POST /api/boxes does, and answer it as box_list shows it."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in boxNewArgs) (*mcp.CallToolResult, any, error) {
+			ctx = p.in(ctx)
+			name := strings.TrimSpace(in.Name)
+			var b domain.Box
+			var after *time.Duration
+			var err error
+			if in.SleepAfter != "" {
+				var d time.Duration
+				if d, err = domain.ParseSleepAfter(in.SleepAfter); err == nil {
+					after = &d
+				}
+			}
+			if err == nil {
+				b, err = s.makeHeld(ctx, name, after)
+			}
+			if err != nil {
+				return boxAnswer(err, name, "")
+			}
+			body, err := json.Marshal(s.madeRow(ctx, b))
+			if err != nil {
+				return nil, nil, fmt.Errorf("write the Box: %w", err)
+			}
+			return toolText(string(body) + "\n"), nil, nil
+		})
+	for _, c := range []struct {
+		name, what, done string
+		act              func(context.Context, domain.Person, string) error
+	}{
+		{"box_sleep", "Put a Box of yours to sleep", "sleeps", s.deps.HeldBoxes.SleepHeldBox},
+		{"box_start", "Start a Box of yours that sleeps", "starts", s.deps.HeldBoxes.StartHeldBox},
+		{"box_delete", "Delete a Box of yours", "is deleted", s.deps.HeldBoxes.DeleteBox},
+	} {
+		mcp.AddTool(m, &mcp.Tool{Name: c.name, Description: c.what + ", as the route of the same name below /api/boxes does."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in boxNamedArgs) (*mcp.CallToolResult, any, error) {
+				ctx = p.in(ctx)
+				return boxAnswer(c.act(ctx, personOf(ctx), in.Name), in.Name, fmt.Sprintf("Box %s %s.\n", in.Name, c.done))
+			})
+	}
+}
+
+// boxAnswer is a tool's answer to a Box call that ended with err: the sentence the API refuses with, else done.
+func boxAnswer(err error, name, done string) (*mcp.CallToolResult, any, error) {
+	if _, why := boxRefusal(err, name); why != "" {
+		return toolRefusal(why + "\n"), nil, nil
+	}
+	if errors.Is(err, domain.ErrNotFound) {
+		return toolRefusal("You have no Box " + name + ".\n"), nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return toolText(done), nil, nil
+}
+
+// execTarget reads the name an exec tool takes as ssh does, and wakes an asleep Box of the caller for a command to run.
+func (p personScope) execTarget(s *server) execResolver {
+	return func(ctx context.Context, raw string, wait *int, op string) (execTarget, string, error) {
+		ctx = p.in(ctx)
+		door, err := s.enterable(ctx, raw)
+		var refusal domain.BoxRefusal
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			return execTarget{}, noBoxWords(raw) + "\n", nil
+		case errors.As(err, &refusal):
+			return execTarget{}, string(refusal) + "\n", nil
+		case err != nil:
+			return execTarget{}, "", err
+		}
+		secs, why := execWaitOf(wait)
+		if why != "" {
+			return execTarget{}, why, nil
+		}
+		tg := execTarget{id: door.id, box: door.box, as: raw, wait: secs, used: func() {}}
+		if door.held == nil {
+			return tg, "", nil
+		}
+		b := *door.held
+		tg.used = func() { s.deps.HeldBoxes.BoxUsed(ctx, b.Key) }
+		if b.State != domain.HeldBoxAsleep {
+			return tg, "", nil
+		}
+		if op != "start" {
+			return execTarget{}, fmt.Sprintf(notRunning[domain.BoxAsleep], b.Name), nil
+		}
+		err = s.deps.HeldBoxes.WakeBox(ctx, b.Key)
+		if _, why := s.heldUnreachable(ctx, b, err); why != "" {
+			return execTarget{}, why + "\n", nil
+		}
+		return tg, "", err
+	}
 }
