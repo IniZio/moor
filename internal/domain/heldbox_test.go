@@ -77,18 +77,22 @@ func TestWhoMayStartATaskInAHeldBoxNowAndWhyNot(t *testing.T) {
 		by   Person
 		want string
 		is   error
+		wait bool
 	}{
-		{"running with no task", box(HeldBoxRunning, ""), "kai", "", nil},
-		{"asleep with no task", box(HeldBoxAsleep, ""), "kai", "", nil},
-		{"asked by another person", box(HeldBoxRunning, ""), "ann", "", ErrNotBoxOwner},
-		{"being made", box(HeldBoxCreating, ""), "kai", "Box api is still being made, so a task cannot start in it yet.", nil},
-		{"failed", box(HeldBoxFailed, ""), "kai", "Box api failed, so a task cannot start in it: no image", nil},
-		{"stopped", box(HeldBoxStopped, ""), "kai", "Box api is stopped, so a task cannot start in it.", nil},
-		{"deleted", box(HeldBoxDeleted, ""), "kai", "", ErrNotFound},
-		{"running with a task working in it", box(HeldBoxRunning, "41"), "kai", "Box api has task 41 working in it. Start this task once that one ends, or in another Box.", nil},
-		{"asleep with a task working in it", box(HeldBoxAsleep, "41"), "kai", "Box api has task 41 working in it. Start this task once that one ends, or in another Box.", nil},
+		{"running with no task", box(HeldBoxRunning, ""), "kai", "", nil, false},
+		{"asleep with no task", box(HeldBoxAsleep, ""), "kai", "", nil, false},
+		{"asked by another person", box(HeldBoxRunning, ""), "ann", "", ErrNotBoxOwner, false},
+		{"being made", box(HeldBoxCreating, ""), "kai", "Box api is still being made, so a task cannot start in it yet.", nil, false},
+		{"failed", box(HeldBoxFailed, ""), "kai", "Box api failed, so a task cannot start in it: no image", nil, false},
+		{"stopped", box(HeldBoxStopped, ""), "kai", "Box api is stopped, so a task cannot start in it.", nil, false},
+		{"deleted", box(HeldBoxDeleted, ""), "kai", "", ErrNotFound, false},
+		{"running with a task working in it", box(HeldBoxRunning, "41"), "kai", "Box api has task 41 working in it. Start this task with wait and it starts when that one ends, or start it in another Box.", nil, false},
+		{"asleep with a task working in it", box(HeldBoxAsleep, "41"), "kai", "Box api has task 41 working in it. Start this task with wait and it starts when that one ends, or start it in another Box.", nil, false},
+		{"running with a task working in it, to wait", box(HeldBoxRunning, "41"), "kai", "", nil, true},
+		{"failed with a task waiting", box(HeldBoxFailed, ""), "kai", "Box api failed, so a task cannot start in it: no image", nil, true},
+		{"another person's with a task working in it, to wait", box(HeldBoxRunning, "41"), "ann", "", ErrNotBoxOwner, true},
 	} {
-		err := c.b.Claimable(c.by)
+		err := c.b.Claimable(c.by, c.wait)
 		if c.is != nil {
 			if !errors.Is(err, c.is) {
 				t.Errorf("%s: %v, want %v", c.name, err, c.is)

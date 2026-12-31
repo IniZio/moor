@@ -12,9 +12,10 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// BoxToStartIn is by's Box ref, its id or a name by holds, when a task by starts may work in it now, else why not: a
-// domain.BoxRefusal, domain.ErrNotBoxOwner, or domain.ErrNotFound for a Box by holds none of.
-func (c *Control) BoxToStartIn(ctx context.Context, by domain.Person, ref string) (domain.Box, error) {
+// BoxToStartIn is by's Box ref, its id or a name by holds, when a task by starts may work in it now, or with wait queues
+// behind the task working in it, else why not: a domain.BoxRefusal, domain.ErrNotBoxOwner, or domain.ErrNotFound for a
+// Box by holds none of.
+func (c *Control) BoxToStartIn(ctx context.Context, by domain.Person, ref string, wait bool) (domain.Box, error) {
 	if c.cfg.Boxes == nil {
 		return domain.Box{}, fmt.Errorf("box %q: %w", ref, domain.ErrNotFound)
 	}
@@ -22,7 +23,7 @@ func (c *Control) BoxToStartIn(ctx context.Context, by domain.Person, ref string
 	if err != nil {
 		return b, err
 	}
-	if err := b.Claimable(by); err != nil {
+	if err := b.Claimable(by, wait); err != nil {
 		return b, err //nolint:wrapcheck // its error is the sentence a person reads
 	}
 	m, err := c.cfg.Store.Machine(ctx, b.Host)

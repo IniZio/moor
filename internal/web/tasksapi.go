@@ -57,7 +57,10 @@ const (
 	maxListLimit = 1000
 )
 
-const msgEmptyPrompt = "Write what the agent should do first."
+const (
+	msgEmptyPrompt = "Write what the agent should do first."
+	msgWaitNoBox   = "Wait is for a Box that has a task in it: name that Box with box, or leave wait out."
+)
 
 func notAllowed(path domain.RepoPath) string { return domain.NotInstalled(path) }
 
@@ -217,18 +220,23 @@ type startBody struct {
 	Forge []string `json:"forge"`
 	// Box is the caller's held Box the task works in, its name or id; empty for a task with Boxes of its own.
 	Box string `json:"box"`
+	// Wait lets the task queue behind the task working in Box, to start when that one ends, rather than be refused.
+	Wait bool `json:"wait"`
 }
 
 // BoxStarts finds the held Box a person's task may start in now, and has the copy that holds its host's link start
 // the tasks queued in its Boxes at once. Left nil, no start names a Box.
 type BoxStarts interface {
-	BoxToStartIn(ctx context.Context, by domain.Person, ref string) (domain.Box, error)
+	BoxToStartIn(ctx context.Context, by domain.Person, ref string, wait bool) (domain.Box, error)
 	TakeBoxes(ctx context.Context, host domain.RunnerID)
 }
 
 // startBox is the held Box in names that its caller may start a task in, a zero Box for none, or why not.
 func (s *server) startBox(ctx context.Context, in startBody) (domain.Box, error) {
 	ref := strings.TrimSpace(in.Box)
+	if ref == "" && in.Wait {
+		return domain.Box{}, refusedStart(msgWaitNoBox)
+	}
 	if ref == "" {
 		return domain.Box{}, nil
 	}
@@ -236,7 +244,7 @@ func (s *server) startBox(ctx context.Context, in startBody) (domain.Box, error)
 	if s.deps.BoxStarts == nil {
 		return domain.Box{}, notFound
 	}
-	b, err := s.deps.BoxStarts.BoxToStartIn(ctx, personOf(ctx), ref)
+	b, err := s.deps.BoxStarts.BoxToStartIn(ctx, personOf(ctx), ref, in.Wait)
 	var refused domain.BoxRefusal
 	switch {
 	case errors.As(err, &refused):
@@ -363,10 +371,11 @@ func (s *server) startID(ctx context.Context, key string) (domain.TaskID, error)
 	return keyedTaskID(personOf(ctx), key), nil
 }
 
-// begun is a task a start made, with the held Box it works in.
+// begun is a task a start made, with the held Box it works in and, when it waits for that Box, the task it waits behind.
 type begun struct {
 	domain.Task
-	box domain.Box
+	box    domain.Box
+	behind domain.TaskID
 }
 
 // beginTask is the one way a person's task starts, for the HTTP API and the MCP tool: the same checks and refusals,
@@ -415,7 +424,11 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (begun
 	if box.Key != "" {
 		s.deps.BoxStarts.TakeBoxes(ctx, box.Host)
 	}
-	return begun{out.Task, box}, nil
+	behind := domain.TaskID("")
+	if in.Wait {
+		behind = box.Task
+	}
+	return begun{out.Task, box, behind}, nil
 }
 
 func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
@@ -440,6 +453,9 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		reply := map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: started.Task}, s.namesOf(r.Context()))}
 		if started.box.Key != "" {
 			reply["box"] = started.box.Name
+		}
+		if started.behind != "" {
+			reply["waits_behind"] = started.behind
 		}
 		writeJSON(w, http.StatusCreated, reply)
 		return

@@ -113,6 +113,14 @@ func TestATaskStartedInAnAsleepHeldBoxWakesItAndReadsItsFile(t *testing.T) {
 // for the API's repository check, and waits for the Box's host to run it.
 func startInBox(t *testing.T, l *lazyTask, key domain.TaskID) domain.TaskID {
 	t.Helper()
+	id := queueInBox(t, l, key)
+	eventually(t, 3*time.Minute, "the task in Box "+string(key)+" running", taskIs(t, l.db, id, domain.Running))
+	return id
+}
+
+// queueInBox queues Mia's task in her Box key as a start that waits does, and returns at once.
+func queueInBox(t *testing.T, l *lazyTask, key domain.TaskID) domain.TaskID {
+	t.Helper()
 	ctx := context.Background()
 	id, err := l.db.NextTaskID(ctx)
 	must(t, err)
@@ -121,6 +129,38 @@ func startInBox(t *testing.T, l *lazyTask, key domain.TaskID) domain.TaskID {
 		Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}},
 	})
 	must(t, err)
-	eventually(t, 3*time.Minute, "the task in Box "+string(key)+" running", taskIs(t, l.db, id, domain.Running))
 	return id
+}
+
+// A first task works in a held Box and writes a file there. A second, started with wait, queues behind it and does not
+// run while the first works; once the first is ended it starts in the Box and reads the first one's file.
+func TestATaskStartedWithWaitInABusyHeldBoxStartsWhenTheFirstEndsAndReadsItsFile(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}})
+	portal := headerProxy(t, l.pt.addr, "Mia")
+	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
+	must(t, err)
+	_ = resp.Body.Close()
+	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
+	must(t, err)
+	first := startInBox(t, l, b.Key)
+	got := playTools(t, l.prefix+"-"+string(first)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "echo first > /workspace/first.txt"})+held, 1)
+	wantText(t, "box_exec main in the first task", got[0], `^exit 0 after `)
+	second := queueInBox(t, l, b.Key)
+	time.Sleep(10 * time.Second)
+	if st, err := l.db.Load(context.Background(), second); err != nil || st.State != domain.Queued {
+		t.Fatalf("the waiting task is %s, %v while the first works, want queued", st.State, err)
+	}
+	_, err = l.svc.End(context.Background(), first)
+	must(t, err)
+	eventually(t, 3*time.Minute, "the waiting task running", taskIs(t, l.db, second, domain.Running))
+	got = playTools(t, l.prefix+"-"+string(second)+"-desk", call("box_exec", map[string]any{"name": "main", "command": "cat /workspace/first.txt"})+held, 1)
+	wantText(t, "box_exec main in the second task", got[0], `^first\nexit 0 after `)
+	_, err = l.svc.Cancel(context.Background(), second)
+	must(t, err)
+	eventually(t, 2*time.Minute, "Box api given back", func() bool {
+		got, err := l.db.BoxByKey(context.Background(), b.Key)
+		return err == nil && got.Task == ""
+	})
+	l.cancel(t)
 }
