@@ -137,6 +137,7 @@ func (p personScope) addTools(_ context.Context, s *server, m *mcp.Server) {
 	p.addRunTools(s, m)
 	p.addTaskTools(s, m)
 	p.addRepositoryTools(s, m)
+	p.addBoxTools(s, m)
 }
 
 func (p personScope) list(ctx context.Context, s *server, in taskListArgs) (*mcp.CallToolResult, any, error) {

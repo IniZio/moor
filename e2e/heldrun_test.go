@@ -109,6 +109,48 @@ func TestATaskStartedInAnAsleepHeldBoxWakesItAndReadsItsFile(t *testing.T) {
 	l.cancel(t)
 }
 
+// A person's own agent makes a Box over MCP and runs a command in it with no task there: the command starts in
+// /workspace, as ssh does, and box_exec_wait reaches the same exec. Once a task works in the Box the same name still
+// runs commands, and the agent deletes the Box at the end.
+func TestAPersonsAgentRunsCommandsInAHeldBoxWithNoTaskAndWhileATaskWorksInIt(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}})
+	var minted struct{ Token string }
+	l.pt.call(t, "POST", "/api/service-tokens", map[string]string{"name": "e2e"}, &minted)
+	endpoint := "http://" + l.pt.addr + "/mcp"
+	tool := func(name string, args map[string]any) string { return callTool(t, endpoint, minted.Token, name, args) }
+	tool("box_new", map[string]any{"name": "ops"})
+	eventually(t, 3*time.Minute, "Box ops running with its ssh name", func() bool { return strings.Contains(tool("box_list", nil), `"ssh":"ops.moor"`) })
+	b, err := l.db.BoxNamed(context.Background(), domain.ServicePerson("e2e"), "ops")
+	must(t, err)
+
+	ran := tool("box_exec", map[string]any{"name": "ops", "command": "pwd; echo hi"})
+	if !strings.HasPrefix(ran, "/workspace\nhi\nexit 0 after ") {
+		t.Fatalf("box_exec in Box ops with no task answers %q, want /workspace, hi and exit 0", ran)
+	}
+	waited := tool("box_exec_wait", map[string]any{"name": "ops", "exec": 1})
+	if !strings.HasPrefix(waited, "/workspace\nhi\nexit 0 after ") {
+		t.Fatalf("box_exec_wait on exec 1 answers %q, want the same output and exit 0", waited)
+	}
+
+	id := startInBox(t, l, b.Key)
+	again := tool("box_exec", map[string]any{"name": "ops", "command": "echo still; ls /share >/dev/null 2>&1; echo done"})
+	if !strings.HasPrefix(again, "still\ndone\nexit 0 after ") {
+		t.Fatalf("box_exec in Box ops while task %s works answers %q", id, again)
+	}
+	t.Logf("no task: %q; waited: %q; while task %s works: %q", ran, waited, id, again)
+	_, err = l.svc.Cancel(context.Background(), id)
+	must(t, err)
+	eventually(t, 2*time.Minute, "Box ops given back", func() bool {
+		got, err := l.db.BoxByKey(context.Background(), b.Key)
+		return err == nil && got.Task == ""
+	})
+	if gone := tool("box_delete", map[string]any{"name": "ops"}); gone != "Box ops is deleted.\n" {
+		t.Errorf("box_delete answers %q", gone)
+	}
+	eventually(t, time.Minute, "Box ops gone from the list", func() bool { return !strings.Contains(tool("box_list", nil), `"ssh":"ops.moor"`) })
+	l.cancel(t)
+}
+
 // startInBox queues Mia's task in her Box key as POST /api/tasks with a box does, the lazy rig having no GitHub App
 // for the API's repository check, and waits for the Box's host to run it.
 func startInBox(t *testing.T, l *lazyTask, key domain.TaskID) domain.TaskID {

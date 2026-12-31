@@ -2,6 +2,7 @@ package machine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -12,14 +13,14 @@ import (
 // the desk reads its output and exit code from. The runner refuses a Box the task never made or that is stopped.
 func (c *Control) BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error) {
 	var out wire.BoxExecStarted
-	h, t, l, err := c.execHolder(ctx, id)
+	h, t, f, err := c.execHolder(ctx, id)
 	if err != nil {
 		return out, err
 	}
 	if err := h.savingRefusal(ctx, t); err != nil {
 		return out, err
 	}
-	if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: l.fence, Name: name.Field(), Command: command, Dir: t.BoxDir()}, &out); err != nil {
+	if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: f, Name: name.Field(), Command: command, Dir: t.BoxDir()}, &out); err != nil {
 		return out, fmt.Errorf("exec in Box %s of %s: %w", name, id, err)
 	}
 	return out, nil
@@ -29,11 +30,11 @@ func (c *Control) BoxExec(ctx context.Context, id domain.TaskID, name domain.Box
 // when its Box restarted while it ran, or still running.
 func (c *Control) BoxExecWait(ctx context.Context, id domain.TaskID, name domain.BoxName, n, seconds int) (wire.BoxExecResult, error) {
 	var out wire.BoxExecResult
-	h, _, l, err := c.execHolder(ctx, id)
+	h, _, f, err := c.execHolder(ctx, id)
 	if err != nil {
 		return out, err
 	}
-	if err := call(ctx, h.link, wire.KindBoxExecWait, wire.BoxExecWait{Fence: l.fence, Name: name.Field(), N: n, WaitSeconds: seconds}, &out); err != nil {
+	if err := call(ctx, h.link, wire.KindBoxExecWait, wire.BoxExecWait{Fence: f, Name: name.Field(), N: n, WaitSeconds: seconds}, &out); err != nil {
 		return out, fmt.Errorf("wait for exec %d in Box %s of %s: %w", n, name, id, err)
 	}
 	return out, nil
@@ -43,24 +44,41 @@ func (c *Control) BoxExecWait(ctx context.Context, id domain.TaskID, name domain
 // ended, as BoxExecWait does. An exec that already ended is given as it stands.
 func (c *Control) BoxExecKill(ctx context.Context, id domain.TaskID, name domain.BoxName, n int) (wire.BoxExecResult, error) {
 	var out wire.BoxExecResult
-	h, _, l, err := c.execHolder(ctx, id)
+	h, _, f, err := c.execHolder(ctx, id)
 	if err != nil {
 		return out, err
 	}
-	if err := call(ctx, h.link, wire.KindBoxExecKill, wire.BoxExecKill{Fence: l.fence, Name: name.Field(), N: n}, &out); err != nil {
+	if err := call(ctx, h.link, wire.KindBoxExecKill, wire.BoxExecKill{Fence: f, Name: name.Field(), N: n}, &out); err != nil {
 		return out, fmt.Errorf("kill exec %d in Box %s of %s: %w", n, name, id, err)
 	}
 	return out, nil
 }
 
-func (c *Control) execHolder(ctx context.Context, id domain.TaskID) (*holding, domain.Task, boxLaunch, error) {
-	h, err := c.holder(ctx, id)
+// execHolder is the link and launch that run the Boxes of id, a task's or a held Box's, and the task, which is none for
+// a held Box no task works in.
+func (c *Control) execHolder(ctx context.Context, id domain.TaskID) (*holding, domain.Task, wire.Fence, error) {
+	host, f, err := c.boxesOf(ctx, id)
 	if err != nil {
-		return nil, domain.Task{}, boxLaunch{}, err
+		return nil, domain.Task{}, wire.Fence{}, err
+	}
+	h, ok := c.held(host)
+	if !ok {
+		return nil, domain.Task{}, wire.Fence{}, fmt.Errorf("box of %s: the link moved off this replica: %w", id, domain.ErrLinkMoving)
 	}
 	if h.proto < wire.ProtoBoxExec {
-		return nil, domain.Task{}, boxLaunch{}, fmt.Errorf("box of %s: its runner speaks protocol %d, before %d, which runs commands in a Box: %w: %w", id, h.proto, wire.ProtoBoxExec, domain.ErrOldRunner, domain.ErrRefused)
+		return nil, domain.Task{}, wire.Fence{}, fmt.Errorf("box of %s: its runner speaks protocol %d, before %d, which runs commands in a Box: %w: %w", id, h.proto, wire.ProtoBoxExec, domain.ErrOldRunner, domain.ErrRefused)
 	}
-	t, l, err := h.launchHere(ctx, id)
-	return h, t, l, err
+	t, err := c.cfg.Store.Load(ctx, id)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return h, domain.Task{}, f, nil
+	case err != nil:
+		return nil, t, f, fmt.Errorf("box of %s: %w", id, err)
+	case !t.State.HasSession():
+		return nil, t, f, fmt.Errorf("box of %s: the task is no longer running here: %w", id, domain.ErrNoSession)
+	}
+	if err := c.slotGivenUp(ctx, t); err != nil {
+		return nil, t, f, fmt.Errorf("box of %s: %w", id, err)
+	}
+	return h, t, f, nil
 }
