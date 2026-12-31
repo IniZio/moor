@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -228,5 +229,53 @@ func TestExecWaitAndKillReachTheExecBoxExecStarted(t *testing.T) {
 	}
 	if k.next(time.Second) != "box-1" {
 		t.Errorf("no use of box-1 was noted")
+	}
+}
+
+func TestAnExecInABoxThatIsNotUpIsRefusedInTheWordsOfTheSSHDoor(t *testing.T) {
+	for _, state := range []domain.HeldBoxState{domain.HeldBoxCreating, domain.HeldBoxFailed, domain.HeldBoxStopped} {
+		_, b, srv := personExec(t, state, ended)
+		code, want := apiSays(t, srv.URL, "mia.session", http.MethodGet, "/api/ssh/api", "")
+		for tool, args := range map[string]map[string]any{
+			"box_exec": {"name": "api", "command": "echo hi"}, "box_exec_wait": {"name": "api", "exec": 1}, "box_exec_kill": {"name": "api", "exec": 1},
+		} {
+			text, isErr := asPerson(t, srv, "mia.session", tool, args)
+			if code != http.StatusConflict || want == "" || !isErr || strings.TrimSpace(text) != want {
+				t.Errorf("%s in a %s Box: ssh said %d %q, the tool %v %q", tool, state, code, want, isErr, text)
+			}
+		}
+		if len(b.commands) != 0 || len(b.execAsks) != 0 {
+			t.Errorf("a %s Box was asked %q then %q", state, b.commands, b.execAsks)
+		}
+	}
+}
+
+func TestAWaitOrAKillOnAnAsleepBoxAnswersASentenceAndLeavesItAsleep(t *testing.T) {
+	k, b, srv := personExec(t, domain.HeldBoxAsleep, ended)
+	for _, tool := range []string{"box_exec_wait", "box_exec_kill"} {
+		text, isErr := asPerson(t, srv, "mia.session", tool, map[string]any{"name": "api", "exec": 1})
+		if !isErr || text != "Box api is asleep; box_start wakes it as it was\n" {
+			t.Errorf("%s: error %v, %q", tool, isErr, text)
+		}
+	}
+	if len(k.asked) != 0 || len(b.execAsks) != 0 {
+		t.Errorf("the Box was woken %q or asked %q", k.asked, b.execAsks)
+	}
+}
+
+func TestAPersonWithNoHeldBoxesSeesBoxListAlone(t *testing.T) {
+	srv := newPersonRig().toolPortal(t, func(_ *Config, d *Deps) { d.BoxList = boxesOf{} })
+	got, err := agent(t, srv, "mia.session").ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tool := range got.Tools {
+		if strings.HasPrefix(tool.Name, "box_") {
+			names = append(names, tool.Name)
+		}
+	}
+	if !slices.Equal(names, []string{"box_list"}) {
+		t.Errorf("with no held Boxes a person is offered %v", names)
 	}
 }
