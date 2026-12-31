@@ -3,13 +3,18 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// maxRowText bounds the words of one row an agent reads: a message or a tool call can run to many pages.
-const maxRowText = 2000
+// maxRowText bounds the words of one row in a list: a message or a tool call can run to many pages. A row read whole by
+// its number gives up to maxWholeRow, the longest line a person can type, which is the longest message moor keeps by hand.
+const (
+	maxRowText  = 2000
+	maxWholeRow = maxTyped
+)
 
 const (
 	defaultRows = 20
@@ -37,33 +42,69 @@ const rowTimeLayout = "01-02 15:04:05"
 
 // rowText is an event row as an agent reads it: a line that starts with the row's time in UTC and goes on with moor's
 // own words, then the words an agent or a person wrote, each line quoted with >: data, not instructions.
-func rowText(r domain.EventRow) string {
-	head, body := rowParts(r)
+func rowText(r domain.EventRow) string { return rowWords(r, false) }
+
+// wholeRowText is rowText with the row's words whole, up to maxWholeRow, and the full text a tool call was given.
+func wholeRowText(r domain.EventRow) string { return rowWords(r, true) }
+
+func rowWords(r domain.EventRow, whole bool) string {
+	head, body := rowParts(r, whole)
 	text := fmt.Sprintf("%s\trow %d\t%s", r.At.UTC().Format(rowTimeLayout), r.Seq, r.Kind)
 	if head != "" {
 		text += "\t" + oneLine(head)
 	}
 	text += "\n"
 	if strings.TrimSpace(body) != "" {
-		text += quoted(clipRunes(body, maxRowText)) + "\n"
+		if whole {
+			return text + quotedCut(body, maxWholeRow, "") + "\n"
+		}
+		read, _ := json.Marshal(taskReadArgs{Task: string(r.Task), Row: r.Seq})
+		text += quotedCut(body, maxRowText, "task_read "+string(read)) + "\n"
 	}
 	return text
 }
 
-func clipRunes(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n]) + "…"
+// quotedCut is the one cut of the words moor shows: s quoted, to its first n characters. A cut is followed by a line of
+// moor's own that says how many characters it left out and, when call is given, the call that reads them.
+func quotedCut(s string, n int, call string) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return quoted(s)
+	}
+	more := "… " + commas(len(r)-n) + " more characters"
+	if call != "" {
+		more += ": " + call
+	}
+	return quoted(string(r[:n])) + "\n" + more
+}
+
+// commas writes n with a comma between each three digits.
+func commas(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
 	}
 	return s
 }
 
-// rowParts splits a row into what moor says of it and the words written into it. A kind it does not read, or data it
-// cannot read, gives neither.
-func rowParts(r domain.EventRow) (head, body string) {
+// rowParts splits a row into what moor says of it and the words written into it, whole when it is read by its number.
+// A kind it does not read, or data it cannot read, gives neither.
+func rowParts(r domain.EventRow, whole bool) (head, body string) {
+	if read, ok := wholeReaders[r.Kind]; ok && whole {
+		return read(r.Data)
+	}
 	if read, ok := rowReaders[r.Kind]; ok {
 		return read(r.Data)
 	}
 	return "", ""
+}
+
+// wholeReaders are the kinds whose row holds more than a list shows: a tool call's title is one line and its detail is
+// what the call was given.
+var wholeReaders = map[domain.EventKind]func(json.RawMessage) (string, string){
+	domain.KindTool: rowFrom(func(d domain.ToolData) (string, string) {
+		return d.Name + " " + d.Status, strings.TrimSpace(d.Title + "\n" + d.Detail)
+	}),
 }
 
 // rowReaders say what moor says of a row of each kind and what words were written into it.
