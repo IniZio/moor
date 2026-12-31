@@ -29,10 +29,12 @@ type Checkout struct {
 
 // CheckedOut is what a checkout gives: what was checked out, such as "main at 5f0e2b19c4d7", the whole hash of the
 // commit the work tree is at, and how it used the mirror, zero when none was asked for or the work tree was checked out before.
+// Kept says the work tree was checked out before.
 type CheckedOut struct {
 	What   string
 	Head   string
 	Mirror domain.MirrorCheckout
+	Kept   bool
 }
 
 // defaultBranch names the default branch from the packet trace of a fetch that also asked for HEAD, so the fetch's one
@@ -80,7 +82,7 @@ git config --global --add "$forge" "git@$host:"
 git config --global --add "$forge" "ssh://git@$host/"
 git config --global protocol.ssh.allow never
 git config --global protocol.git.allow never
-if [ -f .git/moor-checkout ]; then echo "moor-head $(git rev-parse HEAD)"; echo "$(cat .git/moor-checkout)$(cat .git/moor-left-out 2>/dev/null)"; exit 0; fi
+if [ -f .git/moor-checkout ]; then echo moor-kept; echo "moor-head $(git rev-parse HEAD)"; echo "$(cat .git/moor-checkout)$(cat .git/moor-left-out 2>/dev/null)"; exit 0; fi
 if [ -n "$mirror" ]; then
 	exec 3>&2 2>/tmp/moor-checkout.err
 	trap 'cat /tmp/moor-checkout.err >&3' EXIT
@@ -254,13 +256,36 @@ func (d *Docker) readerArgsAs(k Key, l layout, im Images, m mirrorMount, name st
 type checkoutRun struct {
 	what    string
 	head    string
+	kept    bool
 	fetched int64
 	stderr  string
 	exit    int
 	err     error
 }
 
-func (r checkoutRun) out() (CheckedOut, error) { return CheckedOut{What: r.what, Head: r.head}, r.err }
+func (r checkoutRun) out() (CheckedOut, error) {
+	return CheckedOut{What: r.what, Head: r.head, Kept: r.kept}, r.err
+}
+
+// parse reads moor's own lines of a checkout's output into r, and gives the others.
+func (r *checkoutRun) parse(out string) []string {
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		n, fetched := strings.CutPrefix(l, "moor-fetched ")
+		h, head := strings.CutPrefix(l, "moor-head ")
+		switch {
+		case fetched:
+			r.fetched, _ = strconv.ParseInt(n, 10, 64)
+		case head:
+			r.head = h
+		case l == "moor-kept":
+			r.kept = true
+		default:
+			lines = append(lines, l)
+		}
+	}
+	return lines
+}
 
 // runCheckout runs docker with args. Its error is git's own last lines when there are any.
 func runCheckout(ctx context.Context, args []string) checkoutRun {
@@ -269,16 +294,7 @@ func runCheckout(ctx context.Context, args []string) checkoutRun {
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err := cmd.Run()
 	r := checkoutRun{stderr: errOut.String()}
-	var lines []string
-	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
-		if n, ok := strings.CutPrefix(l, "moor-fetched "); ok {
-			r.fetched, _ = strconv.ParseInt(n, 10, 64)
-		} else if h, ok := strings.CutPrefix(l, "moor-head "); ok {
-			r.head = h
-		} else {
-			lines = append(lines, l)
-		}
-	}
+	lines := r.parse(out.String())
 	if err == nil {
 		r.what = strings.TrimSpace(strings.Join(lines, "\n"))
 		return r
