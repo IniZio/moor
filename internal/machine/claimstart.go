@@ -116,7 +116,7 @@ func (h *holding) noteQueued(ctx context.Context, t domain.Task, why string) {
 // A wake the host refuses fails t with why; the next pass gives the Box back. One the host did not do leaves t queued
 // in the Box it still holds, with a note, for the next pass.
 func (h *holding) wakeIn(ctx context.Context, w wakeLine) {
-	err := h.c.wake(ctx, w.t.InBox, true)
+	err := h.c.wake(ctx, w.t.InBox, wakeQueued)
 	var refused domain.BoxRefusal
 	switch {
 	case errors.As(err, &refused):

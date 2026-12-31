@@ -37,7 +37,7 @@ func (c *Control) BoxUsed(ctx context.Context, key domain.TaskID) {
 }
 
 // SleepHeldBox puts by's Box ref to sleep, at once when this replica holds its host's link and else on that link's next
-// pass. One asleep already is left.
+// pass. Its row notes the sleep as its owner's, so a reach into it does not wake it; one asleep already is only noted.
 func (c *Control) SleepHeldBox(ctx context.Context, by domain.Person, ref string) error {
 	b, err := c.ownBox(ctx, by, ref, domain.ActSleep)
 	if err != nil {
@@ -46,20 +46,20 @@ func (c *Control) SleepHeldBox(ctx context.Context, by domain.Person, ref string
 	if err := workedIn(b); err != nil {
 		return fmt.Errorf("sleep Box %s: %w", b.Key, err)
 	}
-	if b.State == domain.HeldBoxAsleep {
+	if b.State == domain.HeldBoxAsleep && !b.ReachWakes() {
 		return nil
 	}
-	if b.State != domain.HeldBoxRunning {
+	if b.State != domain.HeldBoxRunning && b.State != domain.HeldBoxAsleep {
 		return fmt.Errorf("sleep Box %s: %w", b.Key, domain.BoxRefusal(fmt.Sprintf("Box %s is %s and cannot sleep now.", b.Name, b.State)))
 	}
-	err = c.cfg.Boxes.MoveBox(ctx, b.Key, domain.HeldBoxRunning, domain.HeldBoxAsleep, "", c.cfg.Clock.Now())
+	err = c.cfg.Boxes.MoveBox(ctx, b.Key, b.State, domain.HeldBoxAsleep, domain.SleptByHand, c.cfg.Clock.Now())
 	if errors.Is(err, domain.ErrNotFound) {
 		return c.SleepHeldBox(ctx, by, ref)
 	}
 	if err != nil {
 		return fmt.Errorf("sleep Box %s: %w", b.Key, err)
 	}
-	if h, ok := c.held(b.Host); ok {
+	if h, ok := c.held(b.Host); ok && b.State == domain.HeldBoxRunning {
 		return h.sleepHeld(ctx, b.Key, false)
 	}
 	return nil
@@ -71,7 +71,7 @@ func (c *Control) StartHeldBox(ctx context.Context, by domain.Person, ref string
 	if err != nil {
 		return err
 	}
-	return c.WakeBox(ctx, b.Key)
+	return c.wake(ctx, b.Key, wakeStart)
 }
 
 func (c *Control) ownBox(ctx context.Context, by domain.Person, ref string, act domain.BoxAct) (domain.Box, error) {
@@ -91,13 +91,24 @@ func (c *Control) ownBox(ctx context.Context, by domain.Person, ref string, act 
 // WakeBox wakes the asleep held Box of key when its host has a free slot, and refuses with a domain.BoxRefusal naming
 // what holds the slots when it has none. Its row runs from then, so the Box holds its slot; this replica, when it holds
 // the host's link, starts its containers before it answers, and else the link's next pass does. A start the host did not
-// do puts the row back to sleep. Every wake comes here: an ssh's, a person's Start, and a task's queued in the Box.
+// do puts the row back to sleep. WakeBox is a person's reach into the Box, by ssh or exec, which a Box its owner put to
+// sleep refuses, naming the start that wakes it.
 func (c *Control) WakeBox(ctx context.Context, key domain.TaskID) error {
-	return c.wake(ctx, key, false)
+	return c.wake(ctx, key, wakeReach)
 }
 
-// wake is WakeBox, with roomed when the caller's pass kept the slot already, as for a task queued in the Box.
-func (c *Control) wake(ctx context.Context, key domain.TaskID, roomed bool) error {
+// waker is what asks a wake: a person's reach into the Box, a start, or a task queued in the Box, whose pass kept the
+// slot already.
+type waker int
+
+const (
+	wakeReach waker = iota
+	wakeStart
+	wakeQueued
+)
+
+// wake is the one place every wake comes to.
+func (c *Control) wake(ctx context.Context, key domain.TaskID, by waker) error {
 	b, err := c.heldRow(ctx, key)
 	if err != nil {
 		return err
@@ -108,14 +119,17 @@ func (c *Control) wake(ctx context.Context, key domain.TaskID, roomed bool) erro
 	if b.State != domain.HeldBoxAsleep {
 		return fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(fmt.Sprintf("Box %s is %s and cannot be started now.", b.Name, b.State)))
 	}
-	if !roomed {
+	if by == wakeReach && !b.ReachWakes() {
+		return fmt.Errorf("wake Box %s: %w", key, domain.BoxRefusal(fmt.Sprintf("Box %s was put to sleep; moor box start %s wakes it.", b.Name, b.Name)))
+	}
+	if by != wakeQueued {
 		if err := c.wakeRefusal(ctx, b); err != nil {
 			return err
 		}
 	}
 	err = c.cfg.Boxes.MoveBox(ctx, key, domain.HeldBoxAsleep, domain.HeldBoxRunning, "", c.cfg.Clock.Now())
 	if errors.Is(err, domain.ErrNotFound) {
-		return c.wake(ctx, key, roomed)
+		return c.wake(ctx, key, by)
 	}
 	if err != nil {
 		return fmt.Errorf("wake Box %s: %w", key, err)

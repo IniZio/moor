@@ -303,6 +303,18 @@ func TestAWaitOrAKillOnAnAsleepBoxAnswersASentenceAndLeavesItAsleep(t *testing.T
 	}
 }
 
+func TestAnExecInABoxItsOwnerPutToSleepAnswersASentenceAndLeavesItAsleep(t *testing.T) {
+	k, b, srv := personExec(t, domain.HeldBoxAsleep, ended)
+	k.boxes[0].Reason = domain.SleptByHand
+	text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": "api", "command": "echo hi"})
+	if !isErr || text != "Box api is asleep; box_start wakes it as it was\n" {
+		t.Errorf("box_exec: error %v, %q", isErr, text)
+	}
+	if len(k.asked) != 0 || len(b.execAsks) != 0 || len(b.commands) != 0 {
+		t.Errorf("the Box was woken %q or asked %q", k.asked, b.execAsks)
+	}
+}
+
 func TestAPersonWithNoHeldBoxesSeesBoxListAlone(t *testing.T) {
 	srv := newPersonRig().toolPortal(t, func(_ *Config, d *Deps) { d.BoxList = boxesOf{} })
 	got, err := agent(t, srv, "mia.session").ListTools(context.Background(), nil)

@@ -132,14 +132,19 @@ func TestTheOwnerPutsABoxToSleepAndStartsItTwiceAndNoOneElseMay(t *testing.T) {
 	}
 }
 
-func TestSSHToAnAsleepBoxWakesItThenEntersIt(t *testing.T) {
+func TestSSHToABoxAsleepAfterNoUseWakesItThenEntersIt(t *testing.T) {
 	ctx := context.Background()
 	k, b := heldSleepRig(t, time.Hour)
+	k.clock.Advance(61 * time.Minute)
+	k.pass()
+	if k.heldState(b.Key) != domain.HeldBoxAsleep {
+		t.Fatalf("after an hour with no use the row is %s, want asleep", k.heldState(b.Key))
+	}
+	linked := k.h.c.cfg.Store.(roomed)
+	linked.m.HeardAt = k.clock.Now()
+	k.h.c.cfg.Store = linked
 	l := &sshLink{fakeLink: k.link}
 	k.h.link = l
-	if err := k.h.c.SleepHeldBox(ctx, "kai", "api"); err != nil {
-		t.Fatal(err)
-	}
 	if _, here, err := k.h.c.TermHolder(ctx, b.Key); err != nil || !here {
 		t.Fatalf("the asleep Box's link: here %v, %v, want here", here, err)
 	}
@@ -157,6 +162,30 @@ func TestSSHToAnAsleepBoxWakesItThenEntersIt(t *testing.T) {
 	}
 }
 
+func TestABoxItsOwnerPutToSleepRefusesAReachUntilStartWakesIt(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, time.Hour)
+	if err := k.h.c.SleepHeldBox(ctx, "kai", "api"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		err := k.h.c.WakeBox(ctx, b.Key)
+		var refused domain.BoxRefusal
+		if want := "Box api was put to sleep; moor box start api wakes it."; !errors.As(err, &refused) || string(refused) != want {
+			t.Fatalf("a reach into the Box its owner put to sleep: %v, want %q", err, want)
+		}
+	}
+	if n := k.link.count(wire.KindBoxStart); n != 0 || k.heldState(b.Key) != domain.HeldBoxAsleep || k.link.boxState(string(b.Key)) != "paused" {
+		t.Fatalf("after the refused reaches: %d box.start, row %s, Box %s, want none and asleep", n, k.heldState(b.Key), k.link.boxState(string(b.Key)))
+	}
+	if err := k.h.c.StartHeldBox(ctx, "kai", "api"); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := k.boxRow(b.Key); row.State != domain.HeldBoxRunning || !row.ReachWakes() {
+		t.Fatalf("after Start the row is %s with %q, want running, the sleep forgotten", row.State, row.Reason)
+	}
+}
+
 func TestAWakeWithNoFreeSlotNamesTheHostAndWhatHoldsIt(t *testing.T) {
 	ctx := context.Background()
 	k, b := heldSleepRig(t, time.Hour)
@@ -166,7 +195,7 @@ func TestAWakeWithNoFreeSlotNamesTheHostAndWhatHoldsIt(t *testing.T) {
 	st := k.h.c.cfg.Store.(roomed)
 	st.m.Room = &domain.Room{Slots: 2, Taken: 2, Holders: []domain.TaskID{"7", "8"}, Proto: wire.ProtoHeldBox}
 	k.h.c.cfg.Store = st
-	err := k.h.c.WakeBox(ctx, b.Key)
+	err := k.h.c.StartHeldBox(ctx, "kai", "api")
 	var refused domain.BoxRefusal
 	want := "No free slot to wake Box api. engine-03's 2 slots are held by 2 running tasks."
 	if !errors.As(err, &refused) || string(refused) != want {

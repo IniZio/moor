@@ -201,6 +201,23 @@ func TestAnAsleepHeldBoxReadsHowToWakeItForItsOwnerAlone(t *testing.T) {
 	}
 }
 
+func TestABoxItsOwnerPutToSleepReadsThatStartWakesIt(t *testing.T) {
+	k := kaisBox()
+	k.boxes[0].State, k.boxes[0].Reason = domain.HeldBoxAsleep, domain.SleptByHand
+	h := heldServer(t, k)
+	mine := get(h, "/boxes", "text/html", "kai@example.com").Body.String()
+	wantIn(t, "kai's Boxes page", mine, "Start wakes it.")
+	if strings.Contains(mine, "or Start wakes it") || strings.Contains(mine, domain.SleptByHand) {
+		t.Error("the Box its owner put to sleep reads that ssh wakes it, or its mark")
+	}
+	var got struct{ Boxes []struct{ Name, Note string } }
+	if err := json.Unmarshal(get(h, "/api/boxes", "", "kai@example.com").Body.Bytes(), &got); err != nil || !slices.ContainsFunc(got.Boxes, func(b struct{ Name, Note string }) bool {
+		return b.Name == "api" && b.Note == "Start wakes it."
+	}) {
+		t.Errorf("box_list reads %+v %v, want api's note %q", got.Boxes, err, "Start wakes it.")
+	}
+}
+
 func TestAnAsleepHeldBoxThatCouldNotWakeReadsWhyAndThatStartTriesAgain(t *testing.T) {
 	k := kaisBox()
 	k.boxes[0].State, k.boxes[0].Reason = domain.HeldBoxAsleep, "the disk is full"
