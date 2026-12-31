@@ -55,6 +55,7 @@ var waitShort = map[domain.WaitKind]string{
 	domain.WaitMachineSmall: "queued for a bigger host",
 	domain.WaitOtherMachine: "queued for a host",
 	domain.WaitRunnerOld:    "queued for a newer runner",
+	domain.WaitInBox:        "queued for its Box",
 }
 
 // shortWait is the short reason for a task that holds slots slots. A task that holds more than one waits for that many.
@@ -137,7 +138,7 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 		return otherView(w, ms)
 	case domain.WaitRunnerOld:
 		return waitOf(w.Kind, "Queued for a newer runner.", w.Detail, "")
-	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks, domain.WaitSlotBack:
+	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks, domain.WaitSlotBack, domain.WaitInBox:
 	}
 	return nil
 }
@@ -350,6 +351,9 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if ahead, ok := s.runAhead(ctx, t); ok {
 		return behindView(t, ahead)
 	}
+	if t.InBox != "" {
+		return s.boxWait(ctx, t)
+	}
 	ms, err := s.deps.Machines.Machines(ctx)
 	if err != nil {
 		return nil
@@ -360,6 +364,26 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 		owners[i] = b.Owner
 	}
 	return s.waitedFor(ctx, t, waitViewOf(w, ms...).holding(t.Slots()).naming(w, s.namesOf(ctx, owners...)))
+}
+
+// boxWait is the wait of a queued task started in a held Box, worded as the host's pass words it when it leaves the task
+// queued: the Box's, never the host's queue. It is nil when the Box takes the task now or cannot be read.
+func (s *server) boxWait(ctx context.Context, t domain.Task) *waitView {
+	if s.deps.HeldBoxes == nil {
+		return nil
+	}
+	all, err := s.deps.HeldBoxes.AllBoxes(ctx)
+	if err != nil {
+		return nil
+	}
+	i := slices.IndexFunc(all, func(b domain.Box) bool { return b.Key == t.InBox })
+	if i < 0 {
+		return nil
+	}
+	if why, _ := all[i].Takes(t.ID); why != "" {
+		return waitOf(domain.WaitInBox, "Queued for Box "+string(all[i].Name)+".", why, "")
+	}
+	return nil
 }
 
 // waitedFor says under v that the task that started t waits for it, which is why t goes ahead of older queued tasks.
@@ -429,6 +453,10 @@ func (s *server) markBehind(ctx context.Context, items []domain.TaskListing, row
 		}
 		if ahead, ok := s.runAhead(ctx, it.Task); ok {
 			rows[i].Wait = "waiting for " + string(ahead.Spec.Name) + " #" + string(ahead.ID) + " to end"
+			continue
+		}
+		if it.Task.InBox != "" {
+			rows[i].Wait = waitTag(s.boxWait(ctx, it.Task))
 			continue
 		}
 		asked = append(asked, it.Task)
