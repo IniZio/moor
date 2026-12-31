@@ -32,7 +32,7 @@ type Env struct {
 }
 
 const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin] | moor logout
-       moor task ID | moor events ID | moor screen [-lines N] ID
+       moor task ID | moor events ID | moor screen [-lines N] ID | moor task end ID   end a task you started, so its Box is yours again
        moor ssh-config [--print] | moor ssh --stdio NAME, the ProxyCommand ssh-config writes
 ` + agentUsage + "\n" + hostUsage + "\n" + boxesUsage + "\n" + boxUsage
 
@@ -221,8 +221,11 @@ func logout(ctx context.Context, env Env) error {
 	return nil
 }
 
-// onTask runs a command on one task: its snapshot as JSON, its events as they come, or its screen.
+// onTask runs a command on one task: its snapshot as JSON, its events as they come, its screen, or its end.
 func onTask(ctx context.Context, name string, args []string, env Env) error {
+	if name == "task" && len(args) > 0 && args[0] == "end" {
+		return endTask(ctx, args[1:], env)
+	}
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(env.Err)
 	lines := fs.Int("lines", 0, "the screen's last lines of scrollback (screen only)")
@@ -251,6 +254,26 @@ func onTask(ctx context.Context, name string, args []string, env Env) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	return readTask(ctx, name, id, resp, env.Out)
+}
+
+// endTask ends a task as the End button of its page does, and prints the portal's sentence when it refuses.
+func endTask(ctx context.Context, args []string, env Env) error {
+	if len(args) != 1 {
+		return errors.New("moor task end ID takes one task id")
+	}
+	s, err := env.load()
+	if err != nil {
+		return err
+	}
+	err = s.boxCall(ctx, http.MethodPost, "/api/tasks/"+url.PathEscape(args[0])+"/end", nil, http.StatusOK, nil)
+	if errors.Is(err, errNoRoute) {
+		return fmt.Errorf("no task #%s", args[0])
+	}
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(env.Out, "Ended task %s.\n", args[0])
+	return nil
 }
 
 // readTask prints the portal's answer about task id, after checking the portal found it.
