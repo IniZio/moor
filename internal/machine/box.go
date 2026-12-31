@@ -441,6 +441,8 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.B
 	err := call(ctx, h.link, wire.KindBoxStart, start, &out)
 	var we *wire.Error
 	switch {
+	case errors.As(err, &we) && we.Code == wire.CodeWarmMissing && start.Spec != nil && start.Spec.Warm != nil:
+		return h.startCold(ctx, t, name, prior, start)
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 		h.boxMoved(ctx, t, name, domain.BoxFailed, we.Msg)
 		return BoxOutcome{Result: BoxStartFailed, Reason: we.Msg}, nil
@@ -467,33 +469,3 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.B
 	}
 	return res, nil
 }
-
-// boxStates folds the task's rows to its Boxes. A runner before lazy Boxes made main with the task, and no other.
-func (h *holding) boxStates(ctx context.Context, t domain.Task) ([]domain.NamedBox, error) {
-	if !h.lazy() {
-		return []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady}}, nil
-	}
-	rows, err := h.c.rowsOf(ctx, t.ID)
-	if err != nil {
-		return nil, err
-	}
-	return domain.BoxStatesOf(rows), nil
-}
-
-func (c *Control) rowsOf(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error) {
-	var rows []domain.EventRow
-	after := int64(0)
-	for {
-		page, err := c.cfg.Store.EventsAfter(ctx, id, after, rowPage)
-		if err != nil {
-			return nil, fmt.Errorf("box of %s: read its rows: %w", id, err)
-		}
-		rows = append(rows, page...)
-		if len(page) < rowPage {
-			return rows, nil
-		}
-		after = page[len(page)-1].Seq
-	}
-}
-
-const rowPage = 500
