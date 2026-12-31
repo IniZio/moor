@@ -104,3 +104,36 @@ func TestABoxExecOnARunnerBeforeBoxExecIsRefusedNamingItsProtocol(t *testing.T) 
 		t.Fatalf("sent %+v to a runner that cannot serve them", sent)
 	}
 }
+
+func TestABoxExecReachesAHeldBoxNoTaskWorksIn(t *testing.T) {
+	k, _ := makeRig(t, 2, wire.ProtoHeldBox)
+	l := &execLink{}
+	k.h.link, k.h.proto = l, wire.ProtoBoxExec
+	t.Cleanup(k.h.c.hold(k.h))
+	b := k.holdBox("api", domain.HeldBoxRunning, "")
+	ctx := context.Background()
+	got, err := k.h.c.BoxExec(ctx, b.Key, domain.MainBox, "echo hi")
+	if err != nil || got.N != 1 {
+		t.Fatalf("BoxExec in a held Box gave %+v, %v", got, err)
+	}
+	if res, err := k.h.c.BoxExecWait(ctx, b.Key, domain.MainBox, 1, 5); err != nil || !res.Ended {
+		t.Fatalf("BoxExecWait gave %+v, %v", res, err)
+	}
+	if res, err := k.h.c.BoxExecKill(ctx, b.Key, domain.MainBox, 1); err != nil || !res.Ended {
+		t.Fatalf("BoxExecKill gave %+v, %v", res, err)
+	}
+	sent := l.bodies()
+	if len(sent) != 3 {
+		t.Fatalf("sent %+v, want an exec, a wait and a kill", sent)
+	}
+	want := heldFence(b.Key)
+	if ex, ok := sent[0].(wire.BoxExec); !ok || ex.Fence != want || ex.Command != "echo hi" || ex.Dir != "" {
+		t.Errorf("box.exec sent %+v, want the held Box's fence %+v", sent[0], want)
+	}
+	if w, ok := sent[1].(wire.BoxExecWait); !ok || w.Fence != want {
+		t.Errorf("box.exec.wait sent %+v", sent[1])
+	}
+	if kl, ok := sent[2].(wire.BoxExecKill); !ok || kl.Fence != want {
+		t.Errorf("box.exec.kill sent %+v", sent[2])
+	}
+}
