@@ -127,7 +127,7 @@ func webSignIn(cfg config, gh *signin.Service, db *store.Store, box *secretbox.B
 		oc := cfg.signIn.oidc
 		oc.RedirectURL = strings.TrimSuffix(cfg.publicURL, "/") + web.OIDCCallbackPath
 		oc.Resource = web.MCPResource(cfg.publicURL)
-		o := signin.NewOIDC(oc, box, cfg.signIn.now())
+		o := signin.NewOIDC(oc, box, db, cfg.signIn.now())
 		return oidcSignIn{o, signin.NewApprovals(db, strings.TrimSuffix(cfg.publicURL, "/")+"/signin/device", cfg.signIn.now(), o.ApprovedSessionFor)}
 	}
 	return nil

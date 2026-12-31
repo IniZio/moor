@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/oauth2-proxy/mockoidc"
 
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/signin"
 )
 
@@ -68,7 +71,8 @@ func TestOIDCSendsASignedOutBrowserStraightToTheProviderWithPKCE(t *testing.T) {
 	if !strings.HasPrefix(to.String(), m.AuthorizationEndpoint()+"?") || q.Get("response_type") != "code" ||
 		q.Get("client_id") != m.Config().ClientID || q.Get("redirect_uri") != "https://portal.example.test/oauth2/callback" ||
 		q.Get("code_challenge_method") != "S256" || len(q.Get("code_challenge")) != 43 || q.Get("state") == "" ||
-		!strings.Contains(" "+q.Get("scope")+" ", " openid ") || !strings.Contains(" "+q.Get("scope")+" ", " email ") {
+		!strings.Contains(" "+q.Get("scope")+" ", " openid ") || !strings.Contains(" "+q.Get("scope")+" ", " email ") ||
+		!strings.Contains(" "+q.Get("scope")+" ", " profile ") {
 		t.Fatalf("sent to %s", to)
 	}
 	c := b.cookies["__Host-moor_signin"]
@@ -283,5 +287,57 @@ func TestOIDCPortalStartsWhileTheProviderIsAway(t *testing.T) {
 	}
 	if w := b.do(http.MethodGet, "/"); w.Code != http.StatusInternalServerError {
 		t.Fatalf("a page with the provider away answered %d", w.Code)
+	}
+}
+
+// profiled is a user whose ID token carries token beside a verified email, and whose userinfo answer carries info.
+type profiled struct {
+	*mockoidc.MockUser
+	token, info map[string]any
+}
+
+func (u profiled) Claims(_ []string, c *mockoidc.IDTokenClaims) (jwt.Claims, error) {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the mock provider answers 500 with it
+	}
+	out := jwt.MapClaims{"email": u.Email, "email_verified": true}
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, err //nolint:wrapcheck // the mock provider answers 500 with it
+	}
+	maps.Copy(out, u.token)
+	return out, nil
+}
+
+func (u profiled) Userinfo([]string) ([]byte, error) {
+	out := map[string]any{"sub": u.Subject}
+	maps.Copy(out, u.info)
+	return json.Marshal(out) //nolint:wrapcheck // the mock provider answers 500 with it
+}
+
+func TestOIDCKeepsTheNameTheProviderGivesAtEachSignIn(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name        string
+		token, info map[string]any
+		want        string
+	}{
+		{"in the ID token", map[string]any{"name": "Ana Lima"}, map[string]any{"name": "Not Read"}, "Ana Lima"},
+		{"only at userinfo", nil, map[string]any{"name": "Ana Lima"}, "Ana Lima"},
+		{"as given and family names", nil, map[string]any{"given_name": "Ana", "family_name": "Lima"}, "Ana Lima"},
+		{"nowhere", nil, nil, ""},
+	} {
+		a, m, _ := oidcPortal(t)
+		a.exec("INSERT INTO person_names (person, name) VALUES ('ana@example.com', 'Old Name')")
+		m.QueueUser(profiled{&mockoidc.MockUser{Subject: "u9", Email: "ana@example.com"}, c.token, c.info})
+		b := newBrowser(t, a)
+		b.do(http.MethodGet, b.approve(b.toProvider("/").String()))
+		if code, me := b.me(); code != http.StatusOK || me["name"] != "ana@example.com" {
+			t.Fatalf("%s: /api/me: %d %v", c.name, code, me)
+		}
+		names, err := a.store().Names(context.Background(), []domain.Person{"ana@example.com"})
+		if err != nil || names["ana@example.com"] != c.want {
+			t.Errorf("%s: the kept name is %q (%v), want %q", c.name, names["ana@example.com"], err, c.want)
+		}
 	}
 }

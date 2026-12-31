@@ -117,7 +117,7 @@ func (p *provider) bearerEmail(ctx context.Context, token, subject string) (stri
 		return "", fmt.Errorf("the userinfo endpoint answered %d", resp.StatusCode)
 	}
 	var who struct {
-		emailClaims
+		personClaims
 		Subject string `json:"sub"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxUserinfo)).Decode(&who); err != nil {
