@@ -23,6 +23,7 @@ type Memory struct {
 	copies   map[copyID]domain.CopySaved
 	kept     map[domain.TaskID][]domain.KeptProposal
 	nextKept int64
+	named    map[domain.TaskID][]domain.NamedTask
 	boxes    []domain.Box
 	nextBox  int64
 }
