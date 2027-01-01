@@ -13,7 +13,7 @@ templ editorPage(p page, v editorView) {
 					<a class={ plainLinkClass } href={ templ.URL(v.HistoryURL) } target="_blank" rel="noopener noreferrer">History</a>
 				}
 			}
-			<form id="editform" class="flex min-w-0 flex-col gap-3" hx-post={ v.SaveURL } hx-swap="none">
+			<form id="editform" class="flex min-w-0 flex-col gap-3" hx-post={ v.SaveURL } hx-swap="none" data-behaviour="home-edit">
 				<input type="hidden" id="base" name="base" value={ v.File.Blob }/>
 				<div class={ cmShortClass } role="group" aria-label={ v.File.Path } data-field="fdoc" data-diff data-readonly?={ v.ReadOnly != "" }></div>
 				<textarea id="fdoc" name="text" hidden>{ v.File.Text }</textarea>
