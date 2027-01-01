@@ -269,7 +269,7 @@ func (b displayBox) screenHelper(t *testing.T) {
 		t.Fatalf("screen click: %v: %s", err, out)
 	}
 	clicked(t, d, key.Task, "1")
-	v := view(t, d, key.Task)
+	v := view(t, d, key.Task, true)
 	out, err := inBox(d, key.Task, "screen click 900 500")
 	_ = v.Close()
 	if err == nil || !strings.Contains(out, "a person holds the screen") {
