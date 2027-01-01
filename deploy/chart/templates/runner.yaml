@@ -1,0 +1,84 @@
+{{- if .Values.runner.enabled }}
+{{- if not (and .Values.runner.image.repository .Values.runner.image.tag) }}
+{{- fail "runner.enabled needs runner.image.repository and runner.image.tag" }}
+{{- end }}
+{{- $labels := include "portal.labels" . }}
+{{- $selector := printf "app.kubernetes.io/name: moor-runner\napp.kubernetes.io/instance: %s" .Release.Name }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: moor-runner
+  labels:
+    {{- $labels | nindent 4 }}
+automountServiceAccountToken: true
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: moor-runner-state
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with .Values.runner.state.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.runner.state.size | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: moor-runner
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- $selector | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- $selector | nindent 8 }}
+    spec:
+      serviceAccountName: moor-runner
+      automountServiceAccountToken: true
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: runner
+          image: {{ printf "%s:%s" .Values.runner.image.repository .Values.runner.image.tag | quote }}
+          imagePullPolicy: {{ .Values.runner.image.pullPolicy }}
+          args:
+            - -provider
+            - kube
+            - -namespace
+            - {{ .Values.runner.boxNamespace | quote }}
+            - -uid
+            - "1000"
+            - -slots
+            - {{ .Values.runner.slots | quote }}
+            - -key
+            - {{ printf "%s/runner.key" .Values.runner.state.mountPath | quote }}
+            {{- range .Values.runner.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          volumeMounts:
+            - name: state
+              mountPath: {{ .Values.runner.state.mountPath | quote }}
+          {{- with .Values.runner.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: moor-runner-state
+{{- end }}

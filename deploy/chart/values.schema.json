@@ -230,6 +230,36 @@
         }
       }
     },
+    "runner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An optional runner that hosts task Boxes in this cluster. Off by default.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": { "type": "string" },
+            "tag": { "type": "string" },
+            "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+          }
+        },
+        "boxNamespace": { "type": "string", "description": "The namespace the task pods run in." },
+        "slots": { "type": "integer", "minimum": 1 },
+        "extraArgs": { "type": "array", "items": { "type": "string" } },
+        "state": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "size": { "type": "string" },
+            "storageClassName": { "type": "string" },
+            "mountPath": { "type": "string" }
+          }
+        },
+        "resources": { "type": "object" }
+      }
+    },
     "stop": {
       "type": "object",
       "additionalProperties": false,

@@ -92,3 +92,18 @@ Some callers cannot sit behind a browser sign-in. They are the GitHub webhook, t
 Add host shows one line that joins a host and starts its runner. Set `portal.runnerArgs` to the flags it ends with. They name the four task images, as `-box-image REPO/moor-box:VERSION -desk-image REPO/moor-desk:VERSION -relay-image REPO/moor-relay:VERSION -proxy-image REPO/moor-proxy:VERSION`. The portal also names these images in each task start. So a new version here reaches every host with no edit on it. A runner's own image flags are only the fallback for a portal that names none. Once it has pulled them, a runner removes other tags of the same four repositories that no container uses. Old releases then do not fill the disk. The runner flag `-keep-old-images` turns that off.
 Set `portal.runnerReleaseURL` to where runner releases live, such as `https://github.com/OWNER/moor/releases/download`. Each runner of another build then updates itself to the portal's build and restarts, and its tasks keep running. The Machines row says why a runner was not updated.
 CD publishes them as `ghcr.io/OWNER/moor-{box,desk,relay,proxy}` with the same version tag as the portal image. Set `PORTAL_KEEP_WINDOW` through `extraEnv` to change how long a finished task keeps its containers. The default is 24 hours. Set `PORTAL_KEEP_ENDED` to change how many finished tasks each host keeps at once. Past it, the ones that finished first are released. The default is 20. Set `PORTAL_CPU_FLOOR` to change how many processors a host's host must have free to take a new task. The default is 2, and 0 holds no task for processors. Set `PORTAL_SWAP_FLOOR` to change how many GiB of swap a host keeps free while Boxes sleep on it. Under it, the Box that slept longest is stopped. The default is 6, and 0 stops no sleeping Box for swap. Set `PORTAL_PREPARE_TASKS` to `true` to prepare a repository by a task whose agent sees setup run, in place of the build with no agent. It is off by default. Turn it on only once every runner can save a state from a running Box.
+
+## Runner in the cluster
+
+`runner.enabled` (off by default) adds a runner that hosts task Boxes in this cluster. It makes a ServiceAccount `moor-runner`, a PVC `moor-runner-state` and a one-replica Deployment `moor-runner`. The Deployment restarts by Recreate. It needs a runner with the kube provider, because the flags `-provider`, `-namespace` and `-uid` are not in the runner yet. Set `runner.image.repository` and `runner.image.tag`. The render fails without them. The flags are `-provider kube -namespace <runner.boxNamespace> -uid 1000 -slots <runner.slots> -key <runner.state.mountPath>/runner.key`, then `runner.extraArgs` (such as `-portal` and `-id`). The runner keeps its key and its state under `runner.state.mountPath`, which is the PVC.
+
+The chart does not make the Role or the RoleBinding. Apply them by hand, with the release's namespace in place of `<release namespace>`:
+
+```sh
+kubectl create namespace moor-boxes
+kubectl label namespace moor-boxes pod-security.kubernetes.io/enforce=privileged
+kubectl -n moor-boxes create role moor-runner --verb=get,list,watch,create,update,patch,delete --resource=pods,persistentvolumeclaims
+kubectl -n moor-boxes create role moor-runner-exec --verb=create,get --resource=pods/exec,pods/portforward
+kubectl -n moor-boxes create rolebinding moor-runner --role=moor-runner --serviceaccount=<release namespace>:moor-runner
+kubectl -n moor-boxes create rolebinding moor-runner-exec --role=moor-runner-exec --serviceaccount=<release namespace>:moor-runner
+```
