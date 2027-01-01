@@ -13,6 +13,7 @@ and checksum.
 | desk | desk | herdr-core, the terminal host, with the harness launcher, a shell wrapper and `publish`, cmd/publish built by make images: the command that posts the agent's result page. |
 | relay | relay | Plain HTTP relay to the Box egress proxy, and a DNS server that answers every name with one redirect address. |
 | phone | in the Box's own Docker | The Android emulator, platform-tools and an AOSP Android 36 system image with an AVD `moor` on a Pixel 6 profile, started by the Box's `phone` command. Tagged by images/phone/VERSION, not by release. |
+| boxhost | Box pod on Kubernetes | Docker in Docker for a pod of the team cluster, with `privileged: true` and `hostUsers: false`. The pod's cgroup belongs to host root, which is nobody inside the pod, so `runc-rl` wraps runc: on `create` and `run` it deletes `linux.cgroupsPath` and `linux.resources` from the bundle's config.json and runs runc with `--rootless=true`. Other calls pass through. dockerd runs with it as the default runtime, data root `/var/lib/docker` (mount the pod's volume there) and the unix socket. Limits per container are gone, so one Box runs per pod and the pod's limit bounds it. Built by `make release-images`, not by `make images`. |
 | proxy | Box egress proxy, desk proxy | cmd/proxy, built by make images: elazarl/goproxy with the task's live policy from the portal. |
 
 ## Why it is built this way

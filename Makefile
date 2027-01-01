@@ -8,7 +8,7 @@ STORE_TESTS := $(if $(or $(MOOR_TEST_POSTGRES_DSN),$(shell docker info >/dev/nul
 # make ci runs test-docker when a Docker daemon answers, unless MOOR_SKIP_DOCKER_TESTS is set.
 DOCKER_TESTS := $(if $(MOOR_SKIP_DOCKER_TESTS),,$(shell docker info >/dev/null 2>&1 && echo test-docker))
 IMAGES := box desk relay proxy
-RELEASE_IMAGES := $(IMAGES) phone
+RELEASE_IMAGES := $(IMAGES) phone boxhost
 PHONE_VERSION := $(shell cat images/phone/VERSION)
 KUBECONFORM_VERSION := 0.8.0
 YQ_VERSION := 4.54.3
