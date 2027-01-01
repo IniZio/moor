@@ -46,8 +46,6 @@ type boxPageView struct {
 	Reach []reachRow
 	// Screen and Shell are the two tabs; Screen's Steers says the reader may take the screen over.
 	Screen, Shell boxWell
-	// StartRepo is the repository a task started from this page works on, empty for a Box made with none.
-	StartRepo string
 }
 
 // hereRow is one who is in the Box now: a task's agent, or a person holding its screen.
@@ -156,9 +154,6 @@ func boxLead(v boxRowView) string {
 func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.BoxedTask) {
 	key, id := domain.HeldBoxKey(v.Row.ID), strconv.FormatInt(v.Row.ID, 10)
 	b, _ := s.heldBox(ctx, key)
-	if b.Repo.Path != "" {
-		v.StartRepo = b.Repo.String()
-	}
 	inBox := tasksIn(tasks, key)
 	listed := s.listingsOf(ctx, inBox)
 	for _, t := range inBox {

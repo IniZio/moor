@@ -49,9 +49,6 @@ templ boxPageEnd(v boxPageView) {
 	if v.Row.Mine {
 		{{ api := "/api/boxes/" + strconv.FormatInt(v.Row.ID, 10) }}
 		<span class="mo-box-acts">
-			if v.Row.ID != 0 {
-				@boxNewTask(v)
-			}
 			if v.Row.Sleeps() {
 				<button class="os-button" data-size="md" type="button" hx-post={ api + "/sleep" } hx-swap="none">Sleep</button>
 			}
@@ -61,26 +58,6 @@ templ boxPageEnd(v boxPageView) {
 			<button class="os-button" data-size="md" type="button" hx-delete={ api } hx-confirm={ "Delete Box " + v.Row.Name + "? Its files go with it." } hx-swap="none">Delete</button>
 		</span>
 	}
-}
-
-// boxNewTask starts a task in the Box, queued behind the one working in it. A Box made with no repository asks for one.
-templ boxNewTask(v boxPageView) {
-	<details class="menu relative inline-flex">
-		<summary class="os-button list-none before:content-none" data-size="md" data-behaviour="menu">New task</summary>
-		<form class={ popBox + " w-95 gap-1.5 p-2.5" } aria-label="New task" hx-post="/api/tasks" hx-swap="none">
-			<label for="boxtask-prompt">What should it do?</label>
-			<textarea class={ inputClass + " h-24 py-1" } id="boxtask-prompt" name="prompt" required></textarea>
-			if v.StartRepo != "" {
-				<input type="hidden" name="repository" value={ v.StartRepo }/>
-			} else {
-				<label for="boxtask-repo">Repository</label>
-				<input class={ inputClass } id="boxtask-repo" name="repository" type="text" required placeholder="OWNER/NAME" autocomplete="off"/>
-			}
-			<input type="hidden" name="box" value={ v.Row.Ref() }/>
-			<input type="hidden" name="wait" value="1"/>
-			<button class="os-button self-start" data-size="md" type="submit">Start</button>
-		</form>
-	</details>
 }
 
 templ boxSectionHead(name string, n int) {

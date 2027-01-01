@@ -132,13 +132,16 @@ func TestTheBoxPageOfAHeldBoxShowsWhoIsHereItsTasksAndItsTabs(t *testing.T) {
 	wantIn(t, "Mia's page of Box api", page,
 		"claude · Fix the cart", "href=\"/tasks/41\"", ">Result<", "Draft PR #57", "href=\"https://forge.example/acme/shop/pull/57\"", "acme/shop", "task 41&#39;s repository settings",
 		"data-address=\"/api/boxes/1/screen/address\"", "href=\"/boxes/1/shell\"")
-	if strings.Contains(page, "Take over") || strings.Contains(page, ">Delete</button>") || strings.Contains(page, ">New task<") {
+	if strings.Contains(page, "Take over") || strings.Contains(page, ">Delete</button>") {
 		t.Errorf("Mia's page of kai's Box offers a take-over or Delete")
 	}
 	_, shell := g.do(t, http.MethodGet, "/boxes/1/shell", "text/html", "mia@example.com")
 	wantIn(t, "Mia's Shell tab of Box api", shell, "who made Box api, opens a shell in it.", "data-runs=\"false\"")
 	_, mine := g.do(t, http.MethodGet, "/boxes/api", "text/html", "kai@example.com")
-	wantIn(t, "kai's page of Box api", mine, "yours", "Take over", ">Delete</button>", ">Sleep</button>", ">New task<", "name=\"box\" value=\"api\"", "name=\"wait\" value=\"1\"")
+	wantIn(t, "kai's page of Box api", mine, "yours", "Take over", ">Delete</button>", ">Sleep</button>")
+	if strings.Contains(mine, ">New task<") {
+		t.Errorf("kai's page of Box api has a New task button")
+	}
 	_, list := g.do(t, http.MethodGet, "/boxes", "text/html", "mia@example.com")
 	wantIn(t, "Mia's Boxes page", list, "href=\"/boxes/1\"", "href=\"/boxes/1/screen\"", "href=\"/boxes/t7\"")
 }
