@@ -143,6 +143,29 @@ func TestAProposalPastTheCeilingIsRefusedWithItsLine(t *testing.T) {
 	}
 }
 
+func TestAProposalThatIsNotBoxLinesIsRefusedWithAnExampleAndACeilingRefusalIsNot(t *testing.T) {
+	t.Parallel()
+	h := boxTask(t, boxDocs)
+	text, isErr := h.proposesBox("permissions:\n  hosts: {a: b}\n")
+	if !isErr || !strings.HasSuffix(text, "; lines look like:\n"+domain.BoxLinesExample) {
+		t.Errorf("error %v, %q, want a refusal that ends with the example of Box lines", isErr, text)
+	}
+	if text, isErr := h.proposesBox(boxDocs + "    - api.openai.com\n"); !isErr || strings.Contains(text, domain.BoxLinesExample) {
+		t.Errorf("a host past the ceiling: error %v, %q, want a refusal with no example", isErr, text)
+	}
+}
+
+func TestReadingEmptyBoxLinesShowsAnExampleOfAHostAndAGrant(t *testing.T) {
+	t.Parallel()
+	read := map[string]any{"target": "box"}
+	if text, isErr := boxTask(t, "").propose("41", read); isErr || !strings.Contains(text, "They are empty; lines look like this:\n```yaml\n"+domain.BoxLinesExample+"```") {
+		t.Errorf("read of empty lines: error %v, %q, want the example", isErr, text)
+	}
+	if text, isErr := boxTask(t, boxDocs).propose("41", read); isErr || strings.Contains(text, domain.BoxLinesExample) {
+		t.Errorf("read of lines with a host: error %v, %q, want no example", isErr, text)
+	}
+}
+
 func TestABoxAskWhoseLinesChangedSinceIsStale(t *testing.T) {
 	t.Parallel()
 	h := boxTask(t, boxDocs)

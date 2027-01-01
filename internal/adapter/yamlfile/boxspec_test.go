@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
+	"github.com/IniZio/moor/internal/domain"
 )
 
 func TestABoxsLinesReadGitHubGrantsAsATaskSpecDoes(t *testing.T) {
@@ -37,5 +38,12 @@ func TestABoxsLinesRefuseAGrantATaskSpecWouldAndKeysTheyDoNotTake(t *testing.T) 
 	}
 	if got, err := yamlfile.ParseBoxSpec([]byte("permissions:\n  forge:\n")); err != nil || len(got.Forge) != 0 {
 		t.Errorf("an empty forge read as %+v, %v, want no grant", got, err)
+	}
+}
+
+func TestTheBoxLinesExampleReadsAsAHostWithEntriesAndAGrant(t *testing.T) {
+	got, err := yamlfile.ParseBoxSpec([]byte(domain.BoxLinesExample))
+	if err != nil || len(got.Hosts) != 1 || len(got.Hosts[0].Allow) == 0 || len(got.Forge) != 1 {
+		t.Fatalf("read %+v, %v, want one host with an allow list and one grant", got, err)
 	}
 }
