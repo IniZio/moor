@@ -1,0 +1,154 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	tap      = "tap0"
+	tapCIDR  = "192.168.249.1/24"
+	guestNet = "192.168.249.0/24"
+)
+
+func sh(args ...string) error {
+	out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%s: %w: %s", strings.Join(args, " "), err, bytes.TrimSpace(out))
+	}
+	return nil
+}
+
+// setupNetwork gives the guest tap0 and masquerades its traffic out of the pod. A restarted container finds both done.
+func setupNetwork() error {
+	if _, err := os.Stat("/sys/class/net/" + tap); err != nil {
+		if err := sh("ip", "tuntap", "add", "dev", tap, "mode", "tap"); err != nil {
+			return err
+		}
+		if err := sh("ip", "addr", "add", tapCIDR, "dev", tap); err != nil {
+			return err
+		}
+	}
+	if err := sh("ip", "link", "set", tap, "up"); err != nil {
+		return err
+	}
+	if b, _ := os.ReadFile("/proc/sys/net/ipv4/ip_forward"); strings.TrimSpace(string(b)) != "1" {
+		if err := os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("1"), 0o644); err != nil {
+			return fmt.Errorf("ip_forward: %w", err)
+		}
+	}
+	rule := []string{"POSTROUTING", "-s", guestNet, "!", "-o", tap, "-j", "MASQUERADE"}
+	if sh(append([]string{"iptables", "-t", "nat", "-C"}, rule...)...) == nil {
+		return nil
+	}
+	return sh(append([]string{"iptables", "-t", "nat", "-A"}, rule...)...)
+}
+
+// unpack writes the guest disk to dir once, sparse, and grows the file to size; the guest grows its filesystem.
+func unpack(image, dir string, size int64) (string, error) {
+	disk := filepath.Join(dir, "rootfs.ext4")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("disk dir: %w", err)
+	}
+	if _, err := os.Stat(disk); errors.Is(err, os.ErrNotExist) {
+		if err := sh("zstd", "-dqf", "--sparse", image, "-o", disk+".part"); err != nil {
+			return "", err
+		}
+		if err := os.Rename(disk+".part", disk); err != nil {
+			return "", fmt.Errorf("disk: %w", err)
+		}
+	}
+	st, err := os.Stat(disk)
+	if err != nil {
+		return "", fmt.Errorf("disk: %w", err)
+	}
+	if st.Size() < size {
+		if err := os.Truncate(disk, size); err != nil {
+			return "", fmt.Errorf("grow disk: %w", err)
+		}
+	}
+	return disk, nil
+}
+
+func nameserver() string {
+	b, _ := os.ReadFile("/etc/resolv.conf")
+	for line := range strings.Lines(string(b)) {
+		if f := strings.Fields(line); len(f) > 1 && f[0] == "nameserver" {
+			return f[1]
+		}
+	}
+	return "1.1.1.1"
+}
+
+func startVM(cfg config, disk, api, vsock string) (*exec.Cmd, error) {
+	for _, s := range []string{api, vsock} {
+		if err := os.Remove(s); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("stale socket: %w", err)
+		}
+	}
+	cmd := exec.Command("cloud-hypervisor",
+		"--api-socket", "path="+api,
+		"--kernel", cfg.kernel,
+		"--cmdline", "console=ttyS0 quiet root=/dev/vda rw init=/sbin/moor-init moor.dns="+nameserver(),
+		"--disk", "path="+disk+",image_type=raw",
+		"--cpus", "boot="+strconv.Itoa(cfg.cpus),
+		"--memory", "size="+cfg.memory,
+		"--net", "tap="+tap+",mac=52:54:00:12:34:56",
+		"--vsock", "cid=3,socket="+vsock,
+		"--serial", "tty", "--console", "off")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("cloud-hypervisor: %w", err)
+	}
+	return cmd, nil
+}
+
+func powerButton(api string) error {
+	c := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", api)
+		},
+	}}
+	req, err := http.NewRequest(http.MethodPut, "http://localhost/api/v1/vm.power-button", http.NoBody)
+	if err != nil {
+		return fmt.Errorf("power button: %w", err)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return fmt.Errorf("power button: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("power button: %s: %s", resp.Status, bytes.TrimSpace(b))
+	}
+	return nil
+}
+
+// stop presses the guest's power button and waits up to grace for the VM to exit, then kills it.
+func stop(api string, done <-chan error, grace time.Duration, kill func() error, log io.Writer) error {
+	if err := powerButton(api); err != nil {
+		_, _ = fmt.Fprintln(log, "moor-vmhost:", err)
+	}
+	start := time.Now()
+	select {
+	case <-done:
+		_, _ = fmt.Fprintf(log, "moor-vmhost: guest powered off in %s\n", time.Since(start).Round(time.Millisecond))
+		return nil
+	case <-time.After(grace):
+	}
+	_ = kill()
+	<-done
+	return fmt.Errorf("guest did not power off in %s, killed", grace)
+}
