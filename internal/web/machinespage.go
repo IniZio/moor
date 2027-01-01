@@ -37,7 +37,7 @@ type machineRowView struct {
 	// Name is the machine's name, or its id before it joined, which Joined says it did not yet.
 	Name   string
 	Joined bool
-	// Class is the state the row is in, which close-when-joined reads to close the join dialog once the machine joined.
+	// Class is the state the row is in, for the row's look.
 	Class string
 	State string
 	// Kind is the state's glyph and Tone its colour: warn while draining, off for a machine that takes no tasks.
@@ -314,7 +314,7 @@ func (s *server) machinesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(w, r, http.StatusOK, machinesScreen(machinesView{
-		Page: s.settingsPageData(r), Rows: rows, Stamp: stampOf(rows), Join: s.joinLine(r.Context()), Install: s.installLine(),
+		Page: s.settingsPageData(r), Rows: rows, Stamp: stampOf(rows), Join: s.joinLine(), Install: s.installLine(),
 	}))
 }
 

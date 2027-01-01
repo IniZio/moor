@@ -130,7 +130,7 @@ func TestShowChangesOpensAVersionInPlaceAfterHtmxSwappedTheHistoryIn(t *testing.
 	d.becomes("the toggle after a second press", toggle+`.textContent.trim() + " " + `+toggle+`.getAttribute("aria-expanded")`, "Hide changes true")
 }
 
-// Add a host opens its dialog by itself, Copy works inside it, and Done removes it. A host's rows wait for a refresh
+// Add a host opens its dialog, Copy works inside it, and Done closes it. A host's rows wait for a refresh
 // while its menu is open, and refresh once it closes.
 func TestTheHostsPageOpensItsDialogCopiesAndHoldsARefreshWhileAMenuIsOpen(t *testing.T) {
 	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t)}
@@ -138,11 +138,12 @@ func TestTheHostsPageOpensItsDialogCopiesAndHoldsARefreshWhileAMenuIsOpen(t *tes
 	d := newPageDriver(t, pt, "hosts")
 	d.open("/hosts")
 	d.ab("click", "#addbtn")
-	d.becomes("the join dialog", `String(document.querySelector("#joindlg")?.open)`, "true")
-	d.ab("click", "[data-copy=joincmd]")
-	d.becomes("the copy button", `["Copied", "Selected"].includes(document.querySelector("[data-copy=joincmd]").getAttribute("aria-label")) ? "told" : "silent"`, "told")
-	d.ab("click", "#joindlg [command=close]")
-	d.becomes("the join dialog", `String(document.querySelector("#joindlg"))`, "null")
+	d.becomes("the host dialog", `String(document.querySelector("#hostdlg").open)`, "true")
+	const copy = `[...document.querySelectorAll("#hostdlg [data-copy]")].find((b) => b.offsetParent)`
+	d.ab("eval", copy+".click()")
+	d.becomes("the copy button", `["Copied", "Selected"].includes(`+copy+`.getAttribute("aria-label")) ? "told" : "silent"`, "told")
+	d.ab("click", "#hostdlg [command=close]")
+	d.becomes("the host dialog", `String(document.querySelector("#hostdlg").open)`, "false")
 	d.ab("eval", `(() => {
   window.refreshes = 0;
   document.addEventListener("htmx:beforeRequest", (e) => { if (e.target.id === "mrows") window.refreshes++; });

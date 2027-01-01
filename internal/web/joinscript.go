@@ -6,9 +6,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"strings"
-	"sync"
 	"text/template"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -44,8 +42,7 @@ func (s *server) joinText(ctx context.Context) string {
 	return b.String()
 }
 
-// joinValues is what the script is filled with, and false when this portal can serve no real one. The Hosts page asks
-// it too, so that it shows the line to paste only where that line works.
+// joinValues is what the script is filled with, and false when this portal can serve no real one.
 func (s *server) joinValues(ctx context.Context) (map[string]string, bool) {
 	rel := s.deps.RunnerReleases
 	if rel == nil || s.public == "" {
@@ -63,47 +60,19 @@ func (s *server) joinValues(ctx context.Context) (map[string]string, bool) {
 	return values, true
 }
 
-// joinRead is the Hosts page's one read of joinValues at a time; ok stays, as this build's release never changes.
-type joinRead struct {
-	mu      sync.Mutex
-	ok      bool
-	running chan struct{}
-}
-
-// joinWait is long for a release the portal already holds and short beside a release host that hangs.
-const joinWait = 250 * time.Millisecond
-
-// joinLine is the line a person pastes on a host, or empty where this portal serves no real /join.sh yet. The read
-// goes on past the page, so a later page shows the line once the release is read.
-func (s *server) joinLine(ctx context.Context) string {
+// joinLine is the line a person pastes on a host, or empty where this portal serves no real /join.sh at all. It does
+// not wait on the release: /join.sh itself says so when it cannot serve a script.
+func (s *server) joinLine() string {
 	if s.deps.RunnerReleases == nil || s.public == "" {
 		return ""
 	}
-	j := &s.join
-	j.mu.Lock()
-	if !j.ok && j.running == nil {
-		done := make(chan struct{})
-		j.running = done
-		go func() {
-			_, ok := s.joinValues(context.WithoutCancel(ctx))
-			j.mu.Lock()
-			j.ok, j.running = ok, nil
-			j.mu.Unlock()
-			close(done)
-		}()
-	}
-	running := j.running
-	j.mu.Unlock()
-	if running != nil {
-		select {
-		case <-running:
-		case <-time.After(joinWait):
-		}
-	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if !j.ok {
-		return ""
-	}
 	return "curl -fsSL " + s.public + "/join.sh | sh"
+}
+
+// warmJoin reads the release once in the background, so the first /join.sh finds it held.
+func (s *server) warmJoin() {
+	if s.deps.RunnerReleases == nil || s.public == "" {
+		return
+	}
+	go s.joinValues(context.Background())
 }

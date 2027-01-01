@@ -113,18 +113,11 @@ func (s *server) machineRoutes(r chi.Router) {
 	people.Delete("/api/hosts/{id}", s.removeMachine)
 }
 
-// addMachine answers a page with the dialog that shows the join command, and anything else with the machine and
-// the command in JSON. Either way it is the one place the command shows.
+// addMachine answers with the machine and its join command in JSON, the one place the command shows.
 func (s *server) addMachine(w http.ResponseWriter, r *http.Request) {
 	e, err := s.deps.Machines.Add(r.Context(), personOf(r.Context()))
 	if err != nil {
 		serverError(w, r, err)
-		return
-	}
-	if isHTMX(r) {
-		w.Header().Set("HX-Trigger", machinesChanged)
-		minutes := int(e.ExpiresAt.Sub(s.now()).Round(time.Minute).Minutes())
-		render(w, r, http.StatusCreated, joinBox(string(e.Machine.ID), e.JoinCommand, minutes, s.runnerGet()))
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"host": s.jsonMachineOf(r, e.Machine, s.namesOf(r.Context(), e.Machine.EnrolledBy)), "join_command": e.JoinCommand})

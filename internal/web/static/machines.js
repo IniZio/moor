@@ -36,17 +36,6 @@
     if (!dialog.open) dialog.showModal();
   });
 
-  moor.behaviour('close-when-joined', (dialog) => {
-    const joined = () => {
-      const row = document.getElementById(dialog.dataset.machine);
-      if (dialog.open && row && row.dataset.state !== 'joining') dialog.close();
-    };
-    document.addEventListener('htmx:afterSettle', joined);
-    const stop = () => document.removeEventListener('htmx:afterSettle', joined);
-    dialog.addEventListener('close', stop);
-    return stop;
-  });
-
   // A menu is a details element, and its summary is what carries the behaviour.
   moor.behaviour('menu', (summary) => {
     const menu = summary.closest('details');

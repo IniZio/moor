@@ -220,7 +220,6 @@ type server struct {
 	originHosts []string
 	// public is PublicURL as a policy source, empty when it is not an http or https address.
 	public string
-	join   joinRead
 }
 
 // newServer is the server with the conversation of tasks over its parts.
@@ -252,6 +251,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	}
 	cfg.Build = cmp.Or(cfg.Build, "dev")
 	s := newServer(cfg, deps)
+	s.warmJoin()
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, requestLog(os.Stdout), middleware.Recoverer)
 	s.openRoutes(r, static, guard.Handler)
