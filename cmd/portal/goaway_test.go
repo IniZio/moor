@@ -22,16 +22,16 @@ func TestAStoppingReplicaClosesItsLinksBeforeItsDrain(t *testing.T) {
 	m := enrol(t, p, "host-a")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c, _, err := link.Dial(ctx, link.AgentConfig{URL: "ws://" + p.addr + "/runner/link", Runner: domain.RunnerID(m.id), Key: m.key, Build: "test"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed := endOf(ctx, c)
 	held, err := net.Dial("tcp", p.addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = held.Close() }()
+	c, _, err := link.Dial(ctx, link.AgentConfig{URL: "ws://" + p.addr + "/runner/link", Runner: domain.RunnerID(m.id), Key: m.key, Build: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := endOf(ctx, c)
 	went := time.Now()
 	go term()
 	var ce websocket.CloseError
