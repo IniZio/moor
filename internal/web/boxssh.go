@@ -211,6 +211,7 @@ func (s *server) sshHere(w http.ResponseWriter, r *http.Request, id domain.TaskI
 		return
 	}
 	defer func() { _ = c.CloseNow() }()
+	defer s.openedSSH(r.Context(), id, box)()
 	c.SetReadLimit(sshMessage)
 	conn := websocket.NetConn(r.Context(), c, websocket.MessageBinary)
 	go func() {
@@ -222,6 +223,13 @@ func (s *server) sshHere(w http.ResponseWriter, r *http.Request, id domain.TaskI
 		in = usedReader{r: conn, used: func() { s.deps.HeldBoxes.BoxUsed(r.Context(), id) }}
 	}
 	_, _ = io.Copy(st, in)
+}
+
+// openedSSH records the signed-in person's connection under the seat key of the Box id reaches, so a task in a held Box
+// and the Box itself list the same people. The func it returns ends the record.
+func (s *server) openedSSH(ctx context.Context, id domain.TaskID, box domain.BoxName) func() {
+	p := personOf(ctx)
+	return s.sshOpen.Open(s.seatKeyOf(ctx, id), p, s.namesOf(ctx, p).label(p), box)
 }
 
 // usedReader tells used of each read that brought bytes: a person's bytes going into a held Box are its use.

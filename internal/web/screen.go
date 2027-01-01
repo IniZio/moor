@@ -158,7 +158,7 @@ func (s *server) heldScreenAddress(w http.ResponseWriter, r *http.Request) {
 }
 
 // heldScreenHand serves POST /api/boxes/{ref}/screen/hand?saw=take|back to the held Box's maker, as a task's strip
-// asks it: whether to act, by who holds the Box's screen seat here.
+// asks it: whether to act, by who holds the Box's screen seat.
 func (s *server) heldScreenHand(w http.ResponseWriter, r *http.Request) {
 	saw := r.URL.Query().Get("saw")
 	if saw != "take" && saw != "back" {
@@ -169,7 +169,7 @@ func (s *server) heldScreenHand(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	holder, _ := s.screenSeat.Holder(b.Key)
+	holder := s.hereOf(r.Context(), b.Key).Screen.Person
 	writeJSON(w, http.StatusOK, map[string]bool{"act": (holder == personOf(r.Context())) == (saw == "back")})
 }
 

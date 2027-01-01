@@ -127,7 +127,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warms.Start(warmCtx)
 	closeHome = callEach(closeHome, stopWarm, warms.Wait)
 	at, signIn := portalSurfaces(hub, orgSecret(svc, string(domain.NotifySlack)), db), newSignIn(cfg, db, box)
-	keyboard, screenSeat, replies := &conversation.Keyboard{}, &conversation.Keyboard{}, conversation.NewReplies(conversation.ReplyDeps{Tasks: db, Rows: db, Messages: tasks, Failures: tasks, Replier: replier{at}, Threads: db, PublicURL: cfg.publicURL})
+	keyboard, screenSeat, sshHere, replies := &conversation.Keyboard{}, &conversation.Keyboard{}, &conversation.SSHHere{}, conversation.NewReplies(conversation.ReplyDeps{Tasks: db, Rows: db, Messages: tasks, Failures: tasks, Replier: replier{at}, Threads: db, PublicURL: cfg.publicURL})
 	var screenHands *web.ScreenHands
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{reports: turnTasks{tasks, replies, hub}, keyboard: keyboard, tookUp: func(ctx context.Context, ids []domain.TaskID) { screenHands.TookUp(ctx, ids) }, home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public, slug: hub.Slug})
 	skills, hands := newSkills(cfg, db, tasks, specs), heardHands{Hands: conversation.New(conversation.Deps{Tasks: db, Newer: db, Lines: terms{rn.control}}), at: at, show: hub.show, links: db}
@@ -141,7 +141,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	held := newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies))
 	hub.people = signIn
 	deps := web.Deps{
-		Keyboard: keyboard, ScreenSeat: screenSeat, BoxList: db, HeldBoxes: rn.control, BoxStarts: rn.control, BoxSpecs: boxSpecs{rn.control, db, svc, proxies.reach}, BoxLines: boxSpecs{rn.control, db, svc, proxies.reach},
+		Keyboard: keyboard, ScreenSeat: screenSeat, SSHHere: sshHere, BoxList: db, HeldBoxes: rn.control, BoxStarts: rn.control, BoxSpecs: boxSpecs{rn.control, db, svc, proxies.reach}, BoxLines: boxSpecs{rn.control, db, svc, proxies.reach},
 		Settings: svc, Links: db, RepoSpecs: repoSpecs, PromptSettings: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, NamedTasks: tasks, NamedList: db, Notes: tasks, ScreenLog: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
 		Machines: rn.machines, RunnerReleases: rn.runnerReleases(), PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, SSH: terms{rn.control}, Screens: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: proxies, Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies), boxSpecs{rn.control, db, svc, proxies.reach}},
