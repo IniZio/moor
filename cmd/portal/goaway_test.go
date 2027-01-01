@@ -48,6 +48,30 @@ func TestAStoppingReplicaClosesItsLinksBeforeItsDrain(t *testing.T) {
 	}
 }
 
+// A replica told to stop with no request in flight still tells its runner it is going away, so it relinks at once.
+func TestAnIdleReplicaThatStopsTellsItsRunnerItIsGoingAway(t *testing.T) {
+	t.Parallel()
+	p, term := servedReplica(t, pgtest.DSN(t), "127.0.0.1:0")
+	m := enrol(t, p, "host-a")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, _, err := link.Dial(ctx, link.AgentConfig{URL: "ws://" + p.addr + "/runner/link", Runner: domain.RunnerID(m.id), Key: m.key, Build: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := endOf(ctx, c)
+	go term()
+	var ce websocket.CloseError
+	select {
+	case err := <-closed:
+		if !errors.As(err, &ce) || ce.Code != websocket.StatusGoingAway {
+			t.Fatalf("the link ended with %v, want a going-away close", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the link stayed open")
+	}
+}
+
 // endOf reads the link's frames, as the runner end does, and gives the error that ends it.
 func endOf(ctx context.Context, c *websocket.Conn) <-chan error {
 	c.SetReadLimit(-1)

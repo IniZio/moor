@@ -45,6 +45,8 @@ type runners struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	// away counts each link from its accept until its going-away close is sent, so a stop mid-handshake waits too.
+	away sync.WaitGroup
 	// stopping ends when the process is told to stop, before its HTTP drain, so every link can go away at once.
 	stopping context.Context
 }
@@ -277,11 +279,22 @@ func (rn *runners) mount(next http.Handler) http.Handler {
 	return r
 }
 
-// close ends every link this replica holds and waits for them.
+// close ends every link this replica holds and waits for them. Once stopping, it first lets each link send its
+// going-away close, which cancelling would cut off.
 func (rn *runners) close() {
+	if rn.stopping.Err() != nil {
+		sent := make(chan struct{})
+		go func() { rn.away.Wait(); close(sent) }()
+		select {
+		case <-sent:
+		case <-time.After(goAwayWait):
+		}
+	}
 	rn.cancel()
 	rn.wg.Wait()
 }
+
+const goAwayWait = 2 * time.Second
 
 type joinRequest struct {
 	ID        string `json:"id"`
@@ -324,13 +337,16 @@ func (rn *runners) link(w http.ResponseWriter, r *http.Request) {
 	}
 	rn.wg.Add(1)
 	defer rn.wg.Done()
+	rn.away.Add(1)
 	acc, err := rn.hs.Handshake(rn.ctx, c)
 	if err != nil {
+		rn.away.Done()
 		rn.log.Info("link refused", "err", err)
 		return
 	}
 	s, err := link.NewSession(rn.ctx, c, false)
 	if err != nil {
+		rn.away.Done()
 		rn.log.Warn("link session", "machine", acc.Runner, "err", err)
 		return
 	}
@@ -338,7 +354,12 @@ func (rn *runners) link(w http.ResponseWriter, r *http.Request) {
 	if _, err := rn.db.NoteCan(rn.ctx, acc.Runner, acc.Gen, acc.Facts); err != nil {
 		rn.log.Warn("what the host can do not recorded", "machine", acc.Runner, "err", err)
 	}
-	defer context.AfterFunc(rn.stopping, func() { _ = s.GoAway() })()
+	unsent := context.AfterFunc(rn.stopping, func() { defer rn.away.Done(); _ = s.GoAway() })
+	defer func() {
+		if unsent() {
+			rn.away.Done()
+		}
+	}()
 	if err := rn.control.Serve(rn.ctx, machine.Peer{ID: acc.Runner, Gen: acc.Gen, Build: acc.Build, OS: acc.OS, Arch: acc.Arch}, session{s}); err != nil {
 		rn.log.Info("link ended", "machine", acc.Runner, "err", err)
 	}
