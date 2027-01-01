@@ -11,7 +11,10 @@ var boxesTrail = []navLink{{Href: "/boxes", Label: "Boxes"}}
 templ boxPageScreen(p page, v boxPageView) {
 	@layout(p, "boxes", bar{Title: v.Row.Name, Trail: boxesTrail, Lead: boxPageLead(v), End: boxPageEnd(v), Fill: true, Back: "/boxes"}) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
-		<div class="mo-box-page">
+		<div hidden hx-ext="sse" sse-connect={ "/api/boxes/" + v.Row.Ref() + "/events?since=" + v.Stamp }>
+			<span hx-get={ v.Row.PageHref(v.Part) } hx-trigger="sse:box" hx-select="#boxlive" hx-target="#boxlive" hx-swap="morph:outerHTML"></span>
+		</div>
+		<div class="mo-box-page" id="boxlive">
 			<div class="mo-box-side">
 				@hereTable(v.Here)
 				@boxTasksTable(v.Tasks)
@@ -169,14 +172,16 @@ templ refusedList(v boxPageView) {
 // boxScreenWell is the Box's screen as a task's Screen tab draws one Box: screentab.js frames the viewer in its body
 // while the Box runs, and Take over, for one who steers it, asks for an address that steers.
 templ boxScreenWell(row boxRowView, w boxWell) {
-	<section class="mo-term" data-variant="screen" id="screenwell" aria-label="Box screen" data-behaviour="screen-tab" data-address={ w.Address } data-hand={ w.Hand } data-picked={ w.Box } data-why={ w.Why } data-held={ w.Held }>
+	<section class="mo-term" data-variant="screen" id="screenwell" aria-label="Box screen" data-behaviour="screen-tab" data-address={ w.Address } data-hand={ w.Hand } data-picked={ w.Box } data-why={ w.Why } data-held={ w.Seat.says() }>
 		<header class="mo-term-strip">
 			<span class="mo-term-head">
 				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="7.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"></rect><path d="M5 12.4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
 				<span class="mo-term-title">{ row.Name } · screen</span>
 			</span>
 			<span class="mo-term-keys" id="screensays" data-own-dom>{ w.Why }</span>
-			if w.Steers && w.Opens {
+			if w.Steers && w.Opens && w.Seat.Yours {
+				<button type="button" class="os-button" data-variant="quiet" data-size="sm" id="screenhand" data-mode="watch">Hand back</button>
+			} else if w.Steers && w.Opens {
 				<button type="button" class="os-button" data-variant="quiet" data-size="sm" id="screenhand" data-mode="steer">Take over</button>
 			}
 		</header>

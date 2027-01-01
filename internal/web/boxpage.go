@@ -27,6 +27,7 @@ func (s *server) boxPageRoutes(r chi.Router) {
 	if s.deps.HeldBoxes == nil {
 		return
 	}
+	r.Get("/api/boxes/{ref}/events", s.boxPageEvents)
 	if s.servesScreens() {
 		r.Post("/api/boxes/{ref}/screen/address", s.heldScreenAddress)
 		r.Post("/api/boxes/{ref}/screen/hand", s.heldScreenHand)
@@ -49,6 +50,8 @@ type boxPageView struct {
 	Refused []boxRefusedRow
 	// Screen and Shell are the two tabs; Screen's Steers says the reader may take the screen over.
 	Screen, Shell boxWell
+	// Stamp is of what the page's stream follows: who is here and the two tabs.
+	Stamp string
 }
 
 // hereRow is one who is in the Box now: a task's agent, a person holding its screen, or a person with ssh open into it.
@@ -72,7 +75,8 @@ type reachRow struct {
 type boxWell struct {
 	Address, Hand, Box string
 	Opens, Steers      bool
-	Why, Held          string
+	Why                string
+	Seat               screenHand
 }
 
 // Ref is the Box as its page's address names it: a task's Box and the reader's own by name, anyone else's held Box by
@@ -99,15 +103,40 @@ func (s *server) boxPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := s.boxPageOf(r.Context(), chi.URLParam(r, "ref"))
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		s.notFound(w, r)
-	case err != nil:
-		serverError(w, r, err)
-	default:
-		v.Part = part
-		render(w, r, http.StatusOK, boxPageScreen(s.pageData(r), v))
+	if err != nil {
+		s.boxPageError(w, r, err)
+		return
 	}
+	v.Part = part
+	render(w, r, http.StatusOK, boxPageScreen(s.pageData(r), v))
+}
+
+// boxPageEvents serves GET /api/boxes/{ref}/events: a box event each time who is in the Box or its tabs change, since
+// being the stamp the page was drawn with. The seat lives only on the replica with the link, so no row tells of it.
+func (s *server) boxPageEvents(w http.ResponseWriter, r *http.Request) {
+	ref := chi.URLParam(r, "ref")
+	if _, err := s.boxPageOf(r.Context(), ref); err != nil {
+		s.boxPageError(w, r, err)
+		return
+	}
+	sess, err := openStream(w, r)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	stamp := func(ctx context.Context) (string, error) {
+		v, err := s.boxPageOf(ctx, ref)
+		return v.Stamp, err
+	}
+	s.newFeed(sess, "box", r.URL.Query().Get("since"), 0, stamp).run(r.Context(), "Box page events")
+}
+
+func (s *server) boxPageError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, domain.ErrNotFound) {
+		s.notFound(w, r)
+		return
+	}
+	serverError(w, r, err)
 }
 
 // boxPageOf is the page of the Box ref names among those the reader's Boxes list shows.
@@ -131,6 +160,7 @@ func (s *server) boxPageOf(ctx context.Context, ref string) (boxPageView, error)
 		s.taskBoxPage(ctx, &v, tasks)
 	}
 	v.Refused = s.boxRefused(ctx, v)
+	v.Stamp = stampOf([]any{v.Here, v.Screen, v.Shell})
 	return v, nil
 }
 
@@ -168,8 +198,10 @@ func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.Bo
 		}
 	}
 	here := s.hereOf(ctx, key)
-	if here.Screen.Person != "" {
-		v.Here = append(v.Here, personHere(ctx, here.Screen.Person, here.Screen.Name))
+	seat := screenHand{}
+	if p := here.Screen.Person; p != "" {
+		v.Here = append(v.Here, personHere(ctx, p, here.Screen.Name))
+		seat = screenHand{Holder: cmp.Or(here.Screen.Name, string(p)), Yours: p == personOf(ctx)}
 	}
 	v.Here = append(v.Here, sshHereRows(ctx, here.SSH)...)
 	if v.Row.Repo != "" {
@@ -177,7 +209,7 @@ func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.Bo
 	}
 	v.Reach = append(v.Reach, s.boxHostReach(ctx, key)...)
 	why := heldAsleepWords(b) + "."
-	v.Screen = boxWell{Address: "/api/boxes/" + id + "/screen/address", Hand: "/api/boxes/" + id + "/screen/hand", Box: string(domain.MainBox), Opens: v.Row.Runs(), Steers: v.Row.Mine, Why: why}
+	v.Screen = boxWell{Address: "/api/boxes/" + id + "/screen/address", Hand: "/api/boxes/" + id + "/screen/hand", Box: string(domain.MainBox), Opens: v.Row.Runs(), Steers: v.Row.Mine, Why: why, Seat: seat}
 	v.Shell = boxWell{Address: "/api/boxes/" + id + "/shell", Box: string(domain.MainBox), Opens: v.Row.Runs() && v.Row.Mine, Why: why}
 	if v.Row.Runs() {
 		v.Screen.Why = "You are watching the screen of Box " + string(b.Name) + "."
@@ -213,7 +245,7 @@ func (s *server) taskBoxPage(ctx context.Context, v *boxPageView, tasks []domain
 	steers := sightOf(ctx).Refusal(t.Repo) == ""
 	box := domain.NamedBox{Name: v.Row.Box, State: v.Row.box}
 	base := "/api/tasks/" + string(t.ID)
-	v.Screen = boxWell{Address: base + "/box-screen/address", Hand: base + "/box-screen/hand", Box: string(v.Row.Box), Opens: v.Row.Runs(), Steers: steers, Why: screenSentence(box, true), Held: hand.says()}
+	v.Screen = boxWell{Address: base + "/box-screen/address", Hand: base + "/box-screen/hand", Box: string(v.Row.Box), Opens: v.Row.Runs(), Steers: steers, Why: screenSentence(box, true), Seat: hand}
 	v.Shell = boxWell{Address: base + "/box-shell", Box: string(v.Row.Box), Opens: v.Row.Runs() && steers, Why: boxSentence(box, true)}
 	if !steers {
 		v.Shell.Why = "Only whoever may steer task " + string(t.ID) + " opens a shell in its Box."
