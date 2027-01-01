@@ -67,7 +67,7 @@ func TestAPageDrawOnTheReplicaWithoutTheLinkAsksTheKeyboardAndAStreamStepDoesNot
 	if err != nil {
 		t.Fatal(err)
 	}
-	named := strings.Contains(taskPageAs(t, timedServer(t, h), "Ana"), "Mia has the keyboard.")
+	named := strings.Contains(taskPageAs(t, deadlineServer(t, h), "Ana"), "Mia has the keyboard.")
 	if n := asked.Load(); n != 1 || !named {
 		t.Errorf("a page draw asked the replica with the link %d times, want 1; Ana's page names Mia: %v", n, named)
 	}
