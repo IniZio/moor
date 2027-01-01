@@ -40,6 +40,7 @@ func RunNamedTasks(t *testing.T, fresh func(t *testing.T) NamedTaskSubject) {
 		{"naming a done number again reopens it", namedReopen},
 		{"a blank title, a blank result and an unnamed number are refused", namedRefused},
 		{"two sessions number their tasks apart", namedApart},
+		{"naming a number the session does not have is refused as not found and adds no task", namedUnknownNumber},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -135,6 +136,20 @@ func namedRefused(t *testing.T, s NamedTaskStore) {
 	}
 	if _, err := s.FinishNamedTask(ctx, "t1", 7, "done", "", namedAt); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("finishing an unnamed number gave %v", err)
+	}
+}
+
+func namedUnknownNumber(t *testing.T, s NamedTaskStore) {
+	named(t, s, "t1", 0, "A", 0)
+	named(t, s, "t1", 0, "B", 0)
+	if _, err := s.NameTask(context.Background(), "t1", 5, "Far", "", namedAt); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("naming number 5 of two gave %v, want not found", err)
+	}
+	if got := namedList(t, s, "t1"); len(got) != 2 {
+		t.Fatalf("listed %+v, want only the two named tasks", got)
+	}
+	if next := named(t, s, "t1", 0, "C", 0); next.Number != 3 {
+		t.Errorf("the next new task is %d, want 3", next.Number)
 	}
 }
 
