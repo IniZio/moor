@@ -3,6 +3,7 @@ package answer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -36,13 +37,18 @@ func (s *Service) Effects(ctx context.Context, effects []task.Effect) {
 }
 
 // Moved reconciles the check of a task whose move ends it, or into or out of a failed delivery, and puts a failure in the
-// comment. A move to delivering leaves the check alone: the publish that made its version reconciled it.
+// comment. It also takes the Screen link out of the comment of a task that is no longer live. A move to delivering
+// leaves the check alone: the publish that made its version reconciled it.
 func (s *Service) Moved(ctx context.Context, t domain.Task, from domain.State) error {
 	ends := checkEnds(t.State) && !checkEnds(from) && t.State != domain.Delivering
 	if ends || t.State == domain.Failed || from == domain.Failed {
 		s.Reconcile(ctx, t.ID)
 	}
-	return s.Failed(ctx, t, from)
+	var unwatched error
+	if !t.State.Live() {
+		unwatched = s.unwatch(ctx, t)
+	}
+	return errors.Join(unwatched, s.Failed(ctx, t, from))
 }
 
 func checkEnds(st domain.State) bool {
