@@ -81,13 +81,12 @@ func TestARelinkingRunnerKeepsWantedTasksAndStopsTheRest(t *testing.T) {
 	m.run(t, p.addr)
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
-	addr := p.addr
 	p.stop()
 	ghost := wire.Fence{Task: "ghost", Run: 1, Gen: 0}
 	if err := m.host.Up(context.Background(), runner.Box{Fence: ghost, Proxies: wire.ProxyAccess{Portal: "http://portal.invalid", BoxToken: "x", DeskToken: "x"}}); err != nil {
 		t.Fatal(err)
 	}
-	again := startReplica(t, dsn, addr)
+	again := restartReplica(t, dsn, p)
 	eventually(t, "the runner linked again", func() bool { return again.machines("Mia")[m.id].State == "linked" })
 	eventually(t, "the unknown task stopped", func() bool { return !m.host.holds("ghost") })
 	if !m.host.holds(string(id)) || m.host.launches(string(id)) != 1 {

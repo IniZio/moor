@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -19,10 +18,8 @@ import (
 // SIGTERM does.
 func servedReplica(t *testing.T, dsn, addr string) (r *replica, term func()) {
 	t.Helper()
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
+	port := holdPort(t, addr)
+	ln := port.lease()
 	addr = ln.Addr().String()
 	ctx, cancel := context.WithCancel(context.Background())
 	a := newAppWith(t, ctx, dsn, func(c *config) {
@@ -40,7 +37,7 @@ func servedReplica(t *testing.T, dsn, addr string) (r *replica, term func()) {
 		})
 	}
 	t.Cleanup(term)
-	return &replica{app: a, addr: addr, stop: term}, term
+	return &replica{app: a, addr: addr, port: port, lease: ln, stop: term}, term
 }
 
 type bearer string
@@ -103,14 +100,8 @@ func TestAWaitThroughAReplicaThatStopsGoesOnWhereTheRunnerLinksNext(t *testing.T
 	}()
 	<-looked
 	go term()
-	eventually(t, "the stopping replica closed its listener", func() bool {
-		c, err := net.Dial("tcp", p.addr)
-		if err == nil {
-			_ = c.Close()
-		}
-		return err != nil
-	})
-	startReplica(t, dsn, p.addr)
+	<-p.lease.gone
+	restartReplica(t, dsn, p)
 	got := <-waited
 	t.Logf("the desk read, error %v: %q", got.isErr, got.text)
 	if got.isErr || !strings.HasPrefix(got.text, "still running after ") {

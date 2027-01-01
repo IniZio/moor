@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -29,25 +28,34 @@ import (
 // the same address again.
 type replica struct {
 	*app
-	addr string
-	srv  *http.Server
-	stop func()
+	addr  string
+	port  *heldPort
+	lease *portLease
+	srv   *http.Server
+	stop  func()
 }
 
 func startReplica(t *testing.T, dsn, addr string, opts ...func(*config)) *replica {
 	t.Helper()
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr = ln.Addr().String()
+	return startReplicaOn(t, dsn, holdPort(t, addr), opts)
+}
+
+func restartReplica(t *testing.T, dsn string, old *replica, opts ...func(*config)) *replica {
+	t.Helper()
+	return startReplicaOn(t, dsn, old.port, opts)
+}
+
+func startReplicaOn(t *testing.T, dsn string, p *heldPort, opts []func(*config)) *replica {
+	t.Helper()
+	ln := p.lease()
+	addr := ln.Addr().String()
 	a := newAppOn(t, dsn, append([]func(*config){func(c *config) {
 		c.publicURL, c.linkTick = "http://"+addr, 50*time.Millisecond
 		c.internalURL, c.internalSecret = "http://"+addr, peerSecret
 	}}, opts...)...)
 	srv := &http.Server{Handler: a.handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
-	r := &replica{app: a, addr: addr, srv: srv}
+	r := &replica{app: a, addr: addr, port: p, lease: ln, srv: srv}
 	var once sync.Once
 	r.stop = func() {
 		once.Do(func() {
