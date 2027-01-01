@@ -100,7 +100,6 @@ deploy() {
 	id=$(cat "$KP_DIR/runner-id" 2>/dev/null || true)
 	if [ -z "$id" ]; then
 		helm_portal ""
-		# helm --wait sees the pod Ready before the NodePort forwards; the first POST can be reset.
 		timeout 60 sh -c "until curl -fsS -o /dev/null $web/readyz; do sleep 2; done" || fail "deploy: portal not reachable on $web"
 		add=$(curl -fsS -X POST -H "$hdr" -H 'Accept: application/json' "$web/api/hosts")
 		id=$(echo "$add" | sed -n 's/.* -id \([^ "]*\).*/\1/p'); tok=$(echo "$add" | sed -n 's/.* -token \([^ "]*\).*/\1/p')
