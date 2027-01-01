@@ -32,9 +32,75 @@ type BoxProposal struct {
 // BoxKey is the key of the Box whose lines c, a change of kind BoxKind, changes.
 func (c SpecChange) BoxKey() TaskID { return TaskID(strings.TrimPrefix(c.File, BoxSpecDir)) }
 
-// BoxSpec is a held Box's own lines: hosts it may reach on top of Settings, its repository's and its task's.
+// BoxSpec is a held Box's own lines: hosts it may reach and GitHub grants on top of Settings, its repository's and its
+// task's, the grants written as a task spec's permissions.forge.
 type BoxSpec struct {
 	Hosts []HostAllow
+	Forge []ForgeGrant
+}
+
+// BoxGrantRefusal says why grant g of the lines of a Box made for own may not stand, or nothing when it may: its
+// repository is one the GitHub App is installed on, and the maker, who sees with maker, could grant it on a task spec.
+// The maker's repositories count as last read, however long ago, so a running Box keeps a grant saved within them.
+func BoxGrantRefusal(g ForgeGrant, own Repo, installed []Repo, maker Sight) string {
+	r := g.Repo
+	if g.Here {
+		r = own
+	}
+	switch {
+	case r == Repo{}:
+		return "\".\" names the Box's repository, and this Box has no repository: name the repository instead"
+	case !slices.ContainsFunc(installed, func(i Repo) bool { return sameRepo(i, r) }):
+		return "the GitHub App is not installed on " + shownRepo(r) + ", so a Box's lines cannot grant access there"
+	}
+	_, changes, err := Task{Repo: own}.AccessChange([]ForgeGrant{g})
+	if err != nil {
+		return err.Error()
+	}
+	maker.stale = false
+	return GrantRefusal(changes, maker)
+}
+
+// Grants are the grants of spec that stand, as BoxGrantRefusal says, each "." named as own.
+func (spec BoxSpec) Grants(own Repo, installed []Repo, maker Sight) []ForgeGrant {
+	var out []ForgeGrant
+	for _, g := range spec.Forge {
+		if BoxGrantRefusal(g, own, installed, maker) != "" {
+			continue
+		}
+		if g.Here {
+			g.Here, g.Repo = false, own
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// WithGrants is t holding grants on top of its own: each repository keeps what it holds and gains what they add.
+func (t Task) WithGrants(grants []ForgeGrant) (Task, error) {
+	more, err := ResolveGrants(grants, t.Repo)
+	if err != nil || len(grants) == 0 {
+		return t, err
+	}
+	repos := slices.Clone(t.Repos)
+	for _, m := range more {
+		i := slices.IndexFunc(repos, func(r TaskRepo) bool { return sameRepo(r.Repo, m.Repo) })
+		switch {
+		case len(m.Actions)+len(m.DefaultPaths)+len(m.Pushes) == 0:
+			continue
+		case i < 0:
+			repos = append(repos, m)
+			continue
+		}
+		r := repos[i]
+		plain := slices.Contains(r.PlainActions(), ForgePush) || slices.Contains(m.PlainActions(), ForgePush)
+		r.Actions, r.DefaultPaths = union(slices.Clone(r.Actions), m.Actions), union(slices.Clone(r.DefaultPaths), m.DefaultPaths)
+		r.Pushes = unionRules(slices.Clone(r.Pushes), m.Pushes)
+		r.RuleOnly = len(r.Pushes) > 0 && !plain
+		repos[i] = r
+	}
+	t.Repos = repos
+	return t, nil
 }
 
 // BoxHostRefusals lists the hosts a Box's lines may not name under these settings: one an organisation rule that adds

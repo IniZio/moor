@@ -23,7 +23,7 @@ func (t taskScope) proposeBox(ctx context.Context, s *server, ask domain.Ask) (*
 		if text != "" && !strings.HasSuffix(text, "\n") {
 			text += "\n"
 		}
-		return toolText(fmt.Sprintf("v%d of %s follows. To change it, call propose again with why, target box and %s.\n```yaml\n%s```\n", got.Version, noun, editsHint("permissions.hosts"), text)), nil, nil
+		return toolText(fmt.Sprintf("v%d of %s follows. It takes hosts and GitHub access under permissions, written as a saved task writes them. To change it, call propose again with why, target box and %s.\n```yaml\n%s```\n", got.Version, noun, editsHint("permissions.hosts"), text)), nil, nil
 	case got.Saved:
 		return toolText(fmt.Sprintf("Took effect: v%d of %s is saved. It gives no more access, so no person applies it.\n", got.Version, noun)), nil, nil
 	case got.Ask.ID == 0:

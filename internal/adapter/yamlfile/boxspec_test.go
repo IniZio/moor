@@ -23,11 +23,11 @@ func TestABoxsLinesReadGitHubGrantsAsATaskSpecDoes(t *testing.T) {
 
 func TestABoxsLinesRefuseAGrantATaskSpecWouldAndKeysTheyDoNotTake(t *testing.T) {
 	for text, want := range map[string]string{
-		"permissions:\n  forge:\n    \".\": [write]\n":                "unknown GitHub access",
-		"permissions:\n  forge:\n    \".\": [pull_request]\n":         "needs push",
-		"permissions:\n  forge:\n    - read\n":                        "a map from a repository",
-		"permissions:\n  push_default:\n    \".\": [docs/**]\n":       "push_default",
-		"permissions:\n  tasks: [check]\n":                            "tasks",
+		"permissions:\n  forge:\n    \".\": [write]\n":          "unknown GitHub access",
+		"permissions:\n  forge:\n    \".\": [pull_request]\n":   "needs push",
+		"permissions:\n  forge:\n    - read\n":                  "a map from a repository",
+		"permissions:\n  push_default:\n    \".\": [docs/**]\n": "push_default",
+		"permissions:\n  tasks: [check]\n":                      "tasks",
 	} {
 		_, err := yamlfile.ParseBoxSpec([]byte(text))
 		var pe yamlfile.ParseErrors

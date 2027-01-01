@@ -33,7 +33,7 @@ func (a asks) ProposeBox(ctx context.Context, id domain.TaskID, token string, in
 	if err := a.keepsOpen(ctx, t, domain.BoxSpecFile(key)); err != nil {
 		return domain.BoxProposal{}, err
 	}
-	text, more, err := a.boxes.proposed(ctx, cur, in)
+	text, more, err := a.boxes.proposed(ctx, key, cur, in)
 	switch {
 	case err != nil:
 		return domain.BoxProposal{}, err
@@ -100,14 +100,14 @@ func (s boxSpecs) proposedIn(ctx context.Context, t domain.Task) (domain.TaskID,
 	return t.BoxKey(), nil
 }
 
-// proposed is the text a proposal over cur gives once it passes the checks of a save, and whether it gives more access
-// than cur. Stored lines that no longer read count as giving less.
-func (s boxSpecs) proposed(ctx context.Context, cur domain.SettingsVersion, in domain.Ask) (string, bool, error) {
+// proposed is the text a proposal over cur of the lines of the Box of key gives once it passes the checks of a save,
+// and whether it gives more access than cur, a host or a GitHub grant. Stored lines that no longer read count as giving less.
+func (s boxSpecs) proposed(ctx context.Context, key domain.TaskID, cur domain.SettingsVersion, in domain.Ask) (string, bool, error) {
 	text, err := proposedText(cur.Text, in, yamlfile.ApplyEdits)
 	if err != nil {
 		return "", false, err
 	}
-	if err := boxRefusal(s.check(ctx, text)); err != nil {
+	if err := boxRefusal(s.check(ctx, key, text)); err != nil {
 		return "", false, err
 	}
 	if err := hiddenRefusal(cur.Text, text); err != nil {
@@ -115,7 +115,7 @@ func (s boxSpecs) proposed(ctx context.Context, cur domain.SettingsVersion, in d
 	}
 	was, err := yamlfile.ParseBoxSpec([]byte(cur.Text))
 	now, _ := yamlfile.ParseBoxSpec([]byte(text))
-	return text, err != nil || len(domain.HostsMore(was.Hosts, now.Hosts)) > 0, nil
+	return text, err != nil || len(domain.HostsMore(was.Hosts, now.Hosts)) > 0 || domain.GrantsMore(was.Forge, now.Forge), nil
 }
 
 // boxRefusal is err, a save of a Box's lines, as the sentence an agent or a person reads.

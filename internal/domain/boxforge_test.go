@@ -18,10 +18,10 @@ func TestABoxGrantStandsOnlyOnAnInstalledRepositoryItsMakerPushesTo(t *testing.T
 		want string
 	}{
 		"push where the maker pushes, read hours ago": {ForgeGrant{Repo: shopWeb, Actions: push}, Repo{}, ""},
-		"\".\" on the Box's repository":                 {ForgeGrant{Here: true, Actions: push}, shopWeb, ""},
-		"a repository the maker only reads":            {ForgeGrant{Repo: docs, Actions: []ForgeAction{ForgeRead}}, Repo{}, "cannot grant"},
-		"a repository the App is not installed on":     {ForgeGrant{Repo: elsewhere, Actions: []ForgeAction{ForgeRead}}, Repo{}, "not installed on example-org/elsewhere"},
-		"\".\" on a Box with no repository":             {ForgeGrant{Here: true, Actions: []ForgeAction{ForgeRead}}, Repo{}, "no repository"},
+		"\".\" on the Box's repository":               {ForgeGrant{Here: true, Actions: push}, shopWeb, ""},
+		"a repository the maker only reads":           {ForgeGrant{Repo: docs, Actions: []ForgeAction{ForgeRead}}, Repo{}, "cannot grant"},
+		"a repository the App is not installed on":    {ForgeGrant{Repo: elsewhere, Actions: []ForgeAction{ForgeRead}}, Repo{}, "not installed on example-org/elsewhere"},
+		"\".\" on a Box with no repository":           {ForgeGrant{Here: true, Actions: []ForgeAction{ForgeRead}}, Repo{}, "no repository"},
 	} {
 		got := BoxGrantRefusal(c.g, c.own, installed, maker)
 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
