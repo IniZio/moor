@@ -117,6 +117,7 @@ func TestShowChangesOpensAVersionInPlaceAfterHtmxSwappedTheHistoryIn(t *testing.
 func TestTheHostsPageOpensItsDialogCopiesAndHoldsARefreshWhileAMenuIsOpen(t *testing.T) {
 	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t)}
 	pt.start(t)
+	pt.call(t, "POST", "/api/hosts", nil, nil)
 	d := newPageDriver(t, pt, "hosts")
 	d.open("/hosts")
 	d.ab("click", "#addbtn")
@@ -126,6 +127,7 @@ func TestTheHostsPageOpensItsDialogCopiesAndHoldsARefreshWhileAMenuIsOpen(t *tes
 	d.becomes("the copy button", `["Copied", "Selected"].includes(`+copy+`.getAttribute("aria-label")) ? "told" : "silent"`, "told")
 	d.ab("click", "#hostdlg [command=close]")
 	d.becomes("the host dialog", `String(document.querySelector("#hostdlg").open)`, "false")
+	d.becomes("the host's row", `String(document.querySelector("#mrows [popover]") !== null)`, "true")
 	d.ab("eval", `(() => {
   window.refreshes = 0;
   document.addEventListener("htmx:beforeRequest", (e) => { if (e.target.id === "mrows") window.refreshes++; });
