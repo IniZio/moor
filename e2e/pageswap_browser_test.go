@@ -159,10 +159,13 @@ func (f *swapFront) addDone(t *testing.T, n int) {
 // marked is still the one showing, and the heading of the pane.
 const pageNow = `[location.pathname + location.search, document.title, document.querySelector("nav.os-sidebar a.os-sidebar-link[aria-current=page]")?.getAttribute("href") ?? "", window.kept ?? "loaded", document.querySelector(".os-breadcrumb-current")?.textContent ?? ""].join("|")`
 
+// settled marks a page htmx has not settled yet, whose swapped-in links it has not bound: a click there loads in full.
+const settled = `(document.querySelector(".htmx-added, .htmx-settling, .htmx-swapping, .htmx-request") ? "settling|" : "") + `
+
 func (f *swapFront) shows(t *testing.T, want string) {
 	t.Helper()
 	var got string
-	if !waitFor(10*time.Second, func() bool { got = evalString(t, f.ab, pageNow); return got == want }) {
+	if !waitFor(10*time.Second, func() bool { got = evalString(t, f.ab, settled+pageNow); return got == want }) {
 		t.Fatalf("the page reads %q, want %q", got, want)
 	}
 }
