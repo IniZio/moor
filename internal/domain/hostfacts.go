@@ -92,10 +92,14 @@ func (f HostFacts) Lines() []HostLine {
 		}
 		return no
 	}
+	kvm := f.device("/dev/kvm", f.KVM, f.KVMOpen, "turn on KVM (nested virtualisation on a VM)", "add this user to the kvm group")
+	if kube && !f.KVM {
+		kvm = HostLine{"/dev/kvm", true, "task pods run without /dev/kvm", false}
+	}
 	lines := []HostLine{
 		{"Docker", f.Docker == "", pick(f.Docker == "", "Docker answers for this user",
 			"Docker does not answer for this user ("+f.Docker+"): install Docker, or add this user to the docker group"), true},
-		f.device("/dev/kvm", f.KVM, f.KVMOpen, "turn on KVM (nested virtualisation on a VM)", "add this user to the kvm group"),
+		kvm,
 		f.device("/dev/net/tun", f.Tun, f.TunOpen, "load the tun module", "let this user open it, as its owner or group"),
 		{"free swap", swap >= f.SwapFloor, pick(swap >= f.SwapFloor, "free swap "+gib(swap)+", at least the "+gib(f.SwapFloor)+" floor",
 			"free swap "+gib(swap)+", under the "+gib(f.SwapFloor)+" floor: sleeping Boxes are stopped to free it. Add swap"), false},

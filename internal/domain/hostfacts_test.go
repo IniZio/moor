@@ -59,6 +59,18 @@ func TestEachNeedTheHostFailsReadsAsALackInEverySentenceBuiltFromItsName(t *test
 	}
 }
 
+func TestAKubeHostWithoutKVMStillRunsTasks(t *testing.T) {
+	t.Parallel()
+	f := fitHostFacts()
+	f.Provider, f.KVM, f.KVMOpen = domain.ProviderKube, false, false
+	if stop := f.Stopping(); len(stop) != 0 {
+		t.Errorf("kube without kvm stops for %v, want nothing", stop)
+	}
+	if short := f.Short(); len(short) != 0 {
+		t.Errorf("kube without kvm is short of %v, want nothing", short)
+	}
+}
+
 func TestAKubeHostSkipsTheNeedsOfADockerHostAndKeepsTheRest(t *testing.T) {
 	t.Parallel()
 	f := fitHostFacts()

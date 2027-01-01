@@ -197,7 +197,7 @@ func serve(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: helloFacts(thisHost(), o.id)}
+	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: helloFacts(o.probe(), o.id)}
 	cfg := o.config(agent, h, s)
 	err = runUpdating(ctx, cfg, up)
 	switch {
@@ -210,6 +210,15 @@ func serve(ctx context.Context, o options) error {
 		return fmt.Errorf("run: %w", err)
 	}
 	return nil
+}
+
+// probe is the host probe of the provider -provider names.
+func (o options) probe() hostProbe {
+	p := thisHost()
+	if o.provider == providerKube {
+		p.provider = domain.ProviderKube
+	}
+	return p
 }
 
 // host is the host -provider names and the sessions in its desks. Labels go on every Docker object it makes.

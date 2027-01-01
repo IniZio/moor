@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/hostcheck"
 )
 
@@ -131,6 +132,29 @@ func TestJoinRefusesAHostThatCannotRunATask(t *testing.T) {
 	}
 	if !strings.Contains(s.out.String(), "no   Docker does not answer") {
 		t.Errorf("output %q, want the check printed", s.out.String())
+	}
+}
+
+func TestTheHelloOfAKubeRunnerSaysWhatTaskPodsCanDo(t *testing.T) {
+	// docker answers here and the runner pod has /dev/kvm, but neither is what a task pod has.
+	p := checkHost(t, []string{"kvm", "net/tun"}, lacking("docker"))
+	p.provider = "kube"
+	f := helloFacts(p, "m-1")(context.Background())
+	if f.Provider != domain.ProviderKube || f.SleepKeeps || f.Warm {
+		t.Errorf("provider %q sleep_keeps %v warm %v, want kube false false", f.Provider, f.SleepKeeps, f.Warm)
+	}
+	if f.KVM || f.KVMOpen || !f.Tun || f.Docker != "" {
+		t.Errorf("kvm %v/%v tun %v docker %q, want no kvm, tun, no docker error", f.KVM, f.KVMOpen, f.Tun, f.Docker)
+	}
+	if stop := f.Stopping(); len(stop) != 0 {
+		t.Errorf("a kube host stops for %v, want nothing", stop)
+	}
+}
+
+func TestTheHelloOfADockerRunnerKeepsItsFacts(t *testing.T) {
+	f := helloFacts(checkHost(t, []string{"kvm", "net/tun"}, everything), "m-1")(context.Background())
+	if f.Provider != "" || !f.SleepKeeps || !f.Warm || !f.KVM || !f.Tun {
+		t.Errorf("facts %+v, want a Docker host with sleep, warm, kvm and tun", f)
 	}
 }
 
