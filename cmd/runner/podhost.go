@@ -1,0 +1,391 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/IniZio/moor/internal/adapter/docker"
+	"github.com/IniZio/moor/internal/adapter/kube"
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/runner"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+// podDockerPort is the port the boxhost image's dockerd listens on inside the pod.
+const podDockerPort = 2375
+
+// podReadyWait bounds how long an Up or a wake waits for a task's pod to be Ready.
+const podReadyWait = 5 * time.Minute
+
+// inPod says a call delegated to a pod's Docker adapter failed there.
+func inPod(err error) error {
+	if err != nil {
+		return fmt.Errorf("in the task's pod: %w", err)
+	}
+	return nil
+}
+
+// errNoWarm is the answer of every warm state call on pods, which keep no warm state.
+var errNoWarm = errors.New("kube: pods keep no warm state")
+
+// podDocker is the Docker adapter inside one pod, seen as the runner's host, with the desk calls the sessions use.
+type podDocker interface {
+	runner.Host
+	connect(ctx context.Context, task string) (io.ReadWriteCloser, error)
+	attach(ctx context.Context, task string, s wire.Size, argv ...string) (runner.TTY, error)
+	clear(ctx context.Context, task string) error
+}
+
+// podConn is the Docker adapter of one pod over one port-forward, opened on first use.
+type podConn struct {
+	mu   sync.Mutex
+	h    podDocker
+	stop func()
+}
+
+// podHost is a Kubernetes namespace seen as one host: each task's Boxes, desk, proxies and relay run in one pod of its
+// own, whose dockerd the Docker adapter drives over a port-forward. A desk that works in another task's held Box runs in
+// that task's pod. Sleep deletes the pod and keeps its volume claim, so a sleeping Box's processes are lost.
+type podHost struct {
+	k      kube.Kube
+	prefix string
+	pod    kube.PodSpec // Image, Memory, CPU and Storage of every pod
+	// open makes the Docker adapter of the dockerd at addr.
+	open func(addr string) (podDocker, error)
+
+	mu    sync.Mutex
+	conns map[string]*podConn // by the task that owns the pod
+	owner map[string]string   // task to the task whose pod it runs in, when not its own
+}
+
+func newPodHost(k kube.Kube, prefix string, pod kube.PodSpec, open func(addr string) (podDocker, error)) *podHost {
+	return &podHost{k: k, prefix: prefix, pod: pod, open: open, conns: map[string]*podConn{}, owner: map[string]string{}}
+}
+
+// spec is the pod of the launch f.
+func (p *podHost) spec(f wire.Fence) kube.PodSpec {
+	s := p.pod
+	s.Prefix, s.Task, s.Run, s.Gen = p.prefix, f.Task, strconv.FormatInt(f.Run, 10), strconv.FormatInt(f.Gen, 10)
+	return s
+}
+
+// route is the task whose pod runs task's parts.
+func (p *podHost) route(task string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if o, ok := p.owner[task]; ok {
+		return o
+	}
+	return task
+}
+
+func (p *podHost) setOwner(task, owner string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if task == owner {
+		delete(p.owner, task)
+		return
+	}
+	p.owner[task] = owner
+}
+
+// docker is the Docker adapter of the pod of owner, over a port-forward opened on first use. A forward that ended
+// fails the calls that use it, and is dropped only when the pod is.
+func (p *podHost) docker(ctx context.Context, owner string) (podDocker, error) {
+	p.mu.Lock()
+	c := p.conns[owner]
+	if c == nil {
+		c = &podConn{}
+		p.conns[owner] = c
+	}
+	p.mu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.h != nil {
+		return c.h, nil
+	}
+	name := p.spec(wire.Fence{Task: owner}).Name()
+	port, stop, err := p.k.PortForward(context.WithoutCancel(ctx), name, podDockerPort)
+	if err != nil {
+		return nil, fmt.Errorf("reach the dockerd of pod %s: %w", name, err)
+	}
+	h, err := p.open(fmt.Sprintf("tcp://127.0.0.1:%d", port))
+	if err != nil {
+		stop()
+		return nil, fmt.Errorf("docker in pod %s: %w", name, err)
+	}
+	c.h, c.stop = h, stop
+	return h, nil
+}
+
+// drop ends the port-forward to owner's pod.
+func (p *podHost) drop(owner string) {
+	p.mu.Lock()
+	c := p.conns[owner]
+	delete(p.conns, owner)
+	p.mu.Unlock()
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stop != nil {
+		c.stop()
+	}
+}
+
+// podState is a task's pod and volume claim as the cluster shows them.
+type podState struct {
+	pod, pvc *kube.Object
+}
+
+// fence is the launch the pod's labels name, or the claim's when the pod is gone.
+func (s podState) fence() (wire.Fence, bool) {
+	o := s.pod
+	if o == nil {
+		o = s.pvc
+	}
+	if o == nil {
+		return wire.Fence{}, false
+	}
+	run, _ := strconv.ParseInt(o.Labels["moor.run"], 10, 64)
+	gen, _ := strconv.ParseInt(o.Labels["moor.gen"], 10, 64)
+	return wire.Fence{Task: o.Labels["moor.task"], Run: run, Gen: gen}, true
+}
+
+func (s podState) ready() bool { return s.pod != nil && s.pod.Ready }
+
+// states are the pods and claims of the selector by the task they belong to.
+func (p *podHost) states(ctx context.Context, selector string) (map[string]podState, []string, error) {
+	objs, err := p.k.List(ctx, selector)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list pods: %w", err)
+	}
+	out := map[string]podState{}
+	var order []string
+	for i := range objs {
+		o := &objs[i]
+		task := o.Labels["moor.task"]
+		if task == "" {
+			continue
+		}
+		s, seen := out[task]
+		if !seen {
+			order = append(order, task)
+		}
+		switch o.Kind {
+		case "Pod":
+			s.pod = o
+		case "PersistentVolumeClaim":
+			s.pvc = o
+		}
+		out[task] = s
+	}
+	return out, order, nil
+}
+
+func (p *podHost) state(ctx context.Context, task string) (podState, error) {
+	all, _, err := p.states(ctx, "moor.product="+p.prefix+",moor.task="+task)
+	if err != nil {
+		return podState{}, err
+	}
+	return all[task], nil
+}
+
+// ensure applies the claim and the pod of the launch f and waits for the pod to be Ready. A launch older than the one
+// the labels name is refused.
+func (p *podHost) ensure(ctx context.Context, f wire.Fence) error {
+	st, err := p.state(ctx, f.Task)
+	if err != nil {
+		return err
+	}
+	if have, ok := st.fence(); ok && keyOf(have).Newer(keyOf(f)) {
+		return &wire.Error{Code: wire.CodeRefused, Msg: "the host runs a newer launch of this task"}
+	}
+	s := p.spec(f)
+	if err := p.k.Apply(ctx, kube.BoxPVC(s)); err != nil {
+		return fmt.Errorf("apply the volume claim: %w", err)
+	}
+	if err := p.k.Apply(ctx, kube.BoxPod(s)); err != nil {
+		return fmt.Errorf("apply the pod: %w", err)
+	}
+	if err := p.k.WaitReady(ctx, s.Name(), podReadyWait); err != nil {
+		return fmt.Errorf("wait for pod %s: %w", s.Name(), err)
+	}
+	return nil
+}
+
+// Up brings the task's pod up and then its parts in it. A launch in a held Box runs in that Box's pod, which must be up.
+func (p *podHost) Up(ctx context.Context, b runner.Box) error {
+	owner := b.Fence.Task
+	if b.In != "" {
+		owner = b.In
+	} else if err := p.ensure(ctx, b.Fence); err != nil {
+		return fmt.Errorf("up: %w", err)
+	}
+	p.setOwner(b.Fence.Task, owner)
+	d, err := p.docker(ctx, owner)
+	if err != nil {
+		return fmt.Errorf("up: %w", err)
+	}
+	return inPod(d.Up(ctx, b))
+}
+
+// Down removes the task's parts, then its pod and volume claim. A launch in another task's held Box leaves that pod.
+func (p *podHost) Down(ctx context.Context, f wire.Fence) error {
+	if owner := p.route(f.Task); owner != f.Task {
+		if err := p.downIn(ctx, owner, f); err != nil {
+			return err
+		}
+		p.setOwner(f.Task, f.Task)
+		return nil
+	}
+	st, err := p.state(ctx, f.Task)
+	if err != nil {
+		return fmt.Errorf("down: %w", err)
+	}
+	if st.ready() {
+		if err := p.downIn(ctx, f.Task, f); err != nil {
+			return err
+		}
+	}
+	p.drop(f.Task)
+	name := p.spec(f).Name()
+	if err := p.k.Delete(ctx, "pod", name); err != nil {
+		return fmt.Errorf("down: %w", err)
+	}
+	if err := p.k.Delete(ctx, "pvc", name); err != nil {
+		return fmt.Errorf("down: %w", err)
+	}
+	return nil
+}
+
+// downIn removes the parts of f from the pod of owner.
+func (p *podHost) downIn(ctx context.Context, owner string, f wire.Fence) error {
+	d, err := p.docker(ctx, owner)
+	if err != nil {
+		return fmt.Errorf("down: %w", err)
+	}
+	return inPod(d.Down(ctx, f))
+}
+
+// StopBox stops the Box in its pod, which stays. A Box whose pod is gone is left as it is.
+func (p *podHost) StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) error {
+	owner := p.route(f.Task)
+	st, err := p.state(ctx, owner)
+	if err != nil {
+		return fmt.Errorf("stop the Box: %w", err)
+	}
+	if st.pod == nil {
+		return nil
+	}
+	d, err := p.docker(ctx, owner)
+	if err != nil {
+		return fmt.Errorf("stop the Box: %w", err)
+	}
+	return inPod(d.StopBox(ctx, f, name))
+}
+
+// SleepBox stops the Box and deletes its pod, keeping the volume claim: every process of the pod ends, its other Boxes'
+// and desk's too, and the Box holds no memory or swap. A pod already gone is asleep.
+func (p *podHost) SleepBox(ctx context.Context, f wire.Fence, name domain.BoxName) (runner.Slept, error) {
+	owner := p.route(f.Task)
+	st, err := p.state(ctx, owner)
+	if err != nil {
+		return runner.Slept{}, fmt.Errorf("sleep the Box: %w", err)
+	}
+	if st.pod == nil {
+		return runner.Slept{}, nil
+	}
+	if st.ready() {
+		d, err := p.docker(ctx, owner)
+		if err != nil {
+			return runner.Slept{}, fmt.Errorf("sleep the Box: %w", err)
+		}
+		if err := d.StopBox(ctx, f, name); err != nil {
+			return runner.Slept{}, inPod(err)
+		}
+	}
+	p.drop(owner)
+	if err := p.k.Delete(ctx, "pod", p.spec(wire.Fence{Task: owner}).Name()); err != nil {
+		return runner.Slept{}, fmt.Errorf("sleep the Box: %w", err)
+	}
+	return runner.Slept{}, nil
+}
+
+// StartBox applies the pod again from its kept volume claim when a sleep deleted it, then starts the Box in it.
+func (p *podHost) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (domain.BoxStart, error) {
+	var none domain.BoxStart
+	owner := p.route(f.Task)
+	if owner == f.Task {
+		st, err := p.state(ctx, owner)
+		if err != nil {
+			return none, fmt.Errorf("start the Box: %w", err)
+		}
+		if !st.ready() {
+			if err := p.ensure(ctx, f); err != nil {
+				return none, fmt.Errorf("start the Box: %w", err)
+			}
+		}
+	}
+	d, err := p.docker(ctx, owner)
+	if err != nil {
+		return none, fmt.Errorf("start the Box: %w", err)
+	}
+	v, err := d.StartBox(ctx, f, name, hosts, note)
+	return v, inPod(err)
+}
+
+// List is every task the pods hold. A Ready pod gives its Docker's tasks, and a claim whose pod is gone or not Ready
+// gives its launch with every part missing.
+func (p *podHost) List(ctx context.Context) ([]runner.Held, error) {
+	all, order, err := p.states(ctx, "moor.product="+p.prefix)
+	if err != nil {
+		return nil, fmt.Errorf("list: %w", err)
+	}
+	var out []runner.Held
+	for _, task := range order {
+		st := all[task]
+		if !st.ready() {
+			out = append(out, st.asleep())
+			continue
+		}
+		held, err := p.listPod(ctx, task)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, held...)
+	}
+	return out, nil
+}
+
+// asleep is the launch of a claim with no Ready pod, every part missing.
+func (s podState) asleep() runner.Held {
+	f, _ := s.fence()
+	h := runner.Held{Fence: f}
+	for _, part := range (docker.Task{Key: keyOf(f)}).Missing() {
+		h.Parts = append(h.Parts, runner.Part{Name: string(part), State: runner.Missing})
+	}
+	return h
+}
+
+// listPod is the tasks the Docker of owner's pod holds, each then routed to that pod.
+func (p *podHost) listPod(ctx context.Context, owner string) ([]runner.Held, error) {
+	d, err := p.docker(ctx, owner)
+	if err != nil {
+		return nil, fmt.Errorf("list: %w", err)
+	}
+	held, err := d.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list pod of %s: %w", owner, err)
+	}
+	for _, h := range held {
+		p.setOwner(h.Fence.Task, owner)
+	}
+	return held, nil
+}

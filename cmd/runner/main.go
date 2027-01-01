@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/docker"
+	"github.com/IniZio/moor/internal/adapter/kube"
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
@@ -54,7 +55,16 @@ type options struct {
 	cloneURL                    string
 	keepImages                  bool
 	gitFreeFloor                int64
+	// provider is where tasks run: providerDocker on this host's Docker, providerKube in one pod per task.
+	provider, uid      string
+	namespace, kubectl string
+	pod                kube.PodSpec
 }
+
+const (
+	providerDocker = "docker"
+	providerKube   = "kube"
+)
 
 // flags adds the options' flags to fs. portalHelp says what -portal means to the command.
 func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
@@ -71,6 +81,14 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.BoolVar(&o.keepImages, "keep-old-images", false, "leave the task images of other releases on the host instead of removing the ones no container uses")
 	fs.Int64Var(&o.gitFreeFloor, "git-cache-free-floor", domain.DefaultGitCacheLimits().FreeFloor,
 		"bytes of free disk under which a task start leaves its repository's git mirror as it is; 0 turns the check off")
+	fs.StringVar(&o.provider, "provider", providerDocker, "where tasks run: docker on this host, or kube in one pod per task in -namespace")
+	fs.StringVar(&o.uid, "uid", "", "uid the Box runs as; empty is the Docker adapter's default")
+	fs.StringVar(&o.namespace, "namespace", "moor-boxes", "Kubernetes namespace of the task pods, for -provider kube")
+	fs.StringVar(&o.kubectl, "kubectl", "kubectl", "kubectl binary, for -provider kube")
+	fs.StringVar(&o.pod.Image, "boxhost-image", "", "image of a task's pod, which runs its dockerd, for -provider kube")
+	fs.StringVar(&o.pod.Memory, "pod-memory", "16Gi", "memory limit of a task's pod, for -provider kube")
+	fs.StringVar(&o.pod.CPU, "pod-cpu", "4", "CPU limit of a task's pod, for -provider kube")
+	fs.StringVar(&o.pod.Storage, "pod-storage", "20Gi", "size of a task pod's Docker volume claim, for -provider kube")
 }
 
 func parse(args []string) (options, error) {
@@ -85,6 +103,15 @@ func parse(args []string) (options, error) {
 	}
 	if err := checkSlots(o.slots); err != nil {
 		return o, err
+	}
+	switch o.provider {
+	case providerDocker:
+	case providerKube:
+		if o.pod.Image == "" {
+			return o, errors.New("-provider kube needs -boxhost-image")
+		}
+	default:
+		return o, fmt.Errorf("-provider %q: want docker or kube", o.provider)
 	}
 	return o, nil
 }
@@ -162,20 +189,16 @@ func serve(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	d, err := docker.New(docker.Config{Prefix: o.prefix, Images: o.images, Labels: labels})
+	h, s, err := o.host(labels)
 	if err != nil {
-		return fmt.Errorf("docker: %w", err)
+		return err
 	}
 	up, err := hostUpdater(version)
 	if err != nil {
 		return err
 	}
 	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: helloFacts(thisHost(), o.id)}
-	var h runner.Host = host{d}
-	if o.keepImages {
-		h = keepingImages{host{d}}
-	}
-	cfg := o.config(agent, h, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: []string{"harness"}})
+	cfg := o.config(agent, h, s)
 	err = runUpdating(ctx, cfg, up)
 	switch {
 	case errors.Is(err, runner.ErrRevoked):
@@ -187,6 +210,31 @@ func serve(ctx context.Context, o options) error {
 		return fmt.Errorf("run: %w", err)
 	}
 	return nil
+}
+
+// host is the host -provider names and the sessions in its desks. Labels go on every Docker object it makes.
+func (o options) host(labels map[string]string) (runner.Host, sessions, error) {
+	argv := []string{"harness"}
+	if o.provider == providerKube {
+		open := func(addr string) (podDocker, error) {
+			d, err := docker.New(docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, Images: o.images, Labels: labels})
+			if err != nil {
+				return nil, fmt.Errorf("docker: %w", err)
+			}
+			return host{d}, nil
+		}
+		p := newPodHost(kube.Kube{Namespace: o.namespace, Kubectl: o.kubectl}, o.prefix, o.pod, open)
+		return p, sessions{connect: p.connect, attach: p.attach, clear: p.clear, argv: argv}, nil
+	}
+	d, err := docker.New(docker.Config{Prefix: o.prefix, UID: o.uid, Images: o.images, Labels: labels})
+	if err != nil {
+		return nil, sessions{}, fmt.Errorf("docker: %w", err)
+	}
+	var h runner.Host = host{d}
+	if o.keepImages {
+		h = keepingImages{host{d}}
+	}
+	return h, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: argv}, nil
 }
 
 // gitCacheWait bounds how long a start waits behind another start's fill of its mirror before it fetches on its own.
