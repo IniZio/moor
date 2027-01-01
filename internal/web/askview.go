@@ -128,6 +128,8 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 		what = "the saved task"
 	case a.Spec.Kind() == domain.SettingsKind:
 		what = "the organisation settings"
+	case a.Spec.Kind() == domain.BoxKind:
+		what = "this Box's lines"
 	}
 	switch {
 	case a.Answer == domain.StaleAnswer:
@@ -156,6 +158,8 @@ func specTitle(c domain.SpecChange) string {
 		return "the organisation settings"
 	case domain.RepoSpecKind:
 		return "this repository's settings"
+	case domain.BoxKind:
+		return "this Box's lines"
 	case domain.SavedTaskKind:
 	}
 	return "saved task " + c.File
@@ -279,6 +283,11 @@ func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecC
 		if s.deps.Settings != nil {
 			diff, _ = s.deps.Settings.DiffFrom(ctx, c.Base, c.Text)
 		}
+	case domain.BoxKind:
+		if s.deps.TaskSpecs != nil {
+			diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, c.File, c.Base, c.Text)
+		}
+		v.Access = []string{"It gives this Box more access, so only the person who made the Box applies it."}
 	}
 }
 

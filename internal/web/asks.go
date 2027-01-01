@@ -37,6 +37,9 @@ type Asks interface {
 	// ProposeSettings keeps the task's agent's change of the organisation settings, which in.Spec holds whole or as
 	// edits, as an ask over the newest version. A task a Try measures keeps it apart, over the version the task started under.
 	ProposeSettings(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
+	// ProposeBox changes the lines of the Box the task works in to in.Spec, whole or as edits: at once when they give no
+	// more access, else as an ask the Box's maker decides. With no in.Spec it reads them.
+	ProposeBox(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.BoxProposal, error)
 	// ProposeLink keeps the link of the repository name names to the channel of the task's thread as the ask in.
 	ProposeLink(ctx context.Context, id domain.TaskID, token string, in domain.Ask, name string) (domain.Ask, error)
 	// ProposeHeld keeps the edits in.SpecEdits of the settings of the repository name names, which the task's thread holds
@@ -91,7 +94,7 @@ func jsonAskOf(a domain.Ask) jsonAsk {
 			out.TaskSpec = change
 		case domain.RepoSpecKind:
 			out.RepoSpec = change
-		case domain.SettingsKind:
+		case domain.SettingsKind, domain.BoxKind:
 		}
 	}
 	if !a.Expires.IsZero() {

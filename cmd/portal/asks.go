@@ -49,6 +49,7 @@ type asks struct {
 	channels func(ctx context.Context, id string) (slack.ChannelRef, error)
 	build    queueBuild
 	limits   askLimits
+	boxes    boxSpecs
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -384,6 +385,8 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
 	switch {
+	case ask.Spec.Kind() == domain.BoxKind:
+		return a.decideBox(ctx, t, ask, answer, by)
 	case answer == domain.DropAnswer:
 		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, domain.AppliedReach{}), by)
 	case ask.Spec.Repo.Complete():
@@ -439,7 +442,7 @@ func (a asks) staleSpec(ctx context.Context, t domain.Task, ask domain.Ask, stal
 		return got, err
 	}
 	switch ask.Spec.Kind() {
-	case domain.SavedTaskKind, domain.TaskSpecKind:
+	case domain.SavedTaskKind, domain.TaskSpecKind, domain.BoxKind:
 		return got, fmt.Errorf("ask %d of %s: %w: stale, %s moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, ask.DocNoun(), stale.Newest, stale)
 	case domain.SettingsKind:
 		return got, fmt.Errorf("ask %d of %s: %w: stale, the organisation settings moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, stale.Newest, stale)

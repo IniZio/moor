@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -119,15 +121,15 @@ func TestABoxAnEventStartedTakesNoProposal(t *testing.T) {
 	if want := "an event started this Box, so its lines take no proposal: change them through this repository's settings\n"; !isErr || text != want {
 		t.Errorf("error %v, %q, want %q", isErr, text, want)
 	}
-	if v := h.boxLines(t, "42"); v.N != 0 {
-		t.Errorf("the event's Box has lines v%d", v.N)
+	if v, err := h.store.LatestTaskSpec(context.Background(), domain.BoxSpecFile("42")); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("the event's Box has lines v%d, %v", v.N, err)
 	}
 }
 
 func TestAProposalPastTheCeilingIsRefusedWithItsLine(t *testing.T) {
 	t.Parallel()
 	h := boxTask(t, boxDocs)
-	for host, why := range map[string]string{"api.openai.com": "line 3:", "api.example.com": "staging"} {
+	for host, why := range map[string]string{"api.openai.com": "line 4:", "api.example.com": "staging"} {
 		text, isErr := h.proposesBox(boxDocs + "    - " + host + "\n")
 		if !isErr || !strings.Contains(text, host) || !strings.Contains(text, why) {
 			t.Errorf("%s: error %v, %q, want a refusal naming the host and %q", host, isErr, text, why)
@@ -170,8 +172,8 @@ func TestABoxAskIsNeverReadAsASavedTask(t *testing.T) {
 	}
 	h.answerBox("kai", a.ID, domain.ApplyAnswer).has(t, http.StatusOK)
 	live, err := h.store.LiveTaskSpecs(context.Background())
-	if err != nil || len(live) != 0 {
-		t.Errorf("after the Apply the saved tasks are %+v, %v, want none", live, err)
+	if err != nil || slices.ContainsFunc(live, func(s domain.StoredSpec) bool { return !strings.HasPrefix(s.File, domain.SavedSpecDir) }) {
+		t.Errorf("after the Apply the saved tasks are %+v, %v, want no Box's lines among them", live, err)
 	}
 	h.do(get("kai", "/api/task-specs")).lacks(t, "box/", "fonts.example.com")
 	if got := h.loadTask("41"); got.SpecVersion != 0 || got.Spec != nil {

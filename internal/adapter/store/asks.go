@@ -93,7 +93,7 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 		case domain.RepoSpecKind:
 			name := repoSpecDoc
 			doc, specBase, specText = &name, &a.Spec.Base, &a.Spec.Text
-		case domain.SettingsKind:
+		case domain.SettingsKind, domain.BoxKind:
 			doc = &a.Spec.File
 		}
 	}

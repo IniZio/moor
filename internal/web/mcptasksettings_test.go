@@ -304,7 +304,7 @@ func TestTheToolNamesTheSettingsAsATargetInItsDescriptionAndItsSchema(t *testing
 	if err := json.Unmarshal(b, &schema); err != nil {
 		t.Fatal(err)
 	}
-	for field, want := range map[string]string{"target": "settings (the organisation settings)", "text": "for repo_spec, task_spec or settings", "edits": "for repo_spec, task_spec or settings"} {
+	for field, want := range map[string]string{"target": "settings (the organisation settings)", "text": "for repo_spec, task_spec, settings or box", "edits": "for repo_spec, task_spec, settings or box"} {
 		if got := schema.Properties[field].Description; !strings.Contains(got, want) {
 			t.Errorf("the schema describes %s as %q, want it to hold %q", field, got, want)
 		}

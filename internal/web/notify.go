@@ -129,7 +129,7 @@ func (s *server) saversOf(ctx context.Context, file string) []domain.Person {
 		if s.deps.Settings != nil {
 			entries, err = s.deps.Settings.History(ctx)
 		}
-	case domain.RepoSpecKind, domain.TaskSpecKind:
+	case domain.RepoSpecKind, domain.TaskSpecKind, domain.BoxKind:
 	}
 	if err != nil {
 		slog.Warn("notify: read who saved a document", "file", file, "err", err)

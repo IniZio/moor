@@ -32,9 +32,9 @@ type proposedEdit struct {
 // organisation home the files it adds or replaces. The tool's schema shows these alone.
 type proposeArgs struct {
 	Why        string         `json:"why,omitempty" jsonschema:"the title line, then why the change is worth making"`
-	Target     string         `json:"target,omitempty" jsonschema:"the document the proposal changes: home, repo_spec (this repository's settings), task_spec (the saved task this task started from, or this task's stored prompt when no saved task started it) or settings (the organisation settings)"`
-	Text       *string        `json:"text,omitempty" jsonschema:"for repo_spec, task_spec or settings, only to rewrite the whole document: its whole new text; change keys with edits"`
-	Edits      []proposedEdit `json:"edits,omitempty" jsonschema:"for repo_spec, task_spec or settings: the keys to change, each set to its whole new value or removed; every other line stays as it is"`
+	Target     string         `json:"target,omitempty" jsonschema:"the document the proposal changes: home, repo_spec (this repository's settings), task_spec (the saved task this task started from, or this task's stored prompt when no saved task started it) , settings (the organisation settings) or box (the lines of the Box this task works in)"`
+	Text       *string        `json:"text,omitempty" jsonschema:"for repo_spec, task_spec, settings or box, only to rewrite the whole document: its whole new text; change keys with edits"`
+	Edits      []proposedEdit `json:"edits,omitempty" jsonschema:"for repo_spec, task_spec, settings or box: the keys to change, each set to its whole new value or removed; every other line stays as it is"`
 	Files      []proposedFile `json:"files,omitempty" jsonschema:"for home: files of the organisation home to add or replace, each whole"`
 	Repository string         `json:"repository,omitempty" jsonschema:"only in a Slack thread with no repository of its own: a repository, as owner/name. With why alone it links a repository moor knows to this thread's channel, and moor writes the slack line. With why and edits of its keys it changes the settings of a repository the thread holds through a link. Alone it reads those settings"`
 }
@@ -52,6 +52,7 @@ const (
 	targetHome     = "home"
 	targetRepoSpec = "repo_spec"
 	targetTaskSpec = "task_spec"
+	targetBox      = "box"
 )
 
 // oneTarget is the refusal of a call that names no single document.
@@ -105,6 +106,7 @@ func (t taskScope) addPropose(s *server, m *mcp.Server) {
 		"Target repo_spec (this repository's settings), task_spec (the saved task this task started from, or this task's stored prompt when no saved task started it) or settings (the organisation settings): change keys with edits, each a dotted key and its whole new value as YAML, or remove, such as " + editsExample + "; give text, never with edits, only to rewrite the whole document. " +
 		"To read another repository, add it to read in repo_spec, which every task on this repository then reads; propose permissions.forge in task_spec only to push or write there. " +
 		"A rule of the settings whose name holds a dot is changed with text. " +
+		"Target box changes permissions.hosts of the Box this task works in: lines that give no more access take effect at once, and others wait for the Box's maker; target box with no change reads them. " +
 		"In a Slack thread with no repository of its own, give repository with why alone to propose linking a repository moor knows to this thread's channel; once linked, give repository with why and edits of its keys to change its settings, or repository alone to read them. " +
 		"Put every line one document needs, such as a refused host and a refused repository, in one proposal. " +
 		"A change's decision arrives later as a message that starts \"moor answer to ask <n>:\"; end your turn to wait for it. " +
@@ -133,6 +135,8 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	case in.Target == targetSettings && in.Text == nil && len(in.Edits) == 0:
 		res, err := readSettings(ctx, s, "why")
 		return res, nil, err
+	case in.Target == targetBox && in.Text == nil && len(in.Edits) == 0:
+		return t.proposeBox(ctx, s, domain.Ask{})
 	case strings.TrimSpace(in.Why) == "":
 		return toolRefusal("a proposal needs its why: the title line, then the reason\n"), nil, nil
 	case size > maxProposal:
@@ -153,6 +157,9 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 		return t.proposeDoc(ctx, s, in, ask, func(ask domain.Ask) (domain.Ask, error) {
 			return s.deps.Asks.ProposeSettings(ctx, t.task, t.token, ask)
 		})
+	case targetBox:
+		ask.Spec, ask.SpecEdits = in.specChange()
+		return t.proposeBox(ctx, s, ask)
 	case targetRepoSpec:
 		ask.Spec, ask.SpecEdits = in.specChange()
 	}
@@ -203,7 +210,7 @@ func (in proposeArgs) parts() (files []domain.ProposedFile, size int) {
 
 // isDoc tells whether the proposal's target is a document kept as text: one of the two specs, or the settings.
 func (in proposeArgs) isDoc() bool {
-	return in.Target == targetRepoSpec || in.Target == targetTaskSpec || in.Target == targetSettings
+	return in.Target == targetRepoSpec || in.Target == targetTaskSpec || in.Target == targetSettings || in.Target == targetBox
 }
 
 // specChange is the change to a spec the proposal gives: its text, or its edits for the portal to apply to the
@@ -229,7 +236,7 @@ func (in proposeArgs) whole() bool {
 		return in.Text == nil && len(in.Edits) == 0 && len(in.Files) > 0
 	case targetRepoSpec, targetTaskSpec:
 		return (in.Text != nil) != (len(in.Edits) > 0) && len(in.Files) == 0
-	case targetSettings:
+	case targetSettings, targetBox:
 		return len(in.Files) == 0
 	}
 	return false
