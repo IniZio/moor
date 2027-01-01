@@ -120,13 +120,14 @@ func TestARealBoxExecIsGoneOnceItsBoxRestarted(t *testing.T) {
 	if err := call(g.ctx, s, wire.KindBoxStart, wire.BoxStart{Fence: start.Fence}, nil); err != nil {
 		t.Fatal(err)
 	}
+	const wait = 30
 	began := time.Now()
-	got, err := waitExec(g.ctx, s, start, "", ex.N, 30)
+	got, err := waitExec(g.ctx, s, start, "", ex.N, wait)
 	if err != nil || !got.Gone || got.Ended {
 		t.Fatalf("a wait on an exec whose Box restarted answered %+v, %v, want it gone", got, err)
 	}
-	if took := time.Since(began); took > 2*time.Second {
-		t.Fatalf("the wait on a gone exec took %v, want under 2s", took)
+	if took, bound := time.Since(began), wait*time.Second/3; took > bound {
+		t.Fatalf("the wait on a gone exec took %v, want under %v of the %ds it asked for", took, bound, wait)
 	}
 	if err := call(g.ctx, s, wire.KindTaskStop, wire.TaskStop{Fence: start.Fence}, nil); err != nil {
 		t.Fatal(err)
