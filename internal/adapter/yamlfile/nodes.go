@@ -30,6 +30,8 @@ type ParseError struct {
 	Near bool
 	// Hint explains the form Msg's problem broke, or is empty.
 	Hint string
+	// Refused says the text reads but a rule refuses what it names, as a host only the desk proxy reaches.
+	Refused bool
 }
 
 // ParseErrors lists every problem found, in the order of the file.
@@ -131,6 +133,11 @@ func (w *walker) failErr(n *yaml.Node, err error) {
 }
 
 func (w *walker) fail(n *yaml.Node, format string, args ...any) { w.failAt(n.Line, format, args...) }
+
+// refuse reports why a rule refuses what n names, in text that reads.
+func (w *walker) refuse(n *yaml.Node, why string) {
+	w.errs = append(w.errs, ParseError{Line: n.Line, Msg: why, Refused: true})
+}
 
 // object is a mapping that has passed the key check. order keeps the keys as the file has them.
 type object struct {

@@ -20,7 +20,10 @@ func (t taskScope) proposeBox(ctx context.Context, s *server, ask domain.Ask) (*
 	switch {
 	case ask.Spec == nil:
 		text := got.Text
-		if text != "" && !strings.HasSuffix(text, "\n") {
+		if text == "" {
+			return toolText(fmt.Sprintf("v%d of %s follows. They are empty; lines look like this:\n```yaml\n%s```\nTo change it, call propose again with why, target box and %s.\n", got.Version, noun, domain.BoxLinesExample, editsHint("permissions.hosts"))), nil, nil
+		}
+		if !strings.HasSuffix(text, "\n") {
 			text += "\n"
 		}
 		return toolText(fmt.Sprintf("v%d of %s follows. It takes hosts and GitHub access under permissions, written as a saved task writes them. To change it, call propose again with why, target box and %s.\n```yaml\n%s```\n", got.Version, noun, editsHint("permissions.hosts"), text)), nil, nil

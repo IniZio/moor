@@ -112,7 +112,7 @@ func (w *walker) repoHosts(n *yaml.Node, refuse func(h domain.HostPort, alone bo
 		}
 		if refuse != nil {
 			if why := refuse(host, item.Kind == yaml.ScalarNode); why != "" {
-				w.fail(item, "%s", why)
+				w.refuse(item, why)
 				continue
 			}
 		}
