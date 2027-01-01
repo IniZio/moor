@@ -8,13 +8,16 @@ mount -t tmpfs tmpfs /run; mount -t tmpfs tmpfs /tmp; mount -t cgroup2 cgroup2 /
 hostname boxvm
 for m in overlay bridge br_netfilter veth nf_tables nft_compat nft_chain_nat nft_masq nf_nat nf_conntrack xt_addrtype \
 	xt_MASQUERADE xt_conntrack xt_nat xt_mark xt_comment xt_multiport ip_tables iptable_nat iptable_filter iptable_mangle \
-	iptable_raw ip6_tables ip6table_nat ip6table_filter vmw_vsock_virtio_transport; do
+	iptable_raw ip6_tables ip6table_nat ip6table_filter vmw_vsock_virtio_transport tun; do
 	/sbin/modprobe $m 2>/dev/null || echo "moor-init: modprobe $m failed"
 done
+chmod 0666 /dev/net/tun
 resize2fs /dev/vda >/dev/null 2>&1 || echo "moor-init: resize2fs failed"
 ip link set lo up; ip link set eth0 up; ip addr add 192.168.249.2/24 dev eth0; ip route add default via 192.168.249.1
 dns=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^moor.dns=//p')
 echo "nameserver ${dns:-1.1.1.1}" >/etc/resolv.conf
+search=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^moor.search=//p' | tr , ' ')
+[ -z "$search" ] || echo "search $search" >>/etc/resolv.conf
 boxhost-entry.sh >/var/log/dockerd.log 2>&1 &
 docker=$!
 socat -t 86400 VSOCK-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock &

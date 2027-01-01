@@ -4,6 +4,9 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 KP_DIR=${KP_DIR:-/root/kproof}
 node=kproof-k3s ns=kproof boxns=moor-boxes hdr='X-Forwarded-Email: kproof@example.org'
 api=127.0.0.1:16444 web=http://127.0.0.1:18480
+# KPROOF_SHAPE=vm runs each task pod as moor-vmhost, whose cloud-hypervisor guest runs the task's dockerd.
+shape=${KPROOF_SHAPE:-boxhost}
+case $shape in boxhost | vm) ;; *) echo "KPROOF_SHAPE=$shape: want boxhost or vm" >&2; exit 2 ;; esac
 export KUBECONFIG="$KP_DIR/kubeconfig" PATH="$KP_DIR/bin:$PATH"
 mkdir -p "$KP_DIR/bin"
 
@@ -45,6 +48,17 @@ node_up() {
 	k wait node --all --for=condition=Ready --timeout=120s >/dev/null
 	docker exec "$node" iptables -t mangle -C FORWARD -o eth0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1240 2>/dev/null ||
 		docker exec "$node" iptables -t mangle -A FORWARD -o eth0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1240
+	[ "$shape" != vm ] || kvm
+}
+
+kvm() { # the node's own /dev/kvm as a team node has it, root:994 0660, and the device plugin that hands it to task pods
+	lane=$(stat -c '%a %U:%G' /dev/kvm)
+	docker exec "$node" sh -c 'chgrp 994 /dev/kvm && chmod 0660 /dev/kvm'
+	[ "$(stat -c '%a %U:%G' /dev/kvm)" = "$lane" ] || fail "kvm: the lane's /dev/kvm went from $lane to $(stat -c '%a %U:%G' /dev/kvm)"
+	k apply -f "$root/deploy/cluster-test/kvm-device-plugin.yaml" >/dev/null
+	timeout 180 sh -c "until kubectl get node -o jsonpath='{.items[0].status.allocatable}' | grep -q devic.es/kvm; do sleep 3; done" ||
+		fail "kvm: the node offers no devic.es/kvm: $(k -n kube-system logs ds/generic-device-plugin --tail=10 2>&1)"
+	pass "kvm: node /dev/kvm $(docker exec "$node" stat -c '%a %u:%g' /dev/kvm), lane /dev/kvm $lane before and after, devic.es/kvm allocatable"
 }
 
 runner_image() {
@@ -54,7 +68,15 @@ runner_image() {
 build() {
 	node_up
 	runner_image
-	gate 10; docker build -q -t kproof-boxhost:dev "$root/images/boxhost" >/dev/null; import kproof-boxhost:dev
+	gate 10; docker build -q -t kproof-boxhost:dev "$root/images/boxhost" >/dev/null
+	podimg=boxhost; [ "$shape" != vm ] || podimg=vmhost
+	if [ "$shape" = vm ]; then
+		docker build -q --build-arg BOXHOST=kproof-boxhost:dev -t kproof-boxvm:dev "$root/images/boxvm" >/dev/null
+		(cd "$root" && make -s vmhost-binary) && docker build -q --build-arg BOXVM=kproof-boxvm:dev -t kproof-vmhost:dev "$root/images/vmhost" >/dev/null
+		docker rmi -f kproof-boxhost:dev kproof-boxvm:dev >/dev/null; import kproof-vmhost:dev
+	else
+		import kproof-boxhost:dev
+	fi
 	gate 10; c=$KP_DIR/portal-ctx; mkdir -p "$c"
 	(cd "$root" && make -s internal/web/static/app.css && CGO_ENABLED=0 go build -trimpath -o "$c/portal" ./cmd/portal)
 	printf '%s\n' 'FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5' \
@@ -63,19 +85,21 @@ build() {
 	import postgres:17
 	n=$(docker exec "$node" ctr -n k8s.io images ls -q | grep -c 'kproof-\|postgres:17')
 	[ "$n" -ge 4 ] || fail "build: $n images in the node"
-	pass "build: kproof-runner, kproof-boxhost, kproof-portal and postgres:17 in the node"
+	pass "build: kproof-runner, kproof-$podimg, kproof-portal and postgres:17 in the node"
 }
 
 helm_portal() { # helm_portal <runner id or empty>: the task images, box-pod among them, come from ghcr at KP_TASK_TAG
-	ia=ghcr.io/inizio/moor tag=${KP_TASK_TAG:?set KP_TASK_TAG to a release that publishes the box-pod image}
+	ia=ghcr.io/inizio/moor tag=${KP_TASK_TAG:?set KP_TASK_TAG to a release that publishes the task images}
+	pod=-pod; [ "$shape" != vm ] || pod=
 	set -- portal "$root/deploy/chart" -n "$ns" --wait="$([ -n "$1" ] && echo false || echo true)" --timeout 4m --set image.repository=kproof-portal --set image.tag=dev \
 		--set image.pullPolicy=Never --set replicaCount=1 --set podDisruptionBudget.enabled=false --set service.type=NodePort \
 		--set service.nodePort=30080 --set portal.userHeader=X-Forwarded-Email --set portal.publicURL=http://portal.$ns.svc \
 		--set secrets.existingSecret=portal-secrets \
-		--set-string portal.runnerArgs="-box-image $ia-box-pod:$tag -desk-image $ia-desk-pod:$tag -relay-image $ia-relay:$tag -proxy-image $ia-proxy:$tag" \
+		--set-string portal.runnerArgs="-box-image $ia-box$pod:$tag -desk-image $ia-desk$pod:$tag -relay-image $ia-relay:$tag -proxy-image $ia-proxy:$tag" \
 		--set-json 'extraEnv=[{"name":"PORTAL_CPU_FLOOR","value":"0"},{"name":"PORTAL_SWAP_FLOOR","value":"0"}]' \
 		--set runner.enabled="$([ -n "$1" ] && echo true || echo false)" --set runner.image.repository=kproof-runner \
-		--set runner.image.tag=dev --set runner.image.pullPolicy=Never --set runner.boxhostImage=kproof-boxhost:dev --set runner.slots=1 \
+		--set runner.image.tag=dev --set runner.image.pullPolicy=Never --set runner.boxhostImage=kproof-boxhost:dev --set runner.podShape="$shape" \
+		--set runner.vmhostImage=kproof-vmhost:dev --set runner.slots=1 \
 		--set runner.portal=http://portal.$ns.svc --set-string runner.id="$1" --set runner.joinSecret=kproof-join --set runner.name=kproof \
 		--set-json 'runner.extraArgs=["-pod-memory","6Gi","-pod-cpu","2","-pod-storage","15Gi"]'
 	helm upgrade --install "$@" >/dev/null
@@ -106,8 +130,9 @@ deploy() {
 		{ [ -n "$id" ] && [ -n "$tok" ]; } || fail "deploy: no join command in $add"
 		# The chart's join init container reads the token from this Secret and writes the key to the runner's claim.
 		kn create secret generic kproof-join --from-literal=token="$tok" --dry-run=client -o yaml | kn apply -f - >/dev/null
-		helm_portal "$id"; echo "$id" >"$KP_DIR/runner-id"
+		echo "$id" >"$KP_DIR/runner-id"
 	fi
+	helm_portal "$id"
 	kn rollout status deploy/moor-runner --timeout=180s >/dev/null
 	timeout 120 sh -c "until curl -fsS -H '$hdr' -H 'Accept: application/json' $web/api/hosts | grep -q '\"state\":\"linked\"'; do sleep 3; done" ||
 		{ kn logs deploy/moor-runner --tail=30; curl -sS -H "$hdr" -H 'Accept: application/json' "$web/api/hosts" | head -c 800; fail "deploy: runner $id not online"; }
@@ -144,11 +169,24 @@ box() {
 	out=$(mcp box_exec '{"name":"kp","command":"echo kproof-$(hostname) > kproof.txt; pwd; cat kproof.txt; id -u","wait_seconds":60}')
 	say "box_exec: $(echo "$out" | sed -n 's/.*"text":"\([^"]*\)".*/\1/p' | head -c 400)"
 	say "pod: $(pod wide | tr -s ' ' | tr '\n' ';')"
-	say "labels: $(pod jsonpath='{.items[0].metadata.labels}') hostUsers: $(pod jsonpath='{.items[0].spec.hostUsers}')"
-	{ echo "$out" | grep -q 'kproof-' && [ "$(pod jsonpath='{.items[0].spec.hostUsers}')" = false ]; } || fail "box: $out"
+	users=$(pod jsonpath='{.items[0].spec.hostUsers}')
+	say "labels: $(pod jsonpath='{.items[0].metadata.labels}') hostUsers: $users"
+	echo "$out" | grep -q 'kproof-' || fail "box: $out"
+	if [ "$shape" = vm ]; then
+		guest=$(pd info --format '{{.Name}} {{.KernelVersion}} {{.MemTotal}} {{.NCPU}}')
+		say "guest: $guest parts: $(parts)"
+		{ [ "$users" = true ] && [ "${guest%% *}" = boxvm ] && parts | grep -q -- '-box Up'; } || fail "box: hostUsers $users, guest $guest"
+		pass "box: Box kp running in the guest of pod $(pod name) (dockerd on $guest), file written"
+		return
+	fi
+	[ "$users" = false ] || fail "box: hostUsers $users"
 	pass "box: Box kp running in pod $(pod name), hostUsers false, file written"
 }
-parts() { kb exec "$(pod name | cut -d/ -f2)" -- docker ps --format '{{.Names}} {{.Status}}' | tr '\n' ';'; }
+pd() {
+	set -- "$@"; [ "$shape" != vm ] || set -- -H tcp://127.0.0.1:2375 "$@"
+	kb exec "$(pod name | cut -d/ -f2)" -- docker "$@"
+}
+parts() { pd ps --format '{{.Names}} {{.Status}}' | tr '\n' ';'; }
 sleepb() {
 	rest -X POST "$web/api/boxes/kp/sleep" >/dev/null
 	wait_state asleep 300
@@ -173,7 +211,7 @@ clean() {
 	docker rm -f "$node" 2>/dev/null || true
 	docker volume rm kproof-k3s-data 2>/dev/null || true
 	rm -rf "$KP_DIR"
-	docker rmi -f kproof-runner:dev kproof-boxhost:dev kproof-portal:dev 2>/dev/null || true
+	docker rmi -f kproof-runner:dev kproof-boxhost:dev kproof-boxvm:dev kproof-vmhost:dev kproof-portal:dev 2>/dev/null || true
 	left=$({ docker ps -a --format '{{.Names}}'; docker images --format '{{.Repository}}'; docker volume ls -q; } | grep kproof || true)
 	{ [ -z "$left" ] && [ ! -e "$KP_DIR" ]; } || fail "clean: left $left"
 	pass "clean: nothing named kproof remains, $(freegb) GB free"

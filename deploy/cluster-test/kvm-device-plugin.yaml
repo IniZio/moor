@@ -1,0 +1,43 @@
+# squat/generic-device-plugin offers each node's /dev/kvm as devic.es/kvm, which a VM-shape task pod asks for.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: generic-device-plugin
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/name: generic-device-plugin
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: generic-device-plugin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: generic-device-plugin
+    spec:
+      priorityClassName: system-node-critical
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: generic-device-plugin
+          image: docker.io/squat/generic-device-plugin@sha256:53898d86f5924e28739db357e2bfb08c48556cb2a52da1bf43d3a3d0c7b4ca48
+          args:
+            - --device
+            - '{"name": "kvm", "groups": [{"count": 32, "paths": [{"path": "/dev/kvm"}]}]}'
+          securityContext:
+            privileged: true
+          resources:
+            requests: { cpu: 50m, memory: 20Mi }
+            limits: { cpu: 100m, memory: 50Mi }
+          volumeMounts:
+            - name: device-plugin
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: dev
+              mountPath: /dev
+      volumes:
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: dev
+          hostPath:
+            path: /dev
