@@ -11,7 +11,7 @@ import (
 
 // NameTask names or renames a task of the session through the same rules as the database store.
 func (m *Memory) NameTask(_ context.Context, session domain.TaskID, number int, title, ask string, at time.Time) (domain.NamedTask, error) {
-	return m.changeNamed(session, number, true, func(cur domain.NamedTask) (domain.NamedTask, error) { return cur.Named(title, ask, at) })
+	return m.changeNamed(session, number, number == 0, func(cur domain.NamedTask) (domain.NamedTask, error) { return cur.Named(title, ask, at) })
 }
 
 func (m *Memory) FinishNamedTask(_ context.Context, session domain.TaskID, number int, result, output string, at time.Time) (domain.NamedTask, error) {

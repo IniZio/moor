@@ -33,9 +33,9 @@ func scanNamed(row pgx.CollectableRow) (domain.NamedTask, error) {
 	return n, nil
 }
 
-// NameTask names or renames the session's task of number, and number 0 names a new one with the next number.
+// NameTask renames the session's task of number, domain.ErrNotFound when it has none, and number 0 names a new one with the next number.
 func (s *Store) NameTask(ctx context.Context, session domain.TaskID, number int, title, ask string, at time.Time) (domain.NamedTask, error) {
-	return s.changeNamed(ctx, session, number, true, func(cur domain.NamedTask) (domain.NamedTask, error) { return cur.Named(title, ask, at) })
+	return s.changeNamed(ctx, session, number, number == 0, func(cur domain.NamedTask) (domain.NamedTask, error) { return cur.Named(title, ask, at) })
 }
 
 // FinishNamedTask finishes the session's task of number, domain.ErrNotFound when it has none.
