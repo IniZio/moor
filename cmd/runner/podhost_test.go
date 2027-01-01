@@ -391,3 +391,17 @@ func checkVMShapeFlags(t *testing.T, base []string, build func(*testing.T, ...st
 		t.Fatal("-pod-shape nope parsed")
 	}
 }
+
+func TestATaskPodsBoxAsksForNoKVMInEitherShape(t *testing.T) {
+	base := []string{"-portal", "wss://p/runner/link", "-id", "m-1", "-key", "k", "-provider", "kube"}
+	for _, shape := range [][]string{{"-boxhost-image", "b"}, {"-pod-shape", "vm", "-vmhost-image", "vmhost:1"}} {
+		o, err := parse(append(append([]string{}, base...), shape...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A guest without nested virtualisation has no /dev/kvm, and a Box that asks for one would not start.
+		if c := o.podDocker("tcp://127.0.0.1:1", nil); !c.NoKVM {
+			t.Errorf("%v: the Box asks for /dev/kvm", shape)
+		}
+	}
+}

@@ -247,10 +247,8 @@ func (o options) probe() hostProbe {
 func (o options) host(labels map[string]string) (runner.Host, sessions, error) {
 	argv := []string{"harness"}
 	if o.provider == providerKube {
-		// In the VM shape the guest owns /dev/kvm and its whole id range, so the task images are the normal ones.
-		vm := o.pod.Shape == kube.ShapeVM
 		open := func(addr string) (podDocker, error) {
-			d, err := docker.New(docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, NoKVM: !vm, Images: o.images, Labels: labels})
+			d, err := docker.New(o.podDocker(addr, labels))
 			if err != nil {
 				return nil, fmt.Errorf("docker: %w", err)
 			}
@@ -268,6 +266,14 @@ func (o options) host(labels map[string]string) (runner.Host, sessions, error) {
 		h = keepingImages{host{d}}
 	}
 	return h, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: argv}, nil
+}
+
+// podDocker is the Docker adapter's config for the dockerd of a task pod at addr. Neither shape gives the Box
+// /dev/kvm: a boxhost pod has none, and a VM guest has one only where the node allows nested virtualisation, so a Box
+// that asked for it would not start on the rest. The guest holds its whole id range, so the VM shape runs the normal
+// task images with the default uid.
+func (o options) podDocker(addr string, labels map[string]string) docker.Config {
+	return docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, NoKVM: true, Images: o.images, Labels: labels}
 }
 
 // gitCacheWait bounds how long a start waits behind another start's fill of its mirror before it fetches on its own.
