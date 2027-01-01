@@ -252,6 +252,11 @@ func (p *podHost) RemoveWarm(context.Context, []string) (wire.WarmRemoveReply, e
 	return wire.WarmRemoveReply{}, nil
 }
 
+// RemoveUnrecorded removes nothing, as RemoveWarm above: pods keep no warm state.
+func (p *podHost) RemoveUnrecorded(context.Context, []string) ([]wire.WarmGone, error) {
+	return nil, nil
+}
+
 func (p *podHost) Resumed(ctx context.Context, f wire.Fence) (int, error) {
 	d, err := p.on(ctx, f.Task)
 	if err != nil {
