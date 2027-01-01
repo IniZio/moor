@@ -150,14 +150,14 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 		var host, screen string
 		eventually(t, 30*time.Second, "the hostname of Box "+box, func() bool {
 			screen = strings.ReplaceAll(text(`document.querySelector("#boxterm-`+box+` .xterm-rows").innerText`), "\u00a0", " ")
-			m := regexp.MustCompile(`(?m)^host=(\S+)\n(.*\$)`).FindStringSubmatch(screen)
+			m := regexp.MustCompile(`(?m)^host=(\S+)\n(.*[$#])`).FindStringSubmatch(screen)
 			if m != nil {
 				host = m[1]
 			}
 			return m != nil
 		})
 		// Keys typed as the shell starts go to it once, after its prompt: the line of the command starts with the prompt.
-		if m := regexp.MustCompile(`(?m)^(.*)echo host=.*\nhost=\S+\n(.*\$)`).FindStringSubmatch(screen); m == nil || m[1] != m[2]+" " {
+		if m := regexp.MustCompile(`(?m)^(.*)echo host=.*\nhost=\S+\n(.*[$#])`).FindStringSubmatch(screen); m == nil || m[1] != m[2]+" " {
 			t.Errorf("the command's line does not start with the prompt:\n%s", screen)
 		}
 		ab("screenshot", filepath.Join(shots, "box-pick-"+box+".png"))
