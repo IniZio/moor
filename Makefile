@@ -8,7 +8,7 @@ STORE_TESTS := $(if $(or $(MOOR_TEST_POSTGRES_DSN),$(shell docker info >/dev/nul
 # make ci runs test-docker when a Docker daemon answers, unless MOOR_SKIP_DOCKER_TESTS is set.
 DOCKER_TESTS := $(if $(MOOR_SKIP_DOCKER_TESTS),,$(shell docker info >/dev/null 2>&1 && echo test-docker))
 IMAGES := box desk relay proxy
-RELEASE_IMAGES := $(IMAGES) phone boxhost
+RELEASE_IMAGES := $(IMAGES) phone boxhost runner
 PHONE_VERSION := $(shell cat images/phone/VERSION)
 KUBECONFORM_VERSION := 0.8.0
 YQ_VERSION := 4.54.3
@@ -41,7 +41,7 @@ RACE_FLAG := $(if $(filter 0,$(RACE)),,-race)
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: test-changed test-map test-map-held guard-test-map scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm warm-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test clean-images
+.PHONY: test-changed test-map test-map-held guard-test-map scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries runner-binary images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm warm-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test clean-images
 
 # Raise a tool's version and all four checksums together, from the release's checksums file.
 TOOL := $(shell uname -s | tr A-Z a-z)-$(shell uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -227,6 +227,9 @@ binaries:
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/publish ./cmd/publish
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/box ./cmd/box
 
+runner-binary:
+	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/runner/moor-runner ./cmd/runner
+
 IMAGE_CACHE_FROM ?=
 IMAGE_BUILDER ?=
 comma := ,
@@ -247,7 +250,7 @@ clean-images:
 		if [ -n "$(DRY)" ]; then echo "would remove $$ref"; elif docker rmi "$$ref" >/dev/null 2>&1; then echo "removed $$ref"; else continue; fi; n=$$((n+1)); \
 	done; echo "clean-images: $$n image(s) $(if $(DRY),would be removed,removed)"
 
-release-images: binaries
+release-images: binaries runner-binary
 	@for i in $(RELEASE_IMAGES); do docker buildx build $(BUILD_FLAGS) \
 		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG) \
 		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG),mode=max,ignore-error=true \
