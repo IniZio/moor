@@ -19,22 +19,34 @@ const (
 // vmmHeadroom, its vCPUs the CPU limit rounded up. A pod without a limit gets the fallbacks.
 func fit(cfg config, dir string) config {
 	if cfg.memory == "" {
-		cfg.memory = fallbackMemory
-		if n, err := strconv.ParseInt(read(filepath.Join(dir, "memory.max")), 10, 64); err == nil && n > 2*vmmHeadroom {
-			cfg.memory = strconv.FormatInt((n-vmmHeadroom)>>20, 10) + "M"
-		}
+		cfg.memory = guestMemory(read(filepath.Join(dir, "memory.max")))
 	}
 	if cfg.cpus == 0 {
-		cfg.cpus = fallbackCPUs
-		if f := strings.Fields(read(filepath.Join(dir, "cpu.max"))); len(f) == 2 {
-			quota, qerr := strconv.ParseInt(f[0], 10, 64)
-			period, perr := strconv.ParseInt(f[1], 10, 64)
-			if qerr == nil && perr == nil && quota > 0 && period > 0 {
-				cfg.cpus = int((quota + period - 1) / period)
-			}
-		}
+		cfg.cpus = guestCPUs(read(filepath.Join(dir, "cpu.max")))
 	}
 	return cfg
+}
+
+// guestMemory is the guest's memory for the cgroup's memory.max.
+func guestMemory(max string) string {
+	if n, err := strconv.ParseInt(max, 10, 64); err == nil && n > 2*vmmHeadroom {
+		return strconv.FormatInt((n-vmmHeadroom)>>20, 10) + "M"
+	}
+	return fallbackMemory
+}
+
+// guestCPUs is the guest's vCPUs for the cgroup's cpu.max, "<quota> <period>" or "max <period>".
+func guestCPUs(max string) int {
+	f := strings.Fields(max)
+	if len(f) != 2 {
+		return fallbackCPUs
+	}
+	quota, qerr := strconv.ParseInt(f[0], 10, 64)
+	period, perr := strconv.ParseInt(f[1], 10, 64)
+	if qerr != nil || perr != nil || quota <= 0 || period <= 0 {
+		return fallbackCPUs
+	}
+	return int((quota + period - 1) / period)
 }
 
 func read(path string) string {
