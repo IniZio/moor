@@ -10,7 +10,7 @@ import (
 
 // notBinding are scripts that bind no element: the registry, the stream watchdog, the morph config, the service worker, and
 // the two that serve every request of the document (a busy button, a failed change) from one listener on it.
-var notBinding = []string{"behaviours.js", "busy.js", "failed.js", "live.js", "morph.js", "sw.js"}
+var notBinding = []string{"behaviours.js", "boost.js", "busy.js", "failed.js", "live.js", "morph.js", "sw.js"}
 
 // bundled and vendored scripts are built or copied in by make assets, not written by hand.
 var bundled = []string{"screen.js", "editor-cm.js"}
