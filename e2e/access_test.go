@@ -168,6 +168,7 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 	t.Run("a path the rule does not list is refused", func(t *testing.T) { pathRefused(t, box) })
 	t.Run("an ask entry is blocked, then allowed live", func(t *testing.T) { askedThenAllowed(t, pt, box, id) })
 	t.Run("an unlisted host is refused and allowed without a restart", func(t *testing.T) { refusedThenAllowed(t, pt, box, id) })
+	t.Run("an agent's narrowing of the Box's lines refuses the removed host within one poll", func(t *testing.T) { agentNarrows(t, pt, box, id) })
 	t.Run("a pull request passes and a merge never does", func(t *testing.T) { mergeRefused(t, pt, box, up, id) })
 	t.Run("a host the task spec lists is reached with no org rule", func(t *testing.T) { specHost(t, db, svc, box, up, id) })
 	t.Run("the Box holds no trace of any value", func(t *testing.T) { noTrace(t, box) })
@@ -378,6 +379,17 @@ func refusedThenAllowed(t *testing.T, pt *portal, box string, id domain.TaskID) 
 		t.Fatalf("the unlisted host answered:\n%s", out)
 	}
 	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "later-api.test:80 GET /x"), allowTry{"allow_box", `curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x`})
+}
+
+// agentNarrows has the agent propose its Box's lines without later-api.test, which Allow for this Box added, and the
+// proxy refuses that host again at its next policy read, with no person.
+func agentNarrows(t *testing.T, pt *portal, box string, id domain.TaskID) {
+	args := map[string]any{"why": "Drop later-api.test", "target": "box", "text": "permissions:\n  hosts: []\n"}
+	if out := callTool(t, mcpEndpoint(pt, id), taskToken(t, id), "propose", args); !strings.HasPrefix(out, "Took effect: ") {
+		t.Fatalf("the narrowing answered %q", out)
+	}
+	line := `curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x`
+	eventually(t, 10*time.Second, "the proxy refusing the removed host", func() bool { return inBox(t, box, line) == "403" })
 }
 
 // graphQL posts a GraphQL document from the Box with gh's token, the placeholder its environment holds.

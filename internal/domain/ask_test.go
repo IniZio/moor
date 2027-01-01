@@ -21,6 +21,7 @@ func TestEachDocumentOfAProposalHasOneNounThatEverySentenceAboutItUses(t *testin
 		{"tasks/pr-evidence.yaml", "saved task tasks/pr-evidence.yaml"},
 		{OwnSpecDir + "812", "this task's stored prompt"},
 		{SettingsDoc, "the organisation settings"},
+		{BoxSpecDir + "box-3", "this Box's lines"},
 	} {
 		a := proposalOf(c.file)
 		if got := a.DocNoun(); got != c.noun {
@@ -40,6 +41,7 @@ func TestADecisionNamesTheVersionSavedAndNeverSaysHowAPluralNounStays(t *testing
 		{"tasks/pr-evidence.yaml", "Applied: v34 of saved task tasks/pr-evidence.yaml is saved, and this run has its access now: Adds read on docs-site."},
 		{OwnSpecDir + "812", "Applied: v34 of this task's stored prompt is saved, and this run has its access now: Adds read on docs-site."},
 		{SettingsDoc, "Applied: v34 of the organisation settings is saved."},
+		{BoxSpecDir + "box-3", "Applied: v34 of this Box's lines is saved."},
 	} {
 		a := proposalOf(c.file)
 		if got := a.Decided(ApplyAnswer, 34, AppliedReach{Grants: []string{"Adds read on docs-site."}}); got != c.apply {
