@@ -180,7 +180,7 @@ document.addEventListener('click', (e) => {
   if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
   picked = a.dataset.box;
-  history.replaceState(null, '', a.href);
+  history.replaceState(history.state, '', a.href);
   apply();
 });
 addEventListener('popstate', () => {
