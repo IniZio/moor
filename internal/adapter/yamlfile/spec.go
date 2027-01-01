@@ -145,18 +145,27 @@ func (w *walker) permissions(o *object) ([]domain.ForgeGrant, []domain.HostAllow
 	if h, ok := p.get("hosts"); ok {
 		hosts = w.repoHosts(h, domain.TaskHostRefusal)
 	}
-	var grants []domain.ForgeGrant
-	if f, ok := p.get("forge"); ok && !isNull(f) {
-		if f.Kind == yaml.SequenceNode {
-			w.fail(f, "permissions.forge is a map from a repository, or \".\" for the one the run starts on, to its actions: forge: {\".\": [%s]}", strings.Join(w.forgeTexts(f), ", "))
-			return nil, hosts, tasks
-		}
-		grants = w.forge(f)
+	grants, ok := w.forgeKey(p)
+	if !ok {
+		return nil, hosts, tasks
 	}
 	if d, ok := p.get("push_default"); ok && !isNull(d) {
 		w.pushDefault(d, grants)
 	}
 	return grants, hosts, tasks
+}
+
+// forgeKey reads permissions.forge of p, which a task spec and a Box's lines write alike. ok is false for a list.
+func (w *walker) forgeKey(p *object) ([]domain.ForgeGrant, bool) {
+	f, ok := p.get("forge")
+	switch {
+	case !ok || isNull(f):
+		return nil, true
+	case f.Kind == yaml.SequenceNode:
+		w.fail(f, "permissions.forge is a map from a repository, or \".\" for the one the run starts on, to its actions: forge: {\".\": [%s]}", strings.Join(w.forgeTexts(f), ", "))
+		return nil, false
+	}
+	return w.forge(f), true
 }
 
 // keyNames is true when key, a permissions map key, names the repository of g: "." for the started one.

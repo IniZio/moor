@@ -11,6 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/settings"
+	"github.com/IniZio/moor/internal/web"
 )
 
 // boxSpecs keeps each held Box's own lines for its maker, under the organisation's Settings.
@@ -18,8 +19,31 @@ type boxSpecs struct {
 	boxes interface {
 		BoxOf(ctx context.Context, by domain.Person, ref string) (domain.Box, error)
 	}
-	db  *store.Store
-	org *settings.Service
+	db    *store.Store
+	org   *settings.Service
+	reach boxReach
+}
+
+// boxReach bounds a Box's GitHub grants: the App's repositories and what the maker sees, all with no GitHub sign-in.
+type boxReach struct {
+	installed func(context.Context) ([]domain.Repo, error)
+	sights    web.Sights
+}
+
+func (r boxReach) of(ctx context.Context, maker domain.Person) ([]domain.Repo, domain.Sight, error) {
+	var installed []domain.Repo
+	var sight domain.Sight
+	var err error
+	if r.installed != nil {
+		installed, err = r.installed(ctx)
+	}
+	if err == nil && r.sights != nil {
+		sight, err = r.sights.SightOf(ctx, maker)
+	}
+	if err != nil {
+		return nil, domain.Sight{}, fmt.Errorf("the reach of the GitHub grants of a Box's lines: %w", err)
+	}
+	return installed, sight, nil
 }
 
 // BoxSpec is the newest version of the lines of the Box ref names, version 0 with no text before the first save.
@@ -38,11 +62,16 @@ func (s boxSpecs) SaveBoxSpec(ctx context.Context, by domain.Person, ref string,
 	if err != nil {
 		return domain.SettingsVersion{}, err
 	}
-	return s.saveLines(ctx, by, key, base, text, "")
+	return s.saveLines(ctx, by, key, base, text, "", domain.BoxGrantRefusal)
 }
 
-func (s boxSpecs) saveLines(ctx context.Context, by domain.Person, key domain.TaskID, base int, text, note string) (domain.SettingsVersion, error) {
-	if err := s.check(ctx, text); err != nil {
+// grantCheck refuses a grant of a Box's lines: domain.BoxGrantRefusal where a person saves or applies it, and
+// domain.BoxGrantRefusalOnLastReach where the Box's maker may be away.
+type grantCheck func(g domain.ForgeGrant, own domain.Repo, installed []domain.Repo, maker domain.Sight) string
+
+//nolint:revive // each caller names who saves, over which version, what, why, and which check of a grant its save needs
+func (s boxSpecs) saveLines(ctx context.Context, by domain.Person, key domain.TaskID, base int, text, note string, grants grantCheck) (domain.SettingsVersion, error) {
+	if err := s.check(ctx, key, text, grants); err != nil {
 		return domain.SettingsVersion{}, err
 	}
 	cur, err := newestLines(ctx, s.db, key)
@@ -133,7 +162,7 @@ func (s boxSpecs) AllowBox(ctx context.Context, ids []domain.BlockedID, by domai
 			return domain.BoxAllow{}, fmt.Errorf("allow %s in the lines of Box %s: %w", b.Request(), key, asProblems(err))
 		}
 	}
-	v, err := s.saveLines(ctx, by, key, cur.N, string(text), "")
+	v, err := s.saveLines(ctx, by, key, cur.N, string(text), "", domain.BoxGrantRefusal)
 	var invalid *domain.InvalidSettingsError
 	switch {
 	case errors.As(err, &invalid):
@@ -223,7 +252,17 @@ func (s boxSpecs) unlessGone(ctx context.Context, key domain.TaskID) error {
 	return err
 }
 
-func (s boxSpecs) check(ctx context.Context, text string) error {
+// madeBy is who made the Box of key and the repository it was made for, none for a held Box made for none.
+func (s boxSpecs) madeBy(ctx context.Context, key domain.TaskID) (domain.Person, domain.Repo, error) {
+	if domain.IsHeldBox(key) {
+		b, err := s.db.BoxByKey(ctx, key)
+		return b.Owner, b.Repo, err //nolint:wrapcheck // the store names the Box
+	}
+	t, err := s.db.Load(ctx, key)
+	return t.StartedBy, t.Repo, err //nolint:wrapcheck // the store names the task
+}
+
+func (s boxSpecs) check(ctx context.Context, key domain.TaskID, text string, grants grantCheck) error {
 	spec, err := yamlfile.ParseBoxSpec([]byte(text))
 	if err != nil {
 		return asProblems(err)
@@ -236,10 +275,40 @@ func (s boxSpecs) check(ctx context.Context, text string) error {
 	for _, r := range org.BoxHostRefusals(spec) {
 		problems = append(problems, domain.SettingsProblem{Line: lineHolding(text, string(r.Host)), Message: r.Message})
 	}
+	if len(spec.Forge) > 0 {
+		refused, err := s.grantRefusals(ctx, key, text, spec, grants)
+		if err != nil {
+			return err
+		}
+		problems = append(problems, refused...)
+	}
 	if len(problems) > 0 {
 		return &domain.InvalidSettingsError{Problems: problems}
 	}
 	return nil
+}
+
+// grantRefusals are the grants of spec past the reach of the Box's maker, each on the line of its repository.
+func (s boxSpecs) grantRefusals(ctx context.Context, key domain.TaskID, text string, spec domain.BoxSpec, grants grantCheck) ([]domain.SettingsProblem, error) {
+	maker, own, err := s.madeBy(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	installed, sight, err := s.reach.of(ctx, maker)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.SettingsProblem
+	for _, g := range spec.Forge {
+		if why := grants(g, own, installed, sight); why != "" {
+			line := lineHolding(text, string(g.Repo.Path)+":")
+			if g.Here {
+				line = max(lineHolding(text, "\".\":"), lineHolding(text, "'.':"))
+			}
+			out = append(out, domain.SettingsProblem{Line: line, Message: why})
+		}
+	}
+	return out, nil
 }
 
 func lineHolding(text, host string) int {
@@ -257,6 +326,24 @@ func newestLines(ctx context.Context, db *store.Store, key domain.TaskID) (domai
 		return domain.SettingsVersion{}, nil
 	}
 	return v, err //nolint:wrapcheck // the store names the file
+}
+
+// withBoxGrants is t holding the grants that stand of the lines of the Box of key, made by maker for own; none when GitHub fails.
+func (a proxyAPI) withBoxGrants(ctx context.Context, key domain.TaskID, maker domain.Person, own domain.Repo, t domain.Task) (domain.Task, error) {
+	v, err := newestLines(ctx, a.db, key)
+	if err != nil {
+		return t, err
+	}
+	spec, err := yamlfile.ParseBoxSpec([]byte(v.Text))
+	if err != nil || len(spec.Forge) == 0 {
+		return t, err //nolint:wrapcheck // withBoxLines names the lines that do not read
+	}
+	installed, sight, err := a.reach.of(ctx, maker)
+	if err != nil {
+		a.log.Warn("the GitHub grants of a Box's lines are dropped", "box", key, "err", err)
+		return t, nil
+	}
+	return t.WithGrants(spec.Grants(own, installed, sight)) //nolint:wrapcheck // only a grant the parser refuses fails
 }
 
 // ownPolicy is the policy of t's proxy of kind, with on its Box proxy the lines of the Box moor made for t last.

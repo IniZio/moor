@@ -112,11 +112,15 @@ func without[T comparable](have, drop []T) []T {
 // GrantRefusal says why the person who sees with s may not make changes, or nothing when they may: each repository
 // they add an action on needs what starting a task there needs. Taking actions away needs nothing.
 func GrantRefusal(changes []GrantChange, s Sight) string {
+	return grantRefusal(changes, s.StartRefusal)
+}
+
+func grantRefusal(changes []GrantChange, refusal func(Repo) string) string {
 	for _, c := range changes {
 		if !c.adds() {
 			continue
 		}
-		if why := s.StartRefusal(c.Repo); why != "" {
+		if why := refusal(c.Repo); why != "" {
 			granted := "default branch push of " + strings.Join(c.AddedPaths, ", ")
 			switch {
 			case len(c.Added) > 0:

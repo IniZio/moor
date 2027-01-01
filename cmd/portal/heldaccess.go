@@ -55,7 +55,9 @@ func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token strin
 	var p domain.Policy
 	switch {
 	case works:
-		p, err = a.policyOf(ctx, domain.BoxProxy, withPushRules(t, pushRules))
+		if t, err = a.withBoxGrants(ctx, b.Key, b.Owner, b.Repo, t); err == nil {
+			p, err = a.policyOf(ctx, domain.BoxProxy, withPushRules(t, pushRules))
+		}
 	case b.Repo != (domain.Repo{}):
 		p, err = a.repoPolicy(ctx, b, pushRules)
 	default:
@@ -86,18 +88,20 @@ func (a proxyAPI) heldValue(ctx context.Context, key domain.TaskID, token, crede
 	}
 	switch {
 	case works:
+		t, err = a.withBoxGrants(ctx, b.Key, b.Owner, b.Repo, t)
 	case b.Repo != (domain.Repo{}):
-		if t, err = a.prompted(ctx, b); err != nil {
-			return domain.CredentialValue{}, err
-		}
+		t, err = a.prompted(ctx, b)
 	default:
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on a held Box's proxy: %w", credential, domain.ErrNotFound)
+	}
+	if err != nil {
+		return domain.CredentialValue{}, err
 	}
 	return a.valueOf(ctx, domain.BoxProxy, withPushRules(t, pushRules), credential, repository)
 }
 
 // prompted is the task a person's prompt on the repository b was made for would be now, with the access that
-// repository's newest settings give a prompt. Read at each policy read, it follows a change of those settings.
+// repository's newest settings give a prompt and b's lines grant. Read at each policy read, it follows a change of those settings.
 func (a proxyAPI) prompted(ctx context.Context, b domain.Box) (domain.Task, error) {
 	grants, _, err := a.specs.PromptForge(ctx, b.Repo)
 	if err != nil {
@@ -107,7 +111,7 @@ func (a proxyAPI) prompted(ctx context.Context, b domain.Box) (domain.Task, erro
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("held Box %s access on %s: %w", b.Key, b.Repo, err)
 	}
-	return b.PromptTask(repos), nil
+	return a.withBoxGrants(ctx, b.Key, b.Owner, b.Repo, b.PromptTask(repos))
 }
 
 // repoPolicy is the policy of a held Box made for a repository while no task works in it: a prompt's on that repository
@@ -167,9 +171,12 @@ func (a proxyAPI) heldOutput(ctx context.Context, key domain.TaskID, token strin
 	return nil
 }
 
-// kindFor is kind, with the task as withPushRules gives it.
+// kindFor is kind, with the task as withPushRules gives it, holding on its Box proxy the grants of its Box's lines.
 func (a proxyAPI) kindFor(ctx context.Context, task domain.TaskID, token string, pushRules bool) (domain.ProxyKind, domain.Task, error) {
 	kind, t, err := a.kind(ctx, task, token)
+	if err == nil && kind == domain.BoxProxy {
+		t, err = a.withBoxGrants(ctx, t.ID, t.StartedBy, t.Repo, t)
+	}
 	return kind, withPushRules(t, pushRules), err
 }
 

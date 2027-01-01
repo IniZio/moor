@@ -85,11 +85,14 @@ func (s Sight) Refusal(repo Repo) string {
 }
 
 // StartRefusal is Refusal for a new task (start, Run, Re-run, Build now), which also needs a set under an hour old.
-func (s Sight) StartRefusal(repo Repo) string {
+func (s Sight) StartRefusal(repo Repo) string { return s.freshRefusal(repo, "you cannot start tasks") }
+
+// freshRefusal is Refusal, and on a set over an hour old the sentence that stopped, what it stops, waits for the forge.
+func (s Sight) freshRefusal(repo Repo, stopped string) string {
 	if why := s.Refusal(repo); why != "" || !s.limited || !s.stale {
 		return why
 	}
-	return s.forge + " has not answered since " + s.asOf.UTC().Format("15:04") + ", so you cannot start tasks until it does."
+	return s.forge + " has not answered since " + s.asOf.UTC().Format("15:04") + ", so " + stopped + " until it does."
 }
 
 // Note is the line about the set when the forge did not answer its last read.

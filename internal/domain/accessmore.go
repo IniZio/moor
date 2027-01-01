@@ -5,6 +5,16 @@ import (
 	"slices"
 )
 
+// GrantsMore is true when now adds an action, push path or push rule over was, as AccessChange says, "." alike in both.
+func GrantsMore(was, now []ForgeGrant) bool {
+	held, err := ResolveGrants(was, Repo{})
+	if err != nil {
+		return true
+	}
+	_, changes, err := Task{Repos: held}.AccessChange(now)
+	return err != nil || slices.ContainsFunc(changes, func(c GrantChange) bool { return len(c.Added)+len(c.AddedPaths)+len(c.AddedPushes) > 0 })
+}
+
 // HostsMore is the lines of now that let through a request the lines of was do not, none when now gives no more. It
 // errs toward more: an entry gives no more only when one line of was on a covering host and the same port holds its
 // path, or every path, with each of its methods.
