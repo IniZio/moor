@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/docker"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 )
 
@@ -52,7 +53,7 @@ func unitFor(exe string, o options) (unit, error) {
 	return unit{name: unitName(o.id), description: "moor runner " + o.id, argv: argv}, nil
 }
 
-func unitName(id string) string { return "moor-runner-" + id + ".service" }
+func unitName(id string) string { return domain.RunnerUnit(id) }
 
 // quoter writes an argument as one word of an ExecStart line: systemd reads backslash and double quote inside
 // double quotes, and expands a percent sign and a dollar sign.

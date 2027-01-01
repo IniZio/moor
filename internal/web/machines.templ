@@ -234,6 +234,22 @@ templ machineRows(rows []machineRowView) {
 				</td>
 			</tr>
 		}
+		if v.Unit != "" {
+			<tr data-detail>
+				<td colspan="7">
+					<div class="mo-st-note mo-sv-muted">On the host, see why:</div>
+					@cmdBox("why-log-"+v.ID, "Copy the log command", "journalctl --user -u "+v.Unit+" -n 50")
+					@cmdBox("why-restart-"+v.ID, "Copy the restart command", "systemctl --user restart "+v.Unit)
+				</td>
+			</tr>
+		}
+		if v.Shell {
+			<tr data-detail>
+				<td colspan="7">
+					<span class="mo-st-warn mo-st-note">Runs in a shell: it stops when the shell closes and does not update itself.</span>
+				</td>
+			</tr>
+		}
 		if v.Update != "" {
 			<tr data-detail>
 				<td colspan="7">
