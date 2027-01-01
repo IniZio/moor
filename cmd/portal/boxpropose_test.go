@@ -16,7 +16,7 @@ const (
 	boxTwo     = "permissions:\n  hosts:\n    - docs.example.org\n    - status.example.org\n"
 	boxWider   = boxDocs + "    - fonts.example.com\n"
 	boxNarrows = "Took effect: v2 of this Box's lines is saved. It gives no more access, so no person applies it.\n"
-	boxWidens  = "Proposed a change to this Box's lines over v1. It gives more access, so only the Box's maker applies or drops it, on the task page; " +
+	boxWidens  = "Proposed a change to this Box's lines over v1. It gives more access, so only the Box's maker applies or drops it, on the task page or, when the task has a Slack thread, on its card there; " +
 		"the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n"
 )
 

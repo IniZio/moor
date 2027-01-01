@@ -125,7 +125,7 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	}
 	v2 := withDocs(t, v1)
 	text, isErr := r.propose("61", map[string]any{"why": "Read the docs\n\nThe guide lives in docs-site.", "task_spec": v2})
-	if isErr || text != "Proposed a change to this task's stored prompt over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
+	if isErr || text != "Proposed a change to this task's stored prompt over v1. A person applies or drops it on the task page or, when the task has a Slack thread, on its card there; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
@@ -268,7 +268,7 @@ func TestAProposalOnASavedSpecSavesItsNextVersionAndItsPermissionsReachThisRun(t
 	}
 	proposed := strings.Replace(withDocs(t, evidenceSpec), "permissions:\n", "permissions:\n  hosts:\n    - fonts.example.com\n", 1)
 	text, isErr := a.propose("45", map[string]any{"why": "Read the docs", "task_spec": proposed})
-	if isErr || text != "Proposed a change to saved task tasks/pr-evidence.yaml over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
+	if isErr || text != "Proposed a change to saved task tasks/pr-evidence.yaml over v1. A person applies or drops it on the task page or, when the task has a Slack thread, on its card there; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	page := a.do(get("Mia", "/tasks/45"))

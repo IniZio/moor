@@ -31,3 +31,12 @@ func TestOnlyASavedTasksAndATasksOwnSpecAreTaskSpecs(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyARepoSpecABoxOrATaskSpecIsDecidedOnACard(t *testing.T) {
+	t.Parallel()
+	for kind, want := range map[SpecKind]bool{RepoSpecKind: true, BoxKind: true, SavedTaskKind: true, TaskSpecKind: true, SettingsKind: false} {
+		if got := kind.OnCard(); got != want {
+			t.Errorf("%q.OnCard() = %v, want %v", kind, got, want)
+		}
+	}
+}
