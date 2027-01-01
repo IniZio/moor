@@ -100,8 +100,9 @@ templ layout(p page, nav string, b bar) {
 			<script src="/static/notify.js" defer></script>
 			<script src="/static/term.js" defer></script>
 			<script src="/static/boxterm.js" defer></script>
+			<script src="/static/boost.js" defer></script>
 		</head>
-		<body hx-ext="morph">
+		<body hx-ext="morph" hx-boost="true">
 			@osShell(rail(p, nav), b.Fill) {
 				<div id="main" class={ templ.KV("mo-fill", b.Fill) }>
 					@paneBar(p, b)
