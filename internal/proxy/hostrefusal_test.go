@@ -3,7 +3,10 @@ package proxy_test
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,5 +76,33 @@ func TestARefusedHTTPSTunnelThatCarriedARequestIsReportedOnceByItsRequest(t *tes
 	got := g.portal.reports()
 	if r := (wire.BlockedReport{Task: "7", Host: "unlisted.example", Port: 443, Method: "GET", Path: "/a", Entry: "GET /a", Reason: "host_not_allowed"}); len(got) != 1 || got[0] != r {
 		t.Fatalf("reports %+v, want only %+v", got, r)
+	}
+}
+
+const destinationNotAllowed = `moor; error=destination_not_allowed; details="%s"`
+
+func TestAHeldBoxRefusalNamesTheBoxAndTheCommandsAndCarriesProxyStatus(t *testing.T) {
+	pol := policy(1)
+	pol.Ungranted = &wire.Ungranted{Spec: "box/12", Box: "dev"}
+	g := newRig(t, pol)
+	resp, body := do(t, g.client, "GET", "http://unlisted.example/a", nil)
+	if want := "To allow it: moor box blocked dev, then moor box allow dev <id>, or open " + g.home.URL + "/boxes/dev (May reach).\n"; !strings.HasSuffix(body, want) || strings.Contains(body, "propose") {
+		t.Fatalf("a held Box's refusal:\n%s\nwant it to end:\n%s", body, want)
+	}
+	if got, want := resp.Header.Get("Proxy-Status"), fmt.Sprintf(destinationNotAllowed, "unlisted.example:80"); got != want {
+		t.Fatalf("Proxy-Status on a decrypted or plain request %q, want %q", got, want)
+	}
+	tunnel := rawConnect(t, g.proxy, "unlisted.example:8443")
+	_, _ = io.ReadAll(tunnel.Body)
+	if got, want := tunnel.Header.Get("Proxy-Status"), fmt.Sprintf(destinationNotAllowed, "unlisted.example:8443"); tunnel.StatusCode != http.StatusForbidden || got != want {
+		t.Fatalf("a tunnel to another port: %s, Proxy-Status %q, want %q", tunnel.Status, got, want)
+	}
+}
+
+func TestATaskRefusalKeepsTheAgentTextAndCarriesProxyStatus(t *testing.T) {
+	g := newRig(t, policy(1))
+	resp, body := do(t, g.client, "GET", "http://unlisted.example/a", nil)
+	if !strings.HasSuffix(body, proposeOwn) || resp.Header.Get("Proxy-Status") == "" {
+		t.Fatalf("a task's refusal, Proxy-Status %q:\n%s", resp.Header.Get("Proxy-Status"), body)
 	}
 }

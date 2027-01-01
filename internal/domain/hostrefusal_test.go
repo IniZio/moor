@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -102,5 +103,25 @@ func TestAForgeCloneRefusalIsAReportTheStoreTakes(t *testing.T) {
 	}
 	if err := h.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestABoxHostRefusalNamesTheBoxAndTheCommandsThatAllowIt(t *testing.T) {
+	host := domain.HostPort{Host: "google.com", Port: 80}
+	head := "moor refused GET http://google.com/\n" +
+		"host google.com:80: no task, repository or org rule allows GET / on it\n" +
+		"Narrowest line: permissions.hosts: [google.com:80]\n"
+	got := domain.BoxHostRefusal("dev", "https://moor.example/", "GET", "http://google.com/", host, "/")
+	want := head + "This Box's lines do not allow it. To allow it: moor box blocked dev, then moor box allow dev <id>, or open https://moor.example/boxes/dev (May reach).\n"
+	if got != want {
+		t.Errorf("with a portal:\n%s\nwant:\n%s", got, want)
+	}
+	got = domain.BoxHostRefusal("dev", "", "GET", "http://google.com/", host, "/")
+	want = head + "This Box's lines do not allow it. To allow it: moor box blocked dev, then moor box allow dev <id>.\n"
+	if got != want {
+		t.Errorf("without a portal:\n%s\nwant:\n%s", got, want)
+	}
+	if got := domain.HostRefusal("task/7", "GET", "http://google.com/", host, "/"); strings.Contains(got, "moor box") {
+		t.Errorf("a task's refusal names a Box command:\n%s", got)
 	}
 }

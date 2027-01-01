@@ -47,10 +47,24 @@ func CloneRefused(task TaskID, repo Repo) BlockedHit {
 // is its address without the query, and spec is Task.SpecRef of the task, as ForgeRefusal takes it.
 func HostRefusal(spec SpecName, method Method, url string, host HostPort, path string) string {
 	_, last := proposal(spec)
+	return hostRefusalHead(method, url, host, path) + last + " List every refusal in this task: the refused tool\n"
+}
+
+// BoxHostRefusal is HostRefusal for a held Box, whose refusal a person reads in a shell: it ends on the commands that
+// allow the request rather than the agent's propose tool. portal is the portal's address, empty when it has none.
+func BoxHostRefusal(box BoxName, portal string, method Method, url string, host HostPort, path string) string {
+	last := "This Box's lines do not allow it. To allow it: moor box blocked " + string(box) + ", then moor box allow " + string(box) + " <id>"
+	if portal != "" {
+		last += ", or open " + strings.TrimRight(portal, "/") + "/boxes/" + string(box) + " (May reach)"
+	}
+	return hostRefusalHead(method, url, host, path) + last + ".\n"
+}
+
+// hostRefusalHead is the three lines of a host refusal that name the request, the host and the narrowest line.
+func hostRefusalHead(method Method, url string, host HostPort, path string) string {
 	return "moor refused " + string(method) + " " + url + "\n" +
 		"host " + host.String() + ": no task, repository or org rule allows " + string(method) + " " + path + " on it\n" +
-		"Narrowest line: " + hostsLine(method, host, path) + "\n" +
-		last + " List every refusal in this task: the refused tool\n"
+		"Narrowest line: " + hostsLine(method, host, path) + "\n"
 }
 
 // hostsLine is the narrowest task spec hosts line that allows method on path at host: the host alone, which allows GET

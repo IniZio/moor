@@ -183,7 +183,7 @@ func ungrantedOf(u domain.Ungranted) *wire.Ungranted {
 	if len(u.Credentials) == 0 && u.Spec == "" {
 		return nil
 	}
-	out := &wire.Ungranted{Spec: string(u.Spec)}
+	out := &wire.Ungranted{Spec: string(u.Spec), Box: string(u.Box)}
 	if len(u.Granted) == 0 {
 		out.Credentials = u.Credentials
 		return out
