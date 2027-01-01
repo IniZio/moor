@@ -36,6 +36,7 @@ const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin], 
        moor task end ID   end a task you started, so its Box is yours again
        moor task stop ID   stop a task you started, also one that still waits
        moor ssh-config [--print] sets up ssh again | moor ssh --stdio NAME, the ProxyCommand ssh-config writes
+       moor skill   print the manual for an agent: every command, the ssh names and the agent tools
 ` + agentUsage + "\n" + hostUsage + "\n" + boxesUsage + "\n" + boxUsage
 
 // session is how later commands reach the portal: a bearer token from the device flow, or a user and password that a
@@ -73,6 +74,8 @@ func Run(ctx context.Context, args []string, env Env) int {
 		err = box(ctx, args[1:], env)
 	case "task", "events", "screen":
 		err = onTask(ctx, args[0], args[1:], env)
+	case "skill":
+		err = skill(env, args[1:])
 	case "ssh":
 		err = sshStdio(ctx, args[1:], env)
 	case "ssh-config":
