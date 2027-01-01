@@ -165,3 +165,33 @@ func TestAChangeThatTouchesSetupLinesWaitsForAPerson(t *testing.T) {
 		t.Errorf("the task is %s, want it waiting on a person", task.State)
 	}
 }
+
+func TestAnOwnPromptChangeOfATaskNobodyWhoDecidesStartedTakesEffectButMoreAccessIsRefused(t *testing.T) {
+	t.Parallel()
+	const nobody = "nobody can decide this yet, name a person who decides in why with an @ before their login\n"
+	s := newSettingsRig(t)
+	s.startOwnBy("31", domain.ServicePerson("nightly"))
+	v1, err := s.store().LatestTaskSpec(context.Background(), domain.OwnSpecFile("31"))
+	if err != nil || v1.N != 1 {
+		t.Fatalf("own spec of 31: %+v, %v", v1, err)
+	}
+	v2 := strings.Replace(v1.Text, "\n  Look around\n", "\n  Look around the docs\n", 1)
+	text, isErr := s.taskProposes("31", map[string]any{"why": "Look at the docs\n\nThey hold the guide.", "task_spec": v2})
+	if want := strings.Replace(ownTookEffect, "%d", "2", 1); isErr || text != want {
+		t.Fatalf("a prompt change: error %v, %q, want %q", isErr, text, want)
+	}
+	s.wantOwn("31", 2, v2)
+	if got := s.asksOf("31"); len(got) != 0 {
+		t.Errorf("a change with no more access opened asks %+v", got)
+	}
+	if st := s.loadTask("31").State; st != domain.Running {
+		t.Errorf("the task is %s, want it still running", st)
+	}
+	text, isErr = s.taskProposes("31", map[string]any{"why": "Read the news", "task_spec": ownHosts(v2, advisoryHost)})
+	if !isErr || text != nobody {
+		t.Errorf("more access: error %v, %q, want %q", isErr, text, nobody)
+	}
+	if got := s.asksOf("31"); len(got) != 0 {
+		t.Errorf("the refused call kept %+v", got)
+	}
+}

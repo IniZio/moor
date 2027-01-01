@@ -33,7 +33,9 @@ type Asks interface {
 	// TaskSpec is the newest version of the task's spec, the saved spec it started from or its own, which its agent
 	// proposes a change over with ProposeTaskSpec, whose in.Spec holds the whole new text.
 	TaskSpec(ctx context.Context, id domain.TaskID, token string) (domain.StoredSpec, error)
-	ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
+	// A change of the task's own spec that gives no more access applies before nobody is asked; for any other change
+	// nobody says whether no person who decides would be told of it, and the answer is domain.ErrNobodyDecides then.
+	ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask, nobody func() (bool, error)) (domain.Ask, error)
 	// ProposeSettings keeps the task's agent's change of the organisation settings, which in.Spec holds whole or as
 	// edits, as an ask over the newest version. A task a Try measures keeps it apart, over the version the task started under.
 	ProposeSettings(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)

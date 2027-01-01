@@ -62,7 +62,13 @@ func (p *proposals) TaskSpec(context.Context, domain.TaskID, string) (domain.Sto
 	return p.own, p.err
 }
 
-func (p *proposals) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
+func (p *proposals) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask, nobody func() (bool, error)) (domain.Ask, error) {
+	if none, err := nobody(); err != nil || none {
+		if err == nil {
+			err = domain.ErrNobodyDecides
+		}
+		return domain.Ask{}, err
+	}
 	got, err := p.Propose(ctx, id, token, in, nil)
 	if got.Spec != nil {
 		got.Spec = &domain.SpecChange{File: p.own.File, Base: p.own.N, Text: got.Spec.Text}
