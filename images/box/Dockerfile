@@ -4,7 +4,7 @@ COPY desktop/idesk-fork.patch /tmp/
 RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources && apt-get update \
  && apt-get install -y --no-install-recommends dpkg-dev && apt-get build-dep -y --no-install-recommends idesk \
  && mkdir /src /out && cd /src && apt-get source -q idesk=0.7.5-9 && cd idesk-0.7.5 \
- && mv /tmp/idesk-fork.patch debian/patches/60_fork.patch && echo 60_fork.patch >>debian/patches/series \
+ && patch -p1 --fuzz=0 </tmp/idesk-fork.patch && grep -q '(pid = fork()) == 0' src/XDesktopContainer.cpp \
  && dpkg-buildpackage -b -uc -us && mv ../idesk_0.7.5-9_*.deb /out/idesk.deb
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # BOX_UID is root in the agent's user namespace and owns the system directories; Docker hosts keep the default, which no host account has, and the pod variant builds with 1000 and 1001:64535 so all its ids fit a pod's 65536. Each layer sets ownership as it writes.
