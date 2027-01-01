@@ -201,13 +201,15 @@ func inboxBadge(n int) string {
 	return strconv.Itoa(n)
 }
 
-// inboxCount answers the rail's request for the count on Inbox, which is zero when the Inbox cannot be read.
+// inboxCount answers the rail's request for the count on Inbox. When the Inbox cannot be read it answers 204, which
+// htmxConfig does not swap, so the rail keeps the last count.
 func (s *server) inboxCount(w http.ResponseWriter, r *http.Request) {
-	n := 0
-	if c := s.waitingCount(r.Context()); c != nil {
-		n = *c
+	c := s.waitingCount(r.Context())
+	if c == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
 	}
-	render(w, r, http.StatusOK, inboxTag(&n))
+	render(w, r, http.StatusOK, inboxTag(c))
 }
 
 // waitingCount is the one count of what waits on the person: the rail's badge, the Inbox's Waiting tab and Home all

@@ -444,7 +444,7 @@ templ inboxDiff(c inboxCard) {
 }
 
 templ inboxCounts(waiting, done int) {
-	<span class={ inboxBadgeClass } data-unread data-over?={ waiting > 99 } id="inbox-n" hx-swap-oob="true">{ inboxBadge(waiting) }</span>
+	<span class={ inboxBadgeClass } data-unread data-over?={ waiting > 99 } hx-swap-oob="true" hx-get="/inbox/count" hx-trigger={ inboxPoll } hx-swap="outerHTML" id="inbox-n">{ inboxBadge(waiting) }</span>
 	<span class="os-tabs-count" id="n-waiting" hx-swap-oob="true">{ strconv.Itoa(waiting) }</span>
 	<span class="os-tabs-count" id="n-done" hx-swap-oob="true">{ strconv.Itoa(done) }</span>
 }
@@ -484,12 +484,16 @@ templ inboxMarkedResponse(msg string, undo undoAction, v inboxView) {
 // inboxBadgeClass is the count on Inbox in the rail; empty at zero, so it hides.
 const inboxBadgeClass = "os-sidebar-count empty:hidden"
 
+// inboxPoll is when the count on Inbox asks again: every minute and on coming back to the tab, only while it shows,
+// so a page open for hours keeps the count it drew.
+const inboxPoll = "every 1m[document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"
+
 // inboxTag is the count on Inbox in the rail. Unread, it asks for the count once the page has loaded, so drawing
-// a page reads nothing for it.
+// a page reads nothing for it. Either way it keeps asking, so the count moves with no reload.
 templ inboxTag(n *int) {
 	if n != nil {
-		<span class={ inboxBadgeClass } data-unread data-over?={ *n > 99 } id="inbox-n">{ inboxBadge(*n) }</span>
+		<span class={ inboxBadgeClass } data-unread data-over?={ *n > 99 } hx-get="/inbox/count" hx-trigger={ inboxPoll } hx-swap="outerHTML" id="inbox-n">{ inboxBadge(*n) }</span>
 	} else {
-		<span class={ inboxBadgeClass } data-unread id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>
+		<span class={ inboxBadgeClass } data-unread hx-get="/inbox/count" hx-trigger={ "load, " + inboxPoll } hx-swap="outerHTML" id="inbox-n"></span>
 	}
 }
