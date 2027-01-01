@@ -2,6 +2,19 @@ package kube
 
 import "encoding/json"
 
+// Pod shapes. ShapeBoxhost runs the task's dockerd in a privileged pod of its own user namespace.
+// ShapeVM runs only cloud-hypervisor in the old nexus executor's shape, and the guest VM runs the dockerd.
+const (
+	ShapeBoxhost = "boxhost"
+	ShapeVM      = "vm"
+)
+
+// vmGuestDrainSeconds is how long a VM pod gets to shut its guest down before the kubelet kills it.
+const vmGuestDrainSeconds = 120
+
+// vmSupplementalGroup is the node's kvm group, which owns /dev/kvm.
+const vmSupplementalGroup = 994
+
 // PodSpec describes one task's pod and its Docker-data volume.
 type PodSpec struct {
 	Prefix  string // product prefix: names and moor.product label
@@ -9,7 +22,8 @@ type PodSpec struct {
 	Run     string // fence triple, as strings
 	Gen     string
 	Box     string
-	Image   string // the boxhost image
+	Image   string // the boxhost image, or the vmhost image for ShapeVM
+	Shape   string // ShapeBoxhost (or empty) or ShapeVM
 	Memory  string
 	CPU     string
 	Storage string
@@ -30,6 +44,9 @@ func (p PodSpec) labels() map[string]any {
 
 // BoxPod renders the pod manifest (JSON, which kubectl reads as YAML).
 func BoxPod(p PodSpec) []byte {
+	if p.Shape == ShapeVM {
+		return render(p.vmPod())
+	}
 	return render(map[string]any{
 		"apiVersion": "v1",
 		"kind":       "Pod",
@@ -55,6 +72,49 @@ func BoxPod(p PodSpec) []byte {
 			}},
 		},
 	})
+}
+
+// vmPod is the VM shape: the host user namespace as root, not privileged, with only the capabilities
+// cloud-hypervisor needs for its tap device and mounts, and /dev/kvm from the device plugin.
+func (p PodSpec) vmPod() map[string]any {
+	return map[string]any{
+		"apiVersion": "v1",
+		"kind":       "Pod",
+		"metadata":   map[string]any{"name": p.Name(), "labels": p.labels()},
+		"spec": map[string]any{
+			"hostUsers":                     true,
+			"automountServiceAccountToken":  false,
+			"terminationGracePeriodSeconds": vmGuestDrainSeconds,
+			"securityContext":               map[string]any{"supplementalGroups": []any{vmSupplementalGroup}},
+			"containers": []any{map[string]any{
+				"name":  "vmhost",
+				"image": p.Image,
+				"securityContext": map[string]any{
+					"privileged":               false,
+					"allowPrivilegeEscalation": false,
+					"runAsUser":                0,
+					"seccompProfile":           map[string]any{"type": "RuntimeDefault"},
+					"capabilities": map[string]any{
+						"drop": []any{"ALL"},
+						"add":  []any{"NET_ADMIN", "SYS_ADMIN", "SETFCAP"},
+					},
+				},
+				"readinessProbe": map[string]any{
+					"exec":          map[string]any{"command": []any{"moor-vmhost", "ready"}},
+					"periodSeconds": 1, "timeoutSeconds": 5,
+				},
+				"resources": map[string]any{"limits": map[string]any{"memory": p.Memory, "cpu": p.CPU, "devic.es/kvm": 1}},
+				"volumeMounts": []any{
+					map[string]any{"name": "docker", "mountPath": "/var/lib/moor"},
+					map[string]any{"name": "tun", "mountPath": "/dev/net/tun"},
+				},
+			}},
+			"volumes": []any{
+				map[string]any{"name": "docker", "persistentVolumeClaim": map[string]any{"claimName": p.Name()}},
+				map[string]any{"name": "tun", "hostPath": map[string]any{"path": "/dev/net/tun", "type": "CharDevice"}},
+			},
+		},
+	}
 }
 
 // BoxPVC renders the volume claim that holds the pod's /var/lib/docker.

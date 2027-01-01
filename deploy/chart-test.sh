@@ -269,6 +269,10 @@ check "join token from the named Secret" "$(jenv TOKEN '.valueFrom.secretKeyRef.
 check "join writes the key to the state claim" "$(rdep 'initContainers[0].volumeMounts[0] | .name + " " + .mountPath')" "state /var/lib/moor-runner"
 refuses "refuses a runner without an image" --set runner.enabled=true
 refuses "refuses a runner without a boxhost image" --set runner.enabled=true --set runner.image.repository=x --set runner.image.tag=y
+vmargs() { render "$@" --set runner.podShape=vm --set runner.vmhostImage=vh:1 | pick 'select(.metadata.name == "moor-runner" and .kind == "Deployment") | .spec.template.spec.containers[0].args | join(" ")'; }
+check "vm runner args" "$(vmargs "$@")" "-provider kube -namespace moor-boxes -pod-shape vm -vmhost-image vh:1 -slots 4 -key /var/lib/moor-runner/runner.key -portal wss://portal.example.org/runner/link -id r1"
+refuses "refuses a vm runner without a vmhost image" "$@" --set runner.podShape=vm
+refuses "refuses an unknown pod shape" "$@" --set runner.podShape=nope
 refuses "refuses a runner without a join Secret" "$@" --set runner.joinSecret=
 refuses "refuses a runner without a portal" "$@" --set runner.portal=
 refuses "refuses a runner without an id" "$@" --set runner.id=
