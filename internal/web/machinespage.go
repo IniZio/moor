@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -63,6 +64,10 @@ type machineRowView struct {
 	CanStops bool
 	CanFails []canLineView
 	Slots    slotsView
+	// Unit is the host's runner service, which an offline joined host's row names in the commands that find out why.
+	// Shell is set when the host has no systemd user manager: its runner stops with the shell and never updates itself.
+	Unit  string
+	Shell bool
 }
 
 // slotsView is a host's slots as its row shows them. Show is false until the host has a number to show. Set is true when
@@ -101,6 +106,11 @@ type canLineView struct {
 // withCan fills the row's lines of the host check, its one sentence, and the lines the host fails.
 func (v *machineRowView) withCan(f domain.HostFacts) {
 	v.Can = canLines(f)
+	for _, l := range f.Lines() {
+		if l.Need == "user service manager" && !l.OK {
+			v.Shell = true
+		}
+	}
 	v.CanSays, v.CanStops = f.Summary(), len(f.Stopping()) > 0
 	for _, l := range v.Can {
 		if !l.OK {
@@ -232,6 +242,9 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 		v.Items = menuByState[state]
 	}
 	v.Slots = slotsViewOf(m, state, now)
+	if state == domain.MachineOffline && m.Name != "" {
+		v.Unit = domain.RunnerUnit(string(m.ID))
+	}
 	switch {
 	case m.Can != nil:
 		v.withCan(*m.Can)
@@ -261,6 +274,8 @@ func updateText(u domain.MachineUpdate) string {
 	switch {
 	case u.State == domain.UpdateUpdating:
 		return "Updating to " + u.Build + ". Its tasks keep running; it takes new ones once it restarts."
+	case u.State == domain.UpdateRefused && strings.Contains(u.Reason, domain.RunnerNoService):
+		return "Not updated to " + u.Build + ": this runner runs outside a service manager. Update by hand: stop the runner and paste the Add host line again."
 	case u.State == domain.UpdateRefused && u.Build != "":
 		return "Not updated to " + u.Build + ": " + u.Reason + ". It is offered again when the host next links."
 	}
