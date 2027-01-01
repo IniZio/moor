@@ -67,7 +67,6 @@ runner:
     pullPolicy: IfNotPresent
   boxNamespace: moor-boxes
   boxhostImage: ""
-  # The portal's address, the runner id and a Secret whose key token holds the join token, all from Add host.
   portal: ""
   id: ""
   joinSecret: ""
