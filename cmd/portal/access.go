@@ -99,13 +99,14 @@ type proxyAPI struct {
 	lacks    *lackLog
 	branches *branchCache
 	reach    boxReach
+	home     domain.Repo
 }
 
 //nolint:revive // the proxy answers from each source a policy merges: settings, repo specs, the store and the forge
 func newProxyAPI(cfg config, svc *settings.Service, specs *repospec.Service, db *store.Store, hub *githubApp, tasks *task.Service, reads *readSets, reach boxReach) proxyAPI {
 	return proxyAPI{
 		tokens: newTokens(cfg.secretKey), svc: svc, specs: specs, db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default(), lacks: newLackLog(slog.Default()),
-		branches: newBranchCache(hub.DefaultBranch, slog.Default()), reach: reach,
+		branches: newBranchCache(hub.DefaultBranch, slog.Default()), reach: reach, home: cfg.home.repo,
 	}
 }
 

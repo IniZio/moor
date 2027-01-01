@@ -254,7 +254,7 @@ func (s Settings) BuildPolicyFor(version int, reads ReadSet, stored []string) Po
 }
 
 // HeldPolicyFor is what the Box egress proxy of a held Box made for no repository enforces while no task works in it:
-// the portal alone, no rule and no preset.
+// the portal alone, no rule and no preset, while none of its lines' grants stands.
 func (Settings) HeldPolicyFor(version int) Policy {
 	return Policy{Version: version, Set: map[string]bool{}}
 }

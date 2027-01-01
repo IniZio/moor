@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -42,7 +43,8 @@ func (a proxyAPI) working(ctx context.Context, b domain.Box) (domain.Task, bool,
 	return t, t.State.Live() && t.InBox == b.Key, nil
 }
 
-// heldPolicy is the policy of the task working in the Box as its own Box proxy reads it, or else the held Box's own.
+// heldPolicy is the policy of the task working in the Box as its own Box proxy reads it, or else the held Box's own: a
+// prompt's on its repository, the grants of its lines alone, or the portal alone.
 func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token string, pushRules bool) (domain.Policy, error) {
 	b, err := a.held(ctx, key, token)
 	if err != nil {
@@ -61,9 +63,7 @@ func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token strin
 	case b.Repo != (domain.Repo{}):
 		p, err = a.repoPolicy(ctx, b, pushRules)
 	default:
-		if p, err = a.svc.HeldPolicy(ctx); err == nil {
-			p = p.WithPreset()
-		}
+		p, err = a.boxlessPolicy(ctx, b, pushRules)
 	}
 	if err == nil {
 		p, err = a.withBoxLines(ctx, p, b.Key)
@@ -76,7 +76,7 @@ func (a proxyAPI) heldPolicy(ctx context.Context, key domain.TaskID, token strin
 }
 
 // heldValue is a credential of the task working in the Box, or with none of a prompt on the repository the Box was
-// made for, as its own Box proxy is given it. A Box with neither has no repository to scope one to, and is refused.
+// made for, as its own Box proxy is given it. A Box with neither is given one only for a repository its lines grant.
 func (a proxyAPI) heldValue(ctx context.Context, key domain.TaskID, token, credential, repository string, pushRules bool) (domain.CredentialValue, error) {
 	b, err := a.held(ctx, key, token)
 	if err != nil {
@@ -92,7 +92,10 @@ func (a proxyAPI) heldValue(ctx context.Context, key domain.TaskID, token, crede
 	case b.Repo != (domain.Repo{}):
 		t, err = a.prompted(ctx, b)
 	default:
-		return domain.CredentialValue{}, fmt.Errorf("credential %q on a held Box's proxy: %w", credential, domain.ErrNotFound)
+		var holds bool
+		if t, holds, err = a.boxless(ctx, b); err == nil && !holds {
+			return domain.CredentialValue{}, fmt.Errorf("credential %q on a held Box's proxy: %w", credential, domain.ErrNotFound)
+		}
 	}
 	if err != nil {
 		return domain.CredentialValue{}, err
@@ -114,6 +117,39 @@ func (a proxyAPI) prompted(ctx context.Context, b domain.Box) (domain.Task, erro
 	return a.withBoxGrants(ctx, b.Key, b.Owner, b.Repo, b.PromptTask(repos))
 }
 
+// boxless is the task a held Box made for no repository has with no task working in it: the organisation home as a thread
+// task has it, holding the named repositories its lines grant. It holds none when no grant stands.
+func (a proxyAPI) boxless(ctx context.Context, b domain.Box) (domain.Task, bool, error) {
+	t := b.PromptTask(nil)
+	t.Repo, t.OwnsNoRepo = a.home, true
+	t, err := a.withBoxGrants(ctx, b.Key, b.Owner, domain.Repo{}, t)
+	if err != nil {
+		return domain.Task{}, false, err
+	}
+	i := slices.IndexFunc(t.Repos, func(r domain.TaskRepo) bool { return len(r.Actions) > 0 })
+	if i < 0 {
+		return t, false, nil
+	}
+	if t.Repo.Host == "" { // a home folder has no host of its own: the grants' host anchors the read set
+		t.Repo.Host = t.Repos[i].Repo.Host
+	}
+	return t, true, nil
+}
+
+// boxlessPolicy is the policy of a held Box made for no repository with no task working in it: the policy a thread task
+// has once its lines' grants stand, else the portal alone.
+func (a proxyAPI) boxlessPolicy(ctx context.Context, b domain.Box, pushRules bool) (domain.Policy, error) {
+	t, holds, err := a.boxless(ctx, b)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	if holds {
+		return a.taskPolicyOf(ctx, t, pushRules)
+	}
+	p, err := a.svc.HeldPolicy(ctx)
+	return p.WithPreset(), err //nolint:wrapcheck // the service names the policy
+}
+
 // repoPolicy is the policy of a held Box made for a repository while no task works in it: a prompt's on that repository
 // under the newest settings and repository settings, with nothing a task's own record adds.
 func (a proxyAPI) repoPolicy(ctx context.Context, b domain.Box, pushRules bool) (domain.Policy, error) {
@@ -121,6 +157,11 @@ func (a proxyAPI) repoPolicy(ctx context.Context, b domain.Box, pushRules bool) 
 	if err != nil {
 		return domain.Policy{}, err
 	}
+	return a.taskPolicyOf(ctx, t, pushRules)
+}
+
+// taskPolicyOf is the policy of t's Box proxy under the newest settings and repository settings.
+func (a proxyAPI) taskPolicyOf(ctx context.Context, t domain.Task, pushRules bool) (domain.Policy, error) {
 	t = withPushRules(t, pushRules)
 	p, reads, err := taskPolicy(ctx, a.svc, a.reads, domain.BoxProxy, a.portal, t)
 	if err != nil {
@@ -129,8 +170,10 @@ func (a proxyAPI) repoPolicy(ctx context.Context, b domain.Box, pushRules bool) 
 	if p, _, err = a.specs.Merge(ctx, p, t.SettingsRepo()); err != nil {
 		return domain.Policy{}, err //nolint:wrapcheck // the service names the repository
 	}
-	if p.OwnPulls, err = a.ownPulls(ctx, t); err != nil {
-		return domain.Policy{}, err
+	if !t.OwnsNoRepo { // the home's pull requests are no Box's own
+		if p.OwnPulls, err = a.ownPulls(ctx, t); err != nil {
+			return domain.Policy{}, err
+		}
 	}
 	p.DefaultBranch, p.Pushes = a.branches.of(ctx, t.Repo), a.pushTargets(ctx, t)
 	p.DefaultPush, p.NoOwnPush = t.DefaultPushes(), !t.PushesOwn()
