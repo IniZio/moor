@@ -55,7 +55,7 @@ func HostRefusal(spec SpecName, method Method, url string, host HostPort, path s
 func BoxHostRefusal(box BoxName, portal string, method Method, url string, host HostPort, path string) string {
 	last := "This Box's lines do not allow it. To allow it: moor box blocked " + string(box) + ", then moor box allow " + string(box) + " <id>"
 	if portal != "" {
-		last += ", or open " + strings.TrimRight(portal, "/") + "/boxes/" + string(box) + " (May reach)"
+		last += ", or open " + strings.TrimRight(portal, "/") + "/boxes/" + string(box) + " (Refused requests)"
 	}
 	return hostRefusalHead(method, url, host, path) + last + ".\n"
 }

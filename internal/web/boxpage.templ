@@ -16,6 +16,7 @@ templ boxPageScreen(p page, v boxPageView) {
 				@hereTable(v.Here)
 				@boxTasksTable(v.Tasks)
 				@reachTable(v.Reach)
+				@refusedList(v)
 			</div>
 			<div class="mo-box-display">
 				<nav class="os-tabs" data-size="sm" aria-label="Screen and Shell">
@@ -137,6 +138,32 @@ templ reachTable(rows []reachRow) {
 			}
 		</tbody>
 	</table>
+}
+
+// refusedList is the refused hosts of the Box, in the rows of an Inbox card, each with Dismiss and Allow, which writes
+// the host into the Box's own lines. Shown to the maker when something waits.
+templ refusedList(v boxPageView) {
+	if len(v.Refused) > 0 {
+		<h2 class="mo-box-head">{ refusedHeading }</h2>
+		<div class="mo-dl-hosts" aria-label={ refusedHeading }>
+			for _, h := range v.Refused {
+				<div class="mo-dl-host">
+					<span class="mo-dl-host-head">
+						<span class="mo-mono mo-dl-host-name">{ h.Name }</span>
+						if h.More != "" {
+							<span class="mo-dl-quiet">{ h.More }</span>
+						}
+						<span class="mo-dl-quiet">{ h.Seen }</span>
+					</span>
+					<span class="mo-mono mo-dl-host-req" title={ h.Request }>{ h.Request }</span>
+					<span class="mo-dl-host-end">
+						<button class="os-button" data-variant="quiet" data-size="sm" type="button" data-busy-on-submit hx-post={ v.Row.PageHref("") + "/blocked/" + h.ID } hx-vals={ blockedVals("dismiss", false) } hx-swap="none">Dismiss</button>
+						<button class="os-button" data-variant="default" data-size="sm" type="button" data-busy-on-submit hx-post={ v.Row.PageHref("") + "/blocked/" + h.ID } hx-vals={ blockedVals("allow_box", false) } hx-swap="none">Allow</button>
+					</span>
+				</div>
+			}
+		</div>
+	}
 }
 
 // boxScreenWell is the Box's screen as a task's Screen tab draws one Box: screentab.js frames the viewer in its body

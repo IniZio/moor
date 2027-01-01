@@ -45,6 +45,8 @@ type boxPageView struct {
 	Here  []hereRow
 	Tasks []boxTaskRow
 	Reach []reachRow
+	// Refused is what the Box's proxy refused that nobody decided, for its maker alone.
+	Refused []boxRefusedRow
 	// Screen and Shell are the two tabs; Screen's Steers says the reader may take the screen over.
 	Screen, Shell boxWell
 }
@@ -128,6 +130,7 @@ func (s *server) boxPageOf(ctx context.Context, ref string) (boxPageView, error)
 	} else {
 		s.taskBoxPage(ctx, &v, tasks)
 	}
+	v.Refused = s.boxRefused(ctx, v)
 	return v, nil
 }
 
