@@ -166,7 +166,7 @@ templ docBox(text string, base int, problems []domain.SettingsProblem, d docLink
 			hx-target="#errs"
 			hx-swap="outerHTML"
 		>{ text }</textarea>
-		<div class={ cmHostClass } role="group" aria-label={ d.Label } data-schema={ d.Schema } data-readonly?={ readOnly }></div>
+		<div class={ cmHostClass } role="group" aria-label={ d.Label } data-schema={ d.Schema } data-readonly?={ readOnly } data-behaviour="editor"></div>
 		@errsList(problems, false)
 	</div>
 }
