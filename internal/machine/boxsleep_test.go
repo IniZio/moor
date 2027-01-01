@@ -321,6 +321,30 @@ func (l *fakeLink) boxState(task string) string {
 	return ""
 }
 
+// A person's line held for a task that gave up its slot is the wake once the slot is back: it is typed alone, and no
+// slot-back line is typed before it or owed after it.
+func TestAPersonsLineHeldForATaskThatGaveUpItsSlotIsTheWakeOnceTheSlotIsBack(t *testing.T) {
+	k := sleepRig(t)
+	k.reconcile()
+	said := domain.MessageData{Role: domain.RolePerson, By: "mei", Text: "and the header", Source: domain.SourceTyped, ID: "line-header", Held: domain.HeldScreen}
+	if _, err := k.svc.Hear(context.Background(), "t1", said); err != nil {
+		t.Fatal(err)
+	}
+	k.tickOnce()
+	k.h.retypeWakeLines(context.Background())
+	k.h.retypeWakeLines(context.Background())
+	if got := k.sentTexts(); !slices.Equal(got, []string{"and the header"}) {
+		t.Fatalf("typed %q, want only the person's line", got)
+	}
+	rows, err := k.h.c.cfg.Store.EventsAfter(context.Background(), "t1", 0, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, owed := domain.SlotBackOwed(k.load("t1").Run, rows); owed {
+		t.Fatal("a slot-back line is still owed after the person's line")
+	}
+}
+
 // A person's line that is not an answer, to a task parked while it waits for a person with its Box asleep, asks for the
 // slot and waits for the wake, as an answer does: the Box is started and ready before the line is typed, and the ask
 // stays open.
@@ -345,8 +369,8 @@ func TestALineToAParkedTaskIsTypedOnlyOnceItsBoxIsAwake(t *testing.T) {
 	if got := k.boxStates("t1"); got[len(got)-1] != "ready:" {
 		t.Fatalf("Box rows %q, want it ready", got)
 	}
-	if got := k.sentTexts(); !slices.Equal(got, []string{domain.SlotBackLine, "and the header"}) {
-		t.Fatalf("typed %q, want the slot-back line, then the person's line once", got)
+	if got := k.sentTexts(); !slices.Equal(got, []string{"and the header"}) {
+		t.Fatalf("typed %q, want the person's line once, alone", got)
 	}
 	if got := k.load("t1"); !got.WaitsForPerson() || got.HoldsNoSlot() {
 		t.Fatalf("t1 = %s awaits %q, want it holding its slot with its ask open", got.State, got.Awaits)
