@@ -26,6 +26,7 @@ func openHeldPage(t *testing.T, portal, path, shots string) heldPage {
 	t.Helper()
 	session := "heldbox-" + randHex(t, 4)
 	t.Cleanup(func() { _, _ = runCmd("timeout", "20", "agent-browser", "--session", session, "close") })
+	keepWhatBrowserSaw(t, session)
 	p := heldPage{session: session, shots: shots}
 	p.ab(t, "set", "viewport", "1600", "1000")
 	p.ab(t, "open", portal+path)

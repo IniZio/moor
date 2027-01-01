@@ -198,6 +198,14 @@ jobs:
       - run: make test-docker SHARD=${{ matrix.shard }}
         env:
           IMAGE_BUILDER: ${{ steps.buildx.outputs.name }}
+          MOOR_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+      - name: Keep what a failing browser test saw
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: e2e-shots-${{ matrix.shard }}
+          path: e2e-shots
+          if-no-files-found: ignore
       - name: Print what the kernel and systemd killed
         if: ${{ failure() }}
         run: |

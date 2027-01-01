@@ -134,11 +134,36 @@ func start(t *testing.T, name string, env []string, bin string, args ...string) 
 		p.stop(t)
 		_ = f.Close()
 		if t.Failed() {
-			b, _ := os.ReadFile(logPath)
-			t.Logf("%s log:\n%s", name, tail(string(b), 60))
+			keepLog(t, name, logPath)
 		}
 	})
 	return p
+}
+
+// shotsDir is the folder a failing test keeps what it saw in: MOOR_E2E_SHOTS when set, else a temp folder.
+func shotsDir(t *testing.T) string {
+	t.Helper()
+	if d := os.Getenv("MOOR_E2E_SHOTS"); d != "" {
+		_ = os.MkdirAll(d, 0o755)
+		return d
+	}
+	return t.TempDir()
+}
+
+// keepLog copies a process's whole log into the shots folder, so a CI run can upload it, and says where it is.
+func keepLog(t *testing.T, name, logPath string) {
+	t.Helper()
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Logf("%s log unreadable: %v", name, err)
+		return
+	}
+	dst := filepath.Join(shotsDir(t), strings.ReplaceAll(t.Name(), "/", "_")+"-"+name+".log")
+	if err := os.WriteFile(dst, b, 0o644); err != nil {
+		t.Logf("%s log not kept: %v", name, err)
+		return
+	}
+	t.Logf("%s log (%d bytes): %s", name, len(b), dst)
 }
 
 // stop sends SIGTERM and waits for the process, as a deploy stops a pod.
