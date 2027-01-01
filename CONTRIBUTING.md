@@ -97,6 +97,15 @@ The bundled editor, terminal, htmx and fonts under `internal/web/static` are com
 - There is no hand-written stylesheet. `ui/app.css` holds the tokens, the reset and the few rules for markup a library builds (the editor inside `.cm-host`); `TestStyleCSSStaysGone` fails if `static/style.css` returns.
 - Tests find elements by id, role or aria attribute, never by class, so a restyle does not break them.
 
+## Portal browser code
+
+A script under `internal/web/static` is a behaviour. The template puts `data-behaviour="name"` on an element. The script registers `moor.behaviour('name', (el) => ...)` with the registry in [behaviours.js](internal/web/static/behaviours.js). The registry binds it whenever htmx puts that element in the page. It runs the cleanup function the behaviour returns when htmx removes the element.
+
+- State the server owns (tabs, routes, lists, sentences) is rendered into attributes. A script reads the attribute and never copies the fact.
+- A script learns a server outcome from an `HX-Trigger` response event. It never matches a request path.
+- A script never binds once at load to a fixed id. Look parts up inside `el` and attach listeners to `el`.
+- `TestEveryPortalScriptIsABehaviourOrOnTheMigrationList` fails for a new script that is not a behaviour. Its `notYetBehaviours` list only shrinks.
+
 ## Commits
 
 Use a conventional subject, `type(scope): subject`. Keep it at 72 characters or fewer and write it in the imperative. Leave out the body. Visible text uses the words in [TERMS.md](TERMS.md). `.house-rules.json` makes house-rules reject a commit that breaks this.
