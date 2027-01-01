@@ -1417,7 +1417,7 @@ func outputRows(v runView) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "\" hx-boost=\"false\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -2633,7 +2633,7 @@ func runTabs(v runView, tab string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 190, "<div class=\"mo-run-tabs\"><nav class=\"os-tabs\" data-variant=\"segmented\" data-size=\"sm\" aria-label=\"Task\"><div class=\"os-tabs-list\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 190, "<div class=\"mo-run-tabs\"><nav class=\"os-tabs\" data-variant=\"segmented\" data-size=\"sm\" aria-label=\"Task\" hx-boost=\"false\"><div class=\"os-tabs-list\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2867,7 +2867,7 @@ func runSwitch(v runView, tab string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 210, "<div class=\"mo-run-switch\"><nav class=\"os-tabs\" data-variant=\"segmented\" data-size=\"sm\" aria-label=\"Task panes\"><div class=\"os-tabs-list\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 210, "<div class=\"mo-run-switch\"><nav class=\"os-tabs\" data-variant=\"segmented\" data-size=\"sm\" aria-label=\"Task panes\" hx-boost=\"false\"><div class=\"os-tabs-list\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -3745,7 +3745,7 @@ func resultBox(o outputView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 277, "\">Download</a></div></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 277, "\" hx-boost=\"false\">Download</a></div></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -4396,7 +4396,7 @@ func boxPane(v runView) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if len(v.ShellBoxes) > 1 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 326, "<nav class=\"os-tabs mo-box-tabs\" data-size=\"xs\" aria-label=\"Boxes\"><div class=\"os-tabs-list\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 326, "<nav class=\"os-tabs mo-box-tabs\" data-size=\"xs\" aria-label=\"Boxes\" hx-boost=\"false\"><div class=\"os-tabs-list\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

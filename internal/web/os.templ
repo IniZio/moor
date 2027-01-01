@@ -265,7 +265,7 @@ templ accountMenu(p page, at string) {
 		}
 		if p.SignOut {
 			<div class="os-menu-separator" role="separator" aria-orientation="horizontal"></div>
-			<form method="post" action="/signout">
+			<form method="post" action="/signout" hx-boost="false">
 				<button class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" type="submit">
 					@osIcon("log-out")
 					<span class="os-menu-label">Sign out</span>

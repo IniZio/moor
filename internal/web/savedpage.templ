@@ -85,7 +85,7 @@ templ savedActions(v savedPageView) {
 		}
 	}
 	if v.PauseHref != "" {
-		<form id="savedpause" method="post" action={ templ.SafeURL(v.PauseHref) } hidden></form>
+		<form id="savedpause" method="post" action={ templ.SafeURL(v.PauseHref) } hx-boost="false" hidden></form>
 		<button class="os-button mo-sv-pause" data-size="sm" type="submit" form="savedpause">
 			@pauseLabel(v)
 		</button>

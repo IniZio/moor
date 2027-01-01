@@ -24,7 +24,7 @@ templ screenPane(v runView) {
 			<span class="mo-term-head">
 				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="7.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"></rect><path d="M5 12.4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
 				if len(v.ShellBoxes) > 1 {
-					<nav class="os-tabs mo-box-tabs" data-size="xs" aria-label="Boxes"><div class="os-tabs-list">
+					<nav class="os-tabs mo-box-tabs" data-size="xs" aria-label="Boxes" hx-boost="false"><div class="os-tabs-list">
 						for _, b := range v.ShellBoxes {
 							<a class="os-tabs-tab" href={ templ.URL(screenHref(v.Row.ID, b.Name)) } data-box={ string(b.Name) } data-state={ string(b.State) } { savedTabAttrs(b.Name == picked.Name)... }>
 								if g := boxGlyph(b); g != "" {

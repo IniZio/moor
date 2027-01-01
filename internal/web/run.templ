@@ -347,7 +347,7 @@ templ outputRows(v runView) {
 			}
 			for _, o := range v.Outputs {
 				<div class="os-list-item" role="listitem">
-					<a class="os-list-row" href={ outputHref(v, o) } { v.outputAttrs(o)... } data-tab={ partResult }>
+					<a class="os-list-row" href={ outputHref(v, o) } { v.outputAttrs(o)... } data-tab={ partResult } hx-boost="false">
 						<span class="os-list-leading">@osIcon(o.glyph())</span>
 						<span class="os-list-title">{ v.outputLabel(o) }</span>
 						if o.Key == "" && len(v.Outputs) > 1 {
@@ -630,7 +630,7 @@ templ heldOutLines(v runView) {
 // runTabs is the tab strip of the stage.
 templ runTabs(v runView, tab string) {
 	<div class="mo-run-tabs">
-		<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Task"><div class="os-tabs-list">
+		<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Task" hx-boost="false"><div class="os-tabs-list">
 			for _, k := range v.tabs() {
 				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } data-tab={ k } { savedTabAttrs(tab == k)... }>{ v.tabLabel(k) }</a>
 			}
@@ -658,7 +658,7 @@ templ runTabs(v runView, tab string) {
 // runSwitch is the pane switch of a narrow page, which shows one pane at a time: the conversation or one tab of the stage.
 templ runSwitch(v runView, tab string) {
 	<div class="mo-run-switch">
-		<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Task panes"><div class="os-tabs-list">
+		<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Task panes" hx-boost="false"><div class="os-tabs-list">
 			<a class="os-tabs-tab" href={ runHref(v.Row.ID, "") } data-pane={ paneChat } { savedTabAttrs(v.Pane == paneChat)... }>Chat</a>
 			for _, k := range v.tabs() {
 				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } data-tab={ k } { savedTabAttrs(v.Pane != paneChat && tab == k)... }>{ v.paneLabel(k) }</a>
@@ -786,7 +786,7 @@ templ resultBox(o outputView) {
 				<h3 class="os-empty-state-title">{ o.Result.File.Name }</h3>
 				<p class="os-empty-state-text">{ o.Result.File.Size }. { o.Result.Line }</p>
 				<div class="os-empty-state-action">
-					<a class="os-button" data-variant="default" data-size="md" href={ templ.URL(o.Result.URL) } download={ o.Result.File.Name }>Download</a>
+					<a class="os-button" data-variant="default" data-size="md" href={ templ.URL(o.Result.URL) } download={ o.Result.File.Name } hx-boost="false">Download</a>
 				</div>
 			</div>
 		</div>
@@ -910,7 +910,7 @@ templ boxPane(v runView) {
 			<span class="mo-term-head">
 				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
 				if len(v.ShellBoxes) > 1 {
-					<nav class="os-tabs mo-box-tabs" data-size="xs" aria-label="Boxes"><div class="os-tabs-list">
+					<nav class="os-tabs mo-box-tabs" data-size="xs" aria-label="Boxes" hx-boost="false"><div class="os-tabs-list">
 						for _, b := range v.ShellBoxes {
 							<a class="os-tabs-tab" href={ templ.URL(boxHref(v.Row.ID, b.Name)) } data-box={ string(b.Name) } data-state={ string(b.State) } { savedTabAttrs(b.Name == picked.Name)... }>
 								if g := boxGlyph(b); g != "" {

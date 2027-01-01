@@ -322,7 +322,7 @@ func approvalButtons(code string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<p class=\"mo-signin-note\" role=\"alert\">Approve only if you started this yourself just now.</p><form class=\"mo-signin-button\" method=\"post\" action=\"/signin/device/approve\"><input type=\"hidden\" name=\"code\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<p class=\"mo-signin-note\" role=\"alert\">Approve only if you started this yourself just now.</p><form class=\"mo-signin-button\" method=\"post\" action=\"/signin/device/approve\" hx-boost=\"false\"><input type=\"hidden\" name=\"code\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -335,7 +335,7 @@ func approvalButtons(code string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "\"> <button class=\"os-button mo-signin-button\" data-variant=\"primary\" data-size=\"md\" type=\"submit\">Approve</button></form><form class=\"mo-signin-button\" method=\"post\" action=\"/signin/device/refuse\"><input type=\"hidden\" name=\"code\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "\"> <button class=\"os-button mo-signin-button\" data-variant=\"primary\" data-size=\"md\" type=\"submit\">Approve</button></form><form class=\"mo-signin-button\" method=\"post\" action=\"/signin/device/refuse\" hx-boost=\"false\"><input type=\"hidden\" name=\"code\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

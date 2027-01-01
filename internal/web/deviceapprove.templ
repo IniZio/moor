@@ -63,11 +63,11 @@ templ deviceApprovePage(p page, v deviceView) {
 
 templ approvalButtons(code string) {
 	<p class="mo-signin-note" role="alert">Approve only if you started this yourself just now.</p>
-	<form class="mo-signin-button" method="post" action="/signin/device/approve">
+	<form class="mo-signin-button" method="post" action="/signin/device/approve" hx-boost="false">
 		<input type="hidden" name="code" value={ code }/>
 		<button class="os-button mo-signin-button" data-variant="primary" data-size="md" type="submit">Approve</button>
 	</form>
-	<form class="mo-signin-button" method="post" action="/signin/device/refuse">
+	<form class="mo-signin-button" method="post" action="/signin/device/refuse" hx-boost="false">
 		<input type="hidden" name="code" value={ code }/>
 		<button class="os-button mo-signin-button" data-size="md" type="submit">Refuse</button>
 	</form>

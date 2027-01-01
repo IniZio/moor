@@ -928,7 +928,7 @@ func accountMenu(p page, at string) templ.Component {
 			}
 		}
 		if p.SignOut {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<div class=\"os-menu-separator\" role=\"separator\" aria-orientation=\"horizontal\"></div><form method=\"post\" action=\"/signout\"><button class=\"os-menu-item\" role=\"menuitem\" tabindex=\"-1\" data-tone=\"default\" type=\"submit\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<div class=\"os-menu-separator\" role=\"separator\" aria-orientation=\"horizontal\"></div><form method=\"post\" action=\"/signout\" hx-boost=\"false\"><button class=\"os-menu-item\" role=\"menuitem\" tabindex=\"-1\" data-tone=\"default\" type=\"submit\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

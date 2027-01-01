@@ -137,7 +137,7 @@ moor.behaviour('run-tabs', (run) => {
     e.preventDefault();
     if (next.tab === cur.tab && next.pane === cur.pane && next.output === cur.output) return;
     const picked = next.pane === 'stage' && next.tab === 'result' && next.output && link('a.os-list-row[data-output="' + CSS.escape(next.output) + '"]');
-    history.pushState({ ...history.state, ...next }, '', (picked || a).href);
+    history.pushState({ ...history.state, ...next, htmx: false }, '', (picked || a).href);
     apply();
   });
   run.addEventListener('htmx:afterSwap', apply);
