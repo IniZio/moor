@@ -255,6 +255,9 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 		return s.reviewTurnEnd(ctx, e, noted, versions[0], r)
 	case moves:
 		d, err = e.run(t, o)
+		if err == nil && d.task.State == domain.Waiting && d.task.Awaits == domain.AwaitsIdle {
+			err = s.parkWhenDone(ctx, e, &d.task)
+		}
 	case len(versions) == 0 && t.Spec == nil && e.flow(t) == domain.Plain:
 		noted.task.IdleUntil = e.now.Add(domain.IdleDone)
 		return noted, nil
@@ -263,6 +266,19 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	}
 	d.rows = append(noted.rows, d.rows...)
 	return d, err
+}
+
+// parkWhenDone makes an idle thread whose named work is all done due to give up its slot now rather than after ParkAfter.
+// The sweep parks it, so a message or a turn the session begins first keeps it as it keeps any idle thread.
+func (s *Service) parkWhenDone(ctx context.Context, e env, t *domain.Task) error {
+	named, err := s.store.NamedTasks(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("list the named tasks of %s: %w", t.ID, err)
+	}
+	if domain.ParksAtTurnEnd(*t, named) {
+		t.IdleUntil = e.now
+	}
+	return nil
 }
 
 // repeated tells whether the turn end r was heard before. A review turn can end with the number of the turn before it,

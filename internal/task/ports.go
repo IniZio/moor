@@ -45,6 +45,7 @@ type Store interface {
 type NamedTaskStore interface {
 	NameTask(ctx context.Context, session domain.TaskID, number int, title, ask string, at time.Time) (domain.NamedTask, error)
 	FinishNamedTask(ctx context.Context, session domain.TaskID, number int, result, output string, at time.Time) (domain.NamedTask, error)
+	NamedTasks(ctx context.Context, session domain.TaskID) ([]domain.NamedTask, error)
 }
 
 type Clock interface {
