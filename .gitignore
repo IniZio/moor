@@ -6,5 +6,8 @@ node_modules/
 /images/desk/box
 /dist/
 /devseed
+/portal
+/runner
+/moor
 /.tools/
 /internal/web/static/app.css
