@@ -88,9 +88,8 @@ func reviewEndAcrossStop(t *testing.T, stop func(r *replica)) {
 	eventually(t, "the review turn started", func() bool { return len(notesOf(t, other, tid, domain.PhaseReviewStarted)) == 1 })
 
 	m.sessions.endTurn(id, 1)
-	addr := linked.addr
 	stop(linked)
-	again := startReplica(t, dsn, addr)
+	again := linked.restart(t, dsn)
 	eventually(t, "the runner linked again", func() bool { return again.machines("Mia")[m.id].State == "linked" })
 	eventually(t, "the review turn's end noted", func() bool { return len(notesOf(t, again, tid, domain.PhaseTurn)) == 1 })
 	eventually(t, "the task done", stateIs(t, db, tid, domain.Done))

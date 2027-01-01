@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -26,28 +25,38 @@ import (
 )
 
 // replica is one portal process on a real listener, so a runner can dial it and a restart can take
-// the same address again.
+// the same address again: the listener stays open across the restart (see heldListener), so no other test's socket can
+// take the port in between.
 type replica struct {
 	*app
 	addr string
 	srv  *http.Server
 	stop func()
+	ln   *heldListener
 }
 
 func startReplica(t *testing.T, dsn, addr string, opts ...func(*config)) *replica {
 	t.Helper()
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr = ln.Addr().String()
+	return startReplicaOn(t, dsn, holdOn(t, addr), opts...)
+}
+
+// restart starts a replica on the same listener r held, for r that has stopped.
+func (r *replica) restart(t *testing.T, dsn string, opts ...func(*config)) *replica {
+	t.Helper()
+	return startReplicaOn(t, dsn, r.ln, opts...)
+}
+
+func startReplicaOn(t *testing.T, dsn string, held *heldListener, opts ...func(*config)) *replica {
+	t.Helper()
+	ln := held.serveOn()
+	addr := ln.Addr().String()
 	a := newAppOn(t, dsn, append([]func(*config){func(c *config) {
 		c.publicURL, c.linkTick = "http://"+addr, 50*time.Millisecond
 		c.internalURL, c.internalSecret = "http://"+addr, peerSecret
 	}}, opts...)...)
 	srv := &http.Server{Handler: a.handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
-	r := &replica{app: a, addr: addr, srv: srv}
+	r := &replica{app: a, addr: addr, srv: srv, ln: held}
 	var once sync.Once
 	r.stop = func() {
 		once.Do(func() {

@@ -153,9 +153,8 @@ func TestAWaitingStartedTaskStillWaitsAfterThePortalRestartsAndStartsWhenTheRunA
 	eventually(t, "the run by hand running", stateIs(t, db, hand, domain.Running))
 	started, _ := p.startMapFrom("need A")
 	p.stays(t, started, domain.Queued)
-	addr := p.addr
 	p.stop()
-	again := startReplica(t, dsn, addr)
+	again := p.restart(t, dsn)
 	eventually(t, "the runner linked again", func() bool { return again.machines("Mia")[m.id].State == "linked" })
 	again.stays(t, started, domain.Queued)
 	close(m.sessions.end(string(hand)))

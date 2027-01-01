@@ -262,9 +262,8 @@ func TestTheReviewPromptIsTypedOnceOnTwoReplicasAcrossARestart(t *testing.T) {
 	eventually(t, "the review prompt typed", func() bool { return typedReviews(m) == 1 })
 	time.Sleep(500 * time.Millisecond)
 
-	addr := linked.addr
 	linked.stop()
-	again := startReplica(t, dsn, addr)
+	again := linked.restart(t, dsn)
 	eventually(t, "the runner linked again", func() bool { return again.machines("Mia")[m.id].State == "linked" })
 	time.Sleep(500 * time.Millisecond)
 	if n := typedReviews(m); n != 1 || reviewNotes(t, db, id) != 1 {

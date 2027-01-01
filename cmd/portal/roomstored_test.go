@@ -103,9 +103,8 @@ func TestTheFirstPassOfARelinkedRunnerStoresTheRoomAgainThoughTheRowHoldsIt(t *t
 	m.run(t, p.addr)
 	before := settled(t, db, m.id, writes)
 	held := *roomOf(t, db, m.id)
-	addr := p.addr
 	p.stop()
-	again := startReplica(t, dsn, addr)
+	again := p.restart(t, dsn)
 	eventually(t, "the runner linked again", func() bool { return again.machines("Mia")[m.id].State == "linked" })
 	eventually(t, "the new link stored the room", func() bool { after, _ := writes(); return after > before })
 	if got := roomOf(t, db, m.id); got == nil || !got.Same(held) {

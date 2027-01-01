@@ -88,6 +88,6 @@ func TestAPortalRestartSleepsTheBoxOfATaskThatEndedWhileNoTickRan(t *testing.T) 
 		t.Fatalf("with no tick the Box is %q", got)
 	}
 	p.stop()
-	startReplica(t, dsn, p.addr)
+	p.restart(t, dsn)
 	eventually(t, "the restarted portal put the done task's Box to sleep", boxIs(m, id, "paused"))
 }
