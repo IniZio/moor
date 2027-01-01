@@ -136,7 +136,7 @@ func TestTheThreadLineSaysWhyNothingIsHappening(t *testing.T) {
 		{"idle", Task{State: Waiting, Awaits: AwaitsIdle}, ThreadFacts{}, "Idle: mention @moor here to continue"},
 		{"idle with its slot given up", Task{State: Waiting, Awaits: AwaitsIdleParked}, ThreadFacts{Stopped: true}, "Idle: its Boxes are stopped, and a mention of @moor here starts them again"},
 		{"asked", Task{State: Waiting}, ThreadFacts{}, "Needs you"},
-		{"asked and parked", Task{State: Waiting, Awaits: AwaitsParked}, ThreadFacts{Stopped: true}, "Needs you. Its Boxes are stopped, and an answer starts them again"},
+		{"asked and parked", Task{State: Waiting, Awaits: AwaitsParked}, ThreadFacts{Stopped: true}, "Needs you. Its Boxes are stopped, and answering it, with its button or a mention of @moor here, starts them again"},
 		{
 			"limit reset today",
 			Task{State: Running},

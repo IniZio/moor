@@ -13,7 +13,7 @@ func TestThreadLineAsleep(t *testing.T) {
 		{"idle, its Boxes asleep", Task{State: Waiting, Awaits: AwaitsIdleParked}, ThreadFacts{}, "Idle: mention @moor here to continue"},
 		{"asked, its Boxes asleep", Task{State: Waiting, Awaits: AwaitsParked}, ThreadFacts{}, "Needs you"},
 		{"idle, a Box stopped", Task{State: Waiting, Awaits: AwaitsIdleParked}, ThreadFacts{Stopped: true}, "Idle: its Boxes are stopped, and a mention of @moor here starts them again"},
-		{"asked, a Box stopped", Task{State: Waiting, Awaits: AwaitsParked}, ThreadFacts{Stopped: true}, "Needs you. Its Boxes are stopped, and an answer starts them again"},
+		{"asked, a Box stopped", Task{State: Waiting, Awaits: AwaitsParked}, ThreadFacts{Stopped: true}, "Needs you. Its Boxes are stopped, and answering it, with its button or a mention of @moor here, starts them again"},
 	}
 	for _, c := range cases {
 		if got := ThreadLine(c.task, c.f); got != c.want {
