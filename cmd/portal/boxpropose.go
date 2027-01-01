@@ -41,7 +41,7 @@ func (a asks) ProposeBox(ctx context.Context, id domain.TaskID, token string, in
 		return domain.BoxProposal{Version: cur.N}, nil
 	case !more:
 		note := fmt.Sprintf("Narrowed by the agent of task %s: %s", t.ID, domain.FirstLine(in.Text))
-		v, err := a.boxes.saveLines(ctx, domain.BoxAgent, key, cur.N, text, note)
+		v, err := a.boxes.saveLines(ctx, domain.BoxAgent, key, cur.N, text, note, domain.BoxGrantRefusalOnLastReach)
 		return domain.BoxProposal{Version: v.N, Saved: err == nil}, boxRefusal(err)
 	}
 	got, err := a.proposeOver(ctx, t, cur.N, in, func() (*domain.SpecChange, error) {
@@ -69,7 +69,7 @@ func (a asks) decideBox(ctx context.Context, t domain.Task, ask domain.Ask, answ
 	saving, cancel := context.WithTimeout(w, a.limits.saving())
 	defer cancel()
 	note := fmt.Sprintf("Applied ask #%d of task #%s: %s", ask.ID, ask.Task, domain.FirstLine(ask.Text))
-	v, err := a.boxes.saveLines(saving, by, ask.Spec.BoxKey(), ask.Spec.Base, ask.Spec.Text, note)
+	v, err := a.boxes.saveLines(saving, by, ask.Spec.BoxKey(), ask.Spec.Base, ask.Spec.Text, note, domain.BoxGrantRefusal)
 	var stale *domain.StaleSettingsError
 	switch {
 	case errors.As(err, &stale):
@@ -107,7 +107,7 @@ func (s boxSpecs) proposed(ctx context.Context, key domain.TaskID, cur domain.Se
 	if err != nil {
 		return "", false, err
 	}
-	if err := boxRefusal(s.check(ctx, key, text)); err != nil {
+	if err := boxRefusal(s.check(ctx, key, text, domain.BoxGrantRefusalOnLastReach)); err != nil {
 		return "", false, err
 	}
 	if err := hiddenRefusal(cur.Text, text); err != nil {

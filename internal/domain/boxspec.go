@@ -39,10 +39,21 @@ type BoxSpec struct {
 	Forge []ForgeGrant
 }
 
-// BoxGrantRefusal says why grant g of the lines of a Box made for own may not stand, or nothing when it may: its
-// repository is one the GitHub App is installed on, and the maker, who sees with maker, could grant it on a task spec.
-// The maker's repositories count as last read, however long ago, so a running Box keeps a grant saved within them.
+// BoxGrantRefusal says why grant g of the lines of a Box made for own may not be saved, as a person's save or Apply
+// checks it: as BoxGrantRefusalOnLastReach, with the maker's repositories read within ReachStartLimit, as a task spec's Apply needs.
 func BoxGrantRefusal(g ForgeGrant, own Repo, installed []Repo, maker Sight) string {
+	return boxGrantRefusal(g, own, installed, func(r Repo) string { return maker.freshRefusal(r, "you cannot save a grant") })
+}
+
+// BoxGrantRefusalOnLastReach says why grant g of the lines of a Box made for own may not stand, or nothing when it may:
+// its repository is one the GitHub App is installed on, and the maker, who sees with maker, pushes to it or reads it as
+// the grant needs. The maker's repositories count as last read, however long ago, so a running Box keeps a grant saved
+// within them, and an agent's proposal is checked while its maker is away.
+func BoxGrantRefusalOnLastReach(g ForgeGrant, own Repo, installed []Repo, maker Sight) string {
+	return boxGrantRefusal(g, own, installed, maker.Refusal)
+}
+
+func boxGrantRefusal(g ForgeGrant, own Repo, installed []Repo, refusal func(Repo) string) string {
 	r := g.Repo
 	if g.Here {
 		r = own
@@ -57,15 +68,14 @@ func BoxGrantRefusal(g ForgeGrant, own Repo, installed []Repo, maker Sight) stri
 	if err != nil {
 		return err.Error()
 	}
-	maker.stale = false
-	return GrantRefusal(changes, maker)
+	return grantRefusal(changes, refusal)
 }
 
-// Grants are the grants of spec that stand, as BoxGrantRefusal says, each "." named as own.
+// Grants are the grants of spec that stand when a policy is composed, as BoxGrantRefusalOnLastReach says, each "." named as own.
 func (spec BoxSpec) Grants(own Repo, installed []Repo, maker Sight) []ForgeGrant {
 	var out []ForgeGrant
 	for _, g := range spec.Forge {
-		if BoxGrantRefusal(g, own, installed, maker) != "" {
+		if BoxGrantRefusalOnLastReach(g, own, installed, maker) != "" {
 			continue
 		}
 		if g.Here {

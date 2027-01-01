@@ -62,11 +62,16 @@ func (s boxSpecs) SaveBoxSpec(ctx context.Context, by domain.Person, ref string,
 	if err != nil {
 		return domain.SettingsVersion{}, err
 	}
-	return s.saveLines(ctx, by, key, base, text, "")
+	return s.saveLines(ctx, by, key, base, text, "", domain.BoxGrantRefusal)
 }
 
-func (s boxSpecs) saveLines(ctx context.Context, by domain.Person, key domain.TaskID, base int, text, note string) (domain.SettingsVersion, error) {
-	if err := s.check(ctx, key, text); err != nil {
+// grantCheck refuses a grant of a Box's lines: domain.BoxGrantRefusal where a person saves or applies it, and
+// domain.BoxGrantRefusalOnLastReach where the Box's maker may be away.
+type grantCheck func(g domain.ForgeGrant, own domain.Repo, installed []domain.Repo, maker domain.Sight) string
+
+//nolint:revive // each caller names who saves, over which version, what, why, and which check of a grant its save needs
+func (s boxSpecs) saveLines(ctx context.Context, by domain.Person, key domain.TaskID, base int, text, note string, grants grantCheck) (domain.SettingsVersion, error) {
+	if err := s.check(ctx, key, text, grants); err != nil {
 		return domain.SettingsVersion{}, err
 	}
 	cur, err := newestLines(ctx, s.db, key)
@@ -157,7 +162,7 @@ func (s boxSpecs) AllowBox(ctx context.Context, ids []domain.BlockedID, by domai
 			return domain.BoxAllow{}, fmt.Errorf("allow %s in the lines of Box %s: %w", b.Request(), key, asProblems(err))
 		}
 	}
-	v, err := s.saveLines(ctx, by, key, cur.N, string(text), "")
+	v, err := s.saveLines(ctx, by, key, cur.N, string(text), "", domain.BoxGrantRefusal)
 	var invalid *domain.InvalidSettingsError
 	switch {
 	case errors.As(err, &invalid):
@@ -257,7 +262,7 @@ func (s boxSpecs) madeBy(ctx context.Context, key domain.TaskID) (domain.Person,
 	return t.StartedBy, t.Repo, err //nolint:wrapcheck // the store names the task
 }
 
-func (s boxSpecs) check(ctx context.Context, key domain.TaskID, text string) error {
+func (s boxSpecs) check(ctx context.Context, key domain.TaskID, text string, grants grantCheck) error {
 	spec, err := yamlfile.ParseBoxSpec([]byte(text))
 	if err != nil {
 		return asProblems(err)
@@ -271,7 +276,7 @@ func (s boxSpecs) check(ctx context.Context, key domain.TaskID, text string) err
 		problems = append(problems, domain.SettingsProblem{Line: lineHolding(text, string(r.Host)), Message: r.Message})
 	}
 	if len(spec.Forge) > 0 {
-		refused, err := s.grantRefusals(ctx, key, text, spec)
+		refused, err := s.grantRefusals(ctx, key, text, spec, grants)
 		if err != nil {
 			return err
 		}
@@ -284,7 +289,7 @@ func (s boxSpecs) check(ctx context.Context, key domain.TaskID, text string) err
 }
 
 // grantRefusals are the grants of spec past the reach of the Box's maker, each on the line of its repository.
-func (s boxSpecs) grantRefusals(ctx context.Context, key domain.TaskID, text string, spec domain.BoxSpec) ([]domain.SettingsProblem, error) {
+func (s boxSpecs) grantRefusals(ctx context.Context, key domain.TaskID, text string, spec domain.BoxSpec, grants grantCheck) ([]domain.SettingsProblem, error) {
 	maker, own, err := s.madeBy(ctx, key)
 	if err != nil {
 		return nil, err
@@ -295,12 +300,12 @@ func (s boxSpecs) grantRefusals(ctx context.Context, key domain.TaskID, text str
 	}
 	var out []domain.SettingsProblem
 	for _, g := range spec.Forge {
-		if why := domain.BoxGrantRefusal(g, own, installed, sight); why != "" {
-			name := string(g.Repo.Path) + ":"
+		if why := grants(g, own, installed, sight); why != "" {
+			line := lineHolding(text, string(g.Repo.Path)+":")
 			if g.Here {
-				name = "\".\":"
+				line = max(lineHolding(text, "\".\":"), lineHolding(text, "'.':"))
 			}
-			out = append(out, domain.SettingsProblem{Line: lineHolding(text, name), Message: why})
+			out = append(out, domain.SettingsProblem{Line: line, Message: why})
 		}
 	}
 	return out, nil

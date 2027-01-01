@@ -112,7 +112,9 @@ func TestAnAgentsProposalThatDropsAGitHubGrantTakesEffectWithNoPerson(t *testing
 // makerSights is each maker's stored GitHub sight, as the sign-in keeps it.
 type makerSights map[domain.Person]domain.Sight
 
-func (m makerSights) SightOf(_ context.Context, p domain.Person) (domain.Sight, error) { return m[p], nil }
+func (m makerSights) SightOf(_ context.Context, p domain.Person) (domain.Sight, error) {
+	return m[p], nil
+}
 
 type heldBoxOf struct{ b domain.Box }
 
