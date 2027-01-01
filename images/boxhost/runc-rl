@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+cmd= bundle=.
+prev=
+for a in "$@"; do
+	if [ -z "$cmd" ]; then
+		case $a in
+		create|run) cmd=$a ;;
+		esac
+	fi
+	case $prev in
+	--bundle|-b) bundle=$a ;;
+	esac
+	case $a in
+	--bundle=*) bundle=${a#--bundle=} ;;
+	esac
+	prev=$a
+done
+case $cmd in
+create|run)
+	cfg=$bundle/config.json
+	jq 'del(.linux.cgroupsPath, .linux.resources)' "$cfg" >"$cfg.rl"
+	mv "$cfg.rl" "$cfg"
+	exec runc --rootless=true "$@" ;;
+*) exec runc "$@" ;;
+esac

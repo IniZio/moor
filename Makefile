@@ -8,7 +8,7 @@ STORE_TESTS := $(if $(or $(MOOR_TEST_POSTGRES_DSN),$(shell docker info >/dev/nul
 # make ci runs test-docker when a Docker daemon answers, unless MOOR_SKIP_DOCKER_TESTS is set.
 DOCKER_TESTS := $(if $(MOOR_SKIP_DOCKER_TESTS),,$(shell docker info >/dev/null 2>&1 && echo test-docker))
 IMAGES := box desk relay proxy
-RELEASE_IMAGES := $(IMAGES) phone
+RELEASE_IMAGES := $(IMAGES) phone boxhost
 PHONE_VERSION := $(shell cat images/phone/VERSION)
 KUBECONFORM_VERSION := 0.8.0
 YQ_VERSION := 4.54.3
@@ -252,6 +252,10 @@ release-images: binaries
 		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG) \
 		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG),mode=max,ignore-error=true \
 		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i:%) $$([ $$i != phone ] || echo -t $(IMAGE_PREFIX)phone:$(PHONE_VERSION)) --push images/$$i || exit 1; done
+	@for i in box desk; do docker buildx build $(BUILD_FLAGS) --build-arg BOX_UID=1000 --build-arg BOX_SUBUID=1001:64535 \
+		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i-pod:$(CACHE_TAG) \
+		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i-pod:$(CACHE_TAG),mode=max,ignore-error=true \
+		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i-pod:%) --push images/$$i || exit 1; done
 
 # push-images pushes the images built here. PUSH_IMAGES narrows them, for a release whose task images release-images pushed.
 push-images:
