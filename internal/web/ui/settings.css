@@ -192,6 +192,16 @@
     .mo-st-reach .mo-st-ssh { display: inline-flex; align-items: center; gap: 4px; max-inline-size: 100%; vertical-align: middle; }
     .mo-st-reach code { min-inline-size: 0; overflow-wrap: anywhere; }
     .mo-st-conn .mo-st-person .os-avatar { display: none; }
+    /* Boxes list taps: the name link stretches over the row, and the links and copy button above it reach 44px by
+       padding that a negative margin takes back, so the compact rows stay as tall as they are. */
+    .mo-st-machines > tbody > tr { position: relative; }
+    .mo-st-machines td[data-part='title'] .mo-st-link::after { content: ''; position: absolute; inset: 0; }
+    .mo-st-machines td[data-part='line'][data-truncate] { padding-block: 15px; margin-block: -15px; position: relative; z-index: 1; pointer-events: none; }
+    .mo-st-machines td[data-part='line'][data-truncate] .mo-st-link { display: block; pointer-events: auto; }
+    .mo-st-reach { position: relative; z-index: 1; pointer-events: none; }
+    .mo-st-reach :is(a, button) { pointer-events: auto; }
+    .mo-st-reach .mo-st-link { display: inline-block; padding: 15px 12px; margin: -15px -12px; }
+    .mo-st-reach .mo-st-ssh .os-icon-button { padding: 10px; margin: -10px; box-sizing: content-box; }
     /* Who stored a key gives way to the value beside it: the name ends in an ellipsis, the date stays whole. */
     .os-table[data-phone='list'].mo-st-conn > tbody > tr > td.mo-st-by[data-align='end'] { min-width: 0; justify-self: stretch; }
     .mo-st-conn .mo-st-by .mo-st-person { justify-content: flex-end; }
