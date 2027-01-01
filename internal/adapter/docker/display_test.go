@@ -76,7 +76,7 @@ func (b displayBox) desktopShows(t *testing.T) {
 const terminalX, terminalY = 55, 1060
 
 func (b displayBox) launcherOpensTerminal(t *testing.T) {
-	v := view(t, b.d, b.key.Task)
+	v := view(t, b.d, b.key.Task, true)
 	v.click(terminalX, terminalY)
 	_ = v.Close()
 	defer b.closeTerminal(t)
@@ -103,7 +103,7 @@ func (b displayBox) iconOpensTerminal(t *testing.T) {
 		t.Fatalf("a terminal is up before the double-click: %q", win)
 	}
 	x, y := iconAt(slices.Index(desktopIcons, "Terminal"))
-	v := view(t, b.d, b.key.Task)
+	v := view(t, b.d, b.key.Task, true)
 	v.doubleClick(uint16(x+24), uint16(y+24))
 	_ = v.Close()
 	defer b.closeTerminal(t)
@@ -223,7 +223,7 @@ func meanGray(px []byte) int {
 
 func (b displayBox) viewerReadsTheWholeDisplay(t *testing.T) {
 	d, key, box := b.d, b.key, b.box
-	v := view(t, d, key.Task)
+	v := view(t, d, key.Task, false)
 	if v.w != 1920 || v.h != 1080 {
 		t.Errorf("the display is %dx%d, want 1920x1080", v.w, v.h)
 	}
@@ -239,10 +239,15 @@ func (b displayBox) browserOnTheDisplay(t *testing.T) {
 	if n := sh(t, "docker", "exec", box, "sh", "-c", "pgrep -c Xvfb || :"); n != "1" {
 		t.Errorf("%s Xvfb processes run, want the Box's one: agent-browser started a display no viewer sees", n)
 	}
-	steer := func() { v := view(t, d, key.Task); v.click(1800, 1000); _ = v.Close() }
+	steer := func() {
+		v := view(t, d, key.Task, true)
+		v.click(1800, 1000)
+		_ = v.Close()
+		b.noViewerLeft(t)
+	}
 	steer()
 	clicked(t, d, key.Task, "1")
-	v := view(t, d, key.Task, "-viewonly")
+	v := view(t, d, key.Task, false)
 	v.click(1800, 1000)
 	_ = v.Close()
 	steer()
@@ -250,16 +255,17 @@ func (b displayBox) browserOnTheDisplay(t *testing.T) {
 }
 
 func (b displayBox) endedViewerLeavesNothing(t *testing.T) {
-	d, key, box := b.d, b.key, b.box
-	_ = view(t, d, key.Task).Close()
-	// The op ends a viewer's x11vnc itself, since it outlives its closed exec.
-	if out, err := exec.Command("docker", "exec", box, "pkill", "-KILL", "-x", "x11vnc").CombinedOutput(); err != nil {
-		t.Logf("pkill x11vnc: %v: %s", err, out)
-	}
-	t.Logf("PID 1 is %s", sh(t, "docker", "exec", box, "ps", "-o", "comm=", "-p", "1"))
+	_ = view(t, b.d, b.key.Task, false).Close()
+	t.Logf("PID 1 is %s", sh(t, "docker", "exec", b.box, "ps", "-o", "comm=", "-p", "1"))
+	b.noViewerLeft(t)
+}
+
+// noViewerLeft waits up to 10 s for the Box's viewer processes and dead entries to go, and fails naming those left.
+func (b displayBox) noViewerLeft(t *testing.T) {
+	t.Helper()
 	var left []string
 	for range 40 {
-		if left = viewerLeftovers(t, box); len(left) == 0 {
+		if left = viewerLeftovers(t, b.box); len(left) == 0 {
 			return
 		}
 		time.Sleep(250 * time.Millisecond)
@@ -277,7 +283,7 @@ func (b displayBox) staleLockDisplay(t *testing.T) {
 	if started, err := d.StartBox(context.Background(), key, domain.MainBox, nil, nil); err != nil || started != domain.BoxStartedFromStop {
 		t.Fatalf("start the stopped Box: %v, %v", started, err)
 	}
-	if v := view(t, d, key.Task); v.w != 1920 {
+	if v := view(t, d, key.Task, false); v.w != 1920 {
 		t.Errorf("the restarted Box's display is %d wide, want 1920", v.w)
 	}
 }
@@ -312,7 +318,8 @@ func logIdle(t *testing.T, box string) {
 	t.Logf("idle memory %q, image %s bytes", reads, sh(t, "docker", "image", "inspect", "-f", "{{.Size}}", testImages.Box))
 }
 
-// clicked waits for the page's count to reach want, and fails if it reads anything else.
+// clicked waits for the page's count to reach want, and fails if it reads anything else, naming the viewers left
+// on the display and the desktop's programs.
 func clicked(t *testing.T, d *Docker, task domain.TaskID, want string) {
 	t.Helper()
 	var out string
@@ -324,11 +331,13 @@ func clicked(t *testing.T, d *Docker, task domain.TaskID, want string) {
 		time.Sleep(250 * time.Millisecond)
 	}
 	if out != want {
+		b := displayBox{d: d, box: d.name(task, string(Box))}
+		t.Logf("viewer processes left: %q\nthe desktop's programs and the log's end:\n%s", viewerLeftovers(t, b.box), b.desktopState())
 		t.Fatalf("the page counted %q clicks, want %s", out, want)
 	}
 }
 
-// viewer is an RFB 3.8 client on one x11vnc -inetd, as a person's browser speaks to it.
+// viewer is an RFB 3.8 client on one x11vnc -inetd through the adapter's Screen, as a person's browser speaks to it.
 type viewer struct {
 	io.ReadWriteCloser
 	t    *testing.T
@@ -337,12 +346,12 @@ type viewer struct {
 	bpp  int
 }
 
-func view(t *testing.T, d *Docker, task domain.TaskID, flags ...string) *viewer {
+// view opens a viewer that steers or only watches; its Close ends its x11vnc in the Box, as the Screen op does.
+func view(t *testing.T, d *Docker, task domain.TaskID, steer bool) *viewer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	t.Cleanup(cancel)
-	vnc := strings.Join(append([]string{"x11vnc -inetd -display \\:0 -nopw -q"}, flags...), " ")
-	rw, err := d.Exec(ctx, task, Box, "socat", "STDIO", "EXEC:"+vnc)
+	rw, err := d.Screen(ctx, task, domain.MainBox, steer)
 	if err != nil {
 		t.Fatal(err)
 	}

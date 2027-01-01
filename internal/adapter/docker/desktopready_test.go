@@ -57,7 +57,7 @@ func TestABoxIsReadyOnlyOnceItsDesktopIsDrawn(t *testing.T) {
 	if got = strings.Trim(got, `"`); err != nil || got != "0,0,1920,1040" {
 		t.Errorf("the browser opened as the Box came up is at x, y, width and height %q (%v), want 0,0,1920,1040: the whole display above the panel", got, err)
 	}
-	v := view(t, d, key.Task)
+	v := view(t, d, key.Task, true)
 	v.click(1800, 1000)
 	_ = v.Close()
 	clicked(t, d, key.Task, "1")
