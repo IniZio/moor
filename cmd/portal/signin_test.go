@@ -382,7 +382,7 @@ func TestTheAvatarMenuNamesThePersonLinksTheHomeAndSignsOut(t *testing.T) {
 		`role="menuitem" href="https://github.com/example-org/team-home"`,
 		"Organisation home",
 		"example-org/team-home",
-		`<form method="post" action="/signout">`,
+		`<form method="post" action="/signout" hx-boost="false">`,
 		"Sign out",
 	} {
 		if !strings.Contains(menu, want) {

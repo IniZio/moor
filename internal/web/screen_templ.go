@@ -114,7 +114,7 @@ func screenPane(v runView) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if len(v.ShellBoxes) > 1 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<nav class=\"os-tabs mo-box-tabs\" data-size=\"xs\" aria-label=\"Boxes\"><div class=\"os-tabs-list\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<nav class=\"os-tabs mo-box-tabs\" data-size=\"xs\" aria-label=\"Boxes\" hx-boost=\"false\"><div class=\"os-tabs-list\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

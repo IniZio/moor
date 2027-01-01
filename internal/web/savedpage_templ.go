@@ -603,7 +603,7 @@ func savedActions(v savedPageView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "\" hidden></form><button class=\"os-button mo-sv-pause\" data-size=\"sm\" type=\"submit\" form=\"savedpause\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "\" hx-boost=\"false\" hidden></form><button class=\"os-button mo-sv-pause\" data-size=\"sm\" type=\"submit\" form=\"savedpause\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
