@@ -70,9 +70,29 @@ templ heroFoot(menu repoMenu) {
 		@keyWarn("", "")
 	</template>
 	<div class="os-composer-end" data-toolbar>
+		if len(menu.Boxes) > 0 {
+			@boxPick(menu)
+		}
 		@repoPick(menu)
 		@startFoot(menu, false)
 	</div>
+}
+
+// boxPick is where a Home task runs: a new Box of its own, or one of the reader's held Boxes, queued behind the task
+// working there. A pick answers the repository picker, whose hidden fields carry the Box as they carry the repository;
+// form="rsearch" keeps the select itself out of the start. A Box made for a repository fills the picker and locks it.
+templ boxPick(menu repoMenu) {
+	<span class="os-select mo-sf-pick-select">
+		<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-box" name="box" form="rsearch" aria-label="Box" hx-get="/api/repositories/pick" hx-include={ pickInclude } hx-target="#rpick" hx-swap="outerHTML">
+			<option value="">New Box</option>
+			for _, b := range menu.Boxes {
+				<option value={ string(b.Name) } selected?={ b.Key == menu.Box.Key }>{ boxChoice(b) }</option>
+			}
+		</select>
+		<span class="os-select-glyph">
+			@osIcon("chevron-down")
+		</span>
+	</span>
 }
 
 // savePanel is what More options opens under the box: the agent and GitHub access of this run, and the fields to save

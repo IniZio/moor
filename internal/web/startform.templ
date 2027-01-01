@@ -82,6 +82,10 @@ templ repoPick(menu repoMenu) {
 		if menu.Hero {
 			<input type="hidden" name="hero" value="1"/>
 		}
+		if menu.Box.Key != "" {
+			<input type="hidden" name="box" value={ string(menu.Box.Name) }/>
+			<input type="hidden" name="wait" value="1"/>
+		}
 		<button
 			type="button"
 			id="rtrigger"
@@ -94,6 +98,7 @@ templ repoPick(menu repoMenu) {
 			aria-expanded="false"
 			aria-controls="rpop"
 			aria-label="Repository"
+			disabled?={ menu.boxRepo() }
 		>
 			<span class="os-search-select-value mo-mono" data-placeholder?={ menu.Picked == (domain.Repo{}) }>{ menu.label() }</span>
 			<svg class="os-icon os-search-select-chevron" aria-hidden="true" data-glyph="chevron-down"><use href={ osSprite + "chevron-down" }></use></svg>
