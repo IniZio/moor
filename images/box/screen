@@ -1,0 +1,34 @@
+#!/bin/sh
+export DISPLAY=${DISPLAY:-:0}
+shots=${SCREEN_SHOTS:-/share/shots}
+size() { set -- $(xdotool getdisplaygeometry); w=$1; }
+at() { size; echo $(($1 * w / 1280)); }
+usage() { echo "usage: screen shot (1280 wide) | screen click X Y (in shot pixels) [right|middle|double] | screen type TEXT | screen key KEYS | screen scroll up|down [N]" >&2; exit 2; }
+held() { ps -eo args= | grep '^x11vnc -inetd' | grep -qv -- -viewonly; }
+num() { case $1 in ''|*[!0-9]*) usage ;; esac; }
+[ $# -ge 1 ] || usage
+if [ "$1" != shot ] && held; then
+  echo "screen: a person holds the screen of this Box; leave it alone until moor says they handed it back" >&2
+  exit 3
+fi
+case $1 in
+shot)
+  mkdir -p "$shots"
+  f=$shots/screen-$(date +%Y%m%d-%H%M%S)-$$.png
+  ffmpeg -loglevel error -f x11grab -i "$DISPLAY" -frames:v 1 -vf scale=1280:-2 -y "$f" && echo "$f" ;;
+click)
+  [ $# -ge 3 ] || usage; num "$2"; num "$3"
+  case ${4:-left} in left) b=1 n=1 ;; middle) b=2 n=1 ;; right) b=3 n=1 ;; double) b=1 n=2 ;; *) usage ;; esac
+  xdotool mousemove "$(at "$2")" "$(at "$3")" click --repeat $n --delay 80 $b ;;
+type)
+  [ $# -ge 2 ] || usage; shift
+  xdotool type --delay 12 -- "$*" ;;
+key)
+  [ $# -ge 2 ] || usage; shift
+  xdotool key --delay 40 -- "$@" ;;
+scroll)
+  case ${2:-} in up) b=4 ;; down) b=5 ;; *) usage ;; esac
+  n=${3:-3}; num "$n"
+  xdotool click --repeat "$n" --delay 30 $b ;;
+*) usage ;;
+esac

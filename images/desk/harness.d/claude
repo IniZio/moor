@@ -22,12 +22,14 @@ mkdir -p ~/.claude/skills
 for d in /skills/*/; do
   [ -d "$d" ] && ln -sfn "${d%/}" ~/.claude/skills/"$(basename "$d")"
 done
-mcp=()
+computer='"computer": {"type": "stdio", "command": "box-mcp", "args": ["computer-use-mcp"]}'
 if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
-  printf '{"mcpServers": {"moor": {"type": "http", "url": "%s", "headers": {"Authorization": "Bearer %s"}}}}\n' \
-    "$MOOR_MCP_URL" "$MOOR_TASK_TOKEN" > ~/.claude/moor-mcp.json
-  mcp=(--mcp-config ~/.claude/moor-mcp.json)
+  printf '{"mcpServers": {"moor": {"type": "http", "url": "%s", "headers": {"Authorization": "Bearer %s"}}, %s}}\n' \
+    "$MOOR_MCP_URL" "$MOOR_TASK_TOKEN" "$computer" > ~/.claude/moor-mcp.json
+else
+  printf '{"mcpServers": {%s}}\n' "$computer" > ~/.claude/moor-mcp.json
 fi
+mcp=(--mcp-config ~/.claude/moor-mcp.json)
 session=/share/claude/session
 if [ -s $session ]; then
   set -- --resume "$(cat $session)"
