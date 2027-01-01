@@ -314,6 +314,31 @@ func TestPodHostListLoneClaimIsHeldWithMissingParts(t *testing.T) {
 	}
 }
 
+func TestPodHostListEmptyReadyPodIsHeldWithMissingParts(t *testing.T) {
+	f := newPodFake(t, podObjects(podItem("Pod", "t1", "3", "2", true), podItem("PersistentVolumeClaim", "t1", "3", "2", false)))
+	held, err := f.p.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(held) != 1 || held[0].Fence != (wire.Fence{Task: "t1", Run: 3, Gen: 2}) {
+		t.Fatalf("held %+v, want the pod's launch", held)
+	}
+	if len(held[0].Parts) == 0 {
+		t.Fatal("an empty pod has no parts")
+	}
+	for _, p := range held[0].Parts {
+		if p.State != runner.Missing {
+			t.Fatalf("part %+v, want missing", p)
+		}
+	}
+	if err := f.p.Down(context.Background(), held[0].Fence); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.log(t); !strings.HasSuffix(got, "delete pod moor-t1\ndelete pvc moor-t1\n") {
+		t.Fatalf("calls\n%s\nwant the pod and claim deleted", got)
+	}
+}
+
 func TestPodHostProviderFlags(t *testing.T) {
 	base := []string{"-portal", "wss://p/runner/link", "-id", "r1", "-key", "k"}
 	build := func(t *testing.T, extra ...string) runner.Host {

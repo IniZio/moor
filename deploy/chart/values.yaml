@@ -67,6 +67,10 @@ runner:
     pullPolicy: IfNotPresent
   boxNamespace: moor-boxes
   boxhostImage: ""
+  portal: ""
+  id: ""
+  joinSecret: ""
+  name: ""
   slots: 4
   extraArgs: []
   state:
