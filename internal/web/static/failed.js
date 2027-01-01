@@ -15,8 +15,11 @@
     const toast = kept.querySelector('.os-toast').cloneNode(true);
     toast.querySelector('[data-failed-text]').textContent = sentence(tpl, status, text);
     const signIn = toast.querySelector('[data-failed-signin]');
-    if (status === 401) signIn.href = '/signin/start?return=' + encodeURIComponent(location.pathname + location.search);
-    else signIn.remove();
+    if (status === 401) {
+      const back = new URL(signIn.getAttribute('href'), location.href);
+      back.searchParams.set('return', location.pathname + location.search);
+      signIn.href = back.pathname + back.search;
+    } else signIn.remove();
     notes.dataset.timeout = kept.dataset.timeout;
     notes.replaceChildren(toast);
   };
