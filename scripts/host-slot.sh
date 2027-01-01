@@ -1,11 +1,14 @@
 #!/bin/sh
 set -eu
 [ $# -gt 0 ] || { echo "usage: host-slot.sh [--held] command [args...]" >&2; exit 2; }
-dir=${MOOR_SLOT_DIR:-/tmp/moor-test-slots}
+dir=${HOST_SLOT_DIR:-${MOOR_SLOT_DIR:-/tmp/host-slots}}
+n=${HOST_SLOTS:-${MOOR_HOST_SLOTS:-3}}
+nice_on=${HOST_SLOT_NICE:-${MOOR_HOST_NICE:-1}}
+held=${HOST_SLOT:-${MOOR_HOST_SLOT:-}}
 mine=
-case "${MOOR_HOST_SLOT:-}" in "$dir"/*)
+case "$held" in "$dir"/*)
 	mine=$(stat -Lc %d:%i /proc/self/fd/9 2>/dev/null || true)
-	[ "$mine" = "$(stat -Lc %d:%i "$MOOR_HOST_SLOT" 2>/dev/null || echo none)" ] || mine=
+	[ "$mine" = "$(stat -Lc %d:%i "$held" 2>/dev/null || echo none)" ] || mine=
 	;;
 esac
 if [ "$1" = "--held" ]; then
@@ -17,14 +20,13 @@ case " ${GOFLAGS:-} " in
 *) GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"; export GOFLAGS ;;
 esac
 run() {
-	if [ "${MOOR_HOST_NICE:-1}" != 0 ] && command -v nice >/dev/null 2>&1; then exec nice -n 19 "$@"; fi
+	if [ "$nice_on" != 0 ] && command -v nice >/dev/null 2>&1; then exec nice -n 19 "$@"; fi
 	exec "$@"
 }
 # Without flock (a Mac without util-linux) the slots do not exist and the command runs at once.
 if [ -n "$mine" ] || ! command -v flock >/dev/null 2>&1; then
 	run "$@"
 fi
-n=${MOOR_HOST_SLOTS:-2}
 label=$(printf %s "$*" | tr '\n' ' ' | cut -c1-70)
 [ -d "$dir" ] || (umask 000 && mkdir -p "$dir")
 start=$(date +%s)
@@ -47,6 +49,7 @@ while :; do
 done
 echo "host-slot: got slot $i of $n, waited $(($(date +%s) - start)) s. Running: $label" >&2
 printf 'worktree %s pid %s\n' "$(pwd)" "$$" | dd of="$slot" conv=nocreat status=none
+HOST_SLOT=$slot
 MOOR_HOST_SLOT=$slot
-export MOOR_HOST_SLOT
+export HOST_SLOT MOOR_HOST_SLOT
 run "$@"
