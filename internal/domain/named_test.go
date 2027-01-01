@@ -42,3 +42,25 @@ func TestNamingADoneTaskAgainReopensItAndKeepsWhenItWasNamed(t *testing.T) {
 		t.Fatalf("named again %+v, %v", got, err)
 	}
 }
+
+func TestAThreadParksAtItsTurnsEndOnlyWhenItNamedWorkAndFinishedAllOfIt(t *testing.T) {
+	at := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
+	open := NamedTask{Number: 1, Title: "Fix", NamedAt: at}
+	done := NamedTask{Number: 2, Title: "Add", NamedAt: at, DoneAt: at, Result: "ok"}
+	thread, plain := Task{InThread: true}, Task{}
+	for _, c := range []struct {
+		name  string
+		task  Task
+		named []NamedTask
+		want  bool
+	}{
+		{"a thread that named nothing", thread, nil, false},
+		{"a thread with an open task", thread, []NamedTask{open, done}, false},
+		{"a thread with every task done", thread, []NamedTask{done}, true},
+		{"a task outside a thread", plain, []NamedTask{done}, false},
+	} {
+		if got := ParksAtTurnEnd(c.task, c.named); got != c.want {
+			t.Errorf("%s: ParksAtTurnEnd = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

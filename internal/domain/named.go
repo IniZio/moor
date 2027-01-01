@@ -7,6 +7,9 @@ import (
 	"time"
 )
 
+// ParksAtTurnEnd tells a thread whose agent named work and finished all of it, so its idle wait gives up the slot at once.
+func ParksAtTurnEnd(session Task, named []NamedTask) bool { return false }
+
 // ErrBadNamedTask says a naming has no title or a finish has no result.
 var ErrBadNamedTask = errors.New("bad named task")
 

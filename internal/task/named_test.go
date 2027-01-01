@@ -41,39 +41,6 @@ func TestAThreadsAgentNamesATaskAndTheThreadStaysAsItWas(t *testing.T) {
 	}
 }
 
-// Done writes the result and nothing else: the turn's end idles the thread as it always does, and ten idle minutes give
-// the slot up.
-func TestATaskDoneLeavesTheThreadIdleHoldingItsSlotUntilParkAfter(t *testing.T) {
-	t.Parallel()
-	h := newHarness(t)
-	id := h.reach(domain.Threaded, domain.Running)
-	h.works(id, 0)
-	if _, err := h.svc.NameTask(h.ctx(), id, 0, "Fix the footer", ""); err != nil {
-		t.Fatal(err)
-	}
-	done, err := h.svc.FinishNamedTask(h.ctx(), id, 1, "footer is sticky", "")
-	if err != nil || !done.Done() || done.Result != "footer is sticky" {
-		t.Fatalf("finished %+v, %v; want it done with its result", done, err)
-	}
-	if got := h.get(id); got.State != domain.Running || got.Idle() {
-		t.Fatalf("task after done = %s idle %v, want it running until its turn ends", got.State, got.Idle())
-	}
-	h.turn(id, 1)
-	if why := h.idleHolding(id); why != "" {
-		t.Fatal(why)
-	}
-	h.advance(domain.ParkAfter - 1)
-	h.ok(h.svc.TimeLimit(h.ctx(), id))
-	if why := h.idleHolding(id); why != "" {
-		t.Fatalf("just before park time: %s", why)
-	}
-	h.advance(1)
-	h.ok(h.svc.TimeLimit(h.ctx(), id))
-	if got := h.get(id); got.Awaits != domain.AwaitsIdleParked || !got.HoldsNoSlot() {
-		t.Errorf("after park time the task awaits %q, holds no slot %v; want it parked", got.Awaits, got.HoldsNoSlot())
-	}
-}
-
 func TestANamedTaskIsRefusedOutsideAThread(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
