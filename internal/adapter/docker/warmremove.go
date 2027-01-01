@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // WarmGone is a warm state RemoveWarm took off the host, with the bytes Docker gave for its image and its volume.
@@ -49,6 +50,36 @@ func (d *Docker) RemoveWarm(ctx context.Context, keys []string) (WarmRemoval, er
 	left, half, err := d.removeLeftovers(ctx)
 	out.Leftovers, out.Gone = left, append(out.Gone, half...)
 	return out, errors.Join(append(errs, err)...)
+}
+
+// RemoveUnrecorded removes the warm state of every key not in known, image and golden volume, once each of its objects
+// was made before before and no container, running or stopped, uses it. It does nothing while a build or a save runs,
+// since the objects it makes have no row yet. A repeat removes nothing more.
+func (d *Docker) RemoveUnrecorded(ctx context.Context, known []string, before time.Time) ([]WarmGone, error) {
+	d.tidy.Lock()
+	defer d.tidy.Unlock()
+	if !d.warming.TryLock() {
+		return nil, nil
+	}
+	defer d.warming.Unlock()
+	byKey, err := d.warmObjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []WarmGone
+	var errs []error
+	for _, key := range slices.Sorted(maps.Keys(byKey)) {
+		if slices.Contains(known, key) || !byKey[key].madeBefore(before) {
+			continue
+		}
+		switch g, _, err := d.removeWarmState(ctx, key); {
+		case err != nil:
+			errs = append(errs, fmt.Errorf("remove the unrecorded warm state %s: %w", key, err))
+		case g.Image != "" || g.Volume != "":
+			out = append(out, g)
+		}
+	}
+	return out, errors.Join(errs...)
 }
 
 func (d *Docker) warmFilters(key string) []string {
@@ -147,7 +178,30 @@ func (d *Docker) removeLeftovers(ctx context.Context) ([]string, []WarmGone, err
 	return append(left, half...), gone, errors.Join(err, herr)
 }
 
-type warmHalf struct{ image, volume string }
+// warmHalf is a warm state's image and golden volume, either possibly missing, with when Docker made each.
+type warmHalf struct {
+	image, volume     string
+	imageAt, volumeAt time.Time
+}
+
+// madeBefore says whether each of the state's objects was made before t. One whose time Docker gave in no form known
+// here counts as new.
+func (h *warmHalf) madeBefore(t time.Time) bool {
+	for _, o := range []struct {
+		name string
+		at   time.Time
+	}{{h.image, h.imageAt}, {h.volume, h.volumeAt}} {
+		if o.name != "" && (o.at.IsZero() || !o.at.Before(t)) {
+			return false
+		}
+	}
+	return h.image != "" || h.volume != ""
+}
+
+func createdAt(s string) time.Time {
+	t, _ := time.Parse(time.RFC3339Nano, s)
+	return t
+}
 
 func (d *Docker) warmObjects(ctx context.Context) (map[string]*warmHalf, error) {
 	of := []string{"--filter", "label=" + labelProduct + "=" + d.cfg.Prefix, "--filter", "label=" + labelWarm}
@@ -167,7 +221,8 @@ func (d *Docker) warmObjects(ctx context.Context) (map[string]*warmHalf, error) 
 		return nil, err
 	}
 	for _, v := range got {
-		at(v.Labels[labelWarm]).volume = v.Name
+		h := at(v.Labels[labelWarm])
+		h.volume, h.volumeAt = v.Name, createdAt(v.CreatedAt)
 	}
 	refs, err := d.lines(ctx, append([]string{"image", "ls", "--format", "{{.Repository}}:{{.Tag}}"}, of...)...)
 	if err != nil {
@@ -178,7 +233,8 @@ func (d *Docker) warmObjects(ctx context.Context) (map[string]*warmHalf, error) 
 		if got, err = d.inspect(ctx, "image", []string{ref}); err != nil || len(got) != 1 {
 			return nil, errors.Join(err, fmt.Errorf("docker: image inspect of %s gave %d answers", ref, len(got)))
 		}
-		at(got[0].Config.Labels[labelWarm]).image = ref
+		h := at(got[0].Config.Labels[labelWarm])
+		h.image, h.imageAt = ref, createdAt(got[0].Created)
 	}
 	return byKey, nil
 }

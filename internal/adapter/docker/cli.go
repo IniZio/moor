@@ -92,11 +92,14 @@ func (d *Docker) lines(ctx context.Context, args ...string) ([]string, error) {
 type inspected struct {
 	ID   string `json:"Id"`
 	Name string
-	// Size is an image's bytes; a container's is not read.
-	Size   int64
-	Labels map[string]string
-	Mounts []struct{ Name, Destination string }
-	Config struct {
+	// Size is an image's bytes; a container's is not read. Created is when an image or a container was made, and
+	// CreatedAt when a volume was, both as Docker writes them.
+	Size      int64
+	Created   string
+	CreatedAt string
+	Labels    map[string]string
+	Mounts    []struct{ Name, Destination string }
+	Config    struct {
 		Image  string
 		Labels map[string]string
 		Env    []string

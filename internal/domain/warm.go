@@ -341,3 +341,7 @@ func OutputTail(s string) string {
 	}
 	return s
 }
+
+// WarmKeepUnused is how long a warm state stays on a machine unused: after its repository's last task there and after its
+// own save. It is also the age past which a machine removes warm objects that have no row.
+const WarmKeepUnused = 24 * time.Hour

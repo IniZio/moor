@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -86,20 +87,26 @@ func (h *holding) tidyWarm(ctx context.Context) error {
 	return nil
 }
 
-// removeWarm asks the runner to remove the keys, except those it found busy while the same task containers were up:
-// those are busy still. With nothing left to ask, the runner is asked only to sweep. A key the runner failed to remove
-// is kept too, and asked again on the next pass.
+// removeWarm asks the runner to remove the keys, except those a start under way chose, and those it found busy while
+// the same task containers were up: those are busy still. With nothing left to ask, the runner is asked only to sweep.
+// A key the runner failed to remove is kept too, and asked again on the next pass. A sweep also names the keys moor
+// knows on the machine, for the runner to remove the old warm objects of any other.
 func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]string, error) {
 	h.mu.Lock()
 	users := h.users
+	held := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return h.picked[k] == 0 })
 	still := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return h.busyUsers != users || !slices.Contains(h.busy, k) })
 	h.mu.Unlock()
-	ask := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return slices.Contains(still, k) })
+	ask := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return slices.Contains(held, k) || slices.Contains(still, k) })
 	if len(ask) == 0 && !sweep {
 		return still, nil
 	}
 	var reply wire.WarmRemoveReply
-	err := call(ctx, h.link, wire.KindWarmRemove, wire.WarmRemove{Keys: ask}, &reply)
+	body := wire.WarmRemove{Keys: ask}
+	if sweep && h.proto >= wire.ProtoWarmKnown {
+		body.Known = h.known(ctx)
+	}
+	err := call(ctx, h.link, wire.KindWarmRemove, body, &reply)
 	if errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
 		h.noRemove.Store(true)
 	}
@@ -110,7 +117,46 @@ func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]
 		h.mu.Unlock()
 	}
 	h.forgetGone(ctx, ask, reply.Gone)
-	return slices.Concat(busy, reply.Failed), err
+	return slices.Concat(held, busy, reply.Failed), err
+}
+
+// known is the key of each of the machine's warm rows and each key a start under way holds. Nil when the rows cannot be
+// read, so the runner removes no warm object for want of a row.
+func (h *holding) known(ctx context.Context) *[]string {
+	keys, err := h.c.cfg.Warm.Known(ctx, h.id)
+	if err != nil {
+		h.log.Warn("warm keys not read", "err", err)
+		return nil
+	}
+	h.mu.Lock()
+	keys = append(slices.Collect(maps.Keys(h.picked)), keys...)
+	h.mu.Unlock()
+	slices.Sort(keys)
+	keys = append([]string{}, slices.Compact(keys)...)
+	return &keys
+}
+
+// pick holds the warm state a start chose against removal until unpick ends the hold, and names it to the runner.
+func (h *holding) pick(st domain.WarmState) *wire.WarmState {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.picked == nil {
+		h.picked = map[string]int{}
+	}
+	h.picked[st.Key]++
+	return &wire.WarmState{Key: st.Key, Image: st.Image, Volume: st.Volume, BuiltAt: st.BuiltAt, Commit: st.Commit}
+}
+
+// unpick ends the hold a start's pickWarm put on its warm state, once the start is over. Nil is no state.
+func (h *holding) unpick(w *wire.WarmState) {
+	if w == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.picked[w.Key]--; h.picked[w.Key] <= 0 {
+		delete(h.picked, w.Key)
+	}
 }
 
 // noteUsers records which task containers the runner lists, so a warm state found busy is asked about again only

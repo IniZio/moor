@@ -178,7 +178,7 @@ func TestAPushToTheDefaultBranchQueuesTheNewKeyOnlyWhereTheRepositoryRanLately(t
 	}
 	r.svc.Wait()
 	r.built("m1", "")
-	r.clock.Advance(warm.Recent + time.Hour)
+	r.clock.Advance(warm.BuildWindow + time.Hour)
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m3", true)
 	r.svc.Wait()
 	r.forge.heads[shop] = domain.WarmHead{Branch: "main", Commit: "c2", Files: []domain.DepFile{{Path: "package-lock.json", Blob: "b2"}}}
@@ -193,7 +193,7 @@ func TestAPushToTheDefaultBranchQueuesTheNewKeyOnlyWhereTheRepositoryRanLately(t
 	}
 	for _, m := range []domain.RunnerID{"m1", "m2"} {
 		if slices.ContainsFunc(r.rows(shop, m), func(w domain.WarmRow) bool { return w.Key == newKey }) {
-			t.Errorf("%s, idle past %s, got the new key", m, warm.Recent)
+			t.Errorf("%s, idle past %s, got the new key", m, warm.BuildWindow)
 		}
 	}
 }

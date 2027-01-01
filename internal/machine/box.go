@@ -205,6 +205,9 @@ func (h *holding) startRunning(ctx context.Context, t domain.Task, l boxLaunch, 
 		return BoxOutcome{Result: BoxStartFailed, Reason: no}, nil
 	}
 	start, prior, failed, err := h.boxStartOf(ctx, t, l.fence, name, fresh, reason)
+	if start.Spec != nil {
+		defer h.unpick(start.Spec.Warm)
+	}
 	if failed != nil || err != nil {
 		return *failed, err
 	}

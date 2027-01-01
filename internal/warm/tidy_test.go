@@ -171,7 +171,7 @@ func TestAMachinesStatesAreNotRemovedWhenTheRunnerFailsOrTheAllowedListCannotBeR
 	}
 }
 
-func TestAllOfARepositorysStatesGoThirtyDaysAfterItsLastTaskOnTheMachineAndAnotherMachinesStay(t *testing.T) {
+func TestAllOfARepositorysStatesGoADayAfterItsLastTaskOnTheMachineAndAnotherMachinesStay(t *testing.T) {
 	r, _ := tidyRig(t)
 	ctx := context.Background()
 	for _, m := range []domain.RunnerID{"m1", "m2"} {
@@ -183,14 +183,14 @@ func TestAllOfARepositorysStatesGoThirtyDaysAfterItsLastTaskOnTheMachineAndAnoth
 	k := map[domain.RunnerID]string{"m1": r.built("m1", "").Row.Key}
 	r.built("m1", "")
 	k["m2"] = r.built("m2", "").Row.Key
-	r.clock.Advance(warm.Recent - time.Hour)
+	r.clock.Advance(domain.WarmKeepUnused - time.Hour)
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m2", true)
 	r.clock.Advance(2 * time.Hour)
 
 	rm := &removal{}
 	r.tidy("m1", false, rm)
 	if got := rm.askedKeys(); len(got) != 2 || !slices.Contains(got, k["m1"]) {
-		t.Errorf("30 days after the last task on m1 the machine was asked to remove %v, want both repositories' states", got)
+		t.Errorf("a day after the last task on m1 the machine was asked to remove %v, want both repositories' states", got)
 	}
 	if rows := r.rows(shop, "m1"); len(rows) != 0 {
 		t.Errorf("m1 still has rows %v", phases(rows))
@@ -198,22 +198,22 @@ func TestAllOfARepositorysStatesGoThirtyDaysAfterItsLastTaskOnTheMachineAndAnoth
 	m2 := &removal{}
 	r.tidy("m2", false, m2)
 	if len(m2.askedKeys()) != 0 || len(r.rows(shop, "m2")) != 1 {
-		t.Errorf("m2 had a task a day ago and lost %v", m2.askedKeys())
+		t.Errorf("m2 had a task 2 hours ago and lost %v", m2.askedKeys())
 	}
 }
 
-func TestAStateStaysWhenATaskOfItsRepositoryRanThereWithinThirtyDays(t *testing.T) {
+func TestAStateStaysWhenATaskOfItsRepositoryRanThereWithinADay(t *testing.T) {
 	r, _ := tidyRig(t)
 	ctx := context.Background()
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.built("m1", "")
-	r.clock.Advance(warm.Recent + time.Hour)
-	r.mem.Ran(shop, "m1", r.clock.Now().Add(-24*time.Hour))
+	r.clock.Advance(domain.WarmKeepUnused + time.Hour)
+	r.mem.Ran(shop, "m1", r.clock.Now().Add(-time.Hour))
 	rm := &removal{}
 	r.tidy("m1", false, rm)
 	if len(rm.askedKeys()) != 0 || len(r.rows(shop, "m1")) != 1 {
-		t.Errorf("a task a day ago, yet the machine was asked to remove %v", rm.askedKeys())
+		t.Errorf("a task an hour ago, yet the machine was asked to remove %v", rm.askedKeys())
 	}
 }
 
