@@ -7,7 +7,7 @@ import (
 )
 
 templ startForm(v tasksView) {
-	<div class="mo-sf-stack">
+	<div class="mo-sf-stack" data-behaviour="start-box" data-lines={ startLines() }>
 		@taskBox(v.Repos, false)
 		@saveLive()
 	</div>
@@ -74,7 +74,7 @@ templ taskBox(menu repoMenu, oob bool) {
 templ repoPick(menu repoMenu) {
 	<span class={ pickWrapClass(menu) } id="rpick">
 		if menu.Picked != (domain.Repo{}) {
-			<input type="hidden" name="repository" value={ menu.Picked.String() }/>
+			<input type="hidden" name="repository" value={ menu.Picked.String() } data-path={ string(menu.Picked.Path) }/>
 		}
 		if menu.Spec != "" {
 			<input type="hidden" name="spec" value={ menu.Spec }/>
