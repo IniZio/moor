@@ -36,7 +36,7 @@ func TestAnAgentSignedInAsAPersonAnswersAQuestionButDecidesNoProposal(t *testing
 	srv := timedServer(t, h)
 	for _, answer := range []string{"Apply", "Drop"} {
 		text, isErr := asPerson(t, srv, "mia.agent", "ask_answer", map[string]any{"task": "11", "ask": 2, "answer": answer})
-		if !isErr || text != agentDecides || g.asks.at(1).Answered {
+		if !isErr || text != decideElsewhere || g.asks.at(1).Answered {
 			t.Errorf("%s of a proposal: error %v, %q, ask %+v", answer, isErr, text, g.asks.at(1))
 		}
 	}

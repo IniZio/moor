@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/coder/websocket"
@@ -160,33 +161,43 @@ func (d decidingAsks) Answer(ctx context.Context, id domain.TaskID, ask int64, a
 	return d.questions.Answer(ctx, id, ask, answer, by, sight)
 }
 
-func TestAnApplyOfAServiceTokenIsRefusedWithTheServicesSentenceAndAPersonsIsApplied(t *testing.T) {
+// decideElsewhere is what ask_answer says to an Apply or a Drop: a proposal is decided on the page, not by a tool.
+const decideElsewhere = "ask_answer applies and drops no proposal: open the task's page or the Inbox to apply or drop it\n"
+
+// watchedAsks counts the answers that reach the asks service, where an Apply or a Drop would save its change.
+type watchedAsks struct {
+	*questions
+	calls *atomic.Int32
+}
+
+func (w watchedAsks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
+	w.calls.Add(1)
+	return w.questions.Answer(ctx, id, ask, answer, by, sight)
+}
+
+func TestAskAnswerAppliesAndDropsNoProposalWhoeverCallsItAndSaysWhereToDecideIt(t *testing.T) {
 	g := newPersonRig()
 	g.preload(t, "11", shopWeb, "github.com/mia")
 	g.running("11")
 	g.asks.list = []domain.Ask{specProposal(1)}
+	var calls atomic.Int32
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
 		SignIn: fakeSignIn{g: g}, Services: fakeServices{}, Tasks: fakeTasks{g: g}, TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{},
-		Terms: g.kb, Asks: decidingAsks{g.asks}, Act: liveSteer{g: g},
+		Terms: g.kb, Asks: watchedAsks{g.asks, &calls}, Act: liveSteer{g: g},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := timedServer(t, h)
-	args := map[string]any{"task": "11", "ask": 1, "answer": "Apply"}
-	service := domain.ServiceTokenPrefix + "agent"
-	if text, isErr := asPerson(t, srv, service, "ask_answer", args); !isErr || text != "ask 1 of 11: transition refused: a person decides a proposal\n" {
-		t.Errorf("a service token: error %v, %q", isErr, text)
+	for _, bearer := range []string{"mia.session", domain.ServiceTokenPrefix + "agent"} {
+		for _, answer := range []string{"Apply", "Drop"} {
+			if text, isErr := asPerson(t, srv, bearer, "ask_answer", map[string]any{"task": "11", "ask": 1, "answer": answer}); !isErr || text != decideElsewhere {
+				t.Errorf("%s by %s: error %v, %q, want %q", answer, bearer, isErr, text, decideElsewhere)
+			}
+		}
 	}
-	if a := g.asks.at(0); a.Answered || len(g.kb.typed()) != 0 {
-		t.Fatalf("a service token applied it: %+v, typed %q", a, g.kb.typed())
-	}
-	want := "ask 1 answered: Apply\nApplied: v2 of this task's stored prompt is saved, and this run has its access now: Adds read on example-org/docs-site.\nTyped to the agent.\n"
-	if text, isErr := asPerson(t, srv, "mia.session", "ask_answer", args); isErr || text != want {
-		t.Errorf("a person: error %v, got %q, want %q", isErr, text, want)
-	}
-	if a := g.asks.at(0); !a.Answered || a.By != "github.com/mia" {
-		t.Errorf("ask %+v, want it applied by mia", a)
+	if a := g.asks.at(0); a.Answered || calls.Load() != 0 || len(g.kb.typed()) != 0 {
+		t.Errorf("ask %+v, %d answers reached the asks service, typed %q: want the proposal left waiting", a, calls.Load(), g.kb.typed())
 	}
 }
 
