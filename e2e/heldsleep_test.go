@@ -24,7 +24,7 @@ func TestAHeldBoxPutToSleepRefusesSSHUntilStartWakesItWithItsFiles(t *testing.T)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("make Box api: %s", resp.Status)
 	}
-	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	waitHeldBox(t, l, "Mia", "api", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
 	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
 	must(t, err)
 	eventually(t, time.Minute, "Box api holding a slot", func() bool { return roomHolds(t, l, b.Key) })
@@ -74,7 +74,7 @@ func TestAHeldBoxAsleepAfterNoUseWakesOnSSHWithItsFiles(t *testing.T) {
 	b, err := l.db.MakeBox(ctx, domain.Box{Owner: "Mia", Name: "api", Host: ms[0].ID, State: domain.HeldBoxCreating, SleepAfter: 20 * time.Second, CreatedAt: now, ChangedAt: now})
 	must(t, err)
 	portal := headerProxy(t, l.pt.addr, "Mia")
-	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	waitHeldBox(t, l, "Mia", "api", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
 	c, ok := sshSetUp(t, l, "main")
 	if !ok {
 		return
