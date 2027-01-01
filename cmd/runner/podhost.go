@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -41,16 +42,27 @@ type podDocker interface {
 	clear(ctx context.Context, task string) error
 }
 
-// podConn is the Docker adapter of one pod over one port-forward, opened on first use.
+// podConn is the Docker adapter of one pod over one port-forward, opened on first use. done closes when the forward ends.
 type podConn struct {
 	mu   sync.Mutex
 	h    podDocker
 	stop func()
+	done <-chan struct{}
+}
+
+func (c *podConn) ended() bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
 }
 
 // podHost is a Kubernetes namespace seen as one host: each task's Boxes, desk, proxies and relay run in one pod of its
 // own, whose dockerd the Docker adapter drives over a port-forward. A desk that works in another task's held Box runs in
-// that task's pod. Sleep deletes the pod and keeps its volume claim, so a sleeping Box's processes are lost.
+// that task's pod. Sleep stops the Box, so its processes are lost, and the last Box to sleep deletes the pod and keeps its
+// volume claim.
 type podHost struct {
 	k      kube.Kube
 	prefix string
@@ -94,8 +106,8 @@ func (p *podHost) setOwner(task, owner string) {
 	p.owner[task] = owner
 }
 
-// docker is the Docker adapter of the pod of owner, over a port-forward opened on first use. A forward that ended
-// fails the calls that use it, and is dropped only when the pod is.
+// docker is the Docker adapter of the pod of owner, over a port-forward opened on first use. A forward that ended fails
+// the calls that were using it, and the next call opens a new one.
 func (p *podHost) docker(ctx context.Context, owner string) (podDocker, error) {
 	p.mu.Lock()
 	c := p.conns[owner]
@@ -106,20 +118,21 @@ func (p *podHost) docker(ctx context.Context, owner string) (podDocker, error) {
 	p.mu.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.h != nil {
+	if c.h != nil && !c.ended() {
 		return c.h, nil
 	}
+	c.h = nil
 	name := p.spec(wire.Fence{Task: owner}).Name()
-	port, stop, err := p.k.PortForward(context.WithoutCancel(ctx), name, podDockerPort)
+	fw, err := p.k.PortForward(context.WithoutCancel(ctx), name, podDockerPort)
 	if err != nil {
 		return nil, fmt.Errorf("reach the dockerd of pod %s: %w", name, err)
 	}
-	h, err := p.open(fmt.Sprintf("tcp://127.0.0.1:%d", port))
+	h, err := p.open(fmt.Sprintf("tcp://127.0.0.1:%d", fw.Port))
 	if err != nil {
-		stop()
+		fw.Stop()
 		return nil, fmt.Errorf("docker in pod %s: %w", name, err)
 	}
-	c.h, c.stop = h, stop
+	c.h, c.stop, c.done = h, fw.Stop, fw.Done
 	return h, nil
 }
 
@@ -291,8 +304,8 @@ func (p *podHost) StopBox(ctx context.Context, f wire.Fence, name domain.BoxName
 	return inPod(d.StopBox(ctx, f, name))
 }
 
-// SleepBox stops the Box and deletes its pod, keeping the volume claim: every process of the pod ends, its other Boxes'
-// and desk's too, and the Box holds no memory or swap. A pod already gone is asleep.
+// SleepBox stops the Box in its pod, so its processes end and it holds no memory or swap. The last Box of the pod to
+// stop deletes the pod, keeping the volume claim, and the desk's processes end too. A pod already gone is asleep.
 func (p *podHost) SleepBox(ctx context.Context, f wire.Fence, name domain.BoxName) (runner.Slept, error) {
 	owner := p.route(f.Task)
 	st, err := p.state(ctx, owner)
@@ -310,6 +323,13 @@ func (p *podHost) SleepBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 		if err := d.StopBox(ctx, f, name); err != nil {
 			return runner.Slept{}, inPod(err)
 		}
+		held, err := d.List(ctx)
+		if err != nil {
+			return runner.Slept{}, fmt.Errorf("sleep the Box: %w", inPod(err))
+		}
+		if boxRuns(held) {
+			return runner.Slept{}, nil
+		}
 	}
 	p.drop(owner)
 	if err := p.k.Delete(ctx, "pod", p.spec(wire.Fence{Task: owner}).Name()); err != nil {
@@ -318,10 +338,25 @@ func (p *podHost) SleepBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 	return runner.Slept{}, nil
 }
 
-// StartBox applies the pod again from its kept volume claim when a sleep deleted it, then starts the Box in it.
+// boxRuns says a Box of any task in held is running or paused.
+func boxRuns(held []runner.Held) bool {
+	for _, h := range held {
+		for _, part := range h.Parts {
+			if _, isBox := domain.BoxOfPart(part.Name); isBox && (part.State == "running" || part.State == "paused") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// StartBox applies the pod again from its kept volume claim when a sleep deleted it, then starts the Box in it. A pod
+// applied again starts the task's other parts as they were too, as a revive does: its desk and proxies, or the proxy
+// and relay of a held Box, which has no desk.
 func (p *podHost) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (domain.BoxStart, error) {
 	var none domain.BoxStart
 	owner := p.route(f.Task)
+	applied := false
 	if owner == f.Task {
 		st, err := p.state(ctx, owner)
 		if err != nil {
@@ -331,6 +366,7 @@ func (p *podHost) StartBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 			if err := p.ensure(ctx, f); err != nil {
 				return none, fmt.Errorf("start the Box: %w", err)
 			}
+			applied = true
 		}
 	}
 	d, err := p.docker(ctx, owner)
@@ -338,7 +374,29 @@ func (p *podHost) StartBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 		return none, fmt.Errorf("start the Box: %w", err)
 	}
 	v, err := d.StartBox(ctx, f, name, hosts, note)
-	return v, inPod(err)
+	if err != nil || !applied {
+		return v, inPod(err)
+	}
+	if err := p.revive(ctx, d, f, name, hosts); err != nil {
+		return v, fmt.Errorf("start the Box: %w", inPod(err))
+	}
+	return v, nil
+}
+
+// revive starts the parts of f's task other than its Boxes as they were, through the Docker adapter's revive: the desk's
+// parts when the task has a desk, else the held Box's proxy and relay. A task the pod does not hold is left alone.
+func (p *podHost) revive(ctx context.Context, d podDocker, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) error {
+	held, err := d.List(ctx)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(held, func(h runner.Held) bool { return h.Fence.Task == f.Task })
+	if i < 0 {
+		return nil
+	}
+	hasDesk := slices.ContainsFunc(held[i].Parts, func(part runner.Part) bool { return part.Name == string(docker.Desk) && part.State != runner.Missing })
+	b := runner.Box{Fence: f, Name: domain.BoxName(name.Field()), EtcHosts: hosts, Revive: true, NoBox: hasDesk, Held: !hasDesk}
+	return d.Up(ctx, b)
 }
 
 // List is every task the pods hold. A Ready pod gives its Docker's tasks, and a claim whose pod is gone or not Ready
