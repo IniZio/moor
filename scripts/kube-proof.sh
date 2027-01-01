@@ -90,7 +90,6 @@ build() {
 
 helm_portal() { # helm_portal <runner id or empty>: the task images, box-pod among them, come from ghcr at KP_TASK_TAG
 	ia=ghcr.io/inizio/moor tag=${KP_TASK_TAG:?set KP_TASK_TAG to a release that publishes the task images}
-	# A boxhost pod's user namespace holds 65536 ids, so its Box and desk are the -pod builds. A guest holds every id.
 	pod=-pod; [ "$shape" != vm ] || pod=
 	set -- portal "$root/deploy/chart" -n "$ns" --wait="$([ -n "$1" ] && echo false || echo true)" --timeout 4m --set image.repository=kproof-portal --set image.tag=dev \
 		--set image.pullPolicy=Never --set replicaCount=1 --set podDisruptionBudget.enabled=false --set service.type=NodePort \
@@ -183,7 +182,7 @@ box() {
 	[ "$users" = false ] || fail "box: hostUsers $users"
 	pass "box: Box kp running in pod $(pod name), hostUsers false, file written"
 }
-pd() { # docker in the task pod: the guest's dockerd through moor-vmhost's relay in the VM shape
+pd() {
 	set -- "$@"; [ "$shape" != vm ] || set -- -H tcp://127.0.0.1:2375 "$@"
 	kb exec "$(pod name | cut -d/ -f2)" -- docker "$@"
 }
