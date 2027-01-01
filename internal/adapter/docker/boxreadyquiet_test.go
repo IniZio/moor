@@ -26,7 +26,7 @@ func TestAnUnreadyBoxIsCheckedInSilenceUntilAskedToExplain(t *testing.T) {
 	go func() {
 		up <- d.Up(ctx, Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", Images: Images{Box: heldDesktopImage(t, cfg.Prefix)}})
 	}()
-	for ctx.Err() == nil && exec.CommandContext(ctx, "docker", "exec", box, "docker", "--host", "unix:///run/user/"+BoxUID+"/docker.sock", "version").Run() != nil {
+	for ctx.Err() == nil && exec.CommandContext(ctx, "docker", "exec", box, "docker", "--host", "unix:///run/user/"+DefaultBoxUID+"/docker.sock", "version").Run() != nil {
 		time.Sleep(200 * time.Millisecond)
 	}
 	out, err := exec.Command("docker", "exec", box, "box-ready").CombinedOutput()
@@ -42,7 +42,7 @@ func TestAnUnreadyBoxIsCheckedInSilenceUntilAskedToExplain(t *testing.T) {
 	t.Logf("10 unready probes of box-ready take %sms, and %sms when each is asked to explain", strings.TrimSpace(string(quiet)), strings.TrimSpace(string(asked)))
 	wait, stop := context.WithTimeout(ctx, 3*time.Second)
 	defer stop()
-	held := d.waitPart(wait, box, probe(Box))
+	held := d.waitPart(wait, box, d.probe(Box))
 	namesTheDesktop(t, held)
 	t.Logf("the not-ready error of the held Box: %v", held)
 	if err := exec.Command("docker", "exec", box, "touch", "/tmp/desktop-go").Run(); err != nil {

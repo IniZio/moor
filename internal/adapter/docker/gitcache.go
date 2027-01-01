@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -154,11 +153,11 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 		return domain.GitCacheUse{}, err
 	}
 	box := f.Images.or(d.cfg.Images).Box
-	vol, mount := domain.MirrorVolume(owner.cfg.Prefix, BoxUID, f.Repo), domain.MirrorMount(f.Repo)
+	vol, mount := domain.MirrorVolume(owner.cfg.Prefix, d.uid(), f.Repo), domain.MirrorMount(f.Repo)
 	name := d.name(f.Key.Task, gitFillPart)
 	args := append([]string{"create", "-i", "--rm", "--name", name, "--label", domain.GitCacheLabel + "=" + domain.MirrorKey(f.Repo)}, d.labels(f.Key, gitFillPart)...)
 	args = append(append(args, d.trustArgs(l, volBoxCA)...),
-		"--network", d.name(f.Key.Task, netInner), "--user", BoxUID, "--entrypoint", "sh", "-e", "HOME=/tmp",
+		"--network", d.name(f.Key.Task, netInner), "--user", d.uid(), "--entrypoint", "sh", "-e", "HOME=/tmp",
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
 		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", vol+":"+mount, "-w", mount, box, "-c", gitFillScript, "sh", f.URL,
 		strconv.FormatInt(int64(f.Wait.Seconds()), 10), strconv.FormatInt(int64(f.Limits.FillStall.Seconds()), 10))
@@ -166,7 +165,7 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 		return domain.GitCacheUse{}, err
 	}
 	defer func() { _, _ = d.run(context.WithoutCancel(ctx), "rm", "-f", name) }()
-	return runFill(ctx, name, f.Limits)
+	return d.runFill(ctx, name, f.Limits)
 }
 
 // pinMirror makes the mirror's volume when it has none, owned by the Box user, and creates the fill container on it,
@@ -174,7 +173,7 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 func (d *Docker) pinMirror(ctx context.Context, owner *Docker, r domain.Repo, box, name string, create []string) error {
 	mirrorVolumes.Lock()
 	defer mirrorVolumes.Unlock()
-	if err := owner.ensureMirrorVolume(ctx, r, domain.MirrorVolume(owner.cfg.Prefix, BoxUID, r), box); err != nil {
+	if err := owner.ensureMirrorVolume(ctx, r, domain.MirrorVolume(owner.cfg.Prefix, d.uid(), r), box); err != nil {
 		return err
 	}
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
@@ -187,7 +186,7 @@ func (d *Docker) pinMirror(ctx context.Context, owner *Docker, r domain.Repo, bo
 // ensureMirrorVolume makes the volume, labelled with the repository, and hands its root to the Box user. The lock
 // file goes in at once: Docker copies a mount point's root ownership onto a volume still empty at its next mount.
 func (d *Docker) ensureMirrorVolume(ctx context.Context, r domain.Repo, vol, box string) error {
-	if volumeExists(ctx, vol) {
+	if d.volumeExists(ctx, vol) {
 		return nil
 	}
 	args := append([]string{"volume", "create", "--label", labelProduct + "=" + d.cfg.Prefix, "--label", domain.GitCacheLabel + "=" + domain.MirrorKey(r)}, d.extraLabels()...)
@@ -196,12 +195,12 @@ func (d *Docker) ensureMirrorVolume(ctx context.Context, r domain.Repo, vol, box
 	}
 	own := d.cfg.Prefix + gitOwnName + randomHex()
 	_, err := d.run(ctx, "run", "--rm", "--name", own, "--network", "none", "--user", "root", "--entrypoint", "sh", "-v", vol+":/m", box,
-		"-c", "touch /m/"+domain.GitCacheLockFile+" && chown -R "+BoxUID+":"+BoxUID+" /m")
+		"-c", "touch /m/"+domain.GitCacheLockFile+" && chown -R "+d.uid()+":"+d.uid()+" /m")
 	return err
 }
 
-func volumeExists(ctx context.Context, vol string) bool {
-	return exec.CommandContext(ctx, "docker", "volume", "inspect", vol).Run() == nil
+func (d *Docker) volumeExists(ctx context.Context, vol string) bool {
+	return d.command(ctx, "volume", "inspect", vol).Run() == nil
 }
 
 func randomHex() string {
@@ -228,11 +227,11 @@ type fillRun struct {
 	done    bool
 }
 
-func runFill(ctx context.Context, name string, lim domain.GitCacheLimits) (domain.GitCacheUse, error) {
+func (d *Docker) runFill(ctx context.Context, name string, lim domain.GitCacheLimits) (domain.GitCacheUse, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", "start", "-a", "-i", name)
+	cmd := d.command(ctx, "start", "-a", "-i", name)
 	cmd.Stderr = &errOut
 	in, inErr := cmd.StdinPipe()
 	out, outErr := cmd.StdoutPipe()
@@ -426,7 +425,7 @@ func (d *Docker) ListGitCache(ctx context.Context) ([]GitMirror, error) {
 		return nil, err
 	}
 	mirrors := make([]GitMirror, 0, len(got))
-	args := []string{"run", "--rm", "--name", d.cfg.Prefix + gitListName + randomHex(), "--network", "none", "--user", BoxUID, "--entrypoint", "sh"}
+	args := []string{"run", "--rm", "--name", d.cfg.Prefix + gitListName + randomHex(), "--network", "none", "--user", d.uid(), "--entrypoint", "sh"}
 	for i, v := range got {
 		repo, ok := d.ownMirror(v)
 		if !ok {
@@ -451,7 +450,7 @@ func (d *Docker) ListGitCache(ctx context.Context) ([]GitMirror, error) {
 
 // ownMirror reads the repository of a mirror volume this prefix and the Box uid filled.
 func (d *Docker) ownMirror(v inspected) (domain.Repo, bool) {
-	if !strings.HasPrefix(v.Name, domain.MirrorVolumePrefix(d.cfg.Prefix, BoxUID)) {
+	if !strings.HasPrefix(v.Name, domain.MirrorVolumePrefix(d.cfg.Prefix, d.uid())) {
 		return domain.Repo{}, false
 	}
 	return domain.RepoOfMirrorKey(v.Labels[domain.GitCacheLabel])

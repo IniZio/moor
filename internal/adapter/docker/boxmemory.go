@@ -110,7 +110,7 @@ func guardOf(split string) Guard {
 // split that no command can reach, or that docker exec cannot live with, is taken down by its watcher, and the Box
 // runs as it did before the guard.
 func (d *Docker) guardBox(ctx context.Context, name string) Guard {
-	split, err := d.run(ctx, "exec", "-u", "0", name, "sh", "-c", guardSplit, "sh", BoxUID, strconv.Itoa(guardFloor),
+	split, err := d.run(ctx, "exec", "-u", "0", name, "sh", "-c", guardSplit, "sh", d.uid(), strconv.Itoa(guardFloor),
 		strconv.Itoa(boxReserve), strconv.Itoa(int(guardWait.Seconds())))
 	if err != nil {
 		return Guard{Why: "the split could not run: " + lastLines(err.Error(), 1)}
@@ -118,9 +118,9 @@ func (d *Docker) guardBox(ctx context.Context, name string) Guard {
 	if strings.TrimSpace(split) != "split" {
 		return guardOf(split)
 	}
-	out, err := d.run(ctx, "exec", "-u", BoxUID, name, "sh", "-c", guardConfirm)
+	out, err := d.run(ctx, "exec", "-u", d.uid(), name, "sh", "-c", guardConfirm)
 	if err == nil && strings.TrimSpace(out) == "on" {
-		_, _ = d.run(ctx, "exec", "-u", "0", name, "sh", "-c", guardDone, "sh", BoxUID)
+		_, _ = d.run(ctx, "exec", "-u", "0", name, "sh", "-c", guardDone, "sh", d.uid())
 		return Guard{On: true}
 	}
 	select {

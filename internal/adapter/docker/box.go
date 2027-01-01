@@ -53,7 +53,7 @@ func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []
 	}
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
-	if err := d.waitPart(ctx, c.Name, probe(Box)); err != nil {
+	if err := d.waitPart(ctx, c.Name, d.probe(Box)); err != nil {
 		return domain.BoxStartedFromStop, err
 	}
 	if g := d.guardBox(ctx, c.Name); !g.On && note != nil {
@@ -63,16 +63,16 @@ func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []
 }
 
 // ErrOldUID says a Box was made when Boxes ran as another uid: its files are that uid's, so it cannot start again.
-var ErrOldUID = errors.New("docker: the Box was made before Boxes ran as uid " + BoxUID)
+var ErrOldUID = errors.New("docker: the Box was made before Boxes ran as the uid they run as now")
 
-// ownUID stops the Box again when its user is not BoxUID, so a wake of a Box made before the uid changed fails at once
+// ownUID stops the Box again when its user is not d.uid(), so a wake of a Box made before the uid changed fails at once
 // with the reason, not after the ready wait.
 func (d *Docker) ownUID(ctx context.Context, name string) error {
 	out, err := d.run(ctx, "exec", name, "id", "-u")
 	if err != nil {
 		return err
 	}
-	if uid := strings.TrimSpace(out); uid != BoxUID {
+	if uid := strings.TrimSpace(out); uid != d.uid() {
 		_, _ = d.run(ctx, "stop", name)
 		return fmt.Errorf("%w: it runs as uid %s and its files are that uid's, so it cannot start again; close it and start the task for a new Box", ErrOldUID, uid)
 	}

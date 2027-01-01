@@ -33,12 +33,12 @@ func TestABoxIsReadyOnlyOnceItsDesktopIsDrawn(t *testing.T) {
 	t.Cleanup(cancel)
 	held := make(chan error, 1)
 	go func() {
-		for ctx.Err() == nil && exec.CommandContext(ctx, "docker", "exec", box, "docker", "--host", "unix:///run/user/"+BoxUID+"/docker.sock", "version").Run() != nil {
+		for ctx.Err() == nil && exec.CommandContext(ctx, "docker", "exec", box, "docker", "--host", "unix:///run/user/"+DefaultBoxUID+"/docker.sock", "version").Run() != nil {
 			time.Sleep(200 * time.Millisecond)
 		}
 		wait, stop := context.WithTimeout(ctx, 3*time.Second)
 		defer stop()
-		held <- d.waitPart(wait, box, probe(Box))
+		held <- d.waitPart(wait, box, d.probe(Box))
 		select {
 		case <-ctx.Done():
 		case <-time.After(heldDesktop):

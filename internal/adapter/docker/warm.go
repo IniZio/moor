@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -151,11 +150,11 @@ type setBox struct {
 func (d *Docker) saveBox(ctx context.Context, b setBox, key string) (domain.WarmState, error) {
 	image, volume := d.warmNames(key)
 	ws := domain.WarmState{Key: key, Image: image, Volume: volume, BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: b.commit}
-	active, err := activeSnapshots(ctx, b.name)
+	active, err := d.activeSnapshots(ctx, b.name)
 	if err != nil {
 		return ws, err
 	}
-	if _, err := boxScript(ctx, b.name, forgetScript); err != nil {
+	if _, err := d.boxScript(ctx, b.name, forgetScript); err != nil {
 		return ws, fmt.Errorf("remove the Box's keys: %w", err)
 	}
 	if _, err := d.run(ctx, "stop", "-t", "30", b.name); err != nil {
@@ -199,15 +198,15 @@ func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string, owner 
 	}
 	box, tree := d.name(key.Task, string(Box)), domain.Tree(b.Checkout.Dir)
 	for _, p := range b.Patches {
-		if err := apply(ctx, box, tree, p); err != nil {
+		if err := d.apply(ctx, box, tree, p); err != nil {
 			return "", "", "", use, err
 		}
 	}
-	if commit, err = d.run(ctx, "exec", "-u", BoxUID, box, "git", "-C", tree, "rev-parse", "HEAD"); err != nil {
+	if commit, err = d.run(ctx, "exec", "-u", d.uid(), box, "git", "-C", tree, "rev-parse", "HEAD"); err != nil {
 		return "", "", "", use, err
 	}
 	if b.Setup != "" {
-		if output, err = setupKeeping(ctx, workTree{box, b.Checkout.Dir}, b.Setup, buildKeep, buildBytes, nil); err != nil {
+		if output, err = d.setupKeeping(ctx, workTree{box, b.Checkout.Dir}, b.Setup, buildKeep, buildBytes, nil); err != nil {
 			return "", "", "", use, fmt.Errorf("set up with %s: %w", b.Setup, err)
 		}
 	}
@@ -226,7 +225,7 @@ func (d *Docker) checkoutBuild(ctx context.Context, key Key, b WarmBuild, owner 
 		c, volume := b.Checkout, ""
 		c.MirrorBound = lim.CheckoutBound
 		if use.Used() {
-			volume = domain.MirrorVolume(owner.cfg.Prefix, BoxUID, repo)
+			volume = domain.MirrorVolume(owner.cfg.Prefix, d.uid(), repo)
 		}
 		co, err := d.readerCheckout(ctx, key, b.Images, c, volume)
 		if err != nil {
@@ -279,9 +278,9 @@ func (d *Docker) clear(ctx context.Context) ([]string, error) {
 	return removed, errors.Join(errs...)
 }
 
-func apply(ctx context.Context, box, tree string, p Patch) error {
+func (d *Docker) apply(ctx context.Context, box, tree string, p Patch) error {
 	var errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", "-u", BoxUID, "-w", tree, box, "git", "apply")
+	cmd := d.command(ctx, "exec", "-i", "-u", d.uid(), "-w", tree, box, "git", "apply")
 	cmd.Stdin, cmd.Stderr = strings.NewReader(p.Diff), &errOut
 	if err := cmd.Run(); err != nil {
 		if msg := lastLines(errOut.String(), 5); msg != "" {

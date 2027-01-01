@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -131,7 +130,7 @@ func (d *Docker) RunSetup(ctx context.Context, s SetupRun, tail func(string)) (S
 	}
 	w := workTree{d.name(s.Task, s.Box.Part()), s.Dir}
 	if s.Clean {
-		if err := untouched(ctx, w); err != nil {
+		if err := d.untouched(ctx, w); err != nil {
 			return SetupDone{}, err
 		}
 	}
@@ -139,7 +138,7 @@ func (d *Docker) RunSetup(ctx context.Context, s SetupRun, tail func(string)) (S
 	if err != nil {
 		return SetupDone{}, err
 	}
-	out, err := setupKeeping(ctx, w, s.Line, taskKeep, taskBytes, tail)
+	out, err := d.setupKeeping(ctx, w, s.Line, taskKeep, taskBytes, tail)
 	if err != nil && kept != "" {
 		err = fmt.Errorf("%s\n%w", kept, err)
 	}
@@ -154,8 +153,8 @@ cd "/workspace/${1:-}"
 git status --porcelain --ignored
 git submodule --quiet foreach --recursive 'git status --porcelain --ignored | sed "s#^\(...\)#\1$displaypath/#"'`
 
-func untouched(ctx context.Context, w workTree) error {
-	changed, err := boxScript(ctx, w.box, changedScript, w.dir)
+func (d *Docker) untouched(ctx context.Context, w workTree) error {
+	changed, err := d.boxScript(ctx, w.box, changedScript, w.dir)
 	if err != nil {
 		return fmt.Errorf("compare the work tree with its checkout: %w", err)
 	}
@@ -169,15 +168,15 @@ func untouched(ctx context.Context, w workTree) error {
 type workTree struct{ box, dir string }
 
 // setupKeeping runs the setup line in the work tree w.
-func setupKeeping(ctx context.Context, w workTree, line string, keep, limit int, tail func(string)) (string, error) {
+func (d *Docker) setupKeeping(ctx context.Context, w workTree, line string, keep, limit int, tail func(string)) (string, error) {
 	box, dir := w.box, w.dir
-	if _, err := boxScript(ctx, box, setupStart, line, dir); err != nil {
+	if _, err := d.boxScript(ctx, box, setupStart, line, dir); err != nil {
 		return "", fmt.Errorf("start the setup line: %w", err)
 	}
 	teller := tailTeller{tell: tail}
 	longest := func() time.Duration { return time.Duration(setupPoll.Load()) }
 	for pause := min(setupFirstPoll, longest()); ; pause = min(pause*2, longest()) {
-		got, err := boxScript(ctx, box, setupLook, strconv.Itoa(keep), strconv.Itoa(limit), dir)
+		got, err := d.boxScript(ctx, box, setupLook, strconv.Itoa(keep), strconv.Itoa(limit), dir)
 		if err != nil {
 			return "", fmt.Errorf("look at the setup line: %w", err)
 		}
@@ -212,14 +211,14 @@ func setupEnd(status, output string) (string, bool, error) {
 }
 
 // boxScript runs a script as the Box user in the task's Box and gives what it printed, less the last newlines.
-func boxScript(ctx context.Context, box, script string, args ...string) (string, error) {
-	out, err := boxOutput(ctx, box, script, args...)
+func (d *Docker) boxScript(ctx context.Context, box, script string, args ...string) (string, error) {
+	out, err := d.boxOutput(ctx, box, script, args...)
 	return strings.TrimRight(out, "\n"), err
 }
 
-func boxOutput(ctx context.Context, box, script string, args ...string) (string, error) {
+func (d *Docker) boxOutput(ctx context.Context, box, script string, args ...string) (string, error) {
 	var out, errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", "-u", BoxUID, box, "sh", "-c", script, "sh"}, args...)...)
+	cmd := d.command(ctx, append([]string{"exec", "-u", d.uid(), box, "sh", "-c", script, "sh"}, args...)...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
 		if msg := lastLines(errOut.String(), 10); msg != "" {

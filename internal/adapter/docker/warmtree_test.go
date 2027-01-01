@@ -31,7 +31,7 @@ func TestAWarmStateBuiltInARepositorysTreeStartsABoxWhoseCheckoutLandsBesideWhat
 	if _, err := d.Checkout(context.Background(), "wt1", domain.MainBox, tree); err != nil {
 		t.Fatalf("check out into the Box's tree: %v", err)
 	}
-	if got := sh(t, "docker", "exec", "-u", BoxUID, box, "git", "-C", "/workspace/shop-web", "rev-parse", "HEAD"); got != head {
+	if got := sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "git", "-C", "/workspace/shop-web", "rev-parse", "HEAD"); got != head {
 		t.Fatalf("the Box's /workspace/shop-web is at %q, want %s", got, head)
 	}
 }

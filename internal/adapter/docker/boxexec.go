@@ -127,7 +127,7 @@ func (d *Docker) StartExec(ctx context.Context, t domain.TaskID, n domain.BoxNam
 	if err := checkTask(t); err != nil {
 		return 0, err
 	}
-	out, err := boxScript(ctx, d.name(t, n.Part()), execStart, domain.ExecDir(n), command, tree)
+	out, err := d.boxScript(ctx, d.name(t, n.Part()), execStart, domain.ExecDir(n), command, tree)
 	if err != nil {
 		return 0, fmt.Errorf("start the exec: %w", err)
 	}
@@ -151,7 +151,7 @@ func (d *Docker) LookExec(ctx context.Context, t domain.TaskID, n domain.BoxName
 	if err := checkTask(t); err != nil {
 		return ExecLook{}, err
 	}
-	out, err := boxScript(ctx, d.name(t, n.Part()), execLook, execBase(n, num))
+	out, err := d.boxScript(ctx, d.name(t, n.Part()), execLook, execBase(n, num))
 	if err != nil {
 		return ExecLook{}, fmt.Errorf("look at exec %d: %w", num, err)
 	}
@@ -202,7 +202,7 @@ func (d *Docker) LookExecs(ctx context.Context, t domain.TaskID, n domain.BoxNam
 	for _, num := range only {
 		args = append(args, strconv.Itoa(num))
 	}
-	out, err := boxScript(ctx, d.name(t, n.Part()), execLooks, args...)
+	out, err := d.boxScript(ctx, d.name(t, n.Part()), execLooks, args...)
 	if err != nil {
 		return nil, fmt.Errorf("look at the execs: %w", err)
 	}
@@ -229,7 +229,7 @@ func (d *Docker) ReadExec(ctx context.Context, t domain.TaskID, n domain.BoxName
 	if err := checkTask(t); err != nil {
 		return "", err
 	}
-	out, err := boxOutput(ctx, d.name(t, n.Part()), execRead, execBase(n, num), strconv.FormatInt(off, 10), strconv.FormatInt(size, 10))
+	out, err := d.boxOutput(ctx, d.name(t, n.Part()), execRead, execBase(n, num), strconv.FormatInt(off, 10), strconv.FormatInt(size, 10))
 	if err != nil {
 		return "", fmt.Errorf("read the log of exec %d: %w", num, err)
 	}
@@ -247,7 +247,7 @@ func (d *Docker) SignalExec(ctx context.Context, t domain.TaskID, n domain.BoxNa
 	if !ok {
 		return fmt.Errorf("signal exec %d: %v is not a signal an exec is stopped with", num, sig)
 	}
-	if _, err := boxScript(ctx, d.name(t, n.Part()), execSignal, execBase(n, num), name); err != nil {
+	if _, err := d.boxScript(ctx, d.name(t, n.Part()), execSignal, execBase(n, num), name); err != nil {
 		return fmt.Errorf("signal exec %d: %w", num, err)
 	}
 	return nil

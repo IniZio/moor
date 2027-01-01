@@ -145,11 +145,11 @@ func (r *shareReader) Close() error {
 // onDesk runs script in bash on the task's desk as the desk's user. When ctx has a deadline the script ends at it on
 // the desk too, with its every process, not only the docker exec that started it.
 func (d *Docker) onDesk(ctx context.Context, t domain.TaskID, script string, args ...string) *exec.Cmd {
-	argv := []string{"exec", "-u", BoxUID, d.name(t, string(Desk))}
+	argv := []string{"exec", "-u", d.uid(), d.name(t, string(Desk))}
 	if end, ok := ctx.Deadline(); ok {
 		argv = append(argv, "timeout", "-k", "2", strconv.FormatFloat(max(time.Until(end).Seconds(), 0.001), 'f', 3, 64))
 	}
-	return exec.CommandContext(ctx, "docker", append(append(argv, "bash", "-c", script, "bash"), args...)...)
+	return d.command(ctx, append(append(argv, "bash", "-c", script, "bash"), args...)...)
 }
 
 // shareError is a share script's refusal as domain.ErrRefused with its reason, the deadline of ctx when it passed, or

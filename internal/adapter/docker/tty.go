@@ -27,6 +27,7 @@ var ErrNoPID = errors.New("docker exec: the command did not start")
 // it. Docker leaves an exec running when its client goes, so Close also ends the command inside.
 type TTY struct {
 	pty       *os.File
+	d         *Docker
 	cmd       *exec.Cmd
 	container string
 	pid       string
@@ -40,12 +41,12 @@ func (d *Docker) ExecTTY(ctx context.Context, t domain.TaskID, p Part, cols, row
 		return nil, err
 	}
 	name := d.name(t, string(p))
-	cmd := exec.Command("docker", append([]string{"exec", "-it", name, "sh", "-c", `echo "$$"; exec "$@"`, "sh"}, argv...)...)
+	cmd := d.command(context.Background(), append([]string{"exec", "-it", name, "sh", "-c", `echo "$$"; exec "$@"`, "sh"}, argv...)...)
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
 	if err != nil {
 		return nil, fmt.Errorf("docker exec: %w", err)
 	}
-	tty := &TTY{pty: f, cmd: cmd, container: name}
+	tty := &TTY{d: d, pty: f, cmd: cmd, container: name}
 	stop := context.AfterFunc(ctx, func() { _ = tty.Close() })
 	tty.pid, err = firstLine(f)
 	if _, perr := strconv.Atoi(tty.pid); err != nil || perr != nil {
@@ -99,7 +100,7 @@ func (t *TTY) Close() error {
 	t.once.Do(func() {
 		if t.pid != "" {
 			ctx, cancel := context.WithTimeout(context.Background(), killWait)
-			_ = exec.CommandContext(ctx, "docker", "exec", t.container, "sh", "-c", `kill -HUP "$1"; kill "$1"`, "sh", t.pid).Run()
+			_ = t.d.command(ctx, "exec", t.container, "sh", "-c", `kill -HUP "$1"; kill "$1"`, "sh", t.pid).Run()
 			cancel()
 		}
 		_ = t.pty.Close()

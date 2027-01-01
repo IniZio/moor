@@ -173,7 +173,7 @@ func (d *Docker) Checkout(ctx context.Context, t domain.TaskID, n domain.BoxName
 	if err := checkTask(t); err != nil {
 		return CheckedOut{}, err
 	}
-	return runCheckout(ctx, checkoutArgs(d.name(t, n.Part()), c)).out()
+	return d.runCheckout(ctx, d.checkoutArgs(d.name(t, n.Part()), c)).out()
 }
 
 // reader is the one-shot container that checks a task's repository out before the task has a Box.
@@ -189,7 +189,7 @@ func (d *Docker) ReaderCheckout(ctx context.Context, k Key, im Images, c Checkou
 	}
 	var volume string
 	if c.Mirror.Host != "" {
-		volume = domain.MirrorVolume(d.cfg.Prefix, BoxUID, c.Mirror)
+		volume = domain.MirrorVolume(d.cfg.Prefix, d.uid(), c.Mirror)
 	}
 	return d.readerCheckout(ctx, k, im, c, volume)
 }
@@ -234,7 +234,7 @@ func (d *Docker) runReader(ctx context.Context, k Key, l layout, im Images, c Ch
 		return checkoutRun{exit: -1, err: err}
 	}
 	args := append(d.readerArgsAs(k, l, im, m, name), "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, m.path, strconv.FormatInt(c.MirrorBound, 10), c.Dir, c.guard(), c.Name, c.Email)
-	return runCheckout(ctx, args)
+	return d.runCheckout(ctx, args)
 }
 
 // readerArgs run the reader up to its image: the Box user on the inner network through the Box proxy, the work tree, and
@@ -246,7 +246,7 @@ func (d *Docker) readerArgs(k Key, l layout, im Images, m mirrorMount) []string 
 func (d *Docker) readerArgsAs(k Key, l layout, im Images, m mirrorMount, name string) []string {
 	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, reader)...)
 	args = append(append(args, d.trustArgs(l, volBoxCA)...),
-		"--network", d.name(k.Task, netInner), "--user", BoxUID, "--entrypoint", "sh", "-e", "HOME=/tmp",
+		"--network", d.name(k.Task, netInner), "--user", d.uid(), "--entrypoint", "sh", "-e", "HOME=/tmp",
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
 		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", d.name(k.Task, volWorkspace)+":/workspace")
 	if m.volume != "" {
@@ -292,9 +292,9 @@ func (r *checkoutRun) parse(out string) []string {
 }
 
 // runCheckout runs docker with args. Its error is git's own last lines when there are any.
-func runCheckout(ctx context.Context, args []string) checkoutRun {
+func (d *Docker) runCheckout(ctx context.Context, args []string) checkoutRun {
 	var out, errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd := d.command(ctx, args...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err := cmd.Run()
 	r := checkoutRun{stderr: errOut.String()}
@@ -328,7 +328,7 @@ func (d *Docker) Resumed(ctx context.Context, t domain.TaskID) (int, error) {
 	if err := checkTask(t); err != nil {
 		return 0, err
 	}
-	out, err := boxScript(ctx, d.name(t, string(Desk)), resumedScript)
+	out, err := d.boxScript(ctx, d.name(t, string(Desk)), resumedScript)
 	if err != nil {
 		return 0, fmt.Errorf("count the resumed starts: %w", err)
 	}
@@ -343,8 +343,8 @@ func (d *Docker) Resumed(ctx context.Context, t domain.TaskID) (int, error) {
 // exec outlives the runner that started it, so a runner that restarted mid-checkout finds the earlier run still going:
 // this one waits for it, then finds its marker. Its git runs in the Box's group work, as the repository decides how much
 // memory it takes.
-func checkoutArgs(box string, c Checkout) []string {
-	return []string{"exec", "-u", BoxUID, box, "sh", "-c", IntoWork + "\n" + checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir, c.guard(), c.Name, c.Email}
+func (d *Docker) checkoutArgs(box string, c Checkout) []string {
+	return []string{"exec", "-u", d.uid(), box, "sh", "-c", IntoWork + "\n" + checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir, c.guard(), c.Name, c.Email}
 }
 
 func (c Checkout) guard() string {

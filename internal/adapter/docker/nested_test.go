@@ -32,8 +32,8 @@ func nested(t *testing.T, d *Docker, task domain.TaskID) {
 	if err != nil || !strings.HasSuffix(out, "200") {
 		t.Fatalf("nested fetch: %v: %s", err, out)
 	}
-	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/nested/page"); owner != BoxUID {
-		t.Fatalf("the nested container's file is owned by %s outside the namespace, want %s", owner, BoxUID)
+	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/nested/page"); owner != DefaultBoxUID {
+		t.Fatalf("the nested container's file is owned by %s outside the namespace, want %s", owner, DefaultBoxUID)
 	}
 }
 

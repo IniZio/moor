@@ -36,7 +36,7 @@ func (d *Docker) keepIgnored(ctx context.Context, k Key, c Checkout, box, commit
 		return err
 	}
 	_, err = d.keptRun(ctx, k, strings.TrimSpace(im), []string{"-v", d.name(k.Task, volWorkspace) + ":/from:ro", "-v", golden + ":/to"},
-		keepScript, BoxUID, commit, c.URL, c.Dir)
+		keepScript, d.uid(), commit, c.URL, c.Dir)
 	if err != nil {
 		return fmt.Errorf("save the files git ignores: %w", err)
 	}
@@ -104,7 +104,7 @@ func (d *Docker) putBack(ctx context.Context, w workTree) (string, error) {
 	}
 	k := keyOf(got[0].Config.Labels)
 	out, err := d.keptRun(ctx, k, got[0].Config.Image,
-		[]string{"-v", got[0].mounted(goldenDir) + ":/from:ro", "-v", d.name(k.Task, volWorkspace) + ":/to"}, putBackScript, BoxUID, w.dir)
+		[]string{"-v", got[0].mounted(goldenDir) + ":/from:ro", "-v", d.name(k.Task, volWorkspace) + ":/to"}, putBackScript, d.uid(), w.dir)
 	if err != nil {
 		return "", fmt.Errorf("put back the saved files: %w", err)
 	}

@@ -65,7 +65,7 @@ func (d *Docker) saveMain(ctx context.Context, s WarmSave, volume string) (domai
 		into *string
 		args []string
 	}{{&b.commit, []string{"rev-parse", "HEAD"}}, {&b.from.URL, []string{"config", "--get", "remote.origin.url"}}} {
-		out, err := d.run(ctx, append([]string{"exec", "-u", BoxUID, b.name, "git", "-C", domain.Tree(s.Dir)}, read.args...)...)
+		out, err := d.run(ctx, append([]string{"exec", "-u", d.uid(), b.name, "git", "-C", domain.Tree(s.Dir)}, read.args...)...)
 		if err != nil {
 			return domain.WarmState{}, err
 		}

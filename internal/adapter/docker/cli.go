@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -14,9 +15,18 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// command is a docker CLI command aimed at the configured daemon.
+func (d *Docker) command(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	if d.cfg.DockerHost != "" {
+		cmd.Env = append(os.Environ(), "DOCKER_HOST="+d.cfg.DockerHost)
+	}
+	return cmd
+}
+
 func (d *Docker) run(ctx context.Context, args ...string) (string, error) {
 	var out, errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd := d.command(ctx, args...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
 		return out.String(), &cliError{args: strings.Join(args[:min(2, len(args))], " "), err: err, stderr: strings.TrimSpace(errOut.String())}
