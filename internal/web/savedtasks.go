@@ -41,6 +41,9 @@ type savedTasksView struct {
 	New    newTaskForm
 	// Watching says the list shows who watches each saved task, which takes a Notify.
 	Watching bool
+	// Stamp is the state of the task table the list was read from, which the stream tells changes against. It is empty
+	// without tasks.
+	Stamp string
 }
 
 // newTaskForm is the New saved task control: open with the name typed and what is wrong with it after a refusal.
@@ -93,13 +96,21 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 		return savedTasksView{}, err
 	}
 	v := savedTasksView{Page: s.pageData(r), Rows: make([]savedRow, len(entries)), CanNew: s.deps.TaskSpecs != nil, NoInstall: len(seen) == 0, Watching: s.deps.Notify != nil}
+	if v.Stamp, err = s.taskStampOf(ctx); err != nil {
+		return v, err
+	}
+	return v, s.fillSavedRows(ctx, &v, entries)
+}
+
+// fillSavedRows reads each saved task's watchers and last run into its row, and counts the runs of the last day.
+func (s *server) fillSavedRows(ctx context.Context, v *savedTasksView, entries []specEntry) error {
 	book, err := s.watchBookOf(ctx)
 	if err != nil {
-		return v, err
+		return err
 	}
 	lasts, err := s.lastListings(ctx, len(entries))
 	if err != nil {
-		return v, err
+		return err
 	}
 	now := s.now()
 	for i, e := range entries {
@@ -108,7 +119,7 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 		if ran && e.Name != "" {
 			last, err := s.lastRunAt(ctx, l, now)
 			if err != nil {
-				return v, err
+				return err
 			}
 			row.Last = &last
 			v.Ran += btoi(now.Sub(l.Task.CreatedAt) < 24*time.Hour)
@@ -116,7 +127,7 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 		row.Watch = book.savedCell(e, row.Starts)
 		v.Rows[i] = row
 	}
-	return v, nil
+	return nil
 }
 
 // savedRowOf is the row of a saved task, or of a file that holds none, before its last run.

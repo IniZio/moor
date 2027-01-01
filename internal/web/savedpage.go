@@ -32,9 +32,12 @@ type savedPageView struct {
 	Slug, Name, Version string
 	// VersionN is the version the page was read at: the base a delete names. CanDelete is false for a service token,
 	// which only reads.
-	VersionN      int
-	CanDelete     bool
-	Tab           string
+	VersionN  int
+	CanDelete bool
+	Tab       string
+	// Stamp is the state of the task table the Runs tab was read from, which the stream tells changes against; empty
+	// on the other tabs.
+	Stamp         string
 	Starts        startsView
 	RunsOn, Agent string
 	AgentDefault  bool
@@ -197,6 +200,12 @@ func (s *server) fillRuns(ctx context.Context, v *savedPageView, spec domain.Tas
 	limit := 1
 	if show {
 		limit = maxPageRuns
+	}
+	var err error
+	if show {
+		if v.Stamp, err = s.taskStampOf(ctx); err != nil {
+			return err
+		}
 	}
 	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{Spec: spec.Name, Limit: limit, Sight: sightOf(ctx)})
 	if err != nil {

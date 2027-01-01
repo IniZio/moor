@@ -151,8 +151,8 @@ templ savedTasksPage(v savedTasksView) {
 					{ domain.NoInstallation }
 				</p>
 			}
-			if v.Watching {
-				<span hidden hx-get="/task-specs" hx-trigger="watches from:body" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></span>
+			if v.Stamp != "" {
+				@taskStream(taskStreamOf{Stamp: v.Stamp, Href: "/task-specs", Select: "#main", Also: "watches from:body"})
 			}
 			@savedRows(v.Rows, v.Watching)
 		</div>

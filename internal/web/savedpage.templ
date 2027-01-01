@@ -36,7 +36,10 @@ templ savedTaskPage(v savedPageView) {
 					}
 				</dl>
 			</header>
-			<div role="tabpanel" aria-label={ v.Tab } class="mo-sv-panel">
+			if v.Stamp != "" {
+				@taskStream(taskStreamOf{Stamp: v.Stamp, Href: v.href("runs"), Select: "#sv-panel", Oob: "#sv-tabs"})
+			}
+			<div role="tabpanel" id="sv-panel" aria-label={ v.Tab } class="mo-sv-panel">
 				switch {
 					case v.Tab == "versions":
 						@savedVersions(v)
@@ -54,7 +57,7 @@ templ savedTaskPage(v savedPageView) {
 }
 
 templ savedTabs(v savedPageView) {
-	<nav class="os-tabs mo-sv-tabs" data-variant="segmented" data-size="sm" aria-label="Saved task">
+	<nav class="os-tabs mo-sv-tabs" id="sv-tabs" data-variant="segmented" data-size="sm" aria-label="Saved task">
 		<div class="os-tabs-list">
 			@savedTab(v, "runs", "Runs", strconv.Itoa(v.RunCount))
 			@savedTab(v, "prompt", "Prompt", "")

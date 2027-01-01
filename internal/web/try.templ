@@ -100,85 +100,91 @@ templ comparePage(p page, v compareView) {
 				<p class="pl-6 font-mono text-sm text-muted">{ v.Head }</p>
 				@trySave(v.ID, v.SavedAs, v.SaveAs, v.HomeNote, false)
 			</div>
-			<section class={ clipPanel, "@container" } id="compare">
-				<div class={ boxHeadClass }><b>{ v.Delta }</b></div>
-				<div class={ boxSubClass }><span class="text-muted">{ v.Note }</span></div>
-				for _, s := range v.Starts {
-					<div class={ boxSubClass }><span class="text-muted">{ s }</span></div>
-				}
-				<div>
-					<div class={ compareRowClass + " text-sm text-faint" }>
-						<span class="hidden @4xl:block">Case</span>
-						<span>Arm</span>
-						<span>Verdict</span>
-						<span>Steps</span>
-						<span>Tokens</span>
-						<span>Min</span>
-						<span>Asks</span>
-						<span>Refusals</span>
-						<span class="hidden @4xl:contents">
-							<span>Tasks</span>
-							<span>Commits</span>
-							<span>Pull requests</span>
-							<span>Proposals</span>
-						</span>
-						<span class="empty:hidden"></span>
-					</div>
-					for _, r := range v.Rows {
-						<div class={ compareRowClass, templ.KV("[&:not(:first-child)]:border-t [&:not(:first-child)]:border-t-line-strong", r.Case != "") } data-row={ r.Task }>
-							<span class={ compareCaseClass }>{ r.Case }</span>
-							<span>{ r.Arm }</span>
-							<span class={ templ.KV("font-semibold text-bad", r.Verdict == "fail") }>{ r.Verdict }</span>
-							<span class="tabular-nums">{ r.Steps }</span>
-							<span class="tabular-nums">{ r.Tokens }</span>
-							<span class="tabular-nums">{ r.Min }</span>
-							<span class="tabular-nums">{ r.Asks }</span>
-							<span class="tabular-nums">{ r.Refusals }</span>
-							<span class={ compareCountsClass }>
-								for _, c := range r.Counts {
-									@countCell(c)
-								}
-							</span>
-							<span class={ compareLinkClass }>
-								if r.Failed {
-									<a class={ lnkClass } href={ templ.SafeURL(r.Href + "/agent") }>Transcript</a>
-								}
-							</span>
-						</div>
+			if v.Stamp != "" {
+				@taskStream(taskStreamOf{Stamp: v.Stamp, Href: "/tries/" + v.ID, Select: "#arms"})
+			}
+			<div class="contents" id="arms">
+				<section class={ clipPanel, "@container" } id="compare">
+					<div class={ boxHeadClass }><b>{ v.Delta }</b></div>
+					<div class={ boxSubClass }><span class="text-muted">{ v.Note }</span></div>
+					for _, s := range v.Starts {
+						<div class={ boxSubClass }><span class="text-muted">{ s }</span></div>
 					}
-				</div>
-			</section>
-			if len(v.Agree) > 0 {
-				<section class={ clipPanel } id="agreement">
-					for _, g := range v.Agree {
-						<div class={ boxHeadClass }><b>{ g.Title }</b> <span class="font-normal text-muted">{ g.Totals }</span>
-							for _, s := range g.Silent {
-								<a class={ lnkClass } href={ templ.URL(s.Href) }>{ s.Word }</a>
-							}
+					<div>
+						<div class={ compareRowClass + " text-sm text-faint" }>
+							<span class="hidden @4xl:block">Case</span>
+							<span>Arm</span>
+							<span>Verdict</span>
+							<span>Steps</span>
+							<span>Tokens</span>
+							<span>Min</span>
+							<span>Asks</span>
+							<span>Refusals</span>
+							<span class="hidden @4xl:contents">
+								<span>Tasks</span>
+								<span>Commits</span>
+								<span>Pull requests</span>
+								<span>Proposals</span>
+							</span>
+							<span class="empty:hidden"></span>
 						</div>
-						if len(g.Rows) > 0 {
-							<div class={ agreeRowClass + " text-sm text-faint" }>
-								<span class="min-w-0 flex-1">Case</span>
-								for i := range g.Rows[0].Words {
-									<span class="w-20 flex-none">{ "Run " + strconv.Itoa(i+1) }</span>
+						for _, r := range v.Rows {
+							<div class={ compareRowClass, templ.KV("[&:not(:first-child)]:border-t [&:not(:first-child)]:border-t-line-strong", r.Case != "") } data-row={ r.Task }>
+								<span class={ compareCaseClass }>{ r.Case }</span>
+								<span>{ r.Arm }</span>
+								<span class={ templ.KV("font-semibold text-bad", r.Verdict == "fail") }>{ r.Verdict }</span>
+								<span class="tabular-nums">{ r.Steps }</span>
+								<span class="tabular-nums">{ r.Tokens }</span>
+								<span class="tabular-nums">{ r.Min }</span>
+								<span class="tabular-nums">{ r.Asks }</span>
+								<span class="tabular-nums">{ r.Refusals }</span>
+								<span class={ compareCountsClass }>
+									for _, c := range r.Counts {
+										@countCell(c)
+									}
+								</span>
+								<span class={ compareLinkClass }>
+									if r.Failed {
+										<a class={ lnkClass } href={ templ.SafeURL(r.Href + "/agent") }>Transcript</a>
+									}
+								</span>
+							</div>
+						}
+					</div>
+				</section>
+				if len(v.Agree) > 0 {
+					<section class={ clipPanel } id="agreement">
+						for _, g := range v.Agree {
+							<div class={ boxHeadClass }>
+								<b>{ g.Title }</b> <span class="font-normal text-muted">{ g.Totals }</span>
+								for _, s := range g.Silent {
+									<a class={ lnkClass } href={ templ.URL(s.Href) }>{ s.Word }</a>
 								}
 							</div>
-							for _, r := range g.Rows {
-								<div class={ agreeRowClass }>
-									<span class="min-w-0 flex-1 truncate">{ r.Case }</span>
-									for _, w := range r.Words {
-										if w.Href != "" {
-											<a class={ lnkClass + " w-20 flex-none" } href={ templ.URL(w.Href) }>{ w.Word }</a>
-										} else {
-											<span class="w-20 flex-none text-faint">{ w.Word }</span>
-										}
+							if len(g.Rows) > 0 {
+								<div class={ agreeRowClass + " text-sm text-faint" }>
+									<span class="min-w-0 flex-1">Case</span>
+									for i := range g.Rows[0].Words {
+										<span class="w-20 flex-none">{ "Run " + strconv.Itoa(i+1) }</span>
 									}
 								</div>
+								for _, r := range g.Rows {
+									<div class={ agreeRowClass }>
+										<span class="min-w-0 flex-1 truncate">{ r.Case }</span>
+										for _, w := range r.Words {
+											if w.Href != "" {
+												<a class={ lnkClass + " w-20 flex-none" } href={ templ.URL(w.Href) }>{ w.Word }</a>
+											} else {
+												<span class="w-20 flex-none text-faint">{ w.Word }</span>
+											}
+										}
+									</div>
+								}
 							}
 						}
-					}
-				</section>
-			}
+					</section>
+				}
+			</div>
 			if len(v.Diff) > 0 {
 				<section class={ clipPanel }>
 					<div class={ boxHeadClass }><b>{ "Saved task " + v.Cand + " over " + v.Base }</b></div>
