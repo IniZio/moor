@@ -71,11 +71,12 @@ func TestTheBoxTabRunsAShellThatOutlivesATabSwitchAndLeavingThePageEndsIt(t *tes
 		t.Errorf("after the page's redraws the status line says %q", k)
 	}
 	ab("screenshot", filepath.Join(shots, "box-shell-resized.png"))
-	if !strings.Contains(inBox(), "bash -l") {
-		t.Fatalf("no login shell in the Box:\n%s", inBox())
+	personShell := regexp.MustCompile(`(?m)^/bin/bash$`)
+	if !personShell.MatchString(inBox()) {
+		t.Fatalf("no session shell in the Box:\n%s", inBox())
 	}
 
-	shells := func() string { return mustRun(t, "docker", "exec", l.name("box"), "pgrep", "-f", "bash -l") }
+	shells := func() string { return mustRun(t, "docker", "exec", l.name("box"), "pgrep", "-f", "^/bin/bash$") }
 	before := shells()
 	ab("keyboard", "type", "echo still-here")
 	ab("press", "Enter")
@@ -100,7 +101,7 @@ func TestTheBoxTabRunsAShellThatOutlivesATabSwitchAndLeavingThePageEndsIt(t *tes
 	ab("screenshot", filepath.Join(shots, "box-shell-after-agent.png"))
 
 	ab("open", page+"/agent")
-	eventually(t, 30*time.Second, "the shell ended in the Box", func() bool { return !strings.Contains(inBox(), "bash -l") })
+	eventually(t, 30*time.Second, "the shell ended in the Box", func() bool { return !personShell.MatchString(inBox()) })
 	l.cancel(t)
 }
 
