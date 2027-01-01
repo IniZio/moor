@@ -35,8 +35,8 @@ type told struct {
 // segment is a person's line in the agent's log and what the log told after it, up to the next person's line.
 type segment struct {
 	review bool
-	// last is the agent's last message, nil for none, and replied says the last tool row at or before it is a completed
-	// call of the reply tool: the agent said it already.
+	// last is the agent's last message, nil for none, and replied says a completed call of the reply tool is the last tool
+	// row before it or a row after it: the agent said it already.
 	last    *told
 	replied bool
 	reply   bool
@@ -45,6 +45,9 @@ type segment struct {
 func (s *segment) add(t told) {
 	if t.tool {
 		s.reply = t.reply
+		if t.reply && s.last != nil {
+			s.replied = true
+		}
 		return
 	}
 	s.last, s.replied = &t, s.reply
@@ -60,8 +63,8 @@ func (s segment) answer(after int64) (Answer, bool) {
 
 // Answers are the answers of the segments of the agent's log in rows below seq end, in the log's order, each whose
 // message's row lies above seq after. A segment is a person's line, which the log tells of a line typed, an ask's answer
-// or a line moor typed, and the rows after it up to the next one. Its answer is the agent's last message in it, unless the
-// last tool row at or before that message is a completed call of the reply tool. A segment the review prompt began has
+// or a line moor typed, and the rows after it up to the next one. Its answer is the agent's last message in it, unless a
+// completed call of the reply tool is the last tool row before that message or comes after it. A segment the review prompt began has
 // none. The rows are read in the log's own time, since a row whose save failed is sent again later.
 func Answers(rows []EventRow, after, end int64) []Answer {
 	var out []Answer

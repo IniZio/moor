@@ -77,6 +77,19 @@ func TestAReplyThenAClosingLineLeavesOnlyTheReply(t *testing.T) {
 	g.wantThread("Changed the copy.", "All green.")
 }
 
+// The agent writes its answer, then calls the reply tool with it: the reply is the one post.
+func TestAWordsThenReplyPostsOnce(t *testing.T) {
+	t.Parallel()
+	g := newThreadRig(t)
+	g.answered()
+	g.transcribed("status?")
+	g.agentSaid("All green.")
+	g.reply("All green.")
+	g.replyCall(domain.ToolCompleted)
+	g.turnEnds(2)
+	g.wantThread("Changed the copy.", "All green.")
+}
+
 // A turn of tool calls only says nothing, so its end posts nothing.
 func TestATurnOfToolCallsOnlyPostsNothing(t *testing.T) {
 	t.Parallel()
