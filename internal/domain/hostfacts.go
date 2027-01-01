@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
@@ -25,6 +26,31 @@ type HostFacts struct {
 	Linger      bool    `json:"linger"`
 	// Runners is the moor runner services of this user that run here, which would share Docker and its prefix.
 	Runners []string `json:"runners,omitempty"`
+	// Provider says what runs the Boxes: empty for a Docker host, ProviderKube for a Kubernetes cluster.
+	Provider string `json:"provider,omitempty"`
+	// SleepKeeps is true when sleeping a Box keeps its processes, false when sleep loses them.
+	SleepKeeps bool `json:"sleep_keeps"`
+	// Warm is true when the host can save warm states.
+	Warm bool `json:"warm"`
+}
+
+// ProviderKube is the Provider of a Kubernetes host.
+const ProviderKube = "kube"
+
+// UnmarshalJSON reads facts from a runner of any age. A runner that sends neither SleepKeeps nor Warm is a Docker
+// host of before they existed, and keeps both, as every Docker host does.
+func (f *HostFacts) UnmarshalJSON(b []byte) error {
+	type plain HostFacts
+	in := struct {
+		*plain
+		SleepKeeps *bool `json:"sleep_keeps"`
+		Warm       *bool `json:"warm"`
+	}{plain: (*plain)(f)}
+	if err := json.Unmarshal(b, &in); err != nil {
+		return err //nolint:wrapcheck // the caller names what it read
+	}
+	f.SleepKeeps, f.Warm = in.SleepKeeps == nil || *in.SleepKeeps, in.Warm == nil || *in.Warm
+	return nil
 }
 
 // HostLine is one need: whether the host has it, what the person reads, and whether its lack stops every task.
@@ -52,6 +78,10 @@ func gib(b uint64) string { return strconv.FormatFloat(float64(b)/(1<<30), 'f', 
 
 // Lines are the facts in the order a person reads them.
 func (f HostFacts) Lines() []HostLine {
+	kube := f.Provider == ProviderKube
+	if kube {
+		f.Rootless = false // a pod's dockerd runs as root in its own namespace; the open check is for a rootless host
+	}
 	swap := uint64(0)
 	if f.SwapFree != nil {
 		swap = *f.SwapFree
@@ -62,7 +92,7 @@ func (f HostFacts) Lines() []HostLine {
 		}
 		return no
 	}
-	return []HostLine{
+	lines := []HostLine{
 		{"Docker", f.Docker == "", pick(f.Docker == "", "Docker answers for this user",
 			"Docker does not answer for this user ("+f.Docker+"): install Docker, or add this user to the docker group"), true},
 		f.device("/dev/kvm", f.KVM, f.KVMOpen, "turn on KVM (nested virtualisation on a VM)", "add this user to the kvm group"),
@@ -71,13 +101,18 @@ func (f HostFacts) Lines() []HostLine {
 			"free swap "+gib(swap)+", under the "+gib(f.SwapFloor)+" floor: sleeping Boxes are stopped to free it. Add swap"), false},
 		{"processors", f.Processors >= f.CPUFloor, pick(f.Processors >= f.CPUFloor, strconv.Itoa(f.Processors)+" processors, at least the floor of "+strconv.Itoa(f.CPUFloor),
 			strconv.Itoa(f.Processors)+" processors, under the floor of "+strconv.Itoa(f.CPUFloor)+": tasks wait here for free processors"), false},
+	}
+	if kube {
+		return lines
+	}
+	return append(lines, []HostLine{
 		{"user service manager", f.UserManager, pick(f.UserManager, "a systemd user manager answers",
 			"no systemd user manager answers: join runs the runner in its shell, which stops when the shell closes"), false},
 		{"linger", f.Linger, pick(f.Linger, "linger is on: the runner keeps running after you log out",
 			"linger is off: the runner stops when you log out. Run loginctl enable-linger"), false},
 		{"sole use of Docker", len(f.Runners) == 0, pick(len(f.Runners) == 0, "no other moor runner runs here",
 			strings.Join(f.Runners, ", ")+" already runs a moor runner here and drives the same Docker: remove that host in the portal, which ends its runner, then join again"), true},
-	}
+	}...)
 }
 
 // Stopping is the needs whose lack stops every task, empty when the host can run one.

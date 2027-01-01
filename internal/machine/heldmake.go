@@ -94,13 +94,19 @@ func (c *Control) boxNameFor(ctx context.Context, owner domain.Person, name stri
 // when forRepo, or else why none takes it, in words for the person making the Box: the slot refusal of the fullest host that serves it, or the old
 // runner's when none does.
 func hostForBox(name domain.BoxName, ms []domain.Machine, boxes []domain.Box, now time.Time, forRepo bool) (domain.RunnerID, string) {
+	return hostForBoxStart(name, ms, boxes, now, forRepo, false)
+}
+
+// hostForBoxStart is hostForBox for a Box whose start needs a warm state when needWarm, which a host that cannot save
+// warm states does not take. No Box says so yet, so MakeBox passes false.
+func hostForBoxStart(name domain.BoxName, ms []domain.Machine, boxes []domain.Box, now time.Time, forRepo, needWarm bool) (domain.RunnerID, string) {
 	need := wire.ProtoHeldBox
 	if forRepo {
 		need = wire.ProtoBoxRepo
 	}
 	best, most, old, full, fullSlots := domain.RunnerID(""), 0, "", "", 0
 	for _, m := range ms {
-		free, why := roomForBox(name, m, boxes, now, need)
+		free, why := roomForBox(name, m, boxes, now, need, needWarm)
 		switch {
 		case free > most:
 			best, most = m.ID, free
@@ -123,10 +129,12 @@ type roomRefusal struct {
 }
 
 // roomForBox is the slots m has free for Box name on a runner of proto need or newer, or why it takes none; nothing for a host not linked or about to stop.
-func roomForBox(name domain.BoxName, m domain.Machine, boxes []domain.Box, now time.Time, need int) (int, roomRefusal) {
+func roomForBox(name domain.BoxName, m domain.Machine, boxes []domain.Box, now time.Time, need int, needWarm bool) (int, roomRefusal) {
 	r := m.Room
 	switch {
 	case m.State(now) != domain.MachineLinked || r == nil || r.Updating || r.Draining:
+		return 0, roomRefusal{}
+	case needWarm && m.Can != nil && !m.Can.Warm:
 		return 0, roomRefusal{}
 	case r.Proto < need:
 		return 0, roomRefusal{old: true, text: fmt.Sprintf("No host can make Box %s yet. %s's runner is updating or too old, and the Box can be made once it has updated.", name, cmp.Or(m.Name, string(m.ID)))}
