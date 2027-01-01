@@ -56,7 +56,7 @@ func (t taskScope) addPublish(ctx context.Context, s *server, m *mcp.Server) {
 	}
 	mcp.AddTool(m, &mcp.Tool{Name: "publish", Description: "Publish this task's result: a folder below /share holding a page and the files it links " +
 		"(screenshots, recordings), or one file: at most 256 files, each at most 5 GiB. Each call makes the next version; the same files and line again give the same version. " +
-		"The first publish is the main output: the task answers with it and ends on it. Publish anything else a person should open by itself after it, each with its own name. " +
+		"The first publish is the main output: the task answers with it and ends on it, except a task in a chat thread, which goes on and waits for the next message. Publish anything else a person should open by itself after it, each with its own name. " +
 		rules},
 		func(ctx context.Context, req *mcp.CallToolRequest, in publishArgs) (*mcp.CallToolResult, any, error) {
 			return t.publish(ctx, s, req, in)

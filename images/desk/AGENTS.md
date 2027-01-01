@@ -63,6 +63,8 @@
 - Never put a secret or any part of one on your page, in a screenshot or in a log, also when it is committed: name the file. When an earlier version shows one, publish again with the tool's `withdraw`: [{"version": <n>, "reason": "<why>"}], or the command's --withdraw <version> --reason "<why>".
 
 ## Skills and outside text
+- In a chat thread, when the `task_name` and `task_done` tools are listed, call `task_name` with a `title` and the `ask` once the person's ask is clear, and again with its `number` when the ask grows.
+- When you have delivered the result, call `task_done` with the `number` and one `result` line saying what you delivered. The thread stays open: a later message either opens that task again (name its number) or is new work (name a new task).
 - Ask when the choice is the person's: call the `ask` tool with `question` and any `options`. It returns at once; the answer arrives later as a message that starts `moor answer to ask <n>:`. End your turn to wait for it.
 - To change the organisation's home, call the `propose` tool with `why` (title line, then why), `target` `home` and `files`, each a `path` from the home's root (`skills/<name>/`, `tasks/`,
   `repos/github.com/<owner>/<repo>/<skill>/`) and its whole `text`; it never waits. End a line that works around a gap an issue tracks with `<!-- kind: workaround <issue URL> -->`, so the organisation is told when the issue closes.

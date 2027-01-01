@@ -153,7 +153,9 @@ type Deps struct {
 	Boxes  Boxes
 	Forge  Forge
 	// TaskStarts starts the saved tasks a task's saved task lists. Left nil, the desk is not offered the task_start tool.
-	TaskStarts   TaskStarts
+	TaskStarts TaskStarts
+	// NamedTasks keeps the tasks a thread's agent names. Left nil, the desk is not offered the task_name and task_done tools.
+	NamedTasks   NamedTasks
 	Blocked      BlockedRequests
 	Repositories RepositoryService
 	// App is the GitHub App's public name. Left nil, the repositories screen links no install page.

@@ -97,6 +97,10 @@ const (
 	PhaseSlackFailed = "Slack not posted"
 	// PhaseTaskStarted says the task started another, by its detail: its number and the saved task's name.
 	PhaseTaskStarted = "started task"
+	// PhaseNamed says a thread's agent named or renamed one of its tasks, and PhaseNamedDone that it finished one. Each
+	// detail is the task's number and title.
+	PhaseNamed     = "task named"
+	PhaseNamedDone = "task done"
 	// PhaseTaskRefused says the task asked to start a task and was refused. Its detail is RefusedStartDetail: the name it
 	// asked for, then the reason.
 	PhaseTaskRefused = "task start refused"

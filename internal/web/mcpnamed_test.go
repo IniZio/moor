@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -83,26 +85,28 @@ func TestTaskNameAndDoneGiveARefusalAsAnError(t *testing.T) {
 	}
 }
 
+func offersNamedTools(t *testing.T, srv *httptest.Server) bool {
+	t.Helper()
+	cs, err := desk(t, srv, "task.seven", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(name string) bool {
+		return slices.ContainsFunc(tools.Tools, func(tl *mcp.Tool) bool { return tl.Name == name })
+	}
+	return has("task_name") && has("task_done")
+}
+
 func TestTaskNameIsOnlyOfferedWhereThePortalKeepsNamedTasks(t *testing.T) {
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Terms: holderTerms{}, Tasks: oneTask{t: forgeTask()}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for srv, want := range map[*httptest.Server]bool{timedServer(t, h): false, namedPortal(t, &fakeNamed{}): true} {
-		cs, err := desk(t, srv, "task.seven", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tools, err := cs.ListTools(context.Background(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var names []string
-		for _, tl := range tools.Tools {
-			names = append(names, tl.Name)
-		}
-		if got := slices.Contains(names, "task_name") && slices.Contains(names, "task_done"); got != want {
-			t.Errorf("offered %v, want %v in %v", got, want, names)
-		}
+	if offersNamedTools(t, timedServer(t, h)) || !offersNamedTools(t, namedPortal(t, &fakeNamed{})) {
+		t.Error("the tools must be offered only where the portal keeps named tasks")
 	}
 }
