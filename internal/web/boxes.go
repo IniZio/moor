@@ -51,6 +51,7 @@ func (s *server) boxListRoutes(r chi.Router) {
 		r.Post("/api/boxes/{ref}/sleep", s.actOnBox(s.deps.HeldBoxes.SleepHeldBox))
 		r.Post("/api/boxes/{ref}/start", s.actOnBox(s.deps.HeldBoxes.StartHeldBox))
 	}
+	s.boxPageRoutes(r)
 	if s.deps.BoxSpecs != nil {
 		r.Get("/api/boxes/{ref}/spec", s.boxSpec)
 		r.Put("/api/boxes/{ref}/spec", s.saveBoxSpec)
@@ -78,6 +79,8 @@ type boxRowView struct {
 	SleepAfter, Repo string
 	// Slept says its owner put the asleep Box to sleep, so ssh into it is refused and only Start wakes it.
 	Slept bool
+	// box is the state of a task's Box, as its rows tell it.
+	box domain.BoxState
 }
 
 // boxGlyphKinds is the glyph before the state word, as stateGlyph draws it.
@@ -113,6 +116,11 @@ func (s *server) boxRows(ctx context.Context) ([]boxRowView, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list Boxes: %w", err)
 	}
+	return s.rowsOf(ctx, tasks)
+}
+
+// rowsOf is the Boxes list of the tasks the sight sees, then every held Box.
+func (s *server) rowsOf(ctx context.Context, tasks []domain.BoxedTask) ([]boxRowView, error) {
 	listed := domain.ListedBoxes(tasks)
 	held, err := s.heldBoxes(ctx)
 	if err != nil {
@@ -132,7 +140,7 @@ func (s *server) boxRows(ctx context.Context) ([]boxRowView, error) {
 		out[i] = boxRowView{
 			Name: b.SSH(), Box: b.Box.Name, Task: string(t.ID), Title: taskTitle(t), Key: t.StartedBy,
 			By: names.label(t.StartedBy), ByFull: names.of(t.StartedBy), Login: names.login(t.StartedBy),
-			Host: cmp.Or(hosts[t.Runner], string(t.Runner)), State: boxShellStates[state].word, Kind: boxGlyphKinds[state],
+			Host: cmp.Or(hosts[t.Runner], string(t.Runner)), State: boxShellStates[state].word, Kind: boxGlyphKinds[state], box: state,
 		}
 		if state == domain.BoxAsleep {
 			out[i].Note = boxWakes + "."
@@ -205,7 +213,7 @@ func (s *server) boxesPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, boxesScreen(s.settingsPageData(r), rows, s.installLine(), s.deps.HeldBoxes != nil, s.repoMenuOf(r.Context())))
+	render(w, r, http.StatusOK, boxesScreen(s.pageData(r), rows, s.installLine(), s.deps.HeldBoxes != nil, s.repoMenuOf(r.Context())))
 }
 
 type jsonBox struct {
@@ -390,7 +398,8 @@ func (s *server) actOnBox(act func(context.Context, domain.Person, string) error
 	}
 }
 
-// deleteBox deletes a held Box by its id or by a name the signed-in person holds; only its owner may.
+// deleteBox deletes a held Box by its id or by a name the signed-in person holds; only its owner may. The page goes to
+// the Boxes list, as the Box's own page is gone with it.
 func (s *server) deleteBox(w http.ResponseWriter, r *http.Request) {
 	ref := chi.URLParam(r, "ref")
 	err := s.deps.HeldBoxes.DeleteBox(r.Context(), personOf(r.Context()), ref)
@@ -403,7 +412,7 @@ func (s *server) deleteBox(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, r, err)
 	case isHTMX(r):
-		w.Header().Set("HX-Refresh", "true")
+		w.Header().Set("HX-Redirect", "/boxes")
 		w.WriteHeader(http.StatusOK)
 	default:
 		w.WriteHeader(http.StatusNoContent)

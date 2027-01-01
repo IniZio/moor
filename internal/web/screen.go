@@ -139,6 +139,57 @@ func (s *server) screenAddressFor(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, screenAddressReply{Address: s.screenAddress(p, s.now().Add(screenLife)), Steer: mode == screenSteer})
 }
 
+// heldScreenAddress serves POST /api/boxes/{ref}/screen/address?mode= to whoever sees the held Box ref names: an
+// address of its screen, which the Box page's viewer connects with once. Mode steer, which takes the screen over, is
+// made for the Box's maker alone.
+func (s *server) heldScreenAddress(w http.ResponseWriter, r *http.Request) {
+	mode := screenMode(cmp.Or(r.URL.Query().Get("mode"), string(screenWatch)))
+	if mode != screenWatch && mode != screenSteer {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "mode is watch or steer"})
+		return
+	}
+	b, ok := s.heldScreenAsk(w, r, mode)
+	if !ok {
+		return
+	}
+	p := screenPass{Person: personOf(r.Context()), Task: b.Key, Box: domain.MainBox, Mode: mode}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, screenAddressReply{Address: s.screenAddress(p, s.now().Add(screenLife)), Steer: mode == screenSteer})
+}
+
+// heldScreenHand serves POST /api/boxes/{ref}/screen/hand?saw=take|back to the held Box's maker, as a task's strip
+// asks it: whether to act, by who holds the Box's screen seat here.
+func (s *server) heldScreenHand(w http.ResponseWriter, r *http.Request) {
+	saw := r.URL.Query().Get("saw")
+	if saw != "take" && saw != "back" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "saw is take or back"})
+		return
+	}
+	b, ok := s.heldScreenAsk(w, r, screenSteer)
+	if !ok {
+		return
+	}
+	holder, _ := s.screenSeat.Holder(b.Key)
+	writeJSON(w, http.StatusOK, map[string]bool{"act": (holder == personOf(r.Context())) == (saw == "back")})
+}
+
+// heldScreenAsk is the held Box a screen ask of mode names, refusing a Box the person does not see and steer to anyone
+// but the Box's maker.
+func (s *server) heldScreenAsk(w http.ResponseWriter, r *http.Request, mode screenMode) (domain.Box, bool) {
+	b, err := s.seenHeld(r.Context(), chi.URLParam(r, "ref"))
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		http.NotFound(w, r)
+	case err != nil:
+		serverError(w, r, err)
+	case mode == screenSteer && b.Allows(personOf(r.Context()), domain.ActEnter) != nil:
+		refusal(w, r, http.StatusForbidden, msgNotMaker)
+	default:
+		return b, true
+	}
+	return domain.Box{}, false
+}
+
 // screenViewerPolicy sandboxes the viewer even outside the tab's frame, to the portal's own scripts, socket and pages.
 const screenViewerPolicy = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src data: blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts"
 

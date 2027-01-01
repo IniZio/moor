@@ -3,11 +3,16 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/go-chi/chi/v5"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -83,7 +88,11 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 		}
 	}()
 	go ping(ctx, c)
-	shellIn(ctx, c, st)
+	var in io.Writer = st
+	if domain.IsHeldBox(id) && s.deps.HeldBoxes != nil {
+		in = usedWriter{w: st, used: func() { s.deps.HeldBoxes.BoxUsed(ctx, id) }}
+	}
+	shellIn(ctx, c, in)
 }
 
 // boxHolder says where the task's Box asked is served, here or at the holder another replica named, and refuses a Box
@@ -96,11 +105,15 @@ func (s *server) boxHolder(ctx context.Context, id domain.TaskID, asked string) 
 	return holder, here, err
 }
 
-// runsBox refuses, with why, a shell in a Box the task's rows do not tell as running. An empty name is main.
+// runsBox refuses, with why, a shell in a Box the task's rows do not tell as running. An empty name is main. A held
+// Box's key is asked of its own row, which has main alone.
 func (s *server) runsBox(ctx context.Context, id domain.TaskID, asked string) error {
 	name, err := domain.ParseBoxName(asked)
 	if err != nil {
 		return &wire.Error{Code: wire.CodeRefused, Msg: err.Error()}
+	}
+	if domain.IsHeldBox(id) {
+		return s.heldRuns(ctx, id, name)
 	}
 	rows, err := s.eventsAfter(ctx, id, 0)
 	if err != nil {
@@ -110,6 +123,87 @@ func (s *server) runsBox(ctx context.Context, id domain.TaskID, asked string) er
 		return &wire.Error{Code: wire.CodeRefused, Msg: why}
 	}
 	return nil
+}
+
+// heldRuns refuses, with why, the screen or a shell of the held Box of key unless it runs: one asleep says Start wakes
+// it, so the tab says so at once rather than wait on a Box that is not there.
+func (s *server) heldRuns(ctx context.Context, key domain.TaskID, name domain.BoxName) error {
+	b, ok := s.heldBox(ctx, key)
+	switch {
+	case !ok || b.State == domain.HeldBoxDeleted:
+		return &wire.Error{Code: wire.CodeRefused, Msg: "this Box is gone"}
+	case name != domain.MainBox:
+		return &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("Box %s has no Box %s", b.Name, name)}
+	case b.State != domain.HeldBoxRunning:
+		return &wire.Error{Code: wire.CodeRefused, Msg: heldAsleepWords(b)}
+	}
+	return nil
+}
+
+// heldAsleepWords is why the held Box b shows no screen or shell now: asleep, which Start wakes, or what else it is.
+func heldAsleepWords(b domain.Box) string {
+	if b.State == domain.HeldBoxAsleep {
+		return fmt.Sprintf("Box %s is asleep, Start wakes it", b.Name)
+	}
+	return strings.TrimSuffix(heldNotRunning(b), ".")
+}
+
+// msgNotMaker is the refusal of a shell in, or a take-over of, a held Box to anyone but its maker.
+const msgNotMaker = "Only the person who made this Box can open a shell in it or take over its screen."
+
+// heldShell serves GET /api/boxes/{ref}/shell to the maker of the held Box ref names: a websocket on a shell of its own
+// in the Box, as a task's Box tab opens one. Anyone else is refused before the upgrade; a Box that does not run is told
+// as the shell's end. When another replica holds the link, the connection hops there.
+func (s *server) heldShell(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	b, err := s.seenHeld(ctx, chi.URLParam(r, "ref"))
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		http.NotFound(w, r)
+		return
+	case err != nil:
+		serverError(w, r, err)
+		return
+	case b.Allows(personOf(ctx), domain.ActEnter) != nil:
+		refuse(w, r, http.StatusForbidden, msgNotMaker)
+		return
+	}
+	holder, here, err := s.boxHolder(ctx, b.Key, string(domain.MainBox))
+	if err == nil && !here {
+		err = s.hop(w, r, holder, "/internal/box-shell/"+string(b.Key))
+	}
+	if err != nil || here {
+		s.shell(w, r, b.Key, err, &websocket.AcceptOptions{OriginPatterns: s.originHosts})
+	}
+}
+
+// seenHeld is the held Box the signed-in person names by ref: any listed Box by its id, or their own by its name, and
+// domain.ErrNotFound for none.
+func (s *server) seenHeld(ctx context.Context, ref string) (domain.Box, error) {
+	all, err := s.heldBoxes(ctx)
+	if err != nil {
+		return domain.Box{}, err
+	}
+	id, _ := strconv.ParseInt(ref, 10, 64)
+	me := personOf(ctx)
+	i := slices.IndexFunc(all, func(b domain.Box) bool { return b.ID == id || b.Owner == me && string(b.Name) == ref })
+	if i < 0 {
+		return domain.Box{}, domain.ErrNotFound
+	}
+	return all[i], nil
+}
+
+// usedWriter tells used of each write that carried bytes: a person's keys going into a held Box are its use.
+type usedWriter struct {
+	w    io.Writer
+	used func()
+}
+
+func (u usedWriter) Write(p []byte) (int, error) {
+	if len(p) > 0 {
+		u.used()
+	}
+	return u.w.Write(p) //nolint:wrapcheck // the shell's own end
 }
 
 // shellIn passes the browser's keys and sizes to the shell until either end goes.

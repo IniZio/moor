@@ -1,0 +1,20 @@
+/* A Box's page: who is here, its tasks and what it may reach at the left, its Screen and Shell at the right. */
+
+@layer components {
+  .mo-box-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px; block-size: 100%; min-block-size: 0; padding: 12px 20px 16px; box-sizing: border-box; }
+  .mo-box-side { min-inline-size: 0; overflow: auto; }
+  .mo-box-side > .os-table { margin-block-end: 18px; }
+  .mo-box-head { margin: 10px 0 4px; font: 600 13px/18px var(--k-font-text); }
+  .mo-box-head > span { font-weight: 400; opacity: 0.6; }
+  .mo-box-via { display: block; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-box-display { display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; min-block-size: 0; }
+  .mo-box-display > .mo-term { flex: 1 1 0; block-size: auto; }
+  .mo-box-display > .mo-term[data-variant='screen'] { flex: none; inline-size: 100%; }
+  .mo-box-acts { display: flex; gap: 6px; }
+  .mo-box-lead { display: inline-flex; align-items: center; gap: 10px; }
+  .mo-box-lead > .mo-st-cell { display: inline-flex; align-items: center; gap: 4px; color: var(--os-text); }
+  @media (max-width: 1023px) {
+    .mo-box-page { grid-template-columns: minmax(0, 1fr); block-size: auto; overflow: visible; }
+    .mo-box-display { min-block-size: 360px; }
+  }
+}
