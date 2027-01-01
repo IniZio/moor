@@ -23,6 +23,9 @@ type noteStore struct {
 	slots  int
 }
 
+// TasksOn is a machine that holds no task, so a link leaves no Box start to ask again.
+func (*noteStore) TasksOn(context.Context, domain.RunnerID) ([]domain.Task, error) { return nil, nil }
+
 func (s *noteStore) NoteSlots(_ context.Context, _ domain.RunnerID, slots int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

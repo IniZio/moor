@@ -13,12 +13,13 @@ import (
 // would otherwise keep its old build until it next links.
 const updateRetry = time.Minute
 
-// offerUpdate names the portal's build and records on the row where it stands. The row says updating before the offer
-// goes out, since the runner answers only once it has waited for the starts in flight and swapped. A runner that takes
-// it restarts, and its next link clears the row; one that refuses is offered it again a minute on.
-func (h *holding) offerUpdate(ctx context.Context, p Peer) {
+// offerUpdate names the portal's build and records on the row where it stands, and says whether the runner took it. The
+// row says updating before the offer goes out. The runner swaps at once and its restart cuts the boots in flight; its
+// next link clears the row, and the portal asks again there for the Box starts the restart cut. One that refuses is
+// offered it again a minute on.
+func (h *holding) offerUpdate(ctx context.Context, p Peer) bool {
 	if h.c.cfg.Releases == nil {
-		return
+		return false
 	}
 	u, note, ok := h.c.cfg.Releases.Update(ctx, p)
 	up := domain.MachineUpdate{Reason: note}
@@ -29,7 +30,7 @@ func (h *holding) offerUpdate(ctx context.Context, p Peer) {
 		h.noteUpdate(ctx, p, domain.MachineUpdate{State: domain.UpdateUpdating, Build: u.Build, Since: h.c.cfg.Clock.Now()})
 		err := call(ctx, h.link, wire.KindUpdate, u, nil)
 		if err == nil || ctx.Err() != nil {
-			return
+			return err == nil
 		}
 		up = domain.MachineUpdate{State: domain.UpdateRefused, Build: u.Build, Reason: reasonOf(err)}
 	}
@@ -39,6 +40,7 @@ func (h *holding) offerUpdate(ctx context.Context, p Peer) {
 		h.updateDue = h.c.cfg.Clock.Now().Add(updateRetry)
 		h.mu.Unlock()
 	}
+	return false
 }
 
 // retryUpdate offers a refused update again once it is due, one offer at a time.
@@ -64,9 +66,11 @@ func (h *holding) noteUpdate(ctx context.Context, p Peer, u domain.MachineUpdate
 }
 
 // offerOnLink offers the runner what it takes once per link: the update first, since a runner that takes it restarts
-// and is told the images on its next link, then the images to fetch.
+// and is told the rest on its next link, then the Box starts a cut left starting, then the images to fetch.
 func (h *holding) offerOnLink(ctx context.Context, p Peer) {
-	h.offerUpdate(ctx, p)
+	if !h.offerUpdate(ctx, p) {
+		h.askCutStarts(ctx)
+	}
 	h.offerImages(ctx)
 }
 
