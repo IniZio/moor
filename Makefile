@@ -169,6 +169,7 @@ scripts-selftest:
 	sh scripts/whole-guard-selftest.sh
 	sh scripts/agent-test-guard-selftest.sh
 	sh scripts/test-map-selftest.sh
+	sh scripts/test-changed-selftest.sh
 	sh scripts/ci-matrix-check.sh
 	sh scripts/docker-scope-selftest.sh
 	sh scripts/clean-images-selftest.sh

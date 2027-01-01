@@ -199,6 +199,21 @@ while IFS='	' read -r d n total regex; do
 	fi
 done <"$tmp/mapped"
 
+lint_pkgs=$(cut -f1 "$tmp/pkgs" | sort -u | sed 's|^|./|')
+if [ -n "$lint_pkgs" ]; then
+	lint_n=$(printf '%s\n' "$lint_pkgs" | wc -l | tr -d ' ')
+	if command -v golangci-lint >/dev/null 2>&1; then
+		# shellcheck disable=SC2086
+		golangci-lint fmt --diff $lint_pkgs || status=1
+		# shellcheck disable=SC2086
+		golangci-lint run --allow-parallel-runners $lint_pkgs || status=1
+	else
+		echo "test-changed: golangci-lint is not installed, so the packages cannot be linted. Run: make setup-golangci-lint" >&2
+		status=1
+	fi
+	did "golangci-lint $lint_n package$([ "$lint_n" -eq 1 ] || echo s)"
+fi
+
 if [ -n "$docker_run" ]; then
 	"$make" --no-print-directory test-docker RUN="$run" || status=1
 	did "make test-docker RUN='$run'"
