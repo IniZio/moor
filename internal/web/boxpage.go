@@ -56,6 +56,8 @@ type hereRow struct {
 // boxTaskRow is a task that works, or worked, in the Box.
 type boxTaskRow struct {
 	Href, Title, State, Kind, By string
+	// Result is the task's lead result and ResultHref where it opens, empty when it has none.
+	Result, ResultHref string
 }
 
 // reachRow is one thing the Box may reach and where that comes from.
@@ -152,14 +154,13 @@ func boxLead(v boxRowView) string {
 func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.BoxedTask) {
 	key, id := domain.HeldBoxKey(v.Row.ID), strconv.FormatInt(v.Row.ID, 10)
 	b, _ := s.heldBox(ctx, key)
-	for _, t := range tasks {
-		if t.Task.InBox != key {
-			continue
-		}
-		v.Tasks = append(v.Tasks, s.taskRowOf(ctx, t.Task))
-		if t.Task.ID == b.Task {
-			v.Here = append(v.Here, s.agentHere(ctx, t.Task))
-			v.Reach = append(v.Reach, taskReach(t.Task, b.Repo)...)
+	inBox := tasksIn(tasks, key)
+	listed := s.listingsOf(ctx, inBox)
+	for _, t := range inBox {
+		v.Tasks = append(v.Tasks, s.taskRowOf(ctx, s.listingOf(listed, t)))
+		if t.ID == b.Task {
+			v.Here = append(v.Here, s.agentHere(ctx, t))
+			v.Reach = append(v.Reach, taskReach(t, b.Repo)...)
 		}
 	}
 	if holder, name := s.screenSeat.Holder(key); holder != "" {
@@ -189,7 +190,7 @@ func (s *server) taskBoxPage(ctx context.Context, v *boxPageView, tasks []domain
 		return
 	}
 	t := tasks[i].Task
-	v.Tasks = []boxTaskRow{s.taskRowOf(ctx, t)}
+	v.Tasks = []boxTaskRow{s.taskRowOf(ctx, s.listingOf(s.listingsOf(ctx, []domain.Task{t}), t))}
 	if t.State.Live() {
 		v.Here = append(v.Here, s.agentHere(ctx, t))
 	}
@@ -210,6 +211,17 @@ func (s *server) taskBoxPage(ctx context.Context, v *boxPageView, tasks []domain
 	if !steers {
 		v.Shell.Why = "Only whoever may steer task " + string(t.ID) + " opens a shell in its Box."
 	}
+}
+
+// tasksIn are the tasks that worked in the held Box key.
+func tasksIn(tasks []domain.BoxedTask, key domain.TaskID) []domain.Task {
+	var in []domain.Task
+	for _, t := range tasks {
+		if t.Task.InBox == key {
+			in = append(in, t.Task)
+		}
+	}
+	return in
 }
 
 // taskReach is the repository of t, working in a held Box made for own, whose settings the Box reaches while t works:
@@ -242,7 +254,18 @@ func personHere(ctx context.Context, p domain.Person, name string) hereRow {
 	return hereRow{Who: name, Through: "Screen", State: "has the screen", Kind: "working"}
 }
 
-func (s *server) taskRowOf(ctx context.Context, t domain.Task) boxTaskRow {
-	r := rowOf(domain.TaskListing{Task: t}, s.now(), s.namesOf(ctx, t.StartedBy))
-	return boxTaskRow{Href: "/tasks/" + string(t.ID), Title: r.Title, State: r.stateWord(), Kind: r.glyph(), By: r.Who}
+// listingOf is t's listing among listed, or a bare one when the read left it out.
+func (s *server) listingOf(listed map[domain.TaskID]domain.TaskListing, t domain.Task) domain.TaskListing {
+	if l, ok := listed[t.ID]; ok {
+		l.Task = t
+		return l
+	}
+	return domain.TaskListing{Task: t}
+}
+
+func (s *server) taskRowOf(ctx context.Context, it domain.TaskListing) boxTaskRow {
+	t := it.Task
+	r := rowOf(it, s.now(), s.namesOf(ctx, t.StartedBy))
+	text, href := leadResult(it)
+	return boxTaskRow{Href: "/tasks/" + string(t.ID), Title: r.Title, State: r.stateWord(), Kind: r.glyph(), By: r.Who, Result: text, ResultHref: href}
 }

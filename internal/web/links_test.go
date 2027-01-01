@@ -15,6 +15,8 @@ type linkTasks struct {
 	TaskReader
 	t    domain.Task
 	rows []domain.EventRow
+	// outs are the outputs the listing of t carries.
+	outs []domain.Output
 }
 
 func (l linkTasks) Load(context.Context, domain.TaskID) (domain.Task, error) { return l.t, nil }
@@ -40,8 +42,11 @@ func (linkTasks) TaskCounts(context.Context, domain.Sight) ([]domain.RepoTaskCou
 	return nil, nil
 }
 
-func (linkTasks) ListTasks(context.Context, domain.TaskFilter) (domain.TaskList, error) {
-	return domain.TaskList{}, nil
+func (l linkTasks) ListTasks(context.Context, domain.TaskFilter) (domain.TaskList, error) {
+	if len(l.outs) == 0 {
+		return domain.TaskList{}, nil
+	}
+	return domain.TaskList{Items: []domain.TaskListing{{Task: l.t, Outputs: l.outs}}}, nil
 }
 
 // forgeEvents reads events the way a forge's adapter does, with the addresses it makes.

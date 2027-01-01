@@ -94,8 +94,8 @@ templ hereTable(rows []hereRow) {
 templ boxTasksTable(rows []boxTaskRow) {
 	@boxSectionHead("Tasks", len(rows))
 	<table class="os-table mo-st-machines" data-rows="lined" data-density="compact" aria-label="Tasks">
-		<colgroup><col/><col width="140"/><col width="160"/></colgroup>
-		<thead><tr><th scope="col">Task</th><th scope="col">State</th><th scope="col">Asked by</th></tr></thead>
+		<colgroup><col/><col width="140"/><col width="200"/></colgroup>
+		<thead><tr><th scope="col">Task</th><th scope="col">State</th><th scope="col">Result</th></tr></thead>
 		<tbody>
 			if len(rows) == 0 {
 				<tr><td colspan="3" data-part="line" data-kind="muted">No task has worked in this Box yet.</td></tr>
@@ -109,7 +109,11 @@ templ boxTasksTable(rows []boxTaskRow) {
 							<span class="mo-st-state-word">{ t.State }</span>
 						</span>
 					</td>
-					<td data-part="meta" data-kind="muted">{ t.By }</td>
+					if t.ResultHref != "" {
+						<td data-part="line" data-truncate><a class="mo-st-link" href={ templ.SafeURL(t.ResultHref) }>{ t.Result }</a></td>
+					} else {
+						<td data-part="line" data-kind="muted">—</td>
+					}
 				</tr>
 			}
 		</tbody>
