@@ -1,0 +1,38 @@
+#!/bin/sh
+# PID 1 of the Box pod's VM. docker-init (tini) reaps orphans and runs the rest of this script as its child.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[ "${1:-}" = guest ] || exec /usr/local/bin/docker-init -- /sbin/moor-init guest
+mount -t proc proc /proc; mount -t sysfs sys /sys; mountpoint -q /dev || mount -t devtmpfs dev /dev
+mkdir -p /dev/pts /dev/shm; mount -t devpts devpts /dev/pts; mount -t tmpfs tmpfs /dev/shm
+mount -t tmpfs tmpfs /run; mount -t tmpfs tmpfs /tmp; mount -t cgroup2 cgroup2 /sys/fs/cgroup
+hostname boxvm
+for m in overlay bridge br_netfilter veth nf_tables nft_compat nft_chain_nat nft_masq nf_nat nf_conntrack xt_addrtype \
+	xt_MASQUERADE xt_conntrack xt_nat xt_mark xt_comment xt_multiport ip_tables iptable_nat iptable_filter iptable_mangle \
+	iptable_raw ip6_tables ip6table_nat ip6table_filter vmw_vsock_virtio_transport; do
+	/sbin/modprobe $m 2>/dev/null || echo "moor-init: modprobe $m failed"
+done
+resize2fs /dev/vda >/dev/null 2>&1 || echo "moor-init: resize2fs failed"
+ip link set lo up; ip link set eth0 up; ip addr add 192.168.249.2/24 dev eth0; ip route add default via 192.168.249.1
+dns=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^moor.dns=//p')
+echo "nameserver ${dns:-1.1.1.1}" >/etc/resolv.conf
+boxhost-entry.sh >/var/log/dockerd.log 2>&1 &
+docker=$!
+socat -t 86400 VSOCK-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock &
+echo "moor-init: guest up in $(cut -d' ' -f1 /proc/uptime)s"
+down() {
+	echo "moor-init: $1, stopping dockerd"
+	kill -TERM $docker 2>/dev/null
+	i=0; while kill -0 $docker 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+	sync; mount -o remount,ro / 2>/dev/null
+	echo "moor-init: powering off"
+	poweroff -f
+}
+button=
+for d in /sys/class/input/event*; do
+	[ "$(cat "$d/device/name" 2>/dev/null)" = "Power Button" ] && button=/dev/input/${d##*/} && break
+done
+[ -n "$button" ] || { echo "moor-init: no power button, only dockerd's exit ends the guest"; wait $docker; down "dockerd exited"; }
+trap 'down "power button"' USR1
+(dd if="$button" bs=24 count=1 >/dev/null 2>&1; kill -USR1 $$) &
+wait $docker
+down "dockerd exited"

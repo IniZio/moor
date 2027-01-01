@@ -59,6 +59,7 @@ built internal/web
 none cmd/devseed
 none cmd/fakeslack
 none cmd/testimpact
+none cmd/vmhost
 none internal/adapter/artifacts
 none internal/adapter/yamlfile/schemagen
 none internal/domain/storetest
