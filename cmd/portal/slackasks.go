@@ -183,8 +183,8 @@ func (c *askCards) load(ctx context.Context, id domain.TaskID, ask int64) (domai
 	return t, list[i], nil
 }
 
-// card is the card of the stored ask a of t. Only an open proposal of a repository's settings or a task spec may be
-// decided on it, and only with no refusal and no third option; the card itself offers its buttons only when it shows the
+// card is the card of the stored ask a of t. Only an open proposal of a repository's settings, a task spec or a Box's
+// lines may be decided on it, and only with no refusal and no third option; the card itself offers its buttons only when it shows the
 // whole change.
 func (c *askCards) card(ctx context.Context, t domain.Task, a domain.Ask) slack.Proposal {
 	title, reason, _ := strings.Cut(strings.TrimSpace(a.Text), "\n")
@@ -208,7 +208,9 @@ func (c *askCards) card(ctx context.Context, t domain.Task, a domain.Ask) slack.
 	return p
 }
 
-func onCard(k domain.SpecKind) bool { return k == domain.RepoSpecKind || k.OfTaskSpec() }
+func onCard(k domain.SpecKind) bool {
+	return k == domain.RepoSpecKind || k == domain.BoxKind || k.OfTaskSpec()
+}
 
 // decidedLine is what a decided card says: who applied or dropped it, or the page's words for an Apply gone stale.
 func decidedLine(a domain.Ask) string {

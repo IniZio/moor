@@ -40,14 +40,18 @@ func (d *Decider) Proposal(ctx context.Context, t domain.Task, c domain.SpecChan
 	var diff []domain.DiffLine
 	var err error
 	switch c.Kind() {
-	case domain.SavedTaskKind, domain.TaskSpecKind, domain.BoxKind:
+	case domain.SavedTaskKind, domain.TaskSpecKind:
 		if d.s.deps.TaskSpecs == nil {
 			return ProposalView{}
 		}
 		diff, err = d.s.deps.TaskSpecs.DiffFrom(ctx, c.File, c.Base, c.Text)
-		if c.Kind() != domain.BoxKind {
-			d.s.fillTaskSpec(ctx, t, c, &v)
+		d.s.fillTaskSpec(ctx, t, c, &v)
+	case domain.BoxKind:
+		if d.s.deps.TaskSpecs == nil {
+			return ProposalView{}
 		}
+		diff, err = d.s.deps.TaskSpecs.DiffFrom(ctx, c.File, c.Base, c.Text)
+		v.Access = d.s.boxAccess(ctx, t, c)
 	case domain.RepoSpecKind:
 		if d.s.deps.RepoSpecs == nil {
 			return ProposalView{}

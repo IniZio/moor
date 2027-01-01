@@ -50,17 +50,16 @@ func (a asks) ProposeBox(ctx context.Context, id domain.TaskID, token string, in
 	return domain.BoxProposal{Ask: got, Version: cur.N}, err
 }
 
-// decideBox applies a proposal of a Box's lines as the version after its base, by the Box's maker alone, or drops it.
+// decideBox applies a proposal of a Box's lines as the version after its base, or drops it, by the Box's maker alone.
 func (a asks) decideBox(ctx context.Context, t domain.Task, ask domain.Ask, answer string, by domain.Person) (domain.Ask, error) {
-	switch answer {
-	case domain.DropAnswer:
-		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, domain.AppliedReach{}), by)
-	case domain.ApplyAnswer:
-	default:
+	if answer != domain.ApplyAnswer && answer != domain.DropAnswer {
 		return ask, fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.ApplyAnswer, domain.DropAnswer)
 	}
 	if err := a.boxes.makerOf(ctx, by, ask.Spec.BoxKey()); err != nil {
 		return ask, fmt.Errorf("ask %d of %s: %w: %w", ask.ID, ask.Task, domain.ErrRefused, err)
+	}
+	if answer == domain.DropAnswer {
+		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, domain.AppliedReach{}), by)
 	}
 	w, err := a.sealed(ctx)
 	if err != nil {
