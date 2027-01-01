@@ -1,0 +1,6 @@
+internal/web/static/editor-cm.js linguist-generated
+internal/web/static/term.js linguist-generated
+internal/web/static/boxterm.js linguist-generated
+internal/web/static/screen.js linguist-generated
+internal/web/static/*.min.js linguist-vendored
+internal/web/static/novnc/** linguist-vendored
