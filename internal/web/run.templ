@@ -348,7 +348,7 @@ templ outputRows(v runView) {
 			}
 			for _, o := range v.Outputs {
 				<div class="os-list-item" role="listitem">
-					<a class="os-list-row" href={ outputHref(v, o) } { v.outputAttrs(o)... }>
+					<a class="os-list-row" href={ outputHref(v, o) } { v.outputAttrs(o)... } data-tab={ partResult }>
 						<span class="os-list-leading">@osIcon(o.glyph())</span>
 						<span class="os-list-title">{ v.outputLabel(o) }</span>
 						if o.Key == "" && len(v.Outputs) > 1 {
