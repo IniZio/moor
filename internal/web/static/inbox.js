@@ -37,7 +37,11 @@ moor.behaviour('inbox', (el) => {
     }
   };
   mark();
-  el.addEventListener('htmx:afterSettle', mark);
+  const settled = (e) => (e.target.contains(el) || el.contains(e.target)) && mark();
+  document.addEventListener('htmx:afterSettle', settled);
   document.addEventListener('keydown', keys);
-  return () => document.removeEventListener('keydown', keys);
+  return () => {
+    document.removeEventListener('htmx:afterSettle', settled);
+    document.removeEventListener('keydown', keys);
+  };
 });
