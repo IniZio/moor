@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -55,11 +56,38 @@ func setupNetwork() error {
 	return sh(append([]string{"iptables", "-t", "nat", "-A"}, rule...)...)
 }
 
-// unpack writes the guest disk to dir once, sparse, and grows the file to size; the guest grows its filesystem.
+// diskTarget is the size the guest disk grows to when -disk-size is 0: the volume's free bytes
+// less 5% headroom, rounded down to MiB, and never below the existing size.
+func diskTarget(free, existing int64) int64 {
+	target := free - free/20
+	target -= target % (1 << 20)
+	return max(target, existing)
+}
+
+// volumeRoom is the bytes the disk file may span on dir's volume: what is free plus what the file already holds.
+func volumeRoom(dir, disk string) (int64, error) {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(dir, &fs); err != nil {
+		return 0, fmt.Errorf("statfs: %w", err)
+	}
+	room := int64(fs.Bavail) * int64(fs.Bsize)
+	if st, err := os.Stat(disk); err == nil {
+		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+			room += sys.Blocks * 512
+		}
+	}
+	return room, nil
+}
+
+// unpack writes the guest disk to dir once, sparse, and grows the file to size (0 fits the volume); the guest grows its filesystem.
 func unpack(image, dir string, size int64) (string, error) {
 	disk := filepath.Join(dir, "rootfs.ext4")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("disk dir: %w", err)
+	}
+	room, err := volumeRoom(dir, disk)
+	if err != nil {
+		return "", err
 	}
 	if _, err := os.Stat(disk); errors.Is(err, os.ErrNotExist) {
 		if err := sh("zstd", "-dqf", "--sparse", image, "-o", disk+".part"); err != nil {
@@ -69,16 +97,24 @@ func unpack(image, dir string, size int64) (string, error) {
 			return "", fmt.Errorf("disk: %w", err)
 		}
 	}
+	return disk, growDisk(disk, size, room)
+}
+
+// growDisk extends disk to size, or to what room allows when size is 0; it never shrinks.
+func growDisk(disk string, size, room int64) error {
 	st, err := os.Stat(disk)
 	if err != nil {
-		return "", fmt.Errorf("disk: %w", err)
+		return fmt.Errorf("disk: %w", err)
+	}
+	if size == 0 {
+		size = diskTarget(room, st.Size())
 	}
 	if st.Size() < size {
 		if err := os.Truncate(disk, size); err != nil {
-			return "", fmt.Errorf("grow disk: %w", err)
+			return fmt.Errorf("grow disk: %w", err)
 		}
 	}
-	return disk, nil
+	return nil
 }
 
 // dnsArgs is the guest's kernel command line for the pod's resolv.conf: its first nameserver, and its search domains,
