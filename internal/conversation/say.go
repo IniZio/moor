@@ -19,10 +19,25 @@ func WaitsStart(s domain.State) bool { return s == domain.Queued || s == domain.
 // Say types a person's line here or through the replica that holds the link, and says whether the runner held it for
 // an agent not ready for input; its error reads as why it failed.
 func (s *Service) Say(ctx context.Context, id domain.TaskID, by domain.Person, text string) (bool, error) {
-	return s.reach(ctx, id, by, text, func() (bool, error) {
+	return s.reach(ctx, id, by, text, Peers.SayAt, func() (bool, error) {
 		_, held, err := s.SayHere(ctx, id, by, text)
 		return held, err
 	})
+}
+
+// TypeHere types a line moor wrote for by, such as an ask's answer, into the session on this replica and keeps no
+// message of it: the agent's log copy is its one row. It says whether the runner held it.
+func (s *Service) TypeHere(ctx context.Context, id domain.TaskID, by domain.Person, text string) (bool, error) {
+	return s.typeMoors(ctx, id, by, text, "This line")
+}
+
+// typeMoors is TypeHere, with what naming the line in the note of one that woke its task and was not typed.
+func (s *Service) typeMoors(ctx context.Context, id domain.TaskID, by domain.Person, text, what string) (bool, error) {
+	_, waits, err := s.typeAs(ctx, id, by, text, "")
+	if u, ok := errors.AsType[untyped](err); ok && u.woke {
+		s.noteUntyped(ctx, id, what, u)
+	}
+	return waits != "", err
 }
 
 // SayHere types a line a person said into the session on this replica, and keeps it as a message of the task's
@@ -109,12 +124,12 @@ func (s *Service) HandHeld(ctx context.Context, id domain.TaskID, d domain.Messa
 	}
 }
 
-// reach runs here when this replica holds the task's link, and says text through the one that does otherwise. The
-// error of here reads as why the line failed.
-func (s *Service) reach(ctx context.Context, id domain.TaskID, by domain.Person, text string, here func() (bool, error)) (bool, error) {
+// reach runs here when this replica holds the task's link, and there with the replica that does otherwise. The error
+// of here reads as why the line failed.
+func (s *Service) reach(ctx context.Context, id domain.TaskID, by domain.Person, text string, there sayAt, here func() (bool, error)) (bool, error) {
 	holder, ours, err := s.d.Lines.TermHolder(ctx, id)
 	if err == nil && !ours {
-		return s.d.Peers.SayAt(ctx, holder, id, by, text) //nolint:wrapcheck // the error is what a person reads
+		return there(s.d.Peers, ctx, holder, id, by, text)
 	}
 	held := false
 	if err == nil {

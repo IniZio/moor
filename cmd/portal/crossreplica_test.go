@@ -33,6 +33,7 @@ type crossRig struct {
 	// bHook is replica b's GitHub webhook, and bSlack its Slack reader, which reads as a member of this workspace.
 	bHook   githubtest.Hook
 	bSlack  *inbound.Service
+	bURL    string
 	threads int
 }
 
@@ -55,7 +56,7 @@ func newCrossRig(t *testing.T, opts ...func(*config)) *crossRig {
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	r.m.run(t, r.rep.addr)
-	return &crossRig{roadRig: r, bHook: githubtest.Hook{URL: "http://" + addr + "/hooks/github", Secret: hookSecret}, bSlack: slackOn(t, cfg)}
+	return &crossRig{roadRig: r, bURL: "http://" + addr, bHook: githubtest.Hook{URL: "http://" + addr + "/hooks/github", Secret: hookSecret}, bSlack: slackOn(t, cfg)}
 }
 
 // slackOn is the Slack reader of a replica that holds no machine's link, wired as the portal wires its own.

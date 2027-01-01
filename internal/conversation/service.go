@@ -45,9 +45,14 @@ type Typist interface {
 }
 
 // Peers says a line as by on the replica holder, which holds the task's link, and tells whether the runner held it.
+// SayAt keeps it there as by's message; TypeAt keeps none, for a line moor wrote, such as an ask's answer.
 type Peers interface {
 	SayAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error)
+	TypeAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error)
 }
+
+// sayAt is how a line reaches the replica that holds its task's link: one of the Peers methods, taken only when it does.
+type sayAt func(p Peers, ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error)
 
 // Asks is the asks of a task whose answers are typed.
 type Asks interface {
