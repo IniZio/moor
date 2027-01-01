@@ -26,14 +26,34 @@ import (
 type hostProbe struct {
 	dev, meminfo string
 	processors   int
+	// provider is where tasks run, as -provider says; empty reads as a Docker host.
+	provider string
 }
 
 func thisHost() hostProbe {
 	return hostProbe{dev: "/dev", meminfo: "/proc/meminfo", processors: runtime.NumCPU()}
 }
 
+// readKube is the facts of a Kubernetes host, which say what its task pods can do, not what the runner's own pod has.
+// A task pod runs without /dev/kvm, its sleep deletes the pod and its processes, and no warm state is saved. Its
+// dockerd is the pod's own, so the runner's Docker says nothing here.
+func (p hostProbe) readKube() hostcheck.Facts {
+	tun := filepath.Join(p.dev, "net", "tun")
+	f := hostcheck.Facts{
+		Provider: domain.ProviderKube, Tun: exists(tun), TunOpen: opens(tun),
+		SwapFloor: machine.DefaultSwapFloor, Processors: p.processors, CPUFloor: machine.DefaultCPUFloor,
+	}
+	if b, err := os.ReadFile(p.meminfo); err == nil {
+		f.SwapFree = runner.SwapFree(string(b))
+	}
+	return f
+}
+
 // read is the host's facts against the floors the portal places tasks by.
 func (p hostProbe) read(ctx context.Context) hostcheck.Facts {
+	if p.provider == domain.ProviderKube {
+		return p.readKube()
+	}
 	kvm, tun := filepath.Join(p.dev, "kvm"), filepath.Join(p.dev, "net", "tun")
 	f := hostcheck.Facts{
 		KVM: exists(kvm), KVMOpen: opens(kvm), Tun: exists(tun), TunOpen: opens(tun),
