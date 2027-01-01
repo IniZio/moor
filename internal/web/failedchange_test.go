@@ -57,7 +57,7 @@ func TestEverySignedInPageCarriesTheFailureToastOnceWithItsFourSentencesAndItsSc
 		`data-no-answer="moor did not answer, so this may not be saved. Reload to check."`,
 		`data-refused="moor refused this with status {status}, so nothing was saved."`,
 		`data-failed="moor failed with status {status}, so this may not be saved. Reload to check."`,
-		`data-timeout="0"`, `data-tone="bad"`, `data-failed-text`, `data-failed-signin`, `>Sign in</a>`,
+		`data-timeout="0"`, `data-tone="bad"`, `data-failed-text`, `data-failed-signin`, `href="/signin/start"`, `>Sign in</a>`,
 	} {
 		if !strings.Contains(tmpl, want) {
 			t.Errorf("the failure toast template lacks %s: %s", want, tmpl)

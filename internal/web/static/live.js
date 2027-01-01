@@ -3,9 +3,15 @@
   // been quiet for longer was cut without a word, by a sleep or a network change, and EventSource never notices.
   const quiet = 40000;
   const heard = new Map();
+  let told = false;
   const sentence = () => document.getElementById('failed-change')?.dataset.liveStopped;
-  const stopped = () => document.dispatchEvent(new CustomEvent('moor:failed', { detail: { text: sentence() } }));
+  const stopped = () => {
+    if (told) return;
+    told = true;
+    document.dispatchEvent(new CustomEvent('moor:failed', { detail: { text: sentence() } }));
+  };
   const resumed = () => {
+    told = false;
     const text = [...document.querySelectorAll('#notes [data-failed-text]')].find((el) => el.textContent === sentence());
     text?.closest('.os-toast').querySelector('.os-toast-close').click();
   };
@@ -44,7 +50,10 @@
     heard.delete(source);
     stopped();
   });
-  document.addEventListener('htmx:sseClose', (e) => heard.delete(e.detail.source));
+  document.addEventListener('htmx:sseClose', (e) => {
+    heard.delete(e.detail.source);
+    told = false;
+  });
   setInterval(() => sweep(quiet), 5000);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && sweep(20000));
   window.addEventListener('online', () => sweep(0));
