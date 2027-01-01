@@ -163,7 +163,7 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 		ab("screenshot", filepath.Join(shots, "box-pick-"+box+".png"))
 		return host
 	}
-	chips := func() string { return text(`document.querySelector("nav[aria-label=Boxes]").innerText`) }
+	chips := func() string { return text(`document.querySelector("#boxwell nav[aria-label=Boxes]").innerText`) }
 
 	ab("set", "viewport", "1280", "800")
 	ab("open", page)
@@ -171,7 +171,7 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 		t.Fatalf("the Box list reads %q", got)
 	}
 	mainHost := hostnameIn("main")
-	ab("click", `nav[aria-label=Boxes] a[data-box=api]`)
+	ab("click", `#boxwell nav[aria-label=Boxes] a[data-box=api]`)
 	eventually(t, 30*time.Second, "the address keeping api", func() bool { return strings.HasSuffix(ab("get", "url"), "?box=api") })
 	apiHost := hostnameIn("api")
 	if mainHost == apiHost {
