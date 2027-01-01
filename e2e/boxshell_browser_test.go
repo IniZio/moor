@@ -29,8 +29,8 @@ func TestTheBoxTabRunsAShellThatOutlivesATabSwitchAndLeavingThePageEndsIt(t *tes
 		shots = t.TempDir()
 	}
 	session := "boxshell-" + randHex(t, 4)
-	ab := agentBrowser(t, session)
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id)
+	ab := agentBrowser(t, session)
 	screenText := func() string {
 		var s string
 		must(t, json.Unmarshal([]byte(ab("eval", `document.querySelector("#boxterm-main .xterm-rows").innerText`)), &s))
@@ -115,8 +115,8 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 		shots = t.TempDir()
 	}
 	session := "boxpick-" + randHex(t, 4)
-	ab := agentBrowser(t, session)
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id) + "/box"
+	ab := agentBrowser(t, session)
 	text := func(js string) string {
 		var s string
 		must(t, json.Unmarshal([]byte(ab("eval", js)), &s))

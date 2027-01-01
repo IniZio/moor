@@ -24,8 +24,8 @@ func TestTheTerminalAndTheBoxShellSayTheyAreReconnectingWhileTheRunnerRelinks(t 
 		shots = t.TempDir()
 	}
 	session := "reconnect-" + randHex(t, 4)
-	ab := agentBrowser(t, session)
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id)
+	ab := agentBrowser(t, session)
 	last := ""
 	says := func(sel, prefix string) func() bool {
 		return func() bool {

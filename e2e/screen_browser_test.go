@@ -78,8 +78,8 @@ func TestTheScreenTabShowsTheAgentsChromiumAndLeavingItEndsTheViewer(t *testing.
 	window := inBox("agent-browser", "eval", "[outerWidth, outerHeight, innerWidth, innerHeight].join('x')")
 
 	session := "screen-" + randHex(t, 4)
-	ab := agentBrowser(t, session)
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id)
+	ab := agentBrowser(t, session)
 	ab("set", "viewport", "1600", "1000")
 	ab("open", page+"/screen")
 	eventually(t, 30*time.Second, "the strip watching", func() bool { return ab("get", "text", "#screensays") == "You are watching the agent's screen." })

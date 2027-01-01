@@ -47,11 +47,13 @@ var sawProbes = [][2]string{
 	{"url", "location.href"},
 	{"visibility", "document.visibilityState"},
 	{"focus", "String(document.hasFocus())"},
+	{"strips", `[...document.querySelectorAll(".mo-term-keys")].map(e => e.id + ": " + e.innerText).join("\n")`},
 	{"terminals", `[...document.querySelectorAll(".xterm-rows")].map(e => e.id + ": " + e.innerText).join("\n")`},
 }
 
 // keepWhatBrowserSaw, when t fails, prints the session's page facts, tabs and console and saves its screenshot. It is
-// registered after the session's close, so it runs first, and it never fails t itself.
+// registered after the session's close, so it runs first, and it never fails t itself. A test starts its asPerson proxy
+// before its session, so the proxy is still there for the pages it reads.
 func keepWhatBrowserSaw(t *testing.T, session string) {
 	t.Helper()
 	shots := shotsDir(t)
