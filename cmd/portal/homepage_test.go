@@ -18,8 +18,8 @@ func TestHomeIsTheBoxFirstPageWithTheGreetingTheMoorhenAndNoRedirect(t *testing.
 		`id="home-mark"`, `data-pose="rest"`, `data-spare`, `<script src="/static/home.js" defer>`,
 		`data-variant="hero"`, `name="hero" value="1"`, `name="repository" value="github.com/example-org/shop-web"`,
 		`aria-label="Start task"`, `data-round`, `aria-label="What should the agent do?"`,
-		`href="/" aria-current="page" aria-describedby="rail-tip-home"`)
-	r.lacks(t, `mo-composer`, `>Start</button>`, `id="filters"`, `id="rows"`)
+		`class="os-sidebar-brand-home" href="/"`)
+	r.lacks(t, `rail-tip-home`, `mo-composer`, `>Start</button>`, `id="filters"`, `id="rows"`)
 	if r.header.Get("Cache-Control") != "no-cache" {
 		t.Errorf("/ Cache-Control = %q, want no-cache", r.header.Get("Cache-Control"))
 	}

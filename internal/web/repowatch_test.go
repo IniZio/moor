@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strings"
 	"testing"
 
@@ -168,12 +169,18 @@ func TestTheOldWatchingPageRedirectsToRepositories(t *testing.T) {
 	}
 }
 
-func TestTheRailHasRepositoriesBelowTasksAndOutOfAPhonesBottomBar(t *testing.T) {
+func TestTheRailReadsInboxTasksBoxesRepositoriesSavedTasksAndAPhoneBarKeepsAllFive(t *testing.T) {
 	deps, _ := watchDeps()
 	_, body := pageAt(t, deps, "/repos")
-	tasks, repos, inbox := strings.Index(body, `href="/tasks"`), strings.Index(body, `<li class="mo-wide-only"><a class="os-sidebar-link" href="/repos"`), strings.Index(body, `href="/inbox"`)
-	if tasks < 0 || repos < tasks || inbox < repos {
-		t.Errorf("the rail should read Tasks, Repositories, Inbox (at %d, %d, %d) and Repositories should be wide only", tasks, repos, inbox)
+	at := []int{}
+	for _, href := range []string{"/inbox", "/tasks", "/boxes", "/repos", "/task-specs"} {
+		at = append(at, strings.Index(body, `<a class="os-sidebar-link" href="`+href+`"`))
+	}
+	if at[0] < 0 || !sort.IntsAreSorted(at) {
+		t.Errorf("the rail should read Inbox, Tasks, Boxes, Repositories, Saved tasks; their places are %v", at)
+	}
+	if strings.Contains(body, "mo-wide-only") {
+		t.Errorf("a rail destination is kept out of a phone's bottom bar, which carries five tabs and Settings")
 	}
 	if !strings.Contains(body, `href="/repos" aria-current="page"`) {
 		t.Errorf("the rail does not mark Repositories as the current page")
