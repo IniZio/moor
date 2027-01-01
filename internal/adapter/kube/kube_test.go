@@ -1,0 +1,187 @@
+package kube
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fake writes a kubectl stand-in that appends its argv (and stdin) to a log
+// and runs body.
+func fake(t *testing.T, body string) (Kube, string) {
+	t.Helper()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "argv")
+	script := "#!/bin/sh\necho \"$*\" >> " + log + "\n" + body + "\n"
+	bin := filepath.Join(dir, "kubectl")
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return Kube{Namespace: "moor-boxes", Kubectl: bin}, log
+}
+
+func argv(t *testing.T, log string) string {
+	t.Helper()
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestApplyPipesManifest(t *testing.T) {
+	k, log := fake(t, "cat >> "+"$0.stdin")
+	if err := k.Apply(context.Background(), []byte("kind: Pod\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got := argv(t, log); !strings.Contains(got, "-n moor-boxes apply -f -") {
+		t.Fatalf("argv %q", got)
+	}
+	in, _ := os.ReadFile(k.Kubectl + ".stdin")
+	if string(in) != "kind: Pod\n" {
+		t.Fatalf("stdin %q", in)
+	}
+}
+
+func TestErrorCarriesStderr(t *testing.T) {
+	k, _ := fake(t, "echo 'boom: forbidden' >&2; exit 1")
+	err := k.Apply(context.Background(), []byte("x"))
+	if err == nil || !strings.Contains(err.Error(), "boom: forbidden") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestDeleteIgnoresNotFound(t *testing.T) {
+	k, log := fake(t, "echo 'Error from server (NotFound): pods \"x\" not found' >&2; exit 1")
+	if err := k.Delete(context.Background(), "pod", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := argv(t, log); !strings.Contains(got, "delete pod x --ignore-not-found") {
+		t.Fatalf("argv %q", got)
+	}
+	k2, _ := fake(t, "echo 'denied' >&2; exit 1")
+	if err := k2.Delete(context.Background(), "pod", "x"); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestListParses(t *testing.T) {
+	k, log := fake(t, `cat <<'EOF'
+{"items":[
+{"kind":"Pod","metadata":{"name":"moor-t1","labels":{"moor.task":"t1"}},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"True"}]}},
+{"kind":"Pod","metadata":{"name":"moor-t2","labels":{}},"status":{"phase":"Pending","conditions":[{"type":"Ready","status":"False"}]}},
+{"kind":"PersistentVolumeClaim","metadata":{"name":"moor-t1","labels":{"moor.task":"t1"}},"status":{"phase":"Bound"}}
+]}
+EOF`)
+	objs, err := k.List(context.Background(), "moor.product=moor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(objs) != 3 || objs[0].Kind != "Pod" || !objs[0].Ready || objs[0].Phase != "Running" || objs[0].Labels["moor.task"] != "t1" {
+		t.Fatalf("objs %+v", objs)
+	}
+	if objs[1].Ready || objs[2].Kind != "PersistentVolumeClaim" || objs[2].Phase != "Bound" {
+		t.Fatalf("objs %+v", objs)
+	}
+	if got := argv(t, log); !strings.Contains(got, "get pods,pvc -l moor.product=moor -o json") {
+		t.Fatalf("argv %q", got)
+	}
+}
+
+func TestWaitReady(t *testing.T) {
+	k, log := fake(t, "exit 0")
+	if err := k.WaitReady(context.Background(), "moor-t1", 90*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got := argv(t, log); !strings.Contains(got, "wait --for=condition=Ready pod/moor-t1 --timeout=1m30s") {
+		t.Fatalf("argv %q", got)
+	}
+	k2, _ := fake(t, "echo 'error: timed out waiting for the condition on pods/moor-t1' >&2; exit 1")
+	err := k2.WaitReady(context.Background(), "moor-t1", time.Second)
+	if err == nil || !strings.Contains(err.Error(), "timed out waiting for the condition") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestPortForwardParsesPort(t *testing.T) {
+	k, log := fake(t, "echo 'Forwarding from 127.0.0.1:43211 -> 2375'; echo 'Forwarding from [::1]:43211 -> 2375'; exec sleep 30")
+	port, stop, err := k.PortForward(context.Background(), "moor-t1", 2375)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if port != 43211 {
+		t.Fatalf("port %d", port)
+	}
+	if got := argv(t, log); !strings.Contains(got, "port-forward pod/moor-t1 :2375") {
+		t.Fatalf("argv %q", got)
+	}
+}
+
+func TestPortForwardEarlyExit(t *testing.T) {
+	k, _ := fake(t, "echo 'error: pod not found' >&2; exit 1")
+	_, _, err := k.PortForward(context.Background(), "moor-t1", 2375)
+	if err == nil || !strings.Contains(err.Error(), "pod not found") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func spec() PodSpec {
+	return PodSpec{Prefix: "moor", Task: "t1", Run: "r1", Gen: "3", Box: "b1", Image: "reg/boxhost:1", Memory: "8Gi", CPU: "4"}
+}
+
+func TestBoxPodGolden(t *testing.T) {
+	var pod map[string]any
+	if err := json.Unmarshal(BoxPod(spec()), &pod); err != nil {
+		t.Fatal(err)
+	}
+	meta := pod["metadata"].(map[string]any)
+	if meta["name"] != "moor-t1" {
+		t.Fatalf("name %v", meta["name"])
+	}
+	want := map[string]string{"moor.product": "moor", "moor.task": "t1", "moor.run": "r1", "moor.gen": "3", "moor.box": "b1"}
+	for k, v := range want {
+		if meta["labels"].(map[string]any)[k] != v {
+			t.Fatalf("label %s = %v", k, meta["labels"].(map[string]any)[k])
+		}
+	}
+	checkPodSpec(t, pod["spec"].(map[string]any))
+}
+
+func checkPodSpec(t *testing.T, sp map[string]any) {
+	t.Helper()
+	if sp["hostUsers"] != false || sp["automountServiceAccountToken"] != false || sp["terminationGracePeriodSeconds"] != float64(30) {
+		t.Fatalf("spec %v", sp)
+	}
+	c := sp["containers"].([]any)[0].(map[string]any)
+	if c["image"] != "reg/boxhost:1" || c["securityContext"].(map[string]any)["privileged"] != true {
+		t.Fatalf("container %v", c)
+	}
+	lim := c["resources"].(map[string]any)["limits"].(map[string]any)
+	if lim["memory"] != "8Gi" || lim["cpu"] != "4" {
+		t.Fatalf("limits %v", lim)
+	}
+	vm := c["volumeMounts"].([]any)[0].(map[string]any)
+	if vm["mountPath"] != "/var/lib/docker" {
+		t.Fatalf("mount %v", vm)
+	}
+	claim := sp["volumes"].([]any)[0].(map[string]any)["persistentVolumeClaim"].(map[string]any)["claimName"]
+	if claim != "moor-t1" || vm["name"] != sp["volumes"].([]any)[0].(map[string]any)["name"] {
+		t.Fatalf("volume %v", sp["volumes"])
+	}
+}
+
+func TestBoxPVCGolden(t *testing.T) {
+	var pvc map[string]any
+	if err := json.Unmarshal(BoxPVC(spec()), &pvc); err != nil {
+		t.Fatal(err)
+	}
+	meta := pvc["metadata"].(map[string]any)
+	if pvc["kind"] != "PersistentVolumeClaim" || meta["name"] != "moor-t1" || meta["labels"].(map[string]any)["moor.task"] != "t1" {
+		t.Fatalf("pvc %v", pvc)
+	}
+}

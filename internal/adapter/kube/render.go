@@ -1,0 +1,79 @@
+package kube
+
+import "encoding/json"
+
+// PodSpec describes one task's pod and its Docker-data volume.
+type PodSpec struct {
+	Prefix  string // product prefix: names and moor.product label
+	Task    string
+	Run     string // fence triple, as strings
+	Gen     string
+	Box     string
+	Image   string // the boxhost image
+	Memory  string // resource limit, e.g. "8Gi"
+	CPU     string
+	Storage string
+}
+
+// Name is the pod and PVC name.
+func (p PodSpec) Name() string { return p.Prefix + "-" + p.Task }
+
+func (p PodSpec) labels() map[string]any {
+	return map[string]any{
+		"moor.product": p.Prefix,
+		"moor.task":    p.Task,
+		"moor.run":     p.Run,
+		"moor.gen":     p.Gen,
+		"moor.box":     p.Box,
+	}
+}
+
+// BoxPod renders the pod manifest (JSON, which kubectl reads as YAML).
+func BoxPod(p PodSpec) []byte {
+	return render(map[string]any{
+		"apiVersion": "v1",
+		"kind":       "Pod",
+		"metadata":   map[string]any{"name": p.Name(), "labels": p.labels()},
+		"spec": map[string]any{
+			"hostUsers":                     false,
+			"automountServiceAccountToken":  false,
+			"terminationGracePeriodSeconds": 30,
+			"containers": []any{map[string]any{
+				"name":            "boxhost",
+				"image":           p.Image,
+				"securityContext": map[string]any{"privileged": true},
+				"resources":       map[string]any{"limits": map[string]any{"memory": p.Memory, "cpu": p.CPU}},
+				"volumeMounts":    []any{map[string]any{"name": "docker", "mountPath": "/var/lib/docker"}},
+			}},
+			"volumes": []any{map[string]any{
+				"name":                  "docker",
+				"persistentVolumeClaim": map[string]any{"claimName": p.Name()},
+			}},
+		},
+	})
+}
+
+// BoxPVC renders the volume claim that holds the pod's /var/lib/docker.
+func BoxPVC(p PodSpec) []byte {
+	size := p.Storage
+	if size == "" {
+		size = "20Gi"
+	}
+	return render(map[string]any{
+		"apiVersion": "v1",
+		"kind":       "PersistentVolumeClaim",
+		"metadata":   map[string]any{"name": p.Name(), "labels": p.labels()},
+		"spec": map[string]any{
+			"accessModes": []any{"ReadWriteOnce"},
+			"resources":   map[string]any{"requests": map[string]any{"storage": size}},
+		},
+	})
+}
+
+func render(v any) []byte {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	return append(b, '\n')
+}
