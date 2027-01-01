@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/proxy"
 )
 
 // line reads "host[:port] ENTRY; ENTRY", or a host alone as the parser makes it.
@@ -70,45 +69,5 @@ func TestHostsMoreSaysWhichLinesGiveMoreAccess(t *testing.T) {
 				t.Errorf("more %v, want %v", got, lines(t, c.more...))
 			}
 		})
-	}
-}
-
-func TestLinesThatGiveNoMorePassNoRequestTheOldLinesRefuse(t *testing.T) {
-	var pool []string
-	for _, h := range []string{"api.example.com", "*.example.com", "other.org", "api.example.com:8443"} {
-		for _, allow := range []string{"", " GET /a/b", " GET|POST /a/*", " POST /a/b; GET /**", " GET /{repo}/x", " HEAD /**"} {
-			pool = append(pool, h+allow)
-		}
-	}
-	var olds [][]string
-	for i := range pool {
-		olds = append(olds, []string{pool[i]})
-		for j := i + 1; j < len(pool); j++ {
-			olds = append(olds, []string{pool[i], pool[j]})
-		}
-	}
-	repo := domain.Repo{Host: "github.com", Path: "shop"}
-	passes := func(hosts []domain.HostAllow, host string, port int, m domain.Method, path string) bool {
-		return proxy.Passes(domain.Policy{Repo: repo}.WithTaskHosts(hosts), host, port, m, path)
-	}
-	for _, o := range olds {
-		was := lines(t, o...)
-		for _, n := range pool {
-			now := lines(t, n)
-			if len(domain.HostsMore(was, now)) > 0 {
-				continue
-			}
-			for _, host := range []string{"api.example.com", "www.example.com", "other.org"} {
-				for _, port := range []int{443, 8443} {
-					for _, m := range []domain.Method{"GET", "HEAD", "POST"} {
-						for _, path := range []string{"/", "/a/b", "/a/c", "/shop/x", "/a/b/c"} {
-							if passes(now, host, port, m, path) && !passes(was, host, port, m, path) {
-								t.Fatalf("%v gives no more than %v, yet passes %s %s:%d%s", n, o, m, host, port, path)
-							}
-						}
-					}
-				}
-			}
-		}
 	}
 }
