@@ -276,8 +276,8 @@ const wantReviewTable = `01 review turn ends, no new version                plai
 01c first turn end heard again before review turn  plain            running reason="started" delivers=[] typed=1 path=starting>running
 01c first turn end heard again before review turn  event            running reason="started" delivers=[] typed=1 path=starting>running
 01c first turn end heard again before review turn  event answering  running reason="started" delivers=[] typed=1 path=starting>running
-02 review turn publishes v2                        plain            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done
-02 review turn publishes v2                        event            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done
+02 review turn publishes v2                        plain            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>running,running>done
+02 review turn publishes v2                        event            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>running,running>done
 02 review turn publishes v2                        event answering  done reason="delivered version 2" delivers=[2] typed=1 path=starting>running,running>delivering,delivering>done
 03 review turn ends with an error                  plain            done reason="agent stopped after the first version: rate limit" delivers=[] typed=1 path=starting>running,running>done
 03 review turn ends with an error                  event            done reason="agent stopped after the first version: rate limit" delivers=[] typed=1 path=starting>running,running>done
@@ -309,8 +309,8 @@ const wantReviewTable = `01 review turn ends, no new version                plai
 08b reopened, review end heard again, turn ends    plain            running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
 08b reopened, review end heard again, turn ends    event            running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
 08b reopened, review end heard again, turn ends    event answering  running reason="someone else typed" delivers=[1] typed=1 path=starting>running,running>delivering,delivering>done,done>running
-09 reopened, publishes v2                          plain            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>done
-09 reopened, publishes v2                          event            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>done
+09 reopened, publishes v2                          plain            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>running,running>done
+09 reopened, publishes v2                          event            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>running,running>done
 09 reopened, publishes v2                          event answering  done reason="delivered version 2" delivers=[1 2] typed=1 path=starting>running,running>delivering,delivering>done,done>running,running>delivering,delivering>done
 10 done on exit, reopened, turn ends               plain            running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
 10 done on exit, reopened, turn ends               event            running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
@@ -318,8 +318,8 @@ const wantReviewTable = `01 review turn ends, no new version                plai
 10b done on exit, reopened, turn 1 heard again     plain            running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
 10b done on exit, reopened, turn 1 heard again     event            running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
 10b done on exit, reopened, turn 1 heard again     event answering  running reason="someone else typed" delivers=[1] typed=1 path=starting>running,running>delivering,delivering>done,done>running
-10c done on exit, reopened, publishes v2           plain            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>done
-10c done on exit, reopened, publishes v2           event            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>done
+10c done on exit, reopened, publishes v2           plain            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>running,running>done
+10c done on exit, reopened, publishes v2           event            done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>running,running>done
 10c done on exit, reopened, publishes v2           event answering  done reason="delivered version 2" delivers=[1 2] typed=1 path=starting>running,running>delivering,delivering>done,done>running,running>delivering,delivering>done
 10e done on exit, reopened on a second run, turn ends plain            running reason="started" delivers=[] typed=1 path=starting>running,running>done,done>queued,queued>starting,starting>running
 10e done on exit, reopened on a second run, turn ends event            running reason="started" delivers=[] typed=1 path=starting>running,running>done,done>queued,queued>starting,starting>running

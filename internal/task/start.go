@@ -10,7 +10,7 @@ import (
 )
 
 // StartInput starts a task for a person from a plain prompt. ID comes from the caller, so a
-// retried request names the same task. A task with no review prompt ends on its first publish.
+// retried request names the same task. A publish never ends it: its turn's end, a person or a limit does.
 type StartInput struct {
 	ID           domain.TaskID
 	Repo         domain.Repo

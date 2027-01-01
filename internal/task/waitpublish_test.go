@@ -12,7 +12,7 @@ import (
 func (h *harness) waitingOnAsk(flow domain.Flow) domain.TaskID {
 	h.t.Helper()
 	var id domain.TaskID
-	if flow == domain.Threaded {
+	if flow != domain.Answering {
 		id = h.reach(flow, domain.Running)
 		h.publish(id, "d1")
 	} else {

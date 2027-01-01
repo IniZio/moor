@@ -192,9 +192,9 @@ func (e env) partFailed(t domain.Task, r Report) (decision, error) {
 // ended are the states past running, where a session that stops changes nothing.
 var ended = []domain.State{domain.Delivering, domain.Done, domain.Failed, domain.Unanswered, domain.Superseded, domain.Cancelled}
 
-// harnessExited is settled in every state past running, since a session ends normally after a publish. A session
-// that ends while the first version waits for its review accepts that version, as the publish after the review would
-// have: the result is there and nothing more is coming.
+// harnessExited is settled in every state past running. A session that ends while the first version waits for its
+// review accepts that version, as the publish after the review would have: the result is there and nothing more is
+// coming. One that ends while a plain or event task holds a version ends it as its turn's end would.
 func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	if t.State == domain.Running && t.ReviewPrompt != "" {
 		versions, err := s.store.Versions(ctx, t.ID)
@@ -213,17 +213,20 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Rep
 	if err != nil {
 		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
-	why := "session ended with nothing published"
+	why, signal := "session ended with nothing published", domain.SessionEnded
 	if n := newestMain(versions); n > 0 {
 		why = fmt.Sprintf("session ended after version %d", n)
+		if f := e.flow(t); t.State == domain.Running && (f == domain.Plain || f == domain.Evented) {
+			signal = domain.TurnEnded
+		}
 	}
-	return e.run(t, op{signal: domain.SessionEnded, settled: ended, reason: orText(r.Text, why)})
+	return e.run(t, op{signal: signal, settled: ended, reason: orText(r.Text, why)})
 }
 
 // turnEnded notes each turn of a task with a session once, so a line heard again, such as the one from before a
 // steer, changes nothing. A new turn's end returns a reopened task to done, with the result it holds and its keep
 // window started again. A running task with no version, or whose first version waits for its review, is on its
-// first run, which ends on its publish. A first-run turn that ends with an error before any publish fails the task
+// first run, which its publish does not end. A first-run turn that ends with an error before any publish fails the task
 // with the agent's reason, since nothing wakes a stopped agent; one that ends without an error waits to be woken, which a free prompt does for domain.IdleDone before it is done. One
 // that ends with an error while the first version waits for its review accepts that version, as harnessExited does, and
 // so does the end of its review turn.
@@ -245,12 +248,12 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if t.State != domain.Running {
 		return noted, nil
 	}
-	versions, fresh, err := s.turnVersions(ctx, t.ID)
+	versions, fresh, published, err := s.turnVersions(ctx, t.ID)
 	if err != nil {
 		return decision{}, err
 	}
 	var d decision
-	switch o, moves := turnMove(t, len(versions), fresh, r, e.idles(t)); {
+	switch o, moves := turnMove(t, len(versions), fresh, published, r, e.idles(t)); {
 	case t.ReviewPrompt != "" && len(versions) == 1:
 		return s.reviewTurnEnd(ctx, e, noted, versions[0], r)
 	case moves:
@@ -354,18 +357,50 @@ func endsWait(r domain.EventRow) bool {
 }
 
 // turnVersions loads the main versions of a task, and tells whether the task published a version of any output after its
-// previous turn ended, or at all when no turn ended before.
-func (s *Service) turnVersions(ctx context.Context, id domain.TaskID) (main []domain.ResultVersion, fresh bool, err error) {
+// previous turn ended, or at all when no turn ended before, and the newest main version it published then, zero for none.
+// The rows' order says what came after the turn's end, since a version and a note can carry the same time.
+func (s *Service) turnVersions(ctx context.Context, id domain.TaskID) (main []domain.ResultVersion, fresh bool, published int, err error) {
 	all, err := s.store.Versions(ctx, id)
 	if err != nil {
-		return nil, false, fmt.Errorf("load versions of %s: %w", id, err)
+		return nil, false, 0, fmt.Errorf("load versions of %s: %w", id, err)
 	}
-	prev, found, err := s.store.NewestNote(ctx, id, domain.PhaseTurn)
+	prev, _, err := s.store.NewestNote(ctx, id, domain.PhaseTurn)
 	if err != nil {
-		return nil, false, fmt.Errorf("look for the previous turn of %s: %w", id, err)
+		return nil, false, 0, fmt.Errorf("look for the previous turn of %s: %w", id, err)
 	}
-	fresh = slices.ContainsFunc(all, func(v domain.ResultVersion) bool { return !found || v.PublishedAt.After(prev.At) })
-	return domain.MainVersions(all), fresh, nil
+	since, err := s.publishedAfter(ctx, id, prev.Seq)
+	if err != nil {
+		return nil, false, 0, err
+	}
+	main = domain.MainVersions(all)
+	for _, v := range main {
+		if since[v.N] {
+			published = v.N
+		}
+	}
+	return main, len(since) > 0, published, nil
+}
+
+// publishedAfter is the set of versions whose published row comes after row seq.
+func (s *Service) publishedAfter(ctx context.Context, id domain.TaskID, seq int64) (map[int]bool, error) {
+	const page = 200
+	out := make(map[int]bool)
+	for {
+		rows, err := s.store.EventsAfter(ctx, id, seq, page)
+		if err != nil {
+			return nil, fmt.Errorf("read the rows of %s after %d: %w", id, seq, err)
+		}
+		for _, r := range rows {
+			var d domain.PublishedData
+			if r.Kind == domain.KindPublished && json.Unmarshal(r.Data, &d) == nil {
+				out[d.Version] = true
+			}
+			seq = r.Seq
+		}
+		if len(rows) < page {
+			return out, nil
+		}
+	}
 }
 
 // turnText is the note of the turn r ends: its number, then the agent's reason for one that failed. A run after the first,
@@ -382,8 +417,8 @@ func turnText(r Report) string {
 }
 
 // turnMove is what a turn end does to a running task that holds n main versions, and false when it leaves it running.
-// A turn that published only another output, which fresh says, ends with a reason that says so.
-func turnMove(t domain.Task, n int, fresh bool, r Report, idles bool) (op, bool) {
+// A turn that published main version published, or only another output, which fresh says, ends with a reason that says so.
+func turnMove(t domain.Task, n int, fresh bool, published int, r Report, idles bool) (op, bool) {
 	switch {
 	case n == 0 && r.Text != "":
 		return op{signal: domain.SessionEnded, reason: "agent stopped: " + r.Text}, true
@@ -391,6 +426,9 @@ func turnMove(t domain.Task, n int, fresh bool, r Report, idles bool) (op, bool)
 		return op{signal: domain.TurnEnded, reason: domain.ReasonIdle}, true
 	case n == 0, t.ReviewPrompt != "" && n == 1:
 		return op{}, false
+	}
+	if published > 0 {
+		return op{signal: domain.TurnEnded, reason: domain.ReasonPublished(published)}, true
 	}
 	if fresh {
 		return op{signal: domain.TurnEnded, reason: domain.ReasonAnsweredNewOutput}, true
@@ -404,10 +442,15 @@ func (e env) idles(t domain.Task) bool {
 	return err == nil && to == domain.Waiting
 }
 
-// accept moves a task that holds version v as if the publish that made it had been accepted. The row that says the agent
-// stopped follows the move, so the delivery reads as one no publish will make.
+// accept moves a task that holds version v as if the publish that made it had been accepted, which delivers an answered
+// task and ends a plain or event one, as its turn's end would. The row that says the agent stopped follows the move, so
+// the delivery reads as one no publish will make.
 func (e env) accept(t domain.Task, v domain.ResultVersion, reason string, stopped row) (decision, error) {
-	next, rows, err := e.move(t, domain.Published, reason)
+	signal := domain.Published
+	if f := e.flow(t); f == domain.Plain || f == domain.Evented {
+		signal = domain.TurnEnded
+	}
+	next, rows, err := e.move(t, signal, reason)
 	if err != nil {
 		return decision{}, err
 	}

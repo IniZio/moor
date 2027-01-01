@@ -57,6 +57,7 @@ func TestAReopenInsideTheWindowRestartsTheClock(t *testing.T) {
 		t.Fatalf("a reopened task is released: err = %v", err)
 	}
 	h.publish(id, "d2")
+	h.turnEnded(id, 2)
 	h.advance(cfg.KeepWindow - time.Second)
 	if _, err := h.svc.Released(h.ctx(), id); !refused(err) {
 		t.Fatalf("the new window is shorter than the window: err = %v", err)

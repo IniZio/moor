@@ -27,7 +27,7 @@ const (
 	ReviewSent
 	// PartLost says a container of a running task exited or is gone from its host.
 	PartLost
-	// TurnEnded says the agent of a reopened task finished its turn without a new publish.
+	// TurnEnded says the agent of a task finished its turn.
 	TurnEnded
 	Asked
 	Answered
@@ -77,9 +77,10 @@ func (s Signal) String() string {
 }
 
 // Flow is what the state machine reads of a task. An event task can be superseded and cannot be ended
-// by a person. One whose event can be answered is delivered before it is done. A plain task never is. A threaded task
-// is the one conversation of a chat thread: a publish leaves it running, a turn's end leaves it idle, and only a
-// person, a failure or a long idle ends it.
+// by a person. One whose event can be answered is delivered before it is done. A plain task never is, and a publish
+// leaves it or an event task running: its turn's end, a person or a limit ends it. A threaded task is the one
+// conversation of a chat thread: a publish leaves it running, a turn's end leaves it idle, and only a person, a
+// failure or a long idle ends it.
 type Flow uint8
 
 const (
@@ -120,7 +121,7 @@ func unanswering(f Flow) bool { return f != Answering }
 func threaded(f Flow) bool    { return f == Threaded }
 func unthreaded(f Flow) bool  { return f != Threaded }
 
-// oneRun is a task that a publish ends: neither delivered first nor threaded.
+// oneRun is a task that a publish leaves running and its turn's end ends: neither delivered first nor threaded.
 func oneRun(f Flow) bool { return f == Plain || f == Evented }
 
 var rules = []rule{
@@ -133,7 +134,7 @@ var rules = []rule{
 	{Delivering, Delivered, Done, answering},
 	{Delivering, DeliveryFailed, Failed, answering},
 	{Failed, Delivered, Done, answering},
-	{Running, Published, Done, oneRun},
+	{Running, Published, Running, oneRun},
 	{Running, Published, Running, threaded},
 	{Done, Published, Delivering, answering},
 	{Done, Published, Done, unanswering},

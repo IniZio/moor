@@ -61,7 +61,7 @@ var opCases = []opCase{
 	},
 	{name: "publish", run: viaService(func(s *task.Service, h *harness, id domain.TaskID) (task.Outcome, error) {
 		return wrapped(s.Publish(h.ctx(), id, task.PublishInput{Line: "ok", EntryURL: "https://pages.example/x", Digest: "dx"}))
-	}), plain: "- - done x done - x -", event: "- - delivering - delivering - - -"},
+	}), plain: "- - ~ x done - x -", event: "- - delivering - delivering - - -"},
 	{name: "delivered", run: viaService(func(s *task.Service, h *harness, id domain.TaskID) (task.Outcome, error) {
 		return wrapped(s.Delivered(h.ctx(), id, task.DeliveredInput{Target: "pr", ExternalID: "c1", Version: 1}))
 	}), plain: "- - - x - - x -", event: "- - - done = - - -"},
@@ -87,7 +87,7 @@ var opCases = []opCase{
 	},
 	{
 		name: "turn ended", run: func(h *harness, id domain.TaskID) error {
-			return errOf(h.report(id, task.Report{Kind: task.TurnEnded, Turn: 1}))
+			return errOf(h.report(id, task.Report{Kind: task.TurnEnded, Turn: 2}))
 		},
 		plain: "= = ~ x ~ = x =", event: "= = ~ ~ ~ = = =",
 	},

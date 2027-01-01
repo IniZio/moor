@@ -27,18 +27,58 @@ func wantEffect(t *testing.T, out task.Outcome, kind task.EffectKind, version in
 	}
 }
 
-func TestPublishOfATaskThatAnswersNothingEnds(t *testing.T) {
+func TestPublishOfATaskThatAnswersNothingKeepsItRunningUntilItsTurnEnds(t *testing.T) {
 	for _, flow := range []domain.Flow{domain.Plain, domain.Evented} {
 		t.Run(flow.String(), func(t *testing.T) {
 			h := newHarness(t)
 			id := h.reach(flow, domain.Running)
 			out := h.publish(id, "d1")
-			got := h.get(id)
-			if got.State != domain.Done || len(out.Effects) != 0 || got.KeepUntil != h.clock.Now().Add(cfg.KeepWindow) || got.EndedAt.IsZero() {
-				t.Fatalf("task = %+v, effects %v", got, out.Effects)
+			if got := h.get(id); got.State != domain.Running || len(out.Effects) != 0 || !got.EndedAt.IsZero() {
+				t.Fatalf("after the publish: task = %+v, effects %v", got, out.Effects)
 			}
 			if k := kinds(out.Events); len(k) != 2 || k[0] != domain.KindPublished || k[1] != domain.KindState {
 				t.Errorf("events = %v", k)
+			}
+			h.turnEnded(id, 1)
+			if got := h.get(id); got.State != domain.Done || got.KeepUntil != h.clock.Now().Add(cfg.KeepWindow) || got.EndedAt.IsZero() {
+				t.Fatalf("after the turn end: task = %+v", got)
+			}
+		})
+	}
+}
+
+func TestAPublishLeavesAFreePromptRunningUntilItsTurnEnds(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Plain, domain.Running)
+	h.publish(id, "d1")
+	h.publish(id, "d2")
+	if got, n := h.get(id).State, versionCount(h, id); got != domain.Running || n != 2 {
+		t.Fatalf("after two publishes: state %s, %d versions", got, n)
+	}
+	h.turnEnded(id, 1)
+	if got, d := h.get(id).State, lastState(h, id); got != domain.Done || d.Reason != domain.ReasonPublished(2) {
+		t.Fatalf("after the turn end: state %s, last move %+v", got, d)
+	}
+}
+
+func versionCount(h *harness, id domain.TaskID) int {
+	h.t.Helper()
+	vs, err := h.mem.Versions(h.ctx(), id)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return len(vs)
+}
+
+func TestASessionThatExitsAfterAPublishEndsTheTaskDone(t *testing.T) {
+	for _, flow := range []domain.Flow{domain.Plain, domain.Evented} {
+		t.Run(flow.String(), func(t *testing.T) {
+			h := newHarness(t)
+			id := h.reach(flow, domain.Running)
+			h.publish(id, "d1")
+			h.ok(h.report(id, task.Report{Kind: task.HarnessExited}))
+			if got := h.get(id).State; got != domain.Done {
+				t.Fatalf("state %s, want done", got)
 			}
 		})
 	}
@@ -70,6 +110,7 @@ func TestTheConfigDecidesWhichSourcesAreAnswered(t *testing.T) {
 	h.ok(silent.Report(h.ctx(), id, task.Report{Kind: task.SlotTaken, Runner: "r1"}))
 	h.ok(silent.Report(h.ctx(), id, task.Report{Kind: task.PartsUp, Run: 1}))
 	out := h.ok(silent.Publish(h.ctx(), id, task.PublishInput{Line: "l", EntryURL: "u", Digest: "d1"}))
+	h.ok(silent.Report(h.ctx(), id, task.Report{Kind: task.TurnEnded, Run: 1, Turn: 1}))
 	if h.get(id).State != domain.Done || len(out.Effects) != 0 {
 		t.Errorf("an event of a source nobody answers: state %s, effects %v", h.get(id).State, out.Effects)
 	}
@@ -145,8 +186,8 @@ func TestReviewPromptOnAnyKindOfTask(t *testing.T) {
 		flow     domain.Flow
 		accepted domain.State
 	}{
-		{domain.Plain, domain.Done},
-		{domain.Evented, domain.Done},
+		{domain.Plain, domain.Running},
+		{domain.Evented, domain.Running},
 		{domain.Answering, domain.Delivering},
 	}
 	for _, c := range cases {
@@ -179,6 +220,9 @@ func TestNoReviewStepWithoutAReviewPrompt(t *testing.T) {
 			h := newHarness(t)
 			id := h.reach(flow, domain.Running)
 			out := h.publish(id, "d1")
+			if flow != domain.Answering {
+				h.turnEnded(id, 1)
+			}
 			if slices.Contains(fxKinds(out.Effects), task.SendReviewTurn) || h.get(id).State == domain.Running {
 				t.Fatalf("state %s, effects %v", h.get(id).State, fxKinds(out.Effects))
 			}

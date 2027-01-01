@@ -140,6 +140,10 @@ const ReasonReviewedInSession = "reviewed in the session; no new version"
 // output that is not the main one, and none of the main one.
 const ReasonAnsweredNewOutput = "answered in the session; new version of another output"
 
+// ReasonPublished is why a task went to done when its agent's turn ended after publishing version n of the main output
+// in that turn.
+func ReasonPublished(n int) string { return "published version " + strconv.Itoa(n) }
+
 // ReasonStopped is why a task a person stopped with Stop went to cancelled. A task cancelled for another reason, such
 // as a machine revoked under a queued Prepare task, has its own.
 const ReasonStopped = "cancelled"

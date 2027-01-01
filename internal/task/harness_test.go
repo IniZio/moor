@@ -171,6 +171,8 @@ var steps = map[domain.State]func(*harness, domain.Flow, domain.TaskID){
 		h.publish(id, "d1")
 		if flow == domain.Answering {
 			h.ok(h.svc.Delivered(h.ctx(), id, task.DeliveredInput{Target: "pr", ExternalID: "c1", Version: 1}))
+		} else {
+			h.turnEnded(id, 1)
 		}
 	},
 	domain.Failed: func(h *harness, _ domain.Flow, id domain.TaskID) {

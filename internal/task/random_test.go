@@ -241,11 +241,23 @@ func (f *fuzz) acceptedAtSessionEnd(id domain.TaskID) bool {
 	return false
 }
 
+// fuzzSignals are the signals the fuzz's calls send: those up to Cancel, and the turn end a session's exit sends once
+// the task holds a version.
+var fuzzSignals = append(signalsThrough(domain.Cancel), domain.TurnEnded)
+
+func signalsThrough(last domain.Signal) []domain.Signal {
+	var out []domain.Signal
+	for ev := domain.SlotFree; ev <= last; ev++ {
+		out = append(out, ev)
+	}
+	return out
+}
+
 func moved(flow domain.Flow, from, to domain.State) bool {
 	if from == to {
 		return true
 	}
-	for ev := domain.SlotFree; ev <= domain.Cancel; ev++ {
+	for _, ev := range fuzzSignals {
 		if next, err := domain.Next(flow, from, ev); err == nil && next == to {
 			return true
 		}

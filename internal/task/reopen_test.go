@@ -96,6 +96,7 @@ func TestAReopenWhenTheStarterHasNoAgentKeyNowIsRefusedAndMovesNothing(t *testin
 	h.ok(h.svc.StartByPerson(h.ctx(), task.StartInput{ID: id, Repo: h.repo, Prompt: "look at it", By: "ann", Harness: "claude"}))
 	h.running(id)
 	h.publish(id, "d1")
+	h.turnEnded(id, 1)
 	h.released(id)
 	strict := cfg
 	strict.OwnKey = keyless

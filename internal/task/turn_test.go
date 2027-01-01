@@ -130,17 +130,27 @@ func TestATurnEndLeavesAFirstRunAndAReviewWaitRunning(t *testing.T) {
 	}
 }
 
-func TestAPublishAfterAReopenGoesTheNormalWayAndTheTurnEndAfterItChangesNothing(t *testing.T) {
-	for flow, want := range map[domain.Flow]domain.State{domain.Plain: domain.Done, domain.Answering: domain.Delivering} {
-		h := newHarness(t)
-		id := h.doneAfterTurn(flow)
-		h.reopen(id)
-		h.publish(id, "d2")
-		after := h.get(id)
-		h.turnEnded(id, 2)
-		if got := h.get(id); got.State != want || after.State != want || got.KeepUntil != after.KeepUntil {
-			t.Errorf("%s: %s then %s after the turn end, want %s throughout", flow, after.State, got.State, want)
-		}
+func TestAPublishAfterAReopenGoesTheNormalWay(t *testing.T) {
+	h := newHarness(t)
+	id := h.doneAfterTurn(domain.Plain)
+	h.reopen(id)
+	h.publish(id, "d2")
+	if got := h.get(id).State; got != domain.Running {
+		t.Errorf("plain: %s after the publish, want running", got)
+	}
+	h.turnEnded(id, 2)
+	if got := h.get(id).State; got != domain.Done {
+		t.Errorf("plain: %s after the turn end, want done", got)
+	}
+
+	h = newHarness(t)
+	id = h.doneAfterTurn(domain.Answering)
+	h.reopen(id)
+	h.publish(id, "d2")
+	after := h.get(id)
+	h.turnEnded(id, 2)
+	if got := h.get(id); got.State != domain.Delivering || after.State != domain.Delivering || got.KeepUntil != after.KeepUntil {
+		t.Errorf("answering: %s then %s after the turn end, want delivering throughout", after.State, got.State)
 	}
 }
 
@@ -236,10 +246,16 @@ func states(h *harness, id domain.TaskID) []string {
 	return out
 }
 
-func TestAnInputToADoneTaskReopensItWhenOnlyTheTurnsEndOrAPublishIsHeard(t *testing.T) {
+func TestAnInputToADoneTaskReopensItAndItsTurnEndEndsItAgain(t *testing.T) {
 	for name, heard := range map[string]func(h *harness, id domain.TaskID){
 		"turn end": func(h *harness, id domain.TaskID) { h.turnEnded(id, 2) },
-		"publish":  func(h *harness, id domain.TaskID) { h.publish(id, "d2") },
+		"publish then turn end": func(h *harness, id domain.TaskID) {
+			h.publish(id, "d2")
+			if got := h.get(id).State; got != domain.Running {
+				t.Errorf("%s right after the publish, want running", got)
+			}
+			h.turnEnded(id, 2)
+		},
 	} {
 		h := newHarness(t)
 		id := h.doneAfterTurn(domain.Plain)
@@ -247,7 +263,9 @@ func TestAnInputToADoneTaskReopensItWhenOnlyTheTurnsEndOrAPublishIsHeard(t *test
 		h.ok(h.svc.Steer(h.ctx(), id))
 		heard(h, id)
 		got := states(h, id)
-		if h.get(id).State != domain.Done || len(got) < 2 || got[len(got)-2] != "done>running" || got[len(got)-1] != "running>done" {
+		// A publish while running is its own running>running row, as on a thread.
+		moved := slices.DeleteFunc(slices.Clone(got), func(s string) bool { return s == "running>running" })
+		if h.get(id).State != domain.Done || len(moved) < 2 || moved[len(moved)-2] != "done>running" || moved[len(moved)-1] != "running>done" {
 			t.Errorf("%s: %s with states %v, want reopened and done again", name, h.get(id).State, got)
 		}
 	}

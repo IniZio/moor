@@ -169,12 +169,12 @@ func differing(t *testing.T, rows []threadRow) []string {
 	return out
 }
 
-const wantThreadTable = `174 rows, 52 differ
+const wantThreadTable = `174 rows, 51 differ
 01 review turn ends, no new version      thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>done
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running
 01b review turn ends with the old number thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>done
                                                 now:     running reason="started" delivers=[] typed=1 path=starting>running
-02 review turn publishes v2              thread develop: done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done
+02 review turn publishes v2              thread develop: done reason="published version 2" delivers=[] typed=1 path=starting>running,running>running,running>done
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=1 path=starting>running,running>running,running>waiting
 03 review turn ends with an error        thread develop: done reason="agent stopped after the first version: rate limit" delivers=[] typed=1 path=starting>running,running>done
                                                 now:     running reason="agent stopped after the first version: rate limit" delivers=[] typed=1 path=starting>running,running>running
@@ -194,13 +194,13 @@ const wantThreadTable = `174 rows, 52 differ
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running
 08b reopened, review end heard again, turn ends thread develop: running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running,running>running
-09 reopened, publishes v2                thread develop: done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>done
+09 reopened, publishes v2                thread develop: done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>running,running>done
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=1 path=starting>running,running>running,running>running,running>waiting
 10 done on exit, reopened, turn ends     thread develop: running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running,running>running
 10b done on exit, reopened, turn 1 heard again thread develop: running reason="someone else typed" delivers=[] typed=1 path=starting>running,running>done,done>running
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>running,running>running
-10c done on exit, reopened, publishes v2 thread develop: done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>done
+10c done on exit, reopened, publishes v2 thread develop: done reason="published version 2" delivers=[] typed=1 path=starting>running,running>done,done>running,running>running,running>done
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=1 path=starting>running,running>running,running>running,running>waiting
 10e done on exit, reopened on a second run, turn ends thread develop: running reason="started" delivers=[] typed=1 path=starting>running,running>done,done>queued,queued>starting,starting>running
                                                 now:     error task person-1: transition refused: no keep window has ended on a running task
@@ -224,43 +224,41 @@ const wantThreadTable = `174 rows, 52 differ
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>waiting,waiting>running,running>running
 18 asks a person in its review turn      thread develop: done reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>waiting,waiting>running,running>done
                                                 now:     running reason="reviewed in the session; no new version" delivers=[] typed=1 path=starting>running,running>waiting,waiting>running,running>running
-20 publishes mid-turn                    thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
-                                                now:     running reason="published version 1" delivers=[] typed=0 path=starting>running,running>running awaits=
-21 publishes mid-turn, turn ends         thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+21 publishes mid-turn, turn ends         thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>running,running>waiting awaits=idle
 22 turn ends with nothing published      thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting awaits=idle
-23 idle, a message, turn ends            thread develop: done reason="answered in the session; no new version" delivers=[] typed=0 path=starting>running,running>done,done>running,running>done awaits=
+23 idle, a message, turn ends            thread develop: done reason="answered in the session; no new version" delivers=[] typed=0 path=starting>running,running>running,running>done,done>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>running,running>waiting awaits=idle
-24 idle for ten minutes                  thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+24 idle for ten minutes                  thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>running,running>waiting awaits=idle-parked
-25 parked, a message, slot back          thread develop: running reason="someone else typed" delivers=[] typed=0 path=starting>running,running>done,done>running awaits=
+25 parked, a message, slot back          thread develop: running reason="someone else typed" delivers=[] typed=0 path=starting>running,running>running,running>done,done>running awaits=
                                                 now:     running reason="woken by a message, and its host has a slot for it again" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>running awaits=
-26 parked, woken, turn ends              thread develop: done reason="answered in the session; no new version" delivers=[] typed=0 path=starting>running,running>done,done>running,running>done awaits=
+26 parked, woken, turn ends              thread develop: done reason="answered in the session; no new version" delivers=[] typed=0 path=starting>running,running>running,running>done,done>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>running,running>waiting awaits=idle
-27 idle for a day                        thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+27 idle for a day                        thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>running,running>done awaits=
                                                 now:     done reason="idle for 24 hours with no message" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>done awaits=
 28 idle for a day, a message             thread develop: error task person-1: transition refused: keep window ended awaits=
                                                 now:     running reason="someone else typed" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>done,done>running awaits=
-29 ended by a person while idle          thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+29 ended by a person while idle          thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>running,running>done awaits=
                                                 now:     done reason="ended by person" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>done awaits=
 30 asks a person, answered, turn ends    thread develop: running reason="answered by mia" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle
-31 session exits while idle              thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+31 session exits while idle              thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>running,running>done awaits=
                                                 now:     failed reason="session ended after version 1" delivers=[] typed=0 path=starting>running,running>running,running>waiting,waiting>failed awaits=
 33 a line inside the turn, turn ends     thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting awaits=idle
 34 three lines inside the turn, ten minutes on thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting awaits=idle-parked
-35 a line after the end begins a turn    thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+35 a line after the end begins a turn    thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>running,running>waiting awaits=idle
 36 turn 1's end heard after working on turn 2 thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
                                                 now:     running reason="its agent works again" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
 37 a working line heard twice            thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
                                                 now:     running reason="its agent works again" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
-38 idle, an old working line heard again thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+38 idle, an old working line heard again thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>running,running>done awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>running,running>waiting awaits=idle-parked
-39 idle, publishes                       thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+39 idle, publishes                       thread develop: running reason="published version 1" delivers=[] typed=0 path=starting>running,running>running awaits=
                                                 now:     running reason="published version 1" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>running awaits=
 40 idle, a working line with no message  thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle
@@ -272,6 +270,6 @@ const wantThreadTable = `174 rows, 52 differ
                                                 now:     waiting reason="turn ended, idle until a message" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running,running>waiting awaits=idle
 44 idle, a line, a working line, the time passes thread develop: running reason="started" delivers=[] typed=0 path=starting>running awaits=
                                                 now:     running reason="a message woke it" delivers=[] typed=0 path=starting>running,running>waiting,waiting>running awaits=
-45 parked, publishes                     thread develop: done reason="published version 1" delivers=[] typed=0 path=starting>running,running>done awaits=
+45 parked, publishes                     thread develop: running reason="published version 1" delivers=[] typed=0 path=starting>running,running>running awaits=
                                                 now:     error task person-1: transition refused: this thread gave up its host slot while it was idle, and now waits to get it back: end your turn, wait for the line that says the slot is back, and publish again awaits=woken
 `

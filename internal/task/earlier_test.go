@@ -8,13 +8,14 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-// finished starts a task of the quiet source on group, which ends on its publish, and publishes it.
+// finished starts a task of the quiet source on group, publishes it and ends its turn, which ends it.
 func (h *harness) finished(group, rev string) domain.TaskID {
 	h.t.Helper()
 	id := h.id("ev")
 	h.ok(h.svc.StartByEvent(h.ctx(), h.evInFrom(id, quiet, group, rev)))
 	h.running(id)
 	h.publish(id, rev)
+	h.turnEnded(id, 1)
 	if got := h.get(id).State; got != domain.Done {
 		h.t.Fatalf("task %s is %s, want done", id, got)
 	}
@@ -120,6 +121,7 @@ func TestPromptsOfOnePersonOnARepositoryAreOneWorkAndAnotherPersonsAreNot(t *tes
 		h.ok(h.svc.StartByPerson(h.ctx(), task.StartInput{ID: id, Repo: repo, Prompt: "look at it", By: by}))
 		h.running(id)
 		h.publish(id, string(id))
+		h.turnEnded(id, 1)
 		return id
 	}
 	mine, theirs, elsewhere := end("ann", app), end("bo", app), end("ann", blog)

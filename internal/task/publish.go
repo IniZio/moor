@@ -168,7 +168,8 @@ func (s *Service) holds(ctx context.Context, id domain.TaskID, f domain.ResultFi
 	return nil
 }
 
-// publish makes the next version. The main output moves the task on; a version of any other is kept beside it, in a state
+// publish makes the next version. The main output moves the task on, which leaves a plain or event task running until
+// its turn ends; a version of any other is kept beside it, in a state
 // that takes a publish or while the main one is being posted, and moves nothing. A task that waits on a person's ask keeps
 // any version and waits on, as the ask is still open: its agent works in a turn a message began, or after it asked.
 func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishInput) (decision, error) {

@@ -113,6 +113,7 @@ func TestDeclaredPublishKeepsADrawnTableAndCountsItsCheckColumn(t *testing.T) {
 	h, blobs, id := declHarness(t)
 	d := declSpec(t)
 	h.ok(h.svc.Publish(h.ctx(), id, declPage("d1", "", d)))
+	h.turnEnded(id, 1)
 	h.ok(h.svc.Publish(h.ctx(), id, blobs.declFiles(id, d, "d2", "CASES", "cases.json", goodFiles)))
 	vs, _ := h.mem.Versions(h.ctx(), id)
 	if len(vs) != 2 || vs[0].Output != "report" || vs[1].Output != "cases" {

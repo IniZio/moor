@@ -35,6 +35,7 @@ func TestPublishingTheReportMakesItsIncludedTableTheNextVersion(t *testing.T) {
 		t.Fatalf("versions = %+v, want the report then its table", vs)
 	}
 	wantReportAndTable(t, vs[0], vs[1])
+	h.turnEnded(id, 1)
 	row := publishedRow(t, h.mem.Events(id), 2)
 	if row.Output != "cases" || row.Rev != 1 || !row.Report || row.Counts != "1 Fail · 2 Pass" || row.Line != threeCounts || (row.File == nil || row.File.Path != "cases.json") {
 		t.Errorf("the table's row = %+v", row)

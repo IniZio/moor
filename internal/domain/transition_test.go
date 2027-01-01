@@ -59,7 +59,7 @@ func addPublishEdges(allowed map[edge]domain.State, f domain.Flow) {
 		allowed[edge{f, domain.Done, domain.Published}] = domain.Delivering
 		return
 	}
-	allowed[edge{f, domain.Running, domain.Published}] = domain.Done
+	allowed[edge{f, domain.Running, domain.Published}] = domain.Running
 	allowed[edge{f, domain.Done, domain.Published}] = domain.Done
 }
 
