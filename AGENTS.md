@@ -5,7 +5,7 @@ The whole test suites run on GitHub after you push, and the lead watches them. Y
 ## The loop
 
 1. Edit.
-2. `make test-changed` tests what your worktree changed since origin/develop, committed or not. Its last line says what it ran and what it left for GitHub.
+2. `make test-changed` tests and lints what your worktree changed since origin/develop, committed or not. Its last line says what it ran and what it left for GitHub.
 3. A change that needs a Docker test names it: `make test-changed RUN='TestA|TestB'`. Without RUN it prints the Docker tests in your changed files as a command to copy.
 4. Push. GitHub runs the rest.
 

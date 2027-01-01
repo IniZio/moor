@@ -57,7 +57,7 @@ says() { lastline | grep -qF -- "$1"; }
 reset() { $git checkout -q -- . && $git clean -q -fd; }
 subst() { sed "$1" "$repo/calc/calc.go" >"$repo/calc/calc.go.new" && mv "$repo/calc/calc.go.new" "$repo/calc/calc.go"; }
 
-echo 'func Mul2(a int) int { return a * 2 }' >>"$repo/calc/calc.go"
+printf '\nfunc Mul2(a int) int { return a * 2 }\n' >>"$repo/calc/calc.go"
 check "with no map the whole package runs" run
 check "with no map the last line says every test ran" sh -c "tail -n 1 '$dir/out' | grep -q 'Ran: go test calc' && ! tail -n 1 '$dir/out' | grep -q 'test map'"
 reset
@@ -89,7 +89,7 @@ check "and it ran the test the change reaches" grep -q 'FAIL: TestMul' "$dir/out
 reset
 
 $git commit -q --allow-empty -m "later"
-subst 's/return a + b }/return a+b + 0 }/'
+subst 's/return a + b }/return a + b + 0 }/'
 $git commit -q -am "an add change newer than the map"
 subst 's/return a \* b }/return a*b + 0 }/'
 check "a map older than HEAD passes" run
