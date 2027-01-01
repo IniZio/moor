@@ -64,10 +64,16 @@ func (r *Runner) serve(st Stream) {
 		_ = st.Fail(&wire.Error{Code: wire.CodeUnknownOp, Msg: string(st.Op())})
 		return
 	}
-	if err := h(r, st); err != nil {
+	err := h(r, st)
+	switch {
+	case err == nil:
+		return
+	case errors.Is(context.Cause(r.ctx), ErrUpdated):
+		r.cfg.Log.Info("cut by the restart for an update; the portal asks again on the next link", "op", st.Op(), "err", err)
+	default:
 		r.cfg.Log.Warn("op failed", "op", st.Op(), "err", err)
-		_ = st.Fail(asWire(err))
 	}
+	_ = st.Fail(asWire(err))
 }
 
 func reply(st Stream, body any) error {
