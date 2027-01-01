@@ -12,7 +12,7 @@ templ boxPageScreen(p page, v boxPageView) {
 	@layout(p, "boxes", bar{Title: v.Row.Name, Trail: boxesTrail, Lead: boxPageLead(v), End: boxPageEnd(v), Fill: true, Back: "/boxes"}) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<div hidden hx-ext="sse" sse-connect={ "/api/boxes/" + v.Row.Ref() + "/events?since=" + v.Stamp }>
-			<span hx-get={ v.Row.PageHref(v.Part) } hx-trigger="sse:box" hx-select="#boxlive" hx-target="#boxlive" hx-swap="morph:outerHTML"></span>
+			<span hx-get={ v.Row.PageHref(v.Part) } hx-trigger={ "sse:box, " + boxRefusedDecided + " from:body" } hx-select="#boxlive" hx-target="#boxlive" hx-swap="morph:outerHTML"></span>
 		</div>
 		<div class="mo-box-page" id="boxlive">
 			<div class="mo-box-side">

@@ -19,6 +19,10 @@ import (
 // refusedHeading names the Box page's section of refused requests, which the proxy's refusal text points at.
 const refusedHeading = "Refused requests"
 
+// boxRefusedDecided is the event a decision from the page's rows raises, so the page draws itself again in place and
+// an open shell stays open.
+const boxRefusedDecided = "box-refused-decided"
+
 // boxRefusedRow is one host the Box's proxy refused that nobody decided: ID is its newest request, Request that request,
 // Seen how often and when it was last refused.
 type boxRefusedRow struct {
@@ -62,7 +66,7 @@ func errorOf(body []byte) string {
 }
 
 // boxRefusedDecide serves POST /boxes/{ref}/blocked/{bid} from the page's rows: Allow, or Dismiss, of the requests of bid's
-// host, through the same decisions the Inbox and the API make, then the page again.
+// host, through the same decisions the Inbox and the API make, then the page again: drawn in place from htmx.
 func (s *server) boxRefusedDecide(w http.ResponseWriter, r *http.Request) {
 	ref, by := chi.URLParam(r, "ref"), personOf(r.Context())
 	list, err := s.deps.BoxSpecs.BoxBlocked(r.Context(), by, ref)
@@ -89,10 +93,9 @@ func (s *server) boxRefusedDecide(w http.ResponseWriter, r *http.Request) {
 		refuse(w, r, rec.status, cmp.Or(errorOf(rec.body.Bytes()), "That request is not there any more."))
 		return
 	}
-	page := "/boxes/" + url.PathEscape(strings.TrimSpace(ref))
 	if isHTMX(r) {
-		w.Header().Set("HX-Redirect", page)
+		w.Header().Set("HX-Trigger", boxRefusedDecided)
 		return
 	}
-	http.Redirect(w, r, page, http.StatusSeeOther)
+	http.Redirect(w, r, "/boxes/"+url.PathEscape(strings.TrimSpace(ref)), http.StatusSeeOther)
 }

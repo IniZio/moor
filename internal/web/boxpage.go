@@ -50,7 +50,7 @@ type boxPageView struct {
 	Refused []boxRefusedRow
 	// Screen and Shell are the two tabs; Screen's Steers says the reader may take the screen over.
 	Screen, Shell boxWell
-	// Stamp is of what the page's stream follows: who is here and the two tabs.
+	// Stamp is of what the page's stream follows: who is here, the refused requests and the two tabs.
 	Stamp string
 }
 
@@ -111,7 +111,8 @@ func (s *server) boxPage(w http.ResponseWriter, r *http.Request) {
 	render(w, r, http.StatusOK, boxPageScreen(s.pageData(r), v))
 }
 
-// boxPageEvents serves GET /api/boxes/{ref}/events: a box event each time who is in the Box or its tabs change, since
+// boxPageEvents serves GET /api/boxes/{ref}/events: a box event each time who is in the Box, what it was refused or its
+// tabs change, since
 // being the stamp the page was drawn with. The seat lives only on the replica with the link, so no row tells of it.
 func (s *server) boxPageEvents(w http.ResponseWriter, r *http.Request) {
 	ref := chi.URLParam(r, "ref")
@@ -160,7 +161,7 @@ func (s *server) boxPageOf(ctx context.Context, ref string) (boxPageView, error)
 		s.taskBoxPage(ctx, &v, tasks)
 	}
 	v.Refused = s.boxRefused(ctx, v)
-	v.Stamp = stampOf([]any{v.Here, v.Screen, v.Shell})
+	v.Stamp = stampOf([]any{v.Here, v.Refused, v.Screen, v.Shell})
 	return v, nil
 }
 

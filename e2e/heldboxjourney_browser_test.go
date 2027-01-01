@@ -185,10 +185,6 @@ func heldShellAllows(t *testing.T, a heldPage) {
 	}, func() string { return a.shell(t) })
 
 	listed := func() bool { return strings.Contains(a.section(t, "Refused requests"), "later-api.test") }
-	if !waitFor(10*time.Second, listed) {
-		t.Log("Refused requests did not list later-api.test live; reloading the page")
-		a.ab(t, "reload")
-	}
 	a.within(t, 30*time.Second, "heldbox-refused-list.png", "later-api.test under Refused requests", listed, func() string { return a.section(t, "Refused requests") })
 	a.ab(t, "eval", `[...document.querySelectorAll('[aria-label="Refused requests"] .mo-dl-host')].find((h) => h.innerText.includes("later-api.test")).querySelector("button[data-variant=default]").click(), 0`)
 	a.within(t, 30*time.Second, "heldbox-allowed.png", "later-api.test gone from Refused requests", func() bool { return !listed() }, func() string { return a.section(t, "Refused requests") })
@@ -196,7 +192,7 @@ func heldShellAllows(t *testing.T, a heldPage) {
 	a.ab(t, "click", `nav[aria-label="Screen and Shell"] a[href$="/shell"]`)
 	a.within(t, 30*time.Second, "heldbox-shell-again.png", "the shell connected again", shellLive, func() string { return a.section(t, "Box shell") })
 	a.run(t, `for i in $(seq 20); do c=$(curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x); [ "$c" = 200 ] && break; sleep 1; done; echo reached=$c`)
-	code := regexp.MustCompile(`reached=(\d*)`)
+	code := regexp.MustCompile(`reached=(\d+)`)
 	a.within(t, 45*time.Second, "heldbox-reached.png", "curl reaching later-api.test after Allow", func() bool {
 		m := code.FindStringSubmatch(a.shell(t))
 		return m != nil && m[1] == "200"

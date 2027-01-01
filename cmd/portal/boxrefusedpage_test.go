@@ -19,8 +19,8 @@ func TestAllowFromTheBoxPageWritesTheLineAndClearsTheRow(t *testing.T) {
 	h.do(req{method: http.MethodPost, path: path, person: "Mia", form: allow}).has(t, http.StatusNotFound)
 	got := h.do(req{method: http.MethodPost, path: path, person: "kai", form: allow, headers: map[string]string{"HX-Request": "true"}})
 	got.has(t, http.StatusOK)
-	if got.header.Get("HX-Redirect") != "/boxes/"+string(h.b.Name) {
-		t.Errorf("HX-Redirect is %q, want the Box page", got.header.Get("HX-Redirect"))
+	if got.header.Get("HX-Trigger") == "" || got.header.Get("HX-Redirect") != "" {
+		t.Errorf("Allow answered HX-Trigger %q, HX-Redirect %q; want the page drawn again in place, not left", got.header.Get("HX-Trigger"), got.header.Get("HX-Redirect"))
 	}
 	if !boxLine(h.policyOf(t, h.b.Key, h.box), "fonts.example.com") && !boxLine(h.policyOf(t, h.b.Key, h.box), "cdn.example.com") {
 		t.Error("the Box proxy is given neither host after Allow")
