@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -39,30 +37,31 @@ func (r *reachRig) says(token, tool string, args map[string]any, isErr bool, wan
 	}
 }
 
-func TestAPersonsAgentDecidesAProposalOnlyAsThePersonAndALesserOneIsRefusedAsOnThePage(t *testing.T) {
+// decideElsewhere is what ask_answer says to an Apply or a Drop: a proposal is decided on the page, not by a tool.
+const decideElsewhere = "ask_answer applies and drops no proposal: open the task's page or the Inbox to apply or drop it\n"
+
+func TestAskAnswerAppliesAndDropsNoProposalAndLeavesItWaiting(t *testing.T) {
 	t.Parallel()
 	r := reachApp(t)
 	mia, reader := r.as(ana), r.as(ben)
 	svc := r.as(ana).mint("nightly")
 	ask := r.proposedSpec("21", "Allow fonts.example.com", specFonts)
 	n := strconv.FormatInt(ask.ID, 10)
-	answer := map[string]any{"task": "21", "ask": ask.ID, "answer": "Apply"}
-
-	r.says(svc, "ask_answer", answer, true, "ask "+n+" of 21: transition refused: "+decidedByPerson+"\n")
-	if _, err := r.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err == nil {
-		t.Fatal("a service token applied a repo spec proposal")
+	for _, answer := range []string{"Apply", "Drop"} {
+		args := map[string]any{"task": "21", "ask": ask.ID, "answer": answer}
+		r.says(svc, "ask_answer", args, true, decideElsewhere)
+		r.says(mia.session(), "ask_answer", args, true, decideElsewhere)
+		r.says(reader.session(), "ask_answer", args, true, readBen+"\n")
 	}
-	r.says(reader.session(), "ask_answer", answer, true, readBen+"\n")
-	r.says(reader.session(), "task_steer", map[string]any{"task": "21", "text": "go"}, true, readBen+"\n")
+	if _, err := r.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err == nil {
+		t.Error("ask_answer saved a repo spec proposal")
+	}
+	if got := r.storedAsk("21", ask.ID); got.Answered {
+		t.Errorf("the stored ask %+v, want it still waiting", got)
+	}
 	r.says(mia.session(), "ask_list", map[string]any{"task": "21"}, false,
 		"ask "+n+"\tproposal\topen\n> Allow fonts.example.com\noptions: \"Apply\" | \"Drop\"\n")
-	text, isErr := toolText(t, r.do(personCall(mia.session(), "ask_answer", answer)))
-	if head := "ask " + n + " answered: Apply\n"; isErr || !strings.HasPrefix(text, head) {
-		t.Errorf("a person applies: error %v, %q, want it to start %q", isErr, text, head)
-	}
-	if spec, err := r.store().LatestRepoSpec(context.Background(), domain.RepoSettings(shopWeb)); err != nil || spec.N != 1 || spec.Text != specFonts {
-		t.Errorf("repo spec %+v (%v), want the proposal applied as v1", spec, err)
-	}
+	r.says(reader.session(), "task_steer", map[string]any{"task": "21", "text": "go"}, true, readBen+"\n")
 }
 
 func TestATaskThatIsNotSeenIsNotFoundToThePersonsAskTools(t *testing.T) {
@@ -75,45 +74,5 @@ func TestATaskThatIsNotSeenIsNotFoundToThePersonsAskTools(t *testing.T) {
 		"task_steer": {"task": "24", "text": "go"},
 	} {
 		r.says(mia.session(), tool, args, true, "task 24 not found\n")
-	}
-}
-
-// docsAsk is the Apply of the ask proposeDocs made, for a person's agent.
-func docsAsk(path string) map[string]any {
-	n, _ := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(path, "/api/tasks/61/asks/"), "/answer"), 10, 64)
-	return map[string]any{"task": "61", "ask": n, "answer": "Apply"}
-}
-
-func TestAPersonsAgentAppliesOnlyWhatThePersonReaches(t *testing.T) {
-	t.Parallel()
-	r := reachApp(t)
-	a, c := r.as(ana), r.as(cy)
-	answer := docsAsk(r.proposeDocs(a))
-	n := strconv.FormatInt(answer["ask"].(int64), 10)
-	r.says(a.session(), "ask_answer", answer, true, "transition refused: This change grants read on example-org/docs-site, which you cannot grant: "+
-		"example-org/docs-site is not among the repositories you reach through the app.\n")
-	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
-		t.Fatalf("a refused Apply moved the task to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
-	}
-	if text, isErr := toolText(t, r.do(personCall(c.session(), "ask_answer", answer))); isErr || !strings.HasPrefix(text, "ask "+n+" answered: Apply\n") {
-		t.Errorf("cy applies: error %v, %q", isErr, text)
-	}
-	if got := r.loadTask("61"); got.SpecVersion != 2 || !slices.Equal(got.Grant(docsSite), []domain.ForgeAction{domain.ForgeRead}) {
-		t.Errorf("after cy's Apply the task is at spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
-	}
-}
-
-func TestAPersonsAgentAppliesNothingToATaskThatEnded(t *testing.T) {
-	t.Parallel()
-	r := reachApp(t)
-	c := r.as(cy)
-	answer := docsAsk(r.proposeDocs(c))
-	if _, err := r.service().Cancel(context.Background(), "61"); err != nil {
-		t.Fatal(err)
-	}
-	n := strconv.FormatInt(answer["ask"].(int64), 10)
-	r.says(c.session(), "ask_answer", answer, true, "ask "+n+" of 61: transition refused: task 61 is cancelled, so its stored prompt takes no change from this proposal\n")
-	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
-		t.Errorf("an Apply after the task ended moved it to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
 	}
 }

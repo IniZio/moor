@@ -21,23 +21,6 @@ func (a *app) answerText(token string, task domain.TaskID, ask int64, answer str
 	return text
 }
 
-func TestAnAnswerToARepoSpecProposalOfAnEndedTaskIsToldAsTypedToNoOne(t *testing.T) {
-	t.Parallel()
-	r := reachApp(t)
-	mia := r.as(ana)
-	ask := r.proposedSpec("21", "Allow fonts.example.com", specFonts)
-	if _, err := r.service().Cancel(context.Background(), "21"); err != nil {
-		t.Fatal(err)
-	}
-	n := strconv.FormatInt(ask.ID, 10)
-	if got, want := r.answerText(mia.session(), "21", ask.ID, "Apply"), "ask "+n+" answered: Apply\n"+nothingTyped; got != want {
-		t.Errorf("a person applies after the task ended: %q, want %q", got, want)
-	}
-	if got := r.storedAsk("21", ask.ID); !got.Answered || got.Delivery != domain.AnswerInCall {
-		t.Errorf("the stored ask %+v, want it answered with nothing owed to the agent", got)
-	}
-}
-
 // An ask of a desk image older than the ask tool, kept with no delivery, whose waiting call is gone with its route.
 func TestAnAnswerToAnAskOfAnOlderDeskImageIsToldAsTypedToNoOne(t *testing.T) {
 	t.Parallel()
@@ -53,15 +36,5 @@ func TestAnAnswerToAnAskOfAnOlderDeskImageIsToldAsTypedToNoOne(t *testing.T) {
 	n := strconv.FormatInt(ask.ID, 10)
 	if got, want := r.answerText(mia.session(), "21", ask.ID, "main"), "ask "+n+" answered: main\n"+nothingTyped; got != want {
 		t.Errorf("a person answers: %q, want %q", got, want)
-	}
-}
-
-func TestAnAnswerToAHeldOutRevertIsToldAsTypedToNoOne(t *testing.T) {
-	t.Parallel()
-	r := mergeProposal(t)
-	a := r.lose()
-	n := strconv.FormatInt(a.ID, 10)
-	if got, want := r.app.answerText(r.as(homeWriter).session(), r.task, a.ID, "Keep the change"), "ask "+n+" answered: Keep the change\n"+nothingTyped; got != want {
-		t.Errorf("a person keeps the change: %q, want %q", got, want)
 	}
 }
