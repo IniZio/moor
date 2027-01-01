@@ -257,6 +257,7 @@ func (b displayBox) browserOnTheDisplay(t *testing.T) {
 
 func (b displayBox) screenHelper(t *testing.T) {
 	d, key := b.d, b.key
+	_ = exec.Command("docker", "exec", b.box, "pkill", "-KILL", "-x", "x11vnc").Run()
 	if out, err := inBox(d, key.Task, "agent-browser open '"+clickPage+"' >/dev/null"); err != nil {
 		t.Fatalf("agent-browser open: %v: %s", err, out)
 	}
