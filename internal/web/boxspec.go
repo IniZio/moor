@@ -21,6 +21,12 @@ type BoxSpecKeeper interface {
 	BoxBlocked(ctx context.Context, by domain.Person, ref string) ([]domain.BlockedRequest, error)
 }
 
+// BoxLinesReader reads the hosts a Box's own lines let it reach. Unlike BoxSpecKeeper it asks no maker: the hosts carry no
+// credential, and the Box page shows them to whoever sees the page.
+type BoxLinesReader interface {
+	BoxHosts(ctx context.Context, key domain.TaskID) ([]domain.HostAllow, error)
+}
+
 // boxBlocked serves GET /api/boxes/{ref}/blocked to the Box's maker.
 func (s *server) boxBlocked(w http.ResponseWriter, r *http.Request) {
 	ref := chi.URLParam(r, "ref")

@@ -134,12 +134,22 @@ func (s Settings) BoxHostRefusals(spec BoxSpec) []RepoSpecRefusal {
 func (p Policy) WithBoxHosts(spec BoxSpec, version int, org Settings) Policy {
 	p.Rules = slices.Clone(p.Rules)
 	p.Version += version
-	for _, h := range spec.Hosts {
-		if _, keyed := org.keyedRule(h.Host); !keyed {
-			p.Rules = append(p.Rules, Rule{Name: BoxHostRule, Hosts: []HostPort{h.Host}, Allow: Access{Entries: h.Allow}})
-		}
+	for _, h := range spec.StandingHosts(org) {
+		p.Rules = append(p.Rules, Rule{Name: BoxHostRule, Hosts: []HostPort{h.Host}, Allow: Access{Entries: h.Allow}})
 	}
 	return p
+}
+
+// StandingHosts is the Box's hosts that stand under org: those no keyed organisation rule covers. The proxy and the
+// Box page both list these.
+func (spec BoxSpec) StandingHosts(org Settings) []HostAllow {
+	var out []HostAllow
+	for _, h := range spec.Hosts {
+		if _, keyed := org.keyedRule(h.Host); !keyed {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // keyedRule is the first organisation rule that adds a credential and covers h.

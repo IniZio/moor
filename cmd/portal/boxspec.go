@@ -331,6 +331,23 @@ func lineHolding(text, host string) int {
 	return 0
 }
 
+// BoxHosts is the hosts of the Box of key's saved lines that stand under the organisation's settings, for its page.
+func (s boxSpecs) BoxHosts(ctx context.Context, key domain.TaskID) ([]domain.HostAllow, error) {
+	v, err := newestLines(ctx, s.db, key)
+	if err != nil {
+		return nil, err
+	}
+	spec, err := yamlfile.ParseBoxSpec([]byte(v.Text))
+	if err != nil {
+		return nil, fmt.Errorf("the lines of Box %s v%d: %w", key, v.N, err)
+	}
+	org, err := s.org.Newest(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the lines of Box %s: %w", key, err)
+	}
+	return spec.StandingHosts(org), nil
+}
+
 func newestLines(ctx context.Context, db *store.Store, key domain.TaskID) (domain.SettingsVersion, error) {
 	v, err := db.LatestTaskSpec(ctx, domain.BoxSpecFile(key))
 	if errors.Is(err, domain.ErrNotFound) {

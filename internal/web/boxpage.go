@@ -168,6 +168,7 @@ func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.Bo
 	if v.Row.Repo != "" {
 		v.Reach = append([]reachRow{{What: v.Row.Repo, From: "repository settings"}}, v.Reach...)
 	}
+	v.Reach = append(v.Reach, s.boxHostReach(ctx, key)...)
 	why := heldAsleepWords(b) + "."
 	v.Screen = boxWell{Address: "/api/boxes/" + id + "/screen/address", Hand: "/api/boxes/" + id + "/screen/hand", Box: string(domain.MainBox), Opens: v.Row.Runs(), Steers: v.Row.Mine, Why: why}
 	v.Shell = boxWell{Address: "/api/boxes/" + id + "/shell", Box: string(domain.MainBox), Opens: v.Row.Runs() && v.Row.Mine, Why: why}
@@ -200,7 +201,7 @@ func (s *server) taskBoxPage(ctx context.Context, v *boxPageView, tasks []domain
 	if hand.Holder != "" {
 		v.Here = append(v.Here, hereRow{Who: cmp.Or(yourName(hand.Yours), hand.Holder), Through: "Screen", State: "has the screen", Kind: "working"})
 	}
-	v.Reach = []reachRow{{What: string(t.Repo.Path), From: "repository settings"}}
+	v.Reach = append([]reachRow{{What: string(t.Repo.Path), From: "repository settings"}}, s.boxHostReach(ctx, t.ID)...)
 	steers := sightOf(ctx).Refusal(t.Repo) == ""
 	box := domain.NamedBox{Name: v.Row.Box, State: v.Row.box}
 	base := "/api/tasks/" + string(t.ID)
