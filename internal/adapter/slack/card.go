@@ -53,6 +53,8 @@ type Status struct {
 	// Watch is the address of the task's Screen tab, empty when it has none to open.
 	Watch string
 	Link  string
+	// Result is the line a finished named task delivered and ResultLink where it is, empty when it gave no address.
+	Result, ResultLink string
 }
 
 // Text is the status in Slack's markup, which is also what a notification and a screen reader show.

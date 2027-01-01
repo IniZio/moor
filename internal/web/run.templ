@@ -380,6 +380,10 @@ templ outputRows(v runView) {
 	}
 }
 
+// namedList lists the tasks a thread's agent named, in the order it named them.
+templ namedList(v runView) {
+}
+
 // madeRow is one output: a link when it has an address, else plain.
 templ madeRow(it producedItem) {
 	if it.URL != "" {

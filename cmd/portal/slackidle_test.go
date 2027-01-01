@@ -79,8 +79,8 @@ func TestAThreadsTaskIdlesAfterItsTurnAndEveryLineWakesItUntilADayPasses(t *test
 	w.sweep()
 	w.is("a day with no message", domain.Done, "", true)
 	w.p.ends.wait()
-	if got, _ := w.fake.Message(shopChan, status.TS); got.Text != statusLine("done", w.id) {
-		t.Errorf("status %q, want it done", got.Text)
+	if got, _ := w.fake.Message(shopChan, status.TS); got.Text != statusLine("Quiet", w.id) {
+		t.Errorf("status %q, want it quiet, not done", got.Text)
 	}
 	w.say(0, "one more thing")
 	w.turnStarts()

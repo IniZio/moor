@@ -151,6 +151,8 @@ type runView struct {
 	// HeldOuts are the held-out runs of the home changes this task proposed, newest first.
 	HeldOuts []heldView
 	Watch    *watchPick
+	// Named are the tasks a thread's agent named, in order, none for any other task.
+	Named []namedRow
 	taskStartsView
 	// Thread is the conversation: the prompt first, then what the task's rows say.
 	Thread thread

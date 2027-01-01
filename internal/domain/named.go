@@ -23,6 +23,10 @@ type NamedTask struct {
 	Output  string
 }
 
+// ShownNamed is the named task a thread's status shows: the newest open one, and when every one is done the one finished
+// last. The second result is false when the thread has none.
+func ShownNamed(all []NamedTask) (NamedTask, bool) { return NamedTask{}, false }
+
 // Done tells whether the task is finished.
 func (n NamedTask) Done() bool { return !n.DoneAt.IsZero() }
 
