@@ -449,7 +449,7 @@ func repoWatchScreen(v repoWatchView) templ.Component {
 				}
 			}
 			if v.Push {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<div class=\"flex items-center gap-3 px-3 py-3 text-sm text-muted\"><label class=\"os-switch\"><span class=\"os-switch-track\"><input class=\"os-switch-input\" type=\"checkbox\" role=\"switch\" id=\"push\" aria-label=\"Browser notifications\" disabled> <span class=\"os-switch-thumb\"></span></span></label> <span>Browser notifications</span> <span class=\"text-faint\" id=\"pushnote\" role=\"status\"></span></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<div class=\"flex items-center gap-3 px-3 py-3 text-sm text-muted\" data-behaviour=\"push\" data-subscription=\"/api/push/subscription\" data-key=\"/api/push/key\" data-worker=\"/static/sw.js\"><label class=\"os-switch\"><span class=\"os-switch-track\"><input class=\"os-switch-input\" type=\"checkbox\" role=\"switch\" id=\"push\" aria-label=\"Browser notifications\" disabled> <span class=\"os-switch-thumb\"></span></span></label> <span>Browser notifications</span> <span class=\"text-faint\" id=\"pushnote\" role=\"status\"></span></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

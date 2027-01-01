@@ -71,7 +71,7 @@ templ inboxMarkAll(vals string, oob bool) {
 // address names an item, else the list.
 templ inboxSplit(v inboxView, oob bool) {
 	{{ empty := v.List == "waiting" && len(v.Cards) == 0 }}
-	<div id="inbox-split" class="os-list-detail mo-dl" data-empty?={ empty } data-open?={ v.List != "done" && v.Opened } { oobAttrs(oob)... }>
+	<div id="inbox-split" class="os-list-detail mo-dl" data-behaviour="inbox" data-empty?={ empty } data-open?={ v.List != "done" && v.Opened } { oobAttrs(oob)... }>
 		if v.List == "done" {
 			<section class="os-list-detail-list">
 				@inboxDoneList(v.Rows)

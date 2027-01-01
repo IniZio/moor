@@ -100,7 +100,7 @@ templ repoWatchScreen(v repoWatchView) {
 				</table>
 			}
 			if v.Push {
-				<div class="flex items-center gap-3 px-3 py-3 text-sm text-muted">
+				<div class="flex items-center gap-3 px-3 py-3 text-sm text-muted" data-behaviour="push" data-subscription="/api/push/subscription" data-key="/api/push/key" data-worker="/static/sw.js">
 					<label class="os-switch">
 						<span class="os-switch-track">
 							<input class="os-switch-input" type="checkbox" role="switch" id="push" aria-label="Browser notifications" disabled/>

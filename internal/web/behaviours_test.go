@@ -9,10 +9,11 @@ import (
 )
 
 // notYetBehaviours is today's hand-written scripts that still bind at load. It only shrinks.
-var notYetBehaviours = []string{"busy.js", "editor.js", "failed.js", "inbox.js", "machines.js", "notify.js", "settings.js"}
+var notYetBehaviours = []string{"machines.js", "settings.js"}
 
-// notBinding are scripts that bind no element: the registry, the stream watchdog, the morph config and the service worker.
-var notBinding = []string{"behaviours.js", "live.js", "morph.js", "sw.js"}
+// notBinding are scripts that bind no element: the registry, the stream watchdog, the morph config, the service worker, and
+// the two that serve every request of the document (a busy button, a failed change) from one listener on it.
+var notBinding = []string{"behaviours.js", "busy.js", "failed.js", "live.js", "morph.js", "sw.js"}
 
 // bundled and vendored scripts are built or copied in by make assets, not written by hand.
 var bundled = []string{"term.js", "boxterm.js", "screen.js", "editor-cm.js"}
