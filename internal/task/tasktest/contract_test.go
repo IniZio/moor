@@ -21,6 +21,12 @@ func TestMemoryPassesTheKeptProposalContract(t *testing.T) {
 	})
 }
 
+func TestMemoryPassesTheNamedTaskContract(t *testing.T) {
+	storetest.RunNamedTasks(t, func(*testing.T) storetest.NamedTaskSubject {
+		return storetest.NamedTaskSubject{Store: tasktest.NewMemory(), Session: func(*testing.T, domain.TaskID) {}}
+	})
+}
+
 func TestMemoryPassesTheBoxContract(t *testing.T) {
 	storetest.RunBoxes(t, func(*testing.T) storetest.BoxStore { return tasktest.NewMemory() })
 }
