@@ -29,7 +29,8 @@ func HostsMore(was, now []HostAllow) []HostAllow {
 }
 
 // OwnSpecMore says whether now, a proposed own spec of t, gives more access than was, its current one: a host line
-// HostsMore finds, a GitHub grant AccessChange adds to what t holds, or any change but of the prompts, model and harness.
+// HostsMore finds, a GitHub grant AccessChange adds to what t holds, or any change but of the prompts. A model or harness
+// change gives no access, yet waits: it does nothing for the running session, and a later start pays for it with no cap.
 func (t Task) OwnSpecMore(was, now OwnSpec) bool {
 	if len(HostsMore(was.Hosts, now.Hosts)) > 0 {
 		return true
@@ -37,7 +38,7 @@ func (t Task) OwnSpecMore(was, now OwnSpec) bool {
 	if _, changes, err := t.AccessChange(now.Forge); err != nil || slices.ContainsFunc(changes, GrantChange.adds) {
 		return true
 	}
-	was.Prompt, was.ReviewPrompt, was.Model, was.Harness, was.Hosts, was.Forge = now.Prompt, now.ReviewPrompt, now.Model, now.Harness, now.Hosts, now.Forge
+	was.Prompt, was.ReviewPrompt, was.Hosts, was.Forge = now.Prompt, now.ReviewPrompt, now.Hosts, now.Forge
 	return !reflect.DeepEqual(was, now)
 }
 
