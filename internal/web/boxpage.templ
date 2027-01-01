@@ -1,0 +1,176 @@
+package web
+
+import "strconv"
+
+// boxesTrail is the crumb above a Box's page.
+var boxesTrail = []navLink{{Href: "/boxes", Label: "Boxes"}}
+
+// boxPageScreen is the page of one Box: at the left who is here now, its tasks and what it may reach; at the right its
+// Screen and Shell tabs, the one shown being v.Part. Each tab is the same well a task's page draws, so screentab.js and
+// boxterm.js open its viewer and shell.
+templ boxPageScreen(p page, v boxPageView) {
+	@layout(p, "boxes", bar{Title: v.Row.Name, Trail: boxesTrail, Lead: boxPageLead(v), End: boxPageEnd(v), Fill: true, Back: "/boxes"}) {
+		<link rel="stylesheet" href="/static/xterm.css"/>
+		if v.Part == partShell {
+			<script src="/static/boxterm.js" defer></script>
+		}
+		<div class="mo-box-page">
+			<div class="mo-box-side">
+				@hereTable(v.Here)
+				@boxTasksTable(v.Tasks)
+				@reachTable(v.Reach)
+			</div>
+			<div class="mo-box-display">
+				<nav class="os-tabs" data-size="sm" aria-label="Screen and Shell">
+					<div class="os-tabs-list">
+						<a class="os-tabs-tab" href={ templ.SafeURL(v.Row.PageHref(partScreen)) } { savedTabAttrs(v.Part == partScreen)... }>Screen</a>
+						<a class="os-tabs-tab" href={ templ.SafeURL(v.Row.PageHref(partShell)) } { savedTabAttrs(v.Part == partShell)... }>Shell</a>
+					</div>
+				</nav>
+				if v.Part == partShell {
+					@boxShellWell(v.Row, v.Shell)
+				} else {
+					@boxScreenWell(v.Row, v.Screen)
+				}
+			</div>
+		</div>
+	}
+}
+
+templ boxPageLead(v boxPageView) {
+	<span id="setlead" class="mo-sv-lead mo-box-lead">
+		<span class="mo-st-cell">
+			@stateGlyph(v.Row.Kind, "")
+			<span class="mo-st-state-word">{ v.Row.State }</span>
+		</span>
+		<span>{ v.Lead }</span>
+	</span>
+}
+
+// boxPageEnd is what the Box's maker does to it from its page: sleep or start it, and delete it.
+templ boxPageEnd(v boxPageView) {
+	if v.Row.Mine {
+		{{ api := "/api/boxes/" + strconv.FormatInt(v.Row.ID, 10) }}
+		<span class="mo-box-acts">
+			if v.Row.Sleeps() {
+				<button class="os-button" data-size="md" type="button" hx-post={ api + "/sleep" } hx-swap="none">Sleep</button>
+			}
+			if v.Row.Wakes() {
+				<button class="os-button" data-size="md" type="button" hx-post={ api + "/start" } hx-swap="none">Start</button>
+			}
+			<button class="os-button" data-size="md" type="button" hx-delete={ api } hx-confirm={ "Delete Box " + v.Row.Name + "? Its files go with it." } hx-swap="none">Delete</button>
+		</span>
+	}
+}
+
+templ boxSectionHead(name string, n int) {
+	<h2 class="mo-box-head">{ name } <span>{ "· " + strconv.Itoa(n) }</span></h2>
+}
+
+templ hereTable(rows []hereRow) {
+	@boxSectionHead("Here now", len(rows))
+	<table class="os-table mo-st-machines" data-rows="lined" data-density="compact" aria-label="Here now">
+		<colgroup><col/><col width="200"/></colgroup>
+		<thead><tr><th scope="col">Who, through</th><th scope="col">State</th></tr></thead>
+		<tbody>
+			if len(rows) == 0 {
+				<tr><td colspan="2" data-part="line" data-kind="muted">Nobody is in this Box now.</td></tr>
+			}
+			for _, h := range rows {
+				<tr>
+					<td data-part="title" data-truncate>
+						<span class="os-table-title" data-strong><span class="os-table-title-text">{ h.Who }</span></span>
+						<span class="mo-box-via">{ h.Through }</span>
+					</td>
+					<td class="mo-st-state" data-part="meta" data-kind="muted">
+						<span class="mo-st-cell">
+							@stateGlyph(h.Kind, "")
+							<span class="mo-st-state-word">{ h.State }</span>
+						</span>
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+templ boxTasksTable(rows []boxTaskRow) {
+	@boxSectionHead("Tasks", len(rows))
+	<table class="os-table mo-st-machines" data-rows="lined" data-density="compact" aria-label="Tasks">
+		<colgroup><col/><col width="140"/><col width="160"/></colgroup>
+		<thead><tr><th scope="col">Task</th><th scope="col">State</th><th scope="col">Asked by</th></tr></thead>
+		<tbody>
+			if len(rows) == 0 {
+				<tr><td colspan="3" data-part="line" data-kind="muted">No task has worked in this Box yet.</td></tr>
+			}
+			for _, t := range rows {
+				<tr>
+					<td data-part="line" data-truncate><a class="mo-st-link" href={ templ.SafeURL(t.Href) }>{ t.Title }</a></td>
+					<td class="mo-st-state" data-part="meta" data-kind="muted">
+						<span class="mo-st-cell">
+							@stateGlyph(t.Kind, "")
+							<span class="mo-st-state-word">{ t.State }</span>
+						</span>
+					</td>
+					<td data-part="meta" data-kind="muted">{ t.By }</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+templ reachTable(rows []reachRow) {
+	<h2 class="mo-box-head">May reach</h2>
+	<table class="os-table mo-st-machines" data-rows="lined" data-density="compact" aria-label="May reach">
+		<colgroup><col/><col width="200"/></colgroup>
+		<thead><tr><th scope="col">What</th><th scope="col">From</th></tr></thead>
+		<tbody>
+			if len(rows) == 0 {
+				<tr><td colspan="2" data-part="line" data-kind="muted">The organisation's settings alone.</td></tr>
+			}
+			for _, r := range rows {
+				<tr>
+					<td data-part="title" data-truncate><span class="os-table-title" data-strong><span class="os-table-title-text">{ r.What }</span></span></td>
+					<td data-part="meta" data-kind="muted">{ r.From }</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+// boxScreenWell is the Box's screen as a task's Screen tab draws one Box: screentab.js frames the viewer in its body
+// while the Box runs, and Take over, for one who steers it, asks for an address that steers.
+templ boxScreenWell(row boxRowView, w boxWell) {
+	<section class="mo-term" data-variant="screen" id="screenwell" aria-label="Box screen" data-behaviour="screen-tab" data-address={ w.Address } data-hand={ w.Hand } data-picked={ w.Box } data-why={ w.Why } data-held={ w.Held }>
+		<header class="mo-term-strip">
+			<span class="mo-term-head">
+				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="7.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"></rect><path d="M5 12.4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
+				<span class="mo-term-title">{ row.Name } · screen</span>
+			</span>
+			<span class="mo-term-keys" id="screensays" data-own-dom>{ w.Why }</span>
+			if w.Steers && w.Opens {
+				<button type="button" class="os-button" data-variant="quiet" data-size="sm" id="screenhand" data-mode="steer">Take over</button>
+			}
+		</header>
+		<div class="mo-term-body mo-screen-body" data-screen-body={ w.Box } data-runs={ strconv.FormatBool(w.Opens) } data-why={ w.Why }>
+			<div class="mo-screen-host" id={ "screen-" + w.Box } data-own-dom aria-label={ "Screen of Box " + row.Name }></div>
+		</div>
+	</section>
+}
+
+// boxShellWell is a shell of the reader's own in the Box as a task's Box tab draws one Box: boxterm.js opens it on the
+// well's data-shell while the Box runs and the reader may enter it.
+templ boxShellWell(row boxRowView, w boxWell) {
+	<section class="mo-term" id="boxwell" aria-label="Box shell" data-shell={ w.Address } data-picked={ w.Box } data-why={ w.Why }>
+		<header class="mo-term-strip">
+			<span class="mo-term-head">
+				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+				<span class="mo-term-title">{ row.Name } · shell</span>
+			</span>
+			<span class="mo-term-keys" id="boxkeys" data-own-dom><span id="boxsays">{ w.Why }</span> <button class="mo-term-act" id="boxnew" type="button" hidden>New shell</button></span>
+		</header>
+		<div class="mo-term-body mo-box-body" data-box-body={ w.Box } data-runs={ strconv.FormatBool(w.Opens) } data-why={ w.Why }>
+			<div class="mo-box-xterm" id={ "boxterm-" + w.Box } data-own-dom aria-label={ "Shell in Box " + row.Name } data-boxterm data-box={ w.Box }></div>
+		</div>
+	</section>
+}

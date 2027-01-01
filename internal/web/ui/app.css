@@ -14,6 +14,7 @@
 @import "./inbox.css";
 @import "./saved.css";
 @import "./settings.css";
+@import "./boxpage.css";
 
 /* The bench's family names, so theme.css's --moor-font-* and --k-font-* resolve to these faces. */
 @font-face { font-family: 'Figtree'; src: url(fonts/figtree-latin-wght-normal.woff2) format('woff2'); font-weight: 300 900; }

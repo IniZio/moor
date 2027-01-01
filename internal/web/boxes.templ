@@ -32,9 +32,9 @@ templ boxesRows(rows []boxRowView) {
 	for _, v := range rows {
 		<tr id={ "box-" + v.Name }>
 			<td data-part="title" data-truncate>
-				<span class="os-table-title" data-strong?={ v.Enters() }>
+				<a class="os-table-title mo-st-link" href={ templ.SafeURL(v.PageHref("")) } data-strong?={ v.Enters() }>
 					<span class="os-table-title-text mo-mono">{ v.Name }</span>
-				</span>
+				</a>
 			</td>
 			<td data-part="line" data-truncate>
 				if v.Task != "" {
@@ -63,6 +63,13 @@ templ boxesRows(rows []boxRowView) {
 					{ " " }
 					<a class="mo-st-link" href={ templ.SafeURL(screenHref(v.Task, v.Box)) }>Screen</a>
 					{ " " }
+				} else if v.ID != 0 && v.Runs() {
+					<a class="mo-st-link" href={ templ.SafeURL(v.PageHref(partScreen)) }>Screen</a>
+					{ " " }
+					if v.Mine {
+						<a class="mo-st-link" href={ templ.SafeURL(v.PageHref(partShell)) }>Shell</a>
+						{ " " }
+					}
 				}
 				if (v.Runs() || v.Wakes()) && !v.Slept && v.SSH() != "" {
 					<span class="mo-st-ssh">
@@ -92,7 +99,7 @@ templ boxesRows(rows []boxRowView) {
 // boxReachPart puts a Box's Delete, links and ssh line on a line of their own on a phone; with none of them the empty
 // cell stays a meta cell, which the phone list drops.
 func boxReachPart(v boxRowView) string {
-	if v.Mine || v.Enters() {
+	if v.Mine || v.Enters() || v.ID != 0 && v.Runs() {
 		return "line"
 	}
 	return "meta"
@@ -135,9 +142,8 @@ func boxesEnd(canMake bool, menu repoMenu) templ.Component {
 }
 
 templ boxesScreen(p page, rows []boxRowView, install string, canMake bool, menu repoMenu) {
-	@layout(p, "settings", settingsBar("boxes", leadText(boxesLead(rows)), boxesEnd(canMake, menu))) {
-		@settingsFrame(p, "boxes") {
-			<div class="mo-sv">
+	@layout(p, "boxes", bar{Title: "Boxes", Lead: leadText(boxesLead(rows)), End: boxesEnd(canMake, menu), Flush: true}) {
+		<div class="mo-sv">
 				if canMake {
 					<p class="mo-st-foot">A Box you make here holds a slot of its host while it runs, and sleeps after an hour without use.</p>
 				}
@@ -160,7 +166,6 @@ templ boxesScreen(p page, rows []boxRowView, install string, canMake bool, menu 
 						@boxesRows(rows)
 					</tbody>
 				</table>
-			</div>
-		}
+		</div>
 	}
 }
