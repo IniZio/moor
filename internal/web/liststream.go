@@ -44,7 +44,7 @@ func (f *stampFeed) step(ctx context.Context) error {
 	return send(f.sess, m)
 }
 
-func (f *stampFeed) idle(context.Context) error { return comment(f.sess) }
+func (f *stampFeed) idle(context.Context) error { return alive(f.sess) }
 
 // run speaks until the client leaves. A client leaving is not a failure, and any other end is logged.
 func (f *stampFeed) run(ctx context.Context, what string) {

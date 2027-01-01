@@ -319,11 +319,23 @@ func readTask(ctx context.Context, name, id string, resp *http.Response, out io.
 
 // printEvents prints each event's data as one line until the stream or the run ends; an interrupt is a normal end.
 func printEvents(ctx context.Context, r io.Reader, out io.Writer) error {
+	return eachEvent(ctx, r, func(_, data string) { _, _ = fmt.Fprintln(out, data) })
+}
+
+// eachEvent hands on the name and each data line of every event until the stream or the run ends. alive only
+// tells a page the stream is open, so it is not handed on.
+func eachEvent(ctx context.Context, r io.Reader, fn func(name, data string)) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	name := "message"
 	for sc.Scan() {
-		if data, ok := strings.CutPrefix(sc.Text(), "data:"); ok {
-			_, _ = fmt.Fprintln(out, strings.TrimPrefix(data, " "))
+		line := sc.Text()
+		if v, ok := strings.CutPrefix(line, "event:"); ok {
+			name = strings.TrimSpace(v)
+		} else if v, ok := strings.CutPrefix(line, "data:"); ok && name != "alive" {
+			fn(name, strings.TrimPrefix(v, " "))
+		} else if line == "" {
+			name = "message"
 		}
 	}
 	if err := sc.Err(); err != nil && ctx.Err() == nil {

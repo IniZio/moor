@@ -11,7 +11,8 @@ import (
 )
 
 // The pace of a stream. A stream reads the database every pollEvery, which is the path that always works, and
-// speaks every keepAliveEvery so that a proxy keeps it open. The task list redraws its ages every ageEvery.
+// speaks every keepAliveEvery so that a proxy keeps it open and the page knows it is alive. The task list redraws
+// its ages every ageEvery.
 const (
 	pollEvery      = time.Second
 	keepAliveEvery = 15 * time.Second
@@ -51,9 +52,11 @@ func send(sess *sse.Session, m *sse.Message) error {
 	return nil
 }
 
-func comment(sess *sse.Session) error {
-	m := &sse.Message{}
-	m.AppendComment("keep-alive")
+// alive is a named event, not a comment, because an EventSource listener never sees a comment and the page must
+// tell a quiet stream from one a sleep or a network change cut without a word. An event with no data is dropped.
+func alive(sess *sse.Session) error {
+	m := &sse.Message{Type: sse.Type("alive")}
+	m.AppendData("1")
 	return send(sess, m)
 }
 

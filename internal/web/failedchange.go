@@ -7,4 +7,5 @@ const (
 	failedNoAnswer  = "moor did not answer, so this may not be saved. Reload to check."
 	failedRefused   = "moor refused this with status {status}, so nothing was saved."
 	failedStatus    = "moor failed with status {status}, so this may not be saved. Reload to check."
+	liveStopped     = "moor stopped sending live updates, so this page may be out of date. Reload to check."
 )
