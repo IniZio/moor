@@ -76,12 +76,14 @@ func (b displayBox) desktopShows(t *testing.T) {
 // The panel's second launcher, Terminal, sits here as the panel's settings place it at the display's bottom left.
 const terminalX, terminalY = 55, 1060
 
+// The viewer stays open until the terminal shows: x11vnc holds the click in its X buffer a while after it answers the
+// update settle asks for, and a Close that kills it then drops the click.
 func (b displayBox) launcherOpensTerminal(t *testing.T) {
 	v := view(t, b.d, b.key.Task, true)
 	v.click(terminalX, terminalY)
-	_ = v.Close()
 	defer b.closeTerminal(t)
 	b.waitTerminal(t)
+	_ = v.Close()
 }
 
 // desktopIcons are idesk's icons in the build's order: 48 px square at x 36, one every 104 px down from y 10.
@@ -106,9 +108,9 @@ func (b displayBox) iconOpensTerminal(t *testing.T) {
 	x, y := iconAt(slices.Index(desktopIcons, "Terminal"))
 	v := view(t, b.d, b.key.Task, true)
 	v.doubleClick(uint16(x+24), uint16(y+24))
-	_ = v.Close()
 	defer b.closeTerminal(t)
 	b.waitTerminal(t)
+	_ = v.Close()
 }
 
 func (b displayBox) closeTerminal(t *testing.T) {
