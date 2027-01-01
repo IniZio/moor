@@ -1,0 +1,195 @@
+// Package kube wraps the kubectl binary for one namespace. It is the only
+// way the runner reaches Kubernetes: go.mod carries no client-go.
+package kube
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Kube runs kubectl against one namespace.
+type Kube struct {
+	Namespace string
+	Kubectl   string   // binary; "kubectl" when empty
+	Env       []string // extra KEY=VALUE entries added to the process environment
+}
+
+// Object is one pod or PVC read back from the cluster.
+type Object struct {
+	Kind   string // "Pod" or "PersistentVolumeClaim"
+	Name   string
+	Labels map[string]string
+	Phase  string
+	Ready  bool // pods only: the Ready condition is True
+}
+
+func (k Kube) bin() string {
+	if k.Kubectl == "" {
+		return "kubectl"
+	}
+	return k.Kubectl
+}
+
+func (k Kube) cmd(ctx context.Context, args ...string) *exec.Cmd {
+	if k.Namespace != "" {
+		args = append([]string{"-n", k.Namespace}, args...)
+	}
+	c := exec.CommandContext(ctx, k.bin(), args...)
+	c.Env = append(os.Environ(), k.Env...)
+	return c
+}
+
+// run executes kubectl and returns stdout. On failure the error carries
+// kubectl's stderr verbatim.
+func (k Kube) run(ctx context.Context, stdin []byte, args ...string) (string, error) {
+	c := k.cmd(ctx, args...)
+	if stdin != nil {
+		c.Stdin = bytes.NewReader(stdin)
+	}
+	var out, errb bytes.Buffer
+	c.Stdout, c.Stderr = &out, &errb
+	if err := c.Run(); err != nil {
+		msg := strings.TrimSpace(errb.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return out.String(), fmt.Errorf("kubectl %s: %s", strings.Join(args, " "), msg)
+	}
+	return out.String(), nil
+}
+
+// Apply creates or updates the objects in manifest.
+func (k Kube) Apply(ctx context.Context, manifest []byte) error {
+	_, err := k.run(ctx, manifest, "apply", "-f", "-")
+	return err
+}
+
+// Delete removes one object; an object that is already gone is not an error.
+func (k Kube) Delete(ctx context.Context, kind, name string) error {
+	_, err := k.run(ctx, nil, "delete", kind, name, "--ignore-not-found")
+	if err != nil && strings.Contains(err.Error(), "NotFound") {
+		return nil
+	}
+	return err
+}
+
+// List returns the pods and PVCs that match the label selector.
+func (k Kube) List(ctx context.Context, selector string) ([]Object, error) {
+	out, err := k.run(ctx, nil, "get", "pods,pvc", "-l", selector, "-o", "json")
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Items []struct {
+			Kind     string `json:"kind"`
+			Metadata struct {
+				Name   string            `json:"name"`
+				Labels map[string]string `json:"labels"`
+			} `json:"metadata"`
+			Status struct {
+				Phase      string `json:"phase"`
+				Conditions []struct {
+					Type   string `json:"type"`
+					Status string `json:"status"`
+				} `json:"conditions"`
+			} `json:"status"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		return nil, fmt.Errorf("kubectl get: parse: %w", err)
+	}
+	objs := make([]Object, 0, len(doc.Items))
+	for _, it := range doc.Items {
+		o := Object{Kind: it.Kind, Name: it.Metadata.Name, Labels: it.Metadata.Labels, Phase: it.Status.Phase}
+		for _, c := range it.Status.Conditions {
+			if c.Type == "Ready" && c.Status == "True" {
+				o.Ready = true
+			}
+		}
+		objs = append(objs, o)
+	}
+	return objs, nil
+}
+
+// WaitReady blocks until the pod is Ready or timeout passes.
+func (k Kube) WaitReady(ctx context.Context, pod string, timeout time.Duration) error {
+	_, err := k.run(ctx, nil, "wait", "--for=condition=Ready", "pod/"+pod, "--timeout="+timeout.String())
+	return err
+}
+
+var forwardLine = regexp.MustCompile(`Forwarding from 127\.0\.0\.1:(\d+)`)
+
+// PortForward forwards a free local port to the pod's remote port. stop kills
+// the child. If the child exits before it reports a port, the error carries
+// its stderr. The forward is not restarted; the caller decides.
+func (k Kube) PortForward(ctx context.Context, pod string, remote int) (int, func(), error) {
+	c := k.cmd(ctx, "port-forward", "pod/"+pod, fmt.Sprintf(":%d", remote))
+	var errb bytes.Buffer
+	c.Stderr = &errb
+	stdout, err := c.StdoutPipe()
+	if err != nil {
+		return 0, nil, fmt.Errorf("kubectl port-forward: %w", err)
+	}
+	if err := c.Start(); err != nil {
+		return 0, nil, fmt.Errorf("kubectl port-forward: %w", err)
+	}
+	stop := func() { _ = c.Process.Kill() }
+	ports := make(chan int, 1)
+	done := make(chan error, 1)
+	go func() {
+		found := scanPort(stdout, func(p int) { ports <- p })
+		werr := c.Wait()
+		if !found {
+			done <- exitError(errb.String(), werr)
+		}
+	}()
+	select {
+	case p := <-ports:
+		return p, stop, nil
+	case err := <-done:
+		return 0, nil, err
+	case <-ctx.Done():
+		stop()
+		return 0, nil, fmt.Errorf("kubectl port-forward: %w", ctx.Err())
+	}
+}
+
+// scanPort reports the port from the first matching line, then drains the
+// pipe so the child never blocks. It returns false when none appears.
+func scanPort(r io.Reader, found func(int)) bool {
+	sc := bufio.NewScanner(r)
+	ok := false
+	for sc.Scan() {
+		if ok {
+			continue
+		}
+		if m := forwardLine.FindStringSubmatch(sc.Text()); m != nil {
+			port, _ := strconv.Atoi(m[1])
+			found(port)
+			ok = true
+		}
+	}
+	return ok
+}
+
+func exitError(stderr string, werr error) error {
+	msg := strings.TrimSpace(stderr)
+	if msg == "" {
+		msg = "exited before forwarding"
+		if werr != nil {
+			msg = werr.Error()
+		}
+	}
+	return errors.New("kubectl port-forward: " + msg)
+}
