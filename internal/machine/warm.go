@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -88,7 +89,8 @@ func (h *holding) tidyWarm(ctx context.Context) error {
 
 // removeWarm asks the runner to remove the keys, except those a start under way chose, and those it found busy while
 // the same task containers were up: those are busy still. With nothing left to ask, the runner is asked only to sweep.
-// A key the runner failed to remove is kept too, and asked again on the next pass.
+// A key the runner failed to remove is kept too, and asked again on the next pass. A sweep also names the keys moor
+// knows on the machine, for the runner to remove the old warm objects of any other.
 func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]string, error) {
 	h.mu.Lock()
 	users := h.users
@@ -100,7 +102,11 @@ func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]
 		return still, nil
 	}
 	var reply wire.WarmRemoveReply
-	err := call(ctx, h.link, wire.KindWarmRemove, wire.WarmRemove{Keys: ask}, &reply)
+	body := wire.WarmRemove{Keys: ask}
+	if sweep && h.proto >= wire.ProtoWarmKnown {
+		body.Known = h.known(ctx)
+	}
+	err := call(ctx, h.link, wire.KindWarmRemove, body, &reply)
 	if errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
 		h.noRemove.Store(true)
 	}
@@ -112,6 +118,22 @@ func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]
 	}
 	h.forgetGone(ctx, ask, reply.Gone)
 	return slices.Concat(held, busy, reply.Failed), err
+}
+
+// known is the key of each of the machine's warm rows and each key a start under way holds. Nil when the rows cannot be
+// read, so the runner removes no warm object for want of a row.
+func (h *holding) known(ctx context.Context) *[]string {
+	keys, err := h.c.cfg.Warm.Known(ctx, h.id)
+	if err != nil {
+		h.log.Warn("warm keys not read", "err", err)
+		return nil
+	}
+	h.mu.Lock()
+	keys = append(slices.Collect(maps.Keys(h.picked)), keys...)
+	h.mu.Unlock()
+	slices.Sort(keys)
+	keys = append([]string{}, slices.Compact(keys)...)
+	return &keys
 }
 
 // pick holds the warm state a start chose against removal until unpick ends the hold, and names it to the runner.

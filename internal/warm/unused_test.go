@@ -35,12 +35,56 @@ func TestAWarmStateUnusedForADayGoesWithItsRowAndASecondTidyDoesNothing(t *testi
 	}
 }
 
+func TestAPushBuildsWhereTheRepositoryRanTenDaysAgoAndNotWhereItRanThirtyOneDaysAgo(t *testing.T) {
+	r, _ := tidyRig(t)
+	ctx := context.Background()
+	for _, m := range []domain.RunnerID{"m1", "m2"} {
+		r.svc.Pick(ctx, shop, domain.LayoutPerRepo, m, true)
+	}
+	r.svc.Wait()
+	r.built("m1", "")
+	r.built("m2", "")
+	r.clock.Advance(31 * 24 * time.Hour)
+	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*24*time.Hour))
+	r.forge.heads[shop] = domain.WarmHead{Branch: "main", Commit: "c2", Files: []domain.DepFile{{Path: "package-lock.json", Blob: "b2"}}}
+	r.svc.Pushed(shop, "main")
+	r.svc.Wait()
+	newKey := r.key(shop)
+	has := func(m domain.RunnerID) bool {
+		return slices.ContainsFunc(r.rows(shop, m), func(w domain.WarmRow) bool { return w.Key == newKey })
+	}
+	if !has("m1") {
+		t.Errorf("m1, where shop ran 10 days ago, has %v, want the new key queued", phases(r.rows(shop, "m1")))
+	}
+	if has("m2") {
+		t.Errorf("m2, where shop ran 31 days ago, got the new key: %v", phases(r.rows(shop, "m2")))
+	}
+}
+
+func TestKnownNamesEachRowOfTheMachineWhateverItsPhase(t *testing.T) {
+	r, _ := tidyRig(t)
+	ctx := context.Background()
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
+	r.svc.Wait()
+	queued, err := r.svc.Known(ctx, "m1")
+	if err != nil || len(queued) != 1 {
+		t.Fatalf("a queued build: known %v, %v, want its key", queued, err)
+	}
+	key := r.built("m1", "").Row.Key
+	if got, err := r.svc.Known(ctx, "m1"); err != nil || !slices.Equal(got, []string{key}) || got[0] != queued[0] {
+		t.Errorf("a ready state: known %v, %v, want %s", got, err, key[:6])
+	}
+	if got, err := r.svc.Known(ctx, "m2"); err != nil || len(got) != 0 {
+		t.Errorf("a machine with no rows: known %v, %v, want none", got, err)
+	}
+}
+
 func TestAWarmStateABoxStillUsesStaysPastADay(t *testing.T) {
 	r, _ := tidyRig(t)
 	r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	key := r.built("m1", "").Row.Key
-	r.clock.Advance(warm.Recent + time.Hour)
+	r.clock.Advance(warm.KeepUnused + time.Hour)
 	rm := &removal{busy: []string{key}}
 	r.tidy("m1", false, rm)
 	if rows := r.rows(shop, "m1"); len(rows) != 1 || rows[0].Key != key {
@@ -54,7 +98,7 @@ func TestAWarmStateAStartJustChoseStaysThoughUnusedForADayBefore(t *testing.T) {
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	key := r.built("m1", "").Row.Key
-	r.clock.Advance(warm.Recent + time.Hour)
+	r.clock.Advance(warm.KeepUnused + time.Hour)
 	if p := r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true); p.Use == nil || p.Use.Key != key {
 		t.Fatalf("the start picked %+v, want %s", p, key[:6])
 	}

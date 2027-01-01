@@ -196,18 +196,6 @@ func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBui
 	return out, nil
 }
 
-func (h host) RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error) {
-	got, err := h.d.RemoveWarm(ctx, keys)
-	out := wire.WarmRemoveReply{Busy: got.Busy, Failed: got.Failed, Leftovers: got.Leftovers}
-	for _, g := range got.Gone {
-		out.Gone = append(out.Gone, wire.WarmGone{Key: g.Key, Image: g.Image, Volume: g.Volume, ImageBytes: g.ImageBytes, VolumeBytes: g.VolumeBytes})
-	}
-	if err != nil {
-		return out, fmt.Errorf("remove warm states: %w", err)
-	}
-	return out, nil
-}
-
 func (h host) StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) error {
 	if err := h.d.StopBox(ctx, keyOf(f), name); err != nil {
 		return fmt.Errorf("stop the Box: %w", err)

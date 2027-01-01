@@ -183,7 +183,7 @@ func TestAllOfARepositorysStatesGoADayAfterItsLastTaskOnTheMachineAndAnotherMach
 	k := map[domain.RunnerID]string{"m1": r.built("m1", "").Row.Key}
 	r.built("m1", "")
 	k["m2"] = r.built("m2", "").Row.Key
-	r.clock.Advance(warm.Recent - time.Hour)
+	r.clock.Advance(warm.KeepUnused - time.Hour)
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m2", true)
 	r.clock.Advance(2 * time.Hour)
 
@@ -208,7 +208,7 @@ func TestAStateStaysWhenATaskOfItsRepositoryRanThereWithinADay(t *testing.T) {
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.built("m1", "")
-	r.clock.Advance(warm.Recent + time.Hour)
+	r.clock.Advance(warm.KeepUnused + time.Hour)
 	r.mem.Ran(shop, "m1", r.clock.Now().Add(-time.Hour))
 	rm := &removal{}
 	r.tidy("m1", false, rm)
@@ -278,16 +278,16 @@ func TestASweepAsksTheMachineEvenWithNothingToRemoveSoItClearsWhatADeadBuildLeft
 	}
 }
 
-func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastDay(t *testing.T) {
+func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastThirtyDays(t *testing.T) {
 	r, _ := tidyRig(t)
 	r.home.at[""] = warm.HomeRepo{Commit: "h0"}
 	r.home.at["h0"] = r.home.at[""]
 	ctx := context.Background()
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
-	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*time.Hour))
-	r.mem.Ran(shop, "m2", r.clock.Now().Add(-20*time.Hour))
-	r.mem.Ran(shop, "m3", r.clock.Now().Add(-40*time.Hour))
-	r.mem.Ran(api, "m1", r.clock.Now().Add(-time.Hour))
+	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*24*time.Hour))
+	r.mem.Ran(shop, "m2", r.clock.Now().Add(-20*24*time.Hour))
+	r.mem.Ran(shop, "m3", r.clock.Now().Add(-40*24*time.Hour))
+	r.mem.Ran(api, "m1", r.clock.Now().Add(-1*24*time.Hour))
 	r.svc.Soon()
 	r.svc.Wait()
 	for _, m := range []domain.RunnerID{"m1", "m2", "m3"} {
@@ -304,7 +304,7 @@ func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastDay(t *t
 		}
 	}
 	if rows := r.rows(api, "m1"); len(rows) != 1 {
-		t.Errorf("api on m1 (ran an hour ago): %v", phases(rows))
+		t.Errorf("api on m1 (ran yesterday): %v", phases(rows))
 	}
 }
 
