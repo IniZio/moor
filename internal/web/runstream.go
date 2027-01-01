@@ -150,7 +150,7 @@ func (f *runFeed) sendPage(ctx context.Context, seq int64) error {
 	return send(f.sess, m)
 }
 
-// idle redraws the page of a task that is still live, so its times move, and otherwise only keeps the stream open.
+// idle redraws the page of a task that is still live, so its times move, and always says the stream is alive.
 func (f *runFeed) idle(ctx context.Context) error {
 	if f.page {
 		t, err := f.s.deps.Tasks.Load(ctx, f.id)
@@ -158,10 +158,12 @@ func (f *runFeed) idle(ctx context.Context) error {
 			return fmt.Errorf("load task %s: %w", f.id, err)
 		}
 		if t.State.Live() {
-			return f.sendPage(ctx, 0)
+			if err := f.sendPage(ctx, 0); err != nil {
+				return err
+			}
 		}
 	}
-	return comment(f.sess)
+	return alive(f.sess)
 }
 
 // runEvents serves GET /api/tasks/{id}/events. The rows after the seq in Last-Event-ID, or in after, come from

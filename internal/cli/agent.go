@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -154,19 +153,5 @@ func listen(ctx context.Context, args []string, env Env) error {
 
 // printNamed prints each event as its name then its data, until the stream or the run ends.
 func printNamed(ctx context.Context, r io.Reader, out io.Writer) error {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
-	name := "message"
-	for sc.Scan() {
-		line := sc.Text()
-		if v, ok := strings.CutPrefix(line, "event:"); ok {
-			name = strings.TrimSpace(v)
-		} else if v, ok := strings.CutPrefix(line, "data:"); ok {
-			_, _ = fmt.Fprintln(out, name, strings.TrimPrefix(v, " "))
-		}
-	}
-	if err := sc.Err(); err != nil && ctx.Err() == nil {
-		return fmt.Errorf("read the events: %w", err)
-	}
-	return nil
+	return eachEvent(ctx, r, func(name, data string) { _, _ = fmt.Fprintln(out, name, data) })
 }
