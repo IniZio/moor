@@ -5,6 +5,7 @@ node_modules/
 /images/desk/publish
 /images/desk/box
 /images/runner/moor-runner
+/images/vmhost/moor-vmhost
 /dist/
 /devseed
 /portal
