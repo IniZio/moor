@@ -56,9 +56,10 @@ type options struct {
 	keepImages                  bool
 	gitFreeFloor                int64
 	// provider is where tasks run: providerDocker on this host's Docker, providerKube in one pod per task.
-	provider, uid      string
-	namespace, kubectl string
-	pod                kube.PodSpec
+	provider, uid         string
+	namespace, kubectl    string
+	podShape, vmhostImage string
+	pod                   kube.PodSpec
 }
 
 const (
@@ -86,6 +87,8 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.StringVar(&o.namespace, "namespace", "moor-boxes", "Kubernetes namespace of the task pods, for -provider kube")
 	fs.StringVar(&o.kubectl, "kubectl", "kubectl", "kubectl binary, for -provider kube")
 	fs.StringVar(&o.pod.Image, "boxhost-image", "", "image of a task's pod, which runs its dockerd, for -provider kube")
+	fs.StringVar(&o.podShape, "pod-shape", kube.ShapeBoxhost, "shape of a task's pod, for -provider kube: boxhost runs dockerd in the pod, vm runs it in a cloud-hypervisor guest")
+	fs.StringVar(&o.vmhostImage, "vmhost-image", "", "image of a task's pod that runs the guest VM, for -pod-shape vm")
 	fs.StringVar(&o.pod.Memory, "pod-memory", "16Gi", "memory limit of a task's pod, for -provider kube")
 	fs.StringVar(&o.pod.CPU, "pod-cpu", "4", "CPU limit of a task's pod, for -provider kube")
 	fs.StringVar(&o.pod.Storage, "pod-storage", "20Gi", "size of a task pod's Docker volume claim, for -provider kube")
@@ -107,9 +110,20 @@ func parse(args []string) (options, error) {
 	switch o.provider {
 	case providerDocker:
 	case providerKube:
-		if o.pod.Image == "" {
-			return o, errors.New("-provider kube needs -boxhost-image")
+		switch o.podShape {
+		case kube.ShapeBoxhost:
+			if o.pod.Image == "" {
+				return o, errors.New("-provider kube needs -boxhost-image")
+			}
+		case kube.ShapeVM:
+			if o.vmhostImage == "" {
+				return o, errors.New("-pod-shape vm needs -vmhost-image")
+			}
+			o.pod.Image = o.vmhostImage
+		default:
+			return o, fmt.Errorf("-pod-shape %q: want boxhost or vm", o.podShape)
 		}
+		o.pod.Shape = o.podShape
 	default:
 		return o, fmt.Errorf("-provider %q: want docker or kube", o.provider)
 	}
@@ -225,8 +239,10 @@ func (o options) probe() hostProbe {
 func (o options) host(labels map[string]string) (runner.Host, sessions, error) {
 	argv := []string{"harness"}
 	if o.provider == providerKube {
+		// In the VM shape the guest owns /dev/kvm and its whole id range, so the task images are the normal ones.
+		vm := o.pod.Shape == kube.ShapeVM
 		open := func(addr string) (podDocker, error) {
-			d, err := docker.New(docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, NoKVM: true, Images: o.images, Labels: labels})
+			d, err := docker.New(docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, NoKVM: !vm, Images: o.images, Labels: labels})
 			if err != nil {
 				return nil, fmt.Errorf("docker: %w", err)
 			}

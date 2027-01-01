@@ -92,10 +92,17 @@ spec:
             - kube
             - -namespace
             - {{ .Values.runner.boxNamespace | quote }}
+            {{- if eq .Values.runner.podShape "vm" }}
+            - -pod-shape
+            - vm
+            - -vmhost-image
+            - {{ required "runner.vmhostImage must name the vmhost image when runner.podShape is vm" .Values.runner.vmhostImage | quote }}
+            {{- else }}
             - -uid
             - "1000"
             - -boxhost-image
             - {{ required "runner.boxhostImage must name the boxhost image for task pods" .Values.runner.boxhostImage | quote }}
+            {{- end }}
             - -slots
             - {{ .Values.runner.slots | quote }}
             - -key

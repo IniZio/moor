@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -186,6 +187,74 @@ func checkPodSpec(t *testing.T, sp map[string]any) {
 	claim := sp["volumes"].([]any)[0].(map[string]any)["persistentVolumeClaim"].(map[string]any)["claimName"]
 	if claim != "moor-t1" || vm["name"] != sp["volumes"].([]any)[0].(map[string]any)["name"] {
 		t.Fatalf("volume %v", sp["volumes"])
+	}
+}
+
+func TestBoxPodVMGolden(t *testing.T) {
+	s := spec()
+	s.Shape = ShapeVM
+	s.Image = "reg/vmhost:1"
+	var pod map[string]any
+	if err := json.Unmarshal(BoxPod(s), &pod); err != nil {
+		t.Fatal(err)
+	}
+	if pod["metadata"].(map[string]any)["name"] != "moor-t1" {
+		t.Fatalf("metadata %v", pod["metadata"])
+	}
+	sp := pod["spec"].(map[string]any)
+	if sp["hostUsers"] != true || sp["automountServiceAccountToken"] != false || sp["terminationGracePeriodSeconds"] != float64(120) {
+		t.Fatalf("spec %v", sp)
+	}
+	if got := sp["securityContext"]; !reflect.DeepEqual(got, map[string]any{"supplementalGroups": []any{float64(994)}}) {
+		t.Fatalf("pod securityContext %v", got)
+	}
+	cs := sp["containers"].([]any)
+	if len(cs) != 1 {
+		t.Fatalf("containers %v", cs)
+	}
+	c := cs[0].(map[string]any)
+	if c["name"] != "vmhost" || c["image"] != "reg/vmhost:1" {
+		t.Fatalf("container %v", c)
+	}
+	wantSec := map[string]any{
+		"privileged":     false,
+		"runAsUser":      float64(0),
+		"seccompProfile": map[string]any{"type": "RuntimeDefault"},
+		"capabilities":   map[string]any{"drop": []any{"ALL"}, "add": []any{"NET_ADMIN", "SYS_ADMIN", "SETFCAP"}},
+	}
+	if !reflect.DeepEqual(c["securityContext"], wantSec) {
+		t.Fatalf("securityContext %v", c["securityContext"])
+	}
+	wantLim := map[string]any{"memory": "8Gi", "cpu": "4", "devic.es/kvm": float64(1)}
+	if !reflect.DeepEqual(c["resources"], map[string]any{"limits": wantLim}) {
+		t.Fatalf("resources %v", c["resources"])
+	}
+	probe := c["readinessProbe"].(map[string]any)["exec"].(map[string]any)["command"]
+	if !reflect.DeepEqual(probe, []any{"moor-vmhost", "ready"}) {
+		t.Fatalf("readiness probe %v", probe)
+	}
+	wantMounts := []any{
+		map[string]any{"name": "docker", "mountPath": "/var/lib/moor"},
+		map[string]any{"name": "tun", "mountPath": "/dev/net/tun"},
+	}
+	if !reflect.DeepEqual(c["volumeMounts"], wantMounts) {
+		t.Fatalf("mounts %v", c["volumeMounts"])
+	}
+	wantVols := []any{
+		map[string]any{"name": "docker", "persistentVolumeClaim": map[string]any{"claimName": "moor-t1"}},
+		map[string]any{"name": "tun", "hostPath": map[string]any{"path": "/dev/net/tun", "type": "CharDevice"}},
+	}
+	if !reflect.DeepEqual(sp["volumes"], wantVols) {
+		t.Fatalf("volumes %v", sp["volumes"])
+	}
+}
+
+func TestBoxPodBoxhostShapeIsDefault(t *testing.T) {
+	a := BoxPod(spec())
+	s := spec()
+	s.Shape = ShapeBoxhost
+	if string(a) != string(BoxPod(s)) {
+		t.Fatal("an empty shape and boxhost render differently")
 	}
 }
 

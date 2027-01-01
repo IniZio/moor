@@ -67,6 +67,8 @@ runner:
     pullPolicy: IfNotPresent
   boxNamespace: moor-boxes
   boxhostImage: ""
+  podShape: boxhost
+  vmhostImage: ""
   portal: ""
   id: ""
   joinSecret: ""

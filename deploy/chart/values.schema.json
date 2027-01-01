@@ -247,6 +247,8 @@
         },
         "boxNamespace": { "type": "string", "description": "The namespace the task pods run in." },
         "boxhostImage": { "type": "string", "description": "The boxhost image each task pod runs." },
+        "podShape": { "type": "string", "enum": ["boxhost", "vm"], "description": "boxhost runs each task's dockerd in its pod. vm runs it in a cloud-hypervisor guest." },
+        "vmhostImage": { "type": "string", "description": "The vmhost image each task pod runs when podShape is vm." },
         "portal": { "type": "string", "description": "The portal's address, such as https://portal.example.org." },
         "id": { "type": "string", "description": "The runner id that Add host showed." },
         "joinSecret": { "type": "string", "description": "A Secret whose key token holds the one-time join token." },
