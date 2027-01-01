@@ -178,6 +178,10 @@ func checkPodSpec(t *testing.T, sp map[string]any) {
 	if lim["memory"] != "8Gi" || lim["cpu"] != "4" {
 		t.Fatalf("limits %v", lim)
 	}
+	probe := c["readinessProbe"].(map[string]any)["exec"].(map[string]any)["command"].([]any)
+	if len(probe) != 2 || probe[0] != "docker" || probe[1] != "info" {
+		t.Fatalf("readiness probe %v, want docker info so the runner dials a dockerd that answers", probe)
+	}
 	vm := c["volumeMounts"].([]any)[0].(map[string]any)
 	if vm["mountPath"] != "/var/lib/docker" {
 		t.Fatalf("mount %v", vm)

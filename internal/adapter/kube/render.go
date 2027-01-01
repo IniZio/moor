@@ -42,8 +42,12 @@ func BoxPod(p PodSpec) []byte {
 				"name":            "boxhost",
 				"image":           p.Image,
 				"securityContext": map[string]any{"privileged": true},
-				"resources":       map[string]any{"limits": map[string]any{"memory": p.Memory, "cpu": p.CPU}},
-				"volumeMounts":    []any{map[string]any{"name": "docker", "mountPath": "/var/lib/docker"}},
+				"readinessProbe": map[string]any{
+					"exec":          map[string]any{"command": []any{"docker", "info"}},
+					"periodSeconds": 1, "timeoutSeconds": 5,
+				},
+				"resources":    map[string]any{"limits": map[string]any{"memory": p.Memory, "cpu": p.CPU}},
+				"volumeMounts": []any{map[string]any{"name": "docker", "mountPath": "/var/lib/docker"}},
 			}},
 			"volumes": []any{map[string]any{
 				"name":                  "docker",
