@@ -29,9 +29,6 @@ RUN npm i -g corepack@0.36.0 && mise reshim && corepack --version && rm -rf /hom
 # Outside mise, since a repository that pins another Node would hide a package of this one.
 RUN npm i -g --prefix /opt/agent-browser agent-browser@0.45.0 && ln -s /opt/agent-browser/lib/node_modules/agent-browser/bin/agent-browser-linux-x64 /usr/local/bin/agent-browser \
  && mise reshim && cd /tmp && echo 'nodejs 24.22.1' >.tool-versions && agent-browser --version && rm -rf .tool-versions /home/rootless/.npm
-RUN npm i -g --prefix /opt/computer-use-mcp computer-use-mcp@3.1.0 && rm -rf /home/rootless/.npm \
- && printf '#!/bin/sh\nexport DISPLAY=${DISPLAY:-:0}\nexec %s /opt/computer-use-mcp/bin/computer-use-mcp "$@"\n' "$(mise which node)" >/usr/local/bin/computer-use-mcp \
- && chmod 755 /usr/local/bin/computer-use-mcp && ls -l /opt/computer-use-mcp/bin/computer-use-mcp
 RUN printf '\n[tool_alias]\npnpm = "npm:pnpm"\n\n[settings]\nexec_auto_install = false\nnot_found_auto_install = false\n' >> /opt/mise/config/config.toml && cat /opt/mise/config/config.toml
 ARG GH_VERSION=2.106.0
 ARG GH_SHA256=a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033
@@ -40,7 +37,7 @@ RUN curl -fsSL -o /tmp/gh.tgz https://github.com/cli/cli/releases/download/v${GH
  && install -m 755 /tmp/gh_${GH_VERSION}_linux_amd64/bin/gh /usr/local/bin/gh && rm -rf /tmp/gh.tgz /tmp/gh_${GH_VERSION}_linux_amd64 && gh --version \
  && docker compose version && docker buildx version && psql --version && ffmpeg -version | head -1 && chromium --version && chromium-headless-shell --version
 USER root
-RUN touch /tmp/stamp && apt-get update && apt-get install -y --no-install-recommends x11-utils x11-xserver-utils xdotool libxtst6 tint2 pcmanfm lxterminal mousepad \
+RUN touch /tmp/stamp && apt-get update && apt-get install -y --no-install-recommends x11-utils x11-xserver-utils xdotool tint2 pcmanfm lxterminal mousepad \
       gpicview adwaita-icon-theme idesk hsetroot \
  && rm -rf /var/lib/apt/lists/* && mkdir -p /usr/local/share/backgrounds \
  && ffmpeg -loglevel error -f lavfi -i "gradients=s=1920x1080:c0=0x1d2b3a:c1=0x3f6070:x0=0:y0=0:x1=1920:y1=1080:n=2" -frames:v 1 /usr/local/share/backgrounds/moor.png \

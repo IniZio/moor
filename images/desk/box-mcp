@@ -1,4 +1,0 @@
-#!/bin/bash.real
-[ $# -ge 1 ] || { echo "usage: box-mcp COMMAND [ARGS]" >&2; exit 2; }
-timeout 3 /usr/bin/bash.real -c ': </dev/tcp/$0/2222' "${BOX_SSH#*@}" 2>/dev/null || /usr/local/bin/box start --for "$*" >&2 || exit 1
-exec /usr/local/bin/box-ssh "$BOX_SSH" "$@"
