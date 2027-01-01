@@ -411,8 +411,8 @@ func (p *podHost) revive(ctx context.Context, d podDocker, f wire.Fence, name do
 	return nil
 }
 
-// List is every task the pods hold. A Ready pod gives its Docker's tasks, and a claim whose pod is gone or not Ready
-// gives its launch with every part missing.
+// List is every task the pods hold. A Ready pod gives its Docker's tasks, and a claim whose pod is gone or not Ready, or
+// a Ready pod whose Docker holds nothing of its own task, gives its launch with every part missing, so Down still finds it.
 func (p *podHost) List(ctx context.Context) ([]runner.Held, error) {
 	all, order, err := p.states(ctx, "moor.product="+p.prefix)
 	if err != nil {
@@ -430,11 +430,14 @@ func (p *podHost) List(ctx context.Context) ([]runner.Held, error) {
 			return nil, err
 		}
 		out = append(out, held...)
+		if !slices.ContainsFunc(held, func(h runner.Held) bool { return h.Fence.Task == task }) {
+			out = append(out, st.asleep())
+		}
 	}
 	return out, nil
 }
 
-// asleep is the launch of a claim with no Ready pod, every part missing.
+// asleep is the launch the pod or claim names, every part missing.
 func (s podState) asleep() runner.Held {
 	f, _ := s.fence()
 	h := runner.Held{Fence: f}
