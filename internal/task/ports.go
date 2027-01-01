@@ -12,6 +12,7 @@ import (
 // Store keeps tasks, their events and their result versions. It speaks only domain types, so an
 // adapter can implement it without importing this package.
 type Store interface {
+	NamedTaskStore
 	// Load and ByKey return domain.ErrNotFound for no row.
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	ByKey(ctx context.Context, key domain.TaskKey) (domain.Task, error)
@@ -37,6 +38,13 @@ type Store interface {
 	LatestTaskSpec(ctx context.Context, file string) (domain.SettingsVersion, error)
 	// Save applies w in one transaction. It returns the task as stored, with its version bumped.
 	Save(ctx context.Context, w domain.TaskWrite) (domain.Task, error)
+}
+
+// NamedTaskStore keeps the tasks a thread's agent names under its session: domain.ErrNotFound for a number it has not named,
+// and number 0 names a new one.
+type NamedTaskStore interface {
+	NameTask(ctx context.Context, session domain.TaskID, number int, title, ask string, at time.Time) (domain.NamedTask, error)
+	FinishNamedTask(ctx context.Context, session domain.TaskID, number int, result, output string, at time.Time) (domain.NamedTask, error)
 }
 
 type Clock interface {
