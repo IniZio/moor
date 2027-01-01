@@ -316,19 +316,8 @@ func (p *podHost) SleepBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 		return runner.Slept{}, nil
 	}
 	if st.ready() {
-		d, err := p.docker(ctx, owner)
-		if err != nil {
-			return runner.Slept{}, fmt.Errorf("sleep the Box: %w", err)
-		}
-		if err := d.StopBox(ctx, f, name); err != nil {
-			return runner.Slept{}, inPod(err)
-		}
-		held, err := d.List(ctx)
-		if err != nil {
-			return runner.Slept{}, fmt.Errorf("sleep the Box: %w", inPod(err))
-		}
-		if boxRuns(held) {
-			return runner.Slept{}, nil
+		if others, err := p.stopIn(ctx, owner, f, name); err != nil || others {
+			return runner.Slept{}, err
 		}
 	}
 	p.drop(owner)
@@ -336,6 +325,22 @@ func (p *podHost) SleepBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 		return runner.Slept{}, fmt.Errorf("sleep the Box: %w", err)
 	}
 	return runner.Slept{}, nil
+}
+
+// stopIn stops the Box in owner's pod and says whether another Box still runs there.
+func (p *podHost) stopIn(ctx context.Context, owner string, f wire.Fence, name domain.BoxName) (bool, error) {
+	d, err := p.docker(ctx, owner)
+	if err != nil {
+		return false, fmt.Errorf("sleep the Box: %w", err)
+	}
+	if err := d.StopBox(ctx, f, name); err != nil {
+		return false, inPod(err)
+	}
+	held, err := d.List(ctx)
+	if err != nil {
+		return false, fmt.Errorf("sleep the Box: %w", inPod(err))
+	}
+	return boxRuns(held), nil
 }
 
 // boxRuns says a Box of any task in held is running or paused.
@@ -356,18 +361,9 @@ func boxRuns(held []runner.Held) bool {
 func (p *podHost) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (domain.BoxStart, error) {
 	var none domain.BoxStart
 	owner := p.route(f.Task)
-	applied := false
-	if owner == f.Task {
-		st, err := p.state(ctx, owner)
-		if err != nil {
-			return none, fmt.Errorf("start the Box: %w", err)
-		}
-		if !st.ready() {
-			if err := p.ensure(ctx, f); err != nil {
-				return none, fmt.Errorf("start the Box: %w", err)
-			}
-			applied = true
-		}
+	applied, err := p.reapply(ctx, owner, f)
+	if err != nil {
+		return none, fmt.Errorf("start the Box: %w", err)
 	}
 	d, err := p.docker(ctx, owner)
 	if err != nil {
@@ -383,12 +379,25 @@ func (p *podHost) StartBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 	return v, nil
 }
 
+// reapply applies the pod of f's task again when it is not Ready, and says whether it did. A launch in another task's
+// held Box applies no pod.
+func (p *podHost) reapply(ctx context.Context, owner string, f wire.Fence) (bool, error) {
+	if owner != f.Task {
+		return false, nil
+	}
+	st, err := p.state(ctx, owner)
+	if err != nil || st.ready() {
+		return false, err
+	}
+	return true, p.ensure(ctx, f)
+}
+
 // revive starts the parts of f's task other than its Boxes as they were, through the Docker adapter's revive: the desk's
 // parts when the task has a desk, else the held Box's proxy and relay. A task the pod does not hold is left alone.
 func (p *podHost) revive(ctx context.Context, d podDocker, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) error {
 	held, err := d.List(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("list: %w", err)
 	}
 	i := slices.IndexFunc(held, func(h runner.Held) bool { return h.Fence.Task == f.Task })
 	if i < 0 {
@@ -396,7 +405,10 @@ func (p *podHost) revive(ctx context.Context, d podDocker, f wire.Fence, name do
 	}
 	hasDesk := slices.ContainsFunc(held[i].Parts, func(part runner.Part) bool { return part.Name == string(docker.Desk) && part.State != runner.Missing })
 	b := runner.Box{Fence: f, Name: domain.BoxName(name.Field()), EtcHosts: hosts, Revive: true, NoBox: hasDesk, Held: !hasDesk}
-	return d.Up(ctx, b)
+	if err := d.Up(ctx, b); err != nil {
+		return fmt.Errorf("revive: %w", err)
+	}
+	return nil
 }
 
 // List is every task the pods hold. A Ready pod gives its Docker's tasks, and a claim whose pod is gone or not Ready
