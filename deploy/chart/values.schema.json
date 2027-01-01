@@ -247,6 +247,10 @@
         },
         "boxNamespace": { "type": "string", "description": "The namespace the task pods run in." },
         "boxhostImage": { "type": "string", "description": "The boxhost image each task pod runs." },
+        "portal": { "type": "string", "description": "The portal's address, such as https://portal.example.org." },
+        "id": { "type": "string", "description": "The runner id that Add host showed." },
+        "joinSecret": { "type": "string", "description": "A Secret whose key token holds the one-time join token." },
+        "name": { "type": "string", "description": "The host's name in the portal. Empty is the release name." },
         "slots": { "type": "integer", "minimum": 1 },
         "extraArgs": { "type": "array", "items": { "type": "string" } },
         "state": {

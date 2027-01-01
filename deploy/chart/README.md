@@ -95,7 +95,13 @@ CD publishes them as `ghcr.io/OWNER/moor-{box,desk,relay,proxy}` with the same v
 
 ## Runner in the cluster
 
-`runner.enabled` (off by default) adds a runner that hosts task Boxes in this cluster. It makes a ServiceAccount `moor-runner`, a PVC `moor-runner-state` and a one-replica Deployment `moor-runner`. The Deployment restarts by Recreate. It needs a runner with the kube provider, because the flags `-provider`, `-namespace` and `-uid` are not in the runner yet. Set `runner.image.repository` and `runner.image.tag`. The render fails without them. The flags are `-provider kube -namespace <runner.boxNamespace> -uid 1000 -slots <runner.slots> -key <runner.state.mountPath>/runner.key`, then `runner.extraArgs` (such as `-portal` and `-id`). The runner keeps its key and its state under `runner.state.mountPath`, which is the PVC.
+`runner.enabled` (off by default) adds a runner that hosts task Boxes in this cluster. It makes a ServiceAccount `moor-runner`, a PVC `moor-runner-state` and a one-replica Deployment `moor-runner`. The Deployment restarts by Recreate. It needs a runner with the kube provider, because the flags `-provider`, `-namespace` and `-uid` are not in the runner yet. Set `runner.image.repository` and `runner.image.tag`. The render fails without them. The flags are `-provider kube -namespace <runner.boxNamespace> -uid 1000 -slots <runner.slots> -key <runner.state.mountPath>/runner.key -portal <link URL> -id <runner.id>`, then `runner.extraArgs`. The runner keeps its key and its state under `runner.state.mountPath`, which is the PVC.
+
+Add host in the portal shows a runner id and a one-time join token. Set `runner.portal` to the portal's address, such as `https://portal.example.org`, and `runner.id` to the id. Put the token in a Secret under the key `token` and name it in `runner.joinSecret`. The render fails without these three. On its first start the Deployment's `join` init container runs `moor-runner join -enrol-only` and writes the key to the PVC. Later starts find the key and skip the join. The host is named `runner.name` in the portal, or the release name when it is empty.
+
+```sh
+kubectl create secret generic moor-runner-join --from-literal=token=<join token>
+```
 
 The chart does not make the Role or the RoleBinding. Apply them by hand, with the release's namespace in place of `<release namespace>`:
 

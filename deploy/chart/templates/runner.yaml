@@ -2,6 +2,12 @@
 {{- if not (and .Values.runner.image.repository .Values.runner.image.tag) }}
 {{- fail "runner.enabled needs runner.image.repository and runner.image.tag" }}
 {{- end }}
+{{- $portal := required "runner.portal must be the portal's address, such as https://portal.example.org" .Values.runner.portal }}
+{{- if not (regexMatch "^https?://" $portal) }}
+{{- fail "runner.portal must start with https:// or http://" }}
+{{- end }}
+{{- $id := required "runner.id must be the runner id that Add host showed" .Values.runner.id }}
+{{- $key := printf "%s/runner.key" .Values.runner.state.mountPath }}
 {{- $labels := include "portal.labels" . }}
 {{- $selector := printf "app.kubernetes.io/name: moor-runner\napp.kubernetes.io/instance: %s" .Release.Name }}
 apiVersion: v1
@@ -52,6 +58,31 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      # The first start joins with the one-time token and writes the key to the claim. Later starts find the key.
+      initContainers:
+        - name: join
+          image: {{ printf "%s:%s" .Values.runner.image.repository .Values.runner.image.tag | quote }}
+          imagePullPolicy: {{ .Values.runner.image.pullPolicy }}
+          command: ["sh", "-c"]
+          args:
+            - '[ -s "$KEY" ] || exec moor-runner join -enrol-only -portal "$PORTAL" -id "$ID" -name "$NAME" -token "$TOKEN" -key "$KEY"'
+          env:
+            - name: PORTAL
+              value: {{ $portal | quote }}
+            - name: ID
+              value: {{ $id | quote }}
+            - name: NAME
+              value: {{ default .Release.Name .Values.runner.name | quote }}
+            - name: KEY
+              value: {{ $key | quote }}
+            - name: TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "runner.joinSecret must name a Secret whose key token holds the join token" .Values.runner.joinSecret | quote }}
+                  key: token
+          volumeMounts:
+            - name: state
+              mountPath: {{ .Values.runner.state.mountPath | quote }}
       containers:
         - name: runner
           image: {{ printf "%s:%s" .Values.runner.image.repository .Values.runner.image.tag | quote }}
@@ -68,7 +99,11 @@ spec:
             - -slots
             - {{ .Values.runner.slots | quote }}
             - -key
-            - {{ printf "%s/runner.key" .Values.runner.state.mountPath | quote }}
+            - {{ $key | quote }}
+            - -portal
+            - {{ printf "%s/runner/link" (regexReplaceAll "^http" (trimSuffix "/" $portal) "ws") | quote }}
+            - -id
+            - {{ $id | quote }}
             {{- range .Values.runner.extraArgs }}
             - {{ . | quote }}
             {{- end }}

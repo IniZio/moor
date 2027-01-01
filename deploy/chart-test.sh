@@ -251,11 +251,28 @@ refuses "refuses an unknown blob store option" --set blobs.s3.nope=1
 refuses "refuses an unknown blob store kind" --set blobs.gcs.bucket=moor
 
 check "no runner by default" "$(printf '%s\n' "$out" | pick 'select(.metadata.name == "moor-runner") | .kind')" ""
-rn=$(render --set runner.enabled=true --set runner.image.repository=x --set runner.image.tag=y --set runner.boxhostImage=bh:1)
+set -- --set runner.enabled=true --set runner.image.repository=x --set runner.image.tag=y --set runner.boxhostImage=bh:1 \
+	--set runner.portal=https://portal.example.org --set runner.id=r1 --set runner.joinSecret=runner-join
+rn=$(render "$@")
+rdep() { printf '%s\n' "$rn" | pick "select(.metadata.name == \"moor-runner\" and .kind == \"Deployment\") | .spec.template.spec.$1"; }
 check "runner renders three objects" "$(printf '%s\n' "$rn" | pick 'select(.metadata.name | test("^moor-runner")) | .kind' | sort | tr '\n' ' ')" "Deployment PersistentVolumeClaim ServiceAccount "
-check "runner args" "$(printf '%s\n' "$rn" | pick 'select(.metadata.name == "moor-runner" and .kind == "Deployment") | .spec.template.spec.containers[0].args | join(" ")')" "-provider kube -namespace moor-boxes -uid 1000 -boxhost-image bh:1 -slots 4 -key /var/lib/moor-runner/runner.key"
+check "runner args" "$(rdep 'containers[0].args | join(" ")')" "-provider kube -namespace moor-boxes -uid 1000 -boxhost-image bh:1 -slots 4 -key /var/lib/moor-runner/runner.key -portal wss://portal.example.org/runner/link -id r1"
+check "runner links over ws to an http portal" "$(render "$@" --set runner.portal=http://portal.ns.svc/ | pick 'select(.metadata.name == "moor-runner" and .kind == "Deployment") | .spec.template.spec.containers[0].args[-3]')" ws://portal.ns.svc/runner/link
+check "join runs before the runner" "$(rdep 'initContainers[0].name')" join
+check "join runs only without a key" "$(rdep 'initContainers[0].command | join(" ")')" "sh -c"
+check "join enrols and stops" "$(rdep 'initContainers[0].args[0]')" '[ -s "$KEY" ] || exec moor-runner join -enrol-only -portal "$PORTAL" -id "$ID" -name "$NAME" -token "$TOKEN" -key "$KEY"'
+jenv() { rdep "initContainers[0].env[] | select(.name == \"$1\") | $2"; }
+check "join portal, id and key" "$(jenv PORTAL .value) $(jenv ID .value) $(jenv KEY .value)" "https://portal.example.org r1 /var/lib/moor-runner/runner.key"
+check "join names the host after the release" "$(jenv NAME .value)" portal
+check "join name from values" "$(render "$@" --set runner.name=cluster-a | pick 'select(.metadata.name == "moor-runner" and .kind == "Deployment") | .spec.template.spec.initContainers[0].env[] | select(.name == "NAME") | .value')" cluster-a
+check "join token from the named Secret" "$(jenv TOKEN '.valueFrom.secretKeyRef.name + " " + .valueFrom.secretKeyRef.key')" "runner-join token"
+check "join writes the key to the state claim" "$(rdep 'initContainers[0].volumeMounts[0] | .name + " " + .mountPath')" "state /var/lib/moor-runner"
 refuses "refuses a runner without an image" --set runner.enabled=true
 refuses "refuses a runner without a boxhost image" --set runner.enabled=true --set runner.image.repository=x --set runner.image.tag=y
+refuses "refuses a runner without a join Secret" "$@" --set runner.joinSecret=
+refuses "refuses a runner without a portal" "$@" --set runner.portal=
+refuses "refuses a runner without an id" "$@" --set runner.id=
+refuses "refuses a portal that is no http address" "$@" --set runner.portal=portal.example.org
 
 [ "$fails" -eq 0 ] || { echo "chart-test: $fails failed" >&2; exit 1; }
 echo "chart-test: all passed"
