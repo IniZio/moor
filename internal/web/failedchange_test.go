@@ -169,6 +169,21 @@ func TestTheTermsCheckReadsTheFourFailureSentences(t *testing.T) {
 	}
 }
 
+func TestTheTermsCheckReadsTheFourNotificationSentences(t *testing.T) {
+	t.Parallel()
+	read := termsRead(t)
+	for _, s := range []string{
+		"This browser cannot show notifications.",
+		"The browser did not allow notifications.",
+		"moor did not keep the subscription.",
+		"moor did not remove the subscription.",
+	} {
+		if !read[s] {
+			t.Errorf("TestPortalTextKeepsRetiredTermsOut never reads %q", s)
+		}
+	}
+}
+
 func TestARefusalWithUndoStaysAndAConfirmingOneClosesAfterTheUndoTime(t *testing.T) {
 	t.Parallel()
 	u := undoAction{URL: "/inbox/done/undo"}

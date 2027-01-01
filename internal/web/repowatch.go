@@ -12,6 +12,15 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// The sentences the browser notifications switch shows when it cannot do what was asked. notify.js reads them from the
+// data attributes of the switch.
+const (
+	pushUnsupported = "This browser cannot show notifications."
+	pushDenied      = "The browser did not allow notifications."
+	pushNotKept     = "moor did not keep the subscription."
+	pushNotRemoved  = "moor did not remove the subscription."
+)
+
 // watchCell is who watches a repository or a saved task, and whether the viewer does: the Watched by cell and the
 // switch beside it. Alone says a run there can start with no person, so a question it asks reaches only its watchers.
 type watchCell struct {

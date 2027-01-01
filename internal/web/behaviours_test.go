@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// notYetBehaviours is today's hand-written scripts that still bind at load. It only shrinks.
-var notYetBehaviours = []string{}
-
 // notBinding are scripts that bind no element: the registry, the stream watchdog, the morph config, the service worker, and
 // the two that serve every request of the document (a busy button, a failed change) from one listener on it.
 var notBinding = []string{"behaviours.js", "busy.js", "failed.js", "live.js", "morph.js", "sw.js"}
@@ -35,23 +32,14 @@ func handWritten(t *testing.T) []string {
 	return names
 }
 
-func TestEveryPortalScriptIsABehaviourOrOnTheMigrationList(t *testing.T) {
+func TestEveryPortalScriptIsABehaviour(t *testing.T) {
 	for _, name := range handWritten(t) {
 		src, err := os.ReadFile(filepath.Join("static", name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		isBehaviour, listed := strings.Contains(string(src), "moor.behaviour("), slices.Contains(notYetBehaviours, name)
-		switch {
-		case !isBehaviour && !listed:
+		if !strings.Contains(string(src), "moor.behaviour(") {
 			t.Errorf("static/%s binds on its own: register it with moor.behaviour(name, fn) and name it with data-behaviour in the template (see CONTRIBUTING.md, Portal browser code).", name)
-		case isBehaviour && listed:
-			t.Errorf("static/%s is a behaviour now: delete it from notYetBehaviours in behaviours_test.go so the list only shrinks.", name)
-		}
-	}
-	for _, name := range notYetBehaviours {
-		if _, err := os.Stat(filepath.Join("static", name)); err != nil {
-			t.Errorf("notYetBehaviours names static/%s, which does not exist: delete the name from the list.", name)
 		}
 	}
 }

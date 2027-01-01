@@ -104,7 +104,7 @@ A script under `internal/web/static` is a behaviour. The template puts `data-beh
 - State the server owns (tabs, routes, lists, sentences) is rendered into attributes. A script reads the attribute and never copies the fact.
 - A script learns a server outcome from an `HX-Trigger` response event. It never matches a request path.
 - A script never binds once at load to a fixed id. Look parts up inside `el` and attach listeners to `el`.
-- `TestEveryPortalScriptIsABehaviourOrOnTheMigrationList` fails for a new script that is not a behaviour. Its `notYetBehaviours` list only shrinks.
+- `TestEveryPortalScriptIsABehaviour` fails for a script that is not a behaviour.
 
 ## Commits
 
