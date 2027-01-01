@@ -246,6 +246,7 @@
           }
         },
         "boxNamespace": { "type": "string", "description": "The namespace the task pods run in." },
+        "boxhostImage": { "type": "string", "description": "The boxhost image each task pod runs." },
         "slots": { "type": "integer", "minimum": 1 },
         "extraArgs": { "type": "array", "items": { "type": "string" } },
         "state": {
