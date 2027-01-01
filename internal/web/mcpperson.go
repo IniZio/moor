@@ -19,11 +19,9 @@ import (
 // personScope is a person's own agent: its tools act as that person, within what they see, as the HTTP API does for
 // the same bearer.
 type personScope struct {
-	person  domain.Person
-	account *domain.ForgeAccount
-	sight   domain.Sight
-	// agent says the bearer was issued to an agent, which acts as the person but decides no proposal.
-	agent    bool
+	person   domain.Person
+	account  *domain.ForgeAccount
+	sight    domain.Sight
 	approved bool
 }
 
@@ -72,9 +70,7 @@ func (s *server) agentBearer(r *http.Request, b Bearers, token string) (mcpScope
 	if err != nil {
 		return nil, fmt.Errorf("read the access token: %w", err)
 	}
-	p := sg.scope()
-	p.agent = true
-	return p, nil
+	return sg.scope(), nil
 }
 
 // in is ctx as the HTTP API's handlers have it for this person.

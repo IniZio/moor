@@ -21,7 +21,7 @@ type askListArgs struct {
 type askAnswerArgs struct {
 	Task   string `json:"task" jsonschema:"the task's number"`
 	Ask    int64  `json:"ask" jsonschema:"the ask's number, from ask_list"`
-	Answer string `json:"answer" jsonschema:"one of the ask's options or your own words; Apply or Drop decides a proposal"`
+	Answer string `json:"answer" jsonschema:"one of the question's options or your own words"`
 }
 
 type taskSteerArgs struct {
@@ -38,8 +38,8 @@ func (p personScope) addAskTools(s *server, m *mcp.Server) {
 			func(ctx context.Context, _ *mcp.CallToolRequest, in askListArgs) (*mcp.CallToolResult, any, error) {
 				return p.askList(p.in(ctx), s, in)
 			})
-		mcp.AddTool(m, &mcp.Tool{Name: "ask_answer", Description: "Answer an open ask of a task with the checks and refusals of its page: " +
-			"an option or your own words, and Apply or Drop for a proposal, which only a person signed in as themselves decides."},
+		mcp.AddTool(m, &mcp.Tool{Name: "ask_answer", Description: "Answer an open question of a task with the checks and refusals of its page: one of its options or your own words. " +
+			"It decides no proposal: a person applies or drops one on the task's page or in the Inbox."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in askAnswerArgs) (*mcp.CallToolResult, any, error) {
 				return p.askAnswer(p.in(ctx), s, in)
 			})
@@ -143,8 +143,8 @@ func (p personScope) askAnswer(ctx context.Context, s *server, in askAnswerArgs)
 	case len(in.Answer) > maxTyped:
 		return toolRefusal(fmt.Sprintf("An answer holds at most %d bytes.\n", maxTyped)), nil, nil
 	}
-	if why, err := p.undecidable(ctx, s, t.ID, in.Ask); why != "" || err != nil {
-		return toolRefusal(why), nil, err
+	if proposal, err := isProposal(ctx, s, t.ID, in.Ask); proposal || err != nil {
+		return toolRefusal(decideElsewhere), nil, err
 	}
 	got, err := s.answer(ctx, t.ID, in.Ask, in.Answer, p.person, p.sight)
 	switch {
@@ -158,22 +158,16 @@ func (p personScope) askAnswer(ctx context.Context, s *server, in askAnswerArgs)
 	return toolText(answeredText(got)), nil, nil
 }
 
-// agentDecides is why an agent signed in as a person decides no proposal: it may have written the proposal itself.
-const agentDecides = "a person decides a proposal, not their agent: open the task's page to apply or drop it\n"
+// decideElsewhere is why ask_answer decides no proposal: approving a change to access stays with a person on a page.
+const decideElsewhere = "ask_answer applies and drops no proposal: open the task's page or the Inbox to apply or drop it\n"
 
-// undecidable is why the caller may not answer the ask, empty when it may.
-func (p personScope) undecidable(ctx context.Context, s *server, id domain.TaskID, ask int64) (string, error) {
-	if !p.agent {
-		return "", nil
-	}
+// isProposal tells whether ask of the task is one a person decides, which ask_answer leaves to the page.
+func isProposal(ctx context.Context, s *server, id domain.TaskID, ask int64) (bool, error) {
 	list, err := s.deps.Asks.List(ctx, id)
 	if err != nil {
-		return "", fmt.Errorf("asks of %s: %w", id, err)
+		return false, fmt.Errorf("asks of %s: %w", id, err)
 	}
-	if slices.ContainsFunc(list, func(a domain.Ask) bool { return a.ID == ask && a.Kind.NeedsDecider() }) {
-		return agentDecides, nil
-	}
-	return "", nil
+	return slices.ContainsFunc(list, func(a domain.Ask) bool { return a.ID == ask && a.Kind.NeedsDecider() }), nil
 }
 
 // answeredText is what became of an answer, a line each: kept, then typed to the agent, or queued behind the keyboard,

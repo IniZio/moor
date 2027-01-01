@@ -161,9 +161,6 @@ func (d decidingAsks) Answer(ctx context.Context, id domain.TaskID, ask int64, a
 	return d.questions.Answer(ctx, id, ask, answer, by, sight)
 }
 
-// decideElsewhere is what ask_answer says to an Apply or a Drop: a proposal is decided on the page, not by a tool.
-const decideElsewhere = "ask_answer applies and drops no proposal: open the task's page or the Inbox to apply or drop it\n"
-
 // watchedAsks counts the answers that reach the asks service, where an Apply or a Drop would save its change.
 type watchedAsks struct {
 	*questions
