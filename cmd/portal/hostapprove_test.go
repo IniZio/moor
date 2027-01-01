@@ -49,6 +49,13 @@ type joinCredentials struct {
 	Login string   `json:"login"`
 }
 
+func noImageFlags(t *testing.T, args []string) {
+	t.Helper()
+	if strings.Contains(strings.Join(args, " "), "-image") {
+		t.Errorf("the approved host's args carry an image flag: %q", args)
+	}
+}
+
 func TestHostApprovalApprovedAddsTheHostAsTheApproverAndGivesTheJoinOnce(t *testing.T) {
 	t.Parallel()
 	a, m, clk := oidcPortal(t)
@@ -75,6 +82,7 @@ func TestHostApprovalApprovedAddsTheHostAsTheApproverAndGivesTheJoinOnce(t *test
 	if err := json.Unmarshal([]byte(got.body), &c); err != nil || c.ID == "" || c.Token == "" || c.Key != "runner.key" || c.Login != "" {
 		t.Fatalf("the approved host got %s", got.body)
 	}
+	noImageFlags(t, c.Args)
 	if strings.Contains(got.body, "session") {
 		t.Errorf("the host's answer names a session: %s", got.body)
 	}

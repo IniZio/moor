@@ -47,6 +47,7 @@ func (d *Docker) RemoveOldImages(ctx context.Context, named Images, keep []strin
 }
 
 func (d *Docker) noteNamed(named Images) map[string]bool {
+	d.noteOffered(named)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	maps.Copy(d.told, refsOf(named))

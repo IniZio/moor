@@ -80,7 +80,7 @@ type runnerSources struct {
 func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Service, svc *settings.Service, from runnerSources) *runners {
 	rn := &runners{db: db, holder: holderOf(cfg), log: slog.Default(), stopping: ctx}
 	rn.ctx, rn.cancel = context.WithCancel(context.WithoutCancel(ctx))
-	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
+	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(joinArgs(cfg.runnerArgs))
 	rel := releasesOf(cfg, rn.log)
 	rn.releases, _ = rel.(*releases)
 	rn.control = machine.NewControl(machine.ControlConfig{
