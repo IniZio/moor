@@ -194,7 +194,7 @@ templ repositoriesScreen(v repositoriesView) {
 							<th scope="col"><span class="os-visually-hidden">Actions</span></th>
 						</tr>
 					</thead>
-					<tbody id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="morph:innerHTML">
+					<tbody id="rrows" data-behaviour="holds-refresh" hx-get="/api/repositories" hx-trigger="sse:repositories[!this.busy], repositories-changed from:body" hx-swap="morph:innerHTML">
 						@repositoryRows(v.Rows)
 					</tbody>
 				</table>
@@ -330,7 +330,7 @@ templ repositoryScreen(v repositoryView) {
 	@layout(v.Page, "settings", repoBar(v.Head, repoBoxesActions(v.Head.Row))) {
 		@settingsFrameSub(v.Page, "repositories", repoSub(v.Head)) {
 			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
-				<div id="repo" hx-get={ v.Head.Row.APIPath } hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="morph:innerHTML">
+				<div id="repo" data-behaviour="holds-refresh" hx-get={ v.Head.Row.APIPath } hx-trigger="sse:repositories[!this.busy], repositories-changed from:body" hx-swap="morph:innerHTML">
 					@repositoryBody(v.Head.Row)
 				</div>
 			</div>

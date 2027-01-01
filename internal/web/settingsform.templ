@@ -14,9 +14,20 @@ templ settingsForm(p page, v settingsFormView) {
 	}
 }
 
-// settingsFormBody shows the save bar once a row changes; settings.js says what changed.
+// The save bar's sentences, with {what}, {was}, {now}, {n} and {list} for what the savebar behaviour reads off the rows.
+const (
+	changeOne     = "1 change: {list}"
+	changeMany    = "{n} changes: {list}"
+	changeAdded   = "added {what}"
+	changeRemoved = "removed {what}"
+	changeChanged = "{what}, {was} to {now}"
+	// chipSlot stands for the branch in the chip template until Add fills it in.
+	chipSlot = "{name}"
+)
+
+// settingsFormBody shows the save bar once a row changes; the savebar behaviour says what changed.
 templ settingsFormBody(v settingsFormView) {
-	<form id="setform" hx-put="/api/settings" hx-swap="none" data-savebar-form>
+	<form id="setform" hx-put="/api/settings" hx-swap="none" data-behaviour="savebar">
 		<input type="hidden" name="form" value={ v.Tab }/>
 		<input type="hidden" name="base" value={ strconv.Itoa(v.Base) }/>
 		@errsList(nil, false)
@@ -38,7 +49,7 @@ templ saveBar(next int) {
 		<div class="os-save-bar mo-st-savebar" role="region" aria-label="Unsaved changes">
 			<span class="os-save-bar-message">
 				@osIcon("circle-alert")
-				<span data-savebar-message></span>
+				<span data-savebar-message data-one={ changeOne } data-many={ changeMany } data-added={ changeAdded } data-removed={ changeRemoved } data-changed={ changeChanged }></span>
 			</span>
 			<div class="os-save-bar-actions">
 				<input id="savenote" class="os-input mo-st-save-note" data-size="sm" name="note" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off"/>
@@ -147,8 +158,8 @@ templ networkRows(v settingsFormView) {
 			@branchChip(b.Value, true)
 		}
 	</div>
-	<template id="chiptpl">
-		@branchChip("", false)
+	<template id="chiptpl" data-slot={ chipSlot }>
+		@branchChip(chipSlot, false)
 	</template>
 	@netHead("Allowed hosts", "What tasks may reach, and the key each host gets", true) {
 		<button type="button" class="os-button" data-variant="default" data-size="sm" hx-on:click="const r = document.getElementById('addhostrow'); r.hidden = false; r.querySelector('input').focus()">

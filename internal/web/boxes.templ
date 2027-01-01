@@ -67,7 +67,7 @@ templ boxesRows(rows []boxRowView) {
 				if (v.Runs() || v.Wakes()) && !v.Slept && v.SSH() != "" {
 					<span class="mo-st-ssh">
 						<code id={ "ssh-" + v.Name } class="mo-mono">{ "ssh " + v.SSH() }</code>
-						<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Copy ssh " + v.SSH() } data-copy={ "ssh-" + v.Name }>
+						<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Copy ssh " + v.SSH() } { copyAttrs("ssh-" + v.Name)... }>
 							@osIcon("copy")
 						</button>
 					</span>

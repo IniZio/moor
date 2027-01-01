@@ -194,7 +194,7 @@ func TestTheRepositoryStreamTellsOfABuildAndOfNothingElse(t *testing.T) {
 	eventually(t, "the home read", func() bool { return strings.Contains(r.shopRow(), "make setup") })
 	page := r.do(get("Mia", "/repositories"))
 	stamp := between(t, page.body, `sse-connect="/api/repositories/events?since=`, `"`)
-	page.has(t, http.StatusOK, `hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body"`, `hx-get="/api/repositories"`)
+	page.has(t, http.StatusOK, `hx-trigger="sse:repositories[!this.busy], repositories-changed from:body"`, `hx-get="/api/repositories"`)
 	changes := streamOf(t, r.handler, "/api/repositories/events?since="+stamp, nil)
 	quiet(t, changes, 1500*time.Millisecond)
 	r.buildNow("Mia").has(t, http.StatusOK)

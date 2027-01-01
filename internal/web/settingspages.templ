@@ -126,14 +126,17 @@ templ settingsHistoryPage(p page, v settingsHistoryView) {
 	}
 }
 
+func diffLabel(open bool) string {
+	if open {
+		return "Hide changes"
+	}
+	return "Show changes"
+}
+
 // diffToggle opens a version's changes. A row draws it twice, in its meta line and its actions, and shows one by width.
 templ diffToggle(r settingsVersion) {
-	<button type="button" class="os-button" data-variant="quiet" data-size="sm" aria-expanded={ strconv.FormatBool(r.Open) } aria-controls={ "diff-" + strconv.Itoa(r.N) } data-diff-toggle>
-		if r.Open {
-			Hide changes
-		} else {
-			Show changes
-		}
+	<button type="button" class="os-button" data-variant="quiet" data-size="sm" aria-expanded={ strconv.FormatBool(r.Open) } aria-controls={ "diff-" + strconv.Itoa(r.N) } data-diff-toggle data-behaviour="diff-toggle" data-when-open={ diffLabel(true) } data-when-closed={ diffLabel(false) }>
+		{ diffLabel(r.Open) }
 	</button>
 }
 

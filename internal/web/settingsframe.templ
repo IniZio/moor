@@ -89,7 +89,7 @@ templ settingsFrameSub(p page, cur string, sub templ.Component) {
 // settingsNav is the list of sections: beside the section, cur marked, or as the whole page on a phone (index), each
 // row ending in an arrow.
 templ settingsNav(p page, cur string, index bool) {
-	<nav class={ templ.KV("mo-set-nav", !index), templ.KV("mo-set-index", index) } aria-label="Settings">
+	<nav class={ templ.KV("mo-set-nav", !index), templ.KV("mo-set-index", index) } aria-label="Settings" data-behaviour="centre-current">
 		if p.Own {
 			<ul { navClass(index, "", "os-sidebar-list")... } aria-label="You">
 				<li { navClass(index, "mo-set-label", "os-sidebar-label")... } aria-hidden="true">You</li>
