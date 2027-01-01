@@ -74,7 +74,7 @@ func TestTheAddHostDialogOfAPortalThatServesJoinShLeadsWithTheLineToPasteAndMake
 	}
 }
 
-func TestTheAddHostDialogOfAPortalWithNoRealJoinShStaysTheButtonThatAddsAHost(t *testing.T) {
+func TestTheAddHostDialogOfAPortalWithNoRealJoinShSaysItCannotAddAHostYet(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		cfg Config
@@ -83,12 +83,15 @@ func TestTheAddHostDialogOfAPortalWithNoRealJoinShStaysTheButtonThatAddsAHost(t 
 		"no runner release": {releasedConfig(), nil},
 		"no public address": {Config{Build: installBuild, ReleaseURL: installRelease}, signedRelease()},
 	} {
-		body, _ := pageWith(t, c.cfg, c.rel, "/hosts")
-		wantIn(t, name, body, `hx-post="/api/hosts"`, "Add host")
-		for _, not := range []string{"On the host, paste this line.", "moor host add user@host", "/join.sh"} {
+		body, adds := pageWith(t, c.cfg, c.rel, "/hosts")
+		wantIn(t, name, body, `commandfor="hostdlg"`, "Add host", "This moor publishes no runner, so it cannot add a host yet.")
+		for _, not := range []string{"On the host, paste this line.", "/join.sh", `hx-post="/api/hosts"`} {
 			if strings.Contains(body, not) {
 				t.Errorf("%s: the page has %q", name, not)
 			}
+		}
+		if adds != 0 {
+			t.Errorf("%s: drawing the page added %d hosts", name, adds)
 		}
 	}
 }

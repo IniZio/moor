@@ -35,11 +35,3 @@ func (s *server) runnerRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, u)
 }
-
-// runnerGet is the line that puts the runner of an x86_64 host in ~/.local/bin, empty when this portal publishes none.
-func (s *server) runnerGet() string {
-	if s.deps.RunnerReleases == nil {
-		return ""
-	}
-	return "mkdir -p ~/.local/bin && curl -fsSL " + s.deps.RunnerReleases.Asset("linux", "amd64") + " | tar -xz -C ~/.local/bin"
-}

@@ -22,8 +22,8 @@ func TestTheHostsPageIsAtHostsAndNoWordOfItSaysMachine(t *testing.T) {
 	for _, old := range []string{"Add machine", "No machines", "Machines", "a machine"} {
 		r.lacks(t, old)
 	}
-	a.do(hx(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"})).
-		has(t, http.StatusCreated, "Add a host", "Waiting for the host to link.", "/api/hosts/")
+	r.lacks(t, "Waiting for the host to link", `hx-post="/api/hosts"`)
+	a.do(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"}).has(t, http.StatusCreated, `"join_command":`, `"host":{`)
 }
 
 func TestTheOldMachineAddressesAnswerNotFoundWithNoRedirect(t *testing.T) {

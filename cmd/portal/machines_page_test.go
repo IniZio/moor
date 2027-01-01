@@ -32,9 +32,8 @@ var menuHints = map[string]string{
 }
 
 var (
-	menuItem   = regexp.MustCompile(`<button[^>]*role="menuitem"[^>]*><span class="os-menu-label">([^<]*?)…?</span></button>`)
-	joinToken  = regexp.MustCompile(`-token ([^<\s]+)</span> <span class="mo-st-pair">-key`)
-	expiryText = regexp.MustCompile(`The command works once and expires in (59|60) minutes\. It is not shown again after you close this\.`)
+	menuItem  = regexp.MustCompile(`<button[^>]*role="menuitem"[^>]*><span class="os-menu-label">([^<]*?)…?</span></button>`)
+	joinToken = regexp.MustCompile(`-token (\S+) -key`)
 )
 
 // rowOf cuts one machine's row out of a page or a fragment.
@@ -200,25 +199,14 @@ func menuOf(row string) []string {
 	return items
 }
 
-func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
+func TestAddMachineGivesTheJoinCommandOnceInJSONAndTheRowsNeverShowIt(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, withPublicURL)
-	add := a.do(hx(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"}))
-	add.has(t, http.StatusCreated, "Add a host", `id="joincmd"`, `<span class="mo-st-pair">moor-runner join</span> <span class="mo-st-pair">-portal https://portal.example.com</span> <span class="mo-st-pair">-id m-`, "Copy the command", "Done", `data-copy="joincmd"`,
-		"Cancel and revoke", "Waiting for the host to link.")
-	if !expiryText.MatchString(add.body) {
-		t.Errorf("the box lacks the one line of words under the command: %s", add.body)
-	}
-	if add.header.Get("HX-Trigger") != "hosts-changed" {
-		t.Errorf("HX-Trigger = %q, the rows must refresh at once", add.header.Get("HX-Trigger"))
-	}
+	add := a.do(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"})
+	add.has(t, http.StatusCreated, `"join_command":"moor-runner join -portal https://portal.example.com -id m-`)
 	m := joinToken.FindStringSubmatch(add.body)
 	if m == nil {
 		t.Fatalf("no token in the join command: %s", add.body)
-	}
-	id := between(t, add.body, `data-machine="`, `"`)
-	if !strings.Contains(add.body, `hx-post="/api/hosts/`+id+`/revoke"`) {
-		t.Errorf("Cancel and revoke does not revoke the host the command is for: %s", add.body)
 	}
 	for name, r := range map[string]reply{
 		"the page":      a.do(get("Mia", "/hosts")),
@@ -231,7 +219,7 @@ func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 			r.has(t, http.StatusOK, "Joining")
 		}
 	}
-	again := a.do(hx(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"}))
+	again := a.do(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"})
 	if other := joinToken.FindStringSubmatch(again.body); other == nil || other[1] == m[1] {
 		t.Errorf("a second Add host must give a new token: %v", other)
 	}
