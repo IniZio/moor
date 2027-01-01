@@ -145,3 +145,26 @@ func TestAllowForThisBoxOnAModelVendorsHostAnswersWhyItMayNot(t *testing.T) {
 		t.Error("a refused line was saved")
 	}
 }
+
+func TestAHeldBoxsRefusalWithNoTaskWaitsInItsMakersInboxUntilTheyAllowIt(t *testing.T) {
+	t.Parallel()
+	h := newHeldRig(t)
+	h.refusedOn(t, h.b.Key, h.box, fontsReport)
+	h.refusedOn(t, h.b.Key, h.box, fontsReport)
+	id := h.boxBlocked(t, "kai")[0].ID
+	page := h.do(get("kai", "/inbox"))
+	page.lacks(t, "dismiss_repo")
+	page.has(t, http.StatusOK, waiting(1), ">api<", `href="/boxes/api"`, "fonts.example.com", "Refused 2 times", offersBox, `hx-post="/inbox/blocked/`+strconv.FormatInt(id, 10)+`"`)
+	theirs := h.do(get("Mia", "/inbox"))
+	theirs.has(t, http.StatusOK, waiting(0))
+	theirs.lacks(t, "fonts.example.com")
+	press := func(who string) reply {
+		return h.do(req{method: http.MethodPost, path: "/inbox/blocked/" + strconv.FormatInt(id, 10), person: who, form: map[string][]string{"action": {"allow_box"}, "all": {"1"}}})
+	}
+	press("Mia").has(t, http.StatusConflict)
+	press("kai").has(t, http.StatusOK, "Allowed for this Box.")
+	if v := h.boxLines(t, h.b.Key); !strings.Contains(v.Text, "fonts.example.com") || v.SavedBy != "kai" {
+		t.Fatalf("the Box's lines are v%d by %s:\n%s\nwant fonts.example.com by kai", v.N, v.SavedBy, v.Text)
+	}
+	h.do(get("kai", "/inbox")).has(t, http.StatusOK, waiting(0))
+}

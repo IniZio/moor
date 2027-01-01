@@ -138,7 +138,7 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 			maps.Copy(names, s.namesOf(ctx, a.From))
 		}
 	}
-	in := domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}
+	in := domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since, Boxes: read.Boxes}
 	in.Prompts = s.promptsOf(ctx, tasks, me, aud.Watches[me])
 	in.Prepares = s.prepareFailures(ctx)
 	return domain.InboxOf(in), names, nil
@@ -276,6 +276,9 @@ func (s *server) cardsOf(ctx context.Context, box domain.Inbox, names personName
 func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNames, now time.Time) inboxCard {
 	if it.Ask != nil && it.Ask.Taskless() {
 		return s.tasklessCardOf(ctx, it, names, now)
+	}
+	if it.Box != nil {
+		return s.boxCardOf(ctx, it, now)
 	}
 	t := it.Task
 	row := s.rowFor(domain.TaskListing{Task: t}, names)
@@ -475,6 +478,7 @@ func (s *server) inboxRoutes(r chi.Router) {
 	r.Post("/inbox/done", s.inboxDoneAll)
 	r.Post("/inbox/done/undo", s.inboxUndoDone)
 	r.With(s.onTask(changeTask)).Post("/inbox/tasks/{id}/blocked/{bid}", s.inboxBlocked)
+	r.With(peopleOnly).Post("/inbox/blocked/{bid}", s.inboxBlocked)
 	r.With(s.onTask(seeTask)).Post("/inbox/tasks/{id}/prepare", s.inboxPrepare)
 }
 

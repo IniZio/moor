@@ -436,3 +436,28 @@ func TestARepositoryHasAPrepareFailureOnlyWhenNoMachineIsReadyOrPreparingAndItCa
 		}
 	}
 }
+
+func TestAHeldBoxsOwnRefusalsAreOneItemForItsMakerAlone(t *testing.T) {
+	box := Box{ID: 3, Key: HeldBoxKey(3), Owner: "Mia", Name: "api", State: HeldBoxRunning}
+	gone := box
+	gone.ID, gone.Key, gone.State = 4, HeldBoxKey(4), HeldBoxDeleted
+	decided := refused(3, box.Key, "done.example", 0, 3*time.Minute)
+	decided.Decision = AllowedBox
+	in := []BlockedRequest{
+		refused(1, box.Key, "old.example", 0, time.Minute), refused(2, box.Key, "new.example", 0, 2*time.Minute), decided,
+		refused(4, gone.Key, "gone.example", 0, time.Minute),
+	}
+	items := func(me Person) []InboxItem {
+		return InboxOf(InboxInput{Me: me, Blocked: in, Boxes: []Box{box, gone}, Aud: audience(nil, nil), Since: inboxAt.Add(-time.Hour)}).Waiting
+	}
+	got := items("Mia")
+	if len(got) != 1 || got[0].Box == nil || got[0].Box.Name != "api" || got[0].Kind != InboxBlocked || hostRows(got[0]) != "new.example 1, old.example 1" || !got[0].At.Equal(inboxAt.Add(2*time.Minute)) {
+		t.Fatalf("the maker's items = %+v, want one for Box api with its two undecided hosts, newest first", got)
+	}
+	if got[0].On() != nil {
+		t.Errorf("a Box's item is on tasks %v, want none", got[0].On())
+	}
+	if ken := items("Ken"); len(ken) != 0 {
+		t.Fatalf("someone else got %+v", ken)
+	}
+}
