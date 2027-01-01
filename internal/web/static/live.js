@@ -20,6 +20,7 @@
     source.close();
     source.onerror?.(new Event('error'));
   };
+  const left = new Set();
   const sweep = (limit) => {
     const now = Date.now();
     for (const [source, at] of heard) {
@@ -57,5 +58,15 @@
   setInterval(() => sweep(quiet), 5000);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && sweep(20000));
   window.addEventListener('online', () => sweep(0));
-  window.addEventListener('pageshow', (e) => e.persisted && [...heard.keys()].forEach(reopen));
+  window.addEventListener('pagehide', () => {
+    for (const source of heard.keys()) {
+      left.add(source);
+      source.close();
+    }
+    heard.clear();
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) [...left].forEach(reopen);
+    left.clear();
+  });
 })();
