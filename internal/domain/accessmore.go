@@ -1,0 +1,24 @@
+package domain
+
+import "slices"
+
+// HostsMore is the lines of now that let through a request the lines of was do not, none when now gives no more. It
+// errs toward more: an entry gives no more only when one line of was on a covering host and the same port holds its
+// path, or every path, with each of its methods.
+func HostsMore(was, now []HostAllow) []HostAllow {
+	var out []HostAllow
+	for _, h := range now {
+		if slices.ContainsFunc(h.Allow, func(e Entry) bool { return !heldBy(was, h.Host, e) }) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func heldBy(was []HostAllow, host HostPort, e Entry) bool {
+	return slices.ContainsFunc(was, func(o HostAllow) bool {
+		return o.Host.Port == host.Port && o.Host.Host.Covers(host.Host) && slices.ContainsFunc(o.Allow, func(oe Entry) bool {
+			return (oe.Path == e.Path || oe.Path == "/**") && !slices.ContainsFunc(e.Methods, func(m Method) bool { return !slices.Contains(oe.Methods, m) })
+		})
+	})
+}
