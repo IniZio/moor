@@ -36,6 +36,9 @@ func (s *server) handBack(ctx context.Context, p screenPass, v *conversation.Vie
 // screenHands keeps the row of a change of hands and types its line into the agent's session, which holds it as any
 // line of moor's while the agent cannot take one. A failure of either is logged: the screen goes on.
 func (s *server) screenHands(ctx context.Context, p screenPass, name string, kind domain.EventKind, why string) {
+	if p.Task = s.toldOfScreen(ctx, p.Task); p.Task == "" {
+		return
+	}
 	if s.deps.ScreenLog != nil {
 		if _, err := s.deps.ScreenLog.RecordScreen(ctx, p.Task, kind, domain.ScreenData{By: p.Person, Box: p.Box, Why: why}); err != nil {
 			slog.WarnContext(ctx, "keep a change of hands on the screen", "task", p.Task, "kind", kind, "err", err)
@@ -44,6 +47,16 @@ func (s *server) screenHands(ctx context.Context, p screenPass, name string, kin
 	if _, err := s.deps.Terms.Type(ctx, p.Task, domain.ScreenLine(kind, name, p.Box), ""); err != nil {
 		slog.WarnContext(ctx, "tell the agent of a change of hands on the screen", "task", p.Task, "kind", kind, "err", err)
 	}
+}
+
+// toldOfScreen is the task whose rows and agent hear of a change of hands on the screen of key: the task itself, or the
+// one working in a held Box, none when no task works in it.
+func (s *server) toldOfScreen(ctx context.Context, key domain.TaskID) domain.TaskID {
+	if !domain.IsHeldBox(key) {
+		return key
+	}
+	b, _ := s.heldBox(ctx, key)
+	return b.Task
 }
 
 // screenHand is who holds the task's screen as a person sees it: nobody, them, or someone else.

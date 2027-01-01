@@ -90,7 +90,7 @@ function open(box) {
   // given, or a reconnecting notice, tells.
   function connect() {
     const q = new URLSearchParams({ box, cols: term.cols, rows: term.rows });
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/tasks/' + well().dataset.task + '/box-shell?' + q);
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + well().dataset.shell + '?' + q);
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => say('Starting a shell…');
     s.ws = ws;
