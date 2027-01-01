@@ -34,8 +34,18 @@ type peers struct{ secret string }
 // SayAt posts text to the input hop target of the replica that holds the link, as by, and says whether the runner
 // held it.
 func (p peers) SayAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error) {
+	return p.typeAt(ctx, holder, "/internal/terminal/"+string(id)+"/input", id, by, text)
+}
+
+// TypeAt posts a line moor wrote to the type hop target of the replica that holds the link, which keeps no message of
+// it, and says whether the runner held it.
+func (p peers) TypeAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error) {
+	return p.typeAt(ctx, holder, "/internal/terminal/"+string(id)+"/type", id, by, text)
+}
+
+func (p peers) typeAt(ctx context.Context, holder, path string, id domain.TaskID, by domain.Person, text string) (bool, error) {
 	body, _ := json.Marshal(map[string]string{"text": text})
-	req, err := p.request(ctx, http.MethodPost, holder, "/internal/terminal/"+string(id)+"/input", by, bytes.NewReader(body))
+	req, err := p.request(ctx, http.MethodPost, holder, path, by, bytes.NewReader(body))
 	if err != nil {
 		return false, err
 	}

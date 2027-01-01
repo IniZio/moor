@@ -61,6 +61,11 @@ func (d *desk) SayAt(_ context.Context, holder string, _ domain.TaskID, by domai
 	return false, nil
 }
 
+func (d *desk) TypeAt(_ context.Context, holder string, _ domain.TaskID, by domain.Person, text string) (bool, error) {
+	d.said = append(d.said, holder+" "+string(by)+" types: "+text)
+	return false, nil
+}
+
 func (d *desk) RecordMessage(_ context.Context, _ domain.TaskID, m domain.MessageData) (task.Outcome, error) {
 	d.kept = append(d.kept, m)
 	return task.Outcome{}, nil

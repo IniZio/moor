@@ -71,6 +71,7 @@ func (s *server) internalRoutes(r chi.Router) {
 		r.Get("/internal/terminal/{id}/screen", s.local(s.screenHere))
 		r.Get("/internal/terminal/{id}/keyboard", s.local(s.seatHere))
 		r.Post("/internal/terminal/{id}/input", s.local(s.inputHere))
+		r.Post("/internal/terminal/{id}/type", s.local(s.typeHere))
 	})
 	s.boxRoutes(r)
 	if s.deps.Forge != nil {
@@ -263,6 +264,23 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		return
 	}
 	if !held && toastDone(w, r, out.Task) {
+		return
+	}
+	sentQuietly(w, r, held)
+}
+
+// typeHere types a line moor wrote that another replica sent, as TypeHere does, which keeps no message of it.
+func (s *server) typeHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
+	text, ok := typedText(w, r)
+	if !ok {
+		return
+	}
+	held, err := s.talk.TypeHere(r.Context(), id, personOf(r.Context()), text)
+	if refusedSeat(w, r, err) {
+		return
+	}
+	if err != nil {
+		s.termError(w, r, id, err)
 		return
 	}
 	sentQuietly(w, r, held)
