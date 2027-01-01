@@ -217,7 +217,7 @@ func (o options) host(labels map[string]string) (runner.Host, sessions, error) {
 	argv := []string{"harness"}
 	if o.provider == providerKube {
 		open := func(addr string) (podDocker, error) {
-			d, err := docker.New(docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, Images: o.images, Labels: labels})
+			d, err := docker.New(docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, NoKVM: true, Images: o.images, Labels: labels})
 			if err != nil {
 				return nil, fmt.Errorf("docker: %w", err)
 			}

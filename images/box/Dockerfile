@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssh-server 
  && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
  && update-alternatives --set iptables /usr/sbin/iptables-legacy && update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy \
  && groupadd -g $BOX_UID rootless && useradd -l -m -u $BOX_UID -g rootless -s /bin/bash -p '*' rootless \
- && for f in /etc/subuid /etc/subgid; do grep -q '^rootless:' $f 2>/dev/null || echo "rootless:$BOX_SUBUID" >> $f; done \
+ && for f in /etc/subuid /etc/subgid; do sed -i '/^rootless:/d' $f; echo "rootless:$BOX_SUBUID" >> $f; done \
  && mkdir -p /run/user /run/sshd /certs/client /workspace /cc /keys /opt/mise /home/rootless/.local/share/docker /home/rootless/.cache \
  && chmod 1777 /run/user /certs /certs/client \
  && find /usr /etc /var /opt /home /root /srv /mnt /media /run /workspace /cc /keys \( -path /etc/hosts -o -path /etc/hostname -o -path /etc/resolv.conf \) -prune \
