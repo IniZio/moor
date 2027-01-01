@@ -171,7 +171,7 @@ func TestAMachinesStatesAreNotRemovedWhenTheRunnerFailsOrTheAllowedListCannotBeR
 	}
 }
 
-func TestAllOfARepositorysStatesGoThirtyDaysAfterItsLastTaskOnTheMachineAndAnotherMachinesStay(t *testing.T) {
+func TestAllOfARepositorysStatesGoADayAfterItsLastTaskOnTheMachineAndAnotherMachinesStay(t *testing.T) {
 	r, _ := tidyRig(t)
 	ctx := context.Background()
 	for _, m := range []domain.RunnerID{"m1", "m2"} {
@@ -190,7 +190,7 @@ func TestAllOfARepositorysStatesGoThirtyDaysAfterItsLastTaskOnTheMachineAndAnoth
 	rm := &removal{}
 	r.tidy("m1", false, rm)
 	if got := rm.askedKeys(); len(got) != 2 || !slices.Contains(got, k["m1"]) {
-		t.Errorf("30 days after the last task on m1 the machine was asked to remove %v, want both repositories' states", got)
+		t.Errorf("a day after the last task on m1 the machine was asked to remove %v, want both repositories' states", got)
 	}
 	if rows := r.rows(shop, "m1"); len(rows) != 0 {
 		t.Errorf("m1 still has rows %v", phases(rows))
@@ -198,22 +198,22 @@ func TestAllOfARepositorysStatesGoThirtyDaysAfterItsLastTaskOnTheMachineAndAnoth
 	m2 := &removal{}
 	r.tidy("m2", false, m2)
 	if len(m2.askedKeys()) != 0 || len(r.rows(shop, "m2")) != 1 {
-		t.Errorf("m2 had a task a day ago and lost %v", m2.askedKeys())
+		t.Errorf("m2 had a task 2 hours ago and lost %v", m2.askedKeys())
 	}
 }
 
-func TestAStateStaysWhenATaskOfItsRepositoryRanThereWithinThirtyDays(t *testing.T) {
+func TestAStateStaysWhenATaskOfItsRepositoryRanThereWithinADay(t *testing.T) {
 	r, _ := tidyRig(t)
 	ctx := context.Background()
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.built("m1", "")
 	r.clock.Advance(warm.Recent + time.Hour)
-	r.mem.Ran(shop, "m1", r.clock.Now().Add(-24*time.Hour))
+	r.mem.Ran(shop, "m1", r.clock.Now().Add(-time.Hour))
 	rm := &removal{}
 	r.tidy("m1", false, rm)
 	if len(rm.askedKeys()) != 0 || len(r.rows(shop, "m1")) != 1 {
-		t.Errorf("a task a day ago, yet the machine was asked to remove %v", rm.askedKeys())
+		t.Errorf("a task an hour ago, yet the machine was asked to remove %v", rm.askedKeys())
 	}
 }
 
@@ -278,16 +278,16 @@ func TestASweepAsksTheMachineEvenWithNothingToRemoveSoItClearsWhatADeadBuildLeft
 	}
 }
 
-func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastThirtyDays(t *testing.T) {
+func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastDay(t *testing.T) {
 	r, _ := tidyRig(t)
 	r.home.at[""] = warm.HomeRepo{Commit: "h0"}
 	r.home.at["h0"] = r.home.at[""]
 	ctx := context.Background()
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
-	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*24*time.Hour))
-	r.mem.Ran(shop, "m2", r.clock.Now().Add(-20*24*time.Hour))
-	r.mem.Ran(shop, "m3", r.clock.Now().Add(-40*24*time.Hour))
-	r.mem.Ran(api, "m1", r.clock.Now().Add(-1*24*time.Hour))
+	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*time.Hour))
+	r.mem.Ran(shop, "m2", r.clock.Now().Add(-20*time.Hour))
+	r.mem.Ran(shop, "m3", r.clock.Now().Add(-40*time.Hour))
+	r.mem.Ran(api, "m1", r.clock.Now().Add(-time.Hour))
 	r.svc.Soon()
 	r.svc.Wait()
 	for _, m := range []domain.RunnerID{"m1", "m2", "m3"} {
@@ -304,7 +304,7 @@ func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastThirtyDa
 		}
 	}
 	if rows := r.rows(api, "m1"); len(rows) != 1 {
-		t.Errorf("api on m1 (ran yesterday): %v", phases(rows))
+		t.Errorf("api on m1 (ran an hour ago): %v", phases(rows))
 	}
 }
 

@@ -17,8 +17,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// Recent is how long after its last task there a repository keeps being built on a machine.
-const Recent = 30 * 24 * time.Hour
+// Recent is how long a warm state stays on a machine unused: after its repository's last task there and after its own
+// save. A repository is built on a machine only within it too, so no state is built that would go at once.
+const Recent = 24 * time.Hour
 
 type Config struct {
 	Store Store
@@ -376,8 +377,8 @@ func (s *Service) Done(ctx context.Context, b domain.WarmBuild, got domain.WarmS
 
 // Tidy drops the machine's rows that should go, and asks the machine to remove their objects through remove, which
 // names the keys a Box still runs from. Such a row stays and is asked again on the next call. A repository's states
-// go when it is off the allowed list or has had no task on the machine for Recent, and an older ready state goes when a
-// newer one of the same tree is ready. A building row stays. With nothing to remove, remove is asked only when sweep says so, so the
+// go when it is off the allowed list, and when neither a task on the machine nor their save was within Recent. An
+// older ready state goes when a newer one of the same tree is ready. A building row stays. With nothing to remove, remove is asked only when sweep says so, so the
 // machine can clear what a build that died left. A sweep also asks for the states of failed Prepare tasks, whose rows
 // stay: one that ended between the save and the check left its state there.
 func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool, remove func(ctx context.Context, keys []string) (busy []string, err error)) error {
@@ -456,23 +457,25 @@ func (s *Service) removals(ctx context.Context, machine domain.RunnerID, rows []
 	for _, w := range rows {
 		byTree[tree{w.Repo, w.Dir}] = append(byTree[tree{w.Repo, w.Dir}], w)
 	}
+	since := s.cfg.Clock.Now().Add(-Recent)
 	var out []domain.WarmRow
 	for t, rs := range byTree {
-		idle := !slices.Contains(allowed, t.repo) || !slices.Contains(places, domain.WarmPlace{Repo: t.repo, Machine: machine})
-		out = append(out, repoRemovals(rs, idle)...)
+		off := !slices.Contains(allowed, t.repo)
+		used := slices.Contains(places, domain.WarmPlace{Repo: t.repo, Machine: machine})
+		out = append(out, repoRemovals(rs, func(w domain.WarmRow) bool { return off || !used && w.BuiltAt.Before(since) })...)
 	}
 	return out, nil
 }
 
-// repoRemovals are the rows of one repository's tree on one machine that go: all but a building one when it is idle,
-// else the ready states older than the one tasks start from. Each tree keeps its own, so tasks laid out the old way
-// still start warm.
-func repoRemovals(rows []domain.WarmRow, idle bool) []domain.WarmRow {
+// repoRemovals are the rows of one repository's tree on one machine that go: each idle one but a building one, and the
+// ready states older than the one tasks start from. Each tree keeps its own, so tasks laid out the old way still start
+// warm.
+func repoRemovals(rows []domain.WarmRow, idle func(domain.WarmRow) bool) []domain.WarmRow {
 	keep := domain.PickWarm(rows, true, "").Use
 	var out []domain.WarmRow
 	for _, w := range rows {
 		older := w.Phase == domain.WarmReady && keep != nil && w.Key != keep.Key
-		if !w.Phase.UnderWay() && (idle || older) {
+		if !w.Phase.UnderWay() && (idle(w) || older) {
 			out = append(out, w)
 		}
 	}

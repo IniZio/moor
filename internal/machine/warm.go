@@ -86,15 +86,16 @@ func (h *holding) tidyWarm(ctx context.Context) error {
 	return nil
 }
 
-// removeWarm asks the runner to remove the keys, except those it found busy while the same task containers were up:
-// those are busy still. With nothing left to ask, the runner is asked only to sweep. A key the runner failed to remove
-// is kept too, and asked again on the next pass.
+// removeWarm asks the runner to remove the keys, except those a start under way chose, and those it found busy while
+// the same task containers were up: those are busy still. With nothing left to ask, the runner is asked only to sweep.
+// A key the runner failed to remove is kept too, and asked again on the next pass.
 func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]string, error) {
 	h.mu.Lock()
 	users := h.users
+	held := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return h.picked[k] == 0 })
 	still := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return h.busyUsers != users || !slices.Contains(h.busy, k) })
 	h.mu.Unlock()
-	ask := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return slices.Contains(still, k) })
+	ask := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return slices.Contains(held, k) || slices.Contains(still, k) })
 	if len(ask) == 0 && !sweep {
 		return still, nil
 	}
@@ -110,7 +111,30 @@ func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]
 		h.mu.Unlock()
 	}
 	h.forgetGone(ctx, ask, reply.Gone)
-	return slices.Concat(busy, reply.Failed), err
+	return slices.Concat(held, busy, reply.Failed), err
+}
+
+// pick holds the warm state a start chose against removal until unpick ends the hold, and names it to the runner.
+func (h *holding) pick(st domain.WarmState) *wire.WarmState {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.picked == nil {
+		h.picked = map[string]int{}
+	}
+	h.picked[st.Key]++
+	return &wire.WarmState{Key: st.Key, Image: st.Image, Volume: st.Volume, BuiltAt: st.BuiltAt, Commit: st.Commit}
+}
+
+// unpick ends the hold a start's pickWarm put on its warm state, once the start is over. Nil is no state.
+func (h *holding) unpick(w *wire.WarmState) {
+	if w == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.picked[w.Key]--; h.picked[w.Key] <= 0 {
+		delete(h.picked, w.Key)
+	}
 }
 
 // noteUsers records which task containers the runner lists, so a warm state found busy is asked about again only

@@ -199,6 +199,9 @@ type holding struct {
 	// users names the task containers the runner listed last, and busy the warm keys it kept while busyUsers were up.
 	users, busyUsers string
 	busy             []string
+	// picked counts, per warm key, the starts under way on this link that chose it. No tidy removes such a key, since
+	// the runner sees no container of it until the start makes one.
+	picked map[string]int
 	// boxes holds, per Box, the lock a Box stop and a steer's Box start take, so a tick never stops a Box a steer is
 	// starting. noBox is set once the runner refused a Box op as unknown. listed is the tasks the runner listed last,
 	// whose running Boxes the slot count reads; only the tick reads it.
