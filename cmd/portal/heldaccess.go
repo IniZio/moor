@@ -147,7 +147,7 @@ func (a proxyAPI) boxlessPolicy(ctx context.Context, b domain.Box, pushRules boo
 		return a.taskPolicyOf(ctx, t, pushRules)
 	}
 	p, err := a.svc.HeldPolicy(ctx)
-	return p.WithPreset(), err //nolint:wrapcheck // the service names the policy
+	return p.WithPreset(), err
 }
 
 // repoPolicy is the policy of a held Box made for a repository while no task works in it: a prompt's on that repository
