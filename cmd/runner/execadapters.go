@@ -20,9 +20,11 @@ func (h host) StartExec(ctx context.Context, task string, box domain.BoxName, di
 	return n, nil
 }
 
-// shellLine starts bash, or sh in a Box without it, as a login shell in the work tree when the Box has one.
-// It runs in the Box's group work, as a person's commands are the Box's commands.
-const shellLine = docker.IntoWork + "; cd " + domain.Workspace + " 2>/dev/null; command -v bash >/dev/null && exec bash -l; exec sh -l"
+// shellLine starts the session shell ssh starts, so a person's shell gets the session env, proxy included, from the one
+// file box-entry.sh writes. A Box from an image older than that file gets bash, or sh without it, as a login shell in
+// the work tree, in the Box's group work, as a person's commands are the Box's commands.
+const shellLine = `[ -f "$HOME/.ssh/session-env" ] && exec "$HOME/.ssh/ns-shell"
+` + docker.IntoWork + "; cd " + domain.Workspace + " 2>/dev/null; command -v bash >/dev/null && exec bash -l; exec sh -l"
 
 func (h host) Shell(ctx context.Context, task string, box domain.BoxName, s wire.Size) (runner.TTY, error) {
 	t, err := h.d.ExecTTY(ctx, domain.TaskID(task), docker.Part(boxOf(box).Part()), s.Cols, s.Rows, "sh", "-c", shellLine)
