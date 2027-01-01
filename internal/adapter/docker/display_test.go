@@ -77,7 +77,7 @@ func (b displayBox) desktopShows(t *testing.T) {
 const terminalX, terminalY = 55, 1060
 
 // The viewer stays open until the terminal shows: x11vnc holds the click in its X buffer a while after it answers the
-// update settle asks for, and the Close that kills it then drops the click, as it did after a wake's cold start.
+// update settle asks for, and a Close that kills it then drops the click.
 func (b displayBox) launcherOpensTerminal(t *testing.T) {
 	v := view(t, b.d, b.key.Task, true)
 	v.click(terminalX, terminalY)
