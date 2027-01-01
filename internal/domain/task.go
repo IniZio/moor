@@ -177,6 +177,13 @@ const IdleDone = 30 * time.Minute
 // IdleEnd is how long a threaded task stays idle, with no message to it, before it is done.
 const IdleEnd = 24 * time.Hour
 
+// IdleEnded tells a thread's task that is done because it sat idle for IdleEnd, not because a person ended it.
+// The sweep that ended it sets no reason on the task, but an idle wait's deadline is IdleEnd after it began, so a task
+// that ended at its deadline ran out its wait, and one a person ended before it did not.
+func (t Task) IdleEnded() bool {
+	return t.InThread && t.State == Done && !t.Deadline.IsZero() && !t.EndedAt.Before(t.Deadline)
+}
+
 // Due tells whether the time-limit sweep moves the task now: a running or waiting task past its deadline, a running
 // one past its idle time or its time at a terminal prompt, or one that waited for a person long enough to give up its slot.
 func (t Task) Due(now time.Time) bool {

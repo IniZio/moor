@@ -114,7 +114,7 @@ func (s *Service) apply(ctx context.Context, id domain.TaskID, fn decide) (Outco
 			fn(ctx, out.Task, from)
 		}
 	}
-	if domain.LineChanged(was, out.Task) || notesLimit(out) || startsBox(out) || stopsParkedBox(out) {
+	if domain.LineChanged(was, out.Task) || notesLine(out) || startsBox(out) || stopsParkedBox(out) {
 		for _, fn := range s.onLine {
 			fn(ctx, out.Task)
 		}
@@ -122,15 +122,16 @@ func (s *Service) apply(ctx context.Context, id domain.TaskID, fn decide) (Outco
 	return out, nil
 }
 
-// notesLimit reads whether an outcome's events hold a note that the task's model host's usage limit began, changed or
-// cleared, the one fact of a thread's line the task does not hold.
-func notesLimit(out Outcome) bool {
+// notesLine reads whether an outcome's events hold a note that the task's model host's usage limit began, changed or
+// cleared, or that its agent named or finished a task: facts of a thread's line the task does not hold.
+func notesLine(out Outcome) bool {
 	for _, ev := range out.Events {
 		var d domain.NoteData
 		if ev.Kind != domain.KindNote || json.Unmarshal(ev.Data, &d) != nil {
 			continue
 		}
-		if phase, _ := domain.NotePhase(d.Text); phase == domain.PhaseModelLimit {
+		switch phase, _ := domain.NotePhase(d.Text); phase {
+		case domain.PhaseModelLimit, domain.PhaseNamed, domain.PhaseNamedDone:
 			return true
 		}
 	}

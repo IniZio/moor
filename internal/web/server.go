@@ -155,7 +155,9 @@ type Deps struct {
 	// TaskStarts starts the saved tasks a task's saved task lists. Left nil, the desk is not offered the task_start tool.
 	TaskStarts TaskStarts
 	// NamedTasks keeps the tasks a thread's agent names. Left nil, the desk is not offered the task_name and task_done tools.
-	NamedTasks   NamedTasks
+	NamedTasks NamedTasks
+	// NamedList reads the tasks a thread's agent named, for the task's page. Left nil, the page lists none.
+	NamedList    NamedLister
 	Blocked      BlockedRequests
 	Repositories RepositoryService
 	// App is the GitHub App's public name. Left nil, the repositories screen links no install page.

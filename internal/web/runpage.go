@@ -87,6 +87,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	v.ShellBoxes = domain.BoxStatesOf(rows)
 	v.ScreenLocked = watchScreen(sightOf(ctx), t.Repo)
 	s.markInBox(ctx, &v, t)
+	s.markNamed(ctx, &v, t)
 	v.ScreenHand = s.screenHandOf(ctx, rows)
 	v.Message = messageOf(t, v)
 	if holder, name := s.seatOf(ctx, t.ID); holder != "" {

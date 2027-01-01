@@ -15,6 +15,8 @@ import (
 const (
 	// titleMax is how many characters of what the starter asked a status line quotes.
 	titleMax = 60
+	// resultMax is how many characters of a finished task's result line a status quotes.
+	resultMax = 120
 	// perRow is how many buttons one row of a pick card holds, and maxButtons how many a card offers: a channel that
 	// allows more shows the first ones, and the first word of a mention names any other.
 	perRow, maxButtons = 5, 40
@@ -53,6 +55,8 @@ type Status struct {
 	// Watch is the address of the task's Screen tab, empty when it has none to open.
 	Watch string
 	Link  string
+	// Result is the line a finished named task delivered and ResultLink where it is, empty when it gave no address.
+	Result, ResultLink string
 }
 
 // Text is the status in Slack's markup, which is also what a notification and a screen reader show.
@@ -63,6 +67,12 @@ func (s Status) Text() string {
 	}
 	if title := oneLine(s.Title); title != "" {
 		parts = append(parts, escape(title))
+	}
+	if s.Result != "" {
+		parts = append(parts, "Done: "+escape(cutLine(s.Result, resultMax)))
+		if s.ResultLink != "" {
+			parts = append(parts, "<"+s.ResultLink+"|Output>")
+		}
 	}
 	if s.Words != "" {
 		parts = append(parts, escape(s.Words))
@@ -92,14 +102,17 @@ func (s Status) liveParts() []string {
 }
 
 // oneLine is the start of text on one line, cut at a word when it is long.
-func oneLine(text string) string {
+func oneLine(text string) string { return cutLine(text, titleMax) }
+
+// cutLine is the start of text on one line of at most limit characters, cut at a word when it is long.
+func cutLine(text string, limit int) string {
 	line := strings.Join(strings.Fields(text), " ")
 	runes := []rune(line)
-	if len(runes) <= titleMax {
+	if len(runes) <= limit {
 		return line
 	}
-	cut := string(runes[:titleMax])
-	if i := strings.LastIndex(cut, " "); i > titleMax/2 {
+	cut := string(runes[:limit])
+	if i := strings.LastIndex(cut, " "); i > limit/2 {
 		cut = cut[:i]
 	}
 	return strings.TrimRight(cut, " .,;:") + "…"

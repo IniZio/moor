@@ -48,6 +48,8 @@ type statusStore interface {
 	Thread(ctx context.Context, k domain.ThreadKey) (domain.Thread, bool, error)
 	// BoxRows reads the rows that tell where a task's Boxes are, for whether its Screen tab shows.
 	BoxRows(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error)
+	// NamedTasks lists the tasks a thread's agent named, for the title and result its status shows.
+	NamedTasks(ctx context.Context, session domain.TaskID) ([]domain.NamedTask, error)
 	task.Events
 }
 
@@ -411,10 +413,10 @@ func (s *slackStatus) statusOf(ctx context.Context, t domain.Task, k domain.Thre
 	if t.OwnsNoRepo {
 		repo, access = domain.Repo{}, ""
 	}
-	return slack.Status{
+	return s.withNamed(ctx, t, slack.Status{
 		Words: domain.ThreadLine(t, s.factsOf(ctx, t)), Ended: !t.State.Live(), Repo: repo, Title: titleOf(domain.PromptText(t.Prompt)),
 		Starter: starter, OwnKey: own && starter != "", Access: access, Watch: s.watchOf(ctx, t), Link: link,
-	}
+	})
 }
 
 // watchOf is the address of t's Screen tab while the task lives and the tab shows, as the task page decides it: the task

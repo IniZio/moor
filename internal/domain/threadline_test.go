@@ -92,6 +92,28 @@ func TestEveryStateAndEveryWaitHasWordsInTheThreadLine(t *testing.T) {
 	}
 }
 
+// A thread whose idle wait ran out is not finished: its session is quiet, and a message wakes it. Only a person's end reads
+// done.
+func TestAThreadPastItsIdleEndReadsQuietNotDone(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		task Task
+		want string
+	}{
+		{"idle end", Task{State: Done, InThread: true, Deadline: at, EndedAt: at}, "Quiet"},
+		{"ended by a person while idle", Task{State: Done, InThread: true, Deadline: at, EndedAt: at.Add(-time.Hour)}, "done"},
+		{"ended by a person while it ran", Task{State: Done, InThread: true, EndedAt: at}, "done"},
+		{"a task outside a thread", Task{State: Done, Deadline: at, EndedAt: at}, "done"},
+	}
+	for _, c := range cases {
+		if got := ThreadLine(c.task, ThreadFacts{}); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestEveryRowOfTheThreadLineTableHasWords(t *testing.T) {
 	t.Parallel()
 	for row, say := range lineWords {

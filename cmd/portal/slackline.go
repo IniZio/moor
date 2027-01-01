@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/slack"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
 )
@@ -27,6 +28,26 @@ func (s *slackStatus) factsOf(ctx context.Context, t domain.Task) domain.ThreadF
 	}
 	f.Limited, f.LimitUntil = err == nil && held, l.Until
 	return f
+}
+
+// withNamed has st say the task its agent named that domain.ShownNamed picks: its title in place of the prompt's, and once
+// it is done its result and where it is. A task that named none, and one whose names cannot be read, leave st as it is.
+func (s *slackStatus) withNamed(ctx context.Context, t domain.Task, st slack.Status) slack.Status {
+	if !t.InThread {
+		return st
+	}
+	all, err := s.store.NamedTasks(ctx, t.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "slack: read the named tasks of a task for its status", "task", t.ID, "err", err)
+		return st
+	}
+	if n, ok := domain.ShownNamed(all); ok {
+		st.Title = n.Title
+		if n.Done() {
+			st.Result, st.ResultLink = n.Result, n.Link()
+		}
+	}
+	return st
 }
 
 func (s *slackStatus) boxStopped(ctx context.Context, t domain.Task) bool {
