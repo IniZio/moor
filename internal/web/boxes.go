@@ -45,6 +45,7 @@ func (s *server) boxListRoutes(r chi.Router) {
 	}
 	r.Get("/boxes", s.boxesPage)
 	r.Get("/api/boxes", s.listBoxesSeen)
+	r.Get("/api/boxes/events", s.boxEvents)
 	if s.deps.HeldBoxes != nil {
 		r.Post("/api/boxes", s.makeBox)
 		r.Delete("/api/boxes/{ref}", s.deleteBox)
@@ -213,7 +214,7 @@ func (s *server) boxesPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, boxesScreen(s.pageData(r), rows, s.installLine(), s.deps.HeldBoxes != nil, s.repoMenuOf(r.Context())))
+	render(w, r, http.StatusOK, boxesScreen(s.pageData(r), rows, stampOf(rows), s.installLine(), s.deps.HeldBoxes != nil, s.repoMenuOf(r.Context())))
 }
 
 type jsonBox struct {
@@ -252,13 +253,39 @@ func (s *server) boxesSeen(ctx context.Context) (map[string]any, error) {
 }
 
 // listBoxesSeen answers with the Boxes the person may see, each with its task, its host and the name to ssh into it.
+// The Boxes page asks for the same list as rows, which is why the answer varies on HX-Request.
 func (s *server) listBoxesSeen(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Vary", "HX-Request")
+	if isHTMX(r) {
+		rows, err := s.boxRows(r.Context())
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		render(w, r, http.StatusOK, boxesRefreshed(rows))
+		return
+	}
 	list, err := s.boxesSeen(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, list)
+}
+
+// boxEvents serves GET /api/boxes/events. The stamp is taken over the rows the reader sees, read at s.now(), so a Box
+// that starts, becomes ready or falls asleep changes it, and since is the stamp the page was drawn with.
+func (s *server) boxEvents(w http.ResponseWriter, r *http.Request) {
+	sess, err := openStream(w, r)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	stamp := func(ctx context.Context) (string, error) {
+		rows, err := s.boxRows(ctx)
+		return stampOf(rows), err
+	}
+	s.newFeed(sess, "boxes", r.URL.Query().Get("since"), 0, stamp).run(r.Context(), "box events")
 }
 
 // msgBoxName is the refusal of a name the Box name rule does not take.

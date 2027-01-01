@@ -141,9 +141,15 @@ func boxesEnd(canMake bool, menu repoMenu) templ.Component {
 	return nil
 }
 
-templ boxesScreen(p page, rows []boxRowView, install string, canMake bool, menu repoMenu) {
+// boxesRefreshed is the rows a refresh draws, with the top bar's lead beside them.
+templ boxesRefreshed(rows []boxRowView) {
+	@boxesRows(rows)
+	@leadOOB(boxesLead(rows))
+}
+
+templ boxesScreen(p page, rows []boxRowView, stamp, install string, canMake bool, menu repoMenu) {
 	@layout(p, "boxes", bar{Title: "Boxes", Lead: leadText(boxesLead(rows)), End: boxesEnd(canMake, menu), Flush: true}) {
-		<div class="mo-sv">
+		<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/boxes/events?since=" + stamp }>
 				if canMake {
 					<p class="mo-st-foot">A Box you make here holds a slot of its host while it runs, and sleeps after an hour without use.</p>
 				}
@@ -162,7 +168,7 @@ templ boxesScreen(p page, rows []boxRowView, install string, canMake bool, menu 
 							<th scope="col">Get in</th>
 						</tr>
 					</thead>
-					<tbody id="brows">
+					<tbody id="brows" data-behaviour="holds-refresh" hx-get="/api/boxes" hx-trigger="sse:boxes[!this.busy]" hx-swap="morph:innerHTML">
 						@boxesRows(rows)
 					</tbody>
 				</table>
