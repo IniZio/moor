@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 dockerd --add-runtime rl=/usr/local/bin/runc-rl --default-runtime rl \
-	--data-root /var/lib/docker -H unix:///var/run/docker.sock "$@" &
+	--data-root /var/lib/docker -H unix:///var/run/docker.sock -H tcp://127.0.0.1:2375 "$@" &
 pid=$!
 trap 'kill $pid' TERM INT
 i=0

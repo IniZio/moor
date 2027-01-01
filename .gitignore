@@ -4,6 +4,7 @@ node_modules/
 /images/proxy/moor-proxy
 /images/desk/publish
 /images/desk/box
+/images/runner/moor-runner
 /dist/
 /devseed
 /portal

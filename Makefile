@@ -8,7 +8,7 @@ STORE_TESTS := $(if $(or $(MOOR_TEST_POSTGRES_DSN),$(shell docker info >/dev/nul
 # make ci runs test-docker when a Docker daemon answers, unless MOOR_SKIP_DOCKER_TESTS is set.
 DOCKER_TESTS := $(if $(MOOR_SKIP_DOCKER_TESTS),,$(shell docker info >/dev/null 2>&1 && echo test-docker))
 IMAGES := box desk relay proxy
-RELEASE_IMAGES := $(IMAGES) phone boxhost
+RELEASE_IMAGES := $(IMAGES) phone boxhost runner
 PHONE_VERSION := $(shell cat images/phone/VERSION)
 KUBECONFORM_VERSION := 0.8.0
 YQ_VERSION := 4.54.3
@@ -226,6 +226,7 @@ binaries:
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/proxy/moor-proxy ./cmd/proxy
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/publish ./cmd/publish
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/box ./cmd/box
+	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/runner/moor-runner ./cmd/runner
 
 IMAGE_CACHE_FROM ?=
 IMAGE_BUILDER ?=
