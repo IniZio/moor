@@ -101,7 +101,7 @@ type InboxInput struct {
 	Since time.Time
 }
 
-// Inbox is the items that wait on a person, newest first, and those they have dealt with, latest first.
+// Inbox is the items that wait on a person, those needing them before ended tasks and each newest first, and those they have dealt with, latest first.
 type Inbox struct{ Waiting, Done []InboxItem }
 
 // InboxOf lists what waits on Me: each open ask to Me, each proposal to Me until it is decided or, for a change of the
@@ -130,9 +130,20 @@ func InboxOf(in InboxInput) Inbox {
 	out.Waiting = append(out.Waiting, in.blockedItems(tasks)...)
 	out.Waiting = append(out.Waiting, in.prepareItems(out.Waiting)...)
 	out.Done = append(out.Done, in.decidedItems()...)
-	slices.SortStableFunc(out.Waiting, func(x, y InboxItem) int { return y.At.Compare(x.At) })
+	slices.SortStableFunc(out.Waiting, waitingFirst)
 	slices.SortStableFunc(out.Done, func(x, y InboxItem) int { return y.DoneAt.Compare(x.DoneAt) })
 	return out
+}
+
+// waitingFirst orders Waiting: what is blocked on the person first, then the ended tasks, each newest first.
+func waitingFirst(x, y InboxItem) int {
+	if x.Ended() != y.Ended() {
+		if x.Ended() {
+			return 1
+		}
+		return -1
+	}
+	return y.At.Compare(x.At)
 }
 
 func (out *Inbox) add(it InboxItem, ok bool) {
