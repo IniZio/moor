@@ -87,7 +87,7 @@ func TestARunningCommandHoldsTheSlotAndItsEndIsToldOnce(t *testing.T) {
 	if lines, n := owedLines(h.get(id)), h.notes(id, "line out: exec-ended@1/main/3"); len(lines) != 0 || n != 1 {
 		t.Fatalf("after the line went out twice: owed %q, %d line-out rows; want none owed and one row", lines, n)
 	}
-	if line := domain.ThreadLine(h.get(id), domain.ThreadFacts{}); line != "Idle: reply here to continue" {
+	if line := domain.ThreadLine(h.get(id), domain.ThreadFacts{}); line != "Idle: mention @moor here to continue" {
 		t.Errorf("status line after the end %q, want idle", line)
 	}
 	h.advance(domain.ParkAfter - time.Second)

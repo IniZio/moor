@@ -109,8 +109,8 @@ func TestAThreadsStatusFollowsItsTaskThroughIdleAndASlotGivenUp(t *testing.T) {
 		words string
 	}{
 		{"its host took it", func() {}, "Running"},
-		{"its agent's turn ended", func() { w.turnEnds(1) }, "Idle: reply here to continue"},
-		{"ten idle minutes", func() { w.clock.Advance(domain.ParkAfter); w.sweep() }, "Idle: reply here to continue"},
+		{"its agent's turn ended", func() { w.turnEnds(1) }, "Idle: mention @moor here to continue"},
+		{"ten idle minutes", func() { w.clock.Advance(domain.ParkAfter); w.sweep() }, "Idle: mention @moor here to continue"},
 		{"a person's line", func() { w.say(0, "and the header") }, "Waiting for a free host slot to carry on"},
 		{"its slot came back", func() { w.report(task.Report{Kind: task.SlotBack, Run: 1, Runner: "r1"}) }, "Running"},
 	}
@@ -182,7 +182,7 @@ func TestAThreadsStatusKeepsWhoseKeyUntilItsTaskEnds(t *testing.T) {
 	if want := watched(statusWith("Waiting for a free host slot", w.id), w.id); first != want {
 		t.Errorf("first post %q, want %q", first, want)
 	}
-	if want := statusWith("Idle: reply here to continue", w.id); idle != want {
+	if want := statusWith("Idle: mention @moor here to continue", w.id); idle != want {
 		t.Errorf("idle %q, want %q", idle, want)
 	}
 	if want := "*shop-web* · Fix the login copy · done · <https://moor.test/tasks/" + string(w.id) + "|Open in moor>"; ended != want {
@@ -207,7 +207,7 @@ func TestAThreadsStatusSaysTheUsageLimitAndWhenItResets(t *testing.T) {
 	}
 	line := w.lineOf()
 	t.Logf("usage limit until %s: %q", clock, line)
-	if want := statusWith("The agent reached its usage limit until "+clock+" UTC. Reply here after that time to continue", w.id); line != want || w.updates() != before+1 {
+	if want := statusWith("The agent reached its usage limit until "+clock+" UTC. Mention @moor here after that time to continue", w.id); line != want || w.updates() != before+1 {
 		t.Errorf("status %q after %d edits, want %q after %d", line, w.updates(), want, before+1)
 	}
 	if _, err := w.p.tasks.ModelLimit(context.Background(), w.p.db, w.id, task.Limit{Host: "api.anthropic.com", Until: until}); err != nil {
