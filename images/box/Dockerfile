@@ -1,4 +1,11 @@
 FROM docker:29-dind-rootless@sha256:5e9c9ba41ba85de700f2b27e8fca05e85c05c68a5412ac7fd790b07fe039262f AS dind
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS idesk
+COPY desktop/idesk-fork.patch /tmp/
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources && apt-get update \
+ && apt-get install -y --no-install-recommends dpkg-dev && apt-get build-dep -y --no-install-recommends idesk \
+ && mkdir /src /out && cd /src && apt-get source -q idesk=0.7.5-9 && cd idesk-0.7.5 \
+ && mv /tmp/idesk-fork.patch debian/patches/60_fork.patch && echo 60_fork.patch >>debian/patches/series \
+ && dpkg-buildpackage -b -uc -us && mv ../idesk_0.7.5-9_*.deb /out/idesk.deb
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # BOX_UID is root in the agent's user namespace and owns the system directories; Docker hosts keep the default, which no host account has, and the pod variant builds with 1000 and 1001:64535 so all its ids fit a pod's 65536. Each layer sets ownership as it writes.
 ARG BOX_UID=2000000000
@@ -39,9 +46,10 @@ RUN curl -fsSL -o /tmp/gh.tgz https://github.com/cli/cli/releases/download/v${GH
  && install -m 755 /tmp/gh_${GH_VERSION}_linux_amd64/bin/gh /usr/local/bin/gh && rm -rf /tmp/gh.tgz /tmp/gh_${GH_VERSION}_linux_amd64 && gh --version \
  && docker compose version && docker buildx version && psql --version && ffmpeg -version | head -1 && chromium --version && chromium-headless-shell --version
 USER root
+COPY --from=idesk /out/idesk.deb /tmp/idesk.deb
 RUN touch /tmp/stamp && apt-get update && apt-get install -y --no-install-recommends x11-utils x11-xserver-utils xdotool tint2 pcmanfm lxterminal mousepad \
-      gpicview adwaita-icon-theme idesk hsetroot \
- && rm -rf /var/lib/apt/lists/* && mkdir -p /usr/local/share/backgrounds \
+      gpicview adwaita-icon-theme /tmp/idesk.deb hsetroot \
+ && rm -rf /var/lib/apt/lists/* /tmp/idesk.deb && mkdir -p /usr/local/share/backgrounds \
  && ffmpeg -loglevel error -f lavfi -i "gradients=s=1920x1080:c0=0x1d2b3a:c1=0x3f6070:x0=0:y0=0:x1=1920:y1=1080:n=2" -frames:v 1 /usr/local/share/backgrounds/moor.png \
  && find /usr /etc /var /opt /home -xdev -cnewer /tmp/stamp -exec chown -h rootless:rootless {} + && rm /tmp/stamp
 USER rootless

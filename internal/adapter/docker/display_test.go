@@ -40,6 +40,7 @@ func TestBoxDisplay(t *testing.T) {
 	t.Run("the agent's shell finds the display", b.shellFindsTheDisplay)
 	t.Run("the display shows a desktop with its panel and no dialog", b.desktopShows)
 	t.Run("a double-click on the desktop's Terminal icon opens a terminal", b.iconOpensTerminal)
+	t.Run("the terminal an icon opened exits and leaves the one idesk running", b.oneIdeskAfterIconLaunch)
 	t.Run("a click on the panel's Terminal launcher opens a terminal", b.launcherOpensTerminal)
 	t.Run("a viewer reads the whole display", b.viewerReadsTheWholeDisplay)
 	t.Run("the agent's browser fills the display, a steering viewer clicks it and a watching one does not", b.browserOnTheDisplay)
@@ -111,6 +112,14 @@ func (b displayBox) iconOpensTerminal(t *testing.T) {
 	defer b.closeTerminal(t)
 	b.waitTerminal(t)
 	_ = v.Close()
+}
+
+func (b displayBox) oneIdeskAfterIconLaunch(t *testing.T) {
+	time.Sleep(2 * time.Second)
+	out := sh(t, "docker", "exec", b.box, "sh", "-c", `echo "$(pgrep -cx idesk) $(grep -c 'idesk exited' /run/user/$(id -u)/desktop.log)"`)
+	if out != "1 0" {
+		t.Errorf("idesk processes and 'idesk exited' log lines are %q, want \"1 0\":\n%s", out, b.desktopState())
+	}
 }
 
 func (b displayBox) closeTerminal(t *testing.T) {
