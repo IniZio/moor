@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,16 +20,7 @@ func TestTheSignInRoundTripInABrowser(t *testing.T) {
 	must(t, os.MkdirAll(shots, 0o755))
 	rig := startSignIn(t, "github")
 	session := "signin-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		cmd := exec.Command("agent-browser", append([]string{"--session", session, "--ignore-https-errors"}, args...)...)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session, "--ignore-https-errors")
 	shot := func(name string) { ab("screenshot", filepath.Join(shots, name)) }
 	ab("set", "viewport", "1280", "800")
 	ab("open", rig.url+"/tasks")

@@ -4,8 +4,6 @@ package e2e
 
 import (
 	"net/http"
-	"os/exec"
-	"strings"
 	"testing"
 	"time"
 
@@ -19,15 +17,7 @@ func TestTheKeysTabCountFollowsAnAddAndADelete(t *testing.T) {
 	pt.start(t)
 	pt.call(t, http.MethodPut, "/api/repositories/github.com/example-org/shop-web/spec", map[string]any{"base": 0, "text": "# Settings for example-org/shop-web\n"}, nil)
 	session := "keycount-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	counts := func() string {
 		return ab("eval", `[...document.querySelectorAll(".os-tabs-tab[href$='/keys']")].map(a => a.querySelector(".os-tabs-count")?.textContent ?? "none").join(" ")`)
 	}

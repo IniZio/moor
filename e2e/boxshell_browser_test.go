@@ -9,7 +9,6 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -30,16 +29,8 @@ func TestTheBoxTabRunsAShellThatOutlivesATabSwitchAndLeavingThePageEndsIt(t *tes
 		shots = t.TempDir()
 	}
 	session := "boxshell-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
+	ab := agentBrowser(t, session)
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id)
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
 	screenText := func() string {
 		var s string
 		must(t, json.Unmarshal([]byte(ab("eval", `document.querySelector("#boxterm-main .xterm-rows").innerText`)), &s))
@@ -124,16 +115,8 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 		shots = t.TempDir()
 	}
 	session := "boxpick-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
+	ab := agentBrowser(t, session)
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id) + "/box"
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
 	text := func(js string) string {
 		var s string
 		must(t, json.Unmarshal([]byte(ab("eval", js)), &s))

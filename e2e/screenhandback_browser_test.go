@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -41,11 +40,7 @@ func newHandRig(t *testing.T, l *lazyTask, addr string) handRig {
 	t.Cleanup(func() { _, _ = runCmd("timeout", "20", "agent-browser", "--session", session, "close") })
 	g.ab = func(args ...string) string {
 		t.Helper()
-		out, err := exec.Command("timeout", append([]string{"60", "agent-browser", "--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
+		return agentBrowserRun(t, []string{"timeout", "60", "agent-browser", "--session", session}, args...)
 	}
 	g.ab("set", "viewport", "1600", "1000")
 	g.ab("open", page)

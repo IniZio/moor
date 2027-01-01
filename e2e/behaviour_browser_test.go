@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,15 +23,7 @@ func TestABehaviourBindsOnceOnAnElementHtmxSwapsInAndCleansUpWhenItGoes(t *testi
 	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
 	pt.start(t)
 	session := "behaviour-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+"/tasks")
 	ab("eval", `(() => {
   const log = (window.__probe = []);

@@ -10,7 +10,6 @@ import (
 	"image/png"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -36,11 +35,7 @@ func openHeldPage(t *testing.T, portal, path, shots string) heldPage {
 // ab runs one agent-browser command on the page and fails t, the calling test or subtest, when it fails.
 func (p heldPage) ab(t *testing.T, args ...string) string {
 	t.Helper()
-	out, err := exec.Command("timeout", append([]string{"60", "agent-browser", "--session", p.session}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
+	return agentBrowserRun(t, []string{"timeout", "60", "agent-browser", "--session", p.session}, args...)
 }
 
 func (p heldPage) text(t *testing.T, js string) string {

@@ -16,7 +16,6 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -45,15 +44,7 @@ func TestAResultOfFilesShowsItsImageAndSeeksItsMediaInABrowser(t *testing.T) {
 		"index.html": {"text/html; charset=utf-8", []byte(page)}, "shots/home.png": {"image/png", pngOf(t, 40, 30)}, "clip.wav": {"audio/wav", tone(2)},
 	})
 	session := "files-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+"/results/"+string(id)+"/1")
 	if u := ab("get", "url"); !strings.HasSuffix(u, "/results/"+string(id)+"/1") {
 		t.Fatalf("the result opened at %s", u)

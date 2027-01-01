@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"encoding/json"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,15 +27,7 @@ func newStartBoxRig(t *testing.T) *startBoxRig {
 	pt.start(t)
 	pt.saveSettings(t, strings.Replace(modelDoc+appCredentials(fakeURL), "harness: standin", "harness: claude", 1), appSecrets(t, keyFile))
 	session := "startbox-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	ab("set", "viewport", "1280", "800")
 	return &startBoxRig{t: t, addr: pt.addr, ab: ab}
 }
@@ -162,12 +153,12 @@ func TestTheStartBoxSpeaksAndSavesAfterHtmxSwapsItInAgain(t *testing.T) {
 		document.getElementById('sf-save').click();
 		return true;
 	})()`, new(bool))
-	r.until("the saved line", `!!document.querySelector('#savelive .mo-sf-settled:not(.htmx-added) .mo-sf-settled-name')`)
+	r.until("the saved line", `!!document.querySelector('#savelive .mo-sf-settled-name')`)
 	r.eval(`({ Panel: String(!document.getElementById('sfpanel').hidden), Prompt: document.getElementById('newtask').elements.namedItem('prompt').value, Focus: document.activeElement.className.includes('mo-sf-more') ? 'More options' : document.activeElement.className, State: document.getElementById('sf-state').textContent })`, &saved)
 	if saved.Panel != "false" || saved.Prompt != "" || saved.Focus != "More options" || saved.State != "nothing ran" {
 		t.Errorf("a saved task leaves %+v, want the panel closed, the prompt clear, the focus on More options and nothing run", saved)
 	}
-	r.ab("eval", `document.querySelector('#savelive [hx-post]').click()`)
+	r.ab("click", "#savelive [hx-post]")
 	r.until("the saved task running", `document.getElementById('sf-state').textContent === 'running now'`)
 	var button bool
 	r.eval(`!!document.querySelector('#savelive [hx-post]')`, &button)

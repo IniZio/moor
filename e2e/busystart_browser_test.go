@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"encoding/json"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -21,15 +20,7 @@ func TestStartIsBusyWhileItsRequestIsOutAndClearsOnARefusal(t *testing.T) {
 	pt.start(t)
 	pt.saveSettings(t, strings.Replace(modelDoc+appCredentials(fakeURL), "harness: standin", "harness: claude", 1), appSecrets(t, keyFile))
 	session := "busystart-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	ab("set", "viewport", "1280", "800")
 	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+"/tasks")
 	ab("fill", "#newtask textarea[name=prompt]", "Fix the broken links")

@@ -5,7 +5,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
-	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,22 +19,18 @@ import (
 func openAsMia(t *testing.T, name string, pt *portal, path string) func(args ...string) string {
 	t.Helper()
 	session := name + "-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	ab("set", "viewport", "1280", "800")
 	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+path)
 	return ab
 }
 
-// swapIn reads path into #main the way a page swap does, so what the page carries is bound by the swap and not by the load.
-const swapIn = `htmx.ajax("GET", %q, {target: "#main", select: "#main", swap: "outerHTML"})`
+// swapIn reads path into #main the way a page swap does, so what the page carries is bound by the swap and not by the
+// load, and returns once htmx settled the new #main.
+func swapIn(ab func(...string) string, path string) {
+	ab("eval", `document.querySelector("#main").dataset.old = "1"; htmx.ajax("GET", `+strconv.Quote(path)+`, {target: "#main", select: "#main", swap: "outerHTML"})`)
+	ab("wait", "--fn", `!document.querySelector("#main").dataset.old && !document.querySelector("`+htmxBusy+`")`)
+}
 
 func evalString(t *testing.T, ab func(...string) string, js string) string {
 	t.Helper()
@@ -62,7 +58,7 @@ func TestTheInboxKeysWalkTheRowsOfAnInboxSwappedIn(t *testing.T) {
 	}
 	ab := openAsMia(t, "inboxkeys", pt, "/tasks")
 	ab("wait", "#main")
-	ab("eval", strings.Replace(swapIn, "%q", `"/inbox"`, 1))
+	swapIn(ab, "/inbox")
 	ab("wait", "#inbox-list a[data-row]")
 	current := func() string {
 		return evalString(t, ab, `[...document.querySelectorAll("#inbox-list a[data-row]")].map((r) => (r.hasAttribute("aria-current") ? "*" : "-") + new URL(r.href).searchParams.get("item")).join(" ") + "|" + (document.querySelector("#inbox-detail")?.dataset.item ?? "")`)
@@ -97,7 +93,7 @@ func TestTheNotificationsSwitchWakesOnAPageSwappedIn(t *testing.T) {
 	pt.start(t)
 	ab := openAsMia(t, "pushswitch", pt, "/tasks")
 	ab("wait", "#main")
-	ab("eval", strings.Replace(swapIn, "%q", `"/repos"`, 1))
+	swapIn(ab, "/repos")
 	ab("wait", "#push:not(:disabled)")
 	if got := evalString(t, ab, `String(document.getElementById("push").checked)`); got != "false" {
 		t.Errorf("the switch reads checked %s before anyone turned it on, want false", got)
@@ -114,6 +110,6 @@ func TestTheEditorOpensInAHostOfAPageSwappedIn(t *testing.T) {
 	if got := evalString(t, ab, `String(document.querySelector("script[src='/static/editor-cm.js']") !== null)`); got != "false" {
 		t.Fatalf("a page with no host has the editor script %s, want false", got)
 	}
-	ab("eval", strings.Replace(swapIn, "%q", `"/settings/yaml"`, 1))
+	swapIn(ab, "/settings/yaml")
 	ab("wait", ".cm-host .cm-editor")
 }
