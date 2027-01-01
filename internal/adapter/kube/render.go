@@ -10,7 +10,7 @@ type PodSpec struct {
 	Gen     string
 	Box     string
 	Image   string // the boxhost image
-	Memory  string // resource limit, e.g. "8Gi"
+	Memory  string
 	CPU     string
 	Storage string
 }
