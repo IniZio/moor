@@ -65,3 +65,19 @@ func (s *server) taskListEvents(w http.ResponseWriter, r *http.Request) {
 	stamp := func(ctx context.Context) (string, error) { return s.deps.Tasks.TaskStamp(ctx, sight) }
 	s.newFeed(sess, "tasks", r.URL.Query().Get("since"), ageEvery, stamp).run(r.Context(), "task list events")
 }
+
+// inboxEvents serves GET /api/inbox/events: the person's Inbox changed, with since as on taskListEvents.
+func (s *server) inboxEvents(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Notify == nil {
+		s.notFound(w, r)
+		return
+	}
+	sess, err := openStream(w, r)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	me, sight := personOf(r.Context()), sightOf(r.Context())
+	stamp := func(ctx context.Context) (string, error) { return s.deps.Notify.InboxStamp(ctx, me, sight) }
+	s.newFeed(sess, "inbox", r.URL.Query().Get("since"), ageEvery, stamp).run(r.Context(), "inbox events")
+}

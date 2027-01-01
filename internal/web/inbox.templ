@@ -11,16 +11,16 @@ import (
 const pageColClass = "w-full pt-0.5 pb-10"
 
 // inboxScreen is the Inbox: the waiting items as a list beside the one selected, or the Done list. The hidden span reads
-// the page again when the task stream speaks and morphs it in, so the selected row, the scroll and a half-typed answer
+// the page again when the inbox stream speaks and morphs it in, so the selected row, the scroll and a half-typed answer
 // stay; #inbox-sel tells it which item is selected.
 templ inboxScreen(v inboxView) {
 	@layout(v.Page, "inbox", bar{Title: "Inbox", Lead: inboxTabs(v), End: inboxEnd(v), Fill: true}) {
-		<div class="mo-inbox" hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
+		<div class="mo-inbox" hx-ext="sse" sse-connect={ "/api/inbox/events?since=" + url.QueryEscape(v.Stamp) }>
 			<span
 				hidden
 				hx-get="/inbox"
 				hx-include="#inbox-sel"
-				hx-trigger="sse:tasks, watches from:body"
+				hx-trigger="sse:inbox, watches from:body"
 				hx-select="#main"
 				hx-target="#main"
 				hx-swap="morph:outerHTML"
