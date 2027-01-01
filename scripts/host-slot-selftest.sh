@@ -1,5 +1,5 @@
 #!/bin/sh
-# Drives host-slot.sh with stub commands: runs queue behind the holders and name them, at most MOOR_HOST_SLOTS run at once, a nested call under a slot passes through, a stale marker does not, a SIGKILLed holder frees its slot, the command runs at the lowest priority unless MOOR_HOST_NICE=0, and it and make pass -trimpath to go once.
+# Drives host-slot.sh with stub commands: runs queue behind the holders and name them, at most MOOR_HOST_SLOTS run at once, a nested call under a slot passes through, a stale marker does not, a SIGKILLed holder frees its slot, the command runs at the lowest priority unless MOOR_HOST_NICE=0 (HOST_ names work alongside, default queue /tmp/host-slots), and it and make pass -trimpath to go once.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 dir=$(mktemp -d)
@@ -48,6 +48,21 @@ check "a nested call under a held slot does not wait" test "$(tr '\n' ' ' <"$dir
 check "a top-level run still queues after a nested call and names the holder" grep -q ", held by: worktree $(pwd) pid $first\. " "$dir/nested-err"
 
 env -u MOOR_HOST_SLOT sh "$here/host-slot.sh" printenv MOOR_HOST_SLOT >"$dir/marker"
+cat >"$dir/names.sh" <<'EOF'
+echo "$HOST_SLOT $MOOR_HOST_SLOT"
+EOF
+cat >"$dir/default.sh" <<'EOF'
+env -u MOOR_SLOT_DIR -u HOST_SLOT_DIR -u HOST_SLOT -u MOOR_HOST_SLOT MOOR_HOST_SLOTS=50 sh "$1" printenv HOST_SLOT
+EOF
+cat >"$dir/hostnested.sh" <<'EOF'
+export HOST_SLOT_DIR=$1 HOST_SLOTS=1
+unset MOOR_HOST_SLOT MOOR_SLOT_DIR
+sh "$2" sh -c 'unset MOOR_HOST_SLOT; timeout 3 sh "$1" true' sh "$2"
+EOF
+check "the holder exports the lock it holds to both name families" test "$(env -u MOOR_HOST_SLOT -u HOST_SLOT sh "$here/host-slot.sh" sh "$dir/names.sh")" = "$MOOR_SLOT_DIR/slot-1 $MOOR_SLOT_DIR/slot-1"
+case "$(sh "$dir/default.sh" "$here/host-slot.sh")" in /tmp/host-slots/slot-*) ok=0 ;; *) ok=1 ;; esac
+check "with no directory set the queue is the host-wide /tmp/host-slots" test "$ok" = 0
+check "a slot held under the HOST_ names passes a nested call through" sh "$dir/hostnested.sh" "$dir/hostslots" "$here/host-slot.sh"
 check "the holder exports the lock it holds" test "$(cat "$dir/marker")" = "$MOOR_SLOT_DIR/slot-1"
 
 cat >"$dir/stale-holder.sh" <<'EOF'
