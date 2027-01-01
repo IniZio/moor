@@ -94,21 +94,34 @@ func (p peers) request(ctx context.Context, method, holder, path string, by doma
 // SeatAt asks the replica at holder, which holds task id's link, who holds its keyboard, as by. A replica that cannot
 // be asked, or does not answer, names nobody.
 func (p peers) SeatAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person) (domain.Person, string) {
-	req, err := p.request(ctx, http.MethodGet, holder, "/internal/terminal/"+string(id)+"/keyboard", by, http.NoBody)
+	var seat seatAnswer
+	p.ask(ctx, holder, id, "/keyboard", by, &seat)
+	return seat.Person, seat.Name
+}
+
+// HereAt asks the replica at holder, which holds id's link, who holds id's screen and who has ssh open into it, as by.
+// A replica that cannot be asked, or does not answer, names nobody.
+func (p peers) HereAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person) hereAnswer {
+	var here hereAnswer
+	if !p.ask(ctx, holder, id, "/here", by, &here) {
+		return hereAnswer{}
+	}
+	return here
+}
+
+// ask gets id's hop target sub from the replica at holder, as by, into out, and says whether it answered.
+func (p peers) ask(ctx context.Context, holder string, id domain.TaskID, sub string, by domain.Person, out any) bool {
+	req, err := p.request(ctx, http.MethodGet, holder, "/internal/terminal/"+string(id)+sub, by, http.NoBody)
 	if err != nil {
-		return "", ""
+		return false
 	}
 	resp, err := (&http.Client{Timeout: peerSeatWait}).Do(req)
 	if err != nil {
-		slog.WarnContext(ctx, "ask the replica that holds the link who holds the keyboard", "task", id, "err", err)
-		return "", ""
+		slog.WarnContext(ctx, "ask the replica that holds the link", "task", id, "ask", sub, "err", err)
+		return false
 	}
 	defer func() { _ = resp.Body.Close() }()
-	var seat seatAnswer
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, maxTyped)).Decode(&seat) != nil {
-		return "", ""
-	}
-	return seat.Person, seat.Name
+	return resp.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(resp.Body, maxTyped)).Decode(out) == nil
 }
 
 // typedRefusal reads why the replica that holds the link did not type a line, nil when it did.

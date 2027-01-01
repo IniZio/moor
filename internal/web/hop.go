@@ -70,6 +70,7 @@ func (s *server) internalRoutes(r chi.Router) {
 		}
 		r.Get("/internal/terminal/{id}/screen", s.local(s.screenHere))
 		r.Get("/internal/terminal/{id}/keyboard", s.local(s.seatHere))
+		r.Get("/internal/terminal/{id}/here", s.local(s.hereHere))
 		r.Post("/internal/terminal/{id}/input", s.local(s.inputHere))
 		r.Post("/internal/terminal/{id}/type", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set(typeHopHeader, "1")

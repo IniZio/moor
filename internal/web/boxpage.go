@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/IniZio/moor/internal/conversation"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -48,7 +49,7 @@ type boxPageView struct {
 	Screen, Shell boxWell
 }
 
-// hereRow is one who is in the Box now: a task's agent, or a person holding its screen.
+// hereRow is one who is in the Box now: a task's agent, a person holding its screen, or a person with ssh open into it.
 type hereRow struct {
 	Who, Through, State, Kind string
 }
@@ -163,9 +164,11 @@ func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.Bo
 			v.Reach = append(v.Reach, taskReach(t, b.Repo)...)
 		}
 	}
-	if holder, name := s.screenSeat.Holder(key); holder != "" {
-		v.Here = append(v.Here, personHere(ctx, holder, name))
+	here := s.hereOf(ctx, key)
+	if here.Screen.Person != "" {
+		v.Here = append(v.Here, personHere(ctx, here.Screen.Person, here.Screen.Name))
 	}
+	v.Here = append(v.Here, sshHereRows(ctx, here.SSH)...)
 	if v.Row.Repo != "" {
 		v.Reach = append([]reachRow{{What: v.Row.Repo, From: "repository settings"}}, v.Reach...)
 	}
@@ -202,6 +205,7 @@ func (s *server) taskBoxPage(ctx context.Context, v *boxPageView, tasks []domain
 	if hand.Holder != "" {
 		v.Here = append(v.Here, hereRow{Who: cmp.Or(yourName(hand.Yours), hand.Holder), Through: "Screen", State: "has the screen", Kind: "working"})
 	}
+	v.Here = append(v.Here, sshHereRows(ctx, s.hereOf(ctx, t.ID).SSH)...)
 	v.Reach = append([]reachRow{{What: string(t.Repo.Path), From: "repository settings"}}, s.boxHostReach(ctx, t.ID)...)
 	steers := sightOf(ctx).Refusal(t.Repo) == ""
 	box := domain.NamedBox{Name: v.Row.Box, State: v.Row.box}
@@ -246,12 +250,64 @@ func (s *server) agentHere(ctx context.Context, t domain.Task) hereRow {
 	return hereRow{Who: cmp.Or(t.Harness, "agent") + " · " + r.Title, Through: "task " + string(t.ID) + ", started by " + r.Who, State: r.stateWord(), Kind: r.glyph()}
 }
 
-// personHere is the person who holds the Box's screen on this replica.
+// personHere is the person who holds the Box's screen.
 func personHere(ctx context.Context, p domain.Person, name string) hereRow {
 	if p == personOf(ctx) {
 		name = "You"
 	}
 	return hereRow{Who: name, Through: "Screen", State: "has the screen", Kind: "working"}
+}
+
+// hereAnswer is who holds a Box's screen and who has ssh open into it, which only the replica with its link knows.
+type hereAnswer struct {
+	Screen seatAnswer                `json:"screen"`
+	SSH    []conversation.SSHSession `json:"ssh"`
+}
+
+// hereOf is who is in the Box under seat key: the replica with the link answers, and another asks it.
+func (s *server) hereOf(ctx context.Context, key domain.TaskID) hereAnswer {
+	if s.deps.Terms != nil {
+		if holder, here, err := s.deps.Terms.TermHolder(ctx, key); err == nil && !here {
+			return peers{secret: s.cfg.InternalSecret}.HereAt(ctx, holder, key, personOf(ctx))
+		}
+	}
+	return s.hereLocal(key)
+}
+
+func (s *server) hereLocal(key domain.TaskID) hereAnswer {
+	person, name := s.screenSeat.Holder(key)
+	return hereAnswer{Screen: seatAnswer{Person: person, Name: name}, SSH: s.sshOpen.List(key)}
+}
+
+func (s *server) hereHere(w http.ResponseWriter, _ *http.Request, key domain.TaskID) {
+	writeJSON(w, http.StatusOK, s.hereLocal(key))
+}
+
+// sshHereRows is one row per person and Box among open, in the order they first opened it.
+func sshHereRows(ctx context.Context, open []conversation.SSHSession) []hereRow {
+	type seat struct {
+		p   domain.Person
+		box domain.BoxName
+	}
+	var order []seat
+	count, names := map[seat]int{}, map[seat]string{}
+	for _, o := range open {
+		k := seat{o.Person, o.Box}
+		if count[k] == 0 {
+			order = append(order, k)
+			names[k] = cmp.Or(yourName(o.Person == personOf(ctx)), o.Name, string(o.Person))
+		}
+		count[k]++
+	}
+	rows := make([]hereRow, 0, len(order))
+	for _, k := range order {
+		state := "has ssh open"
+		if n := count[k]; n > 1 {
+			state = "has ssh open, " + strconv.Itoa(n) + " sessions"
+		}
+		rows = append(rows, hereRow{Who: names[k], Through: "ssh · " + string(k.box), State: state, Kind: "working"})
+	}
+	return rows
 }
 
 // listingOf is t's listing among listed, or a bare one when the read left it out.
