@@ -380,3 +380,27 @@ func TestTheInboxReadsTheRequestsDecidedSinceTheWindowWithTheirTasks(t *testing.
 		t.Fatalf("decided %+v with tasks %+v, want t2's decision by Ken and its task, not t3's from before the window or t1's open one", read.Decided, read.DecidedTasks)
 	}
 }
+
+func TestTheInboxReadsThePersonsHeldBoxesThatHoldOpenRefusals(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := freshStore(t)
+	at := time.Now().UTC()
+	boxOf := func(owner domain.Person, name domain.BoxName) domain.Box {
+		b, err := s.MakeBox(ctx, domain.Box{Owner: owner, Name: name, State: domain.HeldBoxRunning, CreatedAt: at, ChangedAt: at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	mine, quiet, theirs := boxOf("kai", "api"), boxOf("kai", "web"), boxOf("Mia", "api")
+	recordHit(t, s, string(mine.Key), "fonts.example", at)
+	recordHit(t, s, string(theirs.Key), "fonts.example", at)
+	read, err := s.InboxOf(ctx, "kai", at.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read.Boxes) != 1 || read.Boxes[0].Key != mine.Key || len(read.Blocked) != 2 || len(read.Tasks) != 0 {
+		t.Fatalf("boxes %+v, blocked %d, tasks %d; want kai's Box %s alone, not %s with none or %s of Mia's", read.Boxes, len(read.Blocked), len(read.Tasks), mine.Key, quiet.Key, theirs.Key)
+	}
+}

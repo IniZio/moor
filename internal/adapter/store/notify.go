@@ -82,7 +82,8 @@ func (s *Store) OpenAsks(ctx context.Context, ids []domain.TaskID) ([]domain.Ask
 }
 
 // InboxOf reads what may hold something for p, from since on: asks open or decided since, tasks that ended since which
-// p or an event started, the running tasks p or an event started, and refused requests nobody decided, with their tasks. Who each
+// p or an event started, the running tasks p or an event started, and refused requests nobody decided, with their tasks
+// or p's held Boxes they were refused in. Who each
 // reaches is the portal's to say.
 func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (domain.InboxRead, error) {
 	asks, err := s.askRows(ctx, `WHERE superseded_at IS NULL AND (kind <> 'propose' OR created_at >= $1)
@@ -102,12 +103,17 @@ func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (
 	if err != nil {
 		return domain.InboxRead{}, err
 	}
-	var keys []string
+	var keys, boxKeys []string
 	for _, a := range asks {
 		keys = append(keys, string(a.Task))
 	}
 	for _, b := range blocked {
 		keys = append(keys, string(b.Task))
+	}
+	keys, boxKeys = splitHeld(keys)
+	boxes, err := s.boxRows(ctx, "WHERE owner = $1 AND state <> 'deleted' AND key = ANY($2) ORDER BY id", string(p), boxKeys)
+	if err != nil {
+		return domain.InboxRead{}, fmt.Errorf("inbox boxes of %s: %w", p, err)
 	}
 	rows, err = s.db.Query(ctx, selectTask+`WHERE id = ANY($1) OR (state IN ('done', 'failed', 'unanswered') AND ended_at >= $2
 		AND (started_by = $3 OR started_by LIKE $4)) OR (state = 'running' AND (started_by = $3 OR started_by LIKE $4)) ORDER BY id`, keys, since, string(p), domain.EventStarterPrefix+"%")
@@ -118,7 +124,19 @@ func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (
 	if err != nil {
 		return domain.InboxRead{}, fmt.Errorf("inbox tasks of %s: %w", p, err)
 	}
-	return domain.InboxRead{Tasks: tasks, Asks: asks, Blocked: blocked, Decided: decided, DecidedTasks: decidedTasks}, nil
+	return domain.InboxRead{Tasks: tasks, Asks: asks, Blocked: blocked, Decided: decided, DecidedTasks: decidedTasks, Boxes: boxes}, nil
+}
+
+// splitHeld parts keys into those of tasks and those of held Boxes.
+func splitHeld(keys []string) (tasks, boxes []string) {
+	for _, k := range keys {
+		if domain.IsHeldBox(domain.TaskID(k)) {
+			boxes = append(boxes, k)
+		} else {
+			tasks = append(tasks, k)
+		}
+	}
+	return tasks, boxes
 }
 
 // decidedSince reads the requests decided from since on, with their tasks, for the Inbox's Done list.

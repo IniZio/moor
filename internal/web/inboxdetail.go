@@ -36,6 +36,8 @@ type inboxLedgerRow struct {
 // task that holds them, a failed Prepare by its task, an ended task by itself.
 func itemKey(it domain.InboxItem) string {
 	switch {
+	case it.Box != nil:
+		return "blocked-" + string(it.Box.Key)
 	case it.Kind == domain.InboxBlocked:
 		return "blocked-" + string(it.Task.ID)
 	case it.Kind == domain.InboxPrepare:
@@ -137,7 +139,7 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 		d.Fields = append(d.Fields, inboxField{Name: "Proposed by", Value: d.Agent})
 		return d
 	}
-	if s.deps.Tasks == nil {
+	if s.deps.Tasks == nil || d.TaskID == "" {
 		return d
 	}
 	if d.RaisedLine != "" {

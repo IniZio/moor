@@ -44,11 +44,16 @@ type InboxItem struct {
 	DoneAt time.Time
 	// Prepare is the failed state of an InboxPrepare item, whose Task is the Prepare task that made it.
 	Prepare *WarmRow
+	// Box is the held Box of a blocked item refused while no task worked in it, whose Task is then the zero Task.
+	Box *Box
 }
 
 func (i InboxItem) Done() bool { return !i.DoneAt.IsZero() }
 
 func (i InboxItem) On() []Task {
+	if i.Box != nil {
+		return nil
+	}
 	if len(i.Tasks) > 0 {
 		return i.Tasks
 	}
@@ -78,6 +83,8 @@ type InboxRead struct {
 	// a task whose requests were decided is no reason for the Inbox to list it.
 	Decided      []BlockedRequest
 	DecidedTasks []Task
+	// Boxes are the person's held Boxes that Blocked names.
+	Boxes []Box
 }
 
 // InboxInput is what an Inbox reads: the tasks and asks that may hold something for Me, the time Me last opened each
@@ -96,6 +103,8 @@ type InboxInput struct {
 	Aud     Audience
 	// Prepares are the failed Prepares of the repositories Me can press Prepare now on.
 	Prepares []PrepareFailure
+	// Boxes are held Boxes whose refusals, recorded on the Box as no task worked in it, reach their maker alone.
+	Boxes []Box
 	// Now ends a repository spec proposal that expired.
 	Now   time.Time
 	Since time.Time
@@ -128,6 +137,7 @@ func InboxOf(in InboxInput) Inbox {
 		out.add(in.promptOf(t))
 	}
 	out.Waiting = append(out.Waiting, in.blockedItems(tasks)...)
+	out.Waiting = append(out.Waiting, in.boxBlockedItems()...)
 	out.Waiting = append(out.Waiting, in.prepareItems(out.Waiting)...)
 	out.Done = append(out.Done, in.decidedItems()...)
 	slices.SortStableFunc(out.Waiting, waitingFirst)
@@ -255,6 +265,33 @@ func (in InboxInput) blockedItems(tasks map[TaskID]Task) []InboxItem {
 		}
 	}
 	return out
+}
+
+// boxBlockedItems is an item for each held Box of Me's whose proxy refused requests nobody decided that a line of the
+// Box may allow, newest refusal first. One last refused before Since is let go.
+func (in InboxInput) boxBlockedItems() []InboxItem {
+	var out []InboxItem
+	for i := range in.Boxes {
+		b := &in.Boxes[i]
+		if b.Owner != in.Me || b.State == HeldBoxDeleted {
+			continue
+		}
+		if open := in.openOn(b.Key); len(open) > 0 {
+			out = append(out, InboxItem{Kind: InboxBlocked, Box: b, Blocked: open, At: open[0].LastAt, Why: "You made this Box"})
+		}
+	}
+	return out
+}
+
+func (in InboxInput) openOn(key TaskID) []BlockedRequest {
+	var open []BlockedRequest
+	for _, r := range in.Blocked {
+		if r.Task == key && r.Decision == Undecided && r.AllowsForBox() && !r.LastAt.Before(in.Since) {
+			open = append(open, r)
+		}
+	}
+	slices.SortStableFunc(open, func(x, y BlockedRequest) int { return y.LastAt.Compare(x.LastAt) })
+	return open
 }
 
 // decidedItems groups the decided requests of tasks that reach Me by host and decision, so Done lists one row for what a

@@ -6,9 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -32,7 +34,10 @@ type blockedRow struct {
 
 // menu is the row's Allow menu, the task page's, whose items settle the host's requests on the card c.
 func (h blockedRow) menu(c inboxCard) allowMenuView {
-	m := allowMenuView{ID: "allow-" + h.ID, Title: "Allow " + h.Name, Post: inboxURL(c, "/blocked/"+h.ID), Swap: "none", Include: "#inbox-next", Quiet: quietChoices(h.Repo)}
+	m := allowMenuView{ID: "allow-" + h.ID, Title: "Allow " + h.Name, Post: inboxURL(c, "/blocked/"+h.ID), Swap: "none", Include: "#inbox-next"}
+	if c.TaskID != "" {
+		m.Quiet = quietChoices(h.Repo)
+	}
 	for _, o := range h.Choices {
 		m.Allow = append(m.Allow, menuChoice{Label: o.Label, Says: o.Says, Vals: blockedVals(o.Action, false)})
 	}
@@ -81,6 +86,35 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org org
 		c.addHost(row)
 	}
 	c.Choices = blockedFoot(scopes, offered)
+}
+
+// boxCardOf draws the refused requests of a held Box its maker made, refused while no task worked in it, which only
+// this Box's lines allow.
+func (s *server) boxCardOf(ctx context.Context, it domain.InboxItem, now time.Time) inboxCard {
+	b, tag := it.Box, inboxTags[it.Kind]
+	href := "/boxes/" + url.PathEscape(string(b.Name))
+	c := inboxCard{
+		Key: itemKey(it), Kind: it.Kind, Title: string(b.Name), Glyph: "needs", At: hhmm(it.At), Tag: tag.Word, Class: tag.Class,
+		Repo: string(b.Repo.Path), Age: ago(now, it.At), Why: it.Why, Href: href, Open: "Open Box",
+		Act: actBlocked, BlockedID: strconv.FormatInt(int64(it.Blocked[0].ID), 10), Head: "Blocked requests",
+	}
+	n := 0
+	for _, r := range it.Blocked {
+		n += r.Count
+	}
+	c.Body = "Refused " + plural(n, "time") + " while no task worked in " + string(b.Name) + "."
+	org := s.orgRules(ctx)
+	scopes := []blockedScope{{"allow_box", "This Box", "this Box", func(r domain.BlockedRequest) bool { return r.AllowsForBox() && org.of(r.Host, r.Port) == "" }, func(int) bool { return true }}}
+	offered := map[string]bool{}
+	for _, h := range it.Hosts() {
+		row := blockedHostRow(h, domain.Task{Repo: b.Repo}, scopes)
+		for _, o := range row.Choices {
+			offered[o.Action] = true
+		}
+		c.addHost(row)
+	}
+	c.Choices = blockedFoot(scopes, offered)
+	return c
 }
 
 // blockedFoot is Dismiss all, then Allow all for each scope a row offers, the narrowest last as the primary. Allow for
