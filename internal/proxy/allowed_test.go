@@ -66,6 +66,29 @@ func TestAnAllowedRepositoryIsFetchedWithATokenForItAloneAndNeverPushed(t *testi
 	}
 }
 
+func TestAFetchWithoutDotGitOfAListedRepositoryGetsItsToken(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	host := localhost(g.plain)
+	pol := readPolicy(1, host, "example-org/ui-kit")
+	pol.Rules = append(pol.Rules, rule("public-git", host, "GET /**"))
+	g.portal.set(pol)
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	base := "http://" + host
+	for _, c := range []struct{ path, token string }{
+		{"/example-org/ui-kit/info/refs?service=git-upload-pack", "read-example-org/ui-kit"},
+		{"/example-org/shop-web/info/refs?service=git-upload-pack", value},
+	} {
+		resp, body := do(t, g.client, "GET", base+c.path, nil)
+		if resp.StatusCode != http.StatusOK || sentToken(t, body) != c.token {
+			t.Errorf("GET %s: %s, the upstream got the wrong token", c.path, resp.Status)
+		}
+	}
+	resp, body := do(t, g.client, "POST", base+"/example-org/ui-kit/git-receive-pack", nil)
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "request_not_allowed" {
+		t.Errorf("a push without .git to an allowed repository that is not the task's: %s %s", resp.Status, body)
+	}
+}
+
 func TestAFetchOffTheAllowedListSaysToAddItAndOffersNoAllow(t *testing.T) {
 	g := newRig(t, wire.Policy{})
 	host := localhost(g.plain)

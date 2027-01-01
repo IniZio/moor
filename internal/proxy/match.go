@@ -80,7 +80,7 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 		}
 	}
 	advice, off := otherFetch(pol, rules, method, path)
-	v, ok := allows(pol, rules, method, asFetch(pol, method, path))
+	v, ok := allows(pol, rules, method, asFetch(pol, method, gitPath(path)))
 	if !ok {
 		v, ok = grantAllows(pol, rules, host, method, path)
 	}
@@ -180,6 +180,20 @@ func asFetch(pol *domain.Policy, method domain.Method, path string) string {
 		return path
 	}
 	return strings.TrimSuffix(path, receivePack) + "/git-upload-pack"
+}
+
+// gitPath is path with the .git a git smart HTTP path may leave off put back on its repository, so the rules written
+// for the .git path judge both forms; GitHub serves the two alike. Any other path is returned as it came.
+func gitPath(path string) string {
+	segs := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(segs) < 3 || segs[0] == "" || segs[1] == "" || strings.HasSuffix(segs[1], ".git") {
+		return path
+	}
+	end := "/" + strings.Join(segs[2:], "/")
+	if !slices.Contains(gitServices, end) {
+		return path
+	}
+	return "/" + segs[0] + "/" + segs[1] + ".git" + end
 }
 
 // pushed is the owner/name of POST /owner/name.git/git-receive-pack, else empty.
