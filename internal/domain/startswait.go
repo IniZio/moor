@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -63,6 +64,10 @@ func (t Task) NextOn(flow Flow, on Signal) (State, error) {
 	}
 	return Next(flow, t.State, on)
 }
+
+// ErrNobodyDecides is what a proposal's save answers when it would open an ask that reaches nobody who decides it. It is
+// not a refusal of the call, so its caller words the answer.
+var ErrNobodyDecides = errors.New("nobody decides this proposal")
 
 // ErrWaitsForStarted refuses the agent of a task that waits for the tasks it started a tool, an ask or a proposal: the
 // task holds no slot, so it runs nothing, and its agent should end its turn until the line of how they ended arrives.

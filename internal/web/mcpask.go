@@ -149,7 +149,7 @@ func (t taskScope) propose(ctx context.Context, s *server, call proposeCall) (*m
 	case targetTaskSpec:
 		ask.Spec, ask.SpecEdits = in.specChange()
 		return t.proposeDoc(ctx, s, in, ask, func(ask domain.Ask) (domain.Ask, error) {
-			return s.deps.Asks.ProposeTaskSpec(ctx, t.task, t.token, ask)
+			return s.deps.Asks.ProposeTaskSpec(ctx, t.task, t.token, ask, func() (bool, error) { return t.nobodyDecides(ctx, s, ask) })
 		})
 	case targetSettings:
 		ask.Spec, ask.SpecEdits = in.specChange()
@@ -243,12 +243,15 @@ func (in proposeArgs) whole() bool {
 }
 
 func (t taskScope) proposeDoc(ctx context.Context, s *server, in proposeArgs, ask domain.Ask, propose func(domain.Ask) (domain.Ask, error)) (*mcp.CallToolResult, any, error) {
-	if in.isDoc() {
+	if in.isDoc() && in.Target != targetTaskSpec {
 		if nobody, err := t.nobodyDecides(ctx, s, ask); err != nil || nobody {
 			return toolRefusal(nobodyLine("why", ask.Text)), nil, err
 		}
 	}
 	got, err := propose(ask)
+	if errors.Is(err, domain.ErrNobodyDecides) {
+		return toolRefusal(nobodyLine("why", ask.Text)), nil, nil
+	}
 	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
 	}
