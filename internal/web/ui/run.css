@@ -68,6 +68,13 @@
   @media (width < 640px) {
     .mo-run { margin-inline: -4px; block-size: calc(100dvh - 112px); }
     .mo-run-more { display: none; }
+    /* The tab strips scroll sideways instead of cutting the last tab off. The segments keep their dense height; a ::before gives
+       each a 40px hit box, and the strip's own padding (taken back by a negative margin) holds it, since a scroller clips. */
+    .mo-run-switch, .mo-term-strip .mo-box-tabs { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding-block: 10px; margin-block: -10px; }
+    .mo-run-switch { padding-block-end: 14px; }
+    .mo-run-switch .os-tabs-list { inline-size: max-content; }
+    .mo-run-switch .os-tabs-tab, .mo-term-strip .mo-box-tabs .os-tabs-tab { position: relative; }
+    .mo-run-switch .os-tabs-tab::before, .mo-term-strip .mo-box-tabs .os-tabs-tab::before { content: ''; position: absolute; inset-block: -10px; inset-inline: 0; }
   }
 
   /* ---------- Ledger: 24px rows, the time in a 38px gutter, a hairline between time and text ---------- */
