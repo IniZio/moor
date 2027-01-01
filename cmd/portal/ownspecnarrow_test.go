@@ -32,7 +32,7 @@ func (a *app) wantOwn(id string, n int, text string) domain.SettingsVersion {
 func TestAnAgentsChangeToItsOwnPromptTakesEffectWithNoPerson(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)
-	v2 := strings.Replace(a.startOwn("61"), "Look around", "Look around the docs", 1)
+	v2 := strings.Replace(a.startOwn("61"), "\n  Look around\n", "\n  Look around the docs\n", 1)
 	text, isErr := a.propose("61", map[string]any{"why": "Look at the docs\n\nThey hold the guide.", "task_spec": v2})
 	if want := strings.Replace(ownTookEffect, "%d", "2", 1); isErr || text != want {
 		t.Fatalf("error %v, %q, want %q", isErr, text, want)
@@ -49,6 +49,17 @@ func TestAnAgentsChangeToItsOwnPromptTakesEffectWithNoPerson(t *testing.T) {
 	}
 	if text, isErr := a.propose("61", map[string]any{"why": "Again", "task_spec": v2}); !isErr || !strings.Contains(text, "the same as v2") {
 		t.Errorf("the same text again: error %v, %q, want it named the same as v2", isErr, text)
+	}
+}
+
+func TestAnOwnPromptChangeOfATaskFromBeforeOwnSpecsTakesEffectOverItsRowsVersion(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	if text, isErr := a.propose("41", ownPromptEdit); isErr || text != strings.Replace(ownTookEffect, "%d", "2", 1) {
+		t.Fatalf("error %v, %q", isErr, text)
+	}
+	if v, err := a.store().LatestTaskSpec(context.Background(), "task/41"); err != nil || v.N != 2 || !strings.Contains(v.Text, "Look twice") || v.SavedBy != domain.BoxAgent {
+		t.Errorf("task/41 is v%d by %s (%v):\n%s\nwant v2 by the agent with the new prompt", v.N, v.SavedBy, err, v.Text)
 	}
 }
 

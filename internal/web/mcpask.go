@@ -255,6 +255,8 @@ func (t taskScope) proposeDoc(ctx context.Context, s *server, in proposeArgs, as
 	switch {
 	case got.KeptByTry():
 		return toolText(got.Answer), nil, nil
+	case got.SavedByAgent():
+		return toolText(fmt.Sprintf("Took effect: v%d of %s is saved. It gives no more access, so no person applies it.\n", got.Spec.Base+1, got.DocNoun())), nil, nil
 	case got.Spec == nil:
 		return toolText(fmt.Sprintf("Proposed %s on branch %s. A person merges or drops it there; carry on with the task.\n", got.Change, got.Branch)), nil, nil
 	case !got.Open():

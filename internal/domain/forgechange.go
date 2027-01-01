@@ -18,6 +18,8 @@ func (c GrantChange) moves() bool {
 	return len(c.Added)+len(c.Removed)+len(c.AddedPaths)+len(c.RemovedPaths)+len(c.AddedPushes)+len(c.RemovedPushes) > 0
 }
 
+func (c GrantChange) adds() bool { return len(c.Added)+len(c.AddedPaths)+len(c.AddedPushes) > 0 }
+
 func ruleTexts(rules []PushRule) []string {
 	out := make([]string, len(rules))
 	for i, r := range rules {
@@ -111,7 +113,7 @@ func without[T comparable](have, drop []T) []T {
 // they add an action on needs what starting a task there needs. Taking actions away needs nothing.
 func GrantRefusal(changes []GrantChange, s Sight) string {
 	for _, c := range changes {
-		if len(c.Added)+len(c.AddedPaths)+len(c.AddedPushes) == 0 {
+		if !c.adds() {
 			continue
 		}
 		if why := s.StartRefusal(c.Repo); why != "" {

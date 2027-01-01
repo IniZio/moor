@@ -67,7 +67,7 @@ func TestTheSameProposalOfAnOwnSpecAtVersion0TwiceIsOneAsk(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)
 	for i := range 2 {
-		if text, isErr := a.propose("41", ownPromptEdit); isErr {
+		if text, isErr := a.propose("41", map[string]any{"why": "w", "target": "task_spec", "edits": []map[string]any{docsEdit()}}); isErr {
 			t.Fatalf("call %d: %q", i+1, text)
 		}
 	}

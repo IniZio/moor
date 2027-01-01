@@ -39,7 +39,7 @@ var docKinds = []docKind{
 	},
 	{
 		target: "task_spec",
-		edits:  []map[string]any{{"key": "prompt", "value": "Look around twice"}},
+		edits:  []map[string]any{docsEdit()},
 		head:   "Proposed a change to this task's stored prompt over v1. ",
 		ready: func(s *settingsRig, id string, by domain.Person) string {
 			s.startOwnBy(id, by)

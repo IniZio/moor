@@ -132,7 +132,7 @@ func TestTheCardSaysHowApplyMovesAccessFromTheGrantsItWrites(t *testing.T) {
 	widened := "name: \"Look around\"\non:\n  workflow_dispatch:\nprompt: |\n  " + long + "\n  permissions: {forge: {example-org/legacy: [push]}}\n" +
 		"permissions:\n  forge:\n    \".\": [read, push]\n" + docsLine
 	promptOnly := strings.Replace(v1, "Look around", "Look around twice", 1)
-	narrowed := strings.Replace(v1, "permissions:\n  forge:\n    \".\": [read]\n", "", 1)
+	narrowed := strings.Replace(strings.Replace(v1, "permissions:\n  forge:\n    \".\": [read]\n", "", 1), "Look around", "Look around less", 1)
 	for _, text := range []string{widened, promptOnly, narrowed} {
 		if got, isErr := a.propose("61", map[string]any{"why": "Change access", "task_spec": text}); isErr {
 			t.Fatalf("the proposal was refused: %s", got)
