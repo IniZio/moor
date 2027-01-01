@@ -216,6 +216,11 @@ func TestBoxPodVMGolden(t *testing.T) {
 	if c["name"] != "vmhost" || c["image"] != "reg/vmhost:1" {
 		t.Fatalf("container %v", c)
 	}
+	checkVMContainer(t, sp, c)
+}
+
+func checkVMContainer(t *testing.T, sp, c map[string]any) {
+	t.Helper()
 	wantSec := map[string]any{
 		"privileged":     false,
 		"runAsUser":      float64(0),

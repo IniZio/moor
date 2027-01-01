@@ -368,6 +368,14 @@ func TestPodHostProviderFlags(t *testing.T) {
 	if _, err := parse(append(append([]string{}, base...), "-provider", "kube")); err == nil {
 		t.Fatal("-provider kube without -boxhost-image parsed")
 	}
+	checkVMShapeFlags(t, base, build)
+	if _, err := parse(append(append([]string{}, base...), "-provider", "vm")); err == nil {
+		t.Fatal("-provider vm parsed")
+	}
+}
+
+func checkVMShapeFlags(t *testing.T, base []string, build func(*testing.T, ...string) runner.Host) {
+	t.Helper()
 	if o, err := parse(append(append([]string{}, base...), "-provider", "kube", "-pod-shape", "vm", "-vmhost-image", "vmhost:1")); err != nil {
 		t.Fatal(err)
 	} else if o.pod.Shape != "vm" || o.pod.Image != "vmhost:1" {
@@ -381,8 +389,5 @@ func TestPodHostProviderFlags(t *testing.T) {
 	}
 	if _, err := parse(append(append([]string{}, base...), "-provider", "kube", "-pod-shape", "nope", "-boxhost-image", "b")); err == nil {
 		t.Fatal("-pod-shape nope parsed")
-	}
-	if _, err := parse(append(append([]string{}, base...), "-provider", "vm")); err == nil {
-		t.Fatal("-provider vm parsed")
 	}
 }

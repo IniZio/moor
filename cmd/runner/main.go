@@ -110,24 +110,32 @@ func parse(args []string) (options, error) {
 	switch o.provider {
 	case providerDocker:
 	case providerKube:
-		switch o.podShape {
-		case kube.ShapeBoxhost:
-			if o.pod.Image == "" {
-				return o, errors.New("-provider kube needs -boxhost-image")
-			}
-		case kube.ShapeVM:
-			if o.vmhostImage == "" {
-				return o, errors.New("-pod-shape vm needs -vmhost-image")
-			}
-			o.pod.Image = o.vmhostImage
-		default:
-			return o, fmt.Errorf("-pod-shape %q: want boxhost or vm", o.podShape)
+		if err := o.checkPod(); err != nil {
+			return o, err
 		}
-		o.pod.Shape = o.podShape
 	default:
 		return o, fmt.Errorf("-provider %q: want docker or kube", o.provider)
 	}
 	return o, nil
+}
+
+// checkPod checks the pod flags of -provider kube and sets the pod's image and shape from them.
+func (o *options) checkPod() error {
+	switch o.podShape {
+	case kube.ShapeBoxhost:
+		if o.pod.Image == "" {
+			return errors.New("-provider kube needs -boxhost-image")
+		}
+	case kube.ShapeVM:
+		if o.vmhostImage == "" {
+			return errors.New("-pod-shape vm needs -vmhost-image")
+		}
+		o.pod.Image = o.vmhostImage
+	default:
+		return fmt.Errorf("-pod-shape %q: want boxhost or vm", o.podShape)
+	}
+	o.pod.Shape = o.podShape
+	return nil
 }
 
 // checkArgv parses a runner's argv without acting on it, so an update can refuse a build that would not start.
