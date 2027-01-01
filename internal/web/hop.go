@@ -71,7 +71,10 @@ func (s *server) internalRoutes(r chi.Router) {
 		r.Get("/internal/terminal/{id}/screen", s.local(s.screenHere))
 		r.Get("/internal/terminal/{id}/keyboard", s.local(s.seatHere))
 		r.Post("/internal/terminal/{id}/input", s.local(s.inputHere))
-		r.Post("/internal/terminal/{id}/type", s.local(s.typeHere))
+		r.Post("/internal/terminal/{id}/type", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set(typeHopHeader, "1")
+			s.local(s.typeHere)(w, r)
+		})
 	})
 	s.boxRoutes(r)
 	if s.deps.Forge != nil {

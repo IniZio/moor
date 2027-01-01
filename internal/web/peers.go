@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -25,6 +26,10 @@ const (
 // keyboardHeader names who holds the keyboard on a line refused for it; a replica older than the answer queue sends none.
 const keyboardHeader = "X-Moor-Keyboard"
 
+// typeHopHeader marks every answer of the type hop, so a 404 without it is a replica of an older build, which has no
+// such hop, and a 404 with it a task whose terminal that replica does not know.
+const typeHopHeader = "X-Moor-Type-Hop"
+
 // heldHeader marks a typed line the runner held for an agent not ready for input.
 const heldHeader = "X-Moor-Held"
 
@@ -34,16 +39,25 @@ type peers struct{ secret string }
 // SayAt posts text to the input hop target of the replica that holds the link, as by, and says whether the runner
 // held it.
 func (p peers) SayAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error) {
-	return p.typeAt(ctx, holder, "/internal/terminal/"+string(id)+"/input", id, by, text)
+	return p.typeAt(ctx, holder, "/internal/terminal/"+string(id)+"/input", false, id, by, text)
 }
 
 // TypeAt posts a line moor wrote to the type hop target of the replica that holds the link, which keeps no message of
-// it, and says whether the runner held it.
+// it, and says whether the runner held it. A replica of an older build, which has no type hop, gets it through the
+// input hop, which keeps it there as by's message.
 func (p peers) TypeAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error) {
-	return p.typeAt(ctx, holder, "/internal/terminal/"+string(id)+"/type", id, by, text)
+	held, err := p.typeAt(ctx, holder, "/internal/terminal/"+string(id)+"/type", true, id, by, text)
+	if errors.Is(err, errNoTypeHop) {
+		return p.SayAt(ctx, holder, id, by, text)
+	}
+	return held, err
 }
 
-func (p peers) typeAt(ctx context.Context, holder, path string, id domain.TaskID, by domain.Person, text string) (bool, error) {
+// errNoTypeHop is a 404 from a replica of an older build, which has no type hop.
+var errNoTypeHop = errors.New("the replica that holds the terminal has no type hop")
+
+// typeAt posts text to the hop target path; typeHop marks the type hop, which an older build answers 404.
+func (p peers) typeAt(ctx context.Context, holder, path string, typeHop bool, id domain.TaskID, by domain.Person, text string) (bool, error) {
 	body, _ := json.Marshal(map[string]string{"text": text})
 	req, err := p.request(ctx, http.MethodPost, holder, path, by, bytes.NewReader(body))
 	if err != nil {
@@ -56,6 +70,9 @@ func (p peers) typeAt(ctx context.Context, holder, path string, id domain.TaskID
 		return false, errNoPeer
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound && typeHop && resp.Header.Get(typeHopHeader) == "" {
+		return false, errNoTypeHop
+	}
 	return resp.Header.Get(heldHeader) != "", typedRefusal(resp)
 }
 
