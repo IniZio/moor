@@ -23,11 +23,15 @@ const (
 	msgEmptySave = "Type a prompt to save it."
 	msgNameLong  = "The name is at most 80 characters."
 	msgBadTime   = "Type the time as 24-hour HH:MM, such as 09:00."
+	msgBlankName = "Give the saved task a name."
 	msgBadZone   = "That is not a time zone. Use one such as Asia/Hong_Kong."
 	msgBadDays   = "Pick the days from the list."
 )
 
-var clockTime = regexp.MustCompile(`^([01]\d|2[0-3]):([0-5]\d)$`)
+// clockPattern is a 24-hour HH:MM. The page checks the time the person types against the same pattern.
+const clockPattern = `([01]\d|2[0-3]):([0-5]\d)`
+
+var clockTime = regexp.MustCompile("^" + clockPattern + "$")
 
 // saveDays are the days a schedule can start on: the cron's day-of-week field and the words that say it.
 var saveDays = map[string]struct{ cron, words string }{
@@ -40,6 +44,41 @@ var saveDays = map[string]struct{ cron, words string }{
 	"fri":      {"5", "every Friday"},
 	"sat":      {"6", "every Saturday"},
 	"sun":      {"0", "every Sunday"},
+}
+
+// composerLines is every sentence the start box's script says, carried on the box so the words live here. {name} marks where
+// the script puts what the person typed or picked.
+type composerLines struct {
+	Note    string            `json:"note"`
+	Starts  map[string]string `json:"starts"`
+	Days    map[string]string `json:"days"`
+	Time    string            `json:"time"`
+	Saves   string            `json:"saves"`
+	With    string            `json:"savesWith"`
+	Empty   string            `json:"empty"`
+	Blank   string            `json:"blank"`
+	BadTime string            `json:"badTime"`
+}
+
+// startLines is composerLines as the attribute the box carries.
+func startLines() string {
+	days := map[string]string{}
+	for k, d := range saveDays {
+		days[k] = d.words
+	}
+	b, _ := json.Marshal(composerLines{
+		Note: runNote("{agent}", accessChoice{Clause: "{clause}"}),
+		Starts: map[string]string{
+			"hand":     "Starts only when someone runs it.",
+			"pr":       "Starts on every pull request to {repo}.",
+			"schedule": "Starts {days} at {time} on {repo}.",
+		},
+		Days: days, Time: clockPattern,
+		Saves: `Saves "{name}". {when} Nothing runs now.`,
+		With:  `Saves "{name}" with {saves}. {when} Nothing runs now.`,
+		Empty: msgEmptySave, Blank: msgBlankName, BadTime: msgBadTime,
+	})
+	return string(b)
 }
 
 // savedLineView is the line under the composer after a save: what was saved, how it starts, and where to run it now.
@@ -250,5 +289,9 @@ func saveRefusal(w http.ResponseWriter, r *http.Request, status int, msg, field 
 		return
 	}
 	w.Header().Set("HX-Reswap", "none")
+	if field != "" {
+		b, _ := json.Marshal(map[string]map[string]string{"save-refused": {"field": field}})
+		w.Header().Set("HX-Trigger", string(b))
+	}
 	render(w, r, status, saveRefused(msg, field))
 }

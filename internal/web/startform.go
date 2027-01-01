@@ -258,6 +258,16 @@ func heroAttrs(hero bool) templ.Attributes {
 	return templ.Attributes{"data-variant": "inline"}
 }
 
+// lackAttrs says on an agent's option the words and the link for the key the person lacks to run it, for the page to show
+// when that agent is picked.
+func (m repoMenu) lackAttrs(agent string) templ.Attributes {
+	key := m.Lacks[agent]
+	if key == "" {
+		return nil
+	}
+	return templ.Attributes{"data-need": (&domain.MissingKeyError{Agent: agent, Key: key}).Need() + ".", "data-set": setKeyHref(key)}
+}
+
 // footClass makes Start the composer's end slot on the Tasks page. In the hero box the end slot also holds the repository
 // button, so Start is a part of it.
 func footClass(hero bool) string {

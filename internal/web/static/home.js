@@ -1,23 +1,19 @@
-(() => {
-  const nod = 1200;
-  let timer = 0;
-  document.addEventListener('htmx:afterRequest', (e) => {
-    if (e.detail.pathInfo.requestPath !== '/api/tasks' || e.detail.requestConfig.verb !== 'post' || !e.detail.successful) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const mark = document.getElementById('home-mark');
-    if (!mark) return;
-    mark.setAttribute('data-nod', '');
-    clearTimeout(timer);
-    timer = setTimeout(() => mark.removeAttribute('data-nod'), nod);
+// The line after a save: Run now turns it to running once the server says a task started.
+moor.behaviour('saved-line', (line) => {
+  line.addEventListener('task-started', (e) => {
+    const state = line.querySelector('#sf-state');
+    state.textContent = state.dataset.running;
+    e.target.remove();
+    line.querySelector('a')?.focus();
   });
-})();
+});
 
-(() => {
-  if (document.documentElement.hasAttribute('data-sf-wired')) return;
-  document.documentElement.setAttribute('data-sf-wired', '');
+// The start box: the run's line under the prompt and the save panel's sentence, both worded by the server in data-lines.
+moor.behaviour('start-box', (box) => {
   const STOP = new Set(['and', 'or', 'the', 'a', 'an', 'of', 'to', 'in', 'on', 'for', 'with', 'then', 'that', 'by', 'if', 'so', 'but']);
-  const DAYS = { weekdays: 'every weekday', every: 'every day', mon: 'every Monday', tue: 'every Tuesday', wed: 'every Wednesday', thu: 'every Thursday', fri: 'every Friday', sat: 'every Saturday', sun: 'every Sunday' };
-  const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const lines = JSON.parse(box.dataset.lines);
+  const clock = new RegExp('^(?:' + lines.time + ')$');
+  const fill = (line, values) => line.replace(/\{(\w+)\}/g, (_, key) => values[key]);
   // The name is the first words of the prompt until a person types one of their own.
   let typed = false;
 
@@ -27,67 +23,68 @@
     const text = words.join(' ').replace(/[\s.,;:!?…–—-]+$/, '');
     return text.charAt(0).toUpperCase() + text.slice(1);
   };
-  const form = () => document.getElementById('newtask');
+  const form = () => box.querySelector('#newtask');
   const field = (name) => form()?.elements.namedItem(name);
-  const text = (id, value) => { const el = document.getElementById(id); if (el && el.textContent !== value) el.textContent = value; };
+  const text = (id, value) => { const el = box.querySelector('#' + id); if (el && el.textContent !== value) el.textContent = value; };
 
   // The line says so as soon as the picked agent needs a key the person has not stored.
-  function keyWarn(agent, key) {
-    const note = document.getElementById('sfnote');
+  function keyWarn(pick) {
+    const note = box.querySelector('#sfnote');
     const shown = note?.querySelector('.mo-key-warn');
-    const want = key + ' ' + agent;
-    if (!note || shown?.dataset.for === want) return;
-    const warn = document.getElementById('sf-keywarn')?.content.firstElementChild?.cloneNode(true);
+    if (!note || shown?.dataset.for === pick.dataset.need) return;
+    const warn = box.querySelector('#sf-keywarn')?.content.firstElementChild?.cloneNode(true);
     if (!warn) return;
-    warn.dataset.for = want;
-    warn.querySelector('[data-need]').textContent = agent + (agent === key ? ' needs your own key.' : ' needs your own ' + key + ' key.');
-    warn.querySelector('[data-set]').href = '/settings/keys?set=' + encodeURIComponent(key);
+    warn.dataset.for = pick.dataset.need;
+    warn.querySelector('[data-need]').textContent = pick.dataset.need;
+    warn.querySelector('[data-set]').href = pick.dataset.set;
     note.replaceChildren(warn);
   }
 
-  function sync() {
-    const f = form();
-    if (!f) return;
-    const prompt = f.elements.namedItem('prompt');
-    const empty = !prompt.value.trim();
+  function syncNote(f) {
     const agent = f.elements.namedItem('harness');
     const forge = f.elements.namedItem('forge');
-    const saves = forge?.selectedOptions[0]?.dataset.saves;
-    if (agent && forge) {
-      const pick = agent.selectedOptions[0];
-      const a = pick?.textContent ?? '';
-      const o = forge.selectedOptions[0];
-      const key = pick?.dataset.key ?? '';
-      if (key && !document.querySelector('#savelive .mo-key-refused')) keyWarn(a, key);
-      else text('sfnote', a + ', ' + o?.dataset.note + '. Never merges.');
-    }
-    const name = f.elements.namedItem('name');
-    if (!name) return;
+    if (!agent || !forge) return;
+    const pick = agent.selectedOptions[0];
+    if (pick?.dataset.key && !box.querySelector('#savelive .mo-key-refused')) keyWarn(pick);
+    else text('sfnote', fill(lines.note, { agent: pick?.textContent ?? '', clause: forge.selectedOptions[0]?.dataset.note }));
+  }
+
+  function syncSave(f, name) {
+    const prompt = f.elements.namedItem('prompt');
+    const empty = !prompt.value.trim();
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (zone) { f.elements.namedItem('timezone').value = zone; text('sf-tz', zone); }
     if (!typed) name.value = nameFrom(prompt.value).slice(0, 80);
     name.disabled = empty;
     const starts = f.elements.namedItem('starts').value;
+    const days = f.elements.namedItem('days');
     const time = f.elements.namedItem('time');
-    const timeOk = starts !== 'schedule' || TIME.test(time.value.trim());
+    const timeOk = starts !== 'schedule' || clock.test(time.value.trim());
     // A refusal from the server stays as the sentence, with its field marked, until the next edit.
-    const refused = document.getElementById('sf-sum')?.hasAttribute('data-bad') ? document.getElementById('sf-sum').dataset.field : '';
+    const sum = box.querySelector('#sf-sum');
+    const refused = sum?.hasAttribute('data-bad') ? sum.dataset.field : '';
     name.setAttribute('aria-invalid', String(refused === 'name'));
     time.setAttribute('aria-invalid', String(!timeOk || refused === 'time'));
-    f.elements.namedItem('days').setAttribute('aria-invalid', String(refused === 'days'));
-    const repo = (f.elements.namedItem('repository')?.value ?? '').replace(/^[^/]+\//, '');
-    const when = starts === 'pr' ? 'Starts on every pull request to ' + repo + '.'
-      : starts === 'hand' ? 'Starts only when someone runs it.'
-      : 'Starts ' + DAYS[f.elements.namedItem('days').value] + ' at ' + time.value.trim() + ' on ' + repo + '.';
-    const why = empty ? 'Type a prompt to save it.' : !name.value.trim() ? 'Give the saved task a name.' : !timeOk ? 'Type the time as 24-hour HH:MM, such as 09:00.' : '';
-    if (!document.getElementById('sf-sum')?.hasAttribute('data-bad')) text('sf-sum', why && empty ? why : 'Saves "' + name.value.trim() + '"' + (saves ? ' with ' + saves : '') + '. ' + when + ' Nothing runs now.');
-    const save = document.getElementById('sf-save');
+    days.setAttribute('aria-invalid', String(refused === 'days'));
+    const when = fill(lines.starts[starts], { repo: f.elements.namedItem('repository')?.dataset.path ?? '', days: lines.days[days.value], time: time.value.trim() });
+    const saves = f.elements.namedItem('forge')?.selectedOptions[0]?.dataset.saves;
+    const why = empty ? lines.empty : !name.value.trim() ? lines.blank : !timeOk ? lines.badTime : '';
+    if (!sum?.hasAttribute('data-bad')) text('sf-sum', why && empty ? why : fill(saves ? lines.savesWith : lines.saves, { name: name.value.trim(), saves, when }));
+    const save = box.querySelector('#sf-save');
     save.disabled = !!why;
     if (why) save.title = why; else save.removeAttribute('title');
   }
 
-  const unrefuse = () => document.getElementById('sf-sum')?.removeAttribute('data-bad');
-  const panel = () => document.getElementById('sfpanel');
+  function sync() {
+    const f = form();
+    if (!f) return;
+    syncNote(f);
+    const name = f.elements.namedItem('name');
+    if (name) syncSave(f, name);
+  }
+
+  const unrefuse = () => box.querySelector('#sf-sum')?.removeAttribute('data-bad');
+  const panel = () => box.querySelector('#sfpanel');
   const more = () => form()?.querySelector('.mo-sf-more');
   function open(on, focus) {
     const p = panel(), m = more();
@@ -101,64 +98,47 @@
     } else if (focus) m.focus();
   }
 
-  document.addEventListener('click', (e) => {
+  const inForm = (e) => e.target instanceof Element && e.target.closest('#newtask');
+  box.addEventListener('click', (e) => {
     const t = e.target instanceof Element ? e.target : null;
     if (t?.closest('.mo-sf-more')) open(panel()?.hidden !== false, true);
     else if (t?.closest('#sf-close')) { typed = false; open(false, true); }
   });
-  document.addEventListener('input', (e) => {
-    if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
+  box.addEventListener('input', (e) => {
+    if (!inForm(e)) return;
     if (e.target.matches('[name=name]')) typed = true;
     unrefuse();
     sync();
   });
-  document.addEventListener('change', (e) => {
-    if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
-    if (e.target.matches('[name=harness]')) document.querySelector('#savelive .mo-key-refused')?.remove();
+  box.addEventListener('change', (e) => {
+    if (!inForm(e)) return;
+    if (e.target.matches('[name=harness]')) box.querySelector('#savelive .mo-key-refused')?.remove();
     unrefuse();
     sync();
   });
-  document.addEventListener('keydown', (e) => {
-    if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
-    if (e.key === 'Escape' && !panel()?.hidden && !e.defaultPrevented && !document.querySelector('#rpop:popover-open')) {
+  box.addEventListener('keydown', (e) => {
+    if (!inForm(e)) return;
+    if (e.key === 'Escape' && !panel()?.hidden && !e.defaultPrevented && !box.querySelector('#rpop:popover-open')) {
       e.preventDefault();
       typed = false;
       open(false, true);
     } else if (e.key === 'Enter' && e.target.matches('[name=name]') && !e.isComposing) {
       // Enter in Name saves; it never starts a task.
       e.preventDefault();
-      const save = document.getElementById('sf-save');
+      const save = box.querySelector('#sf-save');
       if (!save.disabled) save.click();
     }
   });
-  const path = (e) => e.detail.pathInfo?.requestPath ?? '';
-  document.addEventListener('htmx:afterRequest', (e) => {
-    if (e.detail.requestConfig.verb !== 'post') return;
-    // A refused save swaps in its reason and is not a failed request, so the status says it: only a 200 saved.
-    if (path(e) === '/api/task-specs' && e.detail.xhr.status !== 200) {
-      const sum = document.getElementById('sf-sum');
-      const bad = { name: '#sf-name', time: '[name=time]', days: '[name=days]' }[sum?.dataset.field ?? ''];
-      if (bad) form().querySelector(bad)?.focus();
-      return;
-    }
-    if (!e.detail.successful) return;
-    if (path(e) === '/api/task-specs') {
-      // Saved: the box is clear, the panel closes and the focus is on More options.
-      form().elements.namedItem('prompt').value = '';
-      typed = false;
-      open(false, true);
-      sync();
-    } else if (/^\/api\/task-specs\/[^/]+\/run$/.test(path(e))) {
-      const live = document.getElementById('savelive');
-      const state = live?.querySelector('#sf-state');
-      if (state) state.textContent = 'running now';
-      const link = live?.querySelector('a');
-      e.detail.elt.remove();
-      link?.focus();
-    }
+  // Saved: the box is clear, the panel closes and the focus is on More options. A refused save swaps in its reason and
+  // the script puts the person on the field it names.
+  box.addEventListener('task-saved', () => {
+    field('prompt').value = '';
+    typed = false;
+    open(false, true);
+    sync();
   });
+  box.addEventListener('save-refused', (e) => field(e.detail.field)?.focus());
   // A started task replaces the box, and a picked repository the sentence's; both leave the words in step.
-  for (const ev of ['htmx:oobAfterSwap', 'htmx:afterSwap']) document.addEventListener(ev, () => { typed = typed && !!field('name')?.value; sync(); });
-  document.addEventListener('DOMContentLoaded', sync);
+  for (const ev of ['htmx:oobAfterSwap', 'htmx:afterSwap']) box.addEventListener(ev, () => { typed = typed && !!field('name')?.value; sync(); });
   sync();
-})();
+});

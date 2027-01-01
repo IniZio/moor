@@ -9,7 +9,7 @@ templ homeScreen(v homeView) {
 		<div class="mo-home">
 			@Character(CharacterProps{ID: "home-mark", Pose: PoseRest, Slot: SlotFigure, Size: 88, Nod: true})
 			<h1 class="mo-greeting">Hi { v.Hello }, what should the agent take on?</h1>
-			<div class="mo-sf-stack">
+			<div class="mo-sf-stack" data-behaviour="start-box" data-lines={ startLines() }>
 				@taskBox(v.Repos, false)
 				@saveLive()
 			</div>

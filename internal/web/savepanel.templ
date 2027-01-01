@@ -87,7 +87,7 @@ templ savePanel(menu repoMenu) {
 					<span class="os-select mo-sf-pick-select">
 						<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-agent" name="harness">
 							for _, a := range agentChoices(menu.Agent) {
-								<option value={ a.Value } data-key={ menu.Lacks[a.Label] }>{ a.Label }</option>
+								<option value={ a.Value } data-key={ menu.Lacks[a.Label] } { menu.lackAttrs(a.Label)... }>{ a.Label }</option>
 							}
 						</select>
 						<span class="os-select-glyph">
@@ -180,7 +180,7 @@ templ saveLive() {
 
 // savedLine names the saved task under the box with what starts it, and offers to run it now or open it.
 templ savedLine(v savedLineView) {
-	<div class="mo-sf-settled">
+	<div class="mo-sf-settled" data-behaviour="saved-line">
 		<span class="mo-sf-settled-text">
 			@osIcon("status-ok")
 			<span class="mo-sf-settled-lead">Saved</span>
@@ -189,7 +189,7 @@ templ savedLine(v savedLineView) {
 			<span class="mo-sf-dot" aria-hidden="true">·</span>
 			<span class="mo-sf-meta" id="sf-meta">{ v.Starts }</span>
 			<span class="mo-sf-dot" aria-hidden="true">·</span>
-			<span class="mo-sf-meta" id="sf-state">nothing ran</span>
+			<span class="mo-sf-meta" id="sf-state" data-running="running now">nothing ran</span>
 		</span>
 		<span class="mo-sf-settled-acts">
 			if v.RunHref != "" {
