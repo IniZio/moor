@@ -49,6 +49,11 @@
   .mo-term-prompt { color: var(--moor-moss-300); }
   .mo-term-line[data-kind='fail'] .mo-term-tag { color: var(--moor-rust-300); font-weight: 600; }
   .mo-term-line[data-kind='dim'] { color: var(--moor-term-dim); }
+  /* On a phone the strip's two actions are 36px tall to tap; the negative margin gives back the height so the strip keeps its compact rows. */
+  @media (width < 640px) {
+    .mo-term-act { box-sizing: border-box; min-block-size: 36px; padding-block: 10px; margin-block: -10px; }
+    #screenhand { block-size: 36px; margin-block: -6px; }
+  }
   @media (width < 640px) {
     .mo-term[data-variant='log'] .mo-term-strip { flex-wrap: nowrap; }
     .mo-term[data-variant='log'] .mo-term-title { flex: 1 1 auto; white-space: nowrap; }
