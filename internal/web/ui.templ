@@ -262,7 +262,7 @@ const (
 // moreMenu is the "···" button that ends a row or a page head; its children are the menu items.
 templ moreMenu() {
 	<details class="menu relative inline-flex">
-		<summary class={ btnClass(btnDefault, btnIcon) + " list-none before:content-none" } aria-label="More" aria-haspopup="menu">···</summary>
+		<summary class={ btnClass(btnDefault, btnIcon) + " list-none before:content-none" } aria-label="More" aria-haspopup="menu" data-behaviour="menu">···</summary>
 		<span class={ popClass } role="menu">
 			{ children... }
 		</span>
@@ -272,7 +272,7 @@ templ moreMenu() {
 // rowMenu is the "..." button at the end of a row; its children are the items. label names the button for a screen reader.
 templ rowMenu(id, label string) {
 	<details id={ id } class="menu relative inline-flex">
-		<summary class={ btnClass(btnDefault, btnIcon) + " list-none before:content-none" } title={ label } aria-label={ label } aria-haspopup="menu">···</summary>
+		<summary class={ btnClass(btnDefault, btnIcon) + " list-none before:content-none" } title={ label } aria-label={ label } aria-haspopup="menu" data-behaviour="menu">···</summary>
 		<span class={ popClass } role="menu">
 			{ children... }
 		</span>

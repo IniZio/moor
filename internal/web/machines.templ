@@ -82,19 +82,24 @@ templ hostLines(join, install string) {
 	</dialog>
 }
 
+// copyAttrs makes a button copy what the element named id holds, and say so in the words the page gives.
+func copyAttrs(id string) templ.Attributes {
+	return templ.Attributes{"data-behaviour": "copy", "data-copy": id, "data-copied": "Copied", "data-selected": "Selected"}
+}
+
 templ cmdBox(id, label, text string) {
 	<div class="mo-st-cmdbox">
 		<code id={ id } class="mo-mono">{ text }</code>
-		<button type="button" class="os-icon-button" data-size="sm" aria-label={ label } data-copy={ id }>
+		<button type="button" class="os-icon-button" data-size="sm" aria-label={ label } { copyAttrs(id)... }>
 			@osIcon("copy")
 		</button>
 	</div>
 }
 
 // joinBox is the dialog that shows the join command once, with how to get the runner before it. It closes by itself once
-// the machine joins, which machines.js tells from the rows, and Cancel and revoke revokes the machine it is for.
+// the machine joins, which close-when-joined tells from the rows, and Cancel and revoke revokes the machine it is for.
 templ joinBox(id, command string, minutes int, get string) {
-	<dialog id="joindlg" class="os-dialog-popup" aria-labelledby="joindlg-title" aria-describedby="joindlg-text" data-machine={ id } data-autoshow>
+	<dialog id="joindlg" class="os-dialog-popup" aria-labelledby="joindlg-title" aria-describedby="joindlg-text" data-machine={ id } data-behaviour="dialog close-when-joined" data-remove-on-close>
 		<h2 class="os-dialog-title" id="joindlg-title">Add a host</h2>
 		<p class="os-dialog-text" id="joindlg-text">{ joinNote(minutes) }</p>
 		<div class="os-dialog-body">
@@ -103,14 +108,14 @@ templ joinBox(id, command string, minutes int, get string) {
 				if get != "" {
 					<div class="mo-st-cmdbox">
 						<code id="getcmd" class="mo-mono">{ get }</code>
-						<button type="button" class="os-icon-button" data-size="sm" aria-label="Copy the download" data-copy="getcmd">
+						<button type="button" class="os-icon-button" data-size="sm" aria-label="Copy the download" { copyAttrs("getcmd")... }>
 							@osIcon("copy")
 						</button>
 					</div>
 				}
 				<div class="mo-st-cmdbox">
 					<code id="joincmd" class="mo-mono">@templ.Raw(argSpans(command))</code>
-					<button type="button" class="os-icon-button" data-size="sm" aria-label="Copy the command" data-copy="joincmd">
+					<button type="button" class="os-icon-button" data-size="sm" aria-label="Copy the command" { copyAttrs("joincmd")... }>
 						@osIcon("copy")
 					</button>
 				</div>
@@ -171,11 +176,11 @@ templ actionsCell(v machineRowView) {
 	</span>
 }
 
-// confirmCell asks before a revoke or a remove, in a dialog. It keeps the class "confirm", which machines.js reads to
+// confirmCell asks before a revoke or a remove, in a dialog. It keeps the class "confirm", which holds-refresh reads to
 // hold back a refresh while the question is open, and Keep puts the menu back.
 templ confirmCell(v machineRowView, verb string) {
 	<span class="confirm" id={ "act-" + v.ID }>
-		<dialog class="os-dialog-popup" aria-labelledby={ "ask-" + v.ID } data-autoshow data-keep>
+		<dialog class="os-dialog-popup" aria-labelledby={ "ask-" + v.ID } data-behaviour="dialog" data-keep>
 			<h2 class="os-dialog-title" id={ "ask-" + v.ID }>{ verb + " " + v.Name + "?" }</h2>
 			<p class="os-dialog-text">{ machineAskText[verb] }</p>
 			<div class="os-dialog-actions">
@@ -347,7 +352,7 @@ templ machinesScreen(v machinesView) {
 							<th scope="col"><span class="os-visually-hidden">Actions</span></th>
 						</tr>
 					</thead>
-					<tbody id="mrows" hx-get="/api/hosts" hx-trigger="sse:hosts[!rowsBusy()], hosts-changed from:body" hx-swap="morph:innerHTML">
+					<tbody id="mrows" data-behaviour="holds-refresh" hx-get="/api/hosts" hx-trigger="sse:hosts[!this.busy], hosts-changed from:body" hx-swap="morph:innerHTML">
 						@machineRows(v.Rows)
 					</tbody>
 				</table>

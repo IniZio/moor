@@ -111,7 +111,7 @@ templ keyGroup(title, note string, act bool) {
 
 // keyRowView is one key. Set and Replace the value turn the row into the field that takes a new value.
 templ keyRowView(v connectionsView, k keyRow) {
-	<tr data-key={ k.Key } data-edit-now?={ k.Open }>
+	<tr data-behaviour="key-row" data-key={ k.Key } data-edit-now?={ k.Open }>
 		<td data-part="title" data-truncate>
 			<span class="os-table-title" data-strong>
 				<span class="os-table-title-text">

@@ -945,7 +945,7 @@ func repositoriesScreen(v repositoriesView) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "\"><table class=\"os-table mo-st-repos\" data-row-actions=\"always\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Repositories\"><colgroup><col width=\"248\"><col data-hide=\"below-1200\" width=\"200\"><col><col width=\"48\"><col data-hide=\"below-900\" width=\"112\"><col width=\"76\"><col width=\"48\"></colgroup> <thead><tr><th scope=\"col\">Repository</th><th scope=\"col\">Setup command</th><th scope=\"col\">Box</th><th scope=\"col\" data-align=\"end\"><span class=\"os-visually-hidden\">Age</span></th><th scope=\"col\">Your access</th><th scope=\"col\"><span class=\"os-visually-hidden\">Prepare</span></th><th scope=\"col\"><span class=\"os-visually-hidden\">Actions</span></th></tr></thead> <tbody id=\"rrows\" hx-get=\"/api/repositories\" hx-trigger=\"sse:repositories[!rowsBusy()], repositories-changed from:body\" hx-swap=\"morph:innerHTML\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "\"><table class=\"os-table mo-st-repos\" data-row-actions=\"always\" data-rows=\"lined\" data-density=\"compact\" data-phone=\"list\" data-sticky-head aria-label=\"Repositories\"><colgroup><col width=\"248\"><col data-hide=\"below-1200\" width=\"200\"><col><col width=\"48\"><col data-hide=\"below-900\" width=\"112\"><col width=\"76\"><col width=\"48\"></colgroup> <thead><tr><th scope=\"col\">Repository</th><th scope=\"col\">Setup command</th><th scope=\"col\">Box</th><th scope=\"col\" data-align=\"end\"><span class=\"os-visually-hidden\">Age</span></th><th scope=\"col\">Your access</th><th scope=\"col\"><span class=\"os-visually-hidden\">Prepare</span></th><th scope=\"col\"><span class=\"os-visually-hidden\">Actions</span></th></tr></thead> <tbody id=\"rrows\" data-behaviour=\"holds-refresh\" hx-get=\"/api/repositories\" hx-trigger=\"sse:repositories[!this.busy], repositories-changed from:body\" hx-swap=\"morph:innerHTML\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1607,20 +1607,20 @@ func repositoryScreen(v repositoryView) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "\"><div id=\"repo\" hx-get=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "\"><div id=\"repo\" data-behaviour=\"holds-refresh\" hx-get=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var75 string
 				templ_7745c5c3_Var75, templ_7745c5c3_Err = templruntime.NewAttributeExpression(v.Head.Row.APIPath).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/repositories.templ`, Line: 333, Col: 46}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/repositories.templ`, Line: 333, Col: 77}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var75)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "\" hx-trigger=\"sse:repositories[!rowsBusy()], repositories-changed from:body\" hx-swap=\"morph:innerHTML\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "\" hx-trigger=\"sse:repositories[!this.busy], repositories-changed from:body\" hx-swap=\"morph:innerHTML\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

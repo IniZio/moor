@@ -130,7 +130,7 @@ templ savedTaskRow(r savedRow, watching bool) {
 
 templ newTaskMenu(f newTaskForm) {
 	<details id="newtask" class="menu relative inline-flex" open?={ f.Open }>
-		<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" }>New saved task</summary>
+		<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" } data-behaviour="menu">New saved task</summary>
 		<form class={ popBox + " w-95 gap-1.5 p-2.5" } method="get" action="/task-specs">
 			<label for="newtask-name">Name</label>
 			<input class={ inputClass } id="newtask-name" name="name" type="text" required value={ f.Name } autocomplete="off" autofocus?={ f.Open } if f.Problem != "" { aria-describedby="newtask-problem" }/>
