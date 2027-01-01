@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"syscall"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -71,9 +72,19 @@ func (h *fakeHost) LookExec(_ context.Context, _ string, _ domain.BoxName, n int
 	return runner.ExecLook{State: domain.ExecRunning}, nil
 }
 
-// LookExecs finds none: a runner that starts watches no exec of this host.
-func (h *fakeHost) LookExecs(context.Context, string, domain.BoxName, ...int) (map[int]runner.ExecLook, error) {
-	return nil, nil
+// LookExecs finds exec 2 as LookExec does when asked for it, and tells looked nothing, so looked hears only of waits.
+// A runner that starts, asking for every exec, finds none and watches no exec of this host.
+func (h *fakeHost) LookExecs(_ context.Context, _ string, _ domain.BoxName, only ...int) (map[int]runner.ExecLook, error) {
+	if !slices.Contains(only, 2) {
+		return nil, nil
+	}
+	h.mu.Lock()
+	ended := h.execEnded
+	h.mu.Unlock()
+	if ended {
+		return map[int]runner.ExecLook{2: {State: domain.ExecEnded}}, nil
+	}
+	return map[int]runner.ExecLook{2: {State: domain.ExecRunning}}, nil
 }
 
 func (h *fakeHost) SignalExec(context.Context, string, domain.BoxName, int, syscall.Signal) error {
