@@ -14,7 +14,7 @@ import (
 type boxShellState struct{ word, noShell string }
 
 // boxWakes is what wakes an asleep Box. The Box tab says it after the Box's name, the Boxes list alone.
-const boxWakes = "A reply in its thread wakes it"
+const boxWakes = "A message to its task wakes it"
 
 var boxShellStates = map[domain.BoxState]boxShellState{
 	domain.BoxStarting: {"starting", "Box %s is starting"},

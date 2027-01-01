@@ -17,7 +17,7 @@ const NoLaunch = "the host does not run this launch of the task"
 
 // BoxAsleep is a runner's refusal of a reach into the Box name of a launch, which the host keeps paused.
 func BoxAsleep(name string) string {
-	return fmt.Sprintf("Box %s is asleep. A reply in its thread wakes it", name)
+	return fmt.Sprintf("Box %s is asleep. A message to its task wakes it", name)
 }
 
 // Newer reports whether a aims at a later box generation than b, or at a later run of the same one.

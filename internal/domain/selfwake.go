@@ -4,7 +4,7 @@ import "fmt"
 
 // SelfWake is how far a task that gave up its slot went in taking it back by itself, with no person's input, since a
 // person's last input to it: a message, an answer, a start or a reopen. A task takes its slot back by itself once per
-// input. A later ask of its own leaves it parked until a person replies, so a session that keeps waking itself, such as
+// input. A later ask of its own leaves it parked until a person writes to it, so a session that keeps waking itself, such as
 // on a background command that fails once its Box stops, cannot hold a slot without end.
 type SelfWake string
 
@@ -43,7 +43,7 @@ func (a Awaits) Withdrawn() Awaits {
 const PhaseSlotRefused = "slot refused"
 
 // StaysParked is the detail of the PhaseSlotRefused row.
-const StaysParked = "its agent began a turn by itself; the task stays parked until a person replies"
+const StaysParked = "its agent began a turn by itself; the task stays parked until a person writes to it"
 
 // AnswerSentAgain is the detail of the PhaseSlotAsked row of a task that gave up its slot when a person sent an answer
 // to it again.
@@ -56,4 +56,4 @@ const PhaseSlotWithdrawn = "slot ask withdrawn"
 const TurnEndedFirst = "its agent's turn ended before the slot came"
 
 // ErrParkedUntilReply refuses a Box to a task that took its slot back by itself once since a person's last input.
-var ErrParkedUntilReply = fmt.Errorf("%w: this task is parked until a person replies: say so in the thread with the reply tool, and end your turn", ErrRefused)
+var ErrParkedUntilReply = fmt.Errorf("%w: this task is parked until a person writes to it: say so in the thread with the reply tool, and end your turn", ErrRefused)

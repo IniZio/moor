@@ -63,7 +63,7 @@ var lineWords = map[lineRow]lineSaying{
 	rowRunning:      plain("Running"),
 	rowLimited:      limitedWords,
 	rowAsked:        plain("Needs you"),
-	rowAskedParked:  parked("Needs you", "Needs you. Its Boxes are stopped, and an answer starts them again"),
+	rowAskedParked:  parked("Needs you", "Needs you. Its Boxes are stopped, and answering it, with its button or a mention of @moor here, starts them again"),
 	rowAskedForSlot: plain("Needs you. It waits for a free host slot to carry on"),
 	rowStartedTasks: plain("Waiting for the tasks it started"),
 	rowIdle:         plain("Idle: mention @moor here to continue"),
