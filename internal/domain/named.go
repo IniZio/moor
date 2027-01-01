@@ -25,7 +25,35 @@ type NamedTask struct {
 
 // ShownNamed is the named task a thread's status shows: the newest open one, and when every one is done the one finished
 // last. The second result is false when the thread has none.
-func ShownNamed(all []NamedTask) (NamedTask, bool) { return NamedTask{}, false }
+func ShownNamed(all []NamedTask) (NamedTask, bool) {
+	var shown NamedTask
+	found := false
+	for _, n := range all {
+		switch {
+		case !found, n.Done() == shown.Done() && n.newer(shown), shown.Done() && !n.Done():
+			shown, found = n, true
+		}
+	}
+	return shown, found
+}
+
+// newer tells whether n comes after o among tasks alike in being open or done: the higher number while open, the later
+// finish while done, the higher number between tasks finished together.
+func (n NamedTask) newer(o NamedTask) bool {
+	if n.Done() && !n.DoneAt.Equal(o.DoneAt) {
+		return n.DoneAt.After(o.DoneAt)
+	}
+	return n.Number > o.Number
+}
+
+// Link is where the delivered work is when that is a web address, and empty when the agent gave none or gave something else.
+func (n NamedTask) Link() string {
+	_, host, ok := strings.Cut(n.Output, "://")
+	if !ok || host == "" || (!strings.HasPrefix(n.Output, "https://") && !strings.HasPrefix(n.Output, "http://")) || strings.ContainsAny(n.Output, "<>| \t\r\n") {
+		return ""
+	}
+	return n.Output
+}
 
 // Done tells whether the task is finished.
 func (n NamedTask) Done() bool { return !n.DoneAt.IsZero() }

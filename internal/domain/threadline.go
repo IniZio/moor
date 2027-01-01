@@ -32,6 +32,7 @@ const (
 	rowCut
 	rowSlotBack
 	rowDone
+	rowQuiet
 	rowFailed
 	rowUnanswered
 	rowStopped
@@ -69,6 +70,7 @@ var lineWords = map[lineRow]lineSaying{
 	rowCut:          plain(CutWords + ": a reply here starts its Boxes again"),
 	rowSlotBack:     plain("Waiting for a free host slot to carry on"),
 	rowDone:         plain("done"),
+	rowQuiet:        plain("Quiet"),
 	rowFailed:       plain("failed"),
 	rowUnanswered:   plain("unanswered"),
 	rowStopped:      plain("stopped"),
@@ -128,6 +130,9 @@ func lineRowOf(t Task, limited bool) lineRow {
 		}
 		return waitingRow(t.Awaits)
 	case Done:
+		if t.IdleEnded() {
+			return rowQuiet
+		}
 		return rowDone
 	case Failed:
 		return rowFailed

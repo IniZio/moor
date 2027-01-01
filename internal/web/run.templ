@@ -164,6 +164,7 @@ templ conversationLog(v runView) {
 				@blockedBox(v)
 			}
 			@runNotices(v)
+			@namedList(v)
 			@outputRows(v)
 			@threadItems(v, v.Thread.Open)
 			<p class="os-conversation-status" data-state={ string(v.Row.Group) }>
@@ -382,6 +383,39 @@ templ outputRows(v runView) {
 
 // namedList lists the tasks a thread's agent named, in the order it named them.
 templ namedList(v runView) {
+	if len(v.Named) > 0 {
+		<div class="os-list" role="list" aria-label="Tasks the agent named">
+			for _, n := range v.Named {
+				<div class="os-list-item" role="listitem">
+					@namedItem(n)
+				</div>
+			}
+		</div>
+	}
+}
+
+// namedItem is one named task: its state glyph, its number and title, open or done, and the line it delivered, which
+// links to where the work is when the agent gave an address.
+templ namedItem(n namedRow) {
+	if n.Href != "" {
+		<a class="os-list-row" data-layout="stacked" href={ templ.URL(n.Href) } target="_blank" rel="noopener noreferrer">
+			@namedBody(n)
+			<span class="os-list-trailing">@osIcon("external-link")</span>
+		</a>
+	} else {
+		<span class="os-list-row" data-layout="stacked">
+			@namedBody(n)
+		</span>
+	}
+}
+
+templ namedBody(n namedRow) {
+	<span class="os-list-leading">@osIcon(stepGlyph(n.glyph()))</span>
+	<span class="os-list-title"><span class="os-text" data-tone="muted">{ strconv.Itoa(n.Number) }</span> { n.Title }</span>
+	<span class="os-list-meta">{ n.State }</span>
+	if n.Result != "" {
+		<span class="os-list-summary">{ n.Result }</span>
+	}
 }
 
 // madeRow is one output: a link when it has an address, else plain.

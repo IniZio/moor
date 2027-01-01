@@ -33,7 +33,7 @@ func TestTheNamedTasksOfAThreadAreListedInOrderWithTheirStateResultAndLink(t *te
 	if strings.Index(html, "Fix the footer") > strings.Index(html, "Tidy the header") {
 		t.Errorf("the tasks are not in number order:\n%s", html)
 	}
-	if n := strings.Count(html, "href="); n != 1 {
+	if n := strings.Count(html, "<a "); n != 1 {
 		t.Errorf("%d links, want one: the open task has none", n)
 	}
 }
