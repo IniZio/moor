@@ -194,7 +194,7 @@ func (c *askCards) card(ctx context.Context, t domain.Task, a domain.Ask) slack.
 		p.Keys, p.KeysLink = c.keysToSet(ctx, t, a)
 		return p
 	}
-	if !a.Open() || !onCard(a.Spec.Kind()) {
+	if !a.Open() || !a.Spec.Kind().OnCard() {
 		return p
 	}
 	v := c.decider.Proposal(ctx, t, *a.Spec)
@@ -206,10 +206,6 @@ func (c *askCards) card(ctx context.Context, t domain.Task, a domain.Ask) slack.
 	}
 	p.Decidable = shown && v.Read && v.Refusal == "" && len(v.Options) == 0
 	return p
-}
-
-func onCard(k domain.SpecKind) bool {
-	return k == domain.RepoSpecKind || k == domain.BoxKind || k.OfTaskSpec()
 }
 
 // decidedLine is what a decided card says: who applied or dropped it, or the page's words for an Apply gone stale.

@@ -262,7 +262,7 @@ func (t taskScope) proposeDoc(ctx context.Context, s *server, in proposeArgs, as
 	case !got.Open():
 		return toolText(proposedBefore(got)), nil, nil
 	}
-	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. %s", got.DocNoun(), got.Spec.Base, decisionDue(got.ID))), nil, nil
+	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. %s", got.DocNoun(), got.Spec.Base, decisionDue(got))), nil, nil
 }
 
 // nobodyDecides tells whether the proposal ask of this task reaches nobody who decides it. A task a Try measures has
@@ -285,9 +285,13 @@ func proposedBefore(got domain.Ask) string {
 }
 
 // decisionDue tells the agent how the decision on its spec proposal reaches it.
-func decisionDue(id int64) string {
-	return fmt.Sprintf("A person applies or drops it on the task page; the decision arrives as a message that starts %q. "+
-		"End your turn to wait for it, or carry on with work that does not need it.\n", domain.AnswerPrefix(id))
+func decisionDue(a domain.Ask) string {
+	where := "on the task page"
+	if a.Spec != nil && a.Spec.Kind().OnCard() {
+		where += " or, when the task has a Slack thread, on its card there"
+	}
+	return fmt.Sprintf("A person applies or drops it %s; the decision arrives as a message that starts %q. "+
+		"End your turn to wait for it, or carry on with work that does not need it.\n", where, domain.AnswerPrefix(a.ID))
 }
 
 func (t taskScope) readSpec(ctx context.Context, s *server) (*mcp.CallToolResult, any, error) {

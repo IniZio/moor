@@ -31,6 +31,6 @@ func (t taskScope) proposeBox(ctx context.Context, s *server, ask domain.Ask) (*
 	case !got.Ask.Open():
 		return toolText(proposedBefore(got.Ask)), nil, nil
 	}
-	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. It gives more access, so only the Box's maker applies or drops it, on the task page; "+
+	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. It gives more access, so only the Box's maker applies or drops it, on the task page or, when the task has a Slack thread, on its card there; "+
 		"the decision arrives as a message that starts %q. End your turn to wait for it, or carry on with work that does not need it.\n", noun, got.Version, domain.AnswerPrefix(got.Ask.ID))), nil, nil
 }
