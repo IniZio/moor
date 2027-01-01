@@ -196,21 +196,22 @@ templ inboxItem(d inboxDetail) {
 	</div>
 	<div class="os-list-detail-body" tabindex="0" data-item={ d.Key }>
 		<div class="mo-dl-doc">
-			<dl class="mo-dl-fields">
-				for _, f := range d.Fields {
-					<div>
-						<dt>{ f.Name }</dt>
-						<dd class={ templ.KV("mo-mono", f.Mono) }>{ f.Value }</dd>
-					</div>
-				}
-				if d.Why != "" {
-					<div>
-						<dt>Why</dt>
-						<dd>{ d.Why }</dd>
-					</div>
-				}
-			</dl>
-			<div class="mo-dl-thread">
+			<details class="mo-dl-hist">
+				<summary>History</summary>
+				<dl class="mo-dl-fields">
+					for _, f := range d.Fields {
+						<div>
+							<dt>{ f.Name }</dt>
+							<dd class={ templ.KV("mo-mono", f.Mono) }>{ f.Value }</dd>
+						</div>
+					}
+					if d.Why != "" {
+						<div>
+							<dt>Why</dt>
+							<dd>{ d.Why }</dd>
+						</div>
+					}
+				</dl>
 				if len(d.Ledger) > 0 {
 					<div class="os-timeline" role="list" aria-label="What the task did" data-density="compact" data-time="start">
 						for _, l := range d.Ledger {
@@ -224,6 +225,8 @@ templ inboxItem(d inboxDetail) {
 						}
 					</div>
 				}
+			</details>
+			<div class="mo-dl-thread">
 				@inboxEvent(d)
 			</div>
 		</div>
