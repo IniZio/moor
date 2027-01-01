@@ -24,7 +24,7 @@ func TestTheBoxLineOfAnAsleepBoxSaysEverythingInItIsKept(t *testing.T) {
 
 func TestTheBoxAndScreenTabsSayABoxIsAsleep(t *testing.T) {
 	b := domain.NamedBox{Name: domain.MainBox, State: domain.BoxAsleep}
-	if got := boxSentence(b, true); got != "Box main is asleep. A reply in its thread wakes it." {
+	if got := boxSentence(b, true); got != "Box main is asleep. A message to its task wakes it." {
 		t.Errorf("the Box well says %q", got)
 	}
 	if boxShellStates[domain.BoxAsleep].word != "asleep" || boxGlyph(b) != "pause" {

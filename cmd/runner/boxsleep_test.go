@@ -129,7 +129,7 @@ func TestAnAsleepBoxRefusesAShellAScreenAndACommandWithWordsThatSayAReplyWakesIt
 		t.Fatal(err)
 	}
 	sleepBoxes(t, g, s, start.Fence, "api")
-	const want = "Box api is asleep. A reply in its thread wakes it"
+	const want = "Box api is asleep. A message to its task wakes it"
 	refused := map[string]error{
 		"a shell":  call(g.ctx, s, wire.KindBoxShell, wire.BoxShell{Fence: start.Fence, Name: "api", Cols: 80, Rows: 24}, nil),
 		"a screen": call(g.ctx, s, wire.KindBoxScreen, wire.BoxScreen{Fence: start.Fence, Name: "api"}, nil),

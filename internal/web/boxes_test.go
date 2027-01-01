@@ -112,7 +112,7 @@ func TestTheBoxesPageHasARowForEachBoxWithItsLinksAndItsSshLine(t *testing.T) {
 		"To get in from your terminal: moor login, then ssh &lt;name&gt;.moor",
 		`href="/tasks/12"`, "Fix the cart", `href="/tasks/9"`, "Rotate keys", "engine-03", "kai",
 		`href="/tasks/12/box?box=main"`, `href="/tasks/12/screen?box=main"`, "ssh t12.moor",
-		"running", "asleep", " · A reply in its thread wakes it.",
+		"running", "asleep", " · A message to its task wakes it.",
 		`href="/boxes"`)
 	if n := strings.Count(body, "To get in from your terminal"); n != 1 {
 		t.Errorf("the line for the terminal shows %d times, want once", n)
@@ -129,7 +129,7 @@ func TestAnAsleepBoxRowSaysWhatWakesItAndNotThatItIsAsleepAgain(t *testing.T) {
 	if strings.Contains(body, "Box ui is asleep") {
 		t.Error("the row of the asleep Box repeats its state in the sentence")
 	}
-	if !strings.Contains(body, "A reply in its thread wakes it.") {
+	if !strings.Contains(body, "A message to its task wakes it.") {
 		t.Error("the row of the asleep Box does not say what wakes it")
 	}
 }
