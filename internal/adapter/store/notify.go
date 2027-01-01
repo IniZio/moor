@@ -150,14 +150,14 @@ func (s *Store) decidedSince(ctx context.Context, since time.Time) ([]domain.Blo
 }
 
 // InboxStamp names the state of everything InboxOf and Seen read for p: the tasks the sight sees, every ask, every
-// refused request and p's openings. A count grows with each new row, as none is deleted, and a sum of the hits grows
-// with each repeat. Answers, decisions and openings can be undone (NotifyAgain, RestoreSeen), so no count or maximum of
-// them only grows; a sum of each row's hash of them differs after any one of them changes.
+// refused request and p's openings. Each new ask or refused request, and each write of a column the Inbox shows, takes
+// a fresh number from inbox_rev (migration 00116), an undo included, so the newest of them, read from the rev index,
+// differs after any of them. Openings can be undone (RestoreSeen), so a sum of each one's hash stands for them.
 func (s *Store) InboxStamp(ctx context.Context, p domain.Person, sight domain.Sight) (string, error) {
 	var stamp string
 	err := s.db.QueryRow(ctx, "SELECT concat_ws('.', "+taskStampOf+`,
-		(SELECT count(*) || '.' || COALESCE(sum(hashtextextended(concat_ws('|', answer, answered_at, superseded_at, decision, delivery, undelivered), id)), 0) FROM asks),
-		(SELECT count(*) || '.' || COALESCE(sum(count), 0) || '.' || COALESCE(sum(hashtextextended(concat_ws('|', decision, decided_by, decided_at, reason, entry), id)), 0) FROM blocked_requests),
+		(SELECT COALESCE(max(rev), 0) FROM asks),
+		(SELECT COALESCE(max(rev), 0) FROM blocked_requests),
 		(SELECT count(*) || '.' || COALESCE(sum(hashtextextended(task_id || '|' || seen_at, 0)), 0) FROM task_seen WHERE person = $2))`,
 		sightKeys(sight), string(p)).Scan(&stamp)
 	if err != nil {
