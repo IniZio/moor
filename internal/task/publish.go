@@ -55,7 +55,7 @@ type DeliveredInput struct {
 
 // Publish records a result version. The same digest again is the same version, and reports the
 // effect that version still owes. A task with a review prompt does not accept the first version:
-// the result is accepted on the next publish. Once the withdrawal is saved, the blobs of the versions in.Withdraw names
+// the result is accepted on the next publish, or, for a task a publish ends, when the turn that published it ends. Once the withdrawal is saved, the blobs of the versions in.Withdraw names
 // that no standing version names are deleted. A failed delete leaves blobs no route serves; the same publish again, or
 // any later one that names the same version, deletes them.
 func (s *Service) Publish(ctx context.Context, id domain.TaskID, in PublishInput) (Outcome, error) {
@@ -189,17 +189,30 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	v := newVersion(t.ID, n, output, in, e.now)
 	included := includedVersions(versions, v, in)
 	kept := decision{task: t, rows: append(woke, publishedRows(versions, v, included, in, withdraw)...), result: &v, included: included, page: in.Page, withdraw: withdraw}
-	if !main || t.State == domain.Waiting || (t.ReviewPrompt != "" && n == 1) {
+	if !main || t.State == domain.Waiting || (t.ReviewPrompt != "" && n == 1) || e.holdsForReview(t) {
 		kept.effects = e.owed(t, v, max(latest, 1))
 		return kept, e.takes(t, main)
 	}
-	next, rows, err := e.move(t, domain.Published, fmt.Sprintf("published version %d", v.N))
+	next, rows, err := e.move(t, domain.Published, publishedReason(v.N))
 	if err != nil {
 		return decision{}, err
 	}
 	kept.task, kept.rows, kept.effects = next, append(kept.rows, rows...), e.owed(next, v, v.N)
 	return kept, nil
 }
+
+// holdsForReview tells a running task with a review prompt that a publish would end: it keeps each version its agent
+// publishes, and the end of the turn or the session accepts the newest, so the agent may still edit its page in the
+// review turn.
+func (e env) holdsForReview(t domain.Task) bool {
+	if t.State != domain.Running || t.ReviewPrompt == "" {
+		return false
+	}
+	to, err := t.NextOn(e.flow(t), domain.Published)
+	return err == nil && to == domain.Done
+}
+
+func publishedReason(n int) string { return fmt.Sprintf("published version %d", n) }
 
 // awake runs an idle thread's task whose agent publishes: only a working agent publishes, as in a turn too short for the
 // runner to report it working. One that gave up its slot takes no publish until the slot is back, which the publish asks for.

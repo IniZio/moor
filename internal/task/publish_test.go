@@ -142,11 +142,11 @@ func TestReviewPromptPath(t *testing.T) {
 
 func TestReviewPromptOnAnyKindOfTask(t *testing.T) {
 	cases := []struct {
-		flow     domain.Flow
-		accepted domain.State
+		flow   domain.Flow
+		second domain.State
 	}{
-		{domain.Plain, domain.Done},
-		{domain.Evented, domain.Done},
+		{domain.Plain, domain.Running},
+		{domain.Evented, domain.Running},
 		{domain.Answering, domain.Delivering},
 	}
 	for _, c := range cases {
@@ -159,10 +159,40 @@ func TestReviewPromptOnAnyKindOfTask(t *testing.T) {
 				t.Fatalf("after the first publish: state %s", got)
 			}
 			second := h.publish(id, "d2")
-			if got := h.get(id).State; got != c.accepted || len(second.Effects) != btoi(c.accepted == domain.Delivering) {
+			if got := h.get(id).State; got != c.second || len(second.Effects) != btoi(c.second == domain.Delivering) {
 				t.Fatalf("after the second publish: state %s, effects %v", got, second.Effects)
 			}
 		})
+	}
+}
+
+// A task a publish ends stays running while its agent publishes again in the review turn, and its end accepts the newest
+// version: the end of the turn, or the session's exit.
+func TestAVersionPublishedInTheReviewTurnIsAcceptedWhenTheTurnEnds(t *testing.T) {
+	ends := map[string]func(h *harness, id domain.TaskID){
+		"turn end":     func(h *harness, id domain.TaskID) { h.turnEnded(id, 2) },
+		"session exit": func(h *harness, id domain.TaskID) { h.ok(h.report(id, task.Report{Kind: task.HarnessExited})) },
+	}
+	for _, flow := range []domain.Flow{domain.Plain, domain.Evented} {
+		for name, end := range ends {
+			t.Run(flow.String()+" "+name, func(t *testing.T) { publishesInTheReviewTurnThenEnds(newHarness(t), flow, end) })
+		}
+	}
+}
+
+func publishesInTheReviewTurnThenEnds(h *harness, flow domain.Flow, end func(h *harness, id domain.TaskID)) {
+	h.t.Helper()
+	id := h.reviewed(flow)
+	if out := h.publish(id, "d2"); len(out.Effects) != 0 {
+		h.t.Fatalf("the second publish owes %v", out.Effects)
+	}
+	if v, _ := h.mem.Versions(h.ctx(), id); h.get(id).State != domain.Running || len(v) != 2 {
+		h.t.Fatalf("after the second publish: state %s, %d versions, want running with 2", h.get(id).State, len(v))
+	}
+	h.publish(id, "d3")
+	end(h, id)
+	if got, d := h.get(id), lastState(h, id); got.State != domain.Done || d.From != "running" || d.Reason != "published version 3" {
+		h.t.Fatalf("state %s, state row %+v, want done with \"published version 3\"", got.State, d)
 	}
 }
 
