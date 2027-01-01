@@ -52,6 +52,23 @@ func TestTheInboxHoldsOneItemPerAskToMeAndMyEndedTasksNewestFirst(t *testing.T) 
 	}
 }
 
+func TestWhatNeedsMeComesBeforeEndedTasksEvenWhenTheEndIsNewer(t *testing.T) {
+	asked, done, failed := askTask("", "Mia"), askTask("", "Mia"), askTask("", "Mia")
+	asked.ID, done.ID, failed.ID = "1", "2", "3"
+	done.State, done.EndedAt = Done, inboxAt.Add(3*time.Hour)
+	failed.State, failed.EndedAt = Failed, inboxAt.Add(2*time.Hour)
+	got := InboxOf(InboxInput{
+		Me: "Mia", Tasks: []Task{done, failed, asked}, Aud: audience(nil, nil), Since: inboxAt.Add(-24 * time.Hour),
+		Asks: []Ask{
+			{ID: 1, Task: "1", Kind: AskQuestion, Text: "Old?", Created: inboxAt},
+			{ID: 2, Task: "1", Kind: AskQuestion, Text: "Older?", Created: inboxAt.Add(-time.Hour)},
+		},
+	}).Waiting
+	if want := "1/1 1/2 2 3 "; inboxIDs(got) != want {
+		t.Fatalf("waiting = %q, want %q: asks first, then ends, each newest first", inboxIDs(got), want)
+	}
+}
+
 func TestANamedPersonLearnsTheAgentNamedThem(t *testing.T) {
 	got := InboxOf(InboxInput{
 		Me: "Ken", Tasks: []Task{askTask("", "Ana")}, Aud: audience(nil, nil, "Ken"),
