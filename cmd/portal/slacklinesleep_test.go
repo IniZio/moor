@@ -15,8 +15,8 @@ func TestAThreadsStatusSaysItsBoxesAreStoppedOnlyWhenABoxIs(t *testing.T) {
 		stopped bool
 		words   string
 	}{
-		"asleep":  {false, "Idle: reply here to continue"},
-		"stopped": {true, "Idle: its Boxes are stopped, and a reply here starts them again"},
+		"asleep":  {false, "Idle: mention @moor here to continue"},
+		"stopped": {true, "Idle: its Boxes are stopped, and a mention of @moor here starts them again"},
 	} {
 		w := newWakeRigOn(t, linesRig(t))
 		w.lineOf()

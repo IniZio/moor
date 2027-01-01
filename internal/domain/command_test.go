@@ -16,9 +16,9 @@ func TestTheThreadLineSaysACommandRuns(t *testing.T) {
 		want  string
 	}{
 		{domain.CommandRunning, 2, "Running a command in its Box"},
-		{domain.CommandEnded, 2, "Idle: reply here to continue"},
-		{domain.CommandLost, 2, "Idle: reply here to continue"},
-		{domain.CommandRunning, 1, "Idle: reply here to continue"},
+		{domain.CommandEnded, 2, "Idle: mention @moor here to continue"},
+		{domain.CommandLost, 2, "Idle: mention @moor here to continue"},
+		{domain.CommandRunning, 1, "Idle: mention @moor here to continue"},
 	} {
 		task := idle
 		task.Commands = []domain.Command{{Run: c.run, Box: domain.MainBox, N: 1, Phase: c.phase}}

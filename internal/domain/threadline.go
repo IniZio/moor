@@ -53,6 +53,8 @@ func parked(asleep, stopped string) lineSaying {
 	}
 }
 
+// Slack hands moor only a message that mentions its bot, so a line that tells a person how to go on says to mention it. The
+// bot is named @moor here as its app is, since the status is built where the bot's user id is not at hand.
 // lineWords is the one table of what a thread's status line says of a task, by the row it is in. A row of the table with
 // no words, or a place of a task with no row, shows as an empty line, which a test of every state and every wait finds.
 var lineWords = map[lineRow]lineSaying{
@@ -64,10 +66,10 @@ var lineWords = map[lineRow]lineSaying{
 	rowAskedParked:  parked("Needs you", "Needs you. Its Boxes are stopped, and an answer starts them again"),
 	rowAskedForSlot: plain("Needs you. It waits for a free host slot to carry on"),
 	rowStartedTasks: plain("Waiting for the tasks it started"),
-	rowIdle:         plain("Idle: reply here to continue"),
-	rowIdleParked:   parked("Idle: reply here to continue", "Idle: its Boxes are stopped, and a reply here starts them again"),
+	rowIdle:         plain("Idle: mention @moor here to continue"),
+	rowIdleParked:   parked("Idle: mention @moor here to continue", "Idle: its Boxes are stopped, and a mention of @moor here starts them again"),
 	rowCommandRuns:  plain(CommandRunsWords),
-	rowCut:          plain(CutWords + ": a reply here starts its Boxes again"),
+	rowCut:          plain(CutWords + ": a mention of @moor here starts its Boxes again"),
 	rowSlotBack:     plain("Waiting for a free host slot to carry on"),
 	rowDone:         plain("done"),
 	rowQuiet:        plain("Quiet"),
@@ -78,9 +80,9 @@ var lineWords = map[lineRow]lineSaying{
 
 func limitedWords(f ThreadFacts) string {
 	if !f.LimitUntil.After(f.Now) {
-		return "The agent reached its usage limit. Reply here once it resets to continue"
+		return "The agent reached its usage limit. Mention @moor here once it resets to continue"
 	}
-	return "The agent reached its usage limit until " + limitClock(f.LimitUntil, f.Now) + ". Reply here after that time to continue"
+	return "The agent reached its usage limit until " + limitClock(f.LimitUntil, f.Now) + ". Mention @moor here after that time to continue"
 }
 
 // limitClock is the time a limit resets, as the task page says it: the hour in UTC, with the day when it is not today.

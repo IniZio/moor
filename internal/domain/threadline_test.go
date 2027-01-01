@@ -133,23 +133,23 @@ func TestTheThreadLineSaysWhyNothingIsHappening(t *testing.T) {
 		want string
 	}{
 		{"queued", Task{State: Queued}, ThreadFacts{}, "Waiting for a free host slot"},
-		{"idle", Task{State: Waiting, Awaits: AwaitsIdle}, ThreadFacts{}, "Idle: reply here to continue"},
-		{"idle with its slot given up", Task{State: Waiting, Awaits: AwaitsIdleParked}, ThreadFacts{Stopped: true}, "Idle: its Boxes are stopped, and a reply here starts them again"},
+		{"idle", Task{State: Waiting, Awaits: AwaitsIdle}, ThreadFacts{}, "Idle: mention @moor here to continue"},
+		{"idle with its slot given up", Task{State: Waiting, Awaits: AwaitsIdleParked}, ThreadFacts{Stopped: true}, "Idle: its Boxes are stopped, and a mention of @moor here starts them again"},
 		{"asked", Task{State: Waiting}, ThreadFacts{}, "Needs you"},
 		{"asked and parked", Task{State: Waiting, Awaits: AwaitsParked}, ThreadFacts{Stopped: true}, "Needs you. Its Boxes are stopped, and an answer starts them again"},
 		{
 			"limit reset today",
 			Task{State: Running},
 			ThreadFacts{Now: now, Limited: true, LimitUntil: now.Add(90 * time.Minute)},
-			"The agent reached its usage limit until 10:30 UTC. Reply here after that time to continue",
+			"The agent reached its usage limit until 10:30 UTC. Mention @moor here after that time to continue",
 		},
 		{
 			"limit reset tomorrow",
 			Task{State: Running},
 			ThreadFacts{Now: now, Limited: true, LimitUntil: now.Add(24 * time.Hour)},
-			"The agent reached its usage limit until 29 Dec 09:00 UTC. Reply here after that time to continue",
+			"The agent reached its usage limit until 29 Dec 09:00 UTC. Mention @moor here after that time to continue",
 		},
-		{"limit with no time", Task{State: Running}, ThreadFacts{Now: now, Limited: true}, "The agent reached its usage limit. Reply here once it resets to continue"},
+		{"limit with no time", Task{State: Running}, ThreadFacts{Now: now, Limited: true}, "The agent reached its usage limit. Mention @moor here once it resets to continue"},
 		{"a limit does not hide a task that waits for a person", Task{State: Waiting}, ThreadFacts{Now: now, Limited: true}, "Needs you"},
 		{"running", Task{State: Running}, ThreadFacts{}, "Running"},
 		{"cancelled", Task{State: Cancelled}, ThreadFacts{}, "stopped"},
@@ -157,6 +157,21 @@ func TestTheThreadLineSaysWhyNothingIsHappening(t *testing.T) {
 	for _, c := range cases {
 		if got := ThreadLine(c.task, c.f); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A thread's status line is shown in Slack, where moor reads only a message that mentions the bot, so no line of an idle,
+// cut or limited task tells a person to reply: it says to mention the bot.
+func TestNoThreadLineOfAWaitingTaskSaysToReply(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+	facts := []ThreadFacts{{}, {Stopped: true}, {Now: now, Limited: true}, {Now: now, Limited: true, LimitUntil: now.Add(time.Hour)}}
+	for row, say := range lineWords {
+		for _, f := range facts {
+			if got := say(f); strings.Contains(strings.ToLower(got), "reply") {
+				t.Errorf("row %d says %q, want a mention of the bot in place of a reply", row, got)
+			}
 		}
 	}
 }

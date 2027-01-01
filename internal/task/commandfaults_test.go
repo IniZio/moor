@@ -143,7 +143,7 @@ func TestTheDeadlineStopSaysSo(t *testing.T) {
 	if n := h.notes(id, cutNote); n != 1 {
 		t.Fatalf("%d notes %q, want one", n, cutNote)
 	}
-	if line, want := domain.ThreadLine(got, domain.ThreadFacts{}), "Stopped at its time limit with a command still running: a reply here starts its Boxes again"; line != want {
+	if line, want := domain.ThreadLine(got, domain.ThreadFacts{}), "Stopped at its time limit with a command still running: a mention of @moor here starts its Boxes again"; line != want {
 		t.Errorf("status line %q, want %q", line, want)
 	}
 	h.command(id, 1, domain.CommandGone, 0)
@@ -154,7 +154,7 @@ func TestTheDeadlineStopSaysSo(t *testing.T) {
 	h.ok(h.report(id, task.Report{Kind: task.SlotBack}))
 	h.ok(h.report(id, task.Report{Kind: task.Working, Turn: 1}))
 	h.turn(id, 2)
-	if line := domain.ThreadLine(h.get(id), domain.ThreadFacts{}); line != "Idle: reply here to continue" {
+	if line := domain.ThreadLine(h.get(id), domain.ThreadFacts{}); line != "Idle: mention @moor here to continue" {
 		t.Errorf("status line after the next turn %q, want idle", line)
 	}
 }
