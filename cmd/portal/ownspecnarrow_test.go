@@ -113,6 +113,29 @@ func TestAnOwnSpecChangeThatAddsAGitHubGrantWaitsForAPerson(t *testing.T) {
 	a.proposesOwnOverV1(v1, strings.Replace(withDocs(t, v1), "Look around", "Look around the docs", 1))
 }
 
+func TestAnOwnSpecChangeOfTheHarnessWaitsForAPerson(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	v1 := a.startOwn("61")
+	a.proposesOwnOverV1(v1, strings.Replace(v1, "prompt:", "harness: grok\nprompt:", 1))
+}
+
+func TestAnOwnSpecChangeOfTheModelWaitsForAPerson(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	v1 := a.startOwn("61")
+	v2 := strings.Replace(v1, "prompt:", "harness: grok\nprompt:", 1)
+	if _, isErr := a.propose("61", map[string]any{"why": "Use grok", "task_spec": v2}); isErr {
+		t.Fatal("the proposal was refused")
+	}
+	a.answerAsk("61", a.taskSpecAsks("61")[0].ID, domain.ApplyAnswer).has(t, http.StatusOK)
+	v3 := strings.Replace(v2, "prompt:", "model: grok-4\nprompt:", 1)
+	if got, isErr := a.propose("61", map[string]any{"why": "Use a bigger model", "task_spec": v3}); isErr || got == strings.Replace(ownTookEffect, "%d", "3", 1) {
+		t.Fatalf("error %v, %q, want a proposal that waits for a person", isErr, got)
+	}
+	a.wantOwn("61", 2, v2)
+}
+
 func TestAChangeToASavedTaskAlwaysWaitsForAPerson(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)

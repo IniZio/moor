@@ -6,7 +6,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func TestAnOwnSpecGivesMoreForAnyKeyButItsPromptsModelAndHarness(t *testing.T) {
+func TestAnOwnSpecGivesMoreForAnyKeyButItsPrompts(t *testing.T) {
 	t.Parallel()
 	repo := domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
 	read, push := domain.ForgeRead, domain.ForgePush
@@ -16,10 +16,12 @@ func TestAnOwnSpecGivesMoreForAnyKeyButItsPromptsModelAndHarness(t *testing.T) {
 		now  func(domain.OwnSpec) domain.OwnSpec
 		more bool
 	}{
-		"prompt, review, model and harness": {func(s domain.OwnSpec) domain.OwnSpec {
-			s.Prompt, s.ReviewPrompt, s.Model, s.Harness = "Look twice", "Check", "m", "h"
+		"prompt and review prompt": {func(s domain.OwnSpec) domain.OwnSpec {
+			s.Prompt, s.ReviewPrompt = "Look twice", "Check"
 			return s
 		}, false},
+		"An own spec change of the model waits for a person":   {func(s domain.OwnSpec) domain.OwnSpec { s.Model = "m"; return s }, true},
+		"An own spec change of the harness waits for a person": {func(s domain.OwnSpec) domain.OwnSpec { s.Harness = "h"; return s }, true},
 		"a dropped grant": {func(s domain.OwnSpec) domain.OwnSpec { s.Forge = nil; return s }, false},
 		"an added push": {func(s domain.OwnSpec) domain.OwnSpec {
 			s.Forge = []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{read, push}}}
