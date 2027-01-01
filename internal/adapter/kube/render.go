@@ -90,9 +90,10 @@ func (p PodSpec) vmPod() map[string]any {
 				"name":  "vmhost",
 				"image": p.Image,
 				"securityContext": map[string]any{
-					"privileged":     false,
-					"runAsUser":      0,
-					"seccompProfile": map[string]any{"type": "RuntimeDefault"},
+					"privileged":               false,
+					"allowPrivilegeEscalation": false,
+					"runAsUser":                0,
+					"seccompProfile":           map[string]any{"type": "RuntimeDefault"},
 					"capabilities": map[string]any{
 						"drop": []any{"ALL"},
 						"add":  []any{"NET_ADMIN", "SYS_ADMIN", "SETFCAP"},

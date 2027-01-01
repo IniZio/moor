@@ -222,10 +222,11 @@ func TestBoxPodVMGolden(t *testing.T) {
 func checkVMContainer(t *testing.T, sp, c map[string]any) {
 	t.Helper()
 	wantSec := map[string]any{
-		"privileged":     false,
-		"runAsUser":      float64(0),
-		"seccompProfile": map[string]any{"type": "RuntimeDefault"},
-		"capabilities":   map[string]any{"drop": []any{"ALL"}, "add": []any{"NET_ADMIN", "SYS_ADMIN", "SETFCAP"}},
+		"privileged":               false,
+		"allowPrivilegeEscalation": false,
+		"runAsUser":                float64(0),
+		"seccompProfile":           map[string]any{"type": "RuntimeDefault"},
+		"capabilities":             map[string]any{"drop": []any{"ALL"}, "add": []any{"NET_ADMIN", "SYS_ADMIN", "SETFCAP"}},
 	}
 	if !reflect.DeepEqual(c["securityContext"], wantSec) {
 		t.Fatalf("securityContext %v", c["securityContext"])
