@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -151,6 +152,31 @@ func TestAStartThatWaitsInABusyBoxQueuesTheTaskAndSaysWhichTaskItWaitsBehind(t *
 	text, isErr = asPerson(t, srv, "mia.session", "task_start", map[string]any{"repository": "example-org/shop-web", "prompt": "go", "box": "api"})
 	if !isErr || text != refused+"\n" {
 		t.Errorf("the tool with no wait said %v %q, want %q", isErr, text, refused)
+	}
+}
+
+func TestTheNewTaskFormInABusyBoxQueuesTheTaskAndRedirectsToIt(t *testing.T) {
+	g := boxStartRig(&boxStarts{busy: "41"})
+	srv := g.portal(t)
+	form := url.Values{"repository": {"example-org/shop-web"}, "prompt": {"go"}, "box": {"api"}, "wait": {"1"}}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, srv.URL+"/api/tasks", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer mia.session")
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	tasks := g.mem.Tasks()
+	if resp.StatusCode != http.StatusOK || len(tasks) != 1 || resp.Header.Get("HX-Redirect") != "/tasks/"+string(tasks[0].ID) {
+		t.Fatalf("%d redirect %q with %d tasks, want the task made and a redirect to it", resp.StatusCode, resp.Header.Get("HX-Redirect"), len(tasks))
+	}
+	if tasks[0].InBox != domain.HeldBoxKey(3) {
+		t.Errorf("task is in Box %q, want box-3", tasks[0].InBox)
 	}
 }
 

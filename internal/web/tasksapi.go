@@ -274,7 +274,7 @@ func readStart(w http.ResponseWriter, r *http.Request) (startBody, bool) {
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
 		return in, false
 	}
-	in = startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt"), Harness: r.PostForm.Get("harness")}
+	in = startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt"), Harness: r.PostForm.Get("harness"), Box: r.PostForm.Get("box"), Wait: r.PostForm.Get("wait") != ""}
 	if f, sent := r.PostForm["forge"]; sent && f[0] != repoDefaultValue {
 		in.Forge = []string{}
 		if f[0] != "" {
@@ -457,7 +457,7 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 	}
 	menu := s.withAgent(r.Context(), s.repoMenu(r.Context()))
 	menu.Hero = r.PostForm.Get("hero") != ""
-	if menu.Hero {
+	if menu.Hero || started.box.Key != "" {
 		w.Header().Set("HX-Redirect", "/tasks/"+string(started.ID))
 		w.WriteHeader(http.StatusOK)
 		return
