@@ -79,3 +79,29 @@ func TestTheInboxStampChangesWithEveryAskRefusalAnswerDecisionAndSeenMark(t *tes
 		t.Errorf("Ken opening a task moved Mia's stamp from %q to %q", m.last, got)
 	}
 }
+
+func TestTheInboxStampStaysWhenADeciderClaimsAnAskOrItsNoticeIsSent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := freshStore(t)
+	mustCreate(t, s, newTask("t1", "t1"))
+	ask, err := s.AddAsk(ctx, domain.Ask{Task: "t1", Key: "q1", Kind: domain.AskPropose, Text: "Say it plainly", From: "nightly"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &inboxStamps{t: t, s: s}
+	was := m.of("Mia")
+	claim, _, err := s.ClaimDecision(ctx, "t1", ask.ID, time.Minute)
+	if err != nil || claim.Until.IsZero() {
+		t.Fatalf("claim %+v (%v), want one", claim, err)
+	}
+	if err := s.ReleaseDecision(ctx, claim); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ClaimNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.of("Mia"); got != was {
+		t.Errorf("a claim, its release and a sent notice moved the stamp from %q to %q", was, got)
+	}
+}
