@@ -43,6 +43,18 @@ func (a asks) taskSpecOf(ctx context.Context, t domain.Task) (domain.StoredSpec,
 	return domain.StoredSpec{File: file, SettingsVersion: cur}, nil
 }
 
+// appliedOrNobody is done when the change applied with no person, or when it would open an ask nobody who decides is told of.
+func (a asks) appliedOrNobody(ctx context.Context, t domain.Task, cur domain.StoredSpec, in domain.Ask, nobody func() (bool, error)) (domain.Ask, bool, error) {
+	if got, done, err := a.ownNoMore(ctx, t, cur, in); done {
+		return got, true, err
+	}
+	none, err := nobody()
+	if err == nil && none {
+		err = domain.ErrNobodyDecides
+	}
+	return domain.Ask{}, err != nil, err
+}
+
 // ProposeTaskSpec keeps the task's proposed spec as an ask, once it passes a save's checks.
 func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask, nobody func() (bool, error)) (domain.Ask, error) {
 	t, err := a.proposingTask(ctx, id, token)
@@ -53,13 +65,8 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	if err != nil {
 		return domain.Ask{}, err
 	}
-	if got, done, err := a.ownNoMore(ctx, t, cur, in); done {
+	if got, done, err := a.appliedOrNobody(ctx, t, cur, in, nobody); done {
 		return got, err
-	}
-	if none, err := nobody(); err != nil {
-		return domain.Ask{}, err
-	} else if none {
-		return domain.Ask{}, domain.ErrNobodyDecides
 	}
 	// An older build reads this ask as a proposal whose page is the task's own, and applies nothing.
 	in.Change = "/tasks/" + string(id)
