@@ -60,7 +60,6 @@ none cmd/devseed
 none cmd/fakeslack
 none cmd/testimpact
 none internal/adapter/artifacts
-none internal/adapter/kube
 none internal/adapter/yamlfile/schemagen
 none internal/domain/storetest
 none internal/gitcache/gitcachetest
