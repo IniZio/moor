@@ -30,20 +30,8 @@ func answeredOnce(t *testing.T, c *crossRig, name, at string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := at + "/api/tasks/" + string(id) + "/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, path, strings.NewReader(`{"answer":"howdy"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set(userHeader, "Mia")
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("%s: the answer's status %d", name, resp.StatusCode)
+	if code := answerAt(t, at+"/api/tasks/"+string(id)+"/asks/"+strconv.FormatInt(ask.ID, 10)+"/answer"); code != http.StatusOK {
+		t.Fatalf("%s: the answer's status %d", name, code)
 	}
 	line := domain.AnswerPrefix(ask.ID) + " howdy"
 	c.waitTyped(line)
@@ -55,6 +43,30 @@ func answeredOnce(t *testing.T, c *crossRig, name, at string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if shown := messagesOf(rows, line); len(shown) != 1 || !shown[0].ByMoor() {
+		t.Errorf("%s: the answer's rows %+v, want one: the log's copy, which reads as moor's", name, shown)
+	}
+}
+
+// answerAt answers "howdy" as Mia at the answer address given, and gives the status.
+func answerAt(t *testing.T, path string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, path, strings.NewReader(`{"answer":"howdy"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(userHeader, "Mia")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+// messagesOf is the message rows whose text holds line.
+func messagesOf(rows []domain.EventRow, line string) []domain.MessageData {
 	var shown []domain.MessageData
 	for _, r := range rows {
 		var d domain.MessageData
@@ -62,7 +74,5 @@ func answeredOnce(t *testing.T, c *crossRig, name, at string) {
 			shown = append(shown, d)
 		}
 	}
-	if len(shown) != 1 || !shown[0].ByMoor() {
-		t.Errorf("%s: the answer's rows %+v, want one: the log's copy, which reads as moor's", name, shown)
-	}
+	return shown
 }
