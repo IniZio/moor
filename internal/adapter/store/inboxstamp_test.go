@@ -8,34 +8,45 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// inboxStamps follows Mia's stamp across writes.
+type inboxStamps struct {
+	t    *testing.T
+	s    *Store
+	last string
+}
+
+func (m *inboxStamps) of(p domain.Person) string {
+	m.t.Helper()
+	got, err := m.s.InboxStamp(context.Background(), p, domain.Sight{})
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	return got
+}
+
+func (m *inboxStamps) changes(what string, write func() error) {
+	m.t.Helper()
+	if err := write(); err != nil {
+		m.t.Fatalf("%s: %v", what, err)
+	}
+	if got := m.of("Mia"); got == m.last {
+		m.t.Errorf("%s left the stamp %q", what, got)
+	} else {
+		m.last = got
+	}
+}
+
 func TestTheInboxStampChangesWithEveryAskRefusalAnswerDecisionAndSeenMark(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s := freshStore(t)
 	mustCreate(t, s, newTask("t1", "t1"))
-	stamp := func(p domain.Person) string {
-		t.Helper()
-		got, err := s.InboxStamp(ctx, p, domain.Sight{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
+	m := &inboxStamps{t: t, s: s}
+	m.last = m.of("Mia")
+	if again := m.of("Mia"); again != m.last {
+		t.Fatalf("nothing changed, yet the stamp went from %q to %q", m.last, again)
 	}
-	last := stamp("Mia")
-	if again := stamp("Mia"); again != last {
-		t.Fatalf("nothing changed, yet the stamp went from %q to %q", last, again)
-	}
-	changes := func(what string, write func() error) {
-		t.Helper()
-		if err := write(); err != nil {
-			t.Fatalf("%s: %v", what, err)
-		}
-		if got := stamp("Mia"); got == last {
-			t.Errorf("%s left the stamp %q", what, got)
-		} else {
-			last = got
-		}
-	}
+	changes := m.changes
 	var taskless domain.Ask
 	changes("a proposal with no task", func() (err error) {
 		taskless, err = s.AddAsk(ctx, domain.Ask{Key: "p1", Kind: domain.AskPropose, Text: "Say it plainly", From: "nightly"})
@@ -64,7 +75,7 @@ func TestTheInboxStampChangesWithEveryAskRefusalAnswerDecisionAndSeenMark(t *tes
 	if err := s.MarkSeen(ctx, "Ken", "t1"); err != nil {
 		t.Fatal(err)
 	}
-	if got := stamp("Mia"); got != last {
-		t.Errorf("Ken opening a task moved Mia's stamp from %q to %q", last, got)
+	if got := m.of("Mia"); got != m.last {
+		t.Errorf("Ken opening a task moved Mia's stamp from %q to %q", m.last, got)
 	}
 }
