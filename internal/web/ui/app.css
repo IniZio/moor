@@ -211,6 +211,28 @@
       bottom: calc(max(anchor(--mo-tab-bar top, 0px), anchor(--mo-pinned-bar top, 0px)) + 8px);
     }
   }
+  /* A phone's fingers need 44px, and a row's look stays as it is: the package draws this hit box only under a coarse
+     pointer, so the tab bar, the head's Stop, Re-run and More, and Send get it from the width instead. */
+  @media (width < 640px) {
+    .os-app-shell[data-phone-nav='bar'] .os-sidebar-group[data-bar] .os-sidebar-link,
+    .mo-run-actions :is(.os-button, .os-icon-button),
+    .mo-output-comment .os-button,
+    .os-composer-end .os-button,
+    .os-conversation-card-actions > .os-button[type='submit'] { position: relative; }
+    .os-app-shell[data-phone-nav='bar'] .os-sidebar-group[data-bar] .os-sidebar-link::before,
+    .mo-run-actions :is(.os-button, .os-icon-button)::before,
+    .mo-output-comment .os-button::before,
+    .os-composer-end .os-button::before,
+    .os-conversation-card-actions > .os-button[type='submit']::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--os-hit));
+      height: max(100%, var(--os-hit));
+      transform: translate(-50%, -50%);
+    }
+  }
 }
 
 /* CodeMirror writes its own unlayered style tag, so only an unlayered rule beats it. These style the DOM it builds inside .cm-host. */
