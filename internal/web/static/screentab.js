@@ -1,31 +1,28 @@
 // The Screen tab frames the portal's viewer in the body of the picked Box while the tab shows and the Box runs. The
 // frame is sandboxed with no origin, so this page answers its asks for a signed address, a fresh one each time, of the
 // mode the person chose: watch, or steer once they took the screen over. Hiding the tab or closing the page hands it back.
-(() => {
-  const well = () => document.getElementById('screenwell');
+moor.behaviour('screen-tab', (well) => {
   const asked = () => new URLSearchParams(location.search).get('box') || '';
-  let picked = asked() || (well() || { dataset: {} }).dataset.picked || '';
+  let picked = asked() || well.dataset.picked;
   const frames = new Map();
   let mode = 'watch';
 
-  const bodies = () => [...document.querySelectorAll('[data-screen-body]')];
+  const bodies = () => [...well.querySelectorAll('[data-screen-body]')];
   const bodyOf = (box) => bodies().find((b) => b.dataset.screenBody === box);
 
   function apply() {
-    const w = well();
-    if (w && !bodyOf(picked) && picked !== asked()) picked = w.dataset.picked;
+    if (!bodyOf(picked) && picked !== asked()) picked = well.dataset.picked;
     const body = bodyOf(picked);
-    const shown = !!(w && body && body.dataset.runs === 'true' && w.checkVisibility());
+    const shown = !!(body && body.dataset.runs === 'true' && well.checkVisibility());
     frames.forEach((f, box) => {
-      if (box !== picked || !shown || !document.body.contains(f)) {
+      if (box !== picked || !shown || !well.contains(f)) {
         f.remove();
         frames.delete(box);
         mode = 'watch';
       }
     });
-    if (!w) return;
     bodies().forEach((b) => { b.hidden = b.dataset.screenBody !== picked; });
-    w.querySelectorAll('nav[aria-label=Boxes] a[data-box]').forEach((a) => {
+    well.querySelectorAll('nav[aria-label=Boxes] a[data-box]').forEach((a) => {
       if (a.dataset.box === picked) {
         a.setAttribute('aria-current', 'page');
         a.setAttribute('aria-selected', 'true');
@@ -34,8 +31,8 @@
         a.removeAttribute('aria-selected');
       }
     });
-    document.getElementById('screensays').textContent = (shown && w.dataset.held) || (body ? body.dataset.why : w.dataset.why);
-    const hand = document.getElementById('screenhand');
+    well.querySelector('#screensays').textContent = (shown && well.dataset.held) || (body ? body.dataset.why : well.dataset.why);
+    const hand = well.querySelector('#screenhand');
     if (hand) hand.hidden = !shown;
     if (shown && !frames.has(picked)) open(body, picked);
   }
@@ -52,7 +49,7 @@
 
   async function addressOf(box) {
     try {
-      const r = await fetch('/api/tasks/' + well().dataset.task + '/box-screen/address?' + new URLSearchParams({ box, mode }), { method: 'POST', headers: { Accept: 'application/json' } });
+      const r = await fetch(well.dataset.address + '?' + new URLSearchParams({ box, mode }), { method: 'POST', headers: { Accept: 'application/json' } });
       if (r.ok) {
         const { address, steer } = await r.json();
         return { address, steer: !!steer };
@@ -67,12 +64,12 @@
     }
   }
 
-  addEventListener('message', async (e) => {
+  const asks = async (e) => {
     const entry = [...frames].find(([, f]) => f.contentWindow === e.source);
     if (!entry || !e.data) return;
     if (e.data.screen === 'dropped') mode = 'watch';
     if (e.data.screen === 'address') e.source.postMessage(await addressOf(entry[0]), '*');
-  });
+  };
 
   // The portal answers by the rows, so a stale button neither takes again what the person holds nor hands back nothing.
   let passing = '';
@@ -81,7 +78,7 @@
     passing = next;
     try {
       const saw = next === 'steer' ? 'take' : 'back';
-      const r = await fetch('/api/tasks/' + well().dataset.task + '/box-screen/hand?' + new URLSearchParams({ saw }), { method: 'POST', headers: { Accept: 'application/json' } }).catch(() => null);
+      const r = await fetch(well.dataset.hand + '?' + new URLSearchParams({ saw }), { method: 'POST', headers: { Accept: 'application/json' } }).catch(() => null);
       if (!r || !r.ok || (await r.json()).act) reopen(next);
     } finally {
       passing = '';
@@ -98,25 +95,36 @@
     apply();
   }
 
-  document.addEventListener('click', (e) => {
+  well.addEventListener('click', (e) => {
     if (!(e.target instanceof Element)) return;
     const hand = e.target.closest('#screenhand');
     if (hand) {
       pass(hand.dataset.mode === 'steer' ? 'steer' : 'watch');
       return;
     }
-    const a = e.target.closest('#screenwell nav[aria-label=Boxes] a[data-box]');
+    const a = e.target.closest('nav[aria-label=Boxes] a[data-box]');
     if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     picked = a.dataset.box;
     history.replaceState(history.state, '', a.href);
     apply();
   });
-  addEventListener('popstate', () => {
+  const back = () => {
     if (asked()) picked = asked();
     apply();
-  });
+  };
+  // The tab switch and the page's redraws happen on an element around this one, so they reach it at the document.
+  addEventListener('message', asks);
+  addEventListener('popstate', back);
   document.addEventListener('moor:tab', apply);
   document.addEventListener('htmx:afterSwap', apply);
   apply();
-})();
+  return () => {
+    frames.forEach((f) => f.remove());
+    frames.clear();
+    removeEventListener('message', asks);
+    removeEventListener('popstate', back);
+    document.removeEventListener('moor:tab', apply);
+    document.removeEventListener('htmx:afterSwap', apply);
+  };
+});

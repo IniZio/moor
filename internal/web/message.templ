@@ -4,7 +4,7 @@ package web
 templ messageBox(v runView) {
 	switch v.Message.Mode {
 		case messageForm:
-			<form id="msg" class="os-composer" data-variant="inline" hx-post={ actionURL(v, "input") } hx-swap="none" hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset() }">
+			<form id="msg" class="os-composer" data-variant="inline" data-behaviour="enter-sends" hx-post={ actionURL(v, "input") } hx-swap="none" hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset() }">
 				<textarea class="os-composer-input" id={ "tin-" + v.Row.ID } name="text" rows="1" aria-label={ "Message " + turnAgent(v) } placeholder={ v.Message.Placeholder } autocomplete="off"></textarea>
 				<div class="os-composer-foot">
 					<div class="os-composer-start"></div>

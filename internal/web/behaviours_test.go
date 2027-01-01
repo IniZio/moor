@@ -9,7 +9,7 @@ import (
 )
 
 // notYetBehaviours is today's hand-written scripts that still bind at load. It only shrinks.
-var notYetBehaviours = []string{"busy.js", "editor.js", "failed.js", "home.js", "inbox.js", "machines.js", "notify.js", "run.js", "screentab.js", "settings.js"}
+var notYetBehaviours = []string{"busy.js", "editor.js", "failed.js", "home.js", "inbox.js", "machines.js", "notify.js", "settings.js"}
 
 // notBinding are scripts that bind no element: the registry, the stream watchdog, the morph config and the service worker.
 var notBinding = []string{"behaviours.js", "live.js", "morph.js", "sw.js"}
