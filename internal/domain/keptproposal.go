@@ -29,3 +29,8 @@ func (p KeptProposal) Answer() Ask {
 
 // KeptByTry tells whether the ask is the answer to a proposal that a Try kept, which holds no change and no spec.
 func (a Ask) KeptByTry() bool { return a.ID == 0 && a.Answered && a.Answer == KeptAnswer }
+
+// SavedByAgent tells whether the ask is the answer to a proposal that gave no more access, applied with no person.
+func (a Ask) SavedByAgent() bool {
+	return a.ID == 0 && a.Answered && a.Answer == ApplyAnswer && a.Spec != nil
+}

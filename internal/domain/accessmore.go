@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"reflect"
+	"slices"
+)
 
 // HostsMore is the lines of now that let through a request the lines of was do not, none when now gives no more. It
 // errs toward more: an entry gives no more only when one line of was on a covering host and the same port holds its
@@ -13,6 +16,19 @@ func HostsMore(was, now []HostAllow) []HostAllow {
 		}
 	}
 	return out
+}
+
+// OwnSpecMore says whether now, a proposed own spec of t, gives more access than was, its current one: a host line
+// HostsMore finds, a GitHub grant AccessChange adds to what t holds, or any change but of the prompts, model and harness.
+func (t Task) OwnSpecMore(was, now OwnSpec) bool {
+	if len(HostsMore(was.Hosts, now.Hosts)) > 0 {
+		return true
+	}
+	if _, changes, err := t.AccessChange(now.Forge); err != nil || slices.ContainsFunc(changes, GrantChange.adds) {
+		return true
+	}
+	was.Prompt, was.ReviewPrompt, was.Model, was.Harness, was.Hosts, was.Forge = now.Prompt, now.ReviewPrompt, now.Model, now.Harness, now.Hosts, now.Forge
+	return !reflect.DeepEqual(was, now)
 }
 
 func heldBy(was []HostAllow, host HostPort, e Entry) bool {

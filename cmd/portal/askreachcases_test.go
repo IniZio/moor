@@ -44,6 +44,11 @@ func (a *app) applied(id, text string) string {
 	return strings.TrimPrefix(a.answerOf(id, ask), fmt.Sprintf("moor answer to ask %d: ", ask))
 }
 
+// renamed is text, an own spec, under another name, which a person applies though it gives no more access.
+func renamed(text string) string {
+	return strings.Replace(text, "name: \"Look around\"", "name: \"Changed access\"", 1)
+}
+
 // reachesSoon waits until the proxy reaches target or refuses it, as want says, within what a second or two allows.
 func reachesSoon(t *testing.T, client *http.Client, target string, want bool) {
 	t.Helper()
@@ -64,8 +69,8 @@ func TestAHostTheSpecDropsThatARuleStillAllowsIsSaidReachedWithNoRetry(t *testin
 	v1 := a.startOwn("61")
 	client, read := a.proxyOf("61", domain.BoxProxy)
 	a.applied("61", withHosts(v1, host))
-	got := a.applied("61", v1)
-	want := "Applied: v3 of this task's stored prompt is saved, and it no longer lists " + host + ", but another rule still lets this run reach it."
+	got := a.applied("61", renamed(v1))
+	want := "Applied: v3 of this task's stored prompt is saved, and it no longer lists " + host + ", but another rule still lets this run reach it. Its other changes reach later runs only."
 	if got != want {
 		t.Errorf("typed %q, want %q", got, want)
 	}
@@ -84,8 +89,8 @@ func TestAHostTheSpecDropsThatNothingAllowsIsSaidLostWithNoRetry(t *testing.T) {
 	client := a.boxProxy("61")
 	a.applied("61", withHosts(v1, host))
 	reachesSoon(t, client, "http://"+host+"/news", true)
-	got := a.applied("61", v1)
-	want := "Applied: v3 of this task's stored prompt is saved, and it no longer lists " + host + ", so this run can no longer reach it."
+	got := a.applied("61", renamed(v1))
+	want := "Applied: v3 of this task's stored prompt is saved, and it no longer lists " + host + ", so this run can no longer reach it. Its other changes reach later runs only."
 	if got != want {
 		t.Errorf("typed %q, want %q", got, want)
 	}
@@ -101,9 +106,9 @@ func TestANarrowedHostsLineSaysWhatTheRunKeepsAndLosesNeverNowReaches(t *testing
 	client := a.boxProxy("61")
 	a.applied("61", withHosts(v1, host))
 	narrow := strings.Replace(v1, "permissions:\n", "permissions:\n  hosts:\n    - \""+host+"\": [\"GET /news\"]\n", 1)
-	got := a.applied("61", narrow)
+	got := a.applied("61", renamed(narrow))
 	want := "Applied: v3 of this task's stored prompt is saved, and this run could already reach " + host + ": GET /news. " +
-		"This run can no longer reach " + host + ": GET|HEAD /**."
+		"This run can no longer reach " + host + ": GET|HEAD /**. Its other changes reach later runs only."
 	if got != want {
 		t.Errorf("typed %q, want %q", got, want)
 	}

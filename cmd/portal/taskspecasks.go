@@ -53,6 +53,9 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	if err != nil {
 		return domain.Ask{}, err
 	}
+	if got, done, err := a.ownNoMore(ctx, t, cur, in); done {
+		return got, err
+	}
 	// An older build reads this ask as a proposal whose page is the task's own, and applies nothing.
 	in.Change = "/tasks/" + string(id)
 	return a.proposeOver(ctx, t, max(cur.N, 1), in, func() (*domain.SpecChange, error) {
@@ -73,6 +76,47 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 		c.Base = first.N
 		return c, nil
 	})
+}
+
+// ownNoMore applies at once, as saved by the agent, a proposal of t's own spec cur that gives no more access, through the
+// apply a person's Apply takes. It is not done, having changed nothing, for any other proposal.
+func (a asks) ownNoMore(ctx context.Context, t domain.Task, cur domain.StoredSpec, in domain.Ask) (domain.Ask, bool, error) {
+	if t.Spec != nil || t.Measured() || !t.State.Live() || t.WaitsForStarted() || in.Spec == nil {
+		return domain.Ask{}, false, nil
+	}
+	if err := a.takesProposalOf(ctx, t, cur); err != nil {
+		return domain.Ask{}, true, err
+	}
+	c, err := checkedChange(ctx, cur.File, cur.SettingsVersion, in, func(ctx context.Context, _ domain.SettingsVersion, in domain.Ask) (string, error) {
+		return a.checkedText(ctx, cur, in)
+	})
+	if err != nil {
+		return domain.Ask{}, true, err
+	}
+	was, errWas := a.taskSpecs.Own(cur.Text)
+	now, errNow := a.taskSpecs.Own(c.Text)
+	if errWas != nil || errNow != nil || t.OwnSpecMore(was, now) {
+		return domain.Ask{}, false, nil
+	}
+	if cur.N == 0 {
+		first, err := a.firstOwnSpec(ctx, t, cur)
+		if err != nil {
+			return domain.Ask{}, true, err
+		}
+		c.Base = first.N
+	}
+	ask := domain.Ask{Task: t.ID, Kind: domain.AskPropose, Spec: c, Text: fmt.Sprintf("Changed by the agent of task %s, with no more access: %s", t.ID, domain.FirstLine(in.Text))}
+	tell, err := a.saveApplied(context.WithoutCancel(ctx), t, ask, domain.BoxAgent, domain.Sight{})
+	var stale *domain.StaleSettingsError
+	switch {
+	case errors.As(err, &stale):
+		return domain.Ask{}, true, fmt.Errorf("%w: %s moved on to v%d first, so nothing changed: propose again", domain.ErrRefused, domain.DocNounOf(c.File), stale.Newest)
+	case err != nil:
+		return domain.Ask{}, true, err
+	}
+	tell(context.WithoutCancel(ctx))
+	ask.Answered, ask.Answer = true, domain.ApplyAnswer
+	return ask, true, nil
 }
 
 // ProposeSettings keeps the task's proposed organisation settings as an ask over their newest version, once the text

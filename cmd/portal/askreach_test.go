@@ -170,7 +170,7 @@ func TestAnApplyOverAVersionThatAlreadyHoldsTheHostSaysTheRunReachesItAndNeverNo
 	if got := a.loadTask("61").SpecVersion; got != 2 {
 		t.Fatalf("the Allow left task 61 at spec v%d, want v2", got)
 	}
-	text := strings.Replace(v2.Text, "  Look around\n", "  Look around, then read the advisories\n", 1)
+	text := strings.Replace(strings.Replace(v2.Text, "  Look around\n", "  Look around, then read the advisories\n", 1), "name: \"Look around\"", "name: \"Advisories\"", 1)
 	if text == v2.Text {
 		t.Fatalf("no prompt line to change in %q", v2.Text)
 	}
