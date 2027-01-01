@@ -242,9 +242,7 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 		v.Items = menuByState[state]
 	}
 	v.Slots = slotsViewOf(m, state, now)
-	if state == domain.MachineOffline && m.Name != "" {
-		v.Unit = domain.RunnerUnit(string(m.ID))
-	}
+	v.Unit = offlineUnit(m, state)
 	switch {
 	case m.Can != nil:
 		v.withCan(*m.Can)
@@ -252,6 +250,14 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 		v.CanNote = runnerOlder
 	}
 	return v
+}
+
+// offlineUnit is the runner service of a joined host that is offline, the one its row sends a person to read the log of.
+func offlineUnit(m domain.Machine, state domain.MachineState) string {
+	if state != domain.MachineOffline || m.Name == "" {
+		return ""
+	}
+	return domain.RunnerUnit(string(m.ID))
 }
 
 // joinLeft says how long the join command of a machine that has not joined still works.
