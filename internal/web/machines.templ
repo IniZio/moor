@@ -22,15 +22,18 @@ templ hostLines(join, install string) {
 				if join == "" {
 					<p class="os-dialog-text">This moor publishes no runner, so it cannot add a host yet.</p>
 				} else {
-				<p class="os-dialog-text">On the host, paste this line.</p>
-				@cmdBox("joinline", "Copy the line", join)
-				<p class="mo-st-foot">It checks the host, then gives a link to approve in your browser. It needs no root.</p>
+					<p class="os-dialog-text">On the host, paste this line.</p>
+					@cmdBox("joinline", "Copy the line", join)
+					<p class="mo-st-foot">It checks the host, then gives a link to approve in your browser. It needs no root.</p>
 				}
-				<p class="os-dialog-text">Or from your own computer, over ssh:</p>
-				@cmdBox("hostaddline", "Copy the command", "moor host add user@host")
-				if install != "" {
-					<p class="mo-st-foot">No moor command yet? Run <code class="mo-mono">{ install }</code> then <code class="mo-mono">moor login</code>.</p>
-				}
+				<details class="mo-st-other" open?={ join == "" }>
+					<summary>Other ways</summary>
+					<p class="os-dialog-text">From your own computer, over ssh:</p>
+					@cmdBox("hostaddline", "Copy the command", "moor host add user@host")
+					if install != "" {
+						<p class="mo-st-foot">No moor command yet? Run <code class="mo-mono">{ install }</code> then <code class="mo-mono">moor login</code>.</p>
+					}
+				</details>
 			</div>
 		</div>
 		<div class="os-dialog-actions">
