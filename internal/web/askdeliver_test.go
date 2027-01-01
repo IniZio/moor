@@ -166,7 +166,7 @@ func askServer(t *testing.T, d Deps) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return timedServer(t, h)
+	return deadlineServer(t, h)
 }
 
 // answerAs posts a person's answer to ask 1 of task 7, or a path after the ask, and reads the ask back.
