@@ -36,7 +36,7 @@ const ScreenOpening = "moor: screen: "
 
 // screenLines are the lines moor types to the agent at each change of hands: the person's name, then the Box's.
 var screenLines = map[EventKind]string{
-	KindScreenTaken:    "%[1]s took over the screen of Box %[2]s. Leave the browser and the phone alone until moor says %[1]s handed it back; work on files meanwhile.",
+	KindScreenTaken:    "%[1]s took over the screen of Box %[2]s. Leave the desktop, the browser and the phone alone until moor says %[1]s handed it back; work on files meanwhile.",
 	KindScreenReturned: "%[1]s handed back the screen of Box %[2]s. The page or the phone may have changed: look again before you act.",
 }
 

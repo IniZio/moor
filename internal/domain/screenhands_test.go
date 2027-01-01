@@ -11,7 +11,7 @@ import (
 func TestTheScreenLinesReadAsWrittenAndAsMoorsOwn(t *testing.T) {
 	t.Parallel()
 	for kind, want := range map[domain.EventKind]string{
-		domain.KindScreenTaken:    "moor: screen: Ana Lee took over the screen of Box main. Leave the browser and the phone alone until moor says Ana Lee handed it back; work on files meanwhile.",
+		domain.KindScreenTaken:    "moor: screen: Ana Lee took over the screen of Box main. Leave the desktop, the browser and the phone alone until moor says Ana Lee handed it back; work on files meanwhile.",
 		domain.KindScreenReturned: "moor: screen: Ana Lee handed back the screen of Box main. The page or the phone may have changed: look again before you act.",
 	} {
 		got := domain.ScreenLine(kind, "Ana Lee", domain.MainBox)

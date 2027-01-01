@@ -44,6 +44,7 @@ func TestBoxDisplay(t *testing.T) {
 	t.Run("a viewer reads the whole display", b.viewerReadsTheWholeDisplay)
 	t.Run("the agent's browser fills the display, a steering viewer clicks it and a watching one does not", b.browserOnTheDisplay)
 	t.Run("the agent's browser opens maximised above the panel", b.browserAboveThePanel)
+	t.Run("the screen helper shoots and clicks the display, and refuses while a person steers it", b.screenHelper)
 	t.Run("an ended viewer leaves no process behind", b.endedViewerLeavesNothing)
 	t.Run("a Box put to sleep and woken keeps a desktop that answers", b.desktopWakes)
 	t.Run("a Box started on a stale display lock gets its display", b.staleLockDisplay)
@@ -252,6 +253,29 @@ func (b displayBox) browserOnTheDisplay(t *testing.T) {
 	_ = v.Close()
 	steer()
 	clicked(t, d, key.Task, "2")
+}
+
+func (b displayBox) screenHelper(t *testing.T) {
+	d, key := b.d, b.key
+	_ = exec.Command("docker", "exec", b.box, "pkill", "-KILL", "-x", "x11vnc").Run()
+	if out, err := inBox(d, key.Task, "agent-browser open '"+clickPage+"' >/dev/null"); err != nil {
+		t.Fatalf("agent-browser open: %v: %s", err, out)
+	}
+	defer func() { _, _ = inBox(d, key.Task, "agent-browser close") }()
+	if out, err := inBox(d, key.Task, "f=$(screen shot) && ffprobe -v error -show_entries stream=width,height -of csv=p=0 \"$f\""); err != nil || out != "1280,720" {
+		t.Errorf("screen shot: %v: %q, want the display scaled to 1280,720", err, out)
+	}
+	if out, err := inBox(d, key.Task, "screen click 900 500"); err != nil {
+		t.Fatalf("screen click: %v: %s", err, out)
+	}
+	clicked(t, d, key.Task, "1")
+	v := view(t, d, key.Task, true)
+	out, err := inBox(d, key.Task, "screen click 900 500")
+	_ = v.Close()
+	if err == nil || !strings.Contains(out, "a person holds the screen") {
+		t.Errorf("screen click while a person steers: %v: %q, want a refusal", err, out)
+	}
+	clicked(t, d, key.Task, "1")
 }
 
 func (b displayBox) endedViewerLeavesNothing(t *testing.T) {

@@ -37,7 +37,7 @@ RUN curl -fsSL -o /tmp/gh.tgz https://github.com/cli/cli/releases/download/v${GH
  && install -m 755 /tmp/gh_${GH_VERSION}_linux_amd64/bin/gh /usr/local/bin/gh && rm -rf /tmp/gh.tgz /tmp/gh_${GH_VERSION}_linux_amd64 && gh --version \
  && docker compose version && docker buildx version && psql --version && ffmpeg -version | head -1 && chromium --version && chromium-headless-shell --version
 USER root
-RUN touch /tmp/stamp && apt-get update && apt-get install -y --no-install-recommends x11-utils x11-xserver-utils tint2 pcmanfm lxterminal mousepad \
+RUN touch /tmp/stamp && apt-get update && apt-get install -y --no-install-recommends x11-utils x11-xserver-utils xdotool tint2 pcmanfm lxterminal mousepad \
       gpicview adwaita-icon-theme idesk hsetroot \
  && rm -rf /var/lib/apt/lists/* && mkdir -p /usr/local/share/backgrounds \
  && ffmpeg -loglevel error -f lavfi -i "gradients=s=1920x1080:c0=0x1d2b3a:c1=0x3f6070:x0=0:y0=0:x1=1920:y1=1080:n=2" -frames:v 1 /usr/local/share/backgrounds/moor.png \
@@ -51,7 +51,7 @@ COPY --chown=rootless:rootless desktop/tint2rc /etc/xdg/tint2/moor.tint2rc
 COPY --chown=rootless:rootless desktop/applications/ /usr/local/share/applications/
 COPY --chown=rootless:rootless desktop/home/ /home/rootless/
 COPY --chown=rootless:rootless agent-browser.json /home/rootless/.agent-browser/config.json
-COPY --chown=rootless:rootless --chmod=755 box-entry.sh box-ready moor-runc publish box phone desktop/box-desktop /usr/local/bin/
+COPY --chown=rootless:rootless --chmod=755 box-entry.sh box-ready moor-runc publish box phone screen desktop/box-desktop /usr/local/bin/
 RUN perl -0pe 'BEGIN { local $/; open my $f, "<", "/etc/xdg/openbox/moor-apps.xml" or die; $apps = <$f> }' \
       -e 's#<number>4</number>#<number>1</number>#; s#<center>no</center>#<center>yes</center>#; s#<applications>.*</applications>\n#$apps#s' \
       /etc/xdg/openbox/rc.xml >/etc/xdg/openbox/moor-rc.xml && rm /etc/xdg/openbox/moor-apps.xml \
