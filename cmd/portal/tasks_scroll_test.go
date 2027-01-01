@@ -134,7 +134,7 @@ func TestTheInboxReadsTheOldestEndedTaskOfThePersonWhateverPageIsLoaded(t *testi
 	mine.EndedAt = time.Now().Add(-time.Minute)
 	a.seed(mine)
 	all := a.do(get("Mia", "/tasks"))
-	all.has(t, http.StatusOK, "121 tasks", `id="inbox-n" hx-get="/inbox/count"`)
+	all.has(t, http.StatusOK, "121 tasks", `hx-get="/inbox/count"`, `id="inbox-n"></span>`)
 	all.lacks(t, `href="/tasks/2000"`, `id="n-you"`)
 	inboxOf(a, "Mia").has(t, http.StatusOK, `href="/tasks/2000"`, waiting(1), `id="inbox-n">1<`)
 	a.do(get("Mia", "/inbox/count")).has(t, http.StatusOK, `id="inbox-n">1<`)

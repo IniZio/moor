@@ -168,7 +168,7 @@ func TestTabs(t *testing.T) {
 	a := newApp(t)
 	const rail = `href="/settings" aria-current="page"`
 	const inbox = `href="/inbox" aria-describedby="rail-tip-inbox">`
-	const inboxBadge = `id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>`
+	const inboxBadge = `hx-get="/inbox/count" hx-trigger="load, every 60s[document.visibilityState===&#39;visible&#39;], visibilitychange[document.visibilityState===&#39;visible&#39;] from:document" hx-swap="outerHTML" id="inbox-n"></span>`
 	for path, name := range map[string]string{
 		"/settings":             "General",
 		"/settings/connections": "Connections",
