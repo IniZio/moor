@@ -250,5 +250,12 @@ refuses "refuses a blob key beside an existing Secret" --set blobs.s3.endpoint=h
 refuses "refuses an unknown blob store option" --set blobs.s3.nope=1
 refuses "refuses an unknown blob store kind" --set blobs.gcs.bucket=moor
 
+check "no runner by default" "$(printf '%s\n' "$out" | pick 'select(.metadata.name == "moor-runner") | .kind')" ""
+rn=$(render --set runner.enabled=true --set runner.image.repository=x --set runner.image.tag=y --set runner.boxhostImage=bh:1)
+check "runner renders three objects" "$(printf '%s\n' "$rn" | pick 'select(.metadata.name | test("^moor-runner")) | .kind' | sort | tr '\n' ' ')" "Deployment PersistentVolumeClaim ServiceAccount "
+check "runner args" "$(printf '%s\n' "$rn" | pick 'select(.metadata.name == "moor-runner" and .kind == "Deployment") | .spec.template.spec.containers[0].args | join(" ")')" "-provider kube -namespace moor-boxes -uid 1000 -boxhost-image bh:1 -slots 4 -key /var/lib/moor-runner/runner.key"
+refuses "refuses a runner without an image" --set runner.enabled=true
+refuses "refuses a runner without a boxhost image" --set runner.enabled=true --set runner.image.repository=x --set runner.image.tag=y
+
 [ "$fails" -eq 0 ] || { echo "chart-test: $fails failed" >&2; exit 1; }
 echo "chart-test: all passed"

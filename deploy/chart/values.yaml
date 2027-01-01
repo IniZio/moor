@@ -59,6 +59,22 @@ secrets:
     blobsAccessKey: blobs-access-key
     blobsSecretKey: blobs-secret-key
 
+runner:
+  enabled: false
+  image:
+    repository: ""
+    tag: ""
+    pullPolicy: IfNotPresent
+  boxNamespace: moor-boxes
+  boxhostImage: ""
+  slots: 4
+  extraArgs: []
+  state:
+    size: 1Gi
+    storageClassName: ""
+    mountPath: /var/lib/moor-runner
+  resources: {}
+
 stop:
   waitSeconds: 10
   drainSeconds: 30
