@@ -232,8 +232,8 @@ func (s *server) inboxPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("list") == "done" {
 		v.List = "done"
 	}
-	if s.deps.Tasks != nil {
-		if v.Stamp, err = s.deps.Tasks.TaskStamp(r.Context(), sightOf(r.Context())); err != nil {
+	if s.deps.Notify != nil {
+		if v.Stamp, err = s.deps.Notify.InboxStamp(r.Context(), personOf(r.Context()), sightOf(r.Context())); err != nil {
 			serverError(w, r, err)
 			return
 		}

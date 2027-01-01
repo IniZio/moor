@@ -87,12 +87,15 @@ func (s *Store) NewestState(ctx context.Context, id domain.TaskID) (domain.Event
 	return r, true, nil
 }
 
+// taskStampOf is the stamp of the tasks in the sight of the text[] $1, nil for every task.
+const taskStampOf = "(SELECT count(*)::text || '.' || COALESCE(sum(version), 0)::text FROM tasks " +
+	"WHERE $1::text[] IS NULL OR repo_host || '/' || repo_path = ANY($1))"
+
 // TaskStamp names the state of the tasks the sight sees. It differs after any of them is created or written, because a
 // task's version only goes up and no task is deleted, so the count and the sum of versions only grow.
 func (s *Store) TaskStamp(ctx context.Context, sight domain.Sight) (string, error) {
 	var stamp string
-	err := s.db.QueryRow(ctx, "SELECT count(*)::text || '.' || COALESCE(sum(version), 0)::text FROM tasks "+
-		"WHERE $1::text[] IS NULL OR repo_host || '/' || repo_path = ANY($1)", sightKeys(sight)).Scan(&stamp)
+	err := s.db.QueryRow(ctx, "SELECT "+taskStampOf, sightKeys(sight)).Scan(&stamp)
 	if err != nil {
 		return "", fmt.Errorf("task stamp: %w", err)
 	}

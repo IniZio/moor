@@ -271,6 +271,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Get("/api/tasks", s.listTasks)
 		r.Post("/api/tasks", s.startTask)
 		r.Get("/api/tasks/events", s.taskListEvents)
+		r.Get("/api/inbox/events", s.inboxEvents)
 		s.taskRoutes(r)
 		s.personAskRoutes(r)
 		s.notifyRoutes(r)

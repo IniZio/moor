@@ -20,7 +20,7 @@ import (
 const pageColClass = "w-full pt-0.5 pb-10"
 
 // inboxScreen is the Inbox: the waiting items as a list beside the one selected, or the Done list. The hidden span reads
-// the page again when the task stream speaks and morphs it in, so the selected row, the scroll and a half-typed answer
+// the page again when the inbox stream speaks and morphs it in, so the selected row, the scroll and a half-typed answer
 // stay; #inbox-sel tells it which item is selected.
 func inboxScreen(v inboxView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -56,7 +56,7 @@ func inboxScreen(v inboxView) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
-			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/api/tasks/events?since=" + url.QueryEscape(v.Stamp)).Resolve(ctx)
+			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/api/inbox/events?since=" + url.QueryEscape(v.Stamp)).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
 				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/inbox.templ`, Line: 18, Col: 104}
 			}
@@ -64,7 +64,7 @@ func inboxScreen(v inboxView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"><span hidden hx-get=\"/inbox\" hx-include=\"#inbox-sel\" hx-trigger=\"sse:tasks, watches from:body\" hx-select=\"#main\" hx-target=\"#main\" hx-swap=\"morph:outerHTML\" hx-select-oob=\"#inbox-n\"></span>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"><span hidden hx-get=\"/inbox\" hx-include=\"#inbox-sel\" hx-trigger=\"sse:inbox, watches from:body\" hx-select=\"#main\" hx-target=\"#main\" hx-swap=\"morph:outerHTML\" hx-select-oob=\"#inbox-n\"></span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

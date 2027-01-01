@@ -26,6 +26,8 @@ type Notify interface {
 	// InboxOf reads, from since on, what may hold something for p: asks with their tasks, and p's ended tasks.
 	InboxOf(ctx context.Context, p domain.Person, since time.Time) (domain.InboxRead, error)
 	Seen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error)
+	// InboxStamp changes whenever anything InboxOf or Seen reads for p in the sight changes.
+	InboxStamp(ctx context.Context, p domain.Person, sight domain.Sight) (string, error)
 	MarkSeen(ctx context.Context, p domain.Person, id domain.TaskID) error
 	MarkAllSeen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error)
 	RestoreSeen(ctx context.Context, p domain.Person, was map[domain.TaskID]time.Time) error
