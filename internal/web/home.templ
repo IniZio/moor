@@ -7,7 +7,7 @@ import "strconv"
 templ homeScreen(v homeView) {
 	@layout(v.Page, "home", bar{Title: "Home", Bare: true}) {
 		<div class="mo-home">
-			@Character(CharacterProps{ID: "home-mark", Pose: PoseRest, Slot: SlotFigure, Size: 88, Nod: true})
+			@Character(CharacterProps{ID: "home-mark", Pose: PoseRest, Slot: SlotFigure, Size: 88})
 			<h1 class="mo-greeting">Hi { v.Hello }, what should the agent take on?</h1>
 			<div class="mo-sf-stack" data-behaviour="start-box" data-lines={ startLines() }>
 				@taskBox(v.Repos, false)
@@ -15,6 +15,7 @@ templ homeScreen(v homeView) {
 			</div>
 			@homeChips(v)
 			@homeNow(v)
+			@taskStream(taskStreamOf{Stamp: v.Stamp, Href: "/", Select: "#now"})
 			if v.List.Fresh {
 				@firstRun()
 			}
@@ -23,14 +24,13 @@ templ homeScreen(v homeView) {
 	}
 }
 
-// homeNow is the two short lists under the chips: what needs the person, then what is working. An empty list is not drawn.
+// homeNow is the two short lists under the chips: what needs the person, then what is working. An empty list is not
+// drawn, but the wrapper is, so the lists have a place to appear in when the first task starts.
 templ homeNow(v homeView) {
-	if len(v.Needs) > 0 || len(v.Working) > 0 {
-		<div class="mo-now">
-			@nowList("now-needs", "Needs you", v.Needs, len(v.Working) == 0)
-			@nowList("now-working", "Working", v.Working, len(v.Needs) == 0)
-		</div>
-	}
+	<div class="mo-now" id="now">
+		@nowList("now-needs", "Needs you", v.Needs, len(v.Working) == 0)
+		@nowList("now-working", "Working", v.Working, len(v.Needs) == 0)
+	</div>
 }
 
 // nowList is one short list: a table of its own whose head row names it and counts it. A list alone on the page has the

@@ -344,6 +344,8 @@ type compareView struct {
 	Lost  bool
 	Rows  []compareRow
 	Agree []agreeView
+	// Stamp is the state of the task table the rows were read from, which the stream tells changes against.
+	Stamp string
 }
 
 // agreeView is one group's report: its totals line, the runs with no cases and a row for each case id that differed.
@@ -373,11 +375,16 @@ type compareRow struct {
 }
 
 func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
+	stamp, err := s.taskStampOf(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	t, rows, ok := s.loadTry(w, r)
 	if !ok {
 		return
 	}
-	v := compareView{ID: strconv.FormatInt(int64(t.ID), 10), Spec: t.Spec, Delta: domain.TryDelta(rows)}
+	v := compareView{Stamp: stamp, ID: strconv.FormatInt(int64(t.ID), 10), Spec: t.Spec, Delta: domain.TryDelta(rows)}
 	s.armsHead(r.Context(), t, &v)
 	v.Note = fmt.Sprintf("Each case ran %s per arm, in one batch. Tokens leave out prompt-cache reads. Minutes start when a host took the task.", plural(t.N, "time"))
 	v.Rows, v.Ended = compareRowsOf(rows)

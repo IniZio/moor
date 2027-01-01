@@ -1,0 +1,23 @@
+package web
+
+import "net/url"
+
+// taskStreamOf is a page's hidden read of the task list. Stamp is the state of the task table the page was drawn from,
+// Href the page the read asks for, Select the part of the answer that is morphed over the same part of the page, Oob
+// a part beside it that is swapped in, and Also a second trigger.
+type taskStreamOf struct{ Stamp, Href, Select, Oob, Also string }
+
+func (s taskStreamOf) trigger() string {
+	if s.Also == "" {
+		return "sse:tasks"
+	}
+	return "sse:tasks, " + s.Also
+}
+
+// taskStream follows the task list for a page whose rows come from tasks: when a task the person sees changes, the
+// page is read again and only the part Select names is morphed in, so a form elsewhere on it is left alone.
+templ taskStream(s taskStreamOf) {
+	<div hidden hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(s.Stamp) }>
+		<span hx-get={ s.Href } hx-trigger={ s.trigger() } hx-select={ s.Select } hx-target={ s.Select } hx-swap="morph:outerHTML" if s.Oob != "" { hx-select-oob={ s.Oob } }></span>
+	</div>
+}
