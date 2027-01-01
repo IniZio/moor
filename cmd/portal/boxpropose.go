@@ -123,7 +123,12 @@ func boxRefusal(err error) error {
 	var stale *domain.StaleSettingsError
 	switch {
 	case errors.As(err, &invalid):
-		return fmt.Errorf("%w: the proposed lines have problems: %s", domain.ErrRefused, problemsLine(invalid.Problems))
+		var unread unreadLines
+		example := ""
+		if errors.As(err, &unread) {
+			example = "; lines look like:\n" + domain.BoxLinesExample
+		}
+		return fmt.Errorf("%w: the proposed lines have problems: %s%s", domain.ErrRefused, problemsLine(invalid.Problems), example)
 	case errors.As(err, &stale):
 		return fmt.Errorf("%w: this Box's lines moved on to v%d first, so nothing changed: propose again", domain.ErrRefused, stale.Newest)
 	}

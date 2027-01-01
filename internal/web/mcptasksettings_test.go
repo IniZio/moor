@@ -48,6 +48,15 @@ func newSettingsAsks() settingsAsks { return settingsAsks{proposals: newProposal
 
 const taskAnswer = "Proposed a change to the organisation settings over v33. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 41:\". End your turn to wait for it, or carry on with work that does not need it.\n"
 
+func TestAnOrganisationSettingsProposalNamesNoCard(t *testing.T) {
+	srv := settingsPortal(t, newSettingsAsks(), miaPerson, knownNotify{}, v33())
+	edits := []map[string]any{{"key": "rules.shop.graphql_mutations", "value": "[]"}}
+	text, isErr := callTool(t, srv, "propose", map[string]any{"target": "settings", "why": "Open the shop", "edits": edits})
+	if isErr || strings.Contains(text, "card") || strings.Contains(text, "Slack") {
+		t.Fatalf("error %v, the answer names a card the settings are never decided on: %q", isErr, text)
+	}
+}
+
 func TestTheTaskProposesTheOrganisationSettingsByEditsAndByTextAndTheAnswerHasTheHeadOfTheDecision(t *testing.T) {
 	a := newSettingsAsks()
 	srv := settingsPortal(t, a, miaPerson, knownNotify{}, v33())

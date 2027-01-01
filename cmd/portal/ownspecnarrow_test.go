@@ -12,7 +12,7 @@ import (
 const ownTookEffect = "Took effect: v%d of this task's stored prompt is saved. It gives no more access, so no person applies it.\n"
 
 // ownWaits is what the agent reads of a proposal of its own stored prompt over v1 that waits for a person.
-const ownWaits = "Proposed a change to this task's stored prompt over v1. A person applies or drops it on the task page; " +
+const ownWaits = "Proposed a change to this task's stored prompt over v1. A person applies or drops it on the task page or, when the task has a Slack thread, on its card there; " +
 	"the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n"
 
 func ownHosts(v1 string, hosts ...string) string {

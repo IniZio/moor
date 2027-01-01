@@ -11,6 +11,7 @@ internal/web/mcpask.go propose permissions.forge in task_spec # tool text that n
 internal/domain/ownspec.go forge: # YAML key the stored task writes
 internal/domain/ownspec.go harness: # YAML key the stored task writes
 internal/adapter/yamlfile/spec.go permissions.forge # names the YAML key
+internal/domain/boxspec.go forge: {example-org/docs # names the permissions.forge YAML key in the example of a Box's lines
 internal/adapter/yamlfile/spec.go forge: { # names the permissions.forge YAML key in its example
 internal/adapter/yamlfile/repospecprompts.go prompts.permissions.forge # names the YAML key
 internal/adapter/yamlfile/repospecprompts.go forge: { # names the prompts.permissions.forge YAML key in its example

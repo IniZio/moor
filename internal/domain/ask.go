@@ -198,6 +198,12 @@ var specKinds = map[SpecKind]struct {
 // OfTaskSpec tells whether a document of kind k is a task spec: a saved task's, or the one a task started with.
 func (k SpecKind) OfTaskSpec() bool { return specKinds[k].taskSpec }
 
+// OnCard tells whether a proposal of a document of kind k is decided on a card in the Slack thread of its task, as well as
+// on the task page: a repository's settings, a Box's lines or a task spec, not the organisation settings.
+func (k SpecKind) OnCard() bool {
+	return k == RepoSpecKind || k == BoxKind || k.OfTaskSpec()
+}
+
 // Kind tells which document c changes.
 func (c SpecChange) Kind() SpecKind { return SpecKindOf(c.File) }
 

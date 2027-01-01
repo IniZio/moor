@@ -20,7 +20,10 @@ func (t taskScope) proposeBox(ctx context.Context, s *server, ask domain.Ask) (*
 	switch {
 	case ask.Spec == nil:
 		text := got.Text
-		if text != "" && !strings.HasSuffix(text, "\n") {
+		if text == "" {
+			return toolText(fmt.Sprintf("v%d of %s follows. They are empty; lines look like this:\n```yaml\n%s```\nTo change it, call propose again with why, target box and %s.\n", got.Version, noun, domain.BoxLinesExample, editsHint("permissions.hosts"))), nil, nil
+		}
+		if !strings.HasSuffix(text, "\n") {
 			text += "\n"
 		}
 		return toolText(fmt.Sprintf("v%d of %s follows. It takes hosts and GitHub access under permissions, written as a saved task writes them. To change it, call propose again with why, target box and %s.\n```yaml\n%s```\n", got.Version, noun, editsHint("permissions.hosts"), text)), nil, nil
@@ -31,6 +34,6 @@ func (t taskScope) proposeBox(ctx context.Context, s *server, ask domain.Ask) (*
 	case !got.Ask.Open():
 		return toolText(proposedBefore(got.Ask)), nil, nil
 	}
-	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. It gives more access, so only the Box's maker applies or drops it, on the task page; "+
+	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. It gives more access, so only the Box's maker applies or drops it, on the task page or, when the task has a Slack thread, on its card there; "+
 		"the decision arrives as a message that starts %q. End your turn to wait for it, or carry on with work that does not need it.\n", noun, got.Version, domain.AnswerPrefix(got.Ask.ID))), nil, nil
 }

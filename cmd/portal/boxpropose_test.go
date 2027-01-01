@@ -16,7 +16,7 @@ const (
 	boxTwo     = "permissions:\n  hosts:\n    - docs.example.org\n    - status.example.org\n"
 	boxWider   = boxDocs + "    - fonts.example.com\n"
 	boxNarrows = "Took effect: v2 of this Box's lines is saved. It gives no more access, so no person applies it.\n"
-	boxWidens  = "Proposed a change to this Box's lines over v1. It gives more access, so only the Box's maker applies or drops it, on the task page; " +
+	boxWidens  = "Proposed a change to this Box's lines over v1. It gives more access, so only the Box's maker applies or drops it, on the task page or, when the task has a Slack thread, on its card there; " +
 		"the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n"
 )
 
@@ -140,6 +140,34 @@ func TestAProposalPastTheCeilingIsRefusedWithItsLine(t *testing.T) {
 	}
 	if list, _ := h.store.Asks(context.Background(), "41"); len(list) != 0 {
 		t.Errorf("a refused proposal opened %+v", list)
+	}
+}
+
+func TestAProposalThatIsNotBoxLinesIsRefusedWithAnExampleAndACeilingRefusalIsNot(t *testing.T) {
+	t.Parallel()
+	h := boxTask(t, boxDocs)
+	text, isErr := h.proposesBox("permissions:\n  hosts: {a: b}\n")
+	if !isErr || !strings.Contains(text, "; lines look like:\n"+domain.BoxLinesExample) {
+		t.Errorf("error %v, %q, want a refusal that ends with the example of Box lines", isErr, text)
+	}
+	for _, host := range []string{"api.example.com", "api.openai.com"} {
+		if text, isErr := h.proposesBox(boxDocs + "    - " + host + "\n"); !isErr || strings.Contains(text, domain.BoxLinesExample) {
+			t.Errorf("%s: error %v, %q, want a refusal with no example", host, isErr, text)
+		}
+	}
+}
+
+func TestReadingEmptyBoxLinesShowsAnExampleOfAHostAndAGrant(t *testing.T) {
+	t.Parallel()
+	read := map[string]any{"target": "box"}
+	empty := newHeldRig(t)
+	empty.seed(working("41", domain.Running, empty.b.Key))
+	empty.handOver(empty.b.Key, "", "41")
+	if text, isErr := empty.propose("41", read); isErr || !strings.Contains(text, "They are empty; lines look like this:\n```yaml\n"+domain.BoxLinesExample+"```") {
+		t.Errorf("read of empty lines: error %v, %q, want the example", isErr, text)
+	}
+	if text, isErr := boxTask(t, boxDocs).propose("41", read); isErr || strings.Contains(text, domain.BoxLinesExample) {
+		t.Errorf("read of lines with a host: error %v, %q, want no example", isErr, text)
 	}
 }
 

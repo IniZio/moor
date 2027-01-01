@@ -8,6 +8,10 @@ import (
 // BoxSpecDir holds a held Box's own lines in task_specs, box/<key>, never listed or proposed as a saved task.
 const BoxSpecDir = "box/"
 
+// BoxLinesExample is a Box's lines with one host and the entries it allows, and one GitHub grant: what an agent reads
+// where it could not tell the format.
+const BoxLinesExample = "permissions:\n  hosts:\n    - docs.example.org:443: [\"GET /**\"]\n  forge: {example-org/docs: [read]}\n"
+
 // BoxHostRule names the rule of each host a held Box's own lines list.
 const BoxHostRule = "box-host"
 

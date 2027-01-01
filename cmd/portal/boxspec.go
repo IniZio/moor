@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -265,6 +266,10 @@ func (s boxSpecs) madeBy(ctx context.Context, key domain.TaskID) (domain.Person,
 func (s boxSpecs) check(ctx context.Context, key domain.TaskID, text string, grants grantCheck) error {
 	spec, err := yamlfile.ParseBoxSpec([]byte(text))
 	if err != nil {
+		var lines yamlfile.ParseErrors
+		if errors.As(err, &lines) && slices.ContainsFunc(lines, func(l yamlfile.ParseError) bool { return !l.Refused }) {
+			return unreadLines{asProblems(err)}
+		}
 		return asProblems(err)
 	}
 	org, err := s.org.Newest(ctx)
@@ -287,6 +292,12 @@ func (s boxSpecs) check(ctx context.Context, key domain.TaskID, text string, gra
 	}
 	return nil
 }
+
+// unreadLines marks a refusal of lines that do not read as Box lines at all, as against one past the ceiling, so an
+// agent that proposed them is shown what lines look like.
+type unreadLines struct{ error }
+
+func (u unreadLines) Unwrap() error { return u.error }
 
 // grantRefusals are the grants of spec past the reach of the Box's maker, each on the line of its repository.
 func (s boxSpecs) grantRefusals(ctx context.Context, key domain.TaskID, text string, spec domain.BoxSpec, grants grantCheck) ([]domain.SettingsProblem, error) {
