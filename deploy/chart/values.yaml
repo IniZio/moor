@@ -67,7 +67,6 @@ runner:
     pullPolicy: IfNotPresent
   boxNamespace: moor-boxes
   slots: 4
-  # More runner flags, one per item, such as ["-portal", "wss://...", "-id", "..."].
   extraArgs: []
   state:
     size: 1Gi
