@@ -1,16 +1,23 @@
 // The Agent part's terminal: xterm.js on the task's terminal websocket and the steering seat. Binary messages are terminal bytes, text messages are seat, reconnecting and end notices.
+// It opens the first time its element shows; its cleanup closes the websocket and drops the terminal.
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 
-const el = document.getElementById('term');
-let refit = null;
-const shown = () => {
-  if (!el || !el.checkVisibility()) return;
-  if (refit) refit();
-  else refit = start(el);
-};
-shown();
-document.addEventListener('moor:tab', shown);
+moor.behaviour('term', (el) => {
+  const off = new AbortController();
+  let open = null;
+  const shown = () => {
+    if (!el.checkVisibility()) return;
+    if (open) open.fit();
+    else open = start(el, off.signal);
+  };
+  shown();
+  document.addEventListener('moor:tab', shown, { signal: off.signal });
+  return () => {
+    off.abort();
+    open?.close();
+  };
+});
 
 const sentence = (...parts) => parts.filter(Boolean).map((p) => p.replace(/[.\s]+$/, '')).join('. ') + '.';
 
@@ -21,7 +28,7 @@ function parseNotice(text) {
   return { seat: m.seat === 'steer' ? 'steer' : 'watch', holder: String(m.holder || ''), watchers: Array.isArray(m.watchers) ? m.watchers.map(String) : [] };
 }
 
-function start(el) {
+function start(el, signal) {
   const task = el.dataset.task;
   const me = el.dataset.me;
   const readonly = el.dataset.readonly === 'true';
@@ -49,11 +56,7 @@ function start(el) {
   let pendingKeys = [];
   let lastHuman = -Infinity;
   const human = () => { lastHuman = performance.now(); };
-  el.addEventListener('keydown', human, true);
-  el.addEventListener('paste', human, true);
-  el.addEventListener('beforeinput', human, true);
-  el.addEventListener('mousedown', human, true);
-  el.addEventListener('wheel', human, true);
+  for (const type of ['keydown', 'paste', 'beforeinput', 'mousedown', 'wheel']) el.addEventListener(type, human, { capture: true, signal });
 
   const show = (text) => {
     keysText = text;
@@ -63,6 +66,7 @@ function start(el) {
   const steering = () => ws && ws.readyState === WebSocket.OPEN && seat === 'steer';
 
   function connect(mode) {
+    if (signal.aborted) return;
     want = mode;
     const q = new URLSearchParams({ mode, cols: term.cols, rows: term.rows });
     const s = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/tasks/' + task + '/terminal?' + q);
@@ -156,10 +160,20 @@ function start(el) {
   term.onResize(({ cols, rows }) => {
     if (steering()) ws.send(JSON.stringify({ cols, rows }));
   });
-  new ResizeObserver(() => fit.fit()).observe(el);
+  const ro = new ResizeObserver(() => fit.fit());
+  ro.observe(el);
 
-  document.addEventListener('htmx:afterSwap', () => show(keysText));
+  document.addEventListener('htmx:afterSwap', () => show(keysText), { signal });
 
   connect('watch');
-  return () => fit.fit();
+  return {
+    fit: () => fit.fit(),
+    close: () => {
+      const old = ws;
+      ws = null;
+      if (old) old.close();
+      ro.disconnect();
+      term.dispose();
+    },
+  };
 }
