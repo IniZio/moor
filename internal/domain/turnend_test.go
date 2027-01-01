@@ -70,7 +70,9 @@ func TestAnswersAreEachSegmentsLastWordsUnlessTheAgentRepliedLast(t *testing.T) 
 	}{
 		{"a reply, then tools, then words", []string{"p:why", "r", "b", "b", "a:the lint fails", "T"}, nil, 0, []string{"the lint fails"}},
 		{"a reply as the last tool call, then a closing line", []string{"p:go", "b", "r", "a:Done.", "T"}, nil, 0, nil},
-		{"words, then a reply", []string{"p:go", "a:on it", "r", "T"}, nil, 0, []string{"on it"}},
+		{"words, then a reply", []string{"p:go", "a:on it", "r", "T"}, nil, 0, nil},
+		{"words, a tool, then a reply", []string{"p:go", "a:It passes.", "r", "b", "T"}, nil, 0, nil},
+		{"words, then a failed reply", []string{"p:go", "a:x", "f", "T"}, nil, 0, []string{"x"}},
 		{"a failed reply", []string{"p:go", "f", "a:done", "T"}, nil, 0, []string{"done"}},
 		{"no words", []string{"p:go", "b", "b", "T"}, nil, 0, nil},
 		{"one note over two segments", []string{"p:one", "a:One done.", "p:two", "a:Two done.", "T"}, nil, 0, []string{"One done.", "Two done."}},
