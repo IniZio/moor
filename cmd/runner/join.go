@@ -304,7 +304,7 @@ func start(ctx context.Context, o joinOptions, env joinEnv, updated bool) error 
 	got, err := env.service.Install(ctx, u)
 	switch {
 	case errors.Is(err, errNoService):
-		return runHere(ctx, o, env, "This host has no systemd user manager.")
+		return runHere(ctx, o, env, "This host has no systemd user manager, so the runner cannot update itself: moor shows it on the host's row, and you update it by hand.")
 	case err != nil:
 		return fmt.Errorf("start the runner: %w", err)
 	}
