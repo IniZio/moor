@@ -112,7 +112,7 @@ func TestABoxHostRefusalNamesTheBoxAndTheCommandsThatAllowIt(t *testing.T) {
 		"host google.com:80: no task, repository or org rule allows GET / on it\n" +
 		"Narrowest line: permissions.hosts: [google.com:80]\n"
 	got := domain.BoxHostRefusal("dev", "https://moor.example/", "GET", "http://google.com/", host, "/")
-	want := head + "This Box's lines do not allow it. To allow it: moor box blocked dev, then moor box allow dev <id>, or open https://moor.example/boxes/dev (May reach).\n"
+	want := head + "This Box's lines do not allow it. To allow it: moor box blocked dev, then moor box allow dev <id>, or open https://moor.example/boxes/dev (Refused requests).\n"
 	if got != want {
 		t.Errorf("with a portal:\n%s\nwant:\n%s", got, want)
 	}

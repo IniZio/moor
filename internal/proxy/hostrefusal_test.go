@@ -86,7 +86,7 @@ func TestAHeldBoxRefusalNamesTheBoxAndTheCommandsAndCarriesProxyStatus(t *testin
 	pol.Ungranted = &wire.Ungranted{Spec: "box/12", Box: "dev"}
 	g := newRig(t, pol)
 	resp, body := do(t, g.client, "GET", "http://unlisted.example/a", nil)
-	if want := "To allow it: moor box blocked dev, then moor box allow dev <id>, or open " + g.home.URL + "/boxes/dev (May reach).\n"; !strings.HasSuffix(body, want) || strings.Contains(body, "propose") {
+	if want := "To allow it: moor box blocked dev, then moor box allow dev <id>, or open " + g.home.URL + "/boxes/dev (Refused requests).\n"; !strings.HasSuffix(body, want) || strings.Contains(body, "propose") {
 		t.Fatalf("a held Box's refusal:\n%s\nwant it to end:\n%s", body, want)
 	}
 	if got, want := resp.Header.Get("Proxy-Status"), fmt.Sprintf(destinationNotAllowed, "unlisted.example:80"); got != want {
