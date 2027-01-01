@@ -32,7 +32,7 @@ func boxPageRig(t *testing.T, state domain.HeldBoxState) (*entryRig, *echoScreen
 	g := &entryRig{links: &heldLinks{}, shells: &echoShells{}}
 	screens := &echoScreens{}
 	h, err := New(Config{UserHeader: "X-User", ScreenKey: []byte("screen key")}, Deps{
-		Tasks: linkTasks{t: in, rows: rows}, Terms: g.links, SSH: g.links, Shells: g.shells, Screens: screens,
+		Tasks: linkTasks{t: in, rows: rows, outs: []domain.Output{{OutputData: domain.OutputData{Kind: domain.OutputPullRequest, URL: "https://forge.example/acme/shop/pull/57", Draft: true}}}}, Terms: g.links, SSH: g.links, Shells: g.shells, Screens: screens,
 		HeldBoxes: k, BoxList: boxesOf{{Task: in, Rows: rows}, {Task: own, Rows: rows}}, Machines: entryHosts{},
 	})
 	if err != nil {
@@ -130,15 +130,15 @@ func TestTheBoxPageOfAHeldBoxShowsWhoIsHereItsTasksAndItsTabs(t *testing.T) {
 		t.Fatalf("Mia's page of Box 1 answered %d", code)
 	}
 	wantIn(t, "Mia's page of Box api", page,
-		"claude · Fix the cart", "href=\"/tasks/41\"", "acme/shop", "task 41&#39;s repository settings",
+		"claude · Fix the cart", "href=\"/tasks/41\"", ">Result<", "Draft PR #57", "href=\"https://forge.example/acme/shop/pull/57\"", "acme/shop", "task 41&#39;s repository settings",
 		"data-address=\"/api/boxes/1/screen/address\"", "href=\"/boxes/1/shell\"")
-	if strings.Contains(page, "Take over") || strings.Contains(page, ">Delete</button>") {
+	if strings.Contains(page, "Take over") || strings.Contains(page, ">Delete</button>") || strings.Contains(page, ">New task<") {
 		t.Errorf("Mia's page of kai's Box offers a take-over or Delete")
 	}
 	_, shell := g.do(t, http.MethodGet, "/boxes/1/shell", "text/html", "mia@example.com")
 	wantIn(t, "Mia's Shell tab of Box api", shell, "who made Box api, opens a shell in it.", "data-runs=\"false\"")
 	_, mine := g.do(t, http.MethodGet, "/boxes/api", "text/html", "kai@example.com")
-	wantIn(t, "kai's page of Box api", mine, "yours", "Take over", ">Delete</button>", ">Sleep</button>")
+	wantIn(t, "kai's page of Box api", mine, "yours", "Take over", ">Delete</button>", ">Sleep</button>", ">New task<", "name=\"box\" value=\"api\"", "name=\"wait\" value=\"1\"")
 	_, list := g.do(t, http.MethodGet, "/boxes", "text/html", "mia@example.com")
 	wantIn(t, "Mia's Boxes page", list, "href=\"/boxes/1\"", "href=\"/boxes/1/screen\"", "href=\"/boxes/t7\"")
 }
