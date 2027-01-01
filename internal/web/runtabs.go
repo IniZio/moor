@@ -3,6 +3,8 @@ package web
 import (
 	"slices"
 	"strconv"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // partResult is the tab that shows the result page. It is not a part of the run, so it has no steps.
@@ -57,7 +59,7 @@ func (v runView) paneLabel(k string) string {
 const partBox = "box"
 
 // partScreen is the tab of the display of the task's Box.
-const partScreen = "screen"
+const partScreen = domain.ScreenPart
 
 // partTry is the tab of the arm of a Try that measured the task.
 const partTry = "try"

@@ -207,6 +207,8 @@ type Section struct {
 	URL     string
 	Failure string
 	RunURL  string
+	// Watch is the address of the task's Screen tab while the task lives and the tab shows, empty once it ended.
+	Watch string
 	// Pictures is the address each picture of the summary shows from in the answer, by its path in the result. A
 	// picture it does not name shows as a link to the result page.
 	Pictures map[string]string `json:",omitempty"`
@@ -216,6 +218,7 @@ type Section struct {
 
 // Over is the section as it replaces prior: a failure keeps the last report prior shows, and a report stands alone.
 func (s Section) Over(prior Section) Section {
+	prior.Watch = ""
 	switch {
 	case s.Failure == "":
 	case prior.Failure == "" && prior.Version > 0:

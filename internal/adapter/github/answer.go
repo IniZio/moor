@@ -75,9 +75,9 @@ func (*Adapter) Body(d domain.Delivery) string {
 // sectionText is one section of the comment: the lines that open it, its report and the line that closes it. Only the
 // report can be cut. rev is the build the closing line names when the report does not, or empty.
 type sectionText struct {
-	head, text, link string
-	rev              domain.Revision
-	cut              bool
+	head, text, link, watch string
+	rev                     domain.Revision
+	cut                     bool
 }
 
 func (p *sectionText) String() string {
@@ -99,6 +99,9 @@ func (p *sectionText) last() string {
 	}
 	if p.link != "" && !strings.Contains(p.text, "]("+p.link+")") {
 		parts = append(parts, "[Result page]("+p.link+")")
+	}
+	if p.watch != "" {
+		parts = append(parts, "[Watch]("+p.watch+")")
 	}
 	if len(parts) == 0 {
 		return ""
@@ -133,7 +136,7 @@ func textOf(spec domain.SpecName, s domain.Section) *sectionText {
 			p.head += "\n"
 		}
 	}
-	p.link = webURL(s.URL)
+	p.link, p.watch = webURL(s.URL), webURL(s.Watch)
 	if s.Summary == "" {
 		p.head += lineAlone(spec, s)
 		return p
@@ -155,6 +158,9 @@ func lineAlone(spec domain.SpecName, s domain.Section) string {
 	line += "\n"
 	if link := webURL(s.URL); link != "" {
 		line += "[Result page](" + link + ")\n"
+	}
+	if watch := webURL(s.Watch); watch != "" {
+		line += "[Watch](" + watch + ")\n"
 	}
 	if run := webURL(s.RunURL); s.Failure != "" && run != "" {
 		line += "[Run page](" + run + ")\n"

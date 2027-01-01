@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -71,7 +72,10 @@ type Deps struct {
 	Asks       Asks
 	Specs      Specs
 	PublicURL  string
-	Blobs      domain.BlobStore
+	// BoxRows reads the rows that tell where a task's Boxes are. Without it a comment links no Screen, since whether the
+	// task has a Box to watch is not known.
+	BoxRows func(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error)
+	Blobs   domain.BlobStore
 	// TaskSpec reads the spec version a task runs under: its result words and the outputs it declares. Without it every
 	// task has the zero spec, so domain.DefaultResultWords and nothing declared.
 	TaskSpec func(ctx context.Context, t domain.Task) (domain.TaskSpec, error)
@@ -214,7 +218,7 @@ func (s *Service) post(ctx context.Context, fx task.Effect, left tries, pics *st
 	if err != nil {
 		return err
 	}
-	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: v.Line, Summary: v.Summary, URL: v.EntryURL, Pictures: shown}
+	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: v.Line, Summary: v.Summary, URL: v.EntryURL, Watch: s.watchOf(ctx, t), Pictures: shown}
 	externalID, err := s.put(ctx, t, poster, w, target, section)
 	if err != nil {
 		return err
@@ -253,6 +257,51 @@ func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, w Write
 		return "", fmt.Errorf("write the delivery: %w", err)
 	}
 	return externalID, nil
+}
+
+// watchOf is the address of t's Screen tab while domain.ScreenShown says the tab shows, and empty otherwise. A failed
+// read leaves the link out, since a link to a tab the page does not show would lead nowhere.
+func (s *Service) watchOf(ctx context.Context, t domain.Task) string {
+	if s.d.PublicURL == "" || s.d.BoxRows == nil {
+		return ""
+	}
+	shown, err := domain.ScreenShown(t, func() ([]domain.EventRow, error) { return s.d.BoxRows(ctx, t.ID) })
+	if err != nil {
+		slog.Warn("leave the Screen link out of the comment, the Boxes could not be read", "task", t.ID, "error", err)
+		return ""
+	}
+	if !shown {
+		return ""
+	}
+	return strings.TrimRight(s.d.PublicURL, "/") + domain.ScreenPath(url.PathEscape(string(t.ID)))
+}
+
+// unwatch takes the Screen link out of the section t wrote once t ended, and writes the comment again.
+func (s *Service) unwatch(ctx context.Context, t domain.Task) error {
+	poster, target, ok := s.target(t)
+	if !ok {
+		return nil
+	}
+	w, err := poster.Writer(ctx)
+	if err != nil {
+		return fmt.Errorf("write the delivery: %w", err)
+	}
+	err = s.d.Deliveries.Locked(ctx, target.Kind, target.Ref, func(d domain.Delivery) (domain.Delivery, error) {
+		section, found := d.Sections[t.Spec.Name]
+		if !found || section.Task != t.ID || section.Watch == "" {
+			return d, nil
+		}
+		section.Watch = ""
+		d.Sections[t.Spec.Name] = section
+		d.UpdatedAt = s.d.Clock.Now()
+		var err error
+		d.ExternalID, err = s.write(ctx, w, target, d.ExternalID, poster.Body(d))
+		return d, err
+	})
+	if err != nil {
+		return fmt.Errorf("take the Screen link out of the comment: %w", err)
+	}
+	return nil
 }
 
 // liveSpecs reads the saved tasks. It reports false when there is nothing to judge sections by: no Specs, or a list

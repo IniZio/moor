@@ -92,6 +92,29 @@ func indexOfBox(boxes []NamedBox, name BoxName) int {
 	return -1
 }
 
+// ScreenPart is the last part of the address of a task's Screen tab.
+const ScreenPart = "screen"
+
+// ScreenPath is the address of a task's Screen tab, which opens on its first Box. id is the task's id as an address
+// writes it.
+func ScreenPath(id string) string { return "/tasks/" + id + "/" + ScreenPart }
+
+// ScreenShown says whether the Screen tab of t shows, as the task page decides it: t lives, and has a Box or has not
+// started. A task that has not started needs no read, and any other live one reads its Box rows through boxRows.
+func ScreenShown(t Task, boxRows func() ([]EventRow, error)) (bool, error) {
+	if !t.State.Live() {
+		return false, nil
+	}
+	if t.State.NotStarted() {
+		return true, nil
+	}
+	rows, err := boxRows()
+	if err != nil {
+		return false, err
+	}
+	return len(BoxStatesOf(rows)) > 0, nil
+}
+
 // BoxStateOf is the state of the task's MainBox, as BoxStatesOf folds it. It is false when no row says anything of it.
 func BoxStateOf(rows []EventRow) (BoxState, bool) {
 	boxes := BoxStatesOf(rows)
