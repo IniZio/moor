@@ -71,6 +71,15 @@
   .mo-dl-fields dd { margin: 0; color: var(--os-text); }
   .mo-dl-fields .mo-mono { font-family: var(--moor-font-mono); }
 
+  /* History folds the task's facts and ledger. Wide, it reads open with no summary, as before; a phone folds it under
+     the question, which comes first. */
+  .mo-dl-hist { margin-block-end: -8px; }
+  .mo-dl-hist > summary { display: none; }
+  .mo-dl-hist::details-content { display: flex; flex-direction: column; gap: 12px; content-visibility: visible; }
+  @supports not selector(::details-content) {
+    .mo-dl-hist { margin-block-end: 0; }
+    .mo-dl-hist > summary { display: block; }
+  }
   .mo-dl-thread { display: grid; gap: 4px; }
   .mo-dl-thread .os-timeline { font-size: 13px; line-height: 18px; }
   .mo-dl-thread .os-timeline-time { font-family: var(--moor-font-mono); }
@@ -119,6 +128,9 @@
   .mo-dl-input { flex: 1 1 200px; inline-size: auto; min-inline-size: 140px; }
   @container mo-dld (width >= 640px) { .mo-dl-form { flex-wrap: nowrap; } .mo-dl-input { flex: 1 1 120px; min-inline-size: 120px; } }
 
+  /* Below 900px the list stands alone until an item is chosen, so no row is open and none reads selected. */
+  @media (width < 900px) { .mo-dl-row[aria-current]:not(:hover) { background: none; } }
+
   @media (width < 640px) {
     /* One line: the lists come first and the title second, in a row that wraps backwards, so a title with no room drops
        whole to a second line the row hides. The padding keeps a tab's focus ring inside what the row shows. */
@@ -131,6 +143,16 @@
     #mark-all { display: none; }
     .mo-dl-crumb-repo, .mo-dl-slash { display: none; }
     .mo-dl-doc { padding: 12px; }
+    /* The question leads; the history folds below it behind a summary with a 44px hit area that adds no visible height. */
+    .mo-dl-thread { order: -1; }
+    .mo-dl-hist { margin-block-end: 0; }
+    .mo-dl-hist::details-content { content-visibility: hidden; }
+    .mo-dl-hist[open]::details-content { content-visibility: visible; margin-block-start: 8px; }
+    .mo-dl-hist > summary { display: flex; align-items: center; position: relative; min-block-size: 28px; font-size: 12px; color: var(--os-muted); cursor: pointer; }
+    .mo-dl-hist > summary::before { content: ''; position: absolute; inset-block: -8px; inset-inline: 0; }
+    /* The Waiting and Done tabs are 20px tall; a hit box reaches 44px. */
+    .mo-inbox-tabs .os-tabs-tab { position: relative; }
+    .mo-inbox-tabs .os-tabs-tab::before { content: ''; position: absolute; inset-block: -12px; inset-inline: -4px; }
     .mo-dl-input { flex-basis: 100%; order: 3; }
     /* LIB: compact Timeline rows grow to touch height on a phone; the ledger caps them at 28px. */
     .mo-dl-thread .os-timeline .os-timeline-item { min-block-size: 28px; }
