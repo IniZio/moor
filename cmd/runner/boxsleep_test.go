@@ -122,7 +122,7 @@ func TestABoxSleepOfAnOlderLaunchOrAStoppedBoxChangesNothingAndASecondOneAnswers
 	}
 }
 
-func TestAnAsleepBoxRefusesAShellAScreenAndACommandWithWordsThatSayAReplyWakesIt(t *testing.T) {
+func TestAnAsleepBoxRefusesAShellAScreenAndACommandWithWordsThatSayAMessageWakesIt(t *testing.T) {
 	g, s, start, stop := namedTask(t)
 	defer stop()
 	if _, err := askNamed(g, s, start, "api", false); err != nil {
