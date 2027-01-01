@@ -1,14 +1,16 @@
 FROM docker:29-dind-rootless@sha256:5e9c9ba41ba85de700f2b27e8fca05e85c05c68a5412ac7fd790b07fe039262f AS dind
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
-# uid 2000000000, no host account, is root in the agent's user namespace and owns the system directories. Each layer sets ownership as it writes.
+# BOX_UID is root in the agent's user namespace and owns the system directories; Docker hosts keep the default, which no host account has, and the pod variant builds with 1000 and 1001:64535 so all its ids fit a pod's 65536. Each layer sets ownership as it writes.
+ARG BOX_UID=2000000000
+ARG BOX_SUBUID=2000000001:65536
 RUN apt-get update && apt-get install -y --no-install-recommends openssh-server openssh-client bash git curl wget less jq make \
       coreutils procps findutils grep sed tar xz-utils unzip ca-certificates build-essential chromium chromium-headless-shell libnss3-tools ffmpeg \
       fonts-dejavu fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji fonts-liberation postgresql-client perl xvfb openbox x11vnc socat \
       iptables iproute2 fuse-overlayfs slirp4netns uidmap libcap2-bin pigz openssl util-linux \
  && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
  && update-alternatives --set iptables /usr/sbin/iptables-legacy && update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy \
- && groupadd -g 2000000000 rootless && useradd -l -m -u 2000000000 -g rootless -s /bin/bash -p '*' rootless \
- && for f in /etc/subuid /etc/subgid; do grep -q '^rootless:' $f 2>/dev/null || echo 'rootless:2000000001:65536' >> $f; done \
+ && groupadd -g $BOX_UID rootless && useradd -l -m -u $BOX_UID -g rootless -s /bin/bash -p '*' rootless \
+ && for f in /etc/subuid /etc/subgid; do grep -q '^rootless:' $f 2>/dev/null || echo "rootless:$BOX_SUBUID" >> $f; done \
  && mkdir -p /run/user /run/sshd /certs/client /workspace /cc /keys /opt/mise /home/rootless/.local/share/docker /home/rootless/.cache \
  && chmod 1777 /run/user /certs /certs/client \
  && find /usr /etc /var /opt /home /root /srv /mnt /media /run /workspace /cc /keys \( -path /etc/hosts -o -path /etc/hostname -o -path /etc/resolv.conf \) -prune \

@@ -14,6 +14,8 @@ and checksum.
 | relay | relay | Plain HTTP relay to the Box egress proxy, and a DNS server that answers every name with one redirect address. |
 | phone | in the Box's own Docker | The Android emulator, platform-tools and an AOSP Android 36 system image with an AVD `moor` on a Pixel 6 profile, started by the Box's `phone` command. Tagged by images/phone/VERSION, not by release. |
 | boxhost | Box pod on Kubernetes | Docker in Docker for a pod of the team cluster, with `privileged: true` and `hostUsers: false`. The pod's cgroup belongs to host root, which is nobody inside the pod, so `runc-rl` wraps runc: on `create` and `run` it deletes `linux.cgroupsPath` and `linux.resources` from the bundle's config.json and runs runc with `--rootless=true`. Other calls pass through. dockerd runs with it as the default runtime, data root `/var/lib/docker` (mount the pod's volume there) and the unix socket. Limits per container are gone, so one Box runs per pod and the pod's limit bounds it. Built by `make release-images`, not by `make images`. |
+| box-pod | Box pod on Kubernetes | The box image built from images/box with `BOX_UID=1000` and `BOX_SUBUID=1001:64535`, so every id fits a pod's 65536 (a Docker host's Box keeps uid 2000000000, which no host person has). Built by `make release-images`, not by `make images`. |
+| desk-pod | desk pod on Kubernetes | The desk image built from images/desk with `BOX_UID=1000`, for the same reason. Built by `make release-images`, not by `make images`. |
 | proxy | Box egress proxy, desk proxy | cmd/proxy, built by make images: elazarl/goproxy with the task's live policy from the portal. |
 
 ## Why it is built this way

@@ -252,6 +252,10 @@ release-images: binaries
 		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG) \
 		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG),mode=max,ignore-error=true \
 		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i:%) $$([ $$i != phone ] || echo -t $(IMAGE_PREFIX)phone:$(PHONE_VERSION)) --push images/$$i || exit 1; done
+	@for i in box desk; do docker buildx build $(BUILD_FLAGS) --build-arg BOX_UID=1000 --build-arg BOX_SUBUID=1001:64535 \
+		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i-pod:$(CACHE_TAG) \
+		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i-pod:$(CACHE_TAG),mode=max,ignore-error=true \
+		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i-pod:%) --push images/$$i || exit 1; done
 
 # push-images pushes the images built here. PUSH_IMAGES narrows them, for a release whose task images release-images pushed.
 push-images:
