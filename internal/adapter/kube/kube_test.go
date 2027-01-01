@@ -109,13 +109,13 @@ func TestWaitReady(t *testing.T) {
 
 func TestPortForwardParsesPort(t *testing.T) {
 	k, log := fake(t, "echo 'Forwarding from 127.0.0.1:43211 -> 2375'; echo 'Forwarding from [::1]:43211 -> 2375'; exec sleep 30")
-	port, stop, err := k.PortForward(context.Background(), "moor-t1", 2375)
+	fw, err := k.PortForward(context.Background(), "moor-t1", 2375)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stop()
-	if port != 43211 {
-		t.Fatalf("port %d", port)
+	defer fw.Stop()
+	if fw.Port != 43211 {
+		t.Fatalf("port %d", fw.Port)
 	}
 	if got := argv(t, log); !strings.Contains(got, "port-forward pod/moor-t1 :2375") {
 		t.Fatalf("argv %q", got)
@@ -124,9 +124,22 @@ func TestPortForwardParsesPort(t *testing.T) {
 
 func TestPortForwardEarlyExit(t *testing.T) {
 	k, _ := fake(t, "echo 'error: pod not found' >&2; exit 1")
-	_, _, err := k.PortForward(context.Background(), "moor-t1", 2375)
+	_, err := k.PortForward(context.Background(), "moor-t1", 2375)
 	if err == nil || !strings.Contains(err.Error(), "pod not found") {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestPortForwardDoneAfterExit(t *testing.T) {
+	k, _ := fake(t, "echo 'Forwarding from 127.0.0.1:43211 -> 2375'; exit 1")
+	fw, err := k.PortForward(context.Background(), "moor-t1", 2375)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-fw.Done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Done stayed open after the forward exited")
 	}
 }
 

@@ -130,24 +130,34 @@ func (k Kube) WaitReady(ctx context.Context, pod string, timeout time.Duration) 
 
 var forwardLine = regexp.MustCompile(`Forwarding from 127\.0\.0\.1:(\d+)`)
 
-// PortForward forwards a free local port to the pod's remote port. stop kills
-// the child. If the child exits before it reports a port, the error carries
-// its stderr. The forward is not restarted; the caller decides.
-func (k Kube) PortForward(ctx context.Context, pod string, remote int) (int, func(), error) {
+// Forward is a running port-forward: Port is the local port, Stop kills the
+// child, and Done closes once the child has exited.
+type Forward struct {
+	Port int
+	Stop func()
+	Done <-chan struct{}
+}
+
+// PortForward forwards a free local port to the pod's remote port. If the
+// child exits before it reports a port, the error carries its stderr. The
+// forward is not restarted; the caller decides.
+func (k Kube) PortForward(ctx context.Context, pod string, remote int) (Forward, error) {
 	c := k.cmd(ctx, "port-forward", "pod/"+pod, fmt.Sprintf(":%d", remote))
 	var errb bytes.Buffer
 	c.Stderr = &errb
 	stdout, err := c.StdoutPipe()
 	if err != nil {
-		return 0, nil, fmt.Errorf("kubectl port-forward: %w", err)
+		return Forward{}, fmt.Errorf("kubectl port-forward: %w", err)
 	}
 	if err := c.Start(); err != nil {
-		return 0, nil, fmt.Errorf("kubectl port-forward: %w", err)
+		return Forward{}, fmt.Errorf("kubectl port-forward: %w", err)
 	}
 	stop := func() { _ = c.Process.Kill() }
 	ports := make(chan int, 1)
 	done := make(chan error, 1)
+	exited := make(chan struct{})
 	go func() {
+		defer close(exited)
 		found := scanPort(stdout, func(p int) { ports <- p })
 		werr := c.Wait()
 		if !found {
@@ -156,12 +166,12 @@ func (k Kube) PortForward(ctx context.Context, pod string, remote int) (int, fun
 	}()
 	select {
 	case p := <-ports:
-		return p, stop, nil
+		return Forward{Port: p, Stop: stop, Done: exited}, nil
 	case err := <-done:
-		return 0, nil, err
+		return Forward{}, err
 	case <-ctx.Done():
 		stop()
-		return 0, nil, fmt.Errorf("kubectl port-forward: %w", ctx.Err())
+		return Forward{}, fmt.Errorf("kubectl port-forward: %w", ctx.Err())
 	}
 }
 

@@ -20,6 +20,7 @@ shards internal/adapter/blobs/blobstest
 shards internal/adapter/github/githubtest
 shards internal/adapter/herdr
 shards internal/adapter/herdr/herdrtest
+shards internal/adapter/kube
 shards internal/adapter/link
 shards internal/adapter/link/linktest
 shards internal/adapter/store
@@ -59,7 +60,6 @@ none cmd/devseed
 none cmd/fakeslack
 none cmd/testimpact
 none internal/adapter/artifacts
-none internal/adapter/kube
 none internal/adapter/yamlfile/schemagen
 none internal/domain/storetest
 none internal/gitcache/gitcachetest
