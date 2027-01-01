@@ -107,6 +107,7 @@ type PushTarget struct {
 // and the task's spec that would grant them: a saved spec's name, or task/<id> for the task's own.
 type Ungranted struct {
 	Spec        string   `json:"spec,omitempty"`
+	Box         string   `json:"box,omitempty"`
 	Credentials []string `json:"credentials"`
 	// GrantedOnly are added only on a call to a repository in Granted. A proxy of an earlier release reads neither.
 	GrantedOnly []string `json:"granted_only,omitempty"`

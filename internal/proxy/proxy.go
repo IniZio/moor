@@ -298,10 +298,10 @@ func (p *Proxy) refuse(r *http.Request, pol *domain.Policy, host string, port in
 	case v.reason == domain.DenyForge:
 		return forgeRefused(r, pol, v.forge)
 	case (v.reason == domain.DenyHost || v.reason == domain.DenyRequest) && v.advice == "" && r.Method != http.MethodConnect:
-		text := domain.HostRefusal(pol.Ungranted.Spec, domain.Method(r.Method), r.URL.Scheme+"://"+r.URL.Host+r.URL.EscapedPath(),
-			domain.HostPort{Host: domain.HostPattern(host), Port: port}, r.URL.EscapedPath())
+		text := p.hostRefusal(pol, r, domain.HostPort{Host: domain.HostPattern(host), Port: port})
 		out := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, text)
 		out.Header.Set("X-Deny-Reason", string(v.reason))
+		out.Header.Set("Proxy-Status", proxyStatus(host, port))
 		return out
 	}
 	return deny(r, r.Method, host, port, v)
@@ -491,6 +491,7 @@ func deny(r *http.Request, method, host string, port int, v verdict) *http.Respo
 	}
 	resp := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, body)
 	resp.Header.Set("X-Deny-Reason", string(v.reason))
+	statusOfHost(resp, v.reason, host, port)
 	if v.detail != "" {
 		resp.Header.Set("X-Deny-Detail", v.detail)
 	}

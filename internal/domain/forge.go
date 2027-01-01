@@ -426,7 +426,7 @@ func ForgeRefusal(repo Repo, spec SpecName, action, target string, byReadList bo
 // proposal is how a refusal names the task's spec, Task.SpecRef, and says how to propose its narrowest line: a task's
 // own spec, or none from a portal that names none, reads as this task's spec.
 func proposal(spec SpecName) (who, last string) {
-	if spec == "" || strings.HasPrefix(string(spec), OwnSpecDir) {
+	if spec == "" || strings.HasPrefix(string(spec), OwnSpecDir) || strings.HasPrefix(string(spec), BoxSpecDir) {
 		return "this task", "Propose that line as a change to this task's stored prompt with the propose tool: call it with no arguments to read the stored prompt, then again with why, target task_spec and edits that set that line's key to its whole new value."
 	}
 	return "the saved task " + string(spec), "Propose it with the propose tool: call it with no arguments to read the saved task, then again with why, target task_spec and edits that set that line's key to its whole new value."
@@ -451,7 +451,9 @@ func ForgeRefusalIn(text string) (string, bool) {
 // Ungranted names the forge credentials a task's proxy adds only for a repository in Granted, and the task's spec,
 // Task.SpecRef, that would grant another. The zero value withholds nothing.
 type Ungranted struct {
-	Spec        SpecName
+	Spec SpecName
+	// Box is the name of the held Box whose lines Spec is, for a refusal to tell its maker which Box to allow on.
+	Box         BoxName
 	Credentials []string
 	Granted     []Repo
 }

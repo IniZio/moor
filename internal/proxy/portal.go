@@ -103,7 +103,7 @@ func ungrantedOf(u *wire.Ungranted) domain.Ungranted {
 	if u == nil {
 		return domain.Ungranted{}
 	}
-	out := domain.Ungranted{Spec: domain.SpecName(u.Spec), Credentials: append(slices.Clone(u.Credentials), u.GrantedOnly...)}
+	out := domain.Ungranted{Spec: domain.SpecName(u.Spec), Box: domain.BoxName(u.Box), Credentials: append(slices.Clone(u.Credentials), u.GrantedOnly...)}
 	for _, r := range u.Granted {
 		out.Granted = append(out.Granted, domain.Repo{Host: domain.RepoHost(r.Host), Path: domain.RepoPath(r.Path)})
 	}
