@@ -1,8 +1,10 @@
 package docker
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"regexp"
 	"slices"
@@ -135,6 +137,31 @@ func (im Images) or(fallback Images) Images {
 	return Images{Box: pick(im.Box, fallback.Box), Desk: pick(im.Desk, fallback.Desk), Relay: pick(im.Relay, fallback.Relay), Proxy: pick(im.Proxy, fallback.Proxy)}
 }
 
+// ListGitCache is listGitCache with the host's Box image flag or else the Box image the portal offered. With neither it
+// lists no mirrors, since no image can read them yet.
+func (d *Docker) ListGitCache(ctx context.Context) ([]GitMirror, error) {
+	image := d.boxImage()
+	if image == "" {
+		slog.Info("the git mirrors are not listed yet: the host has no Box image flag and the portal has named none", "prefix", d.cfg.Prefix)
+		return nil, nil
+	}
+	return d.listGitCache(ctx, image)
+}
+
+// noteOffered remembers the images the portal names, each one it leaves empty keeping the one it named before.
+func (d *Docker) noteOffered(im Images) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.offered = im.or(d.offered)
+}
+
+// boxImage is the Box image the host's flag names, or else the one the portal last offered, or empty before both.
+func (d *Docker) boxImage() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.cfg.Images.or(d.offered).Box
+}
+
 func (im Images) missing() string {
 	for _, p := range []struct{ name, image string }{{"box", im.Box}, {"desk", im.Desk}, {"relay", im.Relay}, {"proxy", im.Proxy}} {
 		if p.image == "" {
@@ -246,6 +273,9 @@ type Docker struct {
 	// longer, local builds too. tidy keeps two of its runs from racing on the same images.
 	told map[string]bool
 	tidy sync.Mutex
+	// offered are the images the portal last named to this runner, guarded by mu, which stand in for the images the
+	// host was not given by flag.
+	offered Images
 }
 
 var (

@@ -412,10 +412,10 @@ const gitListScript = `for m in /m/*; do
 	echo "${m##*/} $(ls "$m/objects/pack" 2>/dev/null | grep -c '[.]pack$') $(du -sb "$m" | cut -f1) $s"
 done`
 
-// ListGitCache reports each mirror of this prefix and the Box uid: its repository, size, packs and the times its state file holds,
+// listGitCache reports each mirror of this prefix and the Box uid: its repository, size, packs and the times its state file holds,
 // the last refresh standing for the last use, since each start refreshes. A mirror with no state file that no fill
 // holds is reported with that failure. Busy is checked before the one container that reads them all starts.
-func (d *Docker) ListGitCache(ctx context.Context) ([]GitMirror, error) {
+func (d *Docker) listGitCache(ctx context.Context, image string) ([]GitMirror, error) {
 	vols, err := d.lines(ctx, "volume", "ls", "-q", "--filter", "label="+labelProduct+"="+d.cfg.Prefix, "--filter", "label="+domain.GitCacheLabel)
 	if err != nil || len(vols) == 0 {
 		return nil, err
@@ -441,7 +441,7 @@ func (d *Docker) ListGitCache(ctx context.Context) ([]GitMirror, error) {
 	if len(mirrors) == 0 {
 		return nil, nil
 	}
-	out, err := d.run(ctx, append(args, d.cfg.Images.Box, "-c", gitListScript)...)
+	out, err := d.run(ctx, append(args, image, "-c", gitListScript)...)
 	if err != nil {
 		return nil, err
 	}

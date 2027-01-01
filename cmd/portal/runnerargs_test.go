@@ -13,7 +13,7 @@ const imageArgs = "-box-image registry.example.org/box:1 -desk-image registry.ex
 
 func TestTheJoinCommandCarriesTheOperatorsRunnerArgsOnTheSameLine(t *testing.T) {
 	t.Parallel()
-	a := newApp(t, withPublicURL, func(c *config) { c.runnerArgs = imageArgs })
+	a := newApp(t, withPublicURL, func(c *config) { c.runnerArgs = imageArgs + " -clone-url http://src.example.org/{path}.git" })
 	r := a.do(req{method: http.MethodPost, path: "/api/hosts", person: "Mia"})
 	r.has(t, http.StatusCreated)
 	var out struct {
@@ -22,7 +22,7 @@ func TestTheJoinCommandCarriesTheOperatorsRunnerArgsOnTheSameLine(t *testing.T) 
 	if err := json.Unmarshal([]byte(r.body), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out.JoinCommand, "moor-runner join -portal https://portal.example.com -id m-") || !strings.HasSuffix(out.JoinCommand, " -key runner.key "+imageArgs) || strings.Contains(out.JoinCommand, "\n") {
+	if !strings.HasPrefix(out.JoinCommand, "moor-runner join -portal https://portal.example.com -id m-") || !strings.HasSuffix(out.JoinCommand, " -key runner.key -clone-url http://src.example.org/{path}.git") || strings.Contains(out.JoinCommand, "-box-image") || strings.Contains(out.JoinCommand, "\n") {
 		t.Fatalf("join command = %q", out.JoinCommand)
 	}
 }
@@ -38,6 +38,22 @@ func TestTheTaskImagesAreReadFromTheRunnerArgs(t *testing.T) {
 	}
 	if got := runnerImages(""); got != (wire.Images{}) {
 		t.Fatalf("no args: %+v", got)
+	}
+}
+
+func TestJoinArgsDropTheImageFlagsAndKeepTheRest(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ in, want string }{
+		{"", ""},
+		{imageArgs, ""},
+		{imageArgs + " -clone-url http://src.example.org/{path}.git", "-clone-url http://src.example.org/{path}.git"},
+		{"--box-image=b:2 -desk-image=d:2 -harness claude", "-harness claude"},
+		{"-harness claude -proxy-image", "-harness claude"},
+		{"-clone-url x --relay-image r:1", "-clone-url x"},
+	} {
+		if got := joinArgs(c.in); got != c.want {
+			t.Errorf("joinArgs(%q) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 

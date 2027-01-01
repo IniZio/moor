@@ -180,6 +180,7 @@ func (d *Docker) pull(ctx context.Context, s Spec, stale []Part) error {
 // nothing, since no task waits on it, and goes on after a failed image so that one bad name holds back no other. A
 // task that starts while it pulls waits on the same pull.
 func (d *Docker) Pull(ctx context.Context, im Images) error {
+	d.noteOffered(im)
 	im = im.or(d.cfg.Images)
 	var errs []error
 	var done []string

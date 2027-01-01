@@ -115,7 +115,7 @@
         },
         "runnerArgs": {
           "type": "string",
-          "description": "The flags the join command ends with, PORTAL_RUNNER_ARGS. Its -box-image, -desk-image, -relay-image and -proxy-image are also the images the portal names in each task start."
+          "description": "The flags the join command ends with, PORTAL_RUNNER_ARGS. Its -box-image, -desk-image, -relay-image and -proxy-image are the images the portal names in each task start, and never appear on the join line."
         },
         "runnerReleaseURL": {
           "type": "string",

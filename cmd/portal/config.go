@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,7 +53,8 @@ type config struct {
 	askExpiry time.Duration
 	// stuckLimit is how long a task an event started waits at a terminal prompt nobody can be told of before it fails.
 	stuckLimit time.Duration
-	// runnerArgs is what the join command carries after its own flags, such as the image flags of the runner.
+	// runnerArgs is what the join command carries after its own flags. Its image flags name the task images to the portal
+	// and never reach the join line, as every task start names the images.
 	runnerArgs string
 	// runnerReleaseURL is where runner releases live, each under v<version>. Empty sends runners no update.
 	runnerReleaseURL string
@@ -174,7 +176,7 @@ func (c *config) bindRunners(fs *flag.FlagSet, getenv func(string) string) {
 	fs.StringVar(&c.cpuFloorText, "cpu-floor", orDefault(getenv("PORTAL_CPU_FLOOR"), strconv.Itoa(machine.DefaultCPUFloor)), "how many processors a host's host must have free to take a new task, a queued task waiting otherwise; 0 holds none for processors (PORTAL_CPU_FLOOR)")
 	fs.StringVar(&c.swapFloorText, "swap-floor", orDefault(getenv("PORTAL_SWAP_FLOOR"), strconv.Itoa(machine.DefaultSwapFloor>>30)), "how many GiB of swap a host's host keeps free while Boxes sleep on it, the Boxes that slept longest stopping under it; 0 stops none for swap (PORTAL_SWAP_FLOOR)")
 	fs.StringVar(&c.linkTickText, "link-tick", getenv("PORTAL_LINK_TICK"), "how often the portal settles each runner link and offers it waiting tasks, such as 250ms; empty takes 2s (PORTAL_LINK_TICK)")
-	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
+	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as -clone-url; its -box-image, -desk-image, -relay-image and -proxy-image name the images of every task start and never appear on the join line (PORTAL_RUNNER_ARGS)")
 	fs.StringVar(&c.runnerReleaseURL, "runner-release-url", getenv("PORTAL_RUNNER_RELEASE_URL"), "where runner releases live, such as https://github.com/example-org/moor/releases/download, each release under v<version> (PORTAL_RUNNER_RELEASE_URL); without it no runner updates itself")
 	fs.BoolVar(&c.prepareTasks, "prepare-tasks", getenv("PORTAL_PREPARE_TASKS") == "true", "prepare a repository by a task whose agent sees setup run, not by a background build (PORTAL_PREPARE_TASKS=true); every runner must serve warm.save")
 }
@@ -268,6 +270,24 @@ func runnerImages(args string) wire.Images {
 	}
 	return im
 }
+
+// joinArgs is args without the four image flags, in the -f v, -f=v and --f=v forms, as the join line names no image.
+func joinArgs(args string) string {
+	words := strings.Fields(args)
+	keep := words[:0:0]
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		name, _, inline := strings.Cut(strings.TrimLeft(w, "-"), "=")
+		if !strings.HasPrefix(w, "-") || !slices.Contains(imageFlags, name) {
+			keep = append(keep, w)
+		} else if !inline && i+1 < len(words) {
+			i++
+		}
+	}
+	return strings.Join(keep, " ")
+}
+
+var imageFlags = []string{"box-image", "desk-image", "relay-image", "proxy-image"}
 
 func orDefault(v, fallback string) string {
 	if v == "" {
