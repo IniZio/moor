@@ -193,6 +193,8 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Load the legacy iptables tables the Box's Docker creates its NAT chain in
         run: sudo modprobe -a ip_tables iptable_nat iptable_filter
+      - name: Install agent-browser and its Chrome for the browser-tagged tests, the version the Box image pins
+        run: npm i -g agent-browser@0.45.0 && agent-browser install
       - run: make test-docker SHARD=${{ matrix.shard }}
         env:
           IMAGE_BUILDER: ${{ steps.buildx.outputs.name }}

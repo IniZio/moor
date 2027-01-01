@@ -11,11 +11,12 @@ import (
 )
 
 // The sign-in in a real headless Chrome, through agent-browser, against the same rig. MOOR_SIGNIN_SHOTS names the
-// folder for the screenshots. The browser ignores certificate errors, because the rig's CA is the test's own.
+// folder for the screenshots, a temporary one by default. The browser ignores certificate errors, because the rig's
+// CA is the test's own.
 func TestTheSignInRoundTripInABrowser(t *testing.T) {
 	shots := os.Getenv("MOOR_SIGNIN_SHOTS")
 	if shots == "" {
-		t.Fatal("MOOR_SIGNIN_SHOTS must name the folder for the screenshots")
+		shots = t.TempDir()
 	}
 	must(t, os.MkdirAll(shots, 0o755))
 	rig := startSignIn(t, "github")

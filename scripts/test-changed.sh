@@ -56,12 +56,13 @@ in_docker() {
 # test_names prints the Test functions a _test.go file declares, which go test -run can name.
 test_names() { sed -n -E 's/^func (Test([A-Z0-9_][A-Za-z0-9_]*)?)\(.*/\1/p' "$1" | grep -vx TestMain || true; }
 tagged() { head -n 5 "$1" 2>/dev/null | grep -qE '^//go:build .*(realrun|browser|herdrgolden|docker)'; }
+browser() { head -n 5 "$1" 2>/dev/null | grep -qx '//go:build browser'; }
 
 # A RUN that matches a Docker test is handed to make test-docker, which builds the images and runs just those tests.
 docker_run=
 if [ -n "$run" ]; then
 	# shellcheck disable=SC2086
-	declared=$(find $docker_dirs -name '*_test.go' -exec grep -L '^//go:build' {} + 2>/dev/null | while IFS= read -r f; do test_names "$f"; done)
+	declared=$(find $docker_dirs -name '*_test.go' 2>/dev/null | while IFS= read -r f; do if ! tagged "$f" || browser "$f"; then test_names "$f"; fi; done)
 	if printf '%s\n' "$declared" | grep -Eq "${run%%/*}"; then docker_run=1; fi
 fi
 
@@ -92,7 +93,7 @@ printf '%s\n' "$changed" | while IFS= read -r f; do
 	Makefile) echo makefile >>"$tmp/checks" ;;
 	esac
 	case "$f" in
-	*_test.go) if tagged "$f"; then echo "$f" >>"$tmp/tagged"; continue; fi ;;
+	*_test.go) if tagged "$f" && ! { browser "$f" && in_docker "$(dirname "$f")"; }; then echo "$f" >>"$tmp/tagged"; continue; fi ;;
 	esac
 	d=$(dirname "$f")
 	while :; do
