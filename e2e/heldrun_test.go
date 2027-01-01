@@ -21,7 +21,7 @@ func TestATaskStartedInAHeldBoxWorksInItAndLeavesItsFilesThere(t *testing.T) {
 	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
 	must(t, err)
 	_ = resp.Body.Close()
-	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	waitHeldBox(t, l, "Mia", "api", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
 	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
 	must(t, err)
 	c, ok := sshSetUp(t, l, "main")
@@ -73,7 +73,7 @@ func TestATaskStartedInAnAsleepHeldBoxWakesItAndReadsItsFile(t *testing.T) {
 	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
 	must(t, err)
 	_ = resp.Body.Close()
-	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	waitHeldBox(t, l, "Mia", "api", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
 	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
 	must(t, err)
 	c, ok := sshSetUp(t, l, "main")
@@ -120,7 +120,7 @@ func TestAPersonsAgentRunsCommandsInAHeldBoxWithNoTaskAndWhileATaskWorksInIt(t *
 	endpoint := "http://" + l.pt.addr + "/mcp"
 	tool := func(name string, args map[string]any) string { return callTool(t, endpoint, minted.Token, name, args) }
 	tool("box_new", map[string]any{"name": "ops"})
-	eventually(t, 3*time.Minute, "Box ops running with its ssh name", func() bool { return strings.Contains(tool("box_list", nil), `"ssh":"ops.moor"`) })
+	waitHeldBox(t, l, domain.ServicePerson("e2e"), "ops", func() bool { return strings.Contains(tool("box_list", nil), `"ssh":"ops.moor"`) })
 	b, err := l.db.BoxNamed(context.Background(), domain.ServicePerson("e2e"), "ops")
 	must(t, err)
 
@@ -183,7 +183,7 @@ func TestATaskStartedWithWaitInABusyHeldBoxStartsWhenTheFirstEndsAndReadsItsFile
 	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
 	must(t, err)
 	_ = resp.Body.Close()
-	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	waitHeldBox(t, l, "Mia", "api", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
 	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
 	must(t, err)
 	first := startInBox(t, l, b.Key)
@@ -222,7 +222,7 @@ func TestTheFirstTaskInAHeldBoxRunsItsRepositorysSetupLineAndASecondDoesNot(t *t
 	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
 	must(t, err)
 	_ = resp.Body.Close()
-	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	waitHeldBox(t, l, "Mia", "api", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
 	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
 	must(t, err)
 	setupNotes := func(id domain.TaskID) []string {
@@ -273,7 +273,7 @@ func TestAFailingSetupLineInAHeldBoxIsNotedBeforeThePromptAndLeavesTheTaskRunnin
 	resp, err := http.Post(portal+"/api/boxes", "application/json", strings.NewReader(`{"name":"api"}`))
 	must(t, err)
 	_ = resp.Body.Close()
-	eventually(t, 3*time.Minute, "Box api running with its ssh name", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
+	waitHeldBox(t, l, "Mia", "api", func() bool { return heldSSHName(t, portal, "api") == "api.moor" })
 	b, err := l.db.BoxNamed(context.Background(), "Mia", "api")
 	must(t, err)
 	id := startInBox(t, l, b.Key)
