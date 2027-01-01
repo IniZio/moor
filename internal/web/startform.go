@@ -43,7 +43,11 @@ type repoMenu struct {
 	// Spec is the saved task whose Run the picker serves; it narrows the list to the repositories that Run offers.
 	Spec string
 	// Open draws a saved task's Run menu already open, as the Run on the Saved tasks list asks.
-	Open      bool
+	Open bool
+	// Boxes are the reader's own running or asleep held Boxes Home offers to start in, and Box the one picked, the
+	// zero Box for a new Box of the task's own.
+	Boxes     []domain.Box
+	Box       domain.Box
 	installed []domain.Repo
 	sight     domain.Sight
 }
@@ -198,8 +202,43 @@ func forgeName(h domain.RepoHost) string {
 
 // heroMenu is m drawn as Home draws it: the large box, with the agent a run takes when none is picked.
 func (s *server) heroMenu(ctx context.Context, m repoMenu) repoMenu {
-	m.Hero = true
+	m.Hero, m.Boxes = true, s.ownBoxes(ctx)
 	return s.withAgent(ctx, m)
+}
+
+// ownBoxes are the held Boxes the reader made that a task may start in now or on waking.
+func (s *server) ownBoxes(ctx context.Context) []domain.Box {
+	all, err := s.heldBoxes(ctx)
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(all, func(b domain.Box) bool {
+		return b.Owner != personOf(ctx) || (b.State != domain.HeldBoxRunning && b.State != domain.HeldBoxAsleep)
+	})
+}
+
+// inBox is m with the Box named picked, and the repository that Box was made for, which a task in it works on.
+func (m repoMenu) inBox(name string) repoMenu {
+	for _, b := range m.Boxes {
+		if string(b.Name) == name {
+			m.Box = b
+		}
+	}
+	if m.boxRepo() {
+		m = m.with(m.Box.Repo)
+	}
+	return m
+}
+
+// boxRepo says the picked Box was made for a repository, which then stands in place of the reader's pick.
+func (m repoMenu) boxRepo() bool { return m.Box.Repo.Path != "" }
+
+// boxChoice is how the Box choice names b.
+func boxChoice(b domain.Box) string {
+	if b.State == domain.HeldBoxAsleep {
+		return "Box " + string(b.Name) + ", asleep"
+	}
+	return "Box " + string(b.Name)
 }
 
 // withAgent is m with the agent a run takes when none is picked, which the panel's Agent select names first.

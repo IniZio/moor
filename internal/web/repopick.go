@@ -23,6 +23,10 @@ func (s *server) pickedMenu(r *http.Request) repoMenu {
 		m = m.with(repo)
 	}
 	m.Hero = r.URL.Query().Get("hero") != ""
+	if m.Hero {
+		m.Boxes = s.ownBoxes(r.Context())
+		m = m.inBox(r.URL.Query().Get("box"))
+	}
 	return m
 }
 
