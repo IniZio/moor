@@ -13,7 +13,7 @@ import (
 var notBinding = []string{"behaviours.js", "busy.js", "failed.js", "live.js", "morph.js", "sw.js"}
 
 // bundled and vendored scripts are built or copied in by make assets, not written by hand.
-var bundled = []string{"term.js", "boxterm.js", "screen.js", "editor-cm.js"}
+var bundled = []string{"screen.js", "editor-cm.js"}
 
 // handWritten names the scripts in static/ that someone writes by hand and that bind elements.
 func handWritten(t *testing.T) []string {

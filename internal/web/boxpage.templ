@@ -11,9 +11,6 @@ var boxesTrail = []navLink{{Href: "/boxes", Label: "Boxes"}}
 templ boxPageScreen(p page, v boxPageView) {
 	@layout(p, "boxes", bar{Title: v.Row.Name, Trail: boxesTrail, Lead: boxPageLead(v), End: boxPageEnd(v), Fill: true, Back: "/boxes"}) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
-		if v.Part == partShell {
-			<script src="/static/boxterm.js" defer></script>
-		}
 		<div class="mo-box-page">
 			<div class="mo-box-side">
 				@hereTable(v.Here)
@@ -161,7 +158,7 @@ templ boxScreenWell(row boxRowView, w boxWell) {
 // boxShellWell is a shell of the reader's own in the Box as a task's Box tab draws one Box: boxterm.js opens it on the
 // well's data-shell while the Box runs and the reader may enter it.
 templ boxShellWell(row boxRowView, w boxWell) {
-	<section class="mo-term" id="boxwell" aria-label="Box shell" data-shell={ w.Address } data-picked={ w.Box } data-why={ w.Why }>
+	<section class="mo-term" id="boxwell" aria-label="Box shell" data-behaviour="boxterm" data-shell={ w.Address } data-picked={ w.Box } data-why={ w.Why }>
 		<header class="mo-term-strip">
 			<span class="mo-term-head">
 				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
