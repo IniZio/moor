@@ -50,8 +50,7 @@ templ runPage(p page, v runView, part string) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<script src="/static/term.js" defer></script>
 		<script src="/static/boxterm.js" defer></script>
-		<script src="/static/screentab.js" defer></script>
-		<div id="run" class="mo-run" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>
+		<div id="run" class="mo-run" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID } data-behaviour="run-tabs">
 			@runBody(v, part)
 		</div>
 		@runDialogs(v)
@@ -147,7 +146,7 @@ templ startedFacts(v runView) {
 // conversation is the thread: the first person line, the plan folded after it, then the messages, tool calls and asks in the order they
 // happened, the requests refused, what needs a person, what the task made and last the one status line.
 templ conversationLog(v runView) {
-	<div class="mo-run-thread" id="run-scroll" tabindex="0">
+	<div class="mo-run-thread" id="run-scroll" tabindex="0" data-behaviour="stays-at-end">
 		<div class="os-conversation" role="log" aria-label="Conversation">
 			@threadItems(v, v.Thread.Items[:v.Thread.Lead])
 			if v.StartedBy != nil {
@@ -590,7 +589,7 @@ templ askCard(v runView, a askView, i int) {
 		case askProposed:
 			@proposedChange(v, a)
 		case askRevert:
-			@revertAsk(a)
+			@revertAsk(v, a)
 		case askSpec:
 			@specAsk(v, a)
 		default:
@@ -1028,7 +1027,7 @@ templ openAsk(v runView, a askView) {
 		if v.Locked != "" {
 			<p class="os-conversation-card-text">{ v.Locked }</p>
 		} else {
-			<form class="reply os-conversation-card-actions" data-ask={ a.ID }>
+			<form class="reply os-conversation-card-actions" data-ask={ a.ID } data-behaviour="ask-answer" data-answer-to={ actionURL(v, "asks/"+a.ID+"/answer") }>
 				if len(a.Options) > 0 {
 					<div class="mo-ask-picks">
 						for _, o := range a.Options {
@@ -1068,7 +1067,7 @@ templ proposedChange(v runView, a askView) {
 	</section>
 }
 
-templ revertAsk(a askView) {
+templ revertAsk(v runView, a askView) {
 	<section class="os-conversation-card abody" data-tone="attention" id={ "ask-" + a.ID }>
 		@askKicker(a.At, true) {
 			{ a.Short }
@@ -1080,7 +1079,7 @@ templ revertAsk(a askView) {
 		<div class="mo-ask-ref">
 			<span>{ "on branch " + a.Branch + " of the organisation home" }</span>
 		</div>
-		<form class="reply os-conversation-card-actions" data-ask={ a.ID }>
+		<form class="reply os-conversation-card-actions" data-ask={ a.ID } data-behaviour="ask-answer" data-answer-to={ actionURL(v, "asks/"+a.ID+"/answer") }>
 			for i, o := range a.Options {
 				<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
 			}
@@ -1128,7 +1127,7 @@ templ specAsk(v runView, a askView) {
 		if a.Until != "" {
 			<p class="os-conversation-card-meta">{ a.Until }</p>
 		}
-		<form class="reply os-conversation-card-actions" data-ask={ a.ID }>
+		<form class="reply os-conversation-card-actions" data-ask={ a.ID } data-behaviour="ask-answer" data-answer-to={ actionURL(v, "asks/"+a.ID+"/answer") }>
 			for i, o := range a.Options {
 				if a.Refusal != "" && o == "Apply" {
 					<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" disabled aria-describedby={ "refused-" + a.ID }>{ o }</button>
