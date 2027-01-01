@@ -81,14 +81,24 @@ func unpack(image, dir string, size int64) (string, error) {
 	return disk, nil
 }
 
-func nameserver() string {
-	b, _ := os.ReadFile("/etc/resolv.conf")
-	for line := range strings.Lines(string(b)) {
-		if f := strings.Fields(line); len(f) > 1 && f[0] == "nameserver" {
-			return f[1]
+// dnsArgs is the guest's kernel command line for the pod's resolv.conf: its first nameserver, and its search domains,
+// so the guest resolves the short cluster names the pod does, such as the portal's service.
+func dnsArgs(resolv string) string {
+	ns, search := "1.1.1.1", ""
+	seen := false
+	for line := range strings.Lines(resolv) {
+		f := strings.Fields(line)
+		switch {
+		case len(f) > 1 && f[0] == "nameserver" && !seen:
+			ns, seen = f[1], true
+		case len(f) > 1 && f[0] == "search":
+			search = strings.Join(f[1:], ",")
 		}
 	}
-	return "1.1.1.1"
+	if search == "" {
+		return "moor.dns=" + ns
+	}
+	return "moor.dns=" + ns + " moor.search=" + search
 }
 
 func startVM(cfg config, disk, api, vsock string) (*exec.Cmd, error) {
@@ -100,7 +110,7 @@ func startVM(cfg config, disk, api, vsock string) (*exec.Cmd, error) {
 	cmd := exec.Command("cloud-hypervisor",
 		"--api-socket", "path="+api,
 		"--kernel", cfg.kernel,
-		"--cmdline", "console=ttyS0 quiet root=/dev/vda rw init=/sbin/moor-init moor.dns="+nameserver(),
+		"--cmdline", "console=ttyS0 quiet root=/dev/vda rw init=/sbin/moor-init "+dnsArgs(read("/etc/resolv.conf")),
 		"--disk", "path="+disk+",image_type=raw",
 		"--cpus", "boot="+strconv.Itoa(cfg.cpus),
 		"--memory", "size="+cfg.memory,

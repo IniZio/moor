@@ -17,6 +17,8 @@ resize2fs /dev/vda >/dev/null 2>&1 || echo "moor-init: resize2fs failed"
 ip link set lo up; ip link set eth0 up; ip addr add 192.168.249.2/24 dev eth0; ip route add default via 192.168.249.1
 dns=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^moor.dns=//p')
 echo "nameserver ${dns:-1.1.1.1}" >/etc/resolv.conf
+search=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^moor.search=//p' | tr , ' ')
+[ -z "$search" ] || echo "search $search" >>/etc/resolv.conf
 boxhost-entry.sh >/var/log/dockerd.log 2>&1 &
 docker=$!
 socat -t 86400 VSOCK-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock &

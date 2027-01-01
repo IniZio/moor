@@ -44,3 +44,14 @@ func TestFlagsOutrankThePodLimits(t *testing.T) {
 		t.Errorf("memory %q cpus %d, want the flags' 1024M and 1", got.memory, got.cpus)
 	}
 }
+
+func TestTheGuestResolvesThePodsSearchDomains(t *testing.T) {
+	t.Parallel()
+	pod := "search moor-boxes.svc.cluster.local svc.cluster.local cluster.local\nnameserver 10.43.0.10\nnameserver 10.43.0.11\noptions ndots:5\n"
+	if got, want := dnsArgs(pod), "moor.dns=10.43.0.10 moor.search=moor-boxes.svc.cluster.local,svc.cluster.local,cluster.local"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := dnsArgs(""); got != "moor.dns=1.1.1.1" {
+		t.Errorf("no resolv.conf: got %q", got)
+	}
+}
