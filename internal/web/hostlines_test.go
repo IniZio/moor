@@ -122,9 +122,13 @@ func TestTheBoxesPageOfAPortalWithNoInstallShKeepsItsOldLine(t *testing.T) {
 	}
 }
 
-func TestTheBoxesEntryOfTheSettingsListSitsDirectlyUnderHosts(t *testing.T) {
+func TestBoxesIsInTheRailAndNotInTheSettingsList(t *testing.T) {
 	t.Parallel()
 	body, _ := pageWith(t, Config{}, nil, "/hosts")
 	nav := body[strings.Index(body, `aria-label="Organisation"`):]
-	inOrder(t, "the Organisation list", nav, `href="/repositories"`, `href="/hosts"`, `href="/boxes"`, `href="/settings/connections"`)
+	inOrder(t, "the Organisation list", nav, `href="/repositories"`, `href="/hosts"`, `href="/settings/connections"`)
+	if strings.Contains(nav, `href="/boxes"`) {
+		t.Error("the Settings list still carries Boxes")
+	}
+	wantIn(t, "the rail", body, `<a class="os-sidebar-link" href="/boxes"`)
 }
