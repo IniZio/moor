@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/hostcheck"
 	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/runner"
@@ -62,13 +63,13 @@ func (p hostProbe) read(ctx context.Context) hostcheck.Facts {
 // runningRunners is the moor runner services that run for this user. One that a revoke ended stays installed but
 // shares nothing, so only a running one counts.
 func runningRunners(ctx context.Context) []string {
-	out, err := command(ctx, "systemctl", "--user", "list-units", "--plain", "--no-legend", "--state=active,activating", "moor-runner-*.service")
+	out, err := command(ctx, "systemctl", "--user", "list-units", "--plain", "--no-legend", "--state=active,activating", domain.RunnerUnitPrefix+"*.service")
 	if err != nil {
 		return nil
 	}
 	var units []string
 	for _, line := range strings.Split(out, "\n") {
-		if name, _, _ := strings.Cut(strings.TrimSpace(line), " "); strings.HasPrefix(name, "moor-runner-") {
+		if name, _, _ := strings.Cut(strings.TrimSpace(line), " "); strings.HasPrefix(name, domain.RunnerUnitPrefix) {
 			units = append(units, name)
 		}
 	}

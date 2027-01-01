@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/runnerrelease"
 	"github.com/IniZio/moor/internal/wire"
@@ -115,7 +116,7 @@ func (u updater) stage(ctx context.Context, w wire.Update) (runner.Staged, error
 
 func (u updater) admit(w wire.Update) error {
 	if !u.supervised {
-		return errors.New("this runner runs outside a service manager, so nothing would start a new build: update it by hand")
+		return errors.New(domain.RunnerNoService)
 	}
 	if m, ok := u.rolledBack(); ok && m.Build == w.Build {
 		return fmt.Errorf("build %s was rolled back on this host (%s); remove %s to let it try again", w.Build, m.Reason, u.markerFile())
