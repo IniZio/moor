@@ -287,7 +287,7 @@ func (s *server) fillSpecDiff(ctx context.Context, t domain.Task, c domain.SpecC
 		if s.deps.TaskSpecs != nil {
 			diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, c.File, c.Base, c.Text)
 		}
-		v.Access = []string{"It gives this Box more access, so only the person who made the Box applies it."}
+		v.Access = s.boxAccess(ctx, t, c)
 	}
 }
 
