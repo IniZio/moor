@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/IniZio/moor/internal/adapter/docker"
 	"github.com/IniZio/moor/internal/runner"
 )
 
@@ -98,6 +101,95 @@ func (s userService) Install(ctx context.Context, u unit) (installed, error) {
 		}
 	}
 	return installed{Path: path, Persistent: s.linger(ctx) == nil}, nil
+}
+
+// runnerUnit is the options of the moor runner unit name in the unit folder, as its ExecStart gives them.
+func (s userService) runnerUnit(name string) (options, error) {
+	b, err := os.ReadFile(filepath.Join(s.dir, name))
+	if err != nil {
+		return options{}, fmt.Errorf("read %s: %w", name, err)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if text, ok := strings.CutPrefix(line, "ExecStart="); ok {
+			argv, err := execWords(text)
+			if err != nil {
+				return options{}, fmt.Errorf("%s: %w", name, err)
+			}
+			return optionsOf(argv)
+		}
+	}
+	return options{}, fmt.Errorf("%s has no ExecStart", name)
+}
+
+// sameRunner is the first of the running units whose runner dials the portal at linkAt, with the options its
+// unit carries. The images it names are left out, as the portal names the images on each task start.
+func (s userService) sameRunner(running []string, linkAt string) (options, bool) {
+	for _, name := range running {
+		o, err := s.runnerUnit(name)
+		if err != nil || o.id == "" || name != unitName(o.id) || o.keyFile == "" || !sameLink(o.portal, linkAt) {
+			continue
+		}
+		o.images = docker.Images{}
+		return o, true
+	}
+	return options{}, false
+}
+
+// sameLink tells whether the portal address a unit holds is the link URL linkAt, as linkURL writes it.
+func sameLink(held, linkAt string) bool {
+	if u, err := linkURL(held); err == nil {
+		held = u
+	}
+	return strings.TrimSuffix(held, "/") == linkAt
+}
+
+// optionsOf reads the flags of a runner command line, argv[0] being the binary.
+func optionsOf(argv []string) (options, error) {
+	var o options
+	fs := flag.NewFlagSet("runner", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	o.flags(fs, "")
+	if len(argv) == 0 {
+		return o, errors.New("an empty ExecStart")
+	}
+	if err := fs.Parse(argv[1:]); err != nil {
+		return o, fmt.Errorf("flags: %w", err)
+	}
+	return o, nil
+}
+
+// unquoter undoes quoter.
+var unquoter = strings.NewReplacer(`\\`, `\`, `\"`, `"`, "%%", "%", "$$", "$", `\n`, "\n")
+
+// closingQuote is where the double-quoted word at the start of s ends, or -1.
+func closingQuote(s string) int {
+	for i := 1; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '"':
+			return i
+		}
+	}
+	return -1
+}
+
+// execWords splits an ExecStart line that unit.text wrote into its words.
+func execWords(line string) ([]string, error) {
+	var words []string
+	rest := strings.TrimSpace(line)
+	for rest != "" {
+		if rest[0] != '"' {
+			return nil, fmt.Errorf("ExecStart word not in double quotes: %q", rest)
+		}
+		end := closingQuote(rest)
+		if end < 0 {
+			return nil, errors.New("ExecStart has an unclosed quote")
+		}
+		words = append(words, unquoter.Replace(rest[1:end]))
+		rest = strings.TrimSpace(rest[end+1:])
+	}
+	return words, nil
 }
 
 // systemd is the user's own systemd, as the systemctl and loginctl commands reach it.

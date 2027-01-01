@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/IniZio/moor/internal/adapter/docker"
+	"github.com/IniZio/moor/internal/runner"
 )
 
 func TestAUnitQuotesEveryArgumentSoSystemdReadsThemBack(t *testing.T) {
@@ -41,6 +44,50 @@ func TestAUnitKeepsTheFlagThatLeavesOldImagesAlone(t *testing.T) {
 	o.keepImages = true
 	if u, err := unitFor("/x/runner", o); err != nil || !strings.Contains(strings.Join(u.argv, " "), "-keep-old-images") {
 		t.Fatalf("the unit has %q, %v, want the flag kept so a restart does not start removing images", u.argv, err)
+	}
+}
+
+func TestAUnitReadsBackAsTheOptionsItWasMadeFrom(t *testing.T) {
+	for name, o := range map[string]options{
+		"plain":   {id: "m-1", portal: "wss://p/runner/link", keyFile: "/k", prefix: "moor", slots: 1, cloneURL: runner.DefaultCloneURL},
+		"awkward": {id: "m-2", portal: "wss://p/runner/link", keyFile: "/home/a b/k%d$HOME\"q\\.key", prefix: "px", slots: 3, cloneURL: "git@{host}:{path}.git", keepImages: true},
+	} {
+		u, err := unitFor("/opt/my runner/runner", o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		words, err := execWords(strings.SplitN(strings.SplitN(u.text(), "ExecStart=", 2)[1], "\n", 2)[0])
+		if err != nil || strings.Join(words, "\x00") != strings.Join(u.argv, "\x00") {
+			t.Fatalf("%s: words %q, %v, want %q", name, words, err, u.argv)
+		}
+		got, err := optionsOf(words)
+		if err != nil || got.id != o.id || got.portal != o.portal || got.keyFile != o.keyFile || got.prefix != o.prefix || got.slots != o.slots || got.cloneURL != o.cloneURL || got.keepImages != o.keepImages {
+			t.Fatalf("%s: options %+v, %v, want %+v", name, got, err, o)
+		}
+	}
+}
+
+func TestSameRunnerIsTheRunningUnitOfThatPortalAlone(t *testing.T) {
+	dir := t.TempDir()
+	svc := userService{dir: dir}
+	for _, o := range []options{
+		{id: "m-1", portal: "wss://p/runner/link", keyFile: "/k1", prefix: "moor", slots: 2, cloneURL: runner.DefaultCloneURL, images: docker.Images{Box: "b:1"}},
+		{id: "m-2", portal: "wss://other/runner/link", keyFile: "/k2", prefix: "moor", slots: 1, cloneURL: runner.DefaultCloneURL},
+	} {
+		u, _ := unitFor("/x/runner", o)
+		if err := os.WriteFile(filepath.Join(dir, u.name), []byte(u.text()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, ok := svc.sameRunner([]string{"moor-runner-m-2.service", "moor-runner-m-1.service"}, "wss://p/runner/link")
+	if !ok || got.id != "m-1" || got.keyFile != "/k1" || got.slots != 2 || got.images != (docker.Images{}) {
+		t.Fatalf("got %+v, %v, want m-1 with its key and slots and no images", got, ok)
+	}
+	if _, ok := svc.sameRunner([]string{"moor-runner-m-1.service"}, "wss://else/runner/link"); ok {
+		t.Error("a unit of another portal was taken as the same")
+	}
+	if _, ok := svc.sameRunner(nil, "wss://p/runner/link"); ok {
+		t.Error("a unit that does not run was taken")
 	}
 }
 

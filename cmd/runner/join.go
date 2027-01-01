@@ -24,6 +24,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/hostcheck"
+	"github.com/IniZio/moor/internal/runner"
 )
 
 type joinOptions struct {
@@ -78,6 +79,8 @@ type joinEnv struct {
 	exe     func() (string, error)
 	// facts reads the host before a join that starts the runner. Nil reads nothing.
 	facts func(ctx context.Context) hostcheck.Facts
+	// same is the options of this user's running runner of the portal at the link URL, if it has one. Nil finds none.
+	same func(ctx context.Context, linkAt string) (options, bool)
 }
 
 // hostEnv is this host: its systemd user manager if it has one, and this very binary.
@@ -86,7 +89,13 @@ func hostEnv() joinEnv {
 	if sd, err := systemd(); err == nil {
 		svc = sd
 	}
-	return joinEnv{out: os.Stdout, service: svc, probe: dialProbe, serve: serve, exe: executable, facts: thisHost().read}
+	env := joinEnv{out: os.Stdout, service: svc, probe: dialProbe, serve: serve, exe: executable, facts: thisHost().read}
+	if sd, ok := svc.(userService); ok {
+		env.same = func(ctx context.Context, linkAt string) (options, bool) {
+			return sd.sameRunner(runningRunners(ctx), linkAt)
+		}
+	}
+	return env
 }
 
 // noService is a host whose user systemd could not be found.
@@ -132,8 +141,13 @@ func join(ctx context.Context, args []string, env joinEnv) error {
 	if err != nil {
 		return err
 	}
+	o, updating := updateOf(ctx, o, linkAt, env)
 	if err := checkBeforeJoin(ctx, o, env); err != nil {
 		return err
+	}
+	if updating {
+		o.portal = linkAt
+		return start(ctx, o, env, true)
 	}
 	if o.id == "" {
 		if o, err = approveHost(ctx, o, args, env.out); err != nil {
@@ -151,7 +165,41 @@ func join(ctx context.Context, args []string, env joinEnv) error {
 		return say(env.out, "Joined as %s. Nothing is started: run the runner with -portal %s -id %s -key %s.\n", o.id, linkAt, o.id, o.keyFile)
 	}
 	o.portal = linkAt
-	return start(ctx, o, env)
+	return start(ctx, o, env, false)
+}
+
+// updateOf is o as the runner of the same portal already on this host, when a pasted line only names the portal.
+func updateOf(ctx context.Context, o joinOptions, linkAt string, env joinEnv) (joinOptions, bool) {
+	if o.id != "" || o.enrolOnly || o.foreground || env.same == nil {
+		return o, false
+	}
+	old, ok := env.same(ctx, linkAt)
+	if !ok || !keyReadable(old.keyFile) {
+		return o, false
+	}
+	o.options = reuse(o.options, old)
+	return o, true
+}
+
+func keyReadable(path string) bool {
+	_, err := readKey(path)
+	return err == nil
+}
+
+// reuse is o with the id, key and settings of the runner old that a pasted line updates. A flag the line sets itself wins.
+func reuse(o, old options) options {
+	o.id, o.keyFile = old.id, old.keyFile
+	if o.prefix == "moor" {
+		o.prefix = old.prefix
+	}
+	if o.cloneURL == runner.DefaultCloneURL {
+		o.cloneURL = old.cloneURL
+	}
+	if o.slots == 1 {
+		o.slots = old.slots
+	}
+	o.keepImages = o.keepImages || old.keepImages
+	return o
 }
 
 // checkBeforeJoin refuses a host that cannot run a task. This join's own runner, joined before, is no other runner.
@@ -241,7 +289,7 @@ func postJoin(ctx context.Context, o joinOptions, key ed25519.PrivateKey) error 
 
 // start runs the runner so that it outlives the shell: as a systemd user service when this host has a user
 // manager, which is the smallest mature supervisor there is. Without one it runs in this shell, and says so.
-func start(ctx context.Context, o joinOptions, env joinEnv) error {
+func start(ctx context.Context, o joinOptions, env joinEnv, updated bool) error {
 	if o.foreground {
 		return runHere(ctx, o, env, "Running the runner in this shell.")
 	}
@@ -259,6 +307,9 @@ func start(ctx context.Context, o joinOptions, env joinEnv) error {
 		return runHere(ctx, o, env, "This host has no systemd user manager.")
 	case err != nil:
 		return fmt.Errorf("start the runner: %w", err)
+	}
+	if updated {
+		return say(env.out, "Updated %s to build %s.\nLogs: journalctl --user -u %s\nStop and remove it: systemctl --user disable --now %s\n", u.name, version, u.name, u.name)
 	}
 	stay := "It keeps running after this shell closes and starts again after a reboot."
 	if !got.Persistent {
