@@ -300,9 +300,9 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request, p screenPass, ro
 	go ping(ctx, c)
 	var dropped <-chan struct{}
 	if p.Mode == screenSteer {
-		v, name := s.takeScreen(ctx, p)
-		defer s.handBack(ctx, p, v, name)
-		dropped = v.Dropped
+		seat := s.takeScreen(ctx, p)
+		defer s.handBack(ctx, p, seat)
+		dropped = seat.v.Dropped
 		go func() {
 			select {
 			case <-dropped:

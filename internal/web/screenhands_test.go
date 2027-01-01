@@ -144,3 +144,17 @@ func (g handsServer) call(t *testing.T, method, path, person string) string {
 	b, _ := io.ReadAll(resp.Body)
 	return string(b)
 }
+
+// A task working in a held Box holds the Box's one screen seat, so a viewer seated there on the Box page keeps the screen
+// held when the link is taken up.
+func TestALinkTakenUpKeepsTheScreenOfAHeldBoxWhoseViewerIsHere(t *testing.T) {
+	t.Parallel()
+	terms, log, seat := &typedTerms{}, &handRows{}, &conversation.Keyboard{}
+	seat.Join("box-1", "Mia", "Mia", true)
+	boxes := &heldKeeper{boxes: []domain.Box{{ID: 1, Key: "box-1", Owner: "Mia", Name: "api", State: domain.HeldBoxRunning, Task: "7"}}}
+	tasks := screenTasks{t: domain.Task{ID: "7", State: domain.Running, InBox: "box-1"}, rows: []domain.EventRow{screenRow(t, 2, domain.KindScreenTaken, "Mia")}}
+	NewScreenHands(Config{}, Deps{Terms: terms, ScreenLog: log, ScreenSeat: seat, HeldBoxes: boxes, Tasks: tasks}).TookUp(context.Background(), []domain.TaskID{"7"})
+	if len(log.kept) != 0 || len(terms.typed()) != 0 {
+		t.Errorf("a screen held on its Box's seat was handed back: rows %+v, typed %q", log.kept, terms.typed())
+	}
+}

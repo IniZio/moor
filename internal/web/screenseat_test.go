@@ -292,3 +292,105 @@ func TestTheScreenStripSaysWhoHasTheScreenAndOffersTakeOverOrHandBack(t *testing
 		}
 	}
 }
+
+// seatTasks serves task 41, which works in held Box 1, with its Box row and every change of hands kept since, as a
+// store would: the rows a take-over on either page keeps are the rows the task page reads.
+type seatTasks struct {
+	linkTasks
+	mu   sync.Mutex
+	kept []domain.EventRow
+}
+
+func (l *seatTasks) EventsAfter(_ context.Context, _ domain.TaskID, after int64, _ int) ([]domain.EventRow, error) {
+	if after > 0 {
+		return nil, nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append(slices.Clone(l.rows), l.kept...), nil
+}
+
+func (l *seatTasks) Load(context.Context, domain.TaskID) (domain.Task, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t := l.t
+	t.LastSeq += int64(len(l.kept))
+	return t, nil
+}
+
+func (l *seatTasks) RecordScreen(_ context.Context, _ domain.TaskID, kind domain.EventKind, d domain.ScreenData) (task.Outcome, error) {
+	data, err := json.Marshal(d)
+	if err != nil {
+		return task.Outcome{}, fmt.Errorf("screen row: %w", err)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.kept = append(l.kept, domain.EventRow{Seq: int64(len(l.rows) + len(l.kept) + 1), Kind: kind, Data: data})
+	return task.Outcome{}, nil
+}
+
+// oneScreenRig is a portal with kai's held Box api, id 1, running, and kai's task 41 working in it, whose screen both
+// the Box page and the task page open.
+func oneScreenRig(t *testing.T) (*entryRig, *typedTerms) {
+	t.Helper()
+	at := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	k := &heldKeeper{boxes: []domain.Box{{ID: 1, Key: "box-1", Owner: "kai@example.com", Name: "api", Host: "m1", State: domain.HeldBoxRunning, Task: "41", CreatedAt: at}}}
+	in := domain.Task{
+		ID: "41", Repo: domain.Repo{Host: "forge.example", Path: "acme/shop"}, Prompt: "Fix the cart", StartedBy: "kai@example.com",
+		State: domain.Running, Runner: "m1", LastSeq: 1, CreatedAt: at, InBox: "box-1", Harness: "claude",
+	}
+	rows := []domain.EventRow{boxRowOf(1, "main", domain.BoxReady)}
+	tasks, terms := &seatTasks{linkTasks: linkTasks{t: in, rows: rows}}, &typedTerms{}
+	g := &entryRig{links: &heldLinks{}, shells: &echoShells{}}
+	h, err := New(Config{UserHeader: "X-User", ScreenKey: []byte("screen key")}, Deps{
+		Tasks: tasks, ScreenLog: tasks, Terms: terms, Screens: &echoScreens{},
+		HeldBoxes: k, BoxList: boxesOf{{Task: in, Rows: rows}}, Machines: entryHosts{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.srv = httptest.NewServer(h)
+	t.Cleanup(g.srv.Close)
+	return g, terms
+}
+
+// takeOn opens a steering viewer as person on the Box page or the task page, and waits for the line it types the agent.
+func takeOn(t *testing.T, g *entryRig, terms *typedTerms, page, person string, lines int) *websocket.Conn {
+	t.Helper()
+	path := map[string]string{"box": "/api/boxes/1/screen/address", "task": "/api/tasks/41/box-screen/address"}[page]
+	code, addr := g.screenAddress(t, path, "steer", person)
+	if code != http.StatusOK || addr == "" {
+		t.Fatalf("%s's take-over on the %s page answered %d %q", person, page, code, addr)
+	}
+	c, _, err := dialFrame(t, g.srv.URL, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readMsg(t, c, websocket.MessageText)
+	seatRig{terms: terms}.typedSoon(t, lines)
+	return c
+}
+
+// One display has one take-over seat, whichever page takes it: a take-over on the Box page shows on the task page, a
+// take-over on the task page shows on the Box page, and a second taker on the other page drops the first to watch. The
+// task working in the Box is told each change of hands.
+func TestTheBoxPageAndTheTaskPageShareOneSeatOnTheBoxScreen(t *testing.T) {
+	for first, second := range map[string]string{"box": "task", "task": "box"} {
+		g, terms := oneScreenRig(t)
+		kai := takeOn(t, g, terms, first, "kai@example.com", 1)
+		_, taskPage := g.do(t, http.MethodGet, "/tasks/41/screen", "text/html", "mia@example.com")
+		wantIn(t, "the task page after a take-over on the "+first+" page", taskPage, "has the screen.")
+		_, boxPage := g.do(t, http.MethodGet, "/boxes/1", "text/html", "mia@example.com")
+		wantIn(t, "the Box page after a take-over on the "+first+" page", boxPage, "has the screen")
+		takeOn(t, g, terms, second, "kai@example.com", 2)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if _, _, err := kai.Read(ctx); websocket.CloseStatus(err) != closeSeatTaken {
+			t.Errorf("a take-over on the %s page left the %s page's seat open: read %v, want close %d", second, first, err, closeSeatTaken)
+		}
+		cancel()
+		want := []string{domain.ScreenLine(domain.KindScreenTaken, "kai", "main"), domain.ScreenLine(domain.KindScreenTaken, "kai", "main")}
+		if got := terms.typed(); !slices.Equal(got, want) {
+			t.Errorf("first on the %s page, typed to task 41's agent %q, want %q", first, got, want)
+		}
+	}
+}

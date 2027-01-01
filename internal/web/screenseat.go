@@ -16,21 +16,44 @@ type ScreenLog interface {
 	RecordScreen(ctx context.Context, id domain.TaskID, kind domain.EventKind, d domain.ScreenData) (task.Outcome, error)
 }
 
-// takeScreen seats p's steering viewer at the task's screen, which drops the one who held it to watch, and tells the
-// change. It gives the viewer and the name its person shows by.
-func (s *server) takeScreen(ctx context.Context, p screenPass) (*conversation.Viewer, string) {
-	name := s.namesOf(ctx, p.Person).label(p.Person)
-	v := s.screenSeat.Join(p.Task, p.Person, name, true)
-	s.screenHands(ctx, p, name, domain.KindScreenTaken, "")
-	return v, name
+// screenSeated is a steering viewer in the seat of its display, kept by key, and the name its person shows by.
+type screenSeated struct {
+	v    *conversation.Viewer
+	key  domain.TaskID
+	name string
 }
 
-// handBack takes v from the screen seat as its viewer goes, and tells the change when v still held it: a viewer another
-// person dropped hands nothing back.
-func (s *server) handBack(ctx context.Context, p screenPass, v *conversation.Viewer, name string) {
-	if s.screenSeat.Leave(p.Task, v) {
-		s.screenHands(context.WithoutCancel(ctx), p, name, domain.KindScreenReturned, "")
+// takeScreen seats p's steering viewer at the screen's seat, which drops the one who held it to watch, and tells the
+// change.
+func (s *server) takeScreen(ctx context.Context, p screenPass) screenSeated {
+	name, key := s.namesOf(ctx, p.Person).label(p.Person), s.seatKeyOf(ctx, p.Task)
+	v := s.screenSeat.Join(key, p.Person, name, true)
+	s.screenHands(ctx, p, name, domain.KindScreenTaken, "")
+	return screenSeated{v: v, key: key, name: name}
+}
+
+// handBack takes the viewer from the screen seat as it goes, and tells the change when it still held it: a viewer
+// another person dropped hands nothing back.
+func (s *server) handBack(ctx context.Context, p screenPass, seat screenSeated) {
+	if s.screenSeat.Leave(seat.key, seat.v) {
+		s.screenHands(context.WithoutCancel(ctx), p, seat.name, domain.KindScreenReturned, "")
 	}
+}
+
+// seatKeyOf is the key of the screen seat of key's display, which the Box page and the task page share: a held Box's
+// own, also for the task working in it, else the task's.
+func (s *server) seatKeyOf(ctx context.Context, key domain.TaskID) domain.TaskID {
+	if domain.IsHeldBox(key) {
+		return key
+	}
+	t, err := s.deps.Tasks.Load(ctx, key)
+	if err != nil {
+		return key
+	}
+	if b, err := s.taskBox(ctx, t); err == nil && b.Key != "" {
+		return b.Key
+	}
+	return key
 }
 
 // screenHands keeps the row of a change of hands and types its line into the agent's session, which holds it as any
@@ -91,7 +114,7 @@ func (h *ScreenHands) TookUp(ctx context.Context, ids []domain.TaskID) {
 			continue
 		}
 		d, held := domain.ScreenHeld(rows)
-		if person, _ := h.s.screenSeat.Holder(id); !held || person != "" {
+		if person, _ := h.s.screenSeat.Holder(h.s.seatKeyOf(ctx, id)); !held || person != "" {
 			continue
 		}
 		p := screenPass{Person: d.By, Task: id, Box: d.Box}
