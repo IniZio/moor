@@ -2,10 +2,9 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 KP_DIR=${KP_DIR:-/root/kproof}
-KP_TASK_TAG=${KP_TASK_TAG:-1.0.0-nightly.1664}
 node=kproof-k3s ns=kproof boxns=moor-boxes hdr='X-Forwarded-Email: kproof@example.org'
 api=127.0.0.1:16444 web=http://127.0.0.1:18480
-export KUBECONFIG=$KP_DIR/kubeconfig PATH=$KP_DIR/bin:$PATH
+export KUBECONFIG="$KP_DIR/kubeconfig" PATH="$KP_DIR/bin:$PATH"
 mkdir -p "$KP_DIR/bin"
 
 say() { echo "kproof: $*"; }
@@ -63,20 +62,22 @@ build() {
 	docker build -q -t kproof-portal:dev "$c" >/dev/null; rm -rf "$c"; import kproof-portal:dev
 	import postgres:17
 	n=$(docker exec "$node" ctr -n k8s.io images ls -q | grep -c 'kproof-\|postgres:17')
-	[ "$n" -ge 4 ] && pass "build: kproof-runner, kproof-boxhost, kproof-portal and postgres:17 in the node" || fail "build: $n images in the node"
+	[ "$n" -ge 4 ] || fail "build: $n images in the node"
+	pass "build: kproof-runner, kproof-boxhost, kproof-portal and postgres:17 in the node"
 }
 
-helm_portal() { # helm_portal <runner id or empty>
-	ia=ghcr.io/inizio/moor
+helm_portal() { # helm_portal <runner id or empty>: the task images, box-pod among them, come from ghcr at KP_TASK_TAG
+	ia=ghcr.io/inizio/moor tag=${KP_TASK_TAG:?set KP_TASK_TAG to a release that publishes the box-pod image}
 	set -- portal "$root/deploy/chart" -n "$ns" --wait="$([ -n "$1" ] && echo false || echo true)" --timeout 4m --set image.repository=kproof-portal --set image.tag=dev \
 		--set image.pullPolicy=Never --set replicaCount=1 --set podDisruptionBudget.enabled=false --set service.type=NodePort \
 		--set service.nodePort=30080 --set portal.userHeader=X-Forwarded-Email --set portal.publicURL=http://portal.$ns.svc \
 		--set secrets.existingSecret=portal-secrets \
-		--set-string portal.runnerArgs="-box-image $ia-box-pod:$KP_TASK_TAG -desk-image $ia-desk-pod:$KP_TASK_TAG -relay-image $ia-relay:$KP_TASK_TAG -proxy-image $ia-proxy:$KP_TASK_TAG" \
+		--set-string portal.runnerArgs="-box-image $ia-box-pod:$tag -desk-image $ia-desk-pod:$tag -relay-image $ia-relay:$tag -proxy-image $ia-proxy:$tag" \
 		--set-json 'extraEnv=[{"name":"PORTAL_CPU_FLOOR","value":"0"},{"name":"PORTAL_SWAP_FLOOR","value":"0"}]' \
 		--set runner.enabled="$([ -n "$1" ] && echo true || echo false)" --set runner.image.repository=kproof-runner \
 		--set runner.image.tag=dev --set runner.image.pullPolicy=Never --set runner.boxhostImage=kproof-boxhost:dev --set runner.slots=1 \
-		--set-json "runner.extraArgs=[\"-portal\",\"ws://portal.$ns.svc/runner/link\",\"-id\",\"$1\",\"-pod-memory\",\"6Gi\",\"-pod-cpu\",\"2\",\"-pod-storage\",\"15Gi\"]"
+		--set runner.portal=http://portal.$ns.svc --set-string runner.id="$1" --set runner.joinSecret=kproof-join --set runner.name=kproof \
+		--set-json 'runner.extraArgs=["-pod-memory","6Gi","-pod-cpu","2","-pod-storage","15Gi"]'
 	helm upgrade --install "$@" >/dev/null
 }
 
@@ -101,11 +102,10 @@ deploy() {
 		helm_portal ""
 		add=$(curl -fsS -X POST -H "$hdr" -H 'Accept: application/json' "$web/api/hosts")
 		id=$(echo "$add" | sed -n 's/.* -id \([^ "]*\).*/\1/p'); tok=$(echo "$add" | sed -n 's/.* -token \([^ "]*\).*/\1/p')
-		[ -n "$id" ] && [ -n "$tok" ] || fail "deploy: no join command in $add"
+		{ [ -n "$id" ] && [ -n "$tok" ]; } || fail "deploy: no join command in $add"
+		# The chart's join init container reads the token from this Secret and writes the key to the runner's claim.
+		kn create secret generic kproof-join --from-literal=token="$tok" --dry-run=client -o yaml | kn apply -f - >/dev/null
 		helm_portal "$id"; echo "$id" >"$KP_DIR/runner-id"
-		# The chart runs the runner with -key; the join that makes the key runs once, on the same claim.
-		kn run kproof-join --rm -i --restart=Never --image=kproof-runner:dev --image-pull-policy=Never --overrides='{"spec":{"volumes":[{"name":"s","persistentVolumeClaim":{"claimName":"moor-runner-state"}}],"containers":[{"name":"kproof-join","image":"kproof-runner:dev","imagePullPolicy":"Never","args":["join","-portal","http://portal.'$ns'.svc","-id","'$id'","-token","'$tok'","-key","/var/lib/moor-runner/runner.key","-enrol-only"],"volumeMounts":[{"name":"s","mountPath":"/var/lib/moor-runner"}]}]}}'
-		kn rollout restart deploy/moor-runner >/dev/null
 	fi
 	kn rollout status deploy/moor-runner --timeout=180s >/dev/null
 	timeout 120 sh -c "until curl -fsS -H '$hdr' -H 'Accept: application/json' $web/api/hosts | grep -q '\"state\":\"linked\"'; do sleep 3; done" ||
@@ -126,7 +126,7 @@ mcp() { # mcp <tool> <json args>: one tools/call over a fresh MCP session
 	sid=$(sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: *\([^\r]*\).*/\1/p' "$h")
 	curl -fsS -o /dev/null -H "Authorization: Bearer $(token)" -H "$a" -H 'Content-Type: application/json' -H "Mcp-Session-Id: $sid" -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' "$u" || true
 	curl -fsS -H "Authorization: Bearer $(token)" -H "$a" -H 'Content-Type: application/json' -H "Mcp-Session-Id: $sid" \
-		-d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"'$1'","arguments":'"$2"'}}' "$u"
+		-d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"'"$1"'","arguments":'"$2"'}}' "$u"
 }
 state() { rest "$web/api/boxes" | tr '{' '\n' | grep '"name":"kp"' | sed -n 's/.*"state":"\([^"]*\)".*/\1/p'; }
 wait_state() { # wait_state <state> <seconds>
@@ -139,26 +139,29 @@ box() {
 	rest -X POST -d '{"name":"kp"}' "$web/api/boxes" >"$KP_DIR/box.json" || true
 	say "made: $(cat "$KP_DIR/box.json")"
 	wait_state running 900
+	# shellcheck disable=SC2016 # the Box expands $(hostname)
 	out=$(mcp box_exec '{"name":"kp","command":"echo kproof-$(hostname) > kproof.txt; pwd; cat kproof.txt; id -u","wait_seconds":60}')
 	say "box_exec: $(echo "$out" | sed -n 's/.*"text":"\([^"]*\)".*/\1/p' | head -c 400)"
 	say "pod: $(pod wide | tr -s ' ' | tr '\n' ';')"
 	say "labels: $(pod jsonpath='{.items[0].metadata.labels}') hostUsers: $(pod jsonpath='{.items[0].spec.hostUsers}')"
-	echo "$out" | grep -q 'kproof-' && [ "$(pod jsonpath='{.items[0].spec.hostUsers}')" = false ] &&
-		pass "box: Box kp running in pod $(pod name), hostUsers false, file written" || fail "box: $out"
+	{ echo "$out" | grep -q 'kproof-' && [ "$(pod jsonpath='{.items[0].spec.hostUsers}')" = false ]; } || fail "box: $out"
+	pass "box: Box kp running in pod $(pod name), hostUsers false, file written"
 }
 parts() { kb exec "$(pod name | cut -d/ -f2)" -- docker ps --format '{{.Names}} {{.Status}}' | tr '\n' ';'; }
 sleepb() {
 	rest -X POST "$web/api/boxes/kp/sleep" >/dev/null
 	wait_state asleep 300
 	timeout 120 sh -c "while kubectl -n $boxns get pod -l moor.product=moor -o name | grep -q .; do sleep 3; done" || fail "sleep: pod still there: $(pod name)"
-	[ -n "$(pvc)" ] && pass "sleep: pod gone, claim kept: $(pvc)" || fail "sleep: claim gone"
+	[ -n "$(pvc)" ] || fail "sleep: claim gone"
+	pass "sleep: pod gone, claim kept: $(pvc)"
 }
 wake() {
 	rest -X POST "$web/api/boxes/kp/start" >/dev/null
 	wait_state running 600
 	out=$(mcp box_exec '{"name":"kp","command":"cat kproof.txt","wait_seconds":60}')
 	say "pod: $(pod name) parts: $(parts)"
-	echo "$out" | grep -q 'kproof-' && pass "wake: pod back, kproof.txt kept: $(echo "$out" | grep -o 'kproof-[a-z0-9-]*' | head -1)" || fail "wake: $out"
+	echo "$out" | grep -q 'kproof-' || fail "wake: $out"
+	pass "wake: pod back, kproof.txt kept: $(echo "$out" | grep -o 'kproof-[a-z0-9-]*' | head -1)"
 }
 down() {
 	rest -X DELETE "$web/api/boxes/kp" >/dev/null
@@ -171,7 +174,8 @@ clean() {
 	rm -rf "$KP_DIR"
 	docker rmi -f kproof-runner:dev kproof-boxhost:dev kproof-portal:dev 2>/dev/null || true
 	left=$({ docker ps -a --format '{{.Names}}'; docker images --format '{{.Repository}}'; docker volume ls -q; } | grep kproof || true)
-	[ -z "$left" ] && [ ! -e "$KP_DIR" ] && pass "clean: nothing named kproof remains, $(freegb) GB free" || fail "clean: left $left"
+	{ [ -z "$left" ] && [ ! -e "$KP_DIR" ]; } || fail "clean: left $left"
+	pass "clean: nothing named kproof remains, $(freegb) GB free"
 }
 
 case ${1:-all} in
