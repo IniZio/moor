@@ -486,7 +486,7 @@ const inboxBadgeClass = "os-sidebar-count empty:hidden"
 
 // inboxPoll is when the count on Inbox asks again: every minute and on coming back to the tab, only while it shows,
 // so a page open for hours keeps the count it drew.
-const inboxPoll = "every 60s[document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"
+const inboxPoll = "every 1m[document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"
 
 // inboxTag is the count on Inbox in the rail. Unread, it asks for the count once the page has loaded, so drawing
 // a page reads nothing for it. Either way it keeps asking, so the count moves with no reload.

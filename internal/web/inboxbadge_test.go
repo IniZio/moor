@@ -37,8 +37,8 @@ func TestTheRailInboxCountAsksAgainOnEveryPageNotOnlyWhenTheyLoad(t *testing.T) 
 		"count":           renderString(t, inboxTag(&three)),
 		"after an action": renderString(t, inboxCounts(3, 1)),
 	} {
-		if !strings.Contains(c, `hx-get="/inbox/count"`) || !strings.Contains(c, "every 60s") || !strings.Contains(c, "visibilitychange") {
-			t.Errorf("%s: the badge does not poll /inbox/count every 60s and on return to the tab: %s", name, c)
+		if !strings.Contains(c, `hx-get="/inbox/count"`) || !strings.Contains(c, "every 1m") || !strings.Contains(c, "visibilitychange") {
+			t.Errorf("%s: the badge does not poll /inbox/count every 1m and on return to the tab: %s", name, c)
 		}
 	}
 	if !strings.Contains(renderString(t, inboxTag(nil)), "load,") {
