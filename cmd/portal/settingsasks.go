@@ -51,6 +51,10 @@ func (a asks) kindRefusal(ask domain.Ask) error {
 		if a.settings == nil {
 			return fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
 		}
+	case domain.BoxKind:
+		if a.boxes.db == nil {
+			return fmt.Errorf("%w: this portal keeps no Box's lines", domain.ErrRefused)
+		}
 	case domain.SavedTaskKind, domain.TaskSpecKind:
 	}
 	return nil

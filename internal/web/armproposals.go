@@ -56,6 +56,8 @@ func specProposalRowOf(p domain.KeptProposal, saved func(file string) (name, hre
 		row.Title, row.Target, row.TargetHref = "Edit of repository settings", "Repository settings", "/repositories"
 	case domain.SettingsKind:
 		row.Title, row.Target, row.TargetHref = "Edit of organisation settings", "Organisation settings", settingsYAMLHref
+	case domain.BoxKind:
+		row.Title, row.Target = "Edit of a Box's lines", "Box's lines"
 	}
 	return row
 }

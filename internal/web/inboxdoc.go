@@ -14,6 +14,8 @@ func specNoun(k domain.SpecKind) string {
 		return "repository settings"
 	case domain.SettingsKind:
 		return "organisation settings"
+	case domain.BoxKind:
+		return "Box's lines"
 	case domain.SavedTaskKind, domain.TaskSpecKind:
 	}
 	return "saved task"
@@ -30,7 +32,7 @@ func tasklessDocOf(a domain.Ask) tasklessDoc {
 	switch a.Spec.Kind() {
 	case domain.SettingsKind:
 		return tasklessDoc{"Organisation settings", settingsYAMLHref, "Open settings", ""}
-	case domain.RepoSpecKind, domain.SavedTaskKind, domain.TaskSpecKind:
+	case domain.RepoSpecKind, domain.SavedTaskKind, domain.TaskSpecKind, domain.BoxKind:
 	}
 	return tasklessDoc{string(domain.SavedName(a.Spec.File)), savedTaskHref(a.Spec.File), "Open saved task", "Saved task"}
 }

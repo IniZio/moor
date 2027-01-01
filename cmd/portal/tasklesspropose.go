@@ -26,7 +26,7 @@ func (a asks) proposableOf(file string) (proposable, error) {
 			return proposable{}, fmt.Errorf("%w: %s", domain.ErrRefused, domain.NoSettings)
 		}
 		return a.organisationSettings(), nil
-	case domain.RepoSpecKind, domain.TaskSpecKind:
+	case domain.RepoSpecKind, domain.TaskSpecKind, domain.BoxKind:
 	}
 	return proposable{}, fmt.Errorf("%w: a proposal with no task changes a saved task or the organisation settings, not %s", domain.ErrRefused, file)
 }

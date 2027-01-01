@@ -366,6 +366,8 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 		c.Source, c.SourceHref = "Saved task "+string(domain.SavedName(a.Spec.File)), savedTaskHref(a.Spec.File)
 	case domain.SettingsKind:
 		c.Source, c.SourceHref = "Organisation settings", settingsYAMLHref
+	case domain.BoxKind:
+		c.Source = "This Box's lines"
 	case domain.TaskSpecKind:
 	}
 	views := asksOf(t, []domain.Ask{a}, names, now, t.Harness)

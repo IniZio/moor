@@ -38,10 +38,10 @@ func (s boxSpecs) SaveBoxSpec(ctx context.Context, by domain.Person, ref string,
 	if err != nil {
 		return domain.SettingsVersion{}, err
 	}
-	return s.saveLines(ctx, by, key, base, text)
+	return s.saveLines(ctx, by, key, base, text, "")
 }
 
-func (s boxSpecs) saveLines(ctx context.Context, by domain.Person, key domain.TaskID, base int, text string) (domain.SettingsVersion, error) {
+func (s boxSpecs) saveLines(ctx context.Context, by domain.Person, key domain.TaskID, base int, text, note string) (domain.SettingsVersion, error) {
 	if err := s.check(ctx, text); err != nil {
 		return domain.SettingsVersion{}, err
 	}
@@ -49,9 +49,9 @@ func (s boxSpecs) saveLines(ctx context.Context, by domain.Person, key domain.Ta
 	if err != nil || text == cur.Text {
 		return cur, err
 	}
-	v, err := s.db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: domain.BoxSpecFile(key), Base: base, Text: text, By: by, At: systemClock{}.Now()})
+	v, err := s.db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: domain.BoxSpecFile(key), Base: base, Text: text, Note: note, By: by, At: systemClock{}.Now()})
 	if err == nil && !domain.IsHeldBox(key) {
-		err = s.unlessGone(ctx, by, key)
+		err = s.unlessGone(ctx, key)
 	}
 	if errors.Is(err, domain.ErrStaleSettings) {
 		newest, err := newestLines(ctx, s.db, key)
@@ -133,7 +133,7 @@ func (s boxSpecs) AllowBox(ctx context.Context, ids []domain.BlockedID, by domai
 			return domain.BoxAllow{}, fmt.Errorf("allow %s in the lines of Box %s: %w", b.Request(), key, asProblems(err))
 		}
 	}
-	v, err := s.saveLines(ctx, by, key, cur.N, string(text))
+	v, err := s.saveLines(ctx, by, key, cur.N, string(text), "")
 	var invalid *domain.InvalidSettingsError
 	switch {
 	case errors.As(err, &invalid):
@@ -187,6 +187,18 @@ func (s boxSpecs) boxRow(ctx context.Context, id domain.BlockedID) (domain.Block
 // taskBox is the key of the Box moor made for task id while its Box proxy is served, for the person who started it. An
 // event started the task with nobody behind it, so its Box changes only through its repository's settings.
 func (s boxSpecs) taskBox(ctx context.Context, by domain.Person, id domain.TaskID) (domain.TaskID, error) {
+	t, err := s.liveBox(ctx, id)
+	switch {
+	case err != nil:
+		return "", err
+	case by != t.StartedBy || t.StartedBy.Kind() == domain.PersonEvent:
+		return "", fmt.Errorf("%s Box t%s: %w", domain.ActSpec, id, domain.ErrNotBoxOwner)
+	}
+	return t.ID, nil
+}
+
+// liveBox is task id while the Box moor made for it is served.
+func (s boxSpecs) liveBox(ctx context.Context, id domain.TaskID) (domain.Task, error) {
 	t, err := s.db.Load(ctx, id)
 	kept := false
 	if err == nil {
@@ -194,19 +206,17 @@ func (s boxSpecs) taskBox(ctx context.Context, by domain.Person, id domain.TaskI
 	}
 	switch {
 	case err != nil:
-		return "", err
+		return t, err
 	case !kept || t.InBox != "":
-		return "", fmt.Errorf("the Box of task %s: %w", id, domain.ErrNotFound)
-	case by != t.StartedBy || t.StartedBy.Kind() == domain.PersonEvent:
-		return "", fmt.Errorf("%s Box t%s: %w", domain.ActSpec, id, domain.ErrNotBoxOwner)
+		return t, fmt.Errorf("the Box of task %s: %w", id, domain.ErrNotFound)
 	}
-	return t.ID, nil
+	return t, nil
 }
 
 // unlessGone deletes the lines just saved for a task's Box that went meanwhile, as its removal may have deleted the
 // lines before this save wrote them.
-func (s boxSpecs) unlessGone(ctx context.Context, by domain.Person, key domain.TaskID) error {
-	_, err := s.taskBox(ctx, by, key)
+func (s boxSpecs) unlessGone(ctx context.Context, key domain.TaskID) error {
+	_, err := s.liveBox(ctx, key)
 	if errors.Is(err, domain.ErrNotFound) {
 		return errors.Join(err, s.db.DeleteBoxSpec(ctx, key))
 	}

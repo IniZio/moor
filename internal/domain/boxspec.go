@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // BoxSpecDir holds a held Box's own lines in task_specs, box/<key>, never listed or proposed as a saved task.
 const BoxSpecDir = "box/"
@@ -10,6 +13,24 @@ const BoxHostRule = "box-host"
 
 // BoxSpecFile is the document of the held Box key's own lines.
 func BoxSpecFile(key TaskID) string { return BoxSpecDir + string(key) }
+
+// BoxAgent saves the lines of a Box its task's agent narrowed, which take effect with no person.
+const BoxAgent Person = agentName
+
+// EventBoxRefusal is why an agent's proposal of the lines of a Box an event started is refused.
+const EventBoxRefusal = "an event started this Box, so its lines take no proposal: change them through this repository's settings"
+
+// BoxProposal is what an agent's proposal of its Box's lines came to: Saved as version Version with no person when it
+// gives no more access, the same as version Version, or Ask, a proposal the Box's maker decides. A read holds Text.
+type BoxProposal struct {
+	Ask     Ask
+	Version int
+	Saved   bool
+	Text    string
+}
+
+// BoxKey is the key of the Box whose lines c, a change of kind BoxKind, changes.
+func (c SpecChange) BoxKey() TaskID { return TaskID(strings.TrimPrefix(c.File, BoxSpecDir)) }
 
 // BoxSpec is a held Box's own lines: hosts it may reach on top of Settings, its repository's and its task's.
 type BoxSpec struct {

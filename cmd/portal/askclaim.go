@@ -185,6 +185,8 @@ func (a asks) saveKind(ctx context.Context, t domain.Task, ask domain.Ask, by do
 		return a.applyTaskSpec(ctx, t, ask, by, sight)
 	case domain.SettingsKind:
 		return tellNothing, a.applySettings(ctx, ask, by)
+	case domain.BoxKind:
+		return tellNothing, fmt.Errorf("%w: only the Box's maker applies a change of its lines", domain.ErrRefused)
 	case domain.RepoSpecKind:
 	}
 	return tellNothing, a.applySpec(ctx, t, ask, by)
@@ -202,5 +204,5 @@ func (a asks) decisionLine(ctx context.Context, t domain.Task, ask domain.Ask, a
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo, linkReach{}, nil, nil, cfg.askLimits}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), nil, trees, nil, nil, nil, store.DecisionClaim{}, cfg.home.repo, linkReach{}, nil, nil, cfg.askLimits, boxSpecs{}}
 }

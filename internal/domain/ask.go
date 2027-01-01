@@ -170,6 +170,8 @@ const (
 	TaskSpecKind SpecKind = "task_spec"
 	// SettingsKind is the organisation's settings, kept in the file SettingsDoc.
 	SettingsKind SpecKind = "settings"
+	// BoxKind is a Box's own lines, in a file under BoxSpecDir.
+	BoxKind SpecKind = "box"
 )
 
 // SettingsDoc is the File of a SpecChange of the organisation settings. ValidSpecFile refuses it, so no saved task or
@@ -190,6 +192,7 @@ var specKinds = map[SpecKind]struct {
 	SavedTaskKind: {taskSpec: true, read: "with no arguments"},
 	TaskSpecKind:  {taskSpec: true, read: "with no arguments"},
 	SettingsKind:  {read: "with target settings and no change"},
+	BoxKind:       {read: "with target box and no change"},
 }
 
 // OfTaskSpec tells whether a document of kind k is a task spec: a saved task's, or the one a task started with.
@@ -208,6 +211,8 @@ func SpecKindOf(file string) SpecKind {
 		return SettingsKind
 	case strings.HasPrefix(file, OwnSpecDir):
 		return TaskSpecKind
+	case strings.HasPrefix(file, BoxSpecDir):
+		return BoxKind
 	}
 	return SavedTaskKind
 }
@@ -281,6 +286,8 @@ func DocNounOf(file string) string {
 		return "saved task " + file
 	case SettingsKind:
 		return "the organisation settings"
+	case BoxKind:
+		return "this Box's lines"
 	case RepoSpecKind:
 	}
 	return "this repository's settings"
