@@ -72,37 +72,48 @@ func (h *holding) askCutStarts(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
+	for _, k := range h.leftStarting(ctx) {
+		bc := h.startCall(ctx, k, false, "")
+		h.wg.Go(func() {
+			select {
+			case <-bc.done:
+			case <-ctx.Done():
+				return
+			}
+			out, err := h.answer(k, bc)
+			h.log.Info("asked again for a Box start a cut left starting", "task", k.task, "box", k.name, "result", out.Result, "err", err)
+		})
+	}
+}
+
+// leftStarting is each Box of the machine's running tasks whose rows say starting.
+func (h *holding) leftStarting(ctx context.Context) []boxKey {
 	ts, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
 		h.log.Warn("Box starts left starting not read", "err", err)
-		return
+		return nil
 	}
+	var out []boxKey
 	for _, t := range ts {
-		if !t.State.HasSession() {
-			continue
-		}
-		boxes, err := h.boxStates(ctx, t)
-		if err != nil {
-			h.log.Warn("Box starts left starting not read", "task", t.ID, "err", err)
-			continue
-		}
-		for _, b := range boxes {
-			if b.State != domain.BoxStarting {
-				continue
-			}
-			k := boxKey{t.ID, b.Name}
-			bc := h.startCall(ctx, k, false, "")
-			h.wg.Go(func() {
-				select {
-				case <-bc.done:
-				case <-ctx.Done():
-					return
-				}
-				out, err := h.answer(k, bc)
-				h.log.Info("asked again for a Box start a cut left starting", "task", k.task, "box", k.name, "result", out.Result, "err", err)
-			})
+		if t.State.HasSession() {
+			out = append(out, h.startingOf(ctx, t)...)
 		}
 	}
+	return out
+}
+
+func (h *holding) startingOf(ctx context.Context, t domain.Task) []boxKey {
+	boxes, err := h.boxStates(ctx, t)
+	if err != nil {
+		h.log.Warn("Box starts left starting not read", "task", t.ID, "err", err)
+	}
+	var out []boxKey
+	for _, b := range boxes {
+		if b.State == domain.BoxStarting {
+			out = append(out, boxKey{t.ID, b.Name})
+		}
+	}
+	return out
 }
 
 // startCall is the start of Box k under way, begun when none is.
