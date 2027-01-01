@@ -55,7 +55,7 @@ kvm() { # the node's own /dev/kvm as a team node has it, root:994 0660, and the 
 	lane=$(stat -c '%a %U:%G' /dev/kvm)
 	docker exec "$node" sh -c 'chgrp 994 /dev/kvm && chmod 0660 /dev/kvm'
 	[ "$(stat -c '%a %U:%G' /dev/kvm)" = "$lane" ] || fail "kvm: the lane's /dev/kvm went from $lane to $(stat -c '%a %U:%G' /dev/kvm)"
-	sed 's#path: /var/lib/kubelet/#path: /kproof/kubelet/#' "$root/deploy/cluster-test/kvm-device-plugin.yaml" | k apply -f - >/dev/null
+	k apply -f "$root/deploy/cluster-test/kvm-device-plugin.yaml" >/dev/null
 	timeout 180 sh -c "until kubectl get node -o jsonpath='{.items[0].status.allocatable}' | grep -q devic.es/kvm; do sleep 3; done" ||
 		fail "kvm: the node offers no devic.es/kvm: $(k -n kube-system logs ds/generic-device-plugin --tail=10 2>&1)"
 	pass "kvm: node /dev/kvm $(docker exec "$node" stat -c '%a %u:%g' /dev/kvm), lane /dev/kvm $lane before and after, devic.es/kvm allocatable"
@@ -131,8 +131,9 @@ deploy() {
 		{ [ -n "$id" ] && [ -n "$tok" ]; } || fail "deploy: no join command in $add"
 		# The chart's join init container reads the token from this Secret and writes the key to the runner's claim.
 		kn create secret generic kproof-join --from-literal=token="$tok" --dry-run=client -o yaml | kn apply -f - >/dev/null
-		helm_portal "$id"; echo "$id" >"$KP_DIR/runner-id"
+		echo "$id" >"$KP_DIR/runner-id"
 	fi
+	helm_portal "$id"
 	kn rollout status deploy/moor-runner --timeout=180s >/dev/null
 	timeout 120 sh -c "until curl -fsS -H '$hdr' -H 'Accept: application/json' $web/api/hosts | grep -q '\"state\":\"linked\"'; do sleep 3; done" ||
 		{ kn logs deploy/moor-runner --tail=30; curl -sS -H "$hdr" -H 'Accept: application/json' "$web/api/hosts" | head -c 800; fail "deploy: runner $id not online"; }
