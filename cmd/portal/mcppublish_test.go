@@ -164,5 +164,6 @@ func TestTheSameFilesPublishedAgainAfterTheReviewTurnAreTheVersionItAsksFor(t *t
 	if n, _ := publishVia(t, p.addr, string(id), token, args); n != "2" {
 		t.Errorf("the same files after the review turn made version %s, want 2", n)
 	}
+	m.sessions.endTurn(string(id), 1)
 	eventually(t, "the task done", stateIs(t, db, id, domain.Done))
 }

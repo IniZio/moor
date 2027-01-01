@@ -194,17 +194,10 @@ var ended = []domain.State{domain.Delivering, domain.Done, domain.Failed, domain
 
 // harnessExited is settled in every state past running, since a session ends normally after a publish. A session
 // that ends while the first version waits for its review accepts that version, as the publish after the review would
-// have: the result is there and nothing more is coming.
+// have: the result is there and nothing more is coming. So does one that ends holding a version its review turn kept.
 func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
-	if t.State == domain.Running && t.ReviewPrompt != "" {
-		versions, err := s.store.Versions(ctx, t.ID)
-		if err != nil {
-			return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
-		}
-		versions = domain.MainVersions(versions)
-		if len(versions) == 1 {
-			return e.accept(t, versions[0], "session ended after the first version", sessionOver)
-		}
+	if d, accepted, err := s.exitAccepts(ctx, e, t); err != nil || accepted {
+		return d, err
 	}
 	if t.State == domain.Delivering {
 		return s.noteAgent(ctx, t, true)
@@ -226,7 +219,7 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Rep
 // first run, which ends on its publish. A first-run turn that ends with an error before any publish fails the task
 // with the agent's reason, since nothing wakes a stopped agent; one that ends without an error waits to be woken, which a free prompt does for domain.IdleDone before it is done. One
 // that ends with an error while the first version waits for its review accepts that version, as harnessExited does, and
-// so does the end of its review turn.
+// so does the end of its review turn. The end of a turn that published a version holdsForReview kept accepts it.
 func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	if t.State != domain.Running && t.State != domain.Delivering && t.State != domain.Done {
 		return decision{task: t}, nil
@@ -249,8 +242,13 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if err != nil {
 		return decision{}, err
 	}
+	v, held, err := s.heldVersion(ctx, e, t, versions)
 	var d decision
 	switch o, moves := turnMove(t, len(versions), fresh, r, e.idles(t)); {
+	case err != nil:
+		return decision{}, err
+	case held:
+		return e.acceptHeld(noted, v)
 	case t.ReviewPrompt != "" && len(versions) == 1:
 		return s.reviewTurnEnd(ctx, e, noted, versions[0], r)
 	case moves:

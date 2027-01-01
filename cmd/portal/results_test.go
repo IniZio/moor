@@ -174,9 +174,14 @@ func TestTheSameKeyIsTheSameVersionAndANewKeyIsANewOne(t *testing.T) {
 		t.Fatalf("first %+v, again %+v", first, again)
 	}
 	second := decodeReceipt(t, a.do(publishReq(id, tok, "k2", "ok", "<p>same</p>")))
-	if second.Version != 2 || second.State != "done" || second.URL == first.URL {
+	if second.Version != 2 || second.State != "running" || second.URL == first.URL {
 		t.Fatalf("a new run of the tool with the same page: %+v", second)
 	}
+	svc, db := a.tasks()
+	if _, err := svc.Report(context.Background(), domain.TaskID(id), task.Report{Kind: task.TurnEnded, Run: 1, Turn: 1}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the task done", stateIs(t, db, domain.TaskID(id), domain.Done))
 	late := decodeReceipt(t, a.do(publishReq(id, tok, "k3", "ok", "<p>late</p>")))
 	if late.Version != 3 || late.State != "done" {
 		t.Fatalf("a publish to the done task: %+v, want a third version", late)
@@ -269,9 +274,11 @@ func TestTheReviewPromptIsTypedOnceOnTwoReplicasAcrossARestart(t *testing.T) {
 		t.Fatalf("the task is %s while it waits for its second version", got.State)
 	}
 	second := decodeReceipt(t, other.do(publishReq(id, other.taskToken(id), "k2", "Five of five.", "<p>2</p>")))
-	if second.Version != 2 || second.State != "done" {
+	if second.Version != 2 || second.State != "running" {
 		t.Fatalf("the second version: %+v", second)
 	}
+	m.sessions.endTurn(id, 1)
+	eventually(t, "the task done", stateIs(t, db, tid, domain.Done))
 	if n := typedReviews(m); n != 1 {
 		t.Fatalf("the review prompt was typed %d times in all", n)
 	}
