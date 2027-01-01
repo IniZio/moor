@@ -116,7 +116,7 @@ func (r keptRig) setup(t *testing.T, task domain.TaskID, line string) string {
 
 func inTree(t *testing.T, box, script string) string {
 	t.Helper()
-	return sh(t, "docker", "exec", "-u", BoxUID, "-w", "/workspace/shop", box, "sh", "-c", script)
+	return sh(t, "docker", "exec", "-u", DefaultBoxUID, "-w", "/workspace/shop", box, "sh", "-c", script)
 }
 
 func holds(t *testing.T, box string, want map[string]string) {
@@ -150,7 +150,7 @@ func putBackOnce(t *testing.T, r keptRig) {
 		"stat -c %u node_modules/pkg/index.js":         "2000001000",
 		"stat -c %h node_modules/pkg/twin.js":          "2",
 		"stat -c %Y node_modules/pkg":                  "1000000000",
-		"stat -c %u .git/moor-kept conf":               BoxUID + "\n" + BoxUID,
+		"stat -c %u .git/moor-kept conf":               DefaultBoxUID + "\n" + DefaultBoxUID,
 		"ls notes.txt 2>/dev/null | wc -l":             "0",
 		"git status --porcelain":                       "",
 	})

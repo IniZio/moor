@@ -95,7 +95,7 @@ func boxesReadSkills(t *testing.T, d *Docker, task domain.TaskID, boxes ...strin
 	t.Helper()
 	for _, b := range boxes {
 		box := d.name(task, b)
-		if got := sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", "stat -c %a /skills/audit/list.sh && /skills/audit/list.sh"); got != "555\noutdated" {
+		if got := sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "sh", "-c", "stat -c %a /skills/audit/list.sh && /skills/audit/list.sh"); got != "555\noutdated" {
 			t.Errorf("%s runs /skills/audit/list.sh as %q, want its mode 555 and the script's output", b, got)
 		}
 		if out, err := exec.Command("docker", "exec", "-u", "0", box, "sh", "-c", "touch /skills/audit/new").CombinedOutput(); err == nil {
@@ -106,7 +106,7 @@ func boxesReadSkills(t *testing.T, d *Docker, task domain.TaskID, boxes ...strin
 
 func inApi(t *testing.T, d *Docker, box, script string) {
 	t.Helper()
-	sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", script)
+	sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "sh", "-c", script)
 }
 
 // reachedByName checks main reaches api by name from its shell and from a nested container, whose names the relay

@@ -176,7 +176,7 @@ type realKill struct {
 
 func (k realKill) inBox(script string) string {
 	k.t.Helper()
-	out, err := exec.CommandContext(k.g.ctx, "docker", "exec", "-u", docker.BoxUID, k.box, "sh", "-c", script).CombinedOutput()
+	out, err := exec.CommandContext(k.g.ctx, "docker", "exec", "-u", docker.DefaultBoxUID, k.box, "sh", "-c", script).CombinedOutput()
 	if err != nil {
 		k.t.Fatalf("in the Box, %q: %v: %s", script, err, out)
 	}

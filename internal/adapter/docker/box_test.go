@@ -66,8 +66,8 @@ func ownUID(t *testing.T, d *Docker, task domain.TaskID) {
 			uid = f[1]
 		}
 	}
-	if uid != BoxUID {
-		t.Fatalf("the agent's process runs as host uid %q, want the Box's own uid %s", uid, BoxUID)
+	if uid != DefaultBoxUID {
+		t.Fatalf("the agent's process runs as host uid %q, want the Box's own uid %s", uid, DefaultBoxUID)
 	}
 	noHostAccount(t, d, task)
 }

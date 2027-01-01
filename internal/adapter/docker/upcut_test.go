@@ -37,7 +37,7 @@ func TestAnUpAfterTheBoxRestartedBeforeItsHostsWereWrittenWritesThemOnce(t *test
 			t.Errorf("%q is in /etc/hosts %d times, want once:\n%s", line, n, hosts)
 		}
 	}
-	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/etc/hosts", "/tmp"); owner != BoxUID+"\n"+BoxUID {
-		t.Errorf("/etc/hosts and /tmp are owned by %q, want %s", owner, BoxUID)
+	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/etc/hosts", "/tmp"); owner != DefaultBoxUID+"\n"+DefaultBoxUID {
+		t.Errorf("/etc/hosts and /tmp are owned by %q, want %s", owner, DefaultBoxUID)
 	}
 }

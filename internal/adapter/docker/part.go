@@ -132,10 +132,14 @@ func (d *Docker) boxArgs(l layout) []string {
 	if l.golden != "" {
 		env = append(env, "-v", l.golden+":"+goldenDir+":ro")
 	}
-	return append(append(append(d.trustArgs(l, volBoxCA), env...),
+	args := append(append(d.trustArgs(l, volBoxCA), env...),
 		"--hostname", n(name.Part()), "--network", n(netInner), "--ip", l.boxIP, "--network-alias", string(name), "--init",
 		"--oom-score-adj", boxOOMScore, "--cpu-shares", boxCPUShares, "--memory", memory, "--memory-swap", memory,
-		"--device", "/dev/kvm", "--device", "/dev/net/tun",
+	)
+	if !d.cfg.NoKVM {
+		args = append(args, "--device", "/dev/kvm")
+	}
+	return append(append(args, "--device", "/dev/net/tun",
 		"--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined", "--security-opt", "systempaths=unconfined",
 		"-e", "DOCKER_TLS_CERTDIR=", "-e", "BOX_DNS="+l.innerIP(3),
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080",
@@ -208,14 +212,14 @@ func taskArgs(s Spec) []string {
 	return []string{"-e", "MOOR_PORTAL=" + s.Portal, "-e", "MOOR_TASK=" + string(s.Key.Task), "-e", "MOOR_TASK_TOKEN=" + taskPlaceholder}
 }
 
-func probe(p Part) []string {
+func (d *Docker) probe(p Part) []string {
 	switch kind(p) {
 	case BoxProxy, DeskProxy:
 		return []string{"nc", "-z", "127.0.0.1", "8080"}
 	case Relay:
 		return []string{"nc", "-z", "127.0.0.1", "8081"}
 	case Box:
-		return []string{"sh", "-c", "! command -v box-ready >/dev/null || exec box-ready; [ -f /run/user/" + BoxUID + "/redirect-ready ] && docker --host unix:///run/user/" + BoxUID + "/docker.sock version"}
+		return []string{"sh", "-c", "! command -v box-ready >/dev/null || exec box-ready; [ -f /run/user/" + d.uid() + "/redirect-ready ] && docker --host unix:///run/user/" + d.uid() + "/docker.sock version"}
 	case Desk:
 		return []string{"hc", "server", "status"}
 	}
@@ -249,17 +253,17 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 	return nil
 }
 
-// BoxUID is the uid the Box's processes run as on the host: root in the agent's user namespace, and no account on
+// DefaultBoxUID is the uid the Box's processes run as on the host: root in the agent's user namespace, and no account on
 // any usual host. It sits above the ranges systemd and LXD hand to containers and below 2^31, and the nested Docker's
 // subordinate uids follow it, so nothing in the Box runs as a person on the host.
-const BoxUID = "2000000000"
+const DefaultBoxUID = "2000000000"
 
 // giveToAgent gives the Box's /, /tmp, /etc/hosts, /etc/hostname, /etc/resolv.conf and /dev/kvm to the agent's uid, and adds
 // a line for each of hosts it lacks, so a second run changes nothing. Docker makes these root's, some at each start, and root outside the agent's user namespace
 // shows there as nobody, so a tool that checks who owns a path refuses it. /dev/kvm is the Box's own node, so its owner changes nothing on the host. BoxAddr is the Box's own loopback: the agent and its services reach each other there, and a nested
 // container reaches it through host-gateway, which the Box's dockerd points at the Box.
 func (d *Docker) giveToAgent(ctx context.Context, name string, hosts []domain.EtcHost) error {
-	args := []string{"exec", "-u", "0", name, "sh", "-c", "chown " + BoxUID + ":" + BoxUID + ` / /tmp /etc/hosts /etc/hostname /etc/resolv.conf && { [ ! -c /dev/kvm ] || chown ` + BoxUID + `:` + BoxUID + ` /dev/kvm; } && for l; do grep -qxF -- "$l" /etc/hosts || echo "$l" >> /etc/hosts; done`, "sh"}
+	args := []string{"exec", "-u", "0", name, "sh", "-c", "chown " + d.uid() + ":" + d.uid() + ` / /tmp /etc/hosts /etc/hostname /etc/resolv.conf && { [ ! -c /dev/kvm ] || chown ` + d.uid() + `:` + d.uid() + ` /dev/kvm; } && for l; do grep -qxF -- "$l" /etc/hosts || echo "$l" >> /etc/hosts; done`, "sh"}
 	for _, h := range hosts {
 		addr := h.Addr
 		if addr == domain.BoxAddr {
@@ -312,15 +316,18 @@ func (d *Docker) remove(ctx context.Context, kind string, names []string) error 
 
 // volumeInit is what the volume setup does to each volume, mounted at /<name>. The keys get the key the desk signs in to
 // the Box with, which lands under its final name last, so a run cut short leaves no half key behind.
-var volumeInit = map[string]string{
-	volKeys: `[ -f /keys/id ] || { rm -f /keys/new /keys/new.pub && ssh-keygen -q -t ed25519 -N "" -f /keys/new ` +
-		`&& mv /keys/new.pub /keys/id.pub && mv /keys/new /keys/id; } && chown -R ` + BoxUID + `:` + BoxUID + ` /keys`,
-	volWorkspace: "chown " + BoxUID + ":" + BoxUID + " /workspace",
-	volDesk:      "chown " + BoxUID + ":" + BoxUID + " /desk",
-	volShare:     "chown " + BoxUID + ":" + BoxUID + " /share",
-	volSkills:    "chown " + BoxUID + ":" + BoxUID + " /skills",
-	volBoxCA:     "chown 65534:65534 /boxca",
-	volDeskCA:    "chown 65534:65534 /deskca",
+func (d *Docker) volumeInit() map[string]string {
+	u := d.uid()
+	return map[string]string{
+		volKeys: `[ -f /keys/id ] || { rm -f /keys/new /keys/new.pub && ssh-keygen -q -t ed25519 -N "" -f /keys/new ` +
+			`&& mv /keys/new.pub /keys/id.pub && mv /keys/new /keys/id; } && chown -R ` + u + `:` + u + ` /keys`,
+		volWorkspace: "chown " + u + ":" + u + " /workspace",
+		volDesk:      "chown " + u + ":" + u + " /desk",
+		volShare:     "chown " + u + ":" + u + " /share",
+		volSkills:    "chown " + u + ":" + u + " /skills",
+		volBoxCA:     "chown 65534:65534 /boxca",
+		volDeskCA:    "chown 65534:65534 /deskca",
+	}
 }
 
 // initVolumes sets up the volumes s makes, and no other: a launch in a held Box leaves that Box's volumes as they are.
@@ -333,9 +340,10 @@ func (d *Docker) initVolumes(ctx context.Context, s Spec) error {
 	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, "init")...)
 	args = append(args, "--network", "none", "--user", "root", "--entrypoint", "sh")
 	var script []string
+	inits := d.volumeInit()
 	for _, v := range s.volumes() {
 		args = append(args, "-v", d.name(k.Task, v)+":/"+v)
-		script = append(script, volumeInit[v])
+		script = append(script, inits[v])
 	}
 	_, err := d.run(ctx, append(args, s.Images.Box, "-c", strings.Join(script, " && "))...)
 	return err
@@ -378,7 +386,7 @@ func (d *Docker) waitReady(ctx context.Context, l layout) error {
 // ready waits for the part p to answer its probe, and for the Box tells whether its memory guard is on.
 func (d *Docker) ready(ctx context.Context, s Spec, p Part) error {
 	name := d.name(s.Key.Task, string(p))
-	if err := d.waitPart(ctx, name, probe(p)); err != nil {
+	if err := d.waitPart(ctx, name, d.probe(p)); err != nil {
 		return err
 	}
 	if kind(p) == Box {

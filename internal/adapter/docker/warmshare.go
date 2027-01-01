@@ -37,8 +37,8 @@ for ns in $spaces; do
 	done
 done`
 
-func activeSnapshots(ctx context.Context, box string) (string, error) {
-	out, err := boxScript(ctx, box, activeScript)
+func (d *Docker) activeSnapshots(ctx context.Context, box string) (string, error) {
+	out, err := d.boxScript(ctx, box, activeScript)
 	if err != nil {
 		return "", fmt.Errorf("list the snapshots in use: %w", err)
 	}

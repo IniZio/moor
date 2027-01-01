@@ -35,6 +35,12 @@ type Images struct {
 // its own.
 type Config struct {
 	Prefix string
+	// DockerHost is the Docker daemon the adapter drives; empty is the runner's own environment.
+	DockerHost string
+	// UID is the uid the Box runs as; empty is DefaultBoxUID.
+	UID string
+	// NoKVM leaves /dev/kvm out of the Box.
+	NoKVM  bool
 	Images Images
 	Labels map[string]string
 }
@@ -246,6 +252,14 @@ var (
 	prefixRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,23}$`)
 	taskRE   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 )
+
+// uid is the uid the Box runs as.
+func (d *Docker) uid() string {
+	if d.cfg.UID != "" {
+		return d.cfg.UID
+	}
+	return DefaultBoxUID
+}
 
 func New(cfg Config) (*Docker, error) {
 	if !prefixRE.MatchString(cfg.Prefix) {

@@ -63,8 +63,8 @@ func (d *Docker) Place(ctx context.Context, k Key, im Images, p Place) (string, 
 	}
 	mount := domain.MirrorMount(p.Repo)
 	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, reader)...)
-	args = append(args, "--network", "none", "--user", BoxUID, "--entrypoint", "sh", "-e", "HOME=/tmp",
-		"-v", d.name(k.Task, volWorkspace)+":/workspace", "-v", domain.MirrorVolume(d.cfg.Prefix, BoxUID, p.Repo)+":"+mount+":ro",
+	args = append(args, "--network", "none", "--user", d.uid(), "--entrypoint", "sh", "-e", "HOME=/tmp",
+		"-v", d.name(k.Task, volWorkspace)+":/workspace", "-v", domain.MirrorVolume(d.cfg.Prefix, d.uid(), p.Repo)+":"+mount+":ro",
 		im.or(d.cfg.Images).Box, "-c", placeScript, "sh", mount, p.Commit, p.Dir)
 	out, err := d.run(ctx, append(args, p.Files...)...)
 	if err != nil {

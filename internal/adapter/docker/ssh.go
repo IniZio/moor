@@ -21,7 +21,7 @@ func (d *Docker) SSH(ctx context.Context, t domain.TaskID, n domain.BoxName, key
 	if err := checkTask(t); err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", d.name(t, n.Part()), "sh", "-c", sshJoin, "sh", key)
+	cmd := d.command(ctx, "exec", "-i", d.name(t, n.Part()), "sh", "-c", sshJoin, "sh", key)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("docker exec: %w", err)

@@ -40,10 +40,10 @@ func setupRuns(t *testing.T, d *Docker, task domain.TaskID) {
 	if err != nil || got != strings.Join(want, "\n") {
 		t.Fatalf("setup gave %q, %v, want the last 20 lines", got, err)
 	}
-	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/workspace/ran.txt"); owner != BoxUID {
-		t.Fatalf("the setup ran as user %s in /workspace, want the Box user %s", owner, BoxUID)
+	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/workspace/ran.txt"); owner != DefaultBoxUID {
+		t.Fatalf("the setup ran as user %s in /workspace, want the Box user %s", owner, DefaultBoxUID)
 	}
-	sh(t, "docker", "exec", "-u", BoxUID, box, "rm", "/workspace/ran.txt")
+	sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "rm", "/workspace/ran.txt")
 	again, err := d.Setup(ctx, task, domain.MainBox, "exit 9")
 	if err != nil || again != got {
 		t.Fatalf("a repeated setup gave %q, %v, want %q and no run", again, err, got)
@@ -63,7 +63,7 @@ func setupSessionEnv(t *testing.T, d *Docker, task domain.TaskID) {
 	box := d.name(task, string(Box))
 	resetSetup(t, box)
 	defer resetSetup(t, box)
-	defer sh(t, "docker", "exec", "-u", BoxUID, box, "rm", "-f", "/workspace/setup.env")
+	defer sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "rm", "-f", "/workspace/setup.env")
 	out, err := inBox(d, task, "printenv")
 	if err != nil {
 		t.Fatalf("printenv in a session: %v: %s", err, out)
@@ -140,12 +140,12 @@ func idsTo(name string) string {
 // sameUser shows the ids in /workspace/name are those an agent session runs as, root in the Box's user namespace.
 func sameUser(t *testing.T, d *Docker, task domain.TaskID, name string) {
 	t.Helper()
-	defer sh(t, "docker", "exec", "-u", BoxUID, d.name(task, string(Box)), "rm", "-f", "/workspace/"+name, "/workspace/agent.id")
+	defer sh(t, "docker", "exec", "-u", DefaultBoxUID, d.name(task, string(Box)), "rm", "-f", "/workspace/"+name, "/workspace/agent.id")
 	agent, err := inBox(d, task, idsTo("agent.id")+" && cat agent.id")
 	if err != nil || agent != "0\n0\n0:0" {
 		t.Fatalf("an agent session wrote %q, %v, want root's ids", agent, err)
 	}
-	if got := sh(t, "docker", "exec", "-u", BoxUID, d.name(task, string(Box)), "cat", "/workspace/"+name); got != agent {
+	if got := sh(t, "docker", "exec", "-u", DefaultBoxUID, d.name(task, string(Box)), "cat", "/workspace/"+name); got != agent {
 		t.Errorf("%s has %q, an agent session %q", name, got, agent)
 	}
 }

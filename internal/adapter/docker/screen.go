@@ -48,13 +48,13 @@ func (d *Docker) Screen(ctx context.Context, t domain.TaskID, n domain.BoxName, 
 	if _, err := rand.Read(mark); err != nil {
 		return nil, fmt.Errorf("screen: %w", err)
 	}
-	s := &screenExec{container: d.name(t, n.Part()), mark: "MOOR_SCREEN=" + hex.EncodeToString(mark)}
+	s := &screenExec{d: d, container: d.name(t, n.Part()), mark: "MOOR_SCREEN=" + hex.EncodeToString(mark)}
 	// Under -inetd and -q x11vnc sends its error output to /dev/null unless -o names a log.
 	vnc := "x11vnc -inetd -display \\:0 -nopw -q -o /dev/stderr -env " + s.mark
 	if !steer {
 		vnc += " -viewonly"
 	}
-	s.cmd = exec.Command("docker", "exec", "-i", s.container, "socat", "STDIO", "EXEC:"+vnc)
+	s.cmd = d.command(context.Background(), "exec", "-i", s.container, "socat", "STDIO", "EXEC:"+vnc)
 	s.cmd.Stderr = &s.stderr
 	var err error
 	if s.in, err = s.cmd.StdinPipe(); err != nil {
@@ -107,6 +107,7 @@ func firstOf(stderr, read string) string {
 }
 
 type screenExec struct {
+	d         *Docker
 	container string
 	// mark is in the command line of this viewer's socat and x11vnc only, so a kill by it ends them and no other.
 	mark   string
@@ -132,7 +133,7 @@ func (s *screenExec) Close() error {
 	s.once.Do(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), killWait)
 		defer cancel()
-		out, err := exec.CommandContext(ctx, "docker", "exec", s.container, "pkill", "-KILL", "-f", s.mark).CombinedOutput()
+		out, err := s.d.command(ctx, "exec", s.container, "pkill", "-KILL", "-f", s.mark).CombinedOutput()
 		var exit *exec.ExitError
 		if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
 			s.err = fmt.Errorf("end the screen's x11vnc: %w: %s", err, bytes.TrimSpace(out))

@@ -20,19 +20,19 @@ func TestATasksBoxCommitsAsTheStarterItsCheckoutNamed(t *testing.T) {
 		t.Fatalf("up: %v", err)
 	}
 	box := d.name(key.Task, string(Box))
-	sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", seedSource)
+	sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "sh", "-c", seedSource)
 	c := source
 	c.Name, c.Email = "kai-w", "1234567+kai-w@users.noreply.github.com"
 	if _, err := d.Checkout(context.Background(), key.Task, domain.MainBox, c); err != nil {
 		t.Fatal(err)
 	}
 	for key, want := range map[string]string{"user.name": c.Name, "user.email": c.Email} {
-		if got := sh(t, "docker", "exec", "-u", BoxUID, box, "git", "-C", "/workspace", "config", key); got != want {
+		if got := sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "git", "-C", "/workspace", "config", key); got != want {
 			t.Errorf("git config %s answers %q, want %q", key, got, want)
 		}
 	}
-	sh(t, "docker", "exec", "-u", BoxUID, box, "git", "-C", "/workspace", "commit", "--allow-empty", "-qm", "x")
-	if got := sh(t, "docker", "exec", "-u", BoxUID, box, "git", "-C", "/workspace", "log", "-1", "--format=%an <%ae>"); got != c.Name+" <"+c.Email+">" {
+	sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "git", "-C", "/workspace", "commit", "--allow-empty", "-qm", "x")
+	if got := sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "git", "-C", "/workspace", "log", "-1", "--format=%an <%ae>"); got != c.Name+" <"+c.Email+">" {
 		t.Errorf("the commit's author is %q", got)
 	}
 }

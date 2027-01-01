@@ -41,7 +41,7 @@ func TestARealTaskInAHeldBoxWorksInItsBoxAndItsStopLeavesTheBoxAndItsWork(t *tes
 	if n := len(running(t, prefix)); n != len(heldPartNames) {
 		t.Fatalf("%d containers run after t1's stop, want the held Box's %d", n, len(heldPartNames))
 	}
-	got, err := exec.Command("docker", "exec", "-u", docker.BoxUID, box, "cat", "/workspace/note.txt").CombinedOutput()
+	got, err := exec.Command("docker", "exec", "-u", docker.DefaultBoxUID, box, "cat", "/workspace/note.txt").CombinedOutput()
 	if err != nil || string(got) != "from-the-desk\n" {
 		t.Fatalf("after t1's stop the Box gave %v: %q, want the file the task wrote", err, got)
 	}

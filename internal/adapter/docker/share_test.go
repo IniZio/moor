@@ -25,14 +25,14 @@ func deskOnly(t *testing.T) (*Docker, domain.TaskID) {
 	name := d.name(task, string(Desk))
 	sh(t, "docker", "run", "-d", "--init", "--name", name, "--entrypoint", "sleep", testImages.Desk, "infinity")
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", name).Run() })
-	sh(t, "docker", "exec", "-u", "0", name, "sh", "-c", "mkdir -p /share && chown "+BoxUID+" /share")
+	sh(t, "docker", "exec", "-u", "0", name, "sh", "-c", "mkdir -p /share && chown "+DefaultBoxUID+" /share")
 	return d, task
 }
 
 // onDesk runs script in bash on the desk as its user.
 func onDesk(t *testing.T, d *Docker, task domain.TaskID, script string) string {
 	t.Helper()
-	return sh(t, "docker", "exec", "-u", BoxUID, d.name(task, string(Desk)), "bash", "-c", script)
+	return sh(t, "docker", "exec", "-u", DefaultBoxUID, d.name(task, string(Desk)), "bash", "-c", script)
 }
 
 func refusedWith(t *testing.T, err error, want string) {

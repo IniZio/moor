@@ -325,8 +325,8 @@ func standIn(t *testing.T, d *Docker, task domain.TaskID) {
 	if !ok {
 		t.Fatalf("stand-in wrote %q, want write as uid 0 in the namespace, 200 from the allowed host, a failed fetch with 403 from the blocked one", lines)
 	}
-	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/standin.txt"); owner != BoxUID {
-		t.Fatalf("the file the stand-in wrote is owned by %s outside the namespace, want the Box user %s", owner, BoxUID)
+	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/standin.txt"); owner != DefaultBoxUID {
+		t.Fatalf("the file the stand-in wrote is owned by %s outside the namespace, want the Box user %s", owner, DefaultBoxUID)
 	}
 	everyShellInTheBox(t, d, task)
 }
@@ -383,7 +383,7 @@ func specHostsInBox(t *testing.T, d *Docker, task domain.TaskID) {
 // agent, serves on the Box's loopback under it, and fetches that service from a nested container through host-gateway, as a compose
 // file's extra_hosts does, then checks ownUID.
 func rootInBox(t *testing.T, d *Docker, task domain.TaskID) {
-	owners := sh(t, "docker", "exec", "-u", BoxUID, d.name(task, string(Box)), "/home/rootless/.ssh/ns-shell", "-c",
+	owners := sh(t, "docker", "exec", "-u", DefaultBoxUID, d.name(task, string(Box)), "/home/rootless/.ssh/ns-shell", "-c",
 		"stat -c '%U %n' / /tmp /etc/hosts /etc/hostname /etc/resolv.conf")
 	if strings.Count(owners, "root /") != 5 {
 		t.Fatalf("in the agent's shell a system path a tool checks is not root's, so the tool refuses it:\n%s", owners)

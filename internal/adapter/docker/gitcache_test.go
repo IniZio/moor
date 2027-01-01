@@ -176,7 +176,7 @@ func upForMirror(t *testing.T, d *Docker, f *mirrorForge, tasks ...domain.TaskID
 	t.Helper()
 	portal := readPortal(t, f.host)
 	t.Cleanup(func() {
-		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, BoxUID, mirrorRepo)).CombinedOutput()
+		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, DefaultBoxUID, mirrorRepo)).CombinedOutput()
 	})
 	var wg sync.WaitGroup
 	errs := make([]error, len(tasks))
@@ -206,11 +206,11 @@ func fill(d *Docker, f *mirrorForge, task domain.TaskID, lim domain.GitCacheLimi
 // inMirror runs a shell script in the mirror as the Box user, with the volume read-only unless rw.
 func inMirror(t *testing.T, d *Docker, rw bool, script string) (string, error) {
 	t.Helper()
-	mount := domain.MirrorVolume(d.cfg.Prefix, BoxUID, mirrorRepo) + ":/m"
+	mount := domain.MirrorVolume(d.cfg.Prefix, DefaultBoxUID, mirrorRepo) + ":/m"
 	if !rw {
 		mount += ":ro"
 	}
-	out, err := exec.Command("docker", "run", "--rm", "--name", d.cfg.Prefix+"-peek-"+randomHex(), "--network", "none", "--user", BoxUID,
+	out, err := exec.Command("docker", "run", "--rm", "--name", d.cfg.Prefix+"-peek-"+randomHex(), "--network", "none", "--user", DefaultBoxUID,
 		"-v", mount, "-w", "/m", "--entrypoint", "sh", testImages.Box, "-c", script).CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
@@ -356,7 +356,7 @@ func holdLock(t *testing.T, d *Docker) string {
 	t.Helper()
 	name := d.cfg.Prefix + "-holder"
 	t.Cleanup(func() { _, _ = exec.Command("docker", "rm", "-f", name).CombinedOutput() })
-	sh(t, "docker", "run", "-d", "--name", name, "--network", "none", "--user", BoxUID, "-v", domain.MirrorVolume(d.cfg.Prefix, BoxUID, mirrorRepo)+":/m",
+	sh(t, "docker", "run", "-d", "--name", name, "--network", "none", "--user", DefaultBoxUID, "-v", domain.MirrorVolume(d.cfg.Prefix, DefaultBoxUID, mirrorRepo)+":/m",
 		"--entrypoint", "sh", testImages.Box, "-c", "exec 9>>/m/"+domain.GitCacheLockFile+"; flock 9; touch /tmp/held; exec sleep 600")
 	waitFor(t, "the lock taken", func() bool { return exec.Command("docker", "exec", name, "test", "-f", "/tmp/held").Run() == nil })
 	return name
@@ -381,7 +381,7 @@ func TestTwoStartsTogetherMakeOneFillAndAMirrorInUseIsBusyAndKept(t *testing.T) 
 	f := newMirrorForge(t)
 	tasks := []domain.TaskID{"gc3", "gc4"}
 	upForMirror(t, d, f, tasks...)
-	if err := d.ensureMirrorVolume(context.Background(), mirrorRepo, domain.MirrorVolume(d.cfg.Prefix, BoxUID, mirrorRepo), testImages.Box); err != nil {
+	if err := d.ensureMirrorVolume(context.Background(), mirrorRepo, domain.MirrorVolume(d.cfg.Prefix, DefaultBoxUID, mirrorRepo), testImages.Box); err != nil {
 		t.Fatal(err)
 	}
 	holder := holdLock(t, d)
@@ -412,11 +412,11 @@ func TestTwoStartsTogetherMakeOneFillAndAMirrorInUseIsBusyAndKept(t *testing.T) 
 
 	stopped := d.cfg.Prefix + "-stopped"
 	t.Cleanup(func() { _, _ = exec.Command("docker", "rm", "-f", stopped).CombinedOutput() })
-	sh(t, "docker", "create", "--name", stopped, "-v", domain.MirrorVolume(d.cfg.Prefix, BoxUID, mirrorRepo)+":/m:ro", testImages.Box)
+	sh(t, "docker", "create", "--name", stopped, "-v", domain.MirrorVolume(d.cfg.Prefix, DefaultBoxUID, mirrorRepo)+":/m:ro", testImages.Box)
 	assertRemoval(t, d, "a mirror a stopped container mounts", 1, 0)
 	sh(t, "docker", "rm", stopped)
 	assertRemoval(t, d, "an idle mirror", 0, 1)
-	if listed, err := d.ListGitCache(context.Background()); err != nil || len(listed) != 0 || exists("volume", domain.MirrorVolume(d.cfg.Prefix, BoxUID, mirrorRepo)) {
+	if listed, err := d.ListGitCache(context.Background()); err != nil || len(listed) != 0 || exists("volume", domain.MirrorVolume(d.cfg.Prefix, DefaultBoxUID, mirrorRepo)) {
 		t.Errorf("after removal listed %+v, %v", listed, err)
 	}
 }

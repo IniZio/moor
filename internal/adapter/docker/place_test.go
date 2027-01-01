@@ -21,7 +21,7 @@ func TestAReaderAPlacementAndABoxShareOneRepositorysTreeAndTheCheckoutWins(t *te
 	repo := domain.Repo{Host: domain.RepoHost(h.host), Path: "example-org/app"}
 	t.Cleanup(func() {
 		_ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99})
-		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, BoxUID, repo)).CombinedOutput()
+		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, DefaultBoxUID, repo)).CombinedOutput()
 	})
 	if err := d.Up(context.Background(), Spec{Key: key, Portal: readPortal(t, h.host, "example-org/lib"), BoxToken: "box.t", DeskToken: "desk.t"}); err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestPlaceWritesTheFilesTheMirrorHoldsAndListsThemForTheHarness(t *testing.T
 	repo := domain.Repo{Host: domain.RepoHost(h.host), Path: "example-org/app"}
 	t.Cleanup(func() {
 		_ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99})
-		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, BoxUID, repo)).CombinedOutput()
+		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, DefaultBoxUID, repo)).CombinedOutput()
 	})
 	if err := d.Up(context.Background(), Spec{Key: key, Portal: readPortal(t, h.host, "example-org/lib"), BoxToken: "box.t", DeskToken: "desk.t", NoBox: true}); err != nil {
 		t.Fatal(err)

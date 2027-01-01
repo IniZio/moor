@@ -64,7 +64,7 @@ func limitedTo1G(t *testing.T, box string, n *notes) func(phase, detail string) 
 func guarded(t *testing.T, d *Docker, task domain.TaskID, box string) {
 	t.Helper()
 	out := sh(t, "docker", "exec", "-u", "0", box, "sh", "-c", `cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/work/memory.max \
-/sys/fs/cgroup/cgroup.subtree_control /proc/$(cat /run/user/`+BoxUID+`/docker.pid)/cgroup`)
+/sys/fs/cgroup/cgroup.subtree_control /proc/$(cat /run/user/`+DefaultBoxUID+`/docker.pid)/cgroup`)
 	f := strings.Fields(out)
 	if len(f) != 4 {
 		t.Fatalf("the memory groups of %s: %q, want the Box's limit, work's, the controllers and dockerd's group", box, out)
@@ -115,7 +115,7 @@ func TestEveryWayABoxComesUpSplitsItsMemoryBeforeItsCommandsRun(t *testing.T) {
 	t.Log("after a sleep and a wake")
 	guarded(t, d, key.Task, box)
 
-	sh(t, "docker", "exec", "-u", "0", box, "sh", "-c", "kill $(cat /run/user/"+BoxUID+"/docker.pid)")
+	sh(t, "docker", "exec", "-u", "0", box, "sh", "-c", "kill $(cat /run/user/"+DefaultBoxUID+"/docker.pid)")
 	stopped(t, box)
 	if _, err := d.StartBox(ctx, key, domain.MainBox, nil, nil); err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestEveryCommandOfTheTaskRunsInWorkAndWhatKeepsTheBoxRunsInSys(t *testing.T
 	if out, err := inBox(d, key.Task, "docker run -d --name idle --entrypoint /usr/bin/sleep "+boxImage+" 6001 && docker exec -d idle /usr/bin/sleep 6002"); err != nil {
 		t.Fatalf("start a nested container: %v: %s", err, out)
 	}
-	sh(t, "docker", "exec", "-u", BoxUID, box, "git", "init", "-q", "/workspace")
+	sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "git", "init", "-q", "/workspace")
 	if _, err := d.StartExec(ctx, key.Task, domain.MainBox, "", "sleep 6003"); err != nil {
 		t.Fatal(err)
 	}
@@ -196,11 +196,11 @@ func TestEveryCommandOfTheTaskRunsInWorkAndWhatKeepsTheBoxRunsInSys(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	look, err := boxScript(ctx, box, "cat /proc/self/cgroup")
+	look, err := d.boxScript(ctx, box, "cat /proc/self/cgroup")
 	if err != nil {
 		t.Fatal(err)
 	}
-	moved := sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", IntoWork+"; cat /proc/self/cgroup")
+	moved := sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "sh", "-c", IntoWork+"; cat /proc/self/cgroup")
 	for _, c := range []struct{ what, got, want string }{
 		{"a nested container", groupOf(t, box, "^/usr/bin/[s]leep 6001$"), "0::/work"},
 		{"a docker exec into it", groupOf(t, box, "^/usr/bin/[s]leep 6002$"), "0::/work"},
@@ -246,7 +246,7 @@ func TestACommandCannotLeaveWorkAndAProcessOutsideItStillDiesAtTheBoxsLimit(t *t
 	if err := d.Up(ctx, Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", Note: limitedTo1G(t, box, &notes{})}); err != nil {
 		t.Fatal(err)
 	}
-	n, err := d.StartExec(ctx, key.Task, domain.MainBox, "", `m=/proc/$(cat /run/user/`+BoxUID+`/docker.pid)/root/sys/fs/cgroup
+	n, err := d.StartExec(ctx, key.Task, domain.MainBox, "", `m=/proc/$(cat /run/user/`+DefaultBoxUID+`/docker.pid)/root/sys/fs/cgroup
 for f in cgroup.procs sys/cgroup.procs; do echo $$ 2>/dev/null >$m/$f && echo "moved by $f" || echo "refused $f"; done
 echo max 2>/dev/null >$m/work/memory.max && echo "raised work's limit" || echo "refused work/memory.max"
 tail -n 1 /proc/self/cgroup`)
@@ -255,7 +255,7 @@ tail -n 1 /proc/self/cgroup`)
 	}
 	execEnd(t, d, key.Task, n)
 	want := "refused cgroup.procs\nrefused sys/cgroup.procs\nrefused work/memory.max\n0::/work"
-	if got := strings.TrimSpace(logged("exec", "-u", BoxUID, box, "cat", execBase(domain.MainBox, n)+".log")); got != want {
+	if got := strings.TrimSpace(logged("exec", "-u", DefaultBoxUID, box, "cat", execBase(domain.MainBox, n)+".log")); got != want {
 		t.Errorf("a command that tries to leave work printed:\n%s\nwant:\n%s", got, want)
 	}
 
@@ -263,7 +263,7 @@ tail -n 1 /proc/self/cgroup`)
 	before := others(t, d, key.Task)
 	eatCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(eatCtx, "docker", "exec", "-u", BoxUID, box, "sh", "-c", "tail -n 1 /proc/self/cgroup; exec tail /dev/zero").CombinedOutput()
+	out, err := exec.CommandContext(eatCtx, "docker", "exec", "-u", DefaultBoxUID, box, "sh", "-c", "tail -n 1 /proc/self/cgroup; exec tail /dev/zero").CombinedOutput()
 	t.Logf("a process in sys ate the Box's memory: %v; the Box runs: %s", err, sh(t, "docker", "inspect", "-f", "{{.State.Running}}", box))
 	if err == nil || eatCtx.Err() != nil || !strings.HasPrefix(string(out), "0::/sys") {
 		t.Errorf("the eater in sys ended %v, context %v, and printed %q, want it killed in sys", err, eatCtx.Err(), out)
@@ -309,7 +309,7 @@ func TestABoxWhoseMemoryCannotBeSplitStartsAsBeforeAndItsRowSaysWhy(t *testing.T
 			"memory guard: off on this host, as the Box's limit of 768 MiB is under 1.0 GiB",
 		},
 		{
-			"noexec", "docker exec -u " + BoxUID + " BOX ln -sf /nowhere/ok /run/user/" + BoxUID + "/memory-guard-ok",
+			"noexec", "docker exec -u " + DefaultBoxUID + " BOX ln -sf /nowhere/ok /run/user/" + DefaultBoxUID + "/memory-guard-ok",
 			"memory guard: off on this host, as docker exec failed once the Box's memory was split, so the split was taken down",
 		},
 		{
@@ -366,7 +366,7 @@ func startsUnsplit(t *testing.T, d *Docker, portal string, task domain.TaskID, b
 // on for children, and the Box's Docker and a command of the desk in the Box's own group.
 func unsplit(t *testing.T, d *Docker, task domain.TaskID, box string) {
 	t.Helper()
-	tree := sh(t, "docker", "exec", "-u", "0", box, "sh", "-c", `find /sys/fs/cgroup -mindepth 1 -type d; echo "controllers [$(cat /sys/fs/cgroup/cgroup.subtree_control)]"; tail -n 1 /proc/$(cat /run/user/`+BoxUID+`/docker.pid)/cgroup`)
+	tree := sh(t, "docker", "exec", "-u", "0", box, "sh", "-c", `find /sys/fs/cgroup -mindepth 1 -type d; echo "controllers [$(cat /sys/fs/cgroup/cgroup.subtree_control)]"; tail -n 1 /proc/$(cat /run/user/`+DefaultBoxUID+`/docker.pid)/cgroup`)
 	if tree != "controllers []\n0::/" {
 		t.Errorf("the group tree of %s without the guard:\n%s\nwant no child group, no controller and dockerd in 0::/", box, tree)
 	}
@@ -380,7 +380,7 @@ func unsplit(t *testing.T, d *Docker, task domain.TaskID, box string) {
 func readyInside(t *testing.T, box string) {
 	t.Helper()
 	for range 600 {
-		if exec.Command("docker", "exec", box, "test", "-S", "/run/user/"+BoxUID+"/docker.sock").Run() == nil {
+		if exec.Command("docker", "exec", box, "test", "-S", "/run/user/"+DefaultBoxUID+"/docker.sock").Run() == nil {
 			return
 		}
 		time.Sleep(200 * time.Millisecond)

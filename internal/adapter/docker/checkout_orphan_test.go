@@ -60,7 +60,7 @@ func oneCommitForge(t *testing.T) (host, url, tip string, held <-chan struct{}, 
 // leaveRunning ends a checkout's exec once it reached the forge, as a restarted runner's ends, so it runs on in the Box.
 func leaveRunning(t *testing.T, box string, c Checkout, held <-chan struct{}) {
 	t.Helper()
-	earlier := exec.Command("docker", checkoutArgs(box, c)...)
+	earlier := exec.Command("docker", (&Docker{}).checkoutArgs(box, c)...)
 	if err := earlier.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestACheckoutWaitsForOneAnEarlierRunnerLeftRunningInTheBox(t *testing.T) {
 	if err := <-got; err != nil || what != "main at "+tip {
 		t.Fatalf("the checkout gave %q, %v, want main at %s", what, err, tip)
 	}
-	if out := sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", "cd /workspace && git status --porcelain && cat data.txt"); out != "app text" {
+	if out := sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "sh", "-c", "cd /workspace && git status --porcelain && cat data.txt"); out != "app text" {
 		t.Fatalf("the work tree after both runs: %q", out)
 	}
 	for want := 1; want <= 2; want++ {
