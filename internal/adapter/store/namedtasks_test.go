@@ -93,7 +93,7 @@ func TestNamedTasksGoWithTheirSession(t *testing.T) {
 	if _, err := s.NameTask(ctx, "nobody", 0, "Fix", "", namedOn); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("naming in a session with no row gave %v, want ErrNotFound", err)
 	}
-	if _, err := s.db.Exec(ctx, "DELETE FROM tasks WHERE id = 't1'"); err != nil {
+	if _, err := s.db.Exec(ctx, "DELETE FROM task_events WHERE task_id = 't1'; DELETE FROM tasks WHERE id = 't1'"); err != nil {
 		t.Fatal(err)
 	}
 	if got := namedCount(t, s, "true"); got != 0 {

@@ -54,9 +54,9 @@ func RunNamedTasks(t *testing.T, fresh func(t *testing.T) NamedTaskSubject) {
 
 var namedAt = time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
 
-func named(t *testing.T, s NamedTaskStore, session domain.TaskID, number int, title, ask string, after time.Duration) domain.NamedTask {
+func named(t *testing.T, s NamedTaskStore, session domain.TaskID, number int, title string, after time.Duration) domain.NamedTask {
 	t.Helper()
-	got, err := s.NameTask(context.Background(), session, number, title, ask, namedAt.Add(after))
+	got, err := s.NameTask(context.Background(), session, number, title, "ask of "+title, namedAt.Add(after))
 	if err != nil {
 		t.Fatalf("name %q in %s: %v", title, session, err)
 	}
@@ -88,7 +88,7 @@ func namedNone(t *testing.T, s NamedTaskStore) {
 }
 
 func namedNext(t *testing.T, s NamedTaskStore) {
-	a, b := named(t, s, "t1", 0, "A", "", 0), named(t, s, "t1", 0, "B", "", 0)
+	a, b := named(t, s, "t1", 0, "A", 0), named(t, s, "t1", 0, "B", 0)
 	if a.Number != 1 || b.Number != 2 || a.Session != "t1" {
 		t.Fatalf("numbered %d and %d in %q, want 1 and 2 in t1", a.Number, b.Number, a.Session)
 	}
@@ -98,16 +98,16 @@ func namedNext(t *testing.T, s NamedTaskStore) {
 }
 
 func namedUpsert(t *testing.T, s NamedTaskStore) {
-	named(t, s, "t1", 0, "Fix", "the button", 0)
-	got := named(t, s, "t1", 1, "Fix login", "the button and the form", time.Hour)
+	named(t, s, "t1", 0, "Fix", 0)
+	got := named(t, s, "t1", 1, "Fix login", time.Hour)
 	list := namedList(t, s, "t1")
-	if len(list) != 1 || list[0] != got || got.Title != "Fix login" || got.Ask != "the button and the form" || !got.NamedAt.Equal(namedAt) || got.Done() {
+	if len(list) != 1 || list[0] != got || got.Title != "Fix login" || got.Ask != "ask of Fix login" || !got.NamedAt.Equal(namedAt) || got.Done() {
 		t.Fatalf("got %+v, listed %+v, want one open task named at the first time", got, list)
 	}
 }
 
 func namedDoneTwice(t *testing.T, s NamedTaskStore) {
-	named(t, s, "t1", 0, "Fix", "", 0)
+	named(t, s, "t1", 0, "Fix", 0)
 	finished(t, s, "t1", 1, "fixed", time.Hour)
 	got := finished(t, s, "t1", 1, "fixed for good", 2*time.Hour)
 	if !got.Done() || !got.DoneAt.Equal(namedAt.Add(time.Hour)) || got.Result != "fixed for good" {
@@ -116,9 +116,9 @@ func namedDoneTwice(t *testing.T, s NamedTaskStore) {
 }
 
 func namedReopen(t *testing.T, s NamedTaskStore) {
-	named(t, s, "t1", 0, "Fix", "", 0)
+	named(t, s, "t1", 0, "Fix", 0)
 	finished(t, s, "t1", 1, "fixed", time.Hour)
-	got := named(t, s, "t1", 1, "Fix", "one more thing", 2*time.Hour)
+	got := named(t, s, "t1", 1, "Fix", 2*time.Hour)
 	if got.Done() || got.Result != "" || len(namedList(t, s, "t1")) != 1 {
 		t.Fatalf("named again %+v, want it open with no result", got)
 	}
@@ -129,7 +129,7 @@ func namedRefused(t *testing.T, s NamedTaskStore) {
 	if _, err := s.NameTask(ctx, "t1", 0, " ", "", namedAt); !errors.Is(err, domain.ErrBadNamedTask) {
 		t.Errorf("a blank title gave %v", err)
 	}
-	named(t, s, "t1", 0, "Fix", "", 0)
+	named(t, s, "t1", 0, "Fix", 0)
 	if _, err := s.FinishNamedTask(ctx, "t1", 1, " ", "", namedAt); !errors.Is(err, domain.ErrBadNamedTask) {
 		t.Errorf("a blank result gave %v", err)
 	}
@@ -139,8 +139,8 @@ func namedRefused(t *testing.T, s NamedTaskStore) {
 }
 
 func namedApart(t *testing.T, s NamedTaskStore) {
-	named(t, s, "t1", 0, "One", "", 0)
-	if two := named(t, s, "t2", 0, "Two", "", 0); two.Number != 1 {
+	named(t, s, "t1", 0, "One", 0)
+	if two := named(t, s, "t2", 0, "Two", 0); two.Number != 1 {
 		t.Errorf("t2 numbered its first task %d, want 1", two.Number)
 	}
 	if one, two := namedList(t, s, "t1"), namedList(t, s, "t2"); len(one) != 1 || one[0].Title != "One" || len(two) != 1 || two[0].Title != "Two" {
