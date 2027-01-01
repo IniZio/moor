@@ -1,0 +1,21 @@
+Description: Run an icon's command in a grandchild, keep the desktop in the original process
+ "if (pid=fork() != 0)" assigns the comparison to pid, so the original idesk
+ process ran the icon's command and the forked child carried on as the desktop.
+ Whatever started idesk then watched the launched program instead of it.
+Author: moor
+Forwarded: no
+
+---
+--- idesk-0.7.5.orig/src/XDesktopContainer.cpp
++++ idesk-0.7.5/src/XDesktopContainer.cpp
+@@ -590,7 +590,9 @@
+ {
+      pid_t pid;   
+     //fork and execute program
+-    if (pid=fork() != 0) { //Primer proceso hijo
++    if ((pid = fork()) == 0) { //Primer proceso hijo
++	if (fork() != 0)
++		_exit(0); //the program runs in a grandchild, so the desktop waits for nothing
+ #ifdef HAVE_STARTUP_NOTIFICATION
+ 	    if (sn_context != NULL)
+ 		     sn_launcher_context_setup_child_process (sn_context);
