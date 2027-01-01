@@ -57,7 +57,7 @@ func parse(args []string) (config, error) {
 	fs.StringVar(&cfg.dir, "dir", "/var/lib/moor", "where the VM's disk and sockets live, the pod's volume")
 	fs.StringVar(&cfg.kernel, "kernel", "/opt/boxvm/vmlinux", "guest kernel")
 	fs.StringVar(&cfg.image, "image", "/opt/boxvm/rootfs.ext4.zst", "compressed guest disk, unpacked to -dir when absent")
-	fs.Int64Var(&cfg.diskSize, "disk-size", 20<<30, "bytes the guest disk grows to")
+	fs.Int64Var(&cfg.diskSize, "disk-size", 0, "bytes the guest disk grows to; 0 fits it to the free space of the -dir volume, less 5%")
 	fs.IntVar(&cfg.cpus, "cpus", 0, "guest vCPUs; 0 is the pod's CPU limit, rounded up")
 	fs.StringVar(&cfg.memory, "memory", "", "guest memory; empty is the pod's memory limit less the VMM's headroom")
 	fs.DurationVar(&cfg.grace, "grace", 25*time.Second, "how long the guest may take to power off after SIGTERM")
