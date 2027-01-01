@@ -53,7 +53,7 @@ func run(args []string, stderr io.Writer) int {
 func parse(args []string) (config, error) {
 	var cfg config
 	fs := flag.NewFlagSet("moor-vmhost", flag.ContinueOnError)
-	fs.StringVar(&cfg.dir, "dir", "/var/lib/moor-vm", "where the VM's disk and sockets live, the pod's volume")
+	fs.StringVar(&cfg.dir, "dir", "/var/lib/moor", "where the VM's disk and sockets live, the pod's volume")
 	fs.StringVar(&cfg.kernel, "kernel", "/opt/boxvm/vmlinux", "guest kernel")
 	fs.StringVar(&cfg.image, "image", "/opt/boxvm/rootfs.ext4.zst", "compressed guest disk, unpacked to -dir when absent")
 	fs.Int64Var(&cfg.diskSize, "disk-size", 20<<30, "bytes the guest disk grows to")
