@@ -51,8 +51,8 @@ type Peers interface {
 	TypeAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error)
 }
 
-// sayAt is how a line reaches the replica that holds its task's link: one of the Peers methods.
-type sayAt func(ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error)
+// sayAt is how a line reaches the replica that holds its task's link: one of the Peers methods, taken only when it does.
+type sayAt func(p Peers, ctx context.Context, holder string, id domain.TaskID, by domain.Person, text string) (bool, error)
 
 // Asks is the asks of a task whose answers are typed.
 type Asks interface {

@@ -26,7 +26,7 @@ func (s *Service) Deliver(ctx context.Context, a domain.Ask, by domain.Person) (
 		return a, fmt.Errorf("claim ask %d: %w", a.ID, err)
 	}
 	line := a.AnswerLine()
-	_, err = s.reach(ctx, a.Task, by, line, s.d.Peers.TypeAt, func() (bool, error) {
+	_, err = s.reach(ctx, a.Task, by, line, Peers.TypeAt, func() (bool, error) {
 		return s.typeMoors(ctx, a.Task, by, line, fmt.Sprintf("The answer to ask %d", a.ID))
 	})
 	if err == nil {

@@ -19,7 +19,7 @@ func WaitsStart(s domain.State) bool { return s == domain.Queued || s == domain.
 // Say types a person's line here or through the replica that holds the link, and says whether the runner held it for
 // an agent not ready for input; its error reads as why it failed.
 func (s *Service) Say(ctx context.Context, id domain.TaskID, by domain.Person, text string) (bool, error) {
-	return s.reach(ctx, id, by, text, s.d.Peers.SayAt, func() (bool, error) {
+	return s.reach(ctx, id, by, text, Peers.SayAt, func() (bool, error) {
 		_, held, err := s.SayHere(ctx, id, by, text)
 		return held, err
 	})
@@ -129,7 +129,7 @@ func (s *Service) HandHeld(ctx context.Context, id domain.TaskID, d domain.Messa
 func (s *Service) reach(ctx context.Context, id domain.TaskID, by domain.Person, text string, there sayAt, here func() (bool, error)) (bool, error) {
 	holder, ours, err := s.d.Lines.TermHolder(ctx, id)
 	if err == nil && !ours {
-		return there(ctx, holder, id, by, text)
+		return there(s.d.Peers, ctx, holder, id, by, text)
 	}
 	held := false
 	if err == nil {
