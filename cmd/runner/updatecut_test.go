@@ -169,19 +169,19 @@ func TestABoxStartCutByAnUpdateIsLoggedAsCutNotFailed(t *testing.T) {
 		t.Fatal("the Box start the restart cut answered as done")
 	}
 	close(g.host.setupGate)
-	var cutLines, failed int
-	for _, l := range strings.Split(logged.String(), "\n") {
-		if !strings.Contains(l, "op="+string(wire.KindBoxStart)) {
-			continue
-		}
-		if strings.Contains(l, "op failed") {
-			failed++
-		}
-		if strings.Contains(l, "level=INFO") && strings.Contains(l, "cut by the restart for an update") {
-			cutLines++
-		}
-	}
+	failed, cutLines := boxStartLines(logged.String(), "op failed"), boxStartLines(logged.String(), "level=INFO msg=\"cut by the restart for an update")
 	if failed != 0 || cutLines != 1 {
 		t.Fatalf("the cut box.start logged %d failed and %d cut lines, want none failed and one cut:\n%s", failed, cutLines, logged)
 	}
+}
+
+// boxStartLines counts the log lines of box.start ops that hold what.
+func boxStartLines(logged, what string) int {
+	n := 0
+	for _, l := range strings.Split(logged, "\n") {
+		if strings.Contains(l, "op="+string(wire.KindBoxStart)) && strings.Contains(l, what) {
+			n++
+		}
+	}
+	return n
 }

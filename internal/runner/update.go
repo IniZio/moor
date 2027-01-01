@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"io"
 	"time"
@@ -59,6 +60,15 @@ func (r *Runner) update(st Stream) error {
 	r.cfg.Log.Info("updated, restarting", "build", u.Build)
 	r.restart(ErrUpdated)
 	return nil
+}
+
+// opFailed logs an op that failed. One the restart for an update cut is no failure: the portal asks again on the next link.
+func (r *Runner) opFailed(op wire.Kind, err error) {
+	if errors.Is(context.Cause(r.ctx), ErrUpdated) {
+		r.cfg.Log.Info("cut by the restart for an update; the portal asks again on the next link", "op", op, "err", err)
+		return
+	}
+	r.cfg.Log.Warn("op failed", "op", op, "err", err)
 }
 
 // updateFirst swaps in the build the welcome names before the link serves anything, so a deploy that brings a new build
