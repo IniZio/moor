@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/IniZio/moor/internal/warm"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -22,7 +22,7 @@ func (h host) RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveRep
 }
 
 func (h host) RemoveUnrecorded(ctx context.Context, known []string) ([]wire.WarmGone, error) {
-	got, err := h.d.RemoveUnrecorded(ctx, known, time.Now().Add(-warm.KeepUnused))
+	got, err := h.d.RemoveUnrecorded(ctx, known, time.Now().Add(-domain.WarmKeepUnused))
 	var out []wire.WarmGone
 	for _, g := range got {
 		out = append(out, wire.WarmGone{Key: g.Key, Image: g.Image, Volume: g.Volume, ImageBytes: g.ImageBytes, VolumeBytes: g.VolumeBytes})

@@ -183,7 +183,7 @@ func TestAllOfARepositorysStatesGoADayAfterItsLastTaskOnTheMachineAndAnotherMach
 	k := map[domain.RunnerID]string{"m1": r.built("m1", "").Row.Key}
 	r.built("m1", "")
 	k["m2"] = r.built("m2", "").Row.Key
-	r.clock.Advance(warm.KeepUnused - time.Hour)
+	r.clock.Advance(domain.WarmKeepUnused - time.Hour)
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m2", true)
 	r.clock.Advance(2 * time.Hour)
 
@@ -208,7 +208,7 @@ func TestAStateStaysWhenATaskOfItsRepositoryRanThereWithinADay(t *testing.T) {
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.built("m1", "")
-	r.clock.Advance(warm.KeepUnused + time.Hour)
+	r.clock.Advance(domain.WarmKeepUnused + time.Hour)
 	r.mem.Ran(shop, "m1", r.clock.Now().Add(-time.Hour))
 	rm := &removal{}
 	r.tidy("m1", false, rm)

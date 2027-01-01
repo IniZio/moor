@@ -19,7 +19,7 @@ type WarmState struct {
 type WarmRemove struct {
 	Keys []string `json:"keys,omitempty"`
 	// Known, when set, names every key the portal has a warm row for on the machine or a start under way holds. The
-	// runner then also removes the warm states of every other key whose objects are older than warm.KeepUnused and that
+	// runner then also removes the warm states of every other key whose objects are older than domain.WarmKeepUnused and that
 	// no container uses. Unset, the runner removes no state for want of a row. It goes to runners of ProtoWarmKnown on.
 	Known *[]string `json:"known,omitempty"`
 }

@@ -260,7 +260,7 @@ type Host interface {
 	// uses, which it names as busy, and one it failed to remove, which it names as failed with the error. It also clears
 	// what a warm build that died left. A repeat removes nothing more.
 	RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error)
-	// RemoveUnrecorded removes the warm state of every key not in known once it is older than warm.KeepUnused and no
+	// RemoveUnrecorded removes the warm state of every key not in known once it is older than domain.WarmKeepUnused and no
 	// container uses it, and names those that went. It removes nothing while a warm build or save runs.
 	RemoveUnrecorded(ctx context.Context, known []string) ([]wire.WarmGone, error)
 	// Resumed records in the Box that a start of f carries on after a runner restart, and gives how many times it did.

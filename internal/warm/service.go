@@ -20,10 +20,6 @@ import (
 // BuildWindow is how long after its last task there a repository keeps being built on a machine, so a push builds it.
 const BuildWindow = 30 * 24 * time.Hour
 
-// KeepUnused is how long a warm state stays on a machine unused: after its repository's last task there and after its
-// own save. It is also the age past which a machine removes warm objects that have no row.
-const KeepUnused = 24 * time.Hour
-
 type Config struct {
 	Store Store
 	Forge Forge
@@ -379,7 +375,7 @@ func (s *Service) Done(ctx context.Context, b domain.WarmBuild, got domain.WarmS
 
 // Tidy drops the machine's rows that should go, and asks the machine to remove their objects through remove, which
 // names the keys a Box still runs from. Such a row stays and is asked again on the next call. A repository's states
-// go when it is off the allowed list, and when neither a task on the machine nor their save was within KeepUnused. An
+// go when it is off the allowed list, and when neither a task on the machine nor their save was within domain.WarmKeepUnused. An
 // older ready state goes when a newer one of the same tree is ready. A building row stays. With nothing to remove, remove is asked only when sweep says so, so the
 // machine can clear what a build that died left. A sweep also asks for the states of failed Prepare tasks, whose rows
 // stay: one that ended between the save and the check left its state there.
@@ -457,7 +453,7 @@ func (s *Service) removals(ctx context.Context, machine domain.RunnerID, rows []
 	if err != nil {
 		return nil, fmt.Errorf("allowed repositories: %w", err)
 	}
-	since := s.cfg.Clock.Now().Add(-KeepUnused)
+	since := s.cfg.Clock.Now().Add(-domain.WarmKeepUnused)
 	places, err := s.places(ctx, since)
 	if err != nil {
 		return nil, err

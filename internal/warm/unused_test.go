@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/warm"
 )
 
 func TestAWarmStateUnusedForADayGoesWithItsRowAndASecondTidyDoesNothing(t *testing.T) {
@@ -84,7 +83,7 @@ func TestAWarmStateABoxStillUsesStaysPastADay(t *testing.T) {
 	r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	key := r.built("m1", "").Row.Key
-	r.clock.Advance(warm.KeepUnused + time.Hour)
+	r.clock.Advance(domain.WarmKeepUnused + time.Hour)
 	rm := &removal{busy: []string{key}}
 	r.tidy("m1", false, rm)
 	if rows := r.rows(shop, "m1"); len(rows) != 1 || rows[0].Key != key {
@@ -98,7 +97,7 @@ func TestAWarmStateAStartJustChoseStaysThoughUnusedForADayBefore(t *testing.T) {
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	key := r.built("m1", "").Row.Key
-	r.clock.Advance(warm.KeepUnused + time.Hour)
+	r.clock.Advance(domain.WarmKeepUnused + time.Hour)
 	if p := r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true); p.Use == nil || p.Use.Key != key {
 		t.Fatalf("the start picked %+v, want %s", p, key[:6])
 	}
