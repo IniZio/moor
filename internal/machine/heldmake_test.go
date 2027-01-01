@@ -343,3 +343,32 @@ func TestADeletedBoxIsRemovedWhenItsHostLinksAgain(t *testing.T) {
 		t.Errorf("deleting it once more: %v, want not found", err)
 	}
 }
+
+func TestABoxWhoseStartNeedsAWarmStateSkipsAHostThatCannotSaveThem(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	host := func(id string, can *domain.HostFacts) domain.Machine {
+		return domain.Machine{
+			ID: domain.RunnerID(id), Name: id, PubKey: []byte{1}, Holder: "p1", HeardAt: now, Can: can,
+			Room: &domain.Room{Slots: 4, Free: 4, Proto: wire.ProtoHeldBox},
+		}
+	}
+	docker := host("docker", &domain.HostFacts{SleepKeeps: true, Warm: true})
+	kube := host("kube", &domain.HostFacts{Provider: domain.ProviderKube})
+	old := host("old", nil)
+	for _, c := range []struct {
+		name     string
+		ms       []domain.Machine
+		needWarm bool
+		want     domain.RunnerID
+	}{
+		{"a kube host takes a Box that needs no warm state", []domain.Machine{kube}, false, "kube"},
+		{"a kube host is skipped for one that does", []domain.Machine{kube, docker}, true, "docker"},
+		{"no host that can warm leaves none", []domain.Machine{kube}, true, ""},
+		{"a host that reported nothing places as before", []domain.Machine{old}, true, "old"},
+	} {
+		got, _ := hostForBoxStart("web", c.ms, nil, now, false, c.needWarm)
+		if got != c.want {
+			t.Errorf("%s: host %q, want %q", c.name, got, c.want)
+		}
+	}
+}

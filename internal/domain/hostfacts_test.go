@@ -1,6 +1,9 @@
 package domain_test
 
 import (
+	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -53,5 +56,54 @@ func TestEachNeedTheHostFailsReadsAsALackInEverySentenceBuiltFromItsName(t *test
 		if !named[l.Need] {
 			t.Errorf("need %q has no row here: add how it fails and the sentence it then gives", l.Need)
 		}
+	}
+}
+
+func TestAKubeHostSkipsTheNeedsOfADockerHostAndKeepsTheRest(t *testing.T) {
+	t.Parallel()
+	f := fitHostFacts()
+	f.Provider = domain.ProviderKube
+	f.Rootless, f.KVMOpen, f.UserManager, f.Linger = true, false, false, false
+	f.Runners = []string{"moor-runner-x.service"}
+	var needs []string
+	for _, l := range f.Lines() {
+		needs = append(needs, l.Need)
+	}
+	want := []string{"Docker", "/dev/kvm", "/dev/net/tun", "free swap", "processors"}
+	if !slices.Equal(needs, want) {
+		t.Fatalf("kube needs %v, want %v", needs, want)
+	}
+	if got := f.Summary(); got != "It can run tasks and lacks nothing the check reads." {
+		t.Errorf("kube summary %q", got)
+	}
+	d := fitHostFacts()
+	d.Linger = false
+	if !slices.Contains(d.Short(), "linger") {
+		t.Errorf("a Docker host lost its linger need")
+	}
+}
+
+func TestFactsFromARunnerThatSendsNeitherSleepKeepsNorWarmAreADockerHosts(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		in               string
+		provider         string
+		sleepKeeps, warm bool
+	}{
+		{`{"docker":""}`, "", true, true},
+		{`{"docker":"","sleep_keeps":false,"warm":false,"provider":"kube"}`, "kube", false, false},
+		{`{"warm":false}`, "", true, false},
+	} {
+		var f domain.HostFacts
+		if err := json.Unmarshal([]byte(c.in), &f); err != nil {
+			t.Fatal(err)
+		}
+		if f.Provider != c.provider || f.SleepKeeps != c.sleepKeeps || f.Warm != c.warm {
+			t.Errorf("%s read as %+v", c.in, f)
+		}
+	}
+	b, _ := json.Marshal(domain.HostFacts{})
+	if !strings.Contains(string(b), `"warm":false`) || strings.Contains(string(b), "provider") {
+		t.Errorf("marshalled %s: warm false must be sent, an empty provider not", b)
 	}
 }
