@@ -203,7 +203,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: e2e-shots-${{ matrix.shard }}
+          name: e2e-shots-${{ strategy.job-index }}
           path: e2e-shots
           if-no-files-found: ignore
       - name: Print what the kernel and systemd killed
