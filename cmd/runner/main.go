@@ -62,6 +62,8 @@ type options struct {
 	podShape, vmhostImage string
 	guestMemory           string
 	pod                   kube.PodSpec
+	diskFlags             diskFlags
+	disk                  diskLimits
 }
 
 const (
@@ -94,7 +96,10 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.StringVar(&o.pod.Memory, "pod-memory", "", "memory limit of a boxhost task's pod (default 16Gi), for -provider kube")
 	fs.StringVar(&o.guestMemory, "guest-memory", "16Gi", "guest RAM of a vm task's pod, in Mi or Gi; the pod's limit is computed from it, for -pod-shape vm")
 	fs.StringVar(&o.pod.CPU, "pod-cpu", "4", "CPU limit of a task's pod, for -provider kube; whole vCPUs under -pod-shape vm")
-	fs.StringVar(&o.pod.Storage, "pod-storage", "20Gi", "size of a task pod's Docker volume claim, for -provider kube")
+	fs.StringVar(&o.pod.Storage, "pod-storage", "20Gi", "size of a task pod's Docker volume claim, for -provider kube; the size it starts at under -pod-shape vm")
+	fs.StringVar(&o.diskFlags.max, "pod-storage-max", "60Gi", "size a vm task's claim grows to at most; equal to -pod-storage turns growing off, for -pod-shape vm")
+	fs.StringVar(&o.diskFlags.step, "disk-step", "20Gi", "how much a vm task's claim grows at once, for -pod-shape vm")
+	fs.StringVar(&o.diskFlags.below, "disk-grow-below", "5Gi", "free space in the guest under which its claim grows, for -pod-shape vm")
 }
 
 func parse(args []string) (options, error) {
@@ -148,6 +153,10 @@ func (o *options) checkPod() error {
 		}
 	case kube.ShapeVM:
 		if err := o.checkVMPod(); err != nil {
+			return err
+		}
+		var err error
+		if o.disk, err = o.diskFlags.limits(o.pod.Storage); err != nil {
 			return err
 		}
 	default:
@@ -268,6 +277,9 @@ func serve(ctx context.Context, o options) error {
 	up, err := hostUpdater(version)
 	if err != nil {
 		return err
+	}
+	if p, ok := h.(*podHost); ok && o.disk != (diskLimits{}) {
+		go p.growDisks(ctx, o.disk)
 	}
 	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: helloFacts(o.probe(), o.id)}
 	cfg := o.config(agent, h, s)
