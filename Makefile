@@ -279,7 +279,6 @@ DOCKER_TEST_PKGS := ./internal/adapter/docker/... ./cmd/runner/... ./e2e/...
 DOCKER_TEST_TAGS := browser
 TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
 HOST_SLOT := sh scripts/host-slot.sh $(MAKE)
-# golangci-lint takes every core unless told. On a shared host it gets one slot's share; 0 is every core, as CI has the machine to itself.
 LINT_JOBS ?= $(if $(CI),0,$(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4); s=$${HOST_SLOTS:-$${MOOR_HOST_SLOTS:-3}}; echo $$(((n + s - 1) / s))))
 TEST_IMAGES = $(IMAGES) $(if $(RUN),,$(shell { [ -z '$(SHARD)' ] || sh scripts/test-shard.sh '$(SHARD)' --holds TestBoxPhone; } && echo phone))
 test-docker: guard-test-docker
