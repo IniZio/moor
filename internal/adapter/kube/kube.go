@@ -36,6 +36,7 @@ type Object struct {
 	Phase  string
 	Ready  bool   // pods only: the Ready condition is True
 	Killed string // pods only: why the first container last ended, as the kubelet words it, such as OOMKilled
+	NoNode string // pods only: why no node takes it, as the scheduler words it, "" once one did
 
 	// Claims only: the storage asked for and the storage the volume has, in bytes, 0 when unread, and why its last resize
 	// failed, or "".
@@ -156,8 +157,11 @@ func (k Kube) List(ctx context.Context, selector string) ([]Object, error) {
 	for _, it := range doc.Items {
 		o := Object{Kind: it.Kind, Name: it.Metadata.Name, Labels: it.Metadata.Labels, Phase: it.Status.Phase}
 		for _, c := range it.Status.Conditions {
-			if c.Type == "Ready" && c.Status == "True" {
+			switch {
+			case c.Type == "Ready" && c.Status == "True":
 				o.Ready = true
+			case c.Type == "PodScheduled" && c.Status == "False":
+				o.NoNode = cmp.Or(c.Message, "no node takes it")
 			}
 		}
 		o.Killed = killedOf(it.Status.ContainerStatuses)
