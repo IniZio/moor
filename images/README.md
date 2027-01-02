@@ -94,8 +94,8 @@ and checksum.
   image's own store. It picks the bundle and anchor directory by distro. It runs the image's `update-ca-certificates`
   or `trust extract` when the image has one. Node, uv, Deno, `curlimages/curl` and Eclipse Temurin read their own roots.
   So does the AWS common runtime, which the AWS CLI uses for S3 transfers.
-  So it also sets `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`, `REQUESTS_CA_BUNDLE`, `PIP_CERT`, `AWS_CA_BUNDLE`,
-  `NODE_EXTRA_CA_CERTS`, `DENO_TLS_CA_STORE` and a PKCS12 store in `JAVA_TOOL_OPTIONS`. A `docker exec` process gets the
+  So it also sets each variable `BOX_TRUST` names, pointed at the image's own files, and a PKCS12 store in
+  `JAVA_TOOL_OPTIONS`. A `docker exec` process gets the
   same variables. Docker hands it the image's environment, not the first process's, so the wrapper adds them on `runc exec`.
   It restores the store's exact bytes after a build step and when a container is deleted. So a built image holds the
   same bundle as one built outside the Box. A
@@ -122,17 +122,38 @@ and checksum.
 - **Decrypt every host.** The proxy reads its task's policy from the portal each second with its own token. It
   intercepts every allowed HTTPS host, so a rule's paths and its credential hold for every client. Only a sibling
   Box is reached undecrypted. Its certificate lands in a volume the Box or desk mounts read-only at `/ca`.
-- **The Box's tools trust the proxy with no settings.** `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS` and `REQUESTS_CA_BUNDLE`
-  cover curl, gh, Go, Node, npm, Python, pip and uv. `GIT_SSL_CAINFO` covers a git from mise or conda, which names its own
-  certificates in its config. Debian's git links GnuTLS libcurl, which reads only the system store.
+- **One list of certificate and proxy variables.** `domain.BoxTrust` and `domain.BoxProxyEnv` are the lists. The runner
+  sets them on the Box, the checkout and the git mirror's container, and names them in `BOX_TRUST` and `BOX_PROXIES`. The
+  entry script copies the named ones to the session file that a shell, an `ssh`, the setup line and a Box exec all read.
+  `moor-runc` copies the certificate ones to a nested container. `HTTP_PROXY` has the same address as `HTTPS_PROXY`. NuGet sends
+  HTTPS to `http_proxy`, and the relay refuses a tunnel. Settings may not set any of them. Add a variable to the
+  list, and nowhere else. One that replaces a tool's own roots takes `/ca/bundle.pem`. One that adds to them takes `/ca/ca.crt`.
+
+  | Variable | Read by |
+  |---|---|
+  | `SSL_CERT_FILE` | OpenSSL, so curl, wget, Ruby, PHP and Python; Go, so gh, helm and terraform; uv, cargo, rustup, mise |
+  | `CURL_CA_BUNDLE` | a curl built with a fixed path |
+  | `GIT_SSL_CAINFO` | a git from mise or conda, which names its own certificates in its config |
+  | `REQUESTS_CA_BUNDLE`, `PIP_CERT` | Python's requests, so conda, gcloud and poetry; pip |
+  | `AWS_CA_BUNDLE` | the AWS CLI, whose S3 transfers use the AWS common runtime and read no other variable |
+  | `NODE_EXTRA_CA_CERTS` | Node, so npm, pnpm, Yarn, corepack and Playwright; Bun |
+  | `DENO_TLS_CA_STORE` | Deno |
+
+- **The Box's tools trust the proxy with no settings.** Debian's git links GnuTLS libcurl, which reads only the system store.
   So the Box's entry script adds `/ca/ca.crt` to the system store at start. A JDK installed with `apt-get` builds its own store
   from it. That hook needs root, so the script runs `update-ca-certificates` under `unshare -r`. The file name carries the
   certificate's hash, so a Box from a warm image takes its own proxy's certificate. The Java store keeps earlier ones,
-  whose keys ended with their proxies. A JDK from mise or a tarball keeps its own store. `NODE_USE_ENV_PROXY=1` sends
-  Node's `fetch` through `HTTPS_PROXY`. Yarn 4 reads no proxy variable of that name, so the shell sets `YARN_HTTPS_PROXY` and
+  whose keys ended with their proxies. `NODE_USE_ENV_PROXY=1` sends Node's `fetch` and corepack's downloads through
+  `HTTPS_PROXY`, from Node 22.21 on. Node 20's `fetch` has no such setting. Yarn 4 reads no proxy variable of that name, so the shell sets `YARN_HTTPS_PROXY` and
   `YARN_HTTP_PROXY` to the same values.
-- **The browser uses the Box egress proxy.** The shell sets `AGENT_BROWSER_PROXY` to `HTTPS_PROXY`. Without it,
-  agent-browser takes `HTTP_PROXY`, the relay, which refuses HTTPS tunnels. agent-browser answers the proxy's password
+- **Java build tools get the proxy in their own variables.** Java reads no proxy variable, and a JDK from mise or a tarball
+  keeps its own certificates. `GRADLE_OPTS` gives Gradle and its wrapper the store and the proxy. `MAVEN_OPTS` gives Maven the
+  store, and `MAVEN_ARGS` a global settings file in `~/.ssh` that holds the proxy. Maven before 3.9 reads no `MAVEN_ARGS`, so it needs
+  `-gs ~/.ssh/maven-settings.xml`. Maven 3.9's default transport gets a 407 from the proxy when it downloads
+  in parallel, so `MAVEN_OPTS` picks `wagon`. A value from the settings is added after these. The
+  shell sets no `JAVA_TOOL_OPTIONS`. Each `java` would print it first, with the proxy's password, and break a script that reads
+  the first line of `java -version`. So a plain Java program gets no proxy from the shell.
+- **The browser uses the Box egress proxy.** The shell sets `AGENT_BROWSER_PROXY` to `HTTPS_PROXY`. agent-browser answers the proxy's password
   challenge itself, so Chromium's command line carries no password. `AGENT_BROWSER_CA_CERT` points at the proxy's
   certificate, which agent-browser adds to Chromium's own store with `certutil`, as Chromium ignores `SSL_CERT_FILE`.
 - **No first-launch requests from the agent CLI.** On a first interactive launch Claude Code registers its official plugin
