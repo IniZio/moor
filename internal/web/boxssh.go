@@ -50,10 +50,7 @@ func (s *server) boxSSH(w http.ResponseWriter, r *http.Request) {
 		s.heldSSH(w, r, *door.held)
 		return
 	}
-	holder, here, err := s.boxHolder(r.Context(), door.id, string(door.box))
-	if err == nil && !here {
-		err = s.hop(w, r, holder, "/internal/box-ssh/"+string(door.id)+"/"+string(door.box))
-	}
+	here, err := s.sshLink(w, r, door, func() (string, bool, error) { return s.boxHolder(r.Context(), door.id, string(door.box)) })
 	if err != nil {
 		s.sshRefused(w, r, door.id, err)
 		return
@@ -61,6 +58,20 @@ func (s *server) boxSSH(w http.ResponseWriter, r *http.Request) {
 	if here {
 		s.sshHere(w, r, door.id, door.box, &websocket.AcceptOptions{OriginPatterns: s.originHosts})
 	}
+}
+
+// sshLink looks with find for the link the door's Box is entered over, waiting while its host restarts, and hops the
+// connection when another replica holds it.
+func (s *server) sshLink(w http.ResponseWriter, r *http.Request, door boxDoor, find func() (string, bool, error)) (here bool, err error) {
+	liftDeadlines(w)
+	err = s.whileRelinking(r.Context(), func(err error) bool { return s.relinking(r.Context(), door.id, err) }, func() error {
+		var holder string
+		if holder, here, err = find(); err != nil || here {
+			return err
+		}
+		return s.hop(w, r, holder, "/internal/box-ssh/"+string(door.id)+"/"+string(door.box))
+	})
+	return here, err
 }
 
 // boxDoor is the Box a name as ssh takes it reaches: a task's Box by the task's id, or the person's own held Box, which
@@ -107,11 +118,8 @@ func (s *server) enterable(ctx context.Context, name string) (boxDoor, error) {
 // host's link, which wakes it first when it is asleep. A wake refused or a host away says so in one sentence.
 func (s *server) heldSSH(w http.ResponseWriter, r *http.Request, b domain.Box) {
 	ctx := r.Context()
-	holder, here, err := s.deps.Terms.TermHolder(ctx, b.Key)
-	switch {
-	case err == nil && !here:
-		err = s.hop(w, r, holder, "/internal/box-ssh/"+string(b.Key)+"/"+string(domain.MainBox))
-	case err == nil && b.State == domain.HeldBoxAsleep:
+	here, err := s.sshLink(w, r, boxDoor{id: b.Key, box: domain.MainBox}, func() (string, bool, error) { return s.deps.Terms.TermHolder(ctx, b.Key) })
+	if err == nil && here && b.State == domain.HeldBoxAsleep {
 		err = s.deps.HeldBoxes.WakeBox(ctx, b.Key)
 	}
 	switch code, why := s.heldUnreachable(ctx, b, err); {
@@ -133,6 +141,9 @@ func (s *server) heldUnreachable(ctx context.Context, b domain.Box, err error) (
 		return http.StatusConflict, string(refusal)
 	case errors.Is(err, domain.ErrNoSession):
 		host := cmp.Or(s.hostNames(ctx)[b.Host], string(b.Host))
+		if m, ok := s.hostOf(ctx, b.Host); ok && m.Relinks(s.now()) {
+			return http.StatusServiceUnavailable, fmt.Sprintf("Box %s cannot be entered yet, since its host %s is restarting. Try again in a minute.", b.Name, host)
+		}
 		return http.StatusServiceUnavailable, fmt.Sprintf("Box %s cannot be entered now, since its host %s is away.", b.Name, host)
 	}
 	return 0, ""
@@ -266,6 +277,7 @@ func (s *server) sshRefused(w http.ResponseWriter, r *http.Request, id domain.Ta
 	code, why := http.StatusBadGateway, boxUnreachable
 	switch {
 	case errors.Is(err, domain.ErrLinkMoving):
+		w.Header().Set(relinkHeader, "1")
 		code, why = http.StatusServiceUnavailable, "the host of this Box is offline"
 	case errors.Is(err, domain.ErrOldRunner):
 		code, why = http.StatusConflict, "the host of this Box runs a runner too old to carry ssh"

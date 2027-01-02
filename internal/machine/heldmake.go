@@ -18,7 +18,7 @@ func heldFence(key domain.TaskID) wire.Fence { return wire.Fence{Task: string(ke
 
 // MakeBox makes owner's held Box of name, or of a name moor picks when it is empty, on a linked host with a free slot whose
 // runner serves box.make. The row starts creating, and the replica that holds the host's link makes the Box. With no
-// such host it makes no row and answers a domain.BoxRefusal.
+// such host it makes no row and answers a domain.BoxRefusal, which is a domain.ErrLinkMoving too while the host restarts.
 func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error) {
 	return c.MakeBoxFor(ctx, owner, name, domain.DefaultSleepAfter, domain.Repo{}, "")
 }
@@ -49,7 +49,11 @@ func (c *Control) MakeBoxFor(ctx context.Context, owner domain.Person, name stri
 		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, err)
 	}
 	now := c.cfg.Clock.Now()
-	host, refusal := hostOrDefault(n, host, ms, all, now, repo != (domain.Repo{}))
+	asked := host
+	host, refusal := hostOrDefault(n, asked, ms, all, now, repo != (domain.Repo{}))
+	if back := restartingHost(asked, ms, now); refusal != "" && back != "" {
+		return domain.Box{}, fmt.Errorf("make Box %s: %w: %w", n, domain.BoxRefusal(fmt.Sprintf("%s is restarting. Box %s can be made once it is back. Try again in a minute.", back, n)), domain.ErrLinkMoving)
+	}
 	if refusal != "" {
 		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, domain.BoxRefusal(refusal))
 	}
@@ -116,6 +120,22 @@ func hostOrDefault(name domain.BoxName, asked domain.RunnerID, ms []domain.Machi
 		return "", fullHost(fmt.Sprintf("%s has no free slot for Box %s.", m.Name, name), m.Name, liveRoom(m.ID, *m.Room, boxes))
 	}
 	return "", why
+}
+
+// restartingHost names the host that will take a Box once its restart ends: the one asked for, the default, or with
+// neither any while no host is up. It is empty when no such host restarts.
+func restartingHost(asked domain.RunnerID, ms []domain.Machine, now time.Time) string {
+	only, back := cmp.Or(asked, domain.DefaultHost(ms)), ""
+	for _, m := range ms {
+		switch {
+		case only != "" && m.ID != only, !m.DrainingSince.IsZero():
+		case m.State(now) == domain.MachineLinked && m.Room != nil && !m.Room.Updating:
+			return ""
+		case m.Relinks(now):
+			back = cmp.Or(back, m.Name, string(m.ID))
+		}
+	}
+	return back
 }
 
 // hostForBox is the linked host with the most free slots for Box name whose runner serves box.make, of a repository too

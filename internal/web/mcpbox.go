@@ -301,7 +301,7 @@ func cutLine(why string, cut bool, next string) string {
 }
 
 // boxAsk is one ask of a Box route: its method, the Box and the path under it, the query and body, and the handler
-// that answers it.
+// that answers it. once is an ask that must not run twice, such as the start of a command.
 type boxAsk struct {
 	method string
 	name   domain.BoxName
@@ -309,12 +309,13 @@ type boxAsk struct {
 	path   string
 	query  string
 	body   []byte
+	once   bool
 	here   func(http.ResponseWriter, *http.Request, domain.TaskID)
 }
 
 // atLink asks a Box route's handler where the task's link is, as the desk's own ask goes, waiting out a runner that
 // redials and hopping to the replica that holds the link. It gives the answer's body, or why there is none and whether
-// the ask was cut short, in which case why ends before the box command's advice.
+// the ask was cut short, in which case why ends before the box command's advice. A once ask that never ran is not cut.
 func (s *server) atLink(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte, string, bool) {
 	body, why, cut, _ := s.atLinkCode(ctx, id, a)
 	return body, why, cut
@@ -330,11 +331,11 @@ func (s *server) atLinkCode(ctx context.Context, id domain.TaskID, a boxAsk) ([]
 	rc.URLParams.Add("name", string(a.name))
 	r = r.WithContext(context.WithValue(ctx, chi.RouteCtxKey, rc))
 	w := httptest.NewRecorder()
-	s.awaitLink(w, r, id, a.body, path, a.here)
+	s.awaitLink(w, r, id, a.body, path, a.once, a.here)
 	if w.Code >= 200 && w.Code < 300 {
 		return w.Body.Bytes(), "", false, w.Code
 	}
-	cut := w.Code == http.StatusServiceUnavailable
+	cut := w.Code == http.StatusServiceUnavailable && !(a.once && w.Header().Get(relinkHeader) != "")
 	var e struct{ Error string }
 	if json.Unmarshal(w.Body.Bytes(), &e) == nil && e.Error != "" {
 		return nil, strings.TrimSuffix(e.Error, askAgain), cut, w.Code

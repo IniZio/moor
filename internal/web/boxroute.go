@@ -81,35 +81,58 @@ func (s *server) deskBox(here func(http.ResponseWriter, *http.Request, domain.Ta
 		// connection still stands.
 		waited, stop := s.untilStopping(r.Context())
 		defer stop()
-		s.awaitLink(w, r.WithContext(waited), id, body, "/internal/box/"+string(id)+"/"+string(name), here)
+		s.awaitLink(w, r.WithContext(waited), id, body, "/internal/box/"+string(id)+"/"+string(name), false, here)
 	}
 }
 
-// awaitLink runs the ask where the task's link is, looking again while a running task's runner redials, up to the
-// bound or the end of r's context, and then gives the last answer it met.
-func (s *server) awaitLink(w http.ResponseWriter, r *http.Request, id domain.TaskID, body []byte, path string, here func(http.ResponseWriter, *http.Request, domain.TaskID)) {
-	bound := time.NewTimer(cmp.Or(s.cfg.RelinkWait, 30*time.Second))
-	defer bound.Stop()
-	for {
+// awaitLink runs the ask where the link of id is, looking again while its host restarts, and then gives the last answer it
+// met. An ask that must run once is not sent again once it may have run.
+func (s *server) awaitLink(w http.ResponseWriter, r *http.Request, id domain.TaskID, body []byte, path string, once bool, here func(http.ResponseWriter, *http.Request, domain.TaskID)) {
+	liftDeadlines(w)
+	again := func(err error) bool {
+		return !(once && errors.Is(err, errAnswerLost)) && s.relinking(r.Context(), id, err)
+	}
+	err := s.whileRelinking(r.Context(), again, func() error {
 		r.Body = io.NopCloser(bytes.NewReader(body))
-		err := s.toLink(w, r, id, path, here)
-		if err == nil {
-			return
+		return s.toLink(w, r, id, path, here)
+	})
+	if err != nil {
+		s.lastAnswer(w, r.WithContext(context.WithoutCancel(r.Context())), id, err)
+	}
+}
+
+// whileRelinking runs look, and runs it again while again says its error is a host that restarts. It gives look's last
+// error once the host stays away for the bound, ctx ends or this replica begins to stop.
+func (s *server) whileRelinking(ctx context.Context, again func(error) bool, look func() error) error {
+	var bound <-chan time.Time
+	for {
+		err := look()
+		if err == nil || !again(err) {
+			return err
 		}
-		if !s.relinking(r.Context(), id, err) {
-			s.lastAnswer(w, r, id, err)
-			return
+		if bound == nil {
+			// From the first miss, since a look may itself be a long wait that the restart cut.
+			bound = time.After(cmp.Or(s.cfg.RelinkWait, relinkWait))
 		}
 		select {
-		case <-bound.C:
-		case <-r.Context().Done():
+		case <-bound:
+		case <-ctx.Done():
+		case <-s.cfg.Stopping:
 		case <-time.After(relinkPoll):
 			continue
 		}
-		s.lastAnswer(w, r.WithContext(context.WithoutCancel(r.Context())), id, err)
-		return
+		return err
 	}
 }
+
+// liftDeadlines lets an answer wait past the server's timeouts.
+func liftDeadlines(w http.ResponseWriter) {
+	rc := http.NewResponseController(w)
+	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
+}
+
+// relinkWait stays under the 60 seconds after which MCP clients and HTTP gateways commonly give up on a silent call.
+const relinkWait = 55 * time.Second
 
 // relinkPoll is how often a Box ask looks again for the runner's link while the runner redials.
 const relinkPoll = 250 * time.Millisecond
@@ -193,13 +216,36 @@ func (rw *relinkWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// relinking tells whether err is a running task's runner link gone missing, as while the portal rolls out.
+// relinking tells whether err is the link of a running task or a held Box gone missing while its host restarts. A host not
+// heard for long, or revoked, is not waited for.
 func (s *server) relinking(ctx context.Context, id domain.TaskID, err error) bool {
 	if !errors.Is(err, domain.ErrNoSession) || errors.Is(err, domain.ErrRefused) {
 		return false
 	}
+	if domain.IsHeldBox(id) {
+		b, ok := s.heldBox(ctx, id)
+		m, known := s.hostOf(ctx, b.Host)
+		return ok && known && errors.Is(err, domain.ErrLinkMoving) && m.Relinks(s.now())
+	}
 	t, loadErr := s.deps.Tasks.Load(ctx, id)
-	return loadErr == nil && t.State.HasSession()
+	if loadErr != nil || !t.State.HasSession() {
+		return false
+	}
+	m, known := s.hostOf(ctx, t.Runner)
+	return !known || m.Relinks(s.now())
+}
+
+// hostOf is the host of id, false when none is listed.
+func (s *server) hostOf(ctx context.Context, id domain.RunnerID) (domain.Machine, bool) {
+	if s.deps.Machines == nil {
+		return domain.Machine{}, false
+	}
+	ms, err := s.deps.Machines.Machines(ctx)
+	i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == id })
+	if err != nil || i < 0 {
+		return domain.Machine{}, false
+	}
+	return ms[i], true
 }
 
 // boxName reads the Box a route names, main when it names none, and answers a bad name itself.
@@ -370,8 +416,8 @@ func (s *server) boxError(w http.ResponseWriter, r *http.Request, id domain.Task
 		writeJSON(w, http.StatusConflict, map[string]string{"error": slotGivenUp})
 	case errors.Is(err, domain.ErrParkedUntilReply):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": strings.TrimPrefix(domain.ErrParkedUntilReply.Error(), domain.ErrRefused.Error()+": ")})
-	case errors.Is(err, domain.ErrNoSession) || errors.Is(err, domain.ErrNotFound):
-		if _, msg := s.termProblem(r.Context(), id, err); msg == conversation.RunnerReconnecting {
+	case !errors.Is(err, errAnswerLost) && (errors.Is(err, domain.ErrNoSession) || errors.Is(err, domain.ErrNotFound)):
+		if status, msg := s.termProblem(r.Context(), id, err); msg == conversation.RunnerReconnecting || status == http.StatusServiceUnavailable {
 			w.Header().Set(relinkHeader, "1")
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg + askAgain})
 			return

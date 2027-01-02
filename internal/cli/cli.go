@@ -370,6 +370,9 @@ func (s session) call(ctx context.Context, method, path string, body, out any) (
 	return resp.StatusCode, nil
 }
 
+// callLimit is longer than the portal holds a call for a host that restarts.
+const callLimit = 90 * time.Second
+
 // send sends body as JSON with the session's credentials. A stream has no deadline but the run's.
 func (s session) send(ctx context.Context, method, path, accept string, body any, deadline bool) (*http.Response, error) {
 	var r io.Reader
@@ -386,7 +389,7 @@ func (s session) send(ctx context.Context, method, path, accept string, body any
 	s.authorize(req.Header)
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if deadline {
-		c.Timeout = 30 * time.Second
+		c.Timeout = callLimit
 	}
 	resp, err := c.Do(req)
 	if err != nil {

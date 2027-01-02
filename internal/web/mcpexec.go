@@ -82,7 +82,10 @@ func (s *server) addExec(m *mcp.Server, resolve execResolver, desc string) {
 			began := time.Now()
 			var started wire.BoxExecStarted
 			tg.used()
-			if why, err := s.execOp(ctx, tg.id, tg.box, execAsk{Op: "start", Command: in.Command}, &started, "the command may have started, and no exec id came back\n"); why != "" || err != nil {
+			tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "the command in Box "+tg.as+" starting", func() {
+				why, err = s.execOp(ctx, tg.id, tg.box, execAsk{Op: "start", Command: in.Command}, &started, "the command may have started, and no exec id came back\n")
+			})
+			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
 			got, why, err := s.waitExec(ctx, req, tg, execAsk{Op: "wait", N: started.N, Seconds: tg.wait}, "")
@@ -202,7 +205,7 @@ func (s *server) execOp(ctx context.Context, id domain.TaskID, name domain.BoxNa
 	if err != nil {
 		return "", fmt.Errorf("write the exec ask: %w", err)
 	}
-	body, why, cut := s.atLink(ctx, id, boxAsk{method: http.MethodPost, name: name, sub: "/exec", body: ask, here: s.execOpHere})
+	body, why, cut := s.atLink(ctx, id, boxAsk{method: http.MethodPost, name: name, sub: "/exec", body: ask, once: a.Op == "start", here: s.execOpHere})
 	if why != "" {
 		return cutLine(strings.TrimSuffix(why, "\n")+"\n", cut, again), nil
 	}
