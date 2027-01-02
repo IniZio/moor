@@ -126,7 +126,7 @@ func (w *diskWatch) tick(ctx context.Context) {
 	}
 	w.forget(all)
 	for task, st := range all {
-		if !st.ready() || st.pvc == nil || st.pvc.Labels[podWanted] == podDown {
+		if !st.ready() || st.pod.Labels[kube.DiskLabel] == "" || st.pvc == nil || st.pvc.Labels[podWanted] == podDown {
 			continue
 		}
 		d, free := w.take(task, listedFrom)

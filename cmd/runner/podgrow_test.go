@@ -46,14 +46,14 @@ func TestDiskDecide(t *testing.T) {
 }
 
 // diskKubectl prints dir/objects.json for a get. An exec prints dir/disk, or hangs or fails for the pod dir/slow or
-// dir/old names, and a patch fails with the words of dir/refuse when it exists.
+// dir/fails names, and a patch fails with the words of dir/refuse when it exists.
 const diskKubectl = `#!/bin/sh
 d=$(dirname "$0")
 case "$3" in
 get) cat "$d/objects.json" ;;
 exec) [ "$(cat "$d/slow" 2>/dev/null)" != "$4" ] || exec sleep 30
   echo "exec $4 $6 $7" >> "$d/log"
-  [ "$(cat "$d/old" 2>/dev/null)" != "$4" ] || { echo 'moor-vmhost: no guest size given' >&2; exit 1; }
+  [ "$(cat "$d/fails" 2>/dev/null)" != "$4" ] || { echo 'moor-vmhost: no answer from the guest' >&2; exit 1; }
   cat "$d/disk" ;;
 patch) echo "patch $5 $8" >> "$d/log"; if [ -e "$d/refuse" ]; then cat "$d/refuse" >&2; exit 1; fi ;;
 *) echo "$3" >> "$d/log" ;;
@@ -87,7 +87,7 @@ func (f *diskFake) put(t *testing.T, name, body string) {
 // tick is one tick with each look ended, over a pod and its claim, whose guest has size and free, all in GiB.
 func (f *diskFake) tick(t *testing.T, requested, capacity, size, free int64) {
 	t.Helper()
-	f.put(t, "objects.json", podObjects(podItem("Pod", "t1", "2", "1", true), claimOf("t1", requested, capacity, "")))
+	f.put(t, "objects.json", podObjects(diskPod("t1", true), claimOf("t1", requested, capacity, "")))
 	f.tickAs(t, size, free)
 }
 
@@ -96,6 +96,10 @@ func (f *diskFake) tickAs(t *testing.T, size, free int64) {
 	f.put(t, "disk", fmt.Sprintf(`{"size":%d,"free":%d,"volume":1}`, size*gib, free*gib))
 	f.w.tick(context.Background())
 	f.w.wg.Wait()
+}
+
+func diskPod(task string, ready bool) string {
+	return strings.Replace(podItem("Pod", task, "2", "1", ready), `"moor.task"`, `"moor.disk":"told","moor.task"`, 1)
 }
 
 func claimOf(task string, requested, capacity int64, failed string) string {
@@ -152,7 +156,7 @@ func TestDiskAsksAgainAfterTheClusterDidNotAnswer(t *testing.T) {
 
 func TestDiskTellsAResizeTheClusterFailed(t *testing.T) {
 	f := newDiskFake(t)
-	f.put(t, "objects.json", podObjects(podItem("Pod", "t1", "2", "1", true), claimOf("t1", 40, 20, "no room on any node")))
+	f.put(t, "objects.json", podObjects(diskPod("t1", true), claimOf("t1", 40, 20, "no room on any node")))
 	f.tickAs(t, 18, 1)
 	f.tickAs(t, 18, 1)
 	f.check(t, 0, "t1.2.1 disk: could not grow to 40 GiB: no room on any node")
@@ -162,9 +166,9 @@ func TestDiskOfAPodThatIsNotUpIsLeftAlone(t *testing.T) {
 	down := strings.Replace(claimOf("t1", 20, 20, ""), `"moor.pod":"up"`, `"moor.pod":"down"`, 1)
 	for name, objects := range map[string]string{
 		"asleep":      podObjects(claimOf("t1", 20, 20, "")),
-		"not ready":   podObjects(podItem("Pod", "t1", "2", "1", false), claimOf("t1", 20, 20, "")),
-		"going down":  podObjects(podItem("Pod", "t1", "2", "1", true), down),
-		"without one": podObjects(podItem("Pod", "t1", "2", "1", true)),
+		"not ready":   podObjects(diskPod("t1", false), claimOf("t1", 20, 20, "")),
+		"going down":  podObjects(diskPod("t1", true), down),
+		"without one": podObjects(diskPod("t1", true)),
 	} {
 		f := newDiskFake(t)
 		f.put(t, "objects.json", objects)
@@ -175,9 +179,18 @@ func TestDiskOfAPodThatIsNotUpIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestDiskOfAnOlderPodNeverGrows(t *testing.T) {
+func TestAPodNotMarkedAsTellingItsDiskIsNeverAsked(t *testing.T) {
 	f := newDiskFake(t)
-	f.put(t, "old", "moor-t1")
+	f.put(t, "objects.json", podObjects(podItem("Pod", "t1", "2", "1", true), claimOf("t1", 20, 20, "")))
+	f.tickAs(t, 18, 0)
+	if got := f.log(t); got != "" {
+		t.Fatalf("calls\n%s\nwant no exec, which would boot a second VM", got)
+	}
+}
+
+func TestDiskOfAPodThatFailsToTellItNeverGrows(t *testing.T) {
+	f := newDiskFake(t)
+	f.put(t, "fails", "moor-t1")
 	f.tick(t, 20, 20, 18, 0)
 	f.tick(t, 20, 20, 18, 0)
 	f.check(t, 0)
@@ -187,7 +200,7 @@ func TestASlowPodDelaysNoOther(t *testing.T) {
 	f := newDiskFake(t)
 	f.put(t, "slow", "moor-t1")
 	f.put(t, "disk", fmt.Sprintf(`{"size":%d,"free":0}`, 18*gib))
-	f.put(t, "objects.json", podObjects(podItem("Pod", "t1", "2", "1", true), claimOf("t1", 20, 20, ""), podItem("Pod", "t2", "2", "1", true), claimOf("t2", 20, 20, "")))
+	f.put(t, "objects.json", podObjects(diskPod("t1", true), claimOf("t1", 20, 20, ""), diskPod("t2", true), claimOf("t2", 20, 20, "")))
 	ctx, cancel := context.WithCancel(context.Background())
 	f.w.tick(ctx)
 	for end := time.Now().Add(10 * time.Second); !strings.Contains(f.log(t), "patch moor-t2 "); time.Sleep(10 * time.Millisecond) {

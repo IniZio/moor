@@ -18,6 +18,9 @@ const vmGuestDrainSeconds = 300
 // vmSupplementalGroup is the node's kvm group, which owns /dev/kvm.
 const vmSupplementalGroup = 994
 
+// DiskLabel marks a pod whose moor-vmhost may be asked for its disk: an older one boots a second VM on the live disk.
+const DiskLabel = "moor.disk"
+
 // PodSpec describes one task's pod and its Docker-data volume.
 type PodSpec struct {
 	Prefix  string // product prefix: names and moor.product label
@@ -81,10 +84,12 @@ func BoxPod(p PodSpec) []byte {
 // vmPod is the VM shape: the host user namespace as root, not privileged, with only the capabilities
 // cloud-hypervisor needs for its tap device and mounts, and /dev/kvm from the device plugin.
 func (p PodSpec) vmPod() map[string]any {
+	labels := p.labels()
+	labels[DiskLabel] = "told"
 	return map[string]any{
 		"apiVersion": "v1",
 		"kind":       "Pod",
-		"metadata":   map[string]any{"name": p.Name(), "labels": p.labels()},
+		"metadata":   map[string]any{"name": p.Name(), "labels": labels},
 		"spec": map[string]any{
 			"hostUsers":                     true,
 			"automountServiceAccountToken":  false,
