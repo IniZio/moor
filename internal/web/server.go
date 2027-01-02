@@ -44,6 +44,8 @@ type Config struct {
 	DirectSignIn bool
 	// Poll is how often a stream and a task_wait read the database. Zero is 1s.
 	Poll time.Duration
+	// UseEvery is how often an open ssh connection or portal shell into a held Box notes its use. Zero is useEvery.
+	UseEvery time.Duration
 	// ScreenKey signs the addresses that open a Box's screen. Left empty, the portal shows no screen.
 	ScreenKey []byte
 	// Stopping closes when this replica begins to stop. A Box wait open then answers that it goes on. Nil never closes.

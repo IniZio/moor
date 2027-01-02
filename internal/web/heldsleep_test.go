@@ -50,7 +50,12 @@ type usedKeeper struct {
 	used chan domain.TaskID
 }
 
-func (k usedKeeper) BoxUsed(_ context.Context, key domain.TaskID) { k.used <- key }
+func (k usedKeeper) BoxUsed(_ context.Context, key domain.TaskID) {
+	select {
+	case k.used <- key:
+	default:
+	}
+}
 
 // next is the next use noted within wait, empty for none.
 func (k usedKeeper) next(wait time.Duration) domain.TaskID {
@@ -124,39 +129,71 @@ func dialHeld(t *testing.T, srv *httptest.Server) (*websocket.Conn, *http.Respon
 	return c, resp, nil
 }
 
-// Its bytes either way are no use, as an ssh client sends keepalives with no person at it; typing in a terminal in the
-// Box is read there before it sleeps.
-func TestSSHToAnAsleepBoxWakesItAndItsBytesAreNoUse(t *testing.T) {
+// An open ssh connection keeps the held Box awake: it notes a use when it opens and again each tick while it stays
+// open, though no byte crosses it, and none once it closes, so the Box sleeps after its sleep_after from then.
+func TestAnOpenSSHIntoAnAsleepBoxWakesItAndNotesUseUntilItCloses(t *testing.T) {
 	k := kaisBox()
 	k.boxes[0].State = domain.HeldBoxAsleep
 	l := &talkLinks{}
-	used := usedKeeper{heldKeeper: k, used: make(chan domain.TaskID, 8)}
-	s, err := New(Config{UserHeader: "X-User"}, Deps{BoxList: boxTasks, Machines: boxHosts{}, HeldBoxes: used, Terms: l, SSH: l})
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(s)
-	defer srv.Close()
+	used := usedKeeper{heldKeeper: k, used: make(chan domain.TaskID, 64)}
+	srv := openUseServer(t, used, l, &echoShells{})
 	c, _, err := dialHeld(t, srv)
 	if err != nil {
 		t.Fatalf("ssh into the asleep Box: %v", err)
 	}
-	defer func() { _ = c.CloseNow() }()
-	ctx := context.Background()
-	if _, got, err := c.Read(ctx); err != nil || string(got) != "SSH-2.0-box\r\n" {
+	if _, got, err := c.Read(context.Background()); err != nil || string(got) != "SSH-2.0-box\r\n" {
 		t.Fatalf("the Box's banner came as %q %v", got, err)
 	}
 	if !slices.Equal(k.asked, []string{"wake box-1"}) || len(l.asked) != 1 {
 		t.Fatalf("asked %v and carried %v, want one wake, then the connection", k.asked, l.asked)
 	}
-	if key := used.next(100 * time.Millisecond); key != "" {
-		t.Fatalf("the Box's bytes out noted a use of %s", key)
+	usedWhileOpen(t, used, c)
+}
+
+// An open portal shell keeps the held Box awake as an open ssh connection does.
+func TestAnOpenShellInAHeldBoxNotesUseUntilItCloses(t *testing.T) {
+	used := usedKeeper{heldKeeper: kaisBox(), used: make(chan domain.TaskID, 64)}
+	srv := openUseServer(t, used, &heldLinks{}, &echoShells{})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/boxes/api/shell", &websocket.DialOptions{HTTPHeader: http.Header{"X-User": {"kai@example.com"}}})
+	if err != nil {
+		t.Fatalf("open a shell in Box api: %v", err)
 	}
-	if err := c.Write(ctx, websocket.MessageBinary, []byte("SSH-2.0-me\r\n")); err != nil {
+	usedWhileOpen(t, used, c)
+}
+
+// openLinks hold a host's link and carry ssh into its Boxes.
+type openLinks interface {
+	Terminals
+	BoxSSHs
+}
+
+// openUseServer is a portal whose open connections into a held Box note its use every 5 milliseconds.
+func openUseServer(t *testing.T, used usedKeeper, l openLinks, shells BoxShells) *httptest.Server {
+	t.Helper()
+	s, err := New(Config{UserHeader: "X-User", UseEvery: 5 * time.Millisecond}, Deps{BoxList: boxTasks, Machines: boxHosts{}, HeldBoxes: used, Terms: l, SSH: l, Shells: shells})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if key := used.next(500 * time.Millisecond); key != "" {
-		t.Fatalf("the client's bytes into the Box noted a use of %s", key)
+	srv := httptest.NewServer(s)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// usedWhileOpen checks that c, open and silent, notes the use of box-1 again and again, and none once it closes.
+func usedWhileOpen(t *testing.T, used usedKeeper, c *websocket.Conn) {
+	t.Helper()
+	for i := range 3 {
+		if key := used.next(5 * time.Second); key != "box-1" {
+			t.Fatalf("use %d of the open connection, with no byte sent, came as %q, want box-1", i+1, key)
+		}
+	}
+	_ = c.CloseNow()
+	for used.next(200*time.Millisecond) != "" {
+	}
+	if key := used.next(200 * time.Millisecond); key != "" {
+		t.Fatalf("the closed connection noted a use of %s", key)
 	}
 }
 

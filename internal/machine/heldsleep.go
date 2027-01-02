@@ -6,24 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// useEvery is how often a held Box's use is written while a person's bytes flow into it.
+// useEvery is how often a held Box's use is written while a person's connection stays open in it.
 const useEvery = time.Minute
-
-// ttyRead prints the newest input time of the terminals in a Box, in Unix seconds, and nothing when it has none. A
-// terminal's access time moves when a program reads what a person typed into it, as w reads it for IDLE; stat reads it
-// without moving it.
-const ttyRead = "stat -c %X /dev/pts/[0-9]* 2>/dev/null | sort -n | tail -n 1"
-
-// ttyWait is how long, in seconds, the sleeper waits for ttyRead.
-const ttyWait = 10
 
 // BoxUsed notes that a person used the held Box of key now, writing it at most once a useEvery per Box.
 func (c *Control) BoxUsed(ctx context.Context, key domain.TaskID) {
@@ -248,9 +238,6 @@ func (h *holding) sleepHeld(ctx context.Context, key domain.TaskID, idle bool) e
 	case idle && !b.SleepsBy(h.c.cfg.Clock.Now()), !idle && b.State != domain.HeldBoxAsleep:
 		return nil
 	}
-	if idle && h.typedSince(ctx, &b) {
-		return nil
-	}
 	if err := call(ctx, h.link, wire.KindBoxSleep, wire.BoxSleep{Fence: heldFence(key)}, &wire.BoxSleepReply{}); err != nil {
 		return fmt.Errorf("put Box %s to sleep: %w", key, err)
 	}
@@ -262,54 +249,6 @@ func (h *holding) sleepHeld(ctx context.Context, key domain.TaskID, idle bool) e
 		h.log.Info("put a held Box with no use to sleep", "box", key, "after", b.SleepAfter)
 	}
 	return nil
-}
-
-// typedSince says whether a person typed into a terminal in the held Box b since its last use, so it no longer sleeps by
-// now, and records that typing as its use. A Box with no terminal, or whose host cannot tell, reads as not typed in.
-func (h *holding) typedSince(ctx context.Context, b *domain.Box) bool {
-	at, err := h.typedAt(ctx, b.Key)
-	if err != nil {
-		h.log.Warn("terminal input of a held Box not read", "box", b.Key, "err", err)
-		return false
-	}
-	now := h.c.cfg.Clock.Now()
-	if at.After(now) {
-		at = now
-	}
-	if !at.After(b.UsedAt) {
-		return false
-	}
-	b.UsedAt = at
-	if b.SleepsBy(now) {
-		return false
-	}
-	if err := h.c.cfg.Boxes.NoteBoxUse(ctx, b.Key, at); err != nil && !errors.Is(err, domain.ErrNotFound) {
-		h.log.Warn("use of a held Box not noted", "box", b.Key, "err", err)
-	}
-	return true
-}
-
-// typedAt is when a person last typed into a terminal in the held Box of key, as ttyRead reads it, and zero when none
-// is open.
-func (h *holding) typedAt(ctx context.Context, key domain.TaskID) (time.Time, error) {
-	f := heldFence(key)
-	var started wire.BoxExecStarted
-	if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: f, Command: ttyRead}, &started); err != nil {
-		return time.Time{}, fmt.Errorf("read terminals of Box %s: %w", key, err)
-	}
-	var res wire.BoxExecResult
-	if err := call(ctx, h.link, wire.KindBoxExecWait, wire.BoxExecWait{Fence: f, N: started.N, WaitSeconds: ttyWait}, &res); err != nil {
-		return time.Time{}, fmt.Errorf("read terminals of Box %s: %w", key, err)
-	}
-	out := strings.TrimSpace(res.Head)
-	if !res.Ended || out == "" {
-		return time.Time{}, nil
-	}
-	secs, err := strconv.ParseInt(out, 10, 64)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("read terminals of Box %s: unreadable %q", key, out)
-	}
-	return time.Unix(secs, 0), nil
 }
 
 // startHeld starts the containers of the held Box of key while its row runs. A host that cannot start them puts the
