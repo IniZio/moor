@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -26,7 +27,8 @@ type config struct {
 	diskSize           int64
 	cpus               int
 	memory             string
-	grace              time.Duration
+	grace, hibernateBy time.Duration
+	scratch            string
 }
 
 func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
@@ -61,6 +63,8 @@ func parse(args []string) (config, error) {
 	fs.IntVar(&cfg.cpus, "cpus", 0, "guest vCPUs; 0 is the pod's CPU limit, rounded up")
 	fs.StringVar(&cfg.memory, "memory", "", "guest memory; empty is the pod's memory limit less the VMM's headroom")
 	fs.DurationVar(&cfg.grace, "grace", 25*time.Second, "how long the guest may take to power off after SIGTERM")
+	fs.DurationVar(&cfg.hibernateBy, "hibernate-by", 270*time.Second, "how long after SIGTERM the snapshot must be on -dir, else the guest powers off")
+	fs.StringVar(&cfg.scratch, "scratch", "/var/lib/moor-scratch", "node-local room for the snapshot before it is packed onto -dir")
 	if err := fs.Parse(args); err != nil {
 		return cfg, fmt.Errorf("flags: %w", err)
 	}
@@ -72,12 +76,15 @@ func serve(ctx context.Context, cfg config, log io.Writer) error {
 	if err := setupNetwork(); err != nil {
 		return err
 	}
+	_, err := os.Stat(filepath.Join(cfg.dir, "rootfs.ext4"))
+	fresh := errors.Is(err, os.ErrNotExist)
 	disk, err := unpack(cfg.image, cfg.dir, cfg.diskSize)
 	if err != nil {
 		return err
 	}
-	api, vsock := filepath.Join(cfg.dir, "ch.sock"), filepath.Join(cfg.dir, "vsock.sock")
-	vm, err := startVM(cfg, disk, api, vsock)
+	api, vsock := sockets(cfg)
+	meta := currentMeta(cfg)
+	vm, restored, err := boot(cfg, fresh, disk, meta, log)
 	if err != nil {
 		return err
 	}
@@ -91,6 +98,9 @@ func serve(ctx context.Context, cfg config, log io.Writer) error {
 	}
 	defer func() { _ = ln.Close() }()
 	go relay(ln, vsock, dockerPort, log)
+	if restored {
+		afterRestore(api, vsock, log)
+	}
 	select {
 	case err := <-done:
 		if err == nil {
@@ -99,6 +109,54 @@ func serve(ctx context.Context, cfg config, log io.Writer) error {
 		return fmt.Errorf("cloud-hypervisor exited before SIGTERM: %w", err)
 	case <-ctx.Done():
 	}
+	h := hibernation{
+		dir: cfg.dir, scratch: cfg.scratch, api: api, pid: vm.Process.Pid, memory: memBytes(cfg.memory), meta: meta,
+		deadline: time.Now().Add(hibernateBy(cfg)), log: log,
+	}
+	if h.hibernate() == nil {
+		_ = vm.Process.Kill()
+		<-done
+		return nil
+	}
 	_, _ = fmt.Fprintln(log, "moor-vmhost: stopping, pressing the guest's power button")
 	return stop(api, done, cfg.grace, vm.Process.Kill, log)
+}
+
+// boot restores the volume's snapshot when it fits this build, and otherwise boots the guest afresh. A start that is not
+// the volume's first says in wake.json which it did and why.
+func boot(cfg config, fresh bool, disk string, meta snapMeta, log io.Writer) (*exec.Cmd, bool, error) {
+	api, vsock := sockets(cfg)
+	ok, why := chooseStart(cfg.dir, meta)
+	if ok {
+		vm, err := restore(cfg.dir, cfg.scratch, api, func(src string) (*exec.Cmd, error) { return restoreVM(api, vsock, src) }, log)
+		if err == nil {
+			return vm, true, writeWake(cfg.dir, wake{Restored: true})
+		}
+		_ = os.RemoveAll(snapDir(cfg.dir))
+		why = reasonFailed + ": " + err.Error()
+	}
+	_ = os.Remove(filepath.Join(cfg.dir, "wake.json"))
+	if !fresh {
+		_, _ = fmt.Fprintln(log, "moor-vmhost: cold boot:", why)
+		if err := writeWake(cfg.dir, wake{Reason: why}); err != nil {
+			return nil, false, err
+		}
+	}
+	vm, err := startVM(cfg, disk, api, vsock)
+	return vm, false, err
+}
+
+func sockets(cfg config) (api, vsock string) {
+	return filepath.Join(cfg.dir, "ch.sock"), filepath.Join(cfg.dir, "vsock.sock")
+}
+
+// hibernateBy is -hibernate-by, or once a duration in the volume's hibernate-by file, which tests use to force the fallback.
+func hibernateBy(cfg config) time.Duration {
+	knob := filepath.Join(cfg.dir, "hibernate-by")
+	d, err := time.ParseDuration(read(knob))
+	_ = os.Remove(knob)
+	if err == nil {
+		return d
+	}
+	return cfg.hibernateBy
 }
