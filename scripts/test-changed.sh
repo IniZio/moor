@@ -207,7 +207,7 @@ if [ -n "$lint_pkgs" ]; then
 		# shellcheck disable=SC2086
 		golangci-lint fmt --diff $lint_pkgs || status=1
 		# shellcheck disable=SC2086
-		golangci-lint run --allow-parallel-runners $lint_pkgs || status=1
+		golangci-lint run --allow-parallel-runners --concurrency "${LINT_JOBS:-0}" $lint_pkgs || status=1
 	else
 		echo "test-changed: golangci-lint is not installed, so the packages cannot be linted. Run: make setup-golangci-lint" >&2
 		status=1
