@@ -195,7 +195,10 @@ func (s *Service) buildPlace(ctx context.Context, repo domain.Repo) (domain.Repo
 func (s *Service) rebuild(ctx context.Context, w domain.WarmRow, in domain.WarmInputs, by domain.Person, asked domain.Prepare) (bool, error) {
 	if s.prepares {
 		w.Key, w.Box = domain.RebuildKey(w.Key, w.QueuedAt), in.Box
-		return s.prepare(ctx, w, in.Setup, by, asked)
+		if free, err := s.free(ctx, w); err != nil || !free {
+			return false, err
+		}
+		return s.prepare(ctx, w, in.Setup, by, asked, s.cfg.Store.QueueWarm)
 	}
 	rows, err := s.cfg.Store.WarmStates(ctx, w.Repo, w.Machine)
 	if err != nil {

@@ -35,7 +35,7 @@ func stateName(s domain.State) string {
 	return string(name)
 }
 
-// stopRow is the Activity line that says why a task stopped before its agent started: a revoked machine, or a newer
+// stopRow is the Activity line that says why a task stopped before its agent started: a revoked machine, a new Box image, or a newer
 // task that replaced it while it was queued or starting. It is nil otherwise, since the agent's own line then says how
 // it stopped.
 func (v runView) stopRow() *ledgerRow {
@@ -43,6 +43,8 @@ func (v runView) stopRow() *ledgerRow {
 	switch {
 	case v.Stop == stopRevoked:
 		s.Name = "Stopped: host revoked"
+	case v.Stop == stopImage && !v.has(partAgent):
+		s.Name = "Stopped: Box image changed"
 	case v.Stop == stopReplaced && !v.has(partAgent):
 		s = v.replaced("Stopped:")
 	default:

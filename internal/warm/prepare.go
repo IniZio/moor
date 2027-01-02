@@ -14,6 +14,7 @@ type Tasks interface {
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	StartPrepare(ctx context.Context, p domain.PrepareStart) error
+	WithdrawPrepare(ctx context.Context, id domain.TaskID) (bool, error)
 }
 
 // startGrace is how long after its claim a state may wait for its task to be stored. Past it the portal that claimed it
@@ -30,8 +31,8 @@ const preparePrompt = `Prepare this repository, so that later tasks start in a B
 
 var Preparer = domain.EventPerson(domain.SetupSource)
 
-// PrepareWith has the service start a Prepare task through tasks wherever it queued a build. Call it before Start. The
-// builds queued before are still given to their machines.
+// PrepareWith has the service start a Prepare task through tasks for each queued row, one at a time on a machine, in
+// place of a build. Call it before Start.
 func (s *Service) PrepareWith(tasks Tasks) { s.tasks, s.prepares = tasks, true }
 
 // SettleWith has the service queue builds, and still bring the states of the Prepare tasks started before to their end.
@@ -40,20 +41,107 @@ func (s *Service) SettleWith(tasks Tasks) { s.tasks, s.prepares = tasks, false }
 // nothingToRun says the repository gets no state: it has no setup line and, for a build, no patches.
 func (s *Service) nothingToRun(h HomeRepo) bool { return h.Bare() || s.prepares && h.Setup == "" }
 
-// prepare claims the row w and starts its Prepare task, whose mark keeps the thread and the Apply of asked that queued it,
-// unless the machine has the key or a Prepare task of the repository still lives there. The row is claimed first, so of
-// two replicas one starts a task.
-func (s *Service) prepare(ctx context.Context, w domain.WarmRow, setup string, by domain.Person, asked domain.Prepare) (bool, error) {
-	if free, err := s.free(ctx, w); err != nil || !free {
-		return false, err
+// startNext starts the Prepare task of the machine's most recently used repository that waits for one, when no Prepare
+// works there. One that only waits for a person holds back its own repository alone.
+func (s *Service) startNext(ctx context.Context, machine domain.RunnerID) error {
+	if !s.prepares {
+		return nil
 	}
+	rows, err := s.cfg.Store.MachineWarm(ctx, machine)
+	if err != nil {
+		return fmt.Errorf("warm states of %s: %w", machine, err)
+	}
+	waits := map[domain.Repo]bool{}
+	for _, r := range rows {
+		t, stored, err := s.taskOf(ctx, r)
+		switch live := stored && t.State.Live(); {
+		case err != nil:
+			return err
+		case r.Phase.UnderWay(), live && t.State != domain.Waiting:
+			return nil
+		case live:
+			waits[r.Repo] = true
+		}
+	}
+	box := s.boxNow(ctx, machine)
+	if box == "" && s.cfg.BoxImage != "" {
+		return nil
+	}
+	rows = slices.DeleteFunc(rows, func(r domain.WarmRow) bool { return r.Phase != domain.WarmQueued || waits[r.Repo] })
+	slices.SortStableFunc(rows, func(a, b domain.WarmRow) int { return b.UsedAt.Compare(a.UsedAt) })
+	var errs []error
+	for _, r := range rows {
+		started, err := s.startQueued(ctx, r, box)
+		errs = append(errs, err)
+		if started {
+			break
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) startQueued(ctx context.Context, r domain.WarmRow, box string) (bool, error) {
+	home, err := s.cfg.Home.Repository(r.HomeCommit, r.Repo)
+	if err != nil {
+		return false, fmt.Errorf("the organisation's home for %s: %w", r.Repo, err)
+	}
+	if r.Box != box || home.Setup == "" {
+		return false, s.cfg.Store.DropQueuedWarm(ctx, r.Repo, r.Machine) //nolint:wrapcheck // the store names the state
+	}
+	r.QueuedAt = s.cfg.Clock.Now()
+	return s.prepare(ctx, r, home.Setup, Preparer, domain.Prepare{}, s.cfg.Store.ClaimWarm)
+}
+
+// withdrawOld cancels each Prepare moor started whose setup has not ended and whose machine has another Box image now,
+// since Advance would fail its state however long setup took. One that saves or checks is left to end, soon after.
+func (s *Service) withdrawOld(ctx context.Context) error {
+	if !s.prepares {
+		return nil
+	}
+	rows, err := s.cfg.Store.AllWarm(ctx)
+	if err != nil {
+		return fmt.Errorf("warm states: %w", err)
+	}
+	on, err := s.inputsOn(ctx, domain.WarmInputs{})
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, r := range rows {
+		if now, known := on(r.Machine); r.Phase == domain.WarmPreparing && known && now.Box != r.Box {
+			errs = append(errs, s.withdraw(ctx, r))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// withdraw drops the row too: a failed one would keep its key from being prepared after a return to that image.
+func (s *Service) withdraw(ctx context.Context, r domain.WarmRow) error {
+	t, stored, err := s.taskOf(ctx, r)
+	if err != nil || !stored || !t.State.Live() || t.StartedBy != Preparer {
+		return err
+	}
+	if gone, err := s.tasks.WithdrawPrepare(ctx, t.ID); err != nil || !gone {
+		return err //nolint:wrapcheck // the task service names the task
+	}
+	s.cfg.Log.Info("prepare task withdrawn: the Box image changed", "repo", r.Repo, "machine", r.Machine, "task", t.ID)
+	_, err = s.move(ctx, r, domain.PrepareStep{From: r.Phase, Failure: "the Box image changed before setup ended"})
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	return s.cfg.Store.DropWarm(ctx, r.Repo, r.Machine, []string{r.Key}) //nolint:wrapcheck // the store names the state
+}
+
+// prepare claims the row w through claim and starts its Prepare task, whose mark keeps the thread and the Apply of asked
+// that queued it. The row is claimed first, so of two replicas one starts a task.
+func (s *Service) prepare(ctx context.Context, w domain.WarmRow, setup string, by domain.Person, asked domain.Prepare, claim func(context.Context, domain.WarmRow) (bool, error)) (bool, error) {
 	id, err := s.tasks.NextTaskID(ctx)
 	if err != nil {
 		return false, fmt.Errorf("number the Prepare task of %s: %w", w.Repo, err)
 	}
 	w.Phase, w.Task = domain.WarmPreparing, id
-	if added, err := s.cfg.Store.QueueWarm(ctx, w); err != nil || !added {
-		return false, err //nolint:wrapcheck // the store names the state
+	if claimed, err := claim(ctx, w); err != nil || !claimed {
+		return false, err
 	}
 	err = s.tasks.StartPrepare(ctx, domain.PrepareStart{
 		ID: id, Repo: w.Repo, Commit: w.Commit, By: by, Prompt: preparePrompt,
@@ -71,30 +159,29 @@ func (s *Service) free(ctx context.Context, w domain.WarmRow) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("warm states of %s on %s: %w", w.Repo, w.Machine, err)
 	}
-	rebuild := domain.BaseKey(w.Key) != w.Key
 	for _, r := range rows {
-		if r.Phase.UnderWay() || !rebuild && r.Phase != domain.WarmQueued && domain.BaseKey(r.Key) == w.Key {
+		if r.Phase.UnderWay() {
 			return false, nil
 		}
-		if live, _, err := s.taskOf(ctx, r); err != nil || live {
+		if t, stored, err := s.taskOf(ctx, r); err != nil || stored && t.State.Live() {
 			return false, err
 		}
 	}
 	return true, nil
 }
 
-func (s *Service) taskOf(ctx context.Context, w domain.WarmRow) (live, stored bool, err error) {
+func (s *Service) taskOf(ctx context.Context, w domain.WarmRow) (t domain.Task, stored bool, err error) {
 	if w.Task == "" {
-		return false, false, nil
+		return t, false, nil
 	}
-	t, err := s.tasks.Load(ctx, w.Task)
+	t, err = s.tasks.Load(ctx, w.Task)
 	if errors.Is(err, domain.ErrNotFound) {
-		return false, false, nil
+		return t, false, nil
 	}
 	if err != nil {
-		return false, false, fmt.Errorf("the Prepare task %s: %w", w.Task, err)
+		return t, false, fmt.Errorf("the Prepare task %s: %w", w.Task, err)
 	}
-	return t.State.Live(), true, nil
+	return t, true, nil
 }
 
 func (s *Service) Preparation(ctx context.Context, t domain.Task) (domain.WarmRow, error) {
@@ -192,8 +279,8 @@ func (s *Service) Saves(ctx context.Context, machine domain.RunnerID) ([]domain.
 // settle fails a state whose task ended before it was offered, drops one whose task was never stored, and says whether
 // it did either.
 func (s *Service) settle(ctx context.Context, r domain.WarmRow) (bool, error) {
-	live, stored, err := s.taskOf(ctx, r)
-	if err != nil || live || !stored && s.cfg.Clock.Now().Sub(r.QueuedAt) < startGrace {
+	t, stored, err := s.taskOf(ctx, r)
+	if err != nil || stored && t.State.Live() || !stored && s.cfg.Clock.Now().Sub(r.QueuedAt) < startGrace {
 		return false, err
 	}
 	if _, err := s.move(ctx, r, domain.PrepareStep{From: r.Phase, Failure: "its task ended before the state was ready"}); err != nil || stored {
@@ -202,9 +289,17 @@ func (s *Service) settle(ctx context.Context, r domain.WarmRow) (bool, error) {
 	return true, s.cfg.Store.DropWarm(ctx, r.Repo, r.Machine, []string{r.Key}) //nolint:wrapcheck // the store names the state
 }
 
-// TaskEnded settles the state of a Prepare task that ended, then prepares again for a key that changed while it ran.
+// TaskEnded settles the state of a Prepare task that ended, then prepares again for a key that changed while it ran, or
+// the next repository that waits on its machine. One that now waits for a person lets that next one start too.
 func (s *Service) TaskEnded(t domain.Task) {
-	if s.tasks == nil || t.Prepare == nil || t.State.Live() {
+	if s.tasks == nil || t.Prepare == nil {
+		return
+	}
+	if t.State == domain.Waiting {
+		s.background(func(ctx context.Context) error { return s.startNext(ctx, t.Prepare.Machine) })
+		return
+	}
+	if t.State.Live() {
 		return
 	}
 	s.background(func(ctx context.Context) error {

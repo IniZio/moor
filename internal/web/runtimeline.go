@@ -400,6 +400,7 @@ const (
 	stopReplaced stopCause = "replaced"
 	// stopRevoked is a person revoking the machine a Prepare task was queued for, before it started.
 	stopRevoked stopCause = "revoked"
+	stopImage   stopCause = "image"
 )
 
 // stopped is why the task ended stopped, and empty for a task that did not.
@@ -409,6 +410,8 @@ func (tl *timeline) stopped() stopCause {
 		return stopReplaced
 	case tl.endState == domain.Cancelled && (tl.endReason == domain.ReasonMachineRevoked || tl.endReason == domain.ReasonMachineRevokedBefore):
 		return stopRevoked
+	case tl.endState == domain.Cancelled && tl.endReason == domain.ReasonBoxImageChanged:
+		return stopImage
 	case tl.endState == domain.Cancelled:
 		return stopPerson
 	}

@@ -83,6 +83,16 @@ func (s *Service) MachineRevoked(ctx context.Context, id domain.TaskID) (Outcome
 	})
 }
 
+// WithdrawPrepare ends a Prepare task whose state would serve no task. Its host's next tick stops what runs of it.
+func (s *Service) WithdrawPrepare(ctx context.Context, id domain.TaskID) (Outcome, error) {
+	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+		if t.Prepare == nil || !t.State.Live() {
+			return decision{task: t}, nil
+		}
+		return e.run(t, op{signal: domain.Cancel, settled: []domain.State{domain.Cancelled}, reason: domain.ReasonBoxImageChanged, effects: stopJob})
+	})
+}
+
 // newerRun asks the store only for a done or failed task, the only kind that keeps containers.
 func (s *Service) newerRun(ctx context.Context, t domain.Task) (bool, error) {
 	if !t.Ended() {

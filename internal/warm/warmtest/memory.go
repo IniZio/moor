@@ -61,9 +61,32 @@ func (s *Memory) QueueWarm(_ context.Context, w domain.WarmRow) (bool, error) {
 	if w.Phase.Preparing() && slices.ContainsFunc(s.rows, func(r domain.WarmRow) bool { return samePair(r, w.Repo, w.Machine) && r.Phase.Preparing() }) {
 		return false, nil
 	}
-	used := cmp.Or(s.pairUsedAt(w.Repo, w.Machine), w.UsedAt, w.QueuedAt)
+	used := cmp.Or(s.pairUsedAt(w.Repo, w.Machine), w.UsedAt, s.lastRan(w.Repo, w.Machine), w.QueuedAt)
 	w.Phase, w.UsedAt, w.Image, w.Volume, w.Failure, w.BuiltAt = cmp.Or(w.Phase, domain.WarmQueued), used, "", "", "", time.Time{}
 	s.rows = append(s.rows, w)
+	return true, nil
+}
+
+func (s *Memory) lastRan(repo domain.Repo, m domain.RunnerID) time.Time {
+	var last time.Time
+	for _, r := range s.ran {
+		if r.place == (domain.WarmPlace{Repo: repo, Machine: m}) && r.at.After(last) {
+			last = r.at
+		}
+	}
+	return last
+}
+
+func (s *Memory) ClaimWarm(_ context.Context, w domain.WarmRow) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.rows, func(r domain.WarmRow) bool {
+		return samePair(r, w.Repo, w.Machine) && r.Key == w.Key && r.Phase == domain.WarmQueued
+	})
+	if i < 0 || slices.ContainsFunc(s.rows, func(r domain.WarmRow) bool { return r.Machine == w.Machine && r.Phase.UnderWay() }) {
+		return false, nil
+	}
+	s.rows[i].Phase, s.rows[i].Task, s.rows[i].QueuedAt = domain.WarmPreparing, w.Task, w.QueuedAt
 	return true, nil
 }
 

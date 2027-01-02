@@ -82,11 +82,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var errs []error
-	for repo, machines := range byRepo {
-		errs = append(errs, s.queue(ctx, repo, machines, time.Time{}))
-	}
-	return errors.Join(errs...)
+	return errors.Join(s.withdrawOld(ctx), s.queueAll(ctx, byRepo, time.Time{}, anyHead))
 }
 
 // Pushed queues the new key of a repository after a push to its default branch, as the webhook tells it.
@@ -96,13 +92,15 @@ func (s *Service) Pushed(repo domain.Repo, branch string) {
 		if err != nil || len(byRepo[repo]) == 0 {
 			return err
 		}
-		return s.queueOn(ctx, repo, byRepo[repo], time.Time{}, func(h domain.WarmHead) bool { return h.Branch == branch })
+		return s.queueAll(ctx, places{repo: byRepo[repo]}, time.Time{}, func(h domain.WarmHead) bool { return h.Branch == branch })
 	})
 }
 
-// places are the repositories on machines where a task ran since then: those a warm row says were used, and those the
+type places map[domain.Repo][]domain.RunnerID
+
+// placesSince are the repositories on machines where a task ran since then: those a warm row says were used, and those the
 // tasks say, which covers a repository that had no setup line and so no row.
-func (s *Service) places(ctx context.Context, since time.Time) ([]domain.WarmPlace, error) {
+func (s *Service) placesSince(ctx context.Context, since time.Time) ([]domain.WarmPlace, error) {
 	used, err := s.cfg.Store.WarmPlaces(ctx, since)
 	if err != nil {
 		return nil, fmt.Errorf("recent warm places: %w", err)
@@ -122,8 +120,8 @@ func (s *Service) places(ctx context.Context, since time.Time) ([]domain.WarmPla
 
 // recent is the allowed repositories with the machines that ran a task on them within BuildWindow. With no repository
 // list yet nothing is allowed, and the list says why.
-func (s *Service) recent(ctx context.Context) (map[domain.Repo][]domain.RunnerID, error) {
-	places, err := s.places(ctx, s.cfg.Clock.Now().Add(-BuildWindow))
+func (s *Service) recent(ctx context.Context) (places, error) {
+	since, err := s.placesSince(ctx, s.cfg.Clock.Now().Add(-BuildWindow))
 	if err != nil {
 		return nil, err
 	}
@@ -131,8 +129,8 @@ func (s *Service) recent(ctx context.Context) (map[domain.Repo][]domain.RunnerID
 	if err != nil && !errors.Is(err, domain.ErrNoRepositoryList) {
 		return nil, fmt.Errorf("allowed repositories: %w", err)
 	}
-	out := map[domain.Repo][]domain.RunnerID{}
-	for _, p := range places {
+	out := places{}
+	for _, p := range since {
 		if slices.Contains(allowed, p.Repo) {
 			out[p.Repo] = append(out[p.Repo], p.Machine)
 		}
@@ -154,13 +152,11 @@ func (s *Service) Joined(repos []domain.Repo) {
 	if len(ids) == 0 {
 		return
 	}
-	s.background(func(ctx context.Context) error {
-		var errs []error
-		for _, repo := range repos {
-			errs = append(errs, s.queue(ctx, repo, ids, time.Time{}))
-		}
-		return errors.Join(errs...)
-	})
+	on := places{}
+	for _, repo := range repos {
+		on[repo] = ids
+	}
+	s.background(func(ctx context.Context) error { return s.queueAll(ctx, on, time.Time{}, anyHead) })
 }
 
 func (s *Service) linked(ctx context.Context) ([]domain.RunnerID, error) {
@@ -182,7 +178,26 @@ func (s *Service) linkedMachines(ctx context.Context) ([]domain.Machine, error) 
 }
 
 func (s *Service) queue(ctx context.Context, repo domain.Repo, machines []domain.RunnerID, used time.Time) error {
-	return s.queueOn(ctx, repo, machines, used, func(domain.WarmHead) bool { return true })
+	return s.queueAll(ctx, places{repo: machines}, used, anyHead)
+}
+
+func anyHead(domain.WarmHead) bool { return true }
+
+// queueAll queues the key of every repository on its machines first, then starts the Prepare due on each machine, so
+// the most recently used repository goes first whichever was queued first.
+func (s *Service) queueAll(ctx context.Context, on places, used time.Time, when func(domain.WarmHead) bool) error {
+	var errs []error
+	machines := map[domain.RunnerID]bool{}
+	for repo, ms := range on {
+		errs = append(errs, s.queueOn(ctx, repo, ms, used, when))
+		for _, m := range ms {
+			machines[m] = true
+		}
+	}
+	for m := range machines {
+		errs = append(errs, s.startNext(ctx, m))
+	}
+	return errors.Join(errs...)
 }
 
 // queueOn reads the key of the repository now and queues it on each machine, when the head passes when. A repository
@@ -219,7 +234,7 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 			continue
 		}
 		row.Machine, row.Key, row.Box, row.Dir = m, on.Key(), on.Box, on.Dir
-		errs = append(errs, s.queueRow(ctx, row, home.Setup))
+		errs = append(errs, s.queueRow(ctx, row))
 	}
 	return errors.Join(errs...)
 }
@@ -246,11 +261,7 @@ func (s *Service) newestHome(ctx context.Context, repo domain.Repo) (HomeRepo, e
 	return home, nil
 }
 
-func (s *Service) queueRow(ctx context.Context, row domain.WarmRow, setup string) error {
-	if s.prepares {
-		_, err := s.prepare(ctx, row, setup, Preparer, domain.Prepare{})
-		return err
-	}
+func (s *Service) queueRow(ctx context.Context, row domain.WarmRow) error {
 	added, err := s.cfg.Store.QueueWarm(ctx, row)
 	if added {
 		s.cfg.Log.Info("warm build queued", "repo", row.Repo, "machine", row.Machine, "key", row.Key[:12], "commit", row.Commit.Short())
@@ -345,9 +356,14 @@ func (s *Service) boxNow(ctx context.Context, machine domain.RunnerID) string {
 }
 
 // Next is the build the machine runs now, with the setup line and patches of the home its key was read at. A build
-// already building is given again, which the runner joins.
+// already building is given again, which the runner joins. With Prepare tasks on, a queued row waits for its task and only
+// a build from before is given.
 func (s *Service) Next(ctx context.Context, machine domain.RunnerID) (domain.WarmBuild, bool, error) {
-	row, ok, err := s.cfg.Store.NextWarm(ctx, machine)
+	next := s.cfg.Store.NextWarm
+	if s.prepares {
+		next = s.building
+	}
+	row, ok, err := next(ctx, machine)
 	if err != nil || !ok {
 		return domain.WarmBuild{}, false, err //nolint:wrapcheck // the store names the machine
 	}
@@ -356,6 +372,15 @@ func (s *Service) Next(ctx context.Context, machine domain.RunnerID) (domain.War
 		return domain.WarmBuild{}, false, fmt.Errorf("the organisation's home for the warm build of %s: %w", row.Repo, err)
 	}
 	return domain.WarmBuild{Row: row, Setup: home.Setup, Patches: home.Patches}, true, nil
+}
+
+func (s *Service) building(ctx context.Context, machine domain.RunnerID) (domain.WarmRow, bool, error) {
+	rows, err := s.cfg.Store.MachineWarm(ctx, machine)
+	i := slices.IndexFunc(rows, func(w domain.WarmRow) bool { return w.Phase == domain.WarmBuilding })
+	if err != nil || i < 0 {
+		return domain.WarmRow{}, false, err //nolint:wrapcheck // the store names the machine
+	}
+	return rows[i], true, nil
 }
 
 // Done records how a build ended: the state the runner made, or the reason it failed. A failure keeps the last ready
@@ -454,7 +479,7 @@ func (s *Service) removals(ctx context.Context, machine domain.RunnerID, rows []
 		return nil, fmt.Errorf("allowed repositories: %w", err)
 	}
 	since := s.cfg.Clock.Now().Add(-domain.WarmKeepUnused)
-	places, err := s.places(ctx, since)
+	ran, err := s.placesSince(ctx, since)
 	if err != nil {
 		return nil, err
 	}
@@ -469,8 +494,8 @@ func (s *Service) removals(ctx context.Context, machine domain.RunnerID, rows []
 	var out []domain.WarmRow
 	for t, rs := range byTree {
 		off := !slices.Contains(allowed, t.repo)
-		used := slices.Contains(places, domain.WarmPlace{Repo: t.repo, Machine: machine})
-		out = append(out, repoRemovals(rs, func(w domain.WarmRow) bool { return off || !used && w.BuiltAt.Before(since) })...)
+		used := slices.Contains(ran, domain.WarmPlace{Repo: t.repo, Machine: machine})
+		out = append(out, repoRemovals(rs, func(w domain.WarmRow) bool { return off || !used && w.Ended().Before(since) })...)
 	}
 	return out, nil
 }

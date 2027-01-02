@@ -214,6 +214,8 @@ func (v runView) statusLine() string {
 		return "Failed after " + v.Facts.Dur + "."
 	case v.Stop == stopRevoked:
 		return "Stopped before it started. Its host was revoked."
+	case v.Stop == stopImage:
+		return "Stopped. The Box image changed, so a new Prepare follows."
 	case v.Row.Group == domain.GroupCancelled:
 		return "Stopped after " + v.Facts.Dur + "."
 	}
