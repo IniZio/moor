@@ -50,7 +50,7 @@ func TestEachNamedBoxSaysWhichCommandStartedIt(t *testing.T) {
 }
 
 func TestTheBoxReasonIsEscapedOnceOnThePage(t *testing.T) {
-	reason := startReason("box start api; echo \"exit=$?\" && a < b")
+	reason := commandLine("box start api; echo \"exit=$?\" && a < b")
 	s := lazyUp().box(sec(60), domain.BoxStarting, reason).box(sec(90), domain.BoxReady, "")
 	v := buildRun(taskIn("145", domain.Running), s.rows, start.Add(min2(3, 0)))
 	var html strings.Builder

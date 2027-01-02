@@ -141,7 +141,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	held := newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies))
 	hub.people = signIn
 	deps := web.Deps{
-		Keyboard: keyboard, ScreenSeat: screenSeat, SSHHere: sshHere, BoxList: db, HeldBoxes: rn.control, BoxStarts: rn.control, BoxSpecs: boxSpecs{rn.control, db, svc, proxies.reach}, BoxLines: boxSpecs{rn.control, db, svc, proxies.reach},
+		Keyboard: keyboard, ScreenSeat: screenSeat, SSHHere: sshHere, BoxList: db, HeldBoxes: rn.control, BoxStarts: rn.control, BoxCommands: db, BoxSpecs: boxSpecs{rn.control, db, svc, proxies.reach}, BoxLines: boxSpecs{rn.control, db, svc, proxies.reach},
 		Settings: svc, Links: db, RepoSpecs: repoSpecs, PromptSettings: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, NamedTasks: tasks, NamedList: db, Notes: tasks, ScreenLog: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
 		Machines: rn.machines, RunnerReleases: rn.runnerReleases(), PlaceTaskOf: machine.PlaceTaskOf, Terms: terms{rn.control}, Shells: terms{rn.control}, SSH: terms{rn.control}, Screens: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: proxies, Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable).reaching(proxies), boxSpecs{rn.control, db, svc, proxies.reach}},

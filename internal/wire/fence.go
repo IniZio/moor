@@ -20,6 +20,9 @@ func BoxAsleep(name string) string {
 	return fmt.Sprintf("Box %s is asleep. A message to its task wakes it", name)
 }
 
+// NoExec is a runner's refusal of a wait or kill of exec n, which the Box name has no record of.
+func NoExec(name string, n int) string { return fmt.Sprintf("Box %s has no exec %d", name, n) }
+
 // Newer reports whether a aims at a later box generation than b, or at a later run of the same one.
 func Newer(a, b Fence) bool {
 	return a.Gen > b.Gen || (a.Gen == b.Gen && a.Run > b.Run)

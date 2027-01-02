@@ -74,6 +74,8 @@ type boxRowView struct {
 	// Note says what an asleep Box waits for, in the words of the Box tab without its first sentence, and why a failed
 	// held Box failed.
 	Note string
+	// Using says who uses a running held Box now, empty for nobody.
+	Using string
 	// ID is a held Box's, zero for a task's, and Mine says the reader made it.
 	ID   int64
 	Mine bool
@@ -149,8 +151,13 @@ func (s *server) rowsOf(ctx context.Context, tasks []domain.BoxedTask) ([]boxRow
 			out[i].Note = boxWakes + "."
 		}
 	}
+	used := s.boxesUsed(ctx)
 	for _, b := range held {
-		out = append(out, heldRow(b, names, hosts, personOf(ctx)))
+		v := heldRow(b, names, hosts, personOf(ctx))
+		if v.Runs() {
+			v.Using = used[b.Key]
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }

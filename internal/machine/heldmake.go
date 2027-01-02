@@ -295,7 +295,7 @@ func (h *holding) settleHeld(ctx context.Context, listed []wire.ListedTask) erro
 	for _, b := range boxes {
 		h.settleBox(ctx, b, mainListed(listed, b.Key))
 	}
-	return err
+	return errors.Join(err, h.settleCommands(ctx))
 }
 
 // mainListed is the state the runner lists the main Box of key in, empty when it lists none.

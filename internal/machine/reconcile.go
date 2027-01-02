@@ -414,6 +414,8 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 	switch {
 	case l.Part == wire.TranscriptPart:
 		h.transcript(ctx, l)
+	case l.Part == wire.ExecPart && domain.IsHeldBox(domain.TaskID(l.Task)):
+		h.heldCommand(ctx, l)
 	case l.Part == wire.ExecPart:
 		h.command(ctx, l)
 	case l.Part == wire.NotePart && domain.IsHeldBox(domain.TaskID(l.Task)):

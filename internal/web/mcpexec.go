@@ -47,6 +47,9 @@ type execTarget struct {
 	as   string
 	wait int
 	used func()
+	// by is who runs commands through the call, and kept is closed once the command it started is recorded, nil for none.
+	by   commandBy
+	kept <-chan struct{}
 }
 
 // execResolver reads an exec tool's name and wait into the Box it reaches, or why the call is refused. op is start, wait
@@ -62,7 +65,7 @@ func (t taskScope) execTarget(s *server) execResolver {
 		if why != "" || err != nil {
 			return execTarget{}, why, err
 		}
-		return execTarget{id: t.task, box: name, as: string(name), wait: secs, used: func() {}}, "", nil
+		return execTarget{id: t.task, box: name, as: string(name), wait: secs, used: func() {}, by: commandBy{task: t.task}}, "", nil
 	}
 }
 
@@ -88,6 +91,7 @@ func (s *server) addExec(m *mcp.Server, resolve execResolver, desc string) {
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
+			tg.kept = s.commandStarted(ctx, req, tg, started.N, in.Command, began)
 			got, why, err := s.waitExec(ctx, req, tg, execAsk{Op: "wait", N: started.N, Seconds: tg.wait}, "")
 			if why != "" || err != nil {
 				return toolRefusal(fmt.Sprintf("%sexec %d started in Box %s; box_exec_wait it\n", why, started.N, tg.as)), nil, err
@@ -189,7 +193,10 @@ func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, tg exec
 		why, err = s.execOp(waited, tg.id, tg.box, a, &got, again)
 	})
 	switch {
-	case (why == "" && err == nil) || (waited.Err() == nil && !s.stopping()) || ctx.Err() != nil:
+	case why == "" && err == nil:
+		s.commandSeen(ctx, tg, a, got)
+		return got, "", nil
+	case (waited.Err() == nil && !s.stopping()) || ctx.Err() != nil:
 		return got, why, err
 	case a.Op == "kill":
 		return got, "this portal replica stopped before the kill ended\n" + again, nil

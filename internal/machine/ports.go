@@ -72,6 +72,10 @@ type HeldBoxes interface {
 	NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error
 	// NoteHeldBox keeps n as the phase's note of the Box on host, unless it has one as new.
 	NoteHeldBox(ctx context.Context, key domain.TaskID, host domain.RunnerID, phase string, n domain.BoxNote) error
+	// EndBoxCommand records how exec e of a held Box ended, unless it has an end already or is not kept.
+	EndBoxCommand(ctx context.Context, e domain.BoxExec, phase domain.CommandPhase, code int, at time.Time) error
+	// UnendedBoxCommands lists the commands that started before before and read as running in the running Boxes on host.
+	UnendedBoxCommands(ctx context.Context, host domain.RunnerID, before time.Time) ([]domain.BoxExec, error)
 	// QueuedIn lists the queued tasks started in a Box on host, oldest first.
 	QueuedIn(ctx context.Context, host domain.RunnerID) ([]domain.Task, error)
 }
