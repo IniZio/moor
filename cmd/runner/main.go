@@ -94,7 +94,7 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.StringVar(&o.pod.Memory, "pod-memory", "", "memory limit of a boxhost task's pod (default 16Gi), for -provider kube")
 	fs.StringVar(&o.guestMemory, "guest-memory", "16Gi", "guest RAM of a vm task's pod, in Mi or Gi; the pod's limit is computed from it, for -pod-shape vm")
 	fs.StringVar(&o.pod.CPU, "pod-cpu", "4", "CPU limit of a task's pod, for -provider kube; whole vCPUs under -pod-shape vm")
-	fs.StringVar(&o.pod.Storage, "pod-storage", "20Gi", "size of a task pod's Docker volume claim, for -provider kube")
+	fs.StringVar(&o.pod.Storage, "pod-storage", "", "size of a new task pod's Docker volume claim (default 20Gi, or 60Gi under -pod-shape vm), for -provider kube")
 }
 
 func parse(args []string) (options, error) {
