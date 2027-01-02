@@ -106,6 +106,34 @@ func TestCheckShowsLackOfLingerAndManagerButPasses(t *testing.T) {
 	}
 }
 
+func sliceHostProbe(t *testing.T, quota string) hostProbe {
+	cmds := lacking("docker")
+	cmds["docker"] = "echo '24|[name=seccomp]|systemd'"
+	cmds["systemctl"] = "echo " + quota
+	return checkHost(t, []string{"kvm", "net/tun"}, cmds)
+}
+
+func TestCheckSaysHowManyProcessorsTheBoxesShareWhenTheSliceHasAQuota(t *testing.T) {
+	lines, err := checkLines(t, sliceHostProbe(t, "8s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := lines[len(lines)-1]; last != "yes  Boxes share at most 1 of 4 processors" {
+		t.Errorf("last line %q", last)
+	}
+}
+
+func TestCheckWarnsWhenTheBoxSliceHasNoQuotaAndStillPasses(t *testing.T) {
+	lines, err := checkLines(t, sliceHostProbe(t, "infinity"))
+	if err != nil {
+		t.Fatalf("check: %v, want a pass: the cap only warns", err)
+	}
+	want := "no   Boxes have no shared processor cap, so they can take the whole host. Run sudo systemctl set-property moor-boxes.slice CPUQuota=100%"
+	if last := lines[len(lines)-1]; last != want {
+		t.Errorf("last line %q, want %q", last, want)
+	}
+}
+
 func TestCheckJSONIsTheFacts(t *testing.T) {
 	var out bytes.Buffer
 	if err := check(context.Background(), []string{"-json"}, &out, checkHost(t, []string{"kvm"}, everything)); err != nil {

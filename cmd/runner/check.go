@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/docker"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/hostcheck"
 	"github.com/IniZio/moor/internal/machine"
@@ -60,10 +61,17 @@ func (p hostProbe) read(ctx context.Context) hostcheck.Facts {
 		SleepKeeps: true, Warm: true,
 		SwapFloor: machine.DefaultSwapFloor, Processors: p.processors, CPUFloor: machine.DefaultCPUFloor,
 	}
-	if info, err := command(ctx, "docker", "info", "--format", "{{.ServerVersion}}|{{.SecurityOptions}}"); err != nil {
+	systemd := false
+	if info, err := command(ctx, "docker", "info", "--format", "{{.ServerVersion}}|{{.SecurityOptions}}|{{.CgroupDriver}}"); err != nil {
 		f.Docker = err.Error()
 	} else {
 		f.Rootless = strings.Contains(info, "rootless")
+		systemd = strings.HasSuffix(info, "|systemd")
+	}
+	if systemd {
+		f.SliceCap = max(p.processors-4, 1)
+		quota, err := command(ctx, "systemctl", "show", docker.BoxSlice, "-p", "CPUQuotaPerSecUSec", "--value")
+		f.SliceCapped = err == nil && quota != "" && quota != "infinity"
 	}
 	if b, err := os.ReadFile(p.meminfo); err == nil {
 		f.SwapFree = runner.SwapFree(string(b))

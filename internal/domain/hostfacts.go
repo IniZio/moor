@@ -24,6 +24,10 @@ type HostFacts struct {
 	CPUFloor    int     `json:"cpu_floor"`
 	UserManager bool    `json:"user_manager"`
 	Linger      bool    `json:"linger"`
+	// SliceCap is the processors the Boxes may use together, 0 when the host's Docker does not place them in a slice.
+	// SliceCapped says the slice has that quota.
+	SliceCap    int  `json:"slice_cap,omitempty"`
+	SliceCapped bool `json:"slice_capped,omitempty"`
 	// Runners is the moor runner services of this user that run here, which would share Docker and its prefix.
 	Runners []string `json:"runners,omitempty"`
 	// Provider says what runs the Boxes: empty for a Docker host, ProviderKube for a Kubernetes cluster.
@@ -109,14 +113,23 @@ func (f HostFacts) Lines() []HostLine {
 	if kube {
 		return lines
 	}
-	return append(lines, []HostLine{
+	shared := []HostLine{}
+	if f.SliceCap > 0 {
+		c := strconv.Itoa(f.SliceCap)
+		shared = append(shared, HostLine{
+			"shared processor cap", f.SliceCapped,
+			pick(f.SliceCapped, "Boxes share at most "+c+" of "+strconv.Itoa(f.Processors)+" processors",
+				"Boxes have no shared processor cap, so they can take the whole host. Run sudo systemctl set-property moor-boxes.slice CPUQuota="+strconv.Itoa(f.SliceCap*100)+"%"), false,
+		})
+	}
+	return append(lines, append([]HostLine{
 		{"user service manager", f.UserManager, pick(f.UserManager, "a systemd user manager answers",
 			"no systemd user manager answers: join runs the runner in its shell, which stops when the shell closes"), false},
 		{"linger", f.Linger, pick(f.Linger, "linger is on: the runner keeps running after you log out",
 			"linger is off: the runner stops when you log out. Run loginctl enable-linger"), false},
 		{"sole use of Docker", len(f.Runners) == 0, pick(len(f.Runners) == 0, "no other moor runner runs here",
 			strings.Join(f.Runners, ", ")+" already runs a moor runner here and drives the same Docker: remove that host in the portal, which ends its runner, then join again"), true},
-	}...)
+	}, shared...)...)
 }
 
 // Stopping is the needs whose lack stops every task, empty when the host can run one.
