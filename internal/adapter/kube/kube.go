@@ -36,7 +36,7 @@ type Object struct {
 	Phase  string
 	Ready  bool   // pods only: the Ready condition is True
 	Killed string // pods only: why the first container last ended, as the kubelet words it, such as OOMKilled
-	NoNode string // pods only: why no node takes it, as the scheduler words it, "" once one did
+	NoNode string
 
 	// Claims only: the storage asked for and the storage the volume has, in bytes, 0 when unread, and why its last resize
 	// failed, or "".
