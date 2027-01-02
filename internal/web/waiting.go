@@ -109,6 +109,11 @@ func (v *waitView) saying(text string) *waitView {
 
 // waitViewOf words w, or gives nil when nothing holds the task back. Machines are the rows w names by id.
 func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
+	if w.Only != "" {
+		if v := onlyView(w, ms); v != nil {
+			return v
+		}
+	}
 	switch w.Kind {
 	case domain.WaitNoMachine:
 		return waitOf(w.Kind, "Queued for a host.", "No host is linked.", "").changeIn("Link one in", "hosts")

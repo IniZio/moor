@@ -222,6 +222,8 @@ type startBody struct {
 	Box string `json:"box"`
 	// Wait lets the task queue behind the task working in Box, to start when that one ends, rather than be refused.
 	Wait bool `json:"wait"`
+	// Host is the host to run on, its name or id; empty for the default, or any when none is set.
+	Host string `json:"host"`
 }
 
 // BoxStarts finds the held Box a person's task may start in now, and has the copy that holds its host's link start
@@ -274,7 +276,7 @@ func readStart(w http.ResponseWriter, r *http.Request) (startBody, bool) {
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
 		return in, false
 	}
-	in = startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt"), Harness: r.PostForm.Get("harness"), Box: r.PostForm.Get("box"), Wait: r.PostForm.Get("wait") != ""}
+	in = startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt"), Harness: r.PostForm.Get("harness"), Box: r.PostForm.Get("box"), Wait: r.PostForm.Get("wait") != "", Host: r.PostForm.Get("host")}
 	if f, sent := r.PostForm["forge"]; sent && f[0] != repoDefaultValue {
 		in.Forge = []string{}
 		if f[0] != "" {
@@ -395,7 +397,7 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (begun
 	if why != "" {
 		return begun{}, &startRefusal{status, why}
 	}
-	box, err := s.startBox(ctx, in)
+	box, host, err := s.startPlace(ctx, in)
 	if err != nil {
 		return begun{}, err
 	}
@@ -403,7 +405,7 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (begun
 	if err != nil {
 		return begun{}, err
 	}
-	start := task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(ctx), Harness: strings.TrimSpace(in.Harness), RepoDefault: in.Forge == nil, InBox: box.Key}
+	start := task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(ctx), Harness: strings.TrimSpace(in.Harness), RepoDefault: in.Forge == nil, InBox: box.Key, Host: host}
 	if !start.RepoDefault {
 		start.Forge = []domain.ForgeGrant{{Here: true, Actions: forge}}
 	}

@@ -18,7 +18,7 @@ var taskColumns = []string{
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
 	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness", "experiments",
 	"repos", "idle_until", "prepare", "stuck_until", "awaits", "spec_version", "boxes", "arm_run", "model", "person_waits",
-	"in_thread", "session_heard", "self_wake", "self_ask_end", "run_until", "commands", "box_id",
+	"in_thread", "session_heard", "self_wake", "self_ask_end", "run_until", "commands", "host", "box_id",
 }
 
 var (
@@ -82,7 +82,7 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
 		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness, experiments,
 		repos, timeOrNil(t.IdleUntil), prepare, timeOrNil(t.StuckUntil), string(t.Awaits), t.SpecVersion, t.Boxes, string(t.ArmRun), t.Model, t.PersonWaits,
-		t.InThread, t.Heard, string(t.SelfWake), timeOrNil(t.SelfAskEnd), timeOrNil(t.RunUntil), commands, box,
+		t.InThread, t.Heard, string(t.SelfWake), timeOrNil(t.SelfAskEnd), timeOrNil(t.RunUntil), commands, string(t.Host), box,
 	}, nil
 }
 
@@ -155,7 +155,7 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
 		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness, &experiments,
 		&repos, &idleUntil, &t.Prepare, &stuckUntil, &t.Awaits, &t.SpecVersion, &t.Boxes, &t.ArmRun, &t.Model, &t.PersonWaits,
-		&t.InThread, &t.Heard, &t.SelfWake, &selfAskEnd, &runUntil, &commands, &box,
+		&t.InThread, &t.Heard, &t.SelfWake, &selfAskEnd, &runUntil, &commands, &t.Host, &box,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {

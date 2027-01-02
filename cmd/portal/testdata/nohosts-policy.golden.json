@@ -34,7 +34,8 @@
         "name": "preset-npm",
         "hosts": [
           "registry.npmjs.org",
-          "registry.yarnpkg.com"
+          "registry.yarnpkg.com",
+          "repo.yarnpkg.com"
         ],
         "set": false,
         "allow": [
@@ -170,6 +171,27 @@
           "hex.pm",
           "repo.hex.pm",
           "builds.hex.pm"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-conda",
+        "hosts": [
+          "conda.anaconda.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-terraform",
+        "hosts": [
+          "registry.terraform.io",
+          "releases.hashicorp.com"
         ],
         "set": false,
         "allow": [
@@ -384,6 +406,36 @@
         "hosts": [
           "go.dev",
           "dl.google.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-dotnet",
+        "hosts": [
+          "dot.net"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-deno",
+        "hosts": [
+          "deno.land"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-kubernetes",
+        "hosts": [
+          "dl.k8s.io"
         ],
         "set": false,
         "allow": [
@@ -467,7 +519,8 @@
         "name": "preset-npm",
         "hosts": [
           "registry.npmjs.org",
-          "registry.yarnpkg.com"
+          "registry.yarnpkg.com",
+          "repo.yarnpkg.com"
         ],
         "set": false,
         "allow": [
@@ -603,6 +656,27 @@
           "hex.pm",
           "repo.hex.pm",
           "builds.hex.pm"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-conda",
+        "hosts": [
+          "conda.anaconda.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-terraform",
+        "hosts": [
+          "registry.terraform.io",
+          "releases.hashicorp.com"
         ],
         "set": false,
         "allow": [
@@ -817,6 +891,36 @@
         "hosts": [
           "go.dev",
           "dl.google.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-dotnet",
+        "hosts": [
+          "dot.net"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-deno",
+        "hosts": [
+          "deno.land"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-kubernetes",
+        "hosts": [
+          "dl.k8s.io"
         ],
         "set": false,
         "allow": [
@@ -901,7 +1005,8 @@
         "name": "preset-npm",
         "hosts": [
           "registry.npmjs.org",
-          "registry.yarnpkg.com"
+          "registry.yarnpkg.com",
+          "repo.yarnpkg.com"
         ],
         "set": false,
         "allow": [
@@ -1037,6 +1142,27 @@
           "hex.pm",
           "repo.hex.pm",
           "builds.hex.pm"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-conda",
+        "hosts": [
+          "conda.anaconda.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-terraform",
+        "hosts": [
+          "registry.terraform.io",
+          "releases.hashicorp.com"
         ],
         "set": false,
         "allow": [
@@ -1251,6 +1377,36 @@
         "hosts": [
           "go.dev",
           "dl.google.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-dotnet",
+        "hosts": [
+          "dot.net"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-deno",
+        "hosts": [
+          "deno.land"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-kubernetes",
+        "hosts": [
+          "dl.k8s.io"
         ],
         "set": false,
         "allow": [

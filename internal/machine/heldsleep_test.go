@@ -18,7 +18,7 @@ func heldSleepRig(t *testing.T, after time.Duration) (*keepRig, domain.Box) {
 	k, _ := makeRig(t, 1, wire.ProtoHeldBox)
 	t.Cleanup(k.h.c.hold(k.h))
 	k.link.flip = true
-	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "api", after, domain.Repo{})
+	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "api", after, domain.Repo{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

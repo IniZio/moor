@@ -53,14 +53,14 @@ func (s *server) waitsOver(ctx context.Context, ms []domain.Machine, order []dom
 	place := func(m domain.Machine) domain.Placement {
 		p, done := placed[m.ID]
 		if !done {
-			p = s.placeOn(m, queue)
+			p = s.placeOn(m, domain.DefaultHost(ms), queue)
 			placed[m.ID] = p
 		}
 		return p
 	}
 	for _, q := range order {
 		if t, ok := asked[q.ID]; ok {
-			out[q.ID] = domain.QueuedWait(ms, s.now(), q.ID, t.Slots(), place)
+			out[q.ID] = t.QueuedWait(ms, s.now(), place)
 		}
 	}
 }
@@ -106,7 +106,7 @@ func (s *server) behind(ctx context.Context, t domain.Task, asked bool) (domain.
 }
 
 // placeOn is what machine m does with queue on the room its link stored, held back while its host is short.
-func (s *server) placeOn(m domain.Machine, queue []walked) domain.Placement {
+func (s *server) placeOn(m domain.Machine, def domain.RunnerID, queue []walked) domain.Placement {
 	weighed := make([]domain.PlaceTask, len(queue))
 	for i, w := range queue {
 		weighed[i] = domain.PlaceTask{ID: w.id, Slots: 1}
@@ -114,7 +114,7 @@ func (s *server) placeOn(m domain.Machine, queue []walked) domain.Placement {
 			continue
 		}
 		if s.deps.PlaceTaskOf != nil {
-			weighed[i] = s.deps.PlaceTaskOf(*w.t, w.behind, m.ID, *m.Room)
+			weighed[i] = s.deps.PlaceTaskOf(*w.t, w.behind, def, m.ID, *m.Room)
 		} else {
 			weighed[i] = domain.PlaceTask{ID: w.id, Slots: w.t.Slots(), BehindRun: w.behind}
 		}

@@ -20,12 +20,13 @@ func heldFence(key domain.TaskID) wire.Fence { return wire.Fence{Task: string(ke
 // runner serves box.make. The row starts creating, and the replica that holds the host's link makes the Box. With no
 // such host it makes no row and answers a domain.BoxRefusal.
 func (c *Control) MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error) {
-	return c.MakeBoxFor(ctx, owner, name, domain.DefaultSleepAfter, domain.Repo{})
+	return c.MakeBoxFor(ctx, owner, name, domain.DefaultSleepAfter, domain.Repo{}, "")
 }
 
 // MakeBoxFor is MakeBox of a Box that sleeps by itself after sleepAfter without use, never when it is zero, made for
-// repo: checked out and set up in it while it is made, none for the zero Repo. Who may make it is the caller's check.
-func (c *Control) MakeBoxFor(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration, repo domain.Repo) (domain.Box, error) {
+// repo: checked out and set up in it while it is made, none for the zero Repo. It is made on host, or for none on the
+// default host, when there is one. Who may make it is the caller's check.
+func (c *Control) MakeBoxFor(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration, repo domain.Repo, host domain.RunnerID) (domain.Box, error) {
 	if c.cfg.Boxes == nil {
 		return domain.Box{}, errors.New("make Box: this portal keeps no held Boxes")
 	}
@@ -48,7 +49,7 @@ func (c *Control) MakeBoxFor(ctx context.Context, owner domain.Person, name stri
 		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, err)
 	}
 	now := c.cfg.Clock.Now()
-	host, refusal := hostForBox(n, ms, all, now, repo != (domain.Repo{}))
+	host, refusal := hostOrDefault(n, host, ms, all, now, repo != (domain.Repo{}))
 	if refusal != "" {
 		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, domain.BoxRefusal(refusal))
 	}
@@ -88,6 +89,33 @@ func (c *Control) boxNameFor(ctx context.Context, owner domain.Person, name stri
 			return n, nil
 		}
 	}
+}
+
+// hostOrDefault is hostForBox kept to the host asked for, or for none to the default host, when there is one.
+func hostOrDefault(name domain.BoxName, asked domain.RunnerID, ms []domain.Machine, boxes []domain.Box, now time.Time, forRepo bool) (domain.RunnerID, string) {
+	only := cmp.Or(asked, domain.DefaultHost(ms))
+	if only == "" {
+		return hostForBox(name, ms, boxes, now, forRepo)
+	}
+	i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == only && m.Joined() })
+	if i < 0 {
+		return "", "The host asked for was removed."
+	}
+	m := ms[i]
+	host, why := hostForBox(name, ms[i:i+1], boxes, now, forRepo)
+	switch {
+	case host != "":
+		return host, ""
+	case m.State(now) == domain.MachineDraining || m.Room != nil && m.Room.Draining:
+		return "", fmt.Sprintf("%s is draining and takes no new Box.", m.Name)
+	case m.State(now) != domain.MachineLinked || m.Room == nil:
+		return "", fmt.Sprintf("%s is not linked. Box %s can be made once it has linked.", m.Name, name)
+	case m.Room.Updating:
+		return "", fmt.Sprintf("%s is updating. Box %s can be made once it has updated.", m.Name, name)
+	case m.Room.Proto >= wire.ProtoHeldBox && (!forRepo || m.Room.Proto >= wire.ProtoBoxRepo):
+		return "", fullHost(fmt.Sprintf("%s has no free slot for Box %s.", m.Name, name), m.Name, liveRoom(m.ID, *m.Room, boxes))
+	}
+	return "", why
 }
 
 // hostForBox is the linked host with the most free slots for Box name whose runner serves box.make, of a repository too
@@ -316,6 +344,8 @@ func (h *holding) makeHeld(ctx context.Context, b domain.Box) error {
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 		to = domain.HeldBoxFailed
 		reason, _ = failureOf(we.Msg)
+	case errors.As(err, &we) && we.Code == wire.CodeBusy && we.Msg != b.Reason:
+		to, reason = domain.HeldBoxCreating, we.Msg
 	default:
 		return fmt.Errorf("make Box %s: %w", b.Key, err)
 	}

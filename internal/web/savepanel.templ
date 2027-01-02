@@ -128,6 +128,17 @@ templ savePanel(menu repoMenu) {
 						</span>
 					</span>
 				</span>
+				if len(menu.Hosts) > 0 {
+					<span class="mo-sf-pick">
+						<label class="mo-sf-pick-label" for="sf-host">Host</label>
+						<span class="os-select mo-sf-pick-select">
+							<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-host" name="host">
+								@hostOptions(menu.Hosts)
+							</select>
+							@selectGlyph()
+						</span>
+					</span>
+				}
 			</div>
 		</div>
 		if menu.Save {

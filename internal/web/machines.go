@@ -24,6 +24,8 @@ type MachineService interface {
 	Act(ctx context.Context, id domain.RunnerID, by domain.Person, a domain.MachineAction) (domain.MachineActed, error)
 	// SetSlots sets the host's slots for the member who added it, and clears them for nil.
 	SetSlots(ctx context.Context, id domain.RunnerID, by domain.Person, slots *int) error
+	// SetDefault makes a joined host the one work that names no host goes to, or clears it for an empty id.
+	SetDefault(ctx context.Context, id domain.RunnerID) error
 }
 
 type jsonMachine struct {
@@ -46,7 +48,8 @@ type jsonMachine struct {
 	HeardAt         *time.Time `json:"heard_at"`
 	Controls        bool       `json:"controls"`
 	// Can is what the host's runner said it has at its last link, null for a runner that says none.
-	Can *domain.HostFacts `json:"can"`
+	Can     *domain.HostFacts `json:"can"`
+	Default bool              `json:"default"`
 }
 
 // jsonUpdate is where the last update the portal offered stands. State is empty when none is due.
@@ -72,6 +75,7 @@ func (s *server) jsonMachineOf(r *http.Request, m domain.Machine, n personNames)
 		EnrolledBy: string(m.EnrolledBy), EnrolledByLogin: n.login(m.EnrolledBy), Build: m.Build, UpdateNote: updateText(m.Update), Update: jsonUpdateOf(m.Update),
 		Controls: m.EnrolledBy == personOf(r.Context()), Can: m.Can,
 	}
+	out.Default = m.Default
 	if !m.HeardAt.IsZero() {
 		out.HeardAt = &m.HeardAt
 	}
@@ -87,7 +91,7 @@ func (s *server) listMachines(w http.ResponseWriter, r *http.Request) {
 	}
 	if isHTMX(r) {
 		w.Header().Add("Vary", "HX-Request")
-		render(w, r, http.StatusOK, machinesRefreshed(machineViews(ms, personOf(r.Context()), s.enrollers(r.Context(), ms), s.now())))
+		render(w, r, http.StatusOK, machinesRefreshed(machineViews(ms, personOf(r.Context()), s.enrollers(r.Context(), ms), s.now()), defaultChoices(ms)))
 		return
 	}
 	out := make([]jsonMachine, len(ms))
@@ -108,6 +112,7 @@ func (s *server) machineRoutes(r chi.Router) {
 	r.Get("/api/runner/release", s.runnerRelease)
 	people := r.With(peopleOnly)
 	people.Post("/api/hosts", s.addMachine)
+	people.Put("/api/hosts/default", s.setDefaultHost)
 	people.Post("/api/hosts/{id}/slots", s.setMachineSlots)
 	people.Post("/api/hosts/{id}/{action}", s.actOnMachine)
 	people.Delete("/api/hosts/{id}", s.removeMachine)

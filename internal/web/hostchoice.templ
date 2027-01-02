@@ -1,0 +1,22 @@
+package web
+
+templ hostOptions(choices []formChoice) {
+	for _, c := range choices {
+		<option value={ c.Value } selected?={ c.On }>{ c.Label }</option>
+	}
+}
+
+templ defaultHostRow(choices []formChoice, oob bool) {
+	<div id="defhost" { oobAttrs(oob)... }>
+		if len(choices) > 1 {
+			@settingRow("default-host", "Default host", "Work that names no host runs only there.", false, true) {
+				<span class="os-select">
+					<select id="default-host" class="os-select-control" data-size="sm" name="host" aria-describedby="default-host-description" autocomplete="off" hx-put="/api/hosts/default" hx-trigger="change" hx-swap="none">
+						@hostOptions(choices)
+					</select>
+					@selectGlyph()
+				</span>
+			}
+		}
+	</div>
+}

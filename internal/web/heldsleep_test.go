@@ -18,10 +18,13 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func (k *heldKeeper) MakeBoxFor(_ context.Context, owner domain.Person, name string, after time.Duration, repo domain.Repo) (domain.Box, error) {
+func (k *heldKeeper) MakeBoxFor(_ context.Context, owner domain.Person, name string, after time.Duration, repo domain.Repo, host domain.RunnerID) (domain.Box, error) {
 	asked := fmt.Sprintf("make %s %s after %v", owner, name, after)
 	if repo != (domain.Repo{}) {
 		asked += " for " + repo.String()
+	}
+	if host != "" {
+		asked += " on " + string(host)
 	}
 	k.asked = append(k.asked, asked)
 	return domain.Box{ID: 2, Key: domain.HeldBoxKey(2), Owner: owner, Name: domain.BoxName(name), Host: "m1", Repo: repo, State: domain.HeldBoxCreating, SleepAfter: after}, k.err

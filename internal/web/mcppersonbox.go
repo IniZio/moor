@@ -17,6 +17,7 @@ type boxNewArgs struct {
 	Name       string `json:"name,omitempty" jsonschema:"the new Box's name; left out, moor picks one"`
 	SleepAfter string `json:"sleep_after,omitempty" jsonschema:"how long the Box may sit idle before it sleeps, such as 30m or 2h, or 0 to never; left out, moor's default"`
 	Repository string `json:"repository,omitempty" jsonschema:"owner/name of a repository to check out in /workspace and set up while the Box is made; left out, the Box starts empty"`
+	Host       string `json:"host,omitempty" jsonschema:"the host to make the Box on, by name; left out, the default host, or any when none is set"`
 }
 
 type boxNamedArgs struct {
@@ -66,7 +67,7 @@ func (p personScope) addBoxNew(s *server, m *mcp.Server) {
 			var b domain.Box
 			after, err := askedSleep(in.SleepAfter)
 			if err == nil {
-				b, err = s.makeHeld(ctx, name, after, strings.TrimSpace(in.Repository))
+				b, err = s.makeHeld(ctx, newBoxAsk{name, after, strings.TrimSpace(in.Repository), strings.TrimSpace(in.Host)})
 			}
 			if err != nil {
 				return boxAnswer(err, name, "")

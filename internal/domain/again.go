@@ -14,6 +14,7 @@ func (t Task) Again(id TaskID, by Person) Task {
 		ID: id, Repo: t.Repo, Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt,
 		StartedBy: by, Ref: t.Ref, State: Queued, Repos: slices.Clone(t.Repos),
 		OwnsNoRepo: t.OwnsNoRepo, InThread: t.InThread,
+		Host:        t.Host,
 		PersonWaits: StartedFrom{By: by}.PersonWaits(),
 	}
 }

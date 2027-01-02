@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -60,7 +61,7 @@ var mirrorVolumes sync.Mutex
 // Lines for the runner start with "moor ".
 const gitFillScript = `set -eu
 url=$1 wait=$2 stall=$3
-export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
+export GIT_TERMINAL_PROMPT=0
 if [ "$stall" -gt 0 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1 GIT_HTTP_LOW_SPEED_TIME="$stall"; fi
 exec 9>>moor.lock
 if [ "$wait" -gt 0 ]; then
@@ -156,10 +157,9 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 	vol, mount := domain.MirrorVolume(owner.cfg.Prefix, d.uid(), f.Repo), domain.MirrorMount(f.Repo)
 	name := d.name(f.Key.Task, gitFillPart)
 	args := append([]string{"create", "-i", "--rm", "--name", name, "--label", domain.GitCacheLabel + "=" + domain.MirrorKey(f.Repo)}, d.labels(f.Key, gitFillPart)...)
-	args = append(append(args, d.trustArgs(l, volBoxCA)...),
+	args = append(slices.Concat(args, d.trustArgs(l, volBoxCA), boxProxyArgs(l)),
 		"--network", d.name(f.Key.Task, netInner), "--user", d.uid(), "--entrypoint", "sh", "-e", "HOME=/tmp",
-		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
-		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", vol+":"+mount, "-w", mount, box, "-c", gitFillScript, "sh", f.URL,
+		"-v", vol+":"+mount, "-w", mount, box, "-c", gitFillScript, "sh", f.URL,
 		strconv.FormatInt(int64(f.Wait.Seconds()), 10), strconv.FormatInt(int64(f.Limits.FillStall.Seconds()), 10))
 	if err := d.pinMirror(ctx, owner, f.Repo, box, name, args); err != nil {
 		return domain.GitCacheUse{}, err

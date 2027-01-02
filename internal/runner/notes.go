@@ -2,6 +2,7 @@ package runner
 
 import (
 	"slices"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -33,7 +34,7 @@ func (r *Runner) send(j *job, f wire.Fence, text string) {
 			r.mu.Unlock()
 			return
 		}
-		j.notes[i].Text = text
+		j.notes[i].Text, j.notes[i].At = text, time.Now().UTC()
 		l := j.notes[i]
 		r.mu.Unlock()
 		r.hub.emit(l)
@@ -45,10 +46,22 @@ func (r *Runner) send(j *job, f wire.Fence, text string) {
 			return
 		}
 	}
-	l := wire.TaskWatchLine{Fence: f, Part: wire.NotePart, Text: text}
+	l := wire.TaskWatchLine{Fence: f, Part: wire.NotePart, Text: text, At: time.Now().UTC()}
 	j.notes = append(j.notes, l)
 	r.mu.Unlock()
 	r.hub.emit(l)
+}
+
+// tell sends a note the host tells outside any call. Each is new, such as a second move with the words of the first, so
+// it replaces one of the same text.
+func (r *Runner) tell(f wire.Fence, phase, detail string) {
+	j, text := r.job(f.Task), domain.NoteText(phase, detail)
+	r.mu.Lock()
+	if j.noted == f {
+		j.notes = slices.DeleteFunc(j.notes, func(l wire.TaskWatchLine) bool { return l.Text == text })
+	}
+	r.mu.Unlock()
+	r.send(j, f, text)
 }
 
 // noted says whether the launch f has sent a note of phase.

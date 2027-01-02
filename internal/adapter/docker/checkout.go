@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -69,7 +70,7 @@ const treeRefused = 4
 const checkoutScript = `set -eu
 url=$1 host=$2 ref=$3 commit=$4 mirror=${5:-} bound=${6:-0} dir=${7:-} guard=${8:-} gname=${9:-} gemail=${10:-}
 ident() { if [ -n "$gname" ]; then git config user.name "$gname"; fi; if [ -n "$gemail" ]; then git config user.email "$gemail"; fi; }
-export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1
+export GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1
 mkdir -p "/workspace/$dir"
 cd "/workspace/$dir"
 exec 7<.
@@ -245,10 +246,9 @@ func (d *Docker) readerArgs(k Key, l layout, im Images, m mirrorMount) []string 
 
 func (d *Docker) readerArgsAs(k Key, l layout, im Images, m mirrorMount, name string) []string {
 	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, reader)...)
-	args = append(append(args, d.trustArgs(l, volBoxCA)...),
+	args = append(slices.Concat(args, d.trustArgs(l, volBoxCA), boxProxyArgs(l)),
 		"--network", d.name(k.Task, netInner), "--user", d.uid(), "--entrypoint", "sh", "-e", "HOME=/tmp",
-		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
-		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", d.name(k.Task, volWorkspace)+":/workspace")
+		"-v", d.name(k.Task, volWorkspace)+":/workspace")
 	if m.volume != "" {
 		args = append(args, "-v", m.volume+":"+m.path+":ro")
 	}

@@ -168,6 +168,14 @@ func (s *Service) SetSlots(ctx context.Context, id domain.RunnerID, by domain.Pe
 	return nil
 }
 
+// SetDefault makes the joined host id the one work that names no host goes to, or clears it for an empty id.
+func (s *Service) SetDefault(ctx context.Context, id domain.RunnerID) error {
+	if err := s.store.SetDefaultHost(ctx, id); err != nil {
+		return fmt.Errorf("set the default host: %w", err)
+	}
+	return nil
+}
+
 // resume puts a draining machine back in service. Clearing the drain twice is harmless, so two resumes
 // that both read it as draining end in the same state.
 func (s *Service) resume(ctx context.Context, m domain.Machine) error {

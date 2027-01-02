@@ -123,6 +123,26 @@ func (m *Memory) NoteBoxUse(_ context.Context, key domain.TaskID, at time.Time) 
 	})
 }
 
+func (m *Memory) NoteHeldBox(_ context.Context, key domain.TaskID, host domain.RunnerID, phase string, n domain.BoxNote) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.boxes, func(b domain.Box) bool { return b.Key == key && b.Host == host })
+	if i < 0 {
+		return fmt.Errorf("box %s on %s: %w", key, host, domain.ErrNotFound)
+	}
+	if !n.At.After(m.boxes[i].Notes[phase].At) {
+		return nil
+	}
+	notes := map[string]domain.BoxNote{phase: n}
+	for p, old := range m.boxes[i].Notes {
+		if p != phase {
+			notes[p] = old
+		}
+	}
+	m.boxes[i].Notes = notes
+	return nil
+}
+
 func (m *Memory) DeleteBox(_ context.Context, key domain.TaskID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

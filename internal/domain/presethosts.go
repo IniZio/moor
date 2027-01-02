@@ -6,7 +6,7 @@ package domain
 // credential, and no row names a forge host such as github.com, whose rule carries the task's credential: a GitHub
 // release download is covered at its redirect target only. Add a host here, and nowhere else.
 var presetTable = []presetRow{
-	{"npm", []string{"registry.npmjs.org", "registry.yarnpkg.com"}, nil},
+	{"npm", []string{"registry.npmjs.org", "registry.yarnpkg.com", "repo.yarnpkg.com"}, nil},
 	{"pypi", []string{"pypi.org", "files.pythonhosted.org"}, nil},
 	{"rubygems", []string{"rubygems.org", "index.rubygems.org"}, nil},
 	{"crates", []string{"crates.io", "index.crates.io", "static.crates.io"}, nil},
@@ -19,6 +19,8 @@ var presetTable = []presetRow{
 	{"pub-dev", []string{"pub.dev"}, nil},
 	{"cocoapods", []string{"cdn.cocoapods.org"}, nil},
 	{"hex", []string{"hex.pm", "repo.hex.pm", "builds.hex.pm"}, nil},
+	{"conda", []string{"conda.anaconda.org"}, nil},
+	{"terraform", []string{"registry.terraform.io", "releases.hashicorp.com"}, nil},
 
 	{"debian", []string{
 		"deb.debian.org", "deb.debian.org:80", "security.debian.org", "security.debian.org:80",
@@ -50,6 +52,9 @@ var presetTable = []presetRow{
 	{"mise", []string{"mise.jdx.dev", "mise-versions.jdx.dev", "mise.run"}, nil},
 	{"rust", []string{"static.rust-lang.org", "sh.rustup.rs"}, nil},
 	{"go-dl", []string{"go.dev", "dl.google.com"}, nil},
+	{"dotnet", []string{"dot.net"}, nil},
+	{"deno", []string{"deno.land"}, nil},
+	{"kubernetes", []string{"dl.k8s.io"}, nil},
 	{"playwright", []string{"cdn.playwright.dev", "playwright.download.prss.microsoft.com"}, nil},
 
 	{"certificate-authorities", []string{

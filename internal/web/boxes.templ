@@ -130,6 +130,14 @@ templ newBox(menu repoMenu) {
 		if len(menu.Seen) > 0 {
 			@repoPick(menu)
 		}
+		if len(menu.Hosts) > 0 {
+			<span class="os-select">
+				<select class="os-select-control" data-variant="quiet" data-size="sm" name="host" aria-label="Host">
+					@hostOptions(menu.Hosts)
+				</select>
+				@selectGlyph()
+			</span>
+		}
 		<button class="os-button" data-size="sm" type="submit">New Box</button>
 	</form>
 }

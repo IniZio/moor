@@ -152,6 +152,9 @@ templ machineRows(rows []machineRowView) {
 					} else {
 						<span class="os-table-title-text mo-mono">{ v.Name }</span>
 					}
+					if v.Default {
+						<span class="mo-sv-muted">default</span>
+					}
 				</span>
 			</td>
 			<td class="mo-st-state" data-part={ machineStatePart(v) } data-kind="muted" data-tone={ v.Tone }>
@@ -266,9 +269,10 @@ templ machineRows(rows []machineRowView) {
 }
 
 // machinesRefreshed is the rows a refresh draws, with the top bar's lead and the section list's count beside them.
-templ machinesRefreshed(rows []machineRowView) {
+templ machinesRefreshed(rows []machineRowView, defaults []formChoice) {
 	@machineRows(rows)
 	@leadOOB(machinesLead(rows))
+	@defaultHostRow(defaults, true)
 	@settingsNote("hosts", machinesNote(rows), true, false)
 }
 
@@ -297,6 +301,7 @@ templ machinesScreen(v machinesView) {
 						@machineRows(v.Rows)
 					</tbody>
 				</table>
+				@defaultHostRow(v.Defaults, false)
 				<p class="mo-st-foot">Only the person who added a host can drain, disconnect, revoke or remove it.</p>
 				<div id="addbox">
 					@hostLines(v.Join, v.Install)
