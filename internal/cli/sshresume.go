@@ -55,6 +55,7 @@ type carrier struct {
 	signer ssh.Signer
 	wait   func(context.Context, time.Duration) error
 	now    func() time.Time
+	bye    time.Duration
 }
 
 func (c carrier) run(ctx context.Context) error {
@@ -118,7 +119,7 @@ func (c carrier) framed(ctx context.Context, t *watched) error {
 	var cutAt time.Time
 	var wait time.Duration
 	for {
-		err := attachUntil(ctx, s, t)
+		err := c.attachUntil(ctx, s, t)
 		if over, why := c.over(ctx, err, out); over {
 			return why
 		}
@@ -132,11 +133,11 @@ func (c carrier) framed(ctx context.Context, t *watched) error {
 	}
 }
 
-// attachUntil is s.Attach(t), which ctx's end cuts short: it closes the session and gives the relay sshBye to take that.
-func attachUntil(ctx context.Context, s *resume.Session, t io.ReadWriteCloser) error {
+// attachUntil is s.Attach(t), which ctx's end cuts short: it closes the session and gives the relay c.bye to take that.
+func (c carrier) attachUntil(ctx context.Context, s *resume.Session, t io.ReadWriteCloser) error {
 	stop := context.AfterFunc(ctx, func() {
 		_ = s.Close()
-		time.AfterFunc(sshBye, func() { _ = t.Close() })
+		time.AfterFunc(c.bye, func() { _ = t.Close() })
 	})
 	defer stop()
 	return s.Attach(t) //nolint:wrapcheck // final reads which error it is
