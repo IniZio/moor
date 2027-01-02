@@ -322,7 +322,7 @@ func (s *Service) createOnce(ctx context.Context, t domain.Task, rows []row, spe
 	if err != nil || found {
 		return Outcome{Task: existing}, err
 	}
-	e := s.env()
+	e := s.env(ctx)
 	t.CreatedAt = e.now
 	if spec != nil {
 		spec.At = e.now
