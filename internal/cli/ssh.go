@@ -13,8 +13,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
@@ -180,8 +182,13 @@ func sshStdio(ctx context.Context, args []string, env Env) error {
 			return wsConn{}, resp, fmt.Errorf("dial: %w", err)
 		}
 		c.SetReadLimit(1 << 20)
-		return wsConn{websocket.NetConn(ctx, c, websocket.MessageBinary), c}, resp, nil
+		// A signal ends ctx, and the session still has its goodbye to send then.
+		return wsConn{websocket.NetConn(context.WithoutCancel(ctx), c, websocket.MessageBinary), c}, resp, nil
 	}
+	// ssh hangs up on its ProxyCommand with SIGHUP on every exit, and a write to ssh after that must not kill moor first.
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP, syscall.SIGTERM)
+	defer stop()
+	signal.Ignore(syscall.SIGPIPE)
 	return carrier{env: env, box: fs.Arg(0), dial: dial, signer: signer, wait: sshWait, now: time.Now}.run(ctx)
 }
 

@@ -218,7 +218,7 @@ func TestSSHStdioResumesAcrossCutsWithExactBytes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	if code := Run(ctx, []string{"ssh", "--stdio", "t12.moor"}, env); code != 0 {
+	if code := Run(ctx, []string{"ssh", "--stdio", "t12.moor"}, env); code != 0 || ctx.Err() != nil {
 		t.Fatalf("exit %d: %s", code, errb)
 	}
 	if got := <-relay.got; !bytes.Equal(got, up) {
@@ -257,6 +257,98 @@ func TestSSHStdioEndsWhenTheBoxHangsUp(t *testing.T) {
 	}
 	if !bytes.Equal(out.Bytes(), relay.send) {
 		t.Errorf("ssh got %d bytes that differ from the Box's %d", out.Len(), len(relay.send))
+	}
+}
+
+// writerFunc is an output that hands each write to a func.
+type writerFunc func([]byte)
+
+func (f writerFunc) Write(p []byte) (int, error) { f(p); return len(p), nil }
+
+// A hang-up, which is how ssh ends its ProxyCommand, closes the session on the relay before the carrier exits.
+func TestSSHStdioHangUpClosesTheSessionOnTheRelay(t *testing.T) {
+	relay := &fakeRelay{send: []byte("SSH-2.0-OpenSSH_9.9\r\n"), got: make(chan []byte, 1)}
+	srv := httptest.NewServer(relay)
+	defer srv.Close()
+	in, inW := io.Pipe()
+	defer func() { _ = inW.Close() }()
+	env, _, errb, _ := sshEnv(t, srv.URL, in)
+	ctx, hangUp := context.WithCancel(context.Background())
+	defer hangUp()
+	env.Out = writerFunc(func([]byte) { hangUp() })
+
+	if code := Run(ctx, []string{"ssh", "--stdio", "t12.moor"}, env); code != 0 || errb.Len() > 0 {
+		t.Errorf("exit %d: %s", code, errb)
+	}
+	select {
+	case <-relay.got:
+	case <-time.After(10 * time.Second):
+		t.Error("the relay still keeps the session")
+	}
+}
+
+// A hang-up while cut off exits at once and quietly, with no further dial.
+func TestSSHStdioHangUpWhileCutOffExits(t *testing.T) {
+	relay := &fakeRelay{send: someBytes(8, 64<<10), budgets: []int{8 << 10}, got: make(chan []byte, 1)}
+	srv := httptest.NewServer(relay)
+	defer srv.Close()
+	env, _, errb, _ := sshEnv(t, srv.URL, bytes.NewReader(nil))
+	ctx, hangUp := context.WithCancel(context.Background())
+	defer hangUp()
+	sshWait = func(ctx context.Context, _ time.Duration) error { hangUp(); return ctx.Err() }
+
+	code := Run(ctx, []string{"ssh", "--stdio", "t12.moor"}, env)
+	if code != 0 || errb.String() != "moor: reconnecting to t12.moor…\n" || relay.dials != 1 {
+		t.Errorf("exit %d after %d dials: %q", code, relay.dials, errb)
+	}
+}
+
+// silentAfter is a far side that opens with banner, calls then once the client is under way, and says no more.
+func silentAfter(banner string, then func()) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		c, err := websocket.Accept(w, req, nil)
+		if err != nil {
+			return
+		}
+		conn := websocket.NetConn(context.Background(), c, websocket.MessageBinary)
+		_, _ = io.WriteString(conn, banner)
+		if banner == resume.Banner {
+			f, _ := resume.ReadFrame(conn)
+			_ = resume.WriteFrame(conn, f)
+		} else {
+			_, _ = conn.Read(make([]byte, 1))
+		}
+		then()
+		_, _ = io.Copy(io.Discard, conn)
+	})
+}
+
+// A far side that answers nothing more does not hold up a hang-up.
+func TestSSHStdioHangUpLeavesASilentFarSide(t *testing.T) {
+	old := sshBye
+	sshBye = 10 * time.Millisecond
+	t.Cleanup(func() { sshBye = old })
+	for _, banner := range []string{resume.Banner, sshBanner} {
+		t.Run(strings.TrimSpace(banner), func(t *testing.T) {
+			ctx, hangUp := context.WithCancel(context.Background())
+			defer hangUp()
+			srv := httptest.NewServer(silentAfter(banner, hangUp))
+			defer srv.Close()
+			in, inW := io.Pipe()
+			defer func() { _ = inW.Close() }()
+			go func() { _, _ = inW.Write([]byte("x")) }()
+			env, _, errb, _ := sshEnv(t, srv.URL, in)
+			done := make(chan int, 1)
+			go func() { done <- Run(ctx, []string{"ssh", "--stdio", "t12.moor"}, env) }()
+			select {
+			case code := <-done:
+				if code != 0 || errb.Len() > 0 {
+					t.Errorf("exit %d: %s", code, errb)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("still running after the hang-up")
+			}
+		})
 	}
 }
 

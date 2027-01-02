@@ -29,6 +29,10 @@ const (
 // sshBanner is how a bare SSH server opens, as long as resume.Banner.
 const sshBanner = "SSH-2.0-"
 
+// sshBye is how long a hang-up waits for the relay to take the session's close, so it keeps no dead session; tests
+// shorten it.
+var sshBye = time.Second
+
 // sshWait is the pause between redials; tests replace it.
 var sshWait = func(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
@@ -58,6 +62,8 @@ func (c carrier) run(ctx context.Context) error {
 	if err != nil {
 		return sshRefusal(resp, err)
 	}
+	hangup := context.AfterFunc(ctx, func() { _ = t.Close() })
+	defer hangup()
 	head, err := firstBytes(t)
 	switch {
 	case err != nil:
@@ -66,7 +72,11 @@ func (c carrier) run(ctx context.Context) error {
 	case head == sshBanner:
 		return c.plain(t, head)
 	case head == resume.Banner:
-		return c.framed(ctx, &watched{ReadWriteCloser: t})
+		hangup()
+		if err := c.framed(ctx, &watched{ReadWriteCloser: t}); ctx.Err() == nil {
+			return err
+		}
+		return nil
 	}
 	_ = t.Close()
 	return c.strange(head)
@@ -108,12 +118,9 @@ func (c carrier) framed(ctx context.Context, t *watched) error {
 	var cutAt time.Time
 	var wait time.Duration
 	for {
-		err := s.Attach(t)
-		if ended(err, out) {
-			return nil
-		}
-		if err := c.final(err); err != nil {
-			return err
+		err := attachUntil(ctx, s, t)
+		if over, why := c.over(ctx, err, out); over {
+			return why
 		}
 		if t.opened || cutAt.IsZero() {
 			cutAt, wait = c.now(), 0
@@ -123,6 +130,16 @@ func (c carrier) framed(ctx context.Context, t *watched) error {
 			return err
 		}
 	}
+}
+
+// attachUntil is s.Attach(t), which ctx's end cuts short: it closes the session and gives the relay sshBye to take that.
+func attachUntil(ctx context.Context, s *resume.Session, t io.ReadWriteCloser) error {
+	stop := context.AfterFunc(ctx, func() {
+		_ = s.Close()
+		time.AfterFunc(sshBye, func() { _ = t.Close() })
+	})
+	defer stop()
+	return s.Attach(t) //nolint:wrapcheck // final reads which error it is
 }
 
 // pipe carries ssh's input into s and s to ssh's output. The channel it gives closes once ssh has the Box's last byte or
@@ -143,18 +160,23 @@ func (c carrier) pipe(s *resume.Session) <-chan struct{} {
 	return out
 }
 
-// ended is whether an attach that gave err was the last, with every byte for ssh written.
-func ended(err error, out <-chan struct{}) bool {
+// over is whether an attach that gave err was the last, and then why, nil when the connection ended as it should: a
+// hang-up, or every byte for ssh written.
+func (c carrier) over(ctx context.Context, err error, out <-chan struct{}) (bool, error) {
+	if ctx.Err() != nil {
+		return true, nil
+	}
 	if err == nil {
 		<-out
-		return true
+		return true, nil
 	}
 	select {
 	case <-out:
-		return true
+		return true, nil
 	default:
-		return false
 	}
+	why := c.final(err)
+	return why != nil, why
 }
 
 // final is why a cut that err ended cannot be resumed, or nil when a redial may resume it.
@@ -197,8 +219,10 @@ func (c carrier) try(ctx context.Context) (*watched, error) {
 		return nil, nil //nolint:nilnil // neither: try again
 	}
 	late := time.AfterFunc(sshAnswerIn, func() { _ = t.Close() })
+	hangup := context.AfterFunc(ctx, func() { _ = t.Close() })
 	head, err := firstBytes(t)
 	late.Stop()
+	hangup()
 	if err == nil && head == resume.Banner {
 		return &watched{ReadWriteCloser: t, back: func() { _, _ = fmt.Fprintln(c.env.Err, "moor: reconnected") }}, nil
 	}
