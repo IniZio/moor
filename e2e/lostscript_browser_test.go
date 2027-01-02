@@ -53,8 +53,7 @@ func (l *scriptLoser) counts() (pages, sent int) {
 	return l.pages, l.sent
 }
 
-// redrawOverShell redraws an element that holds a live child, as a page redraws the parts around an open shell, and
-// says whether the child is still there. A page with no htmx has no redraw.
+// redrawOverShell redraws around a live child, if the page has htmx, and says whether the child is still there.
 const redrawOverShell = `(() => {
   const host = document.createElement('div');
   host.innerHTML = '<div id="shell" data-own-dom></div>';
