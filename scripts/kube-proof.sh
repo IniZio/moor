@@ -208,13 +208,18 @@ move() {
 	[ "$shape" = vm ] || fail "move: KPROOF_SHAPE=vm only"
 	p=$(pod name | cut -d/ -f2)
 	# shellcheck disable=SC2016 # the guest's sh expands $i
-	pd inspect kpcount >/dev/null 2>&1 || pd run -d --name kpcount busybox sh -c 'i=0; while :; do echo "n=$i"; i=$((i+1)); sleep 1; done' >/dev/null
+	[ "$(pd inspect -f '{{.State.Running}}' kpcount 2>/dev/null)" = true ] || { pd rm -f kpcount >/dev/null 2>&1; pd run -d --name kpcount busybox sh -c 'i=0; while :; do echo "n=$i"; i=$((i+1)); sleep 1; done' >/dev/null; }
 	sleep 3; before=$(pd logs --tail 1 kpcount)
 	[ -z "${KP_HIBERNATE_BY:-}" ] || kb exec "$p" -- sh -c "echo $KP_HIBERNATE_BY >/var/lib/moor/hibernate-by"
 	kb logs -f "$p" >"$KP_DIR/old.log" 2>&1 &
 	t=$(date +%s); kb delete pod "$p" --wait=true >/dev/null; say "delete pod $p: $(($(date +%s) - t)) s, counter was $before"
 	grep 'moor-vmhost:' "$KP_DIR/old.log" | tail -4
-	t=$(date +%s); rest -X POST "$web/api/boxes/kp/start" >/dev/null; wait_state running 600; say "wake: $(($(date +%s) - t)) s to running"
+	# The runner does not notice the pod went, so the Box is slept and woken, which makes the next pod.
+	rest -X POST "$web/api/boxes/kp/sleep" >/dev/null; wait_state asleep 300
+	t=$(date +%s); rest -X POST "$web/api/boxes/kp/start" >/dev/null
+	timeout 300 sh -c "until kubectl -n $boxns get pod -l moor.product=moor -o name | grep -q .; do sleep 1; done" || fail "move: no new pod"
+	kb wait --for=condition=Ready pod -l moor.product=moor --timeout=600s >/dev/null; wait_state running 600
+	say "wake: $(($(date +%s) - t)) s to running"
 	q=$(pod name | cut -d/ -f2); kb logs "$q" 2>&1 | grep 'moor-vmhost:' | tail -4
 	wake=$(kb exec "$q" -- cat /var/lib/moor/wake.json); say "wake.json: $wake"
 	sleep 2; after=$(pd logs --tail 1 kpcount 2>&1); st=$(pd inspect -f '{{.State.Status}}' kpcount)

@@ -195,6 +195,7 @@ func (h hibernation) hibernate() error {
 	t0 := time.Now()
 	h.balloon()
 	t1 := time.Now()
+	fmt.Fprintf(h.log, "moor-vmhost: balloon %s\n", t1.Sub(t0).Round(time.Millisecond))
 	err := h.snapshot()
 	if err == nil {
 		return nil
@@ -206,7 +207,7 @@ func (h hibernation) hibernate() error {
 		why = "snapshot failed: " + err.Error()
 	}
 	_ = os.WriteFile(filepath.Join(h.dir, "nosnap"), []byte(why+"\n"), 0o600)
-	fmt.Fprintf(h.log, "moor-vmhost: no snapshot after balloon %s and %s: %s\n", t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond), why)
+	fmt.Fprintf(h.log, "moor-vmhost: no snapshot after balloon %s and %s: %v\n", t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond), err)
 	if err := put(h.api, "vm.resume", ""); err != nil {
 		fmt.Fprintln(h.log, "moor-vmhost:", err)
 	}
@@ -289,11 +290,11 @@ func (h hibernation) snapshot() error {
 	return nil
 }
 
-// onTime says a copy that moved done of total bytes in spent ends by deadline: at its own pace after two seconds, at
+// onTime says a copy that moved done of total bytes in spent ends by deadline: at its own pace after five seconds, at
 // priorRate before.
 func onTime(now, deadline time.Time, done, total int64, spent time.Duration) bool {
 	rate := float64(priorRate)
-	if spent >= 2*time.Second && done > 0 {
+	if spent >= 5*time.Second && done > 0 {
 		rate = float64(done) / spent.Seconds()
 	}
 	return !now.Add(time.Duration(float64(total-done) / rate * float64(time.Second))).After(deadline)
@@ -329,7 +330,7 @@ func pack(src, part string, deadline time.Time) (int64, int64, error) {
 			return onTime(time.Now(), deadline, done.Load(), total, time.Since(start))
 		}, done)
 		if err != nil {
-			return 0, 0, err
+			return 0, 0, fmt.Errorf("%w, packed %d of %d MiB in %s", err, done.Load()>>20, total>>20, time.Since(start).Round(time.Millisecond))
 		}
 		out += n
 	}
