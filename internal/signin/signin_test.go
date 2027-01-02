@@ -57,7 +57,7 @@ func (f *forge) Repositories(context.Context, string) ([]domain.RepoAccess, erro
 
 func (f *forge) Revoke(ctx context.Context, t domain.UserTokens) error {
 	if err := ctx.Err(); err != nil {
-		return err
+		return fmt.Errorf("revoke: %w", err)
 	}
 	delete(f.access, t.Access)
 	return nil
@@ -105,7 +105,7 @@ func (m *memStore) RefreshTokens(_ context.Context, a domain.ForgeAccount, fn fu
 
 func (m *memStore) EndSession(ctx context.Context, _ []byte) (domain.SealedTokens, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return domain.SealedTokens{}, false, err
+		return domain.SealedTokens{}, false, fmt.Errorf("end a session: %w", err)
 	}
 	_, m.bounded = ctx.Deadline()
 	for who, pair := range m.pairs {
