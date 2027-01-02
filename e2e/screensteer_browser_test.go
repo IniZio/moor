@@ -61,7 +61,10 @@ func TestAPersonTakesOverTheScreenClicksThePageAndHandsItBack(t *testing.T) {
 		}
 		return false
 	})
-	time.Sleep(2 * time.Second)
+	eventually(t, 30*time.Second, "Mia's frame showing the display", func() bool {
+		s := mia("snapshot", "-s", "iframe.mo-screen-frame")
+		return strings.Contains(s, "Iframe") && !strings.Contains(s, "StaticText")
+	})
 	mia("click", "iframe.mo-screen-frame")
 	eventually(t, 30*time.Second, "Mia's click counted on the Box's page", func() bool { return count() == "1" })
 	time.Sleep(time.Second)

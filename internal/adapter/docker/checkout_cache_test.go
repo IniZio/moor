@@ -273,6 +273,8 @@ func TestAWarmBuildChecksOutFromTheMirrorInAReaderContainer(t *testing.T) {
 	}
 }
 
+const smallRepoMirrorBudget = 2 * time.Second
+
 func TestTheMirrorAddsUnderTwoSecondsToACheckoutOfASmallRepository(t *testing.T) {
 	t.Parallel()
 	d, err := New(adapter(t))
@@ -300,7 +302,7 @@ func TestTheMirrorAddsUnderTwoSecondsToACheckoutOfASmallRepository(t *testing.T)
 		t.Fatalf("the checkout with the mirror gave %+v, %v", co, err)
 	}
 	t.Logf("cold checkout %s; with the mirror %s, after a fill of %s", cold.Round(time.Millisecond), cached.Round(time.Millisecond), filled.Round(time.Millisecond))
-	if extra := cached - cold; extra >= 2*time.Second {
-		t.Fatalf("the checkout with the mirror took %s more than one without it, want under 2 s", extra.Round(time.Millisecond))
+	if extra := cached - cold; extra >= smallRepoMirrorBudget {
+		t.Fatalf("the checkout with the mirror took %s more than one without it, want under %s", extra.Round(time.Millisecond), smallRepoMirrorBudget)
 	}
 }
