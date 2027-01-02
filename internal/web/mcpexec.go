@@ -85,7 +85,10 @@ func (s *server) addExec(m *mcp.Server, resolve execResolver, desc string) {
 			began := time.Now()
 			var started wire.BoxExecStarted
 			tg.used()
-			if why, err := s.execOp(ctx, tg.id, tg.box, execAsk{Op: "start", Command: in.Command}, &started, "the command may have started, and no exec id came back\n"); why != "" || err != nil {
+			tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "the command in Box "+tg.as+" starting", func() {
+				why, err = s.execOp(ctx, tg.id, tg.box, execAsk{Op: "start", Command: in.Command}, &started, "the command may have started, and no exec id came back\n")
+			})
+			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
 			tg.kept = s.commandStarted(ctx, req, tg, started.N, in.Command, began)
@@ -193,7 +196,7 @@ func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, tg exec
 	case why == "" && err == nil:
 		s.commandSeen(ctx, tg, a, got)
 		return got, "", nil
-	case waited.Err() == nil || ctx.Err() != nil:
+	case (waited.Err() == nil && !s.stopping()) || ctx.Err() != nil:
 		return got, why, err
 	case a.Op == "kill":
 		return got, "this portal replica stopped before the kill ended\n" + again, nil
@@ -209,7 +212,7 @@ func (s *server) execOp(ctx context.Context, id domain.TaskID, name domain.BoxNa
 	if err != nil {
 		return "", fmt.Errorf("write the exec ask: %w", err)
 	}
-	body, why, cut := s.atLink(ctx, id, boxAsk{method: http.MethodPost, name: name, sub: "/exec", body: ask, here: s.execOpHere})
+	body, why, cut := s.atLink(ctx, id, boxAsk{method: http.MethodPost, name: name, sub: "/exec", body: ask, once: a.Op == "start", here: s.execOpHere})
 	if why != "" {
 		return cutLine(strings.TrimSuffix(why, "\n")+"\n", cut, again), nil
 	}
