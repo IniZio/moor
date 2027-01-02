@@ -162,6 +162,26 @@ func (h *holding) failQueued(ctx context.Context, t domain.Task, why string) {
 	h.report(ctx, t.ID, task.Report{Kind: task.PartFailed, Run: out.Task.Run, Text: why})
 }
 
+// up reports the parts of t up. The Box a person lent it is noted first, as a running agent may use its Box at once.
+func (h *holding) up(ctx context.Context, t domain.Task) {
+	if t.InBox != "" {
+		h.lentReady(ctx, t)
+	}
+	h.report(ctx, t.ID, task.Report{Kind: task.PartsUp, Run: t.Run, Text: h.upText()})
+}
+
+// sessionUp is up for a launch whose session the runner told, which can come before the reply to its start.
+func (h *holding) sessionUp(ctx context.Context, l wire.TaskWatchLine) {
+	t, err := h.c.cfg.Store.Load(ctx, domain.TaskID(l.Task))
+	if err != nil {
+		h.log.Warn("task of a session not read", "task", l.Task, "err", err)
+	}
+	if err != nil || t.State != domain.Starting || t.Run != l.Run {
+		t = domain.Task{ID: domain.TaskID(l.Task), Run: l.Run}
+	}
+	h.up(ctx, t)
+}
+
 // lentReady notes once a run that the main Box of t, which started in a held Box, is that Box, up as the task starts.
 func (h *holding) lentReady(ctx context.Context, t domain.Task) {
 	b, err := h.c.heldRow(ctx, t.InBox)
