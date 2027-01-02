@@ -189,7 +189,7 @@ func (s *server) commandsOf(ctx context.Context, key, agent domain.TaskID, runs,
 			continue
 		}
 		if w := who(c); runs && !listed[w] && !c.EndedAt.Before(s.now().Add(-usedLately)) {
-			here = append(here, hereRow{Who: w, Through: c.Command, State: "ended " + when(c.EndedAt), Kind: "queued"})
+			here = append(here, hereRow{Who: w, Through: c.Command, State: "last ran " + when(c.EndedAt), Kind: "queued"})
 			listed[w] = true
 		}
 		if len(ended) < shownCommands {
