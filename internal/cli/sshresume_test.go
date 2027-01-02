@@ -352,6 +352,35 @@ func TestSSHStdioHangUpLeavesASilentFarSide(t *testing.T) {
 	}
 }
 
+// A hang-up before the Box has said a word, as when a person gives up on a sleeping Box, exits quietly too.
+func TestSSHStdioHangUpBeforeTheBoxAnswersExits(t *testing.T) {
+	for name, accept := range map[string]bool{"while dialling": false, "before the first bytes": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx, hangUp := context.WithCancel(context.Background())
+			defer hangUp()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if !accept {
+					hangUp()
+					<-req.Context().Done()
+					return
+				}
+				c, err := websocket.Accept(w, req, nil)
+				if err != nil {
+					return
+				}
+				time.AfterFunc(50*time.Millisecond, hangUp)
+				_, _, _ = c.Read(context.Background())
+			}))
+			defer srv.Close()
+			env, _, errb, _ := sshEnv(t, srv.URL, bytes.NewReader(nil))
+
+			if code := Run(ctx, []string{"ssh", "--stdio", "t12.moor"}, env); code != 0 || errb.Len() > 0 {
+				t.Errorf("exit %d: %s", code, errb)
+			}
+		})
+	}
+}
+
 // An answer that no redial can change ends the carrier at once with one line that says why, and never says reconnected.
 func TestSSHStdioStopsAtAFinalAnswer(t *testing.T) {
 	const cut = "moor: reconnecting to t12.moor…\n"
