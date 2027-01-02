@@ -232,8 +232,8 @@ func (t terms) BoxShell(ctx context.Context, id domain.TaskID, name domain.BoxNa
 	return st, nil
 }
 
-func (t terms) BoxSSH(ctx context.Context, id domain.TaskID, name domain.BoxName, key string) (io.ReadWriteCloser, error) {
-	st, err := t.Control.BoxSSH(ctx, id, name, key)
+func (t terms) BoxSSH(ctx context.Context, id domain.TaskID, name domain.BoxName, key string, resume bool) (io.ReadWriteCloser, error) {
+	st, err := t.Control.BoxSSH(ctx, id, name, key, resume)
 	if err != nil {
 		return nil, fmt.Errorf("ssh: %w", err)
 	}

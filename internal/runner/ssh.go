@@ -26,7 +26,7 @@ func (r *Runner) boxSSH(st Stream) error {
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
 	defer cancel()
-	conn, err := r.cfg.Host.SSH(ctx, s.Task, name, s.Key)
+	conn, err := r.cfg.Host.SSH(ctx, s.Task, name, s.Key, s.Resume)
 	if err != nil {
 		return fmt.Errorf("runner: ssh into Box %s of %s: %w", name, s.Task, err)
 	}

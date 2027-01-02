@@ -9,7 +9,7 @@ import (
 )
 
 // SSH joins the stream to one end of a pipe, whose far end stands for the Box's SSH server under sshs[name].
-func (h *fakeHost) SSH(_ context.Context, _ string, name domain.BoxName, _ string) (io.ReadWriteCloser, error) {
+func (h *fakeHost) SSH(_ context.Context, _ string, name domain.BoxName, _ string, resume bool) (io.ReadWriteCloser, error) {
 	near, far := net.Pipe()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -17,6 +17,7 @@ func (h *fakeHost) SSH(_ context.Context, _ string, name domain.BoxName, _ strin
 		h.sshs = map[domain.BoxName][]net.Conn{}
 	}
 	h.sshs[name] = append(h.sshs[name], far)
+	h.sshResumes = append(h.sshResumes, resume)
 	return near, nil
 }
 

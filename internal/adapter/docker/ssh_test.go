@@ -37,7 +37,7 @@ func TestBoxSSH(t *testing.T) {
 // sshBanner connects once and reads the SSH server's first line.
 func sshBanner(t *testing.T, d *Docker, task domain.TaskID, pub string, i int) {
 	t.Helper()
-	s, err := d.SSH(context.Background(), task, domain.MainBox, pub)
+	s, err := d.SSH(context.Background(), task, domain.MainBox, pub, false)
 	if err != nil {
 		t.Fatalf("ssh %d: %v", i, err)
 	}

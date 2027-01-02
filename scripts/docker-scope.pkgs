@@ -11,6 +11,7 @@ wait internal/domain
 phone internal/proxy
 phone internal/wire
 shards cmd/runner
+shards cmd/sshrelay
 shards e2e
 shards e2e/testdata/gitserver
 shards e2e/testdata/tcpfwd
@@ -29,9 +30,11 @@ shards internal/adapter/store/pgtest
 shards internal/adapter/transcript
 shards internal/hostcheck
 shards internal/machine
+shards internal/resume
 shards internal/runner
 shards internal/runner/sharetest
 shards internal/runnerrelease
+shards internal/sshrelay
 shards internal/task
 built cmd/fakegithub
 built cmd/moor
@@ -50,7 +53,6 @@ built internal/conversation
 built internal/gitcache
 built internal/inbound
 built internal/repospec
-built internal/resume
 built internal/settings
 built internal/signin
 built internal/task/tasktest
@@ -59,7 +61,6 @@ built internal/warm
 built internal/web
 none cmd/devseed
 none cmd/fakeslack
-none cmd/sshrelay
 none cmd/testimpact
 none cmd/vmhost
 none internal/adapter/artifacts
@@ -67,7 +68,6 @@ none internal/adapter/yamlfile/schemagen
 none internal/domain/storetest
 none internal/gitcache/gitcachetest
 none internal/settings/settingstest
-none internal/sshrelay
 none internal/terms
 none internal/terms/termscheck
 none internal/testimpact

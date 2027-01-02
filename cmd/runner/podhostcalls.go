@@ -171,12 +171,12 @@ func (p *podHost) Screen(ctx context.Context, task string, box domain.BoxName, s
 	return v, inPod(err)
 }
 
-func (p *podHost) SSH(ctx context.Context, task string, box domain.BoxName, key string) (io.ReadWriteCloser, error) {
+func (p *podHost) SSH(ctx context.Context, task string, box domain.BoxName, key string, resume bool) (io.ReadWriteCloser, error) {
 	d, err := p.on(ctx, task)
 	if err != nil {
 		return nil, err
 	}
-	v, err := d.SSH(ctx, task, box, key)
+	v, err := d.SSH(ctx, task, box, key, resume)
 	return v, inPod(err)
 }
 

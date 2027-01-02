@@ -60,7 +60,7 @@ func TestSSHIntoARunningHeldBoxOpensBoxSSHOnItsHostForItsOneLaunch(t *testing.T)
 	if _, here, err := k.h.c.TermHolder(context.Background(), b.Key); err != nil || !here {
 		t.Fatalf("the held Box's link: here %v, %v, want here", here, err)
 	}
-	st, err := k.h.c.BoxSSH(context.Background(), b.Key, domain.MainBox, heldKey)
+	st, err := k.h.c.BoxSSH(context.Background(), b.Key, domain.MainBox, heldKey, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,13 +71,32 @@ func TestSSHIntoARunningHeldBoxOpensBoxSSHOnItsHostForItsOneLaunch(t *testing.T)
 	}
 }
 
+// A runner decodes strictly, so one before ProtoSSHResume is asked for a plain connection, which the client takes.
+func TestOnlyARunnerThatReadsResumeIsAskedToResume(t *testing.T) {
+	for proto, want := range map[int]bool{wire.ProtoWarmKnown: false, wire.ProtoSSHResume: true} {
+		k, _ := makeRig(t, 2, proto)
+		l := &sshLink{fakeLink: k.link}
+		k.h.link = l
+		t.Cleanup(k.h.c.hold(k.h))
+		b := k.holdBox("api", domain.HeldBoxRunning, "")
+		st, err := k.h.c.BoxSSH(context.Background(), b.Key, domain.MainBox, heldKey, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = st.Close()
+		if len(l.sshs) != 1 || l.sshs[0].Resume != want {
+			t.Errorf("a runner of protocol %d was sent %+v, want resume %v", proto, l.sshs, want)
+		}
+	}
+}
+
 func TestAHeldBoxThatDoesNotRunHasNoSSH(t *testing.T) {
 	k, _ := makeRig(t, 2, wire.ProtoHeldBox)
 	l := &sshLink{fakeLink: k.link}
 	k.h.link = l
 	t.Cleanup(k.h.c.hold(k.h))
 	b := k.holdBox("api", domain.HeldBoxAsleep, "")
-	if _, err := k.h.c.BoxSSH(context.Background(), b.Key, domain.MainBox, heldKey); !errors.Is(err, domain.ErrNoSession) || len(l.sshs) != 0 {
+	if _, err := k.h.c.BoxSSH(context.Background(), b.Key, domain.MainBox, heldKey, false); !errors.Is(err, domain.ErrNoSession) || len(l.sshs) != 0 {
 		t.Fatalf("ssh into an asleep held Box: %v, %d box.ssh, want no session and none sent", err, len(l.sshs))
 	}
 }

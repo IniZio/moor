@@ -45,6 +45,8 @@ type Config struct {
 	NoKVM  bool
 	Images Images
 	Labels map[string]string
+	// SSHRelay is the static ssh-relay binary a resumable ssh copies into the Box; with none every ssh is plain.
+	SSHRelay []byte
 }
 
 // Spec is everything Up needs for a task. Portal is the address the proxies read the task's policy at,

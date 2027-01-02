@@ -49,7 +49,7 @@ derive() {
 	# shellcheck disable=SC2086
 	{
 		deps ./internal/adapter/docker/... $image_cmds >"$tmp/phone"
-		deps $test_pkgs ./internal/adapter/shadowforge ./e2e/testdata/upstream ./e2e/testdata/gitserver ./e2e/testdata/tcpfwd | grep -vxFf "$tmp/phone" >"$tmp/shards" || true
+		deps $test_pkgs ./cmd/sshrelay ./internal/adapter/shadowforge ./e2e/testdata/upstream ./e2e/testdata/gitserver ./e2e/testdata/tcpfwd | grep -vxFf "$tmp/phone" >"$tmp/shards" || true
 		cat "$tmp/phone" "$tmp/shards" >"$tmp/seen"
 		deps $built_cmds | grep -vxFf "$tmp/seen" >"$tmp/built" || true
 	}
