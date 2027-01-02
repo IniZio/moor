@@ -11,7 +11,7 @@ import (
 
 const (
 	allowIt    = "A person may allow it"
-	allowLine  = "The task does not wait for this. A person may allow it on the task's page, and a later attempt then passes."
+	allowLine  = "Nothing waits for this. A person may allow it in the Inbox, and a later attempt then passes."
 	graphqlEnd = "Edit graphql_mutations in settings."
 )
 

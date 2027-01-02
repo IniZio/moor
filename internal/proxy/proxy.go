@@ -485,7 +485,7 @@ func deny(r *http.Request, method, host string, port int, v verdict) *http.Respo
 	case v.advice != "":
 		body += v.advice + "\n"
 	case v.reason.Allowable(v.entry):
-		body += "The task does not wait for this. A person may allow it on the task's page, and a later attempt then passes.\n"
+		body += "Nothing waits for this. A person may allow it in the Inbox, and a later attempt then passes.\n"
 	case step != "":
 		body += step + ".\n"
 	}
