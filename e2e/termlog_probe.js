@@ -21,7 +21,7 @@
   };
   var wrap = function (proto, name, nodeOf) {
     var d = Object.getOwnPropertyDescriptor(proto, name);
-    if (!d || typeof d.value !== 'function') return;
+    if (!d || !(d.value instanceof Function)) return;
     var orig = d.value;
     proto[name] = function () {
       var n = nodeOf(this, arguments);
