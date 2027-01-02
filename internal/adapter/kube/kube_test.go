@@ -223,7 +223,7 @@ func TestBoxPodVMGolden(t *testing.T) {
 		t.Fatalf("metadata %v", pod["metadata"])
 	}
 	sp := pod["spec"].(map[string]any)
-	if sp["hostUsers"] != true || sp["automountServiceAccountToken"] != false || sp["terminationGracePeriodSeconds"] != float64(120) {
+	if sp["hostUsers"] != true || sp["automountServiceAccountToken"] != false || sp["terminationGracePeriodSeconds"] != float64(300) {
 		t.Fatalf("spec %v", sp)
 	}
 	if got := sp["securityContext"]; !reflect.DeepEqual(got, map[string]any{"supplementalGroups": []any{float64(994)}}) {
@@ -263,6 +263,7 @@ func checkVMContainer(t *testing.T, sp, c map[string]any) {
 	wantMounts := []any{
 		map[string]any{"name": "docker", "mountPath": "/var/lib/moor"},
 		map[string]any{"name": "tun", "mountPath": "/dev/net/tun"},
+		map[string]any{"name": "scratch", "mountPath": "/var/lib/moor-scratch"},
 	}
 	if !reflect.DeepEqual(c["volumeMounts"], wantMounts) {
 		t.Fatalf("mounts %v", c["volumeMounts"])
@@ -270,6 +271,7 @@ func checkVMContainer(t *testing.T, sp, c map[string]any) {
 	wantVols := []any{
 		map[string]any{"name": "docker", "persistentVolumeClaim": map[string]any{"claimName": "moor-t1"}},
 		map[string]any{"name": "tun", "hostPath": map[string]any{"path": "/dev/net/tun", "type": "CharDevice"}},
+		map[string]any{"name": "scratch", "emptyDir": map[string]any{"sizeLimit": "9Gi"}},
 	}
 	if !reflect.DeepEqual(sp["volumes"], wantVols) {
 		t.Fatalf("volumes %v", sp["volumes"])

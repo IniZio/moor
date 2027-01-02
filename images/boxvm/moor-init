@@ -21,6 +21,8 @@ search=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^moor.search=//p' | tr , ' ')
 boxhost-entry.sh >/var/log/dockerd.log 2>&1 &
 docker=$!
 socat -t 86400 VSOCK-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock &
+# moor-vmhost sends the time here after a restore, since the guest clock stood still while it slept.
+socat VSOCK-LISTEN:2376,fork SYSTEM:'read t; date -u -s "@$t" >/dev/null' &
 echo "moor-init: guest up in $(cut -d' ' -f1 /proc/uptime)s"
 down() {
 	echo "moor-init: $1, stopping dockerd"

@@ -137,13 +137,20 @@ func dnsArgs(resolv string) string {
 	return "moor.dns=" + ns + " moor.search=" + search
 }
 
-func startVM(cfg config, disk, api, vsock string) (*exec.Cmd, error) {
-	for _, s := range []string{api, vsock} {
+func removeSockets(socks ...string) error {
+	for _, s := range socks {
 		if err := os.Remove(s); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("stale socket: %w", err)
+			return fmt.Errorf("stale socket: %w", err)
 		}
 	}
-	cmd := exec.Command("cloud-hypervisor",
+	return nil
+}
+
+func startVM(cfg config, disk, api, vsock string) (*exec.Cmd, error) {
+	if err := removeSockets(api, vsock); err != nil {
+		return nil, err
+	}
+	return launch("cloud-hypervisor",
 		"--api-socket", "path="+api,
 		"--kernel", cfg.kernel,
 		"--cmdline", "console=ttyS0 quiet root=/dev/vda rw init=/sbin/moor-init "+dnsArgs(read("/etc/resolv.conf")),
@@ -152,7 +159,20 @@ func startVM(cfg config, disk, api, vsock string) (*exec.Cmd, error) {
 		"--memory", "size="+cfg.memory,
 		"--net", "tap="+tap+",mac=52:54:00:12:34:56",
 		"--vsock", "cid=3,socket="+vsock,
+		"--balloon", "size=0,deflate_on_oom=on,free_page_reporting=on",
 		"--serial", "tty", "--console", "off")
+}
+
+// restoreVM starts cloud-hypervisor from the snapshot in src, paused; the snapshot names the disk, tap and sockets.
+func restoreVM(api, vsock, src string) (*exec.Cmd, error) {
+	if err := removeSockets(api, vsock); err != nil {
+		return nil, err
+	}
+	return launch("cloud-hypervisor", "--api-socket", "path="+api, "--restore", "source_url=file://"+src)
+}
+
+func launch(args ...string) (*exec.Cmd, error) {
+	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("cloud-hypervisor: %w", err)
