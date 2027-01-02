@@ -278,16 +278,16 @@ func TestASweepAsksTheMachineEvenWithNothingToRemoveSoItClearsWhatADeadBuildLeft
 	}
 }
 
-func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastThirtyDays(t *testing.T) {
+func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastDay(t *testing.T) {
 	r, _ := tidyRig(t)
 	r.home.at[""] = warm.HomeRepo{Commit: "h0"}
 	r.home.at["h0"] = r.home.at[""]
 	ctx := context.Background()
 	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
-	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*24*time.Hour))
-	r.mem.Ran(shop, "m2", r.clock.Now().Add(-20*24*time.Hour))
-	r.mem.Ran(shop, "m3", r.clock.Now().Add(-40*24*time.Hour))
-	r.mem.Ran(api, "m1", r.clock.Now().Add(-1*24*time.Hour))
+	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*time.Hour))
+	r.mem.Ran(shop, "m2", r.clock.Now().Add(-20*time.Hour))
+	r.mem.Ran(shop, "m3", r.clock.Now().Add(-10*24*time.Hour))
+	r.mem.Ran(api, "m1", r.clock.Now().Add(-23*time.Hour))
 	r.svc.Soon()
 	r.svc.Wait()
 	for _, m := range []domain.RunnerID{"m1", "m2", "m3"} {
@@ -304,7 +304,7 @@ func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastThirtyDa
 		}
 	}
 	if rows := r.rows(api, "m1"); len(rows) != 1 {
-		t.Errorf("api on m1 (ran yesterday): %v", phases(rows))
+		t.Errorf("api on m1 (ran 23 hours ago): %v", phases(rows))
 	}
 }
 

@@ -298,7 +298,8 @@ func (h *holding) settleHeld(ctx context.Context, listed []wire.ListedTask) erro
 	return errors.Join(err, h.settleCommands(ctx))
 }
 
-// mainListed is the state the runner lists the main Box of key in, empty when it lists none.
+// mainListed is the state the runner lists the main Box of key in, wire.PartMissing when it lists the Box's
+// launch with no main Box, and empty when it lists no such launch.
 func mainListed(listed []wire.ListedTask, key domain.TaskID) string {
 	i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(key) })
 	if i < 0 {
@@ -309,7 +310,7 @@ func mainListed(listed []wire.ListedTask, key domain.TaskID) string {
 			return p.State
 		}
 	}
-	return ""
+	return wire.PartMissing
 }
 
 // settleBox makes a Box being made, stops a deleted one and removes its row, and wakes or pauses one whose main Box is
@@ -322,7 +323,7 @@ func (h *holding) settleBox(ctx context.Context, b domain.Box, main string) {
 		do = h.makeHeld
 	case b.State == domain.HeldBoxDeleted:
 		do = h.dropHeld
-	case b.State == domain.HeldBoxRunning && main == "paused":
+	case b.State == domain.HeldBoxRunning && (main == "paused" || main == wire.PartMissing):
 		do = func(ctx context.Context, b domain.Box) error { return h.startHeld(ctx, b.Key) }
 	case b.State == domain.HeldBoxAsleep && main == "running":
 		do = func(ctx context.Context, b domain.Box) error { return h.sleepHeld(ctx, b.Key, false) }

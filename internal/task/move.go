@@ -41,6 +41,15 @@ func (e env) move(t domain.Task, sig domain.Signal, reason string) (domain.Task,
 	if err != nil {
 		return t, nil, fmt.Errorf("task %s: %w", t.ID, err)
 	}
+	if to == domain.Done && t.Prepare != nil {
+		why, err := e.unprepared(t.ID)
+		if err != nil {
+			return t, nil, err
+		}
+		if why != "" {
+			to, reason = domain.Failed, why
+		}
+	}
 	from := t.State
 	t.State = to
 	switch {

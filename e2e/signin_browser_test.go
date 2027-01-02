@@ -18,7 +18,7 @@ func TestTheSignInRoundTripInABrowser(t *testing.T) {
 		shots = t.TempDir()
 	}
 	must(t, os.MkdirAll(shots, 0o755))
-	rig := startSignIn(t, "github")
+	rig := startSignInAlone(t, "github")
 	session := "signin-" + randHex(t, 4)
 	ab := agentBrowser(t, session, "--ignore-https-errors")
 	shot := func(name string) { ab("screenshot", filepath.Join(shots, name)) }
