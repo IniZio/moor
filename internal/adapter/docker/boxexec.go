@@ -82,8 +82,9 @@ const execStartGrace = 60 * time.Second
 // command that just ended whose wrapper has not yet written its code is running. With no group file it is running
 // until execStartGrace passed since its command file was written, and gone after; a group file an older wrapper wrote
 // with no wrapper in it falls back to the leader alone, and one whose group is not a positive integer is refused, as a
-// kill refuses it. A command that runs or ended ends the line with @ and the seconds it ran, from its command file's time to its rc file's, or to now while it runs. An rc file that holds no exit code prints unknown. An exec that ended 137 while the kernel stopped a
-// process of the group work for memory, as the counts its start and its wrapper read say, adds the limit of work.
+// kill refuses it. A command that runs or ended ends the line with @ and the seconds it ran, from its command file's time
+// to its rc file's, or to now while it runs. An rc file that holds no exit code prints unknown. An exec that ended 137
+// while the kernel stopped a process of the group work for memory, as the counts its start and its wrapper read say, adds the limit of work.
 const lookFn = `alive() {
 	case $1 in ''|*[!0-9]*) return 1 ;; esac
 	[ "$(sed -n 's/.*) //p' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20)" = "$2" ]
