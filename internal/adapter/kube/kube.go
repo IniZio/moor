@@ -36,6 +36,11 @@ type Object struct {
 	Phase  string
 	Ready  bool   // pods only: the Ready condition is True
 	Killed string // pods only: why the first container last ended, as the kubelet words it, such as OOMKilled
+
+	// Claims only: the storage asked for and the storage the volume has, in bytes, 0 when unread, and why its last resize
+	// failed, or "".
+	Requested, Capacity int64
+	ResizeFailed        string
 }
 
 func (k Kube) bin() string {
@@ -135,12 +140,11 @@ func (k Kube) List(ctx context.Context, selector string) ([]Object, error) {
 				Name   string            `json:"name"`
 				Labels map[string]string `json:"labels"`
 			} `json:"metadata"`
+			Spec   claimSpec `json:"spec"`
 			Status struct {
-				Phase      string `json:"phase"`
-				Conditions []struct {
-					Type   string `json:"type"`
-					Status string `json:"status"`
-				} `json:"conditions"`
+				claimStatus
+				Phase             string            `json:"phase"`
+				Conditions        []condition       `json:"conditions"`
 				ContainerStatuses []containerStatus `json:"containerStatuses"`
 			} `json:"status"`
 		} `json:"items"`
@@ -157,6 +161,9 @@ func (k Kube) List(ctx context.Context, selector string) ([]Object, error) {
 			}
 		}
 		o.Killed = killedOf(it.Status.ContainerStatuses)
+		o.Requested, _ = Bytes(it.Spec.Resources.Requests.Storage)
+		o.Capacity, _ = Bytes(it.Status.Capacity.Storage)
+		o.ResizeFailed = resizeFailed(it.Status.Conditions, it.Status.AllocatedResourceStatuses.Storage)
 		objs = append(objs, o)
 	}
 	return objs, nil
