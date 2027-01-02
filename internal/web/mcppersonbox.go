@@ -32,7 +32,7 @@ type boxStartArgs struct {
 
 type boxListArgs struct {
 	Name     string `json:"name,omitempty" jsonschema:"only Boxes whose name holds this text"`
-	Everyone bool   `json:"everyone,omitempty" jsonschema:"true for other people's Boxes too, each with its owner"`
+	Everyone bool   `json:"everyone,omitempty" jsonschema:"true for other people's Boxes too"`
 }
 
 // addBoxTools gives a person's own agent a short list of the Boxes GET /api/boxes answers, and the Boxes they hold as the
@@ -41,7 +41,7 @@ func (p personScope) addBoxTools(s *server, m *mcp.Server) {
 	if s.deps.BoxList == nil {
 		return
 	}
-	mcp.AddTool(m, &mcp.Tool{Name: "box_list", Description: "List your Boxes and those of tasks you started, as JSON; others counts the Boxes of other people it left out. " +
+	mcp.AddTool(m, &mcp.Tool{Name: "box_list", Description: "List your Boxes and those of tasks you started, as JSON; others counts those of other people. " +
 		"The ssh field is the name box_exec takes; a Box without one cannot be entered."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in boxListArgs) (*mcp.CallToolResult, any, error) {
 			ctx = p.in(ctx)

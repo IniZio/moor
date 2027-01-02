@@ -65,7 +65,7 @@ func TestABoxIsAskedForOnTheHostNamed(t *testing.T) {
 	k, tune := &heldKeeper{}, g.tune
 	g.tune = func(c *Config, d *Deps) { tune(c, d); d.HeldBoxes, d.BoxList = k, boxesOf{} }
 	srv := g.portal(t)
-	if text, isErr := asPerson(t, srv, "mia.session", "box_new", map[string]any{"name": "api", "host": "build-2"}); isErr {
+	if text, isErr := asPerson(t, srv, "mia.session", "box_new", map[string]any{"name": "api", "host": "build-2", "wait_seconds": 0}); isErr {
 		t.Fatal(text)
 	}
 	if code, why := apiSays(t, srv.URL, "mia.session", http.MethodPost, "/api/boxes", `{"name":"web","host":"build-1"}`); code != http.StatusCreated {

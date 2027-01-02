@@ -34,7 +34,7 @@ func TestBoxListGivesTheCallersOwnBoxesShortAndEveryonesWhenAsked(t *testing.T) 
 		{"mia", `{"boxes":[` + t11 + "}," + api + "}," + web + `,"note":"no image"}],"others":1}`, nil},
 		{"mia", `{"boxes":[` + api + "}]}", map[string]any{"name": "ap"}},
 		{"ben", `{"boxes":[],"others":1}`, map[string]any{"name": "api"}},
-		{"ben", `{"boxes":[{"name":"api","state":"running","host":"m1","owner":"mia"}]}`, map[string]any{"name": "api", "everyone": true}},
+		{"ben", `{"boxes":[{"name":"api","state":"running","host":"m1","owner":"github.com/mia"}]}`, map[string]any{"name": "api", "everyone": true}},
 	} {
 		if text, isErr := asPerson(t, srv, c.who+".session", "box_list", c.args); isErr || text != c.want+"\n" {
 			t.Errorf("%s with %v: error %v\n got %s\nwant %s", c.who, c.args, isErr, text, c.want)
