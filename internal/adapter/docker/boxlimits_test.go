@@ -87,6 +87,17 @@ func keepWhatEndedTheBox(t *testing.T, box string) {
 	})
 }
 
+// swapWith is what docker inspect reports as a Box's memory with swap when it was given memory as both limits. A host whose
+// kernel has no swap accounting (docker info says "No swap limit support") drops the swap limit and reports -1, and there
+// such a Box cannot be given swap to use, so -1 is the same guarantee.
+func swapWith(t *testing.T, memory string) string {
+	t.Helper()
+	if sh(t, "docker", "info", "--format", "{{.SwapLimit}}") == "false" {
+		return "-1"
+	}
+	return memory
+}
+
 // limitedToHalf fails the test unless the Box may use half the machine's memory, and no swap beyond it.
 func limitedToHalf(t *testing.T, box string) {
 	t.Helper()
@@ -94,7 +105,7 @@ func limitedToHalf(t *testing.T, box string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("%d %d", total/2, total/2)
+	want := fmt.Sprintf("%d %s", total/2, swapWith(t, strconv.FormatInt(total/2, 10)))
 	if got := sh(t, "docker", "inspect", "-f", "{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}", box); got != want {
 		t.Errorf("the Box's memory, and memory with swap, are %q, want %q", got, want)
 	}
