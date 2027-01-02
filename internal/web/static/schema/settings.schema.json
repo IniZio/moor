@@ -100,6 +100,8 @@
           "pub-dev",
           "cocoapods",
           "hex",
+          "conda",
+          "terraform",
           "debian",
           "ubuntu",
           "alpine",
@@ -118,6 +120,9 @@
           "mise",
           "rust",
           "go-dl",
+          "dotnet",
+          "deno",
+          "kubernetes",
           "playwright",
           "certificate-authorities"
         ],
