@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -117,15 +116,7 @@ func startSwapFront(t *testing.T) *swapFront {
 	t.Cleanup(srv.Close)
 	f.url = srv.URL
 	session := "swap-" + randHex(t, 4)
-	f.ab = func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	f.ab = agentBrowser(t, session)
 	f.ab("set", "viewport", "1280", "800")
 	return f
 }
@@ -157,12 +148,15 @@ func (f *swapFront) addDone(t *testing.T, n int) {
 
 // page is what the browser shows: the address, the tab's title, the rail's current item, whether the window the test
 // marked is still the one showing, and the heading of the pane.
+// settled marks a page htmx has not settled yet, whose swapped-in links it has not bound: a click there loads in full.
+const settled = `(document.querySelector(".htmx-added, .htmx-settling, .htmx-swapping, .htmx-request") ? "settling|" : "") + `
+
 const pageNow = `[location.pathname + location.search, document.title, document.querySelector("nav.os-sidebar a.os-sidebar-link[aria-current=page]")?.getAttribute("href") ?? "", window.kept ?? "loaded", document.querySelector(".os-breadcrumb-current")?.textContent ?? ""].join("|")`
 
 func (f *swapFront) shows(t *testing.T, want string) {
 	t.Helper()
 	var got string
-	if !waitFor(10*time.Second, func() bool { got = evalString(t, f.ab, pageNow); return got == want }) {
+	if !waitFor(10*time.Second, func() bool { got = evalString(t, f.ab, settled+pageNow); return got == want }) {
 		t.Fatalf("the page reads %q, want %q", got, want)
 	}
 }

@@ -108,6 +108,22 @@ check "a test-only change over the limit fails" sh -c "! (cd '$repo' && sh scrip
 check "the last line names golangci-lint" says "golangci-lint 1 package"
 reset
 
+mkdir "$repo/e2e"
+echo 'package e2e' >"$repo/e2e/doc.go"
+$git add -A
+$git commit -q -m e2e
+cat >"$repo/e2e/page_browser_test.go" <<'EOF'
+//go:build browser
+
+package e2e
+
+import "testing"
+
+func TestAPageInABrowser(t *testing.T) {}
+EOF
+check "a changed browser test is named for make test-docker" sh -c "(cd '$repo' && BASE=$($git rev-parse HEAD) DOCKER_TEST_PKGS=./e2e/... sh scripts/test-changed.sh) >'$dir/out' 2>'$dir/err'; grep -qF \"make test-docker RUN='^(TestAPageInABrowser)\$'\" '$dir/out'"
+reset
+
 # A PATH that holds the tools test-changed needs but not golangci-lint.
 bin=$dir/bin
 mkdir "$bin"

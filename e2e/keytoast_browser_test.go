@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -30,15 +28,7 @@ func TestARefusedKeyNameOnTheKeysTabShowsItsToast(t *testing.T) {
 		shots = t.TempDir()
 	}
 	session := "keytoast-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	ab("set", "viewport", "1280", "800")
 	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+"/repositories/github.com/example-org/shop-web/keys?add")
 	ab("fill", ".mo-st-addrow input[name=name]", "Maps API")

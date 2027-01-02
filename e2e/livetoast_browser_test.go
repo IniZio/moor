@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
-	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -49,15 +48,7 @@ func TestTheLiveStoppedToastComesOnceAndStaysDismissedWhileTheStreamKeepsFailing
 	t.Cleanup(front.Close)
 
 	session := "livetoast-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	toasts := func() string { return ab("get", "count", "#notes [data-failed-text]") }
 
 	ab("set", "viewport", "1280", "800")

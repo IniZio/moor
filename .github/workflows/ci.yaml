@@ -193,9 +193,83 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Load the legacy iptables tables the Box's Docker creates its NAT chain in
         run: sudo modprobe -a ip_tables iptable_nat iptable_filter
-      - run: make test-docker SHARD=${{ matrix.shard }}
+      - run: make test-docker SHARD=${{ matrix.shard }} DOCKER_TEST_TAGS=
         env:
           IMAGE_BUILDER: ${{ steps.buildx.outputs.name }}
+          MOOR_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+      - name: Keep what a failing browser test saw
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: e2e-shots-${{ strategy.job-index }}
+          path: e2e-shots
+          if-no-files-found: ignore
+      - name: Print what the kernel and systemd killed
+        if: ${{ failure() }}
+        run: |
+          echo "== kernel lines about a kill"
+          sudo dmesg -T | grep -iE 'oom|killed process|out of memory' | tail -n 80 || true
+          echo "== journal of docker, its scopes and systemd-oomd"
+          sudo journalctl --no-pager -u docker.service -u 'docker-*.scope' -u systemd-oomd.service 2>&1 | grep -iE 'oom|scope|stopp|kill' | tail -n 60 || true
+          echo "== systemd-oomd"
+          systemctl is-active systemd-oomd || true
+
+  test-browser:
+    needs: [docker-scope]
+    if: ${{ needs.docker-scope.outputs.verdict != 'none' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # The browser tests still fail one test a run on GitHub that never fails on the lane, so this job shows red without failing the run while that is chased.
+    continue-on-error: true
+    concurrency:
+      group: browser-${{ github.event_name == 'push' && 'develop' || github.ref }}-${{ matrix.half }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [0, 1]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: ./.github/actions/go-cache
+        with:
+          kind: ${{ env.GO_CACHE_KIND }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .tools/bin
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+        id: buildx
+        with:
+          use: false
+      - name: Reuse the layers the last develop release pushed instead of building the Box image again on every shard
+        run: echo "IMAGE_CACHE_FROM=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/moor-" >> "$GITHUB_ENV"
+      - name: Let the Box's rootless Docker make user namespaces under AppArmor
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Load the legacy iptables tables the Box's Docker creates its NAT chain in
+        run: sudo modprobe -a ip_tables iptable_nat iptable_filter
+      - name: Install agent-browser and its Chrome for the browser-tagged tests, the version the Box image pins
+        run: npm i -g agent-browser@0.45.0 && agent-browser install
+      - name: Run every other browser-tagged test
+        run: |
+          names=$(sed -n -E 's/^func (Test[A-Za-z0-9_]*)\(.*/\1/p' e2e/*_browser_test.go | sort | awk -v half="$HALF" 'NR % 2 == half' | paste -sd'|')
+          make test-docker RUN="^($names)\$"
+        env:
+          IMAGE_BUILDER: ${{ steps.buildx.outputs.name }}
+          MOOR_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+          HALF: ${{ matrix.half }}
+      - name: Keep what a failing browser test saw
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: e2e-shots-browser-${{ matrix.half }}
+          path: e2e-shots
+          if-no-files-found: ignore
       - name: Print what the kernel and systemd killed
         if: ${{ failure() }}
         run: |

@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,15 +36,7 @@ func TestAPersonTakesOverTheScreenClicksThePageAndHandsItBack(t *testing.T) {
 	browser := func(person string) func(args ...string) string {
 		page := asPerson(t, l.pt.addr, person) + "/tasks/" + string(l.id) + "/screen"
 		session := "steer-" + strings.ToLower(person) + "-" + randHex(t, 4)
-		t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
-		ab := func(args ...string) string {
-			t.Helper()
-			out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-			if err != nil {
-				t.Fatalf("%s: agent-browser %v: %v: %s", person, args, err, out)
-			}
-			return strings.TrimSpace(string(out))
-		}
+		ab := agentBrowser(t, session)
 		ab("set", "viewport", "1600", "1000")
 		ab("open", page)
 		return ab

@@ -68,16 +68,8 @@ func TestTheScreenTabHoldsOneViewerOverAStillMinuteWithoutMoveBefore(t *testing.
 	}
 	box := l.name("box")
 	session := "still-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id) + "/screen"
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	script := filepath.Join(t.TempDir(), "recorder.js")
 	must(t, os.WriteFile(script, []byte(screenRecorder), 0o644))
 	ab("open", "--init-script", script, "about:blank")

@@ -9,7 +9,6 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -30,16 +29,8 @@ func TestTheBoxTabRunsAShellThatOutlivesATabSwitchAndLeavingThePageEndsIt(t *tes
 		shots = t.TempDir()
 	}
 	session := "boxshell-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id)
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	screenText := func() string {
 		var s string
 		must(t, json.Unmarshal([]byte(ab("eval", `document.querySelector("#boxterm-main .xterm-rows").innerText`)), &s))
@@ -124,16 +115,8 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 		shots = t.TempDir()
 	}
 	session := "boxpick-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id) + "/box"
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	text := func(js string) string {
 		var s string
 		must(t, json.Unmarshal([]byte(ab("eval", js)), &s))
@@ -150,20 +133,20 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 		var host, screen string
 		eventually(t, 30*time.Second, "the hostname of Box "+box, func() bool {
 			screen = strings.ReplaceAll(text(`document.querySelector("#boxterm-`+box+` .xterm-rows").innerText`), "\u00a0", " ")
-			m := regexp.MustCompile(`(?m)^host=(\S+)\n(.*\$)`).FindStringSubmatch(screen)
+			m := regexp.MustCompile(`(?m)^host=(\S+)\n(.*[$#])`).FindStringSubmatch(screen)
 			if m != nil {
 				host = m[1]
 			}
 			return m != nil
 		})
 		// Keys typed as the shell starts go to it once, after its prompt: the line of the command starts with the prompt.
-		if m := regexp.MustCompile(`(?m)^(.*)echo host=.*\nhost=\S+\n(.*\$)`).FindStringSubmatch(screen); m == nil || m[1] != m[2]+" " {
+		if m := regexp.MustCompile(`(?m)^(.*)echo host=.*\nhost=\S+\n(.*[$#])`).FindStringSubmatch(screen); m == nil || m[1] != m[2]+" " {
 			t.Errorf("the command's line does not start with the prompt:\n%s", screen)
 		}
 		ab("screenshot", filepath.Join(shots, "box-pick-"+box+".png"))
 		return host
 	}
-	chips := func() string { return text(`document.querySelector("nav[aria-label=Boxes]").innerText`) }
+	chips := func() string { return text(`document.querySelector("#boxwell nav[aria-label=Boxes]").innerText`) }
 
 	ab("set", "viewport", "1280", "800")
 	ab("open", page)
@@ -171,7 +154,7 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 		t.Fatalf("the Box list reads %q", got)
 	}
 	mainHost := hostnameIn("main")
-	ab("click", `nav[aria-label=Boxes] a[data-box=api]`)
+	ab("click", `#boxwell nav[aria-label=Boxes] a[data-box=api]`)
 	eventually(t, 30*time.Second, "the address keeping api", func() bool { return strings.HasSuffix(ab("get", "url"), "?box=api") })
 	apiHost := hostnameIn("api")
 	if mainHost == apiHost {

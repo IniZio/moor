@@ -5,9 +5,7 @@ package e2e
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -47,15 +45,7 @@ func TestEnterInTheRunMenuStartsARunOnlyFromAPullRequestLink(t *testing.T) {
 	pt.start(t)
 	pt.saveSettings(t, modelDoc+appCredentials(fakeURL), appSecrets(t, keyFile))
 	session := "runenter-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	ab("set", "viewport", "1280", "800")
 	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+"/saved/anywhere")
 	ab("click", "#runmenu > summary")

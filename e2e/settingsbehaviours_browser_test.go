@@ -4,8 +4,6 @@ package e2e
 
 import (
 	"encoding/json"
-	"os/exec"
-	"strings"
 	"testing"
 	"time"
 
@@ -31,15 +29,7 @@ func newPageDriver(t *testing.T, pt *portal, name string) *pageDriver {
 	t.Helper()
 	session := name + "-" + randHex(t, 4)
 	d := &pageDriver{t: t, base: "http://" + pt.addr}
-	d.ab = func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	d.ab = agentBrowser(t, session)
 	d.ab("set", "viewport", "1280", "800")
 	return d
 }
@@ -68,21 +58,13 @@ func (d *pageDriver) becomes(what, js, want string) {
 	}
 }
 
-// swapMain reads path again into #main, the way the portal's own reloads do, so the page's elements are new ones.
-func (d *pageDriver) swapMain(path string) {
-	d.t.Helper()
-	d.ab("eval", `document.querySelector("#main").dataset.old = "1"`)
-	d.ab("eval", `htmx.ajax("GET", "`+path+`", { target: "#main", select: "#main", swap: "outerHTML" })`)
-	d.becomes("the swapped #main", `document.querySelector("#main").dataset.old ?? "new"`, "new")
-}
-
 // The save bar of Network says what changed, on the form as first loaded and on the form htmx swapped in after it.
 func TestTheNetworkSaveBarSaysWhatChangedOnTheFormHtmxSwappedIn(t *testing.T) {
 	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t)}
 	pt.start(t)
 	d := newPageDriver(t, pt, "savebar")
 	d.open("/settings/network")
-	d.swapMain("/settings/network")
+	swapIn(d.ab, "/settings/network")
 	const message = `document.querySelector("[data-savebar-message]").textContent`
 	d.ab("fill", "input[name=newbranch]", "release/**")
 	d.ab("click", "[data-add-branch]")
@@ -106,7 +88,7 @@ func TestAKeyRowThatArrivesOpenShowsItsFieldOnceHtmxSwappedItIn(t *testing.T) {
 	d.becomes("the row opened at load", editing, "true")
 	d.open("/settings/keys")
 	d.becomes("the row left closed", editing, "false")
-	d.swapMain("/settings/keys?set=cursor")
+	swapIn(d.ab, "/settings/keys?set=cursor")
 	d.becomes("the row opened by the swap", editing, "true")
 	d.ab("click", "tr[data-key=cursor] [data-key-cancel]")
 	d.becomes("the row after Cancel", editing, "false")
@@ -121,7 +103,7 @@ func TestShowChangesOpensAVersionInPlaceAfterHtmxSwappedTheHistoryIn(t *testing.
 	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 1, "text": behaviourKeysDoc + "# second\n"}, nil)
 	d := newPageDriver(t, pt, "history")
 	d.open("/settings/history")
-	d.swapMain("/settings/history")
+	swapIn(d.ab, "/settings/history")
 	const toggle = `[...document.querySelectorAll("[data-diff-toggle]")].find((b) => b.offsetParent)`
 	d.becomes("the first toggle", toggle+`.textContent.trim() + " " + `+toggle+`.getAttribute("aria-expanded")`, "Hide changes true")
 	d.ab("eval", toggle+".click()")
@@ -135,6 +117,7 @@ func TestShowChangesOpensAVersionInPlaceAfterHtmxSwappedTheHistoryIn(t *testing.
 func TestTheHostsPageOpensItsDialogCopiesAndHoldsARefreshWhileAMenuIsOpen(t *testing.T) {
 	pt := &portal{bin: build(t, "cmd/portal"), addr: freeAddr(t), dsn: pgtest.SchemaDSN(t)}
 	pt.start(t)
+	pt.call(t, "POST", "/api/hosts", nil, nil)
 	d := newPageDriver(t, pt, "hosts")
 	d.open("/hosts")
 	d.ab("click", "#addbtn")
@@ -144,6 +127,7 @@ func TestTheHostsPageOpensItsDialogCopiesAndHoldsARefreshWhileAMenuIsOpen(t *tes
 	d.becomes("the copy button", `["Copied", "Selected"].includes(`+copy+`.getAttribute("aria-label")) ? "told" : "silent"`, "told")
 	d.ab("click", "#hostdlg [command=close]")
 	d.becomes("the host dialog", `String(document.querySelector("#hostdlg").open)`, "false")
+	d.becomes("the host's row", `String(document.querySelector("#mrows [popover]") !== null)`, "true")
 	d.ab("eval", `(() => {
   window.refreshes = 0;
   document.addEventListener("htmx:beforeRequest", (e) => { if (e.target.id === "mrows") window.refreshes++; });
@@ -164,7 +148,7 @@ func TestAnOpenMenuClosesOnAPressOutsideAfterHtmxSwappedThePageIn(t *testing.T) 
 	pt.start(t)
 	d := newPageDriver(t, pt, "menu")
 	d.open("/task-specs")
-	d.swapMain("/task-specs")
+	swapIn(d.ab, "/task-specs")
 	d.ab("click", "details#newtask summary")
 	d.becomes("the new task menu", `String(document.querySelector("details#newtask").open)`, "true")
 	d.ab("click", "h1")

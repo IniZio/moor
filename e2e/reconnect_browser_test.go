@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,16 +24,8 @@ func TestTheTerminalAndTheBoxShellSayTheyAreReconnectingWhileTheRunnerRelinks(t 
 		shots = t.TempDir()
 	}
 	session := "reconnect-" + randHex(t, 4)
-	ab := func(args ...string) string {
-		t.Helper()
-		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
 	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id)
-	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	ab := agentBrowser(t, session)
 	last := ""
 	says := func(sel, prefix string) func() bool {
 		return func() bool {

@@ -100,7 +100,8 @@ templ inboxSplit(v inboxView, oob bool) {
 }
 
 // waitingRow is one waiting item: the state glyph, the task's title and age, then what happened and the repository.
-// Choosing it draws its detail beside the list and puts it in the address.
+// Choosing it draws its detail beside the list and puts it in the address. A newer choice aborts the one in flight,
+// whose swap would replace the detail the newer one targets and leave that one swapping a detached element.
 templ waitingRow(c inboxCard, cur bool) {
 	<a
 		class="mo-dl-row"
@@ -110,6 +111,7 @@ templ waitingRow(c inboxCard, cur bool) {
 		hx-target="#inbox-detail"
 		hx-select="#inbox-detail"
 		hx-swap="outerHTML"
+		hx-sync="#inbox-split:replace"
 		hx-push-url="true"
 		if cur {
 			aria-current="true"
@@ -165,6 +167,7 @@ templ inboxItem(d inboxDetail) {
 				hx-target="#inbox-detail"
 				hx-select="#inbox-detail"
 				hx-swap="outerHTML"
+				hx-sync="#inbox-split:replace"
 				hx-push-url="true"
 			>
 				@osIcon("chevron-left")
