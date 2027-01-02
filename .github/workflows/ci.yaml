@@ -222,12 +222,12 @@ jobs:
     # The browser tests still fail one test a run on GitHub that never fails on the lane, so this job shows red without failing the run while that is chased.
     continue-on-error: true
     concurrency:
-      group: browser-${{ github.event_name == 'push' && 'develop' || github.ref }}-${{ matrix.part }}
+      group: browser-${{ github.event_name == 'push' && 'develop' || github.ref }}-${{ matrix.half }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1]
+        half: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -257,17 +257,17 @@ jobs:
         run: npm i -g agent-browser@0.45.0 && agent-browser install
       - name: Run every other browser-tagged test
         run: |
-          names=$(sed -n -E 's/^func (Test[A-Za-z0-9_]*)\(.*/\1/p' e2e/*_browser_test.go | sort | awk -v part="$PART" 'NR % 2 == part' | paste -sd'|')
+          names=$(sed -n -E 's/^func (Test[A-Za-z0-9_]*)\(.*/\1/p' e2e/*_browser_test.go | sort | awk -v half="$HALF" 'NR % 2 == half' | paste -sd'|')
           make test-docker RUN="^($names)\$"
         env:
           IMAGE_BUILDER: ${{ steps.buildx.outputs.name }}
           MOOR_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
-          PART: ${{ matrix.part }}
+          HALF: ${{ matrix.half }}
       - name: Keep what a failing browser test saw
         if: ${{ failure() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: e2e-shots-browser-${{ matrix.part }}
+          name: e2e-shots-browser-${{ matrix.half }}
           path: e2e-shots
           if-no-files-found: ignore
       - name: Print what the kernel and systemd killed
