@@ -59,6 +59,8 @@ type Report struct {
 	Turn       int64
 	Box        domain.BoxState
 	BoxName    domain.BoxName
+	// Fresh, on a BoxMoved report, says the Box's start is of a fresh Box.
+	Fresh bool
 	// Command is the command a CommandHeard or CommandTold report tells, its Run the report's.
 	Command domain.Command
 	// Summary, on a Revived report, is the runner's word that the agent started on the written summary.
@@ -453,7 +455,7 @@ func (e env) boxMoved(t domain.Task, r Report) (decision, error) {
 	if !t.State.Live() && t.State != domain.Done {
 		return decision{}, fmt.Errorf("task %s: %w: a Box moves for a task that lives, not one that is %s", t.ID, domain.ErrRefused, t.State)
 	}
-	return decision{task: t, rows: []row{{domain.KindBox, domain.BoxData{Name: r.BoxName.Field(), Gen: t.Gen, State: r.Box, Detail: r.Text}}}}, nil
+	return decision{task: t, rows: []row{{domain.KindBox, domain.BoxData{Name: r.BoxName.Field(), Gen: t.Gen, State: r.Box, Detail: r.Text, Fresh: r.Fresh}}}}, nil
 }
 
 func orText(text, fallback string) string {

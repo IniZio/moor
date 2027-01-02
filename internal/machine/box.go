@@ -118,7 +118,11 @@ func (h *holding) boxNote(ctx context.Context, t domain.Task, phase string) {
 }
 
 func (h *holding) boxMoved(ctx context.Context, t domain.Task, name domain.BoxName, s domain.BoxState, why string) {
-	h.report(ctx, t.ID, task.Report{Kind: task.BoxMoved, Run: t.Run, Box: s, BoxName: name, Text: why})
+	h.boxMovedFresh(ctx, t, name, s, why, false)
+}
+
+func (h *holding) boxMovedFresh(ctx context.Context, t domain.Task, name domain.BoxName, s domain.BoxState, why string, fresh bool) {
+	h.report(ctx, t.ID, task.Report{Kind: task.BoxMoved, Run: t.Run, Box: s, BoxName: name, Text: why, Fresh: fresh})
 }
 
 // BoxResult is what asking for a task's Box came to, as the desk is told it.
@@ -235,7 +239,7 @@ func (h *holding) boxStartOf(ctx context.Context, t domain.Task, f wire.Fence, n
 	}
 	// The starting row goes first, so the notes of the start follow it and the run page draws them under the Box.
 	if prior != domain.BoxReady && prior != domain.BoxStarting {
-		h.boxMoved(ctx, t, name, domain.BoxStarting, reason)
+		h.boxMovedFresh(ctx, t, name, domain.BoxStarting, reason, fresh && !made)
 	}
 	if !made {
 		start.Spec, start.Fresh = h.specOf(ctx, t, name, line, fresh), fresh

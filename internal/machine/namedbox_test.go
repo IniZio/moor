@@ -391,6 +391,27 @@ func TestABoxStartACutLeftStartingIsAskedAgainOnTheNextLink(t *testing.T) {
 	}
 }
 
+// A fresh Box start cut and left starting is asked again as a fresh Box: empty, with no setup line.
+func TestAFreshBoxStartACutLeftStartingIsAskedAgainAsFresh(t *testing.T) {
+	k, l := namedRig(t)
+	l.err = errors.New("link: the session closed")
+	if _, err := k.h.c.EnsureBox(context.Background(), "t1", "scratch", true, ""); !errors.Is(err, domain.ErrLinkMoving) {
+		t.Fatalf("%v, want the link moving", err)
+	}
+	l.mu.Lock()
+	l.err = nil
+	l.mu.Unlock()
+	k.h.askCutStarts(context.Background())
+	k.h.wg.Wait()
+	sent := l.sent()
+	if len(sent) != 2 {
+		t.Fatalf("box.start sent for %v, want the cut one and one asked again", sentNames(sent))
+	}
+	if s := sent[1]; !s.Fresh || s.Spec == nil || s.Spec.Setup != "" || s.Spec.Warm != nil {
+		t.Fatalf("asked again as %+v, want a fresh start with no setup line or warm state", s)
+	}
+}
+
 // A Box start a desk asks for on the new link before the relink's pass is joined by that pass, not sent twice.
 func TestTheRelinkJoinsABoxStartInFlightRatherThanSendingASecond(t *testing.T) {
 	k, l := namedRig(t)

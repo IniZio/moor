@@ -66,14 +66,14 @@ func (h *holding) answer(k boxKey, bc *boxCall) (BoxOutcome, error) {
 
 // askCutStarts asks again, on a new link, for each Box of the machine's running tasks whose rows still say starting: a
 // start the last link or the runner's restart cut wrote no answer. Each goes through startCall, so one a desk already
-// asked for on this link is joined, not sent twice. Whether the cut start was of a fresh Box is not on the rows, so
-// each is asked again as a Box made from the task's spec.
+// asked for on this link is joined, not sent twice. Each is asked again as the rows say the cut start was: fresh or not.
 func (h *holding) askCutStarts(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	for _, k := range h.leftStarting(ctx) {
-		bc := h.startCall(ctx, k, false, "")
+	for _, s := range h.leftStarting(ctx) {
+		k := s.key
+		bc := h.startCall(ctx, k, s.fresh, "")
 		h.wg.Go(func() {
 			select {
 			case <-bc.done:
@@ -86,14 +86,19 @@ func (h *holding) askCutStarts(ctx context.Context) {
 	}
 }
 
+type startingBox struct {
+	key   boxKey
+	fresh bool
+}
+
 // leftStarting is each Box of the machine's running tasks whose rows say starting.
-func (h *holding) leftStarting(ctx context.Context) []boxKey {
+func (h *holding) leftStarting(ctx context.Context) []startingBox {
 	ts, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
 		h.log.Warn("Box starts left starting not read", "err", err)
 		return nil
 	}
-	var out []boxKey
+	var out []startingBox
 	for _, t := range ts {
 		if t.State.HasSession() {
 			out = append(out, h.startingOf(ctx, t)...)
@@ -102,15 +107,15 @@ func (h *holding) leftStarting(ctx context.Context) []boxKey {
 	return out
 }
 
-func (h *holding) startingOf(ctx context.Context, t domain.Task) []boxKey {
+func (h *holding) startingOf(ctx context.Context, t domain.Task) []startingBox {
 	boxes, err := h.boxStates(ctx, t)
 	if err != nil {
 		h.log.Warn("Box starts left starting not read", "task", t.ID, "err", err)
 	}
-	var out []boxKey
+	var out []startingBox
 	for _, b := range boxes {
 		if b.State == domain.BoxStarting {
-			out = append(out, boxKey{t.ID, b.Name})
+			out = append(out, startingBox{boxKey{t.ID, b.Name}, b.Fresh})
 		}
 	}
 	return out
