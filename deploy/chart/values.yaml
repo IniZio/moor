@@ -69,7 +69,7 @@ runner:
   boxhostImage: ""
   podShape: boxhost
   vmhostImage: ""
-  guestMemory: 16Gi
+  guestMemory: 8Gi
   podStorageMax: 60Gi
   diskStep: 20Gi
   diskGrowBelow: 5Gi

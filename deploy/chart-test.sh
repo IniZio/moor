@@ -271,7 +271,7 @@ check "join writes the key to the state claim" "$(rdep 'initContainers[0].volume
 refuses "refuses a runner without an image" --set runner.enabled=true
 refuses "refuses a runner without a boxhost image" --set runner.enabled=true --set runner.image.repository=x --set runner.image.tag=y
 vmargs() { render "$@" --set runner.podShape=vm --set runner.vmhostImage=vh:1 | pick 'select(.metadata.name == "moor-runner" and .kind == "Deployment") | .spec.template.spec.containers[0].args | join(" ")'; }
-check "vm runner args" "$(vmargs "$@")" "-provider kube -namespace moor-boxes -pod-shape vm -vmhost-image vh:1 -guest-memory 16Gi -pod-storage-max 60Gi -disk-step 20Gi -disk-grow-below 5Gi -slots 4 -key /var/lib/moor-runner/runner.key -portal wss://portal.example.org/runner/link -id r1"
+check "vm runner args" "$(vmargs "$@")" "-provider kube -namespace moor-boxes -pod-shape vm -vmhost-image vh:1 -guest-memory 8Gi -pod-storage-max 60Gi -disk-step 20Gi -disk-grow-below 5Gi -slots 4 -key /var/lib/moor-runner/runner.key -portal wss://portal.example.org/runner/link -id r1"
 check "vm runner guest memory from values" "$(vmargs "$@" --set runner.guestMemory=4Gi | grep -o -- '-guest-memory [^ ]*')" "-guest-memory 4Gi"
 check "vm runner disk growth from values" "$(vmargs "$@" --set runner.podStorageMax=90Gi --set runner.diskStep=30Gi --set runner.diskGrowBelow=8Gi | grep -o -- '-pod-storage-max.*-disk-grow-below [^ ]*')" "-pod-storage-max 90Gi -disk-step 30Gi -disk-grow-below 8Gi"
 refuses "refuses a vm runner without a vmhost image" "$@" --set runner.podShape=vm
