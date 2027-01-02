@@ -21,6 +21,8 @@ w=/proc/$(cat /run/user/$(id -u)/docker.pid)/root/sys/fs/cgroup/work/cgroup.proc
 exec nsenter -U --preserve-credentials -t "$(cat /run/user/$(id -u)/docker.pid)" /bin/bash "$@"
 EOF
 chmod 755 $HOME/.ssh/ns-shell
+# A runner older than this image names no lists, and gives these.
+export BOX_TRUST="${BOX_TRUST:-SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE}" BOX_PROXIES="${BOX_PROXIES:-HTTPS_PROXY HTTP_PROXY NO_PROXY}"
 own=/usr/local/share/moor
 mkdir -p $own
 openssl pkcs12 -export -nokeys -jdktrust anyExtendedKeyUsage -in /ca/bundle.pem -passout pass:changeit -out $own/bundle.p12

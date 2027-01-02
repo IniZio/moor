@@ -51,7 +51,8 @@ type Entry struct {
 var (
 	pathText = regexp.MustCompile(`^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$`)
 	envName  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	reserved = slices.Concat(EnvNames(BoxTrust), EnvNames(BoxProxyEnv("")), []string{
+	reserved = slices.Concat(EnvNames(BoxProxyEnv("")), []string{
+		"SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO",
 		"ALL_PROXY", "BOX_DNS", "DOCKER_TLS_CERTDIR", "BOX_ENV", "BOX_TRUST", "BOX_PROXIES", "PATH", "HOME", "DOCKER_HOST",
 		"TASK_PROMPT", "MOOR_HARNESS", "BOX_SSH", "HARNESS_BOX_SSH", "MOOR_PORTAL", "MOOR_TASK", "MOOR_TASK_TOKEN", "TMPDIR", "SHELL",
 	})

@@ -74,10 +74,7 @@ func (c carrier) run(ctx context.Context) error {
 		return c.plain(t, head)
 	case head == resume.Banner:
 		hangup()
-		if err := c.framed(ctx, &watched{ReadWriteCloser: t}); ctx.Err() == nil {
-			return err
-		}
-		return nil
+		return c.framed(ctx, &watched{ReadWriteCloser: t})
 	}
 	_ = t.Close()
 	return c.strange(head)

@@ -11,14 +11,14 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const selectBoxes = `SELECT id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, holds, created_at, changed_at, repo_host, repo_path FROM boxes `
+const selectBoxes = `SELECT id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, holds, created_at, changed_at, repo_host, repo_path, notes FROM boxes `
 
 func scanBox(row pgx.CollectableRow) (domain.Box, error) {
 	var b domain.Box
 	var host, task *string
 	var sleep int64
 	var used *time.Time
-	if err := row.Scan(&b.ID, &b.Key, &b.Owner, &b.Name, &host, &b.State, &b.Reason, &task, &sleep, &used, &b.Holds, &b.CreatedAt, &b.ChangedAt, &b.Repo.Host, &b.Repo.Path); err != nil {
+	if err := row.Scan(&b.ID, &b.Key, &b.Owner, &b.Name, &host, &b.State, &b.Reason, &task, &sleep, &used, &b.Holds, &b.CreatedAt, &b.ChangedAt, &b.Repo.Host, &b.Repo.Path, &b.Notes); err != nil {
 		return domain.Box{}, fmt.Errorf("scan box: %w", err)
 	}
 	if host != nil {
@@ -32,6 +32,9 @@ func scanBox(row pgx.CollectableRow) (domain.Box, error) {
 		b.UsedAt = used.UTC()
 	}
 	b.CreatedAt, b.ChangedAt = b.CreatedAt.UTC(), b.ChangedAt.UTC()
+	if len(b.Notes) == 0 {
+		b.Notes = nil
+	}
 	return b, nil
 }
 
@@ -72,7 +75,7 @@ func nullText[T ~string](v T) *string {
 
 func (s *Store) MakeBox(ctx context.Context, b domain.Box) (domain.Box, error) {
 	rows, err := s.db.Query(ctx, `INSERT INTO boxes (owner, name, machine_id, state, task_id, sleep_after_seconds, created_at, changed_at, repo_host, repo_path)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, holds, created_at, changed_at, repo_host, repo_path`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id, key, owner, name, machine_id, state, reason, task_id, sleep_after_seconds, used_at, holds, created_at, changed_at, repo_host, repo_path, notes`,
 		string(b.Owner), string(b.Name), nullText(b.Host), string(b.State), nullText(b.Task), int64(b.SleepAfter/time.Second), b.CreatedAt, b.ChangedAt, string(b.Repo.Host), string(b.Repo.Path))
 	if err != nil {
 		return domain.Box{}, fmt.Errorf("make box: %w", err)
@@ -152,6 +155,19 @@ func (s *Store) QueuedIn(ctx context.Context, host domain.RunnerID) ([]domain.Ta
 
 func (s *Store) NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error {
 	return s.changeBox(ctx, "note box use", "used_at = GREATEST(used_at, $2)", key, at)
+}
+
+func (s *Store) NoteHeldBox(ctx context.Context, key domain.TaskID, host domain.RunnerID, phase string, n domain.BoxNote) error {
+	n.At = n.At.UTC().Truncate(time.Microsecond)
+	done, err := s.exec(ctx, "note box", `UPDATE boxes SET notes = CASE WHEN (notes->$3->>'at')::timestamptz >= $5 THEN notes ELSE notes || jsonb_build_object($3::text, $4::jsonb) END
+		WHERE key = $1 AND machine_id = $2`, string(key), string(host), phase, n, n.At)
+	if err != nil {
+		return err
+	}
+	if done == 0 {
+		return fmt.Errorf("note box %s on %s: %w", key, host, domain.ErrNotFound)
+	}
+	return nil
 }
 
 // DeleteBox deletes the Box's row and every version of its own lines at once, so no later Box finds them.

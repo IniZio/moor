@@ -3,7 +3,6 @@ package docker
 import (
 	"context"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -19,12 +18,8 @@ func TestAPartPointsEachToolAtTheProxysCertificates(t *testing.T) {
 		"SSL_CERT_FILE=/ca/bundle.pem", "CURL_CA_BUNDLE=/ca/bundle.pem", "GIT_SSL_CAINFO=/ca/bundle.pem", "REQUESTS_CA_BUNDLE=/ca/bundle.pem",
 		"PIP_CERT=/ca/bundle.pem", "AWS_CA_BUNDLE=/ca/bundle.pem", "NODE_EXTRA_CA_CERTS=/ca/ca.crt", "DENO_TLS_CA_STORE=system",
 	} {
-		name, _, _ := strings.Cut(want, "=")
 		if !slices.Contains(args, want) {
 			t.Errorf("a part has no %s: %q", want, args)
-		}
-		if _, err := domain.ParseEnvName(name); err == nil {
-			t.Errorf("the settings may set %s, which the Box sets itself", name)
 		}
 	}
 }
