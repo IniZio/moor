@@ -71,13 +71,17 @@ func trimGuest(vsock string) error {
 	return nil
 }
 
-// trimClaim discards the free blocks of dir's filesystem, which needs CAP_SYS_ADMIN.
+// trimClaim discards the free blocks of dir's filesystem, which needs CAP_SYS_ADMIN. The sync commits the guest's
+// punched holes, which are not free before that.
 func trimClaim(dir string, log io.Writer) error {
 	f, err := os.Open(dir)
 	if err != nil {
 		return fmt.Errorf("fitrim: %w", err)
 	}
 	defer func() { _ = f.Close() }()
+	if err := unix.Syncfs(int(f.Fd())); err != nil {
+		return fmt.Errorf("fitrim: sync: %w", err)
+	}
 	r := struct{ start, length, minlen uint64 }{length: ^uint64(0)}
 	start := time.Now()
 	if _, _, errno := unix.Syscall(unix.SYS_IOCTL, f.Fd(), fitrim, uintptr(unsafe.Pointer(&r))); errno != 0 {
