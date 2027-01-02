@@ -17,9 +17,6 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// BuildWindow is how long after its last task there a repository keeps being built on a machine, so a push builds it.
-const BuildWindow = 30 * 24 * time.Hour
-
 type Config struct {
 	Store Store
 	Forge Forge
@@ -118,10 +115,10 @@ func (s *Service) placesSince(ctx context.Context, since time.Time) ([]domain.Wa
 	return out, nil
 }
 
-// recent is the allowed repositories with the machines that ran a task on them within BuildWindow. With no repository
-// list yet nothing is allowed, and the list says why.
+// recent is the allowed repositories with the machines that ran a task on them within domain.WarmKeepUnused, past which
+// Tidy removes their states. With no repository list yet nothing is allowed, and the list says why.
 func (s *Service) recent(ctx context.Context) (places, error) {
-	since, err := s.placesSince(ctx, s.cfg.Clock.Now().Add(-BuildWindow))
+	since, err := s.placesSince(ctx, s.cfg.Clock.Now().Add(-domain.WarmKeepUnused))
 	if err != nil {
 		return nil, err
 	}

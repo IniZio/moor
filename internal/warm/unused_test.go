@@ -34,29 +34,33 @@ func TestAWarmStateUnusedForADayGoesWithItsRowAndASecondTidyDoesNothing(t *testi
 	}
 }
 
-func TestAPushBuildsWhereTheRepositoryRanTenDaysAgoAndNotWhereItRanThirtyOneDaysAgo(t *testing.T) {
+func TestARepositoryWhoseStateWentUnusedIsNotPreparedAgainUntilItsNextTask(t *testing.T) {
 	r, _ := tidyRig(t)
 	ctx := context.Background()
 	for _, m := range []domain.RunnerID{"m1", "m2"} {
 		r.svc.Pick(ctx, shop, domain.LayoutPerRepo, m, true)
+		r.svc.Wait()
+		r.built(m, "")
 	}
-	r.svc.Wait()
-	r.built("m1", "")
-	r.built("m2", "")
-	r.clock.Advance(31 * 24 * time.Hour)
-	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*24*time.Hour))
-	r.forge.heads[shop] = domain.WarmHead{Branch: "main", Commit: "c2", Files: []domain.DepFile{{Path: "package-lock.json", Blob: "b2"}}}
-	r.svc.Pushed(shop, "main")
-	r.svc.Wait()
-	newKey := r.key(shop)
-	has := func(m domain.RunnerID) bool {
-		return slices.ContainsFunc(r.rows(shop, m), func(w domain.WarmRow) bool { return w.Key == newKey })
+	r.clock.Advance(domain.WarmKeepUnused + time.Hour)
+	r.mem.Ran(shop, "m2", r.clock.Now().Add(-time.Hour))
+	r.tidy("m1", false, &removal{})
+	r.tidy("m2", false, &removal{})
+	newKey := r.newKey()
+	for name, again := range map[string]func(){
+		"a sweep": r.svc.Soon, "a push": func() { r.svc.Pushed(shop, "main") }, "changed settings": func() { r.svc.Changed(shop) },
+	} {
+		again()
+		if rows := r.rows(shop, "m1"); len(rows) != 0 {
+			t.Errorf("after %s m1, where shop ran 25 hours ago, has %v, want nothing", name, phases(rows))
+		}
+		if rows := r.rows(shop, "m2"); !slices.ContainsFunc(rows, func(w domain.WarmRow) bool { return w.Key == newKey }) {
+			t.Errorf("after %s m2, where shop ran an hour ago, has %v, want the new key queued", name, phases(rows))
+		}
 	}
-	if !has("m1") {
-		t.Errorf("m1, where shop ran 10 days ago, has %v, want the new key queued", phases(r.rows(shop, "m1")))
-	}
-	if has("m2") {
-		t.Errorf("m2, where shop ran 31 days ago, got the new key: %v", phases(r.rows(shop, "m2")))
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
+	if rows := r.rows(shop, "m1"); len(rows) != 1 || rows[0].Key != newKey {
+		t.Errorf("after its next task m1 has %v, want the new key queued", phases(rows))
 	}
 }
 
