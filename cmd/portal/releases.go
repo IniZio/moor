@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/runnerrelease"
 	"github.com/IniZio/moor/internal/web"
@@ -37,7 +38,7 @@ const maxSumFile = 4 << 10
 
 func (rs *releases) Update(ctx context.Context, p machine.Peer) (wire.Update, string, bool) {
 	switch {
-	case p.Build == rs.build:
+	case p.Build == rs.build, p.Provider == domain.ProviderKube:
 		return wire.Update{}, "", false
 	case p.OS == "" || p.Arch == "":
 		return wire.Update{}, fmt.Sprintf("Build %s cannot update itself: install build %s on this host once by hand", p.Build, rs.build), false
