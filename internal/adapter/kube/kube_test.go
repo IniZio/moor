@@ -253,7 +253,7 @@ func checkVMContainer(t *testing.T, sp, c map[string]any) {
 	if !reflect.DeepEqual(c["securityContext"], wantSec) {
 		t.Fatalf("securityContext %v", c["securityContext"])
 	}
-	wantLim := map[string]any{"memory": "8720Mi", "cpu": "4", "devic.es/kvm": float64(1)}
+	wantLim := map[string]any{"memory": "8464Mi", "cpu": "4", "devic.es/kvm": float64(1)}
 	if !reflect.DeepEqual(c["resources"], map[string]any{"requests": wantLim, "limits": wantLim}) {
 		t.Fatalf("resources %v", c["resources"])
 	}
