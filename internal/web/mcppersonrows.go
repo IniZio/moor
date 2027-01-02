@@ -27,14 +27,9 @@ const (
 func foldRows(rows []domain.EventRow) []domain.EventRow {
 	keys, newest, setups := make([]string, len(rows)), map[string]int{}, 0
 	for i, r := range rows {
-		var d struct{ ID, Text string }
-		phase := ""
-		if json.Unmarshal(r.Data, &d) == nil && r.Kind == domain.KindNote {
-			phase, _ = domain.NotePhase(d.Text)
-		}
-		switch {
-		case r.Kind == domain.KindTool && d.ID != "":
-			keys[i] = "tool " + d.ID
+		switch phase, _ := phaseOf(r); {
+		case r.Kind == domain.KindTool:
+			keys[i] = toolKey(r)
 		case phase == domain.PhaseSetupRunning:
 			keys[i] = "setup " + strconv.Itoa(setups)
 		case r.Kind == domain.KindBox, phase == domain.PhaseSetup, phase == domain.PhaseSetupFailed:
@@ -49,6 +44,15 @@ func foldRows(rows []domain.EventRow) []domain.EventRow {
 		}
 	}
 	return out
+}
+
+// toolKey tells one tool call's rows from another's, empty for a row that names no call.
+func toolKey(r domain.EventRow) string {
+	var d domain.ToolData
+	if json.Unmarshal(r.Data, &d) != nil || d.ID == "" {
+		return ""
+	}
+	return "tool " + d.ID
 }
 
 // windowOf picks the rows a read shows. After 0 it gives the newest limit rows and how many older ones it left out.

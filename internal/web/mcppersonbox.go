@@ -95,22 +95,27 @@ func (p personScope) addBoxNew(s *server, m *mcp.Server) {
 func (p personScope) addBoxStart(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "box_start", Description: "Wake your sleeping Box as it was, or wait for one still being made. Answers as box_new does."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in boxStartArgs) (*mcp.CallToolResult, any, error) {
-			ctx = p.in(ctx)
-			wait, why := s.boxWaitOf(in.WaitSeconds)
-			if why != "" {
-				return toolRefusal(why), nil, nil
-			}
-			b, err := s.ownHeld(ctx, in.Name)
-			if err != nil && !errors.Is(err, domain.ErrNotFound) {
-				return nil, nil, err
-			}
-			if b.State != domain.HeldBoxCreating && b.State != domain.HeldBoxFailed {
-				if err := s.deps.HeldBoxes.StartHeldBox(ctx, personOf(ctx), in.Name); err != nil {
-					return boxAnswer(err, in.Name, "")
-				}
-			}
-			return s.heldUp(ctx, req, b, wait)
+			return s.startHeld(p.in(ctx), req, in)
 		})
+}
+
+// startHeld wakes the caller's Box and waits for it. One being made or failed is not asked to start, which is refused: the
+// wait says how it stands.
+func (s *server) startHeld(ctx context.Context, req *mcp.CallToolRequest, in boxStartArgs) (*mcp.CallToolResult, any, error) {
+	wait, why := s.boxWaitOf(in.WaitSeconds)
+	if why != "" {
+		return toolRefusal(why), nil, nil
+	}
+	b, err := s.ownHeld(ctx, in.Name)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return nil, nil, err
+	}
+	if b.State != domain.HeldBoxCreating && b.State != domain.HeldBoxFailed {
+		if err := s.deps.HeldBoxes.StartHeldBox(ctx, personOf(ctx), in.Name); err != nil {
+			return boxAnswer(err, in.Name, "")
+		}
+	}
+	return s.heldUp(ctx, req, b, wait)
 }
 
 // askedSleep reads a sleep_after that is typed as a person types it, nil for none given.

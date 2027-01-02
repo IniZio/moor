@@ -102,11 +102,7 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 			began := time.Now()
 			body, why, goesOn := s.startAtLink(ctx, req, t.task, name, in.Fresh)
 			if goesOn {
-				stands := "its setup goes on"
-				if setup := s.setupTold(ctx, t.task, name); setup != nil && setup.Failed == "" {
-					stands = fmt.Sprintf("its setup worked, it took %s, and moor still readies the Box", setup.Took.Round(time.Second))
-				}
-				return toolText(fmt.Sprintf("%s is still starting: %s. Call box_start with the name %s again to wait for it.\n", name, stands, name)), nil, nil
+				return toolText(stillStarting(name, s.setupTold(ctx, t.task, name))), nil, nil
 			}
 			var got wire.BoxAnswer
 			if why == "" {
@@ -156,40 +152,57 @@ func (s *server) setupTold(ctx context.Context, id domain.TaskID, name domain.Bo
 	return setupIn(rows, name)
 }
 
+// stillStarting is the answer to a start that outlasted the call, with how its setup went once that is known.
+func stillStarting(name domain.BoxName, setup *wire.BoxSetup) string {
+	stands := "its setup goes on"
+	if setup != nil && setup.Failed == "" {
+		stands = fmt.Sprintf("its setup worked, it took %s, and moor still readies the Box", setup.Took.Round(time.Second))
+	}
+	return fmt.Sprintf("%s is still starting: %s. Call box_start with the name %s again to wait for it.\n", name, stands, name)
+}
+
 // setupIn reads a note as of the Box whose start came last, as the task page does.
 func setupIn(rows []domain.EventRow, name domain.BoxName) *wire.BoxSetup {
 	var got *wire.BoxSetup
 	var began time.Time
 	mine := false
 	for _, r := range rows {
-		var d struct {
-			domain.BoxData
-			domain.NoteData
-		}
-		if json.Unmarshal(r.Data, &d) != nil {
-			continue
-		}
-		if r.Kind == domain.KindBox && d.State == domain.BoxStarting {
-			if of, err := domain.ParseBoxName(d.Name); err == nil {
-				mine = of == name
-			}
-			if mine {
+		if of, ok := startingBox(r); ok {
+			if mine = of == name; mine {
 				got, began = nil, r.At
 			}
-		}
-		if r.Kind != domain.KindNote || !mine {
 			continue
 		}
-		switch phase, detail := domain.NotePhase(d.Text); phase {
-		case domain.PhaseBox:
+		switch phase, detail := phaseOf(r); {
+		case !mine:
+		case phase == domain.PhaseBox:
 			began = r.At
-		case domain.PhaseSetup:
+		case phase == domain.PhaseSetup:
 			got = &wire.BoxSetup{Took: r.At.Sub(began)}
-		case domain.PhaseSetupFailed:
+		case phase == domain.PhaseSetupFailed:
 			got = &wire.BoxSetup{Took: r.At.Sub(began), Failed: detail}
 		}
 	}
 	return got
+}
+
+// startingBox is the Box a row says is starting, false for any other row.
+func startingBox(r domain.EventRow) (domain.BoxName, bool) {
+	var d domain.BoxData
+	if r.Kind != domain.KindBox || json.Unmarshal(r.Data, &d) != nil || d.State != domain.BoxStarting {
+		return "", false
+	}
+	name, err := domain.ParseBoxName(d.Name)
+	return name, err == nil
+}
+
+// phaseOf is a note row's phase and detail, both empty for a row that is no note.
+func phaseOf(r domain.EventRow) (phase, detail string) {
+	var d domain.NoteData
+	if r.Kind != domain.KindNote || json.Unmarshal(r.Data, &d) != nil {
+		return "", ""
+	}
+	return domain.NotePhase(d.Text)
 }
 
 // bareBox tells whether the task's Boxes hold no checkout of a repository, false when the task does not read.
