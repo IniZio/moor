@@ -123,4 +123,6 @@ check "a slotted command names -trimpath once" test "$(goflags GOFLAGS='-mod=mod
 make_goflags() { printf 'show:\n\t@printf %%s "$$GOFLAGS"\n' | env "$@" make --no-print-directory -s -C "$here/.." -f Makefile -f - show; }
 check "make passes -trimpath to every go command" test "$(make_goflags -u GOFLAGS)" = -trimpath
 check "make adds -trimpath after the flags already set, once" test "$(make_goflags GOFLAGS=-mod=mod)" = "-mod=mod -trimpath" -a "$(make_goflags GOFLAGS='-mod=mod -trimpath')" = "-mod=mod -trimpath"
+make_held() { printf 'probe:\n\t@$(IN_SLOT) -f Makefile -f "%s" probe-held\nprobe-held:\n\t@sh scripts/host-slot.sh --held && echo held || echo free\n' "$dir/probe.mk" >"$dir/probe.mk"; env -u HOST_SLOT -u MOOR_HOST_SLOT make --no-print-directory -s -C "$here/.." -f Makefile -f "$dir/probe.mk" probe 2>/dev/null; }
+check "a step that make runs under its slot is held" test "$(make_held)" = held
 exit "$fail"
