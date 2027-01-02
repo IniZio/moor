@@ -83,8 +83,10 @@ var testMeta = snapMeta{CH: "cloud-hypervisor v53.0", Guest: "1@2,3@4", Memory: 
 
 func hibernationIn(t *testing.T, ch *fakeCH, deadline time.Duration) hibernation {
 	t.Helper()
-	return hibernation{dir: t.TempDir(), scratch: t.TempDir(), api: ch.api, pid: os.Getpid(), memory: 1 << 20, meta: testMeta,
-		deadline: time.Now().Add(deadline), log: io.Discard}
+	return hibernation{
+		dir: t.TempDir(), scratch: t.TempDir(), api: ch.api, pid: os.Getpid(), memory: 1 << 20, meta: testMeta,
+		deadline: time.Now().Add(deadline), log: io.Discard,
+	}
 }
 
 func exists(p string) bool {
@@ -189,19 +191,21 @@ func TestChooseStart(t *testing.T) {
 			t.Fatalf("got %v, %q, snap kept %v", ok, why, exists(snapDir(dir)))
 		}
 	})
-	t.Run("a half written snapshot is never restored", func(t *testing.T) {
-		dir := t.TempDir()
-		part := snapDir(dir) + ".part"
-		_ = os.MkdirAll(part, 0o700)
-		b, _ := json.Marshal(testMeta)
-		_ = os.WriteFile(filepath.Join(part, "meta.json"), b, 0o600)
-		if ok, why := chooseStart(dir, testMeta); ok || why != reasonNoSnap || exists(part) {
-			t.Fatalf("got %v, %q, snap.part kept %v", ok, why, exists(part))
-		}
-	})
 	t.Run("a matching snapshot restores", func(t *testing.T) {
 		if ok, why := chooseStart(snap(t, testMeta), testMeta); !ok {
 			t.Fatalf("cold boot: %q", why)
 		}
 	})
+}
+
+func TestChooseStartNeverRestoresAHalfWrittenSnapshot(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	part := snapDir(dir) + ".part"
+	_ = os.MkdirAll(part, 0o700)
+	b, _ := json.Marshal(testMeta)
+	_ = os.WriteFile(filepath.Join(part, "meta.json"), b, 0o600)
+	if ok, why := chooseStart(dir, testMeta); ok || why != reasonNoSnap || exists(part) {
+		t.Fatalf("got %v, %q, snap.part kept %v", ok, why, exists(part))
+	}
 }

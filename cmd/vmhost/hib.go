@@ -49,7 +49,10 @@ func snapDir(dir string) string { return filepath.Join(dir, "snap") }
 
 func writeWake(dir string, w wake) error {
 	b, _ := json.Marshal(w)
-	return os.WriteFile(filepath.Join(dir, "wake.json"), append(b, '\n'), 0o600)
+	if err := os.WriteFile(filepath.Join(dir, "wake.json"), append(b, '\n'), 0o600); err != nil {
+		return fmt.Errorf("wake.json: %w", err)
+	}
+	return nil
 }
 
 // chooseStart says whether the volume holds a snapshot want can restore, and why not. It removes any snapshot it will not
@@ -93,7 +96,7 @@ func chAPI(api, method, path, body string) ([]byte, error) {
 	}}
 	req, err := http.NewRequest(method, "http://localhost/api/v1/"+path, strings.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
@@ -122,7 +125,7 @@ func restore(dir, scratch, api string, start func(src string) (*exec.Cmd, error)
 	src := filepath.Join(scratch, "snap")
 	_ = os.RemoveAll(src)
 	if err := os.MkdirAll(src, 0o700); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("scratch: %w", err)
 	}
 	zs, _ := filepath.Glob(filepath.Join(snapDir(dir), "*.zst"))
 	for _, z := range zs {
@@ -150,7 +153,7 @@ func restore(dir, scratch, api string, start func(src string) (*exec.Cmd, error)
 		return fail(err)
 	}
 	_ = os.RemoveAll(src)
-	fmt.Fprintf(log, "moor-vmhost: restored, unpack %s, restore %s\n", t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond))
+	_, _ = fmt.Fprintf(log, "moor-vmhost: restored, unpack %s, restore %s\n", t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond))
 	return vm, nil
 }
 
@@ -168,7 +171,7 @@ func waitAPI(api string, d time.Duration) error {
 // afterRestore gives the memory the balloon held back and sets the guest clock, which stood still while the VM slept.
 func afterRestore(api, vsock string, log io.Writer) {
 	if err := put(api, "vm.resize", `{"desired_balloon":0}`); err != nil {
-		fmt.Fprintln(log, "moor-vmhost: deflate the balloon:", err)
+		_, _ = fmt.Fprintln(log, "moor-vmhost: deflate the balloon:", err)
 	}
 	g, err := dialVsock(vsock, clockPort)
 	if err == nil {
@@ -176,7 +179,7 @@ func afterRestore(api, vsock string, log io.Writer) {
 		_ = g.Close()
 	}
 	if err != nil {
-		fmt.Fprintln(log, "moor-vmhost: set the guest clock:", err)
+		_, _ = fmt.Fprintln(log, "moor-vmhost: set the guest clock:", err)
 	}
 }
 
@@ -195,7 +198,7 @@ func (h hibernation) hibernate() error {
 	t0 := time.Now()
 	h.balloon()
 	t1 := time.Now()
-	fmt.Fprintf(h.log, "moor-vmhost: balloon %s\n", t1.Sub(t0).Round(time.Millisecond))
+	_, _ = fmt.Fprintf(h.log, "moor-vmhost: balloon %s\n", t1.Sub(t0).Round(time.Millisecond))
 	paused, err := h.snapshot()
 	if err == nil {
 		return nil
@@ -207,10 +210,10 @@ func (h hibernation) hibernate() error {
 		why = "snapshot failed: " + err.Error()
 	}
 	_ = os.WriteFile(filepath.Join(h.dir, "nosnap"), []byte(why+"\n"), 0o600)
-	fmt.Fprintf(h.log, "moor-vmhost: no snapshot after balloon %s and %s: %v\n", t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond), err)
+	_, _ = fmt.Fprintf(h.log, "moor-vmhost: no snapshot after balloon %s and %s: %v\n", t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond), err)
 	if paused {
 		if err := put(h.api, "vm.resume", ""); err != nil {
-			fmt.Fprintln(h.log, "moor-vmhost:", err)
+			_, _ = fmt.Fprintln(h.log, "moor-vmhost:", err)
 		}
 	}
 	return err
@@ -223,7 +226,7 @@ func (h hibernation) balloon() {
 		return
 	}
 	if err := put(h.api, "vm.resize", fmt.Sprintf(`{"desired_balloon":%d}`, h.memory-balloonKeep)); err != nil {
-		fmt.Fprintln(h.log, "moor-vmhost: balloon:", err)
+		_, _ = fmt.Fprintln(h.log, "moor-vmhost: balloon:", err)
 		return
 	}
 	end := time.Now().Add(30 * time.Second)
@@ -269,7 +272,7 @@ func (h hibernation) pausedSnapshot(t0 time.Time) error {
 	for _, d := range []string{src, part} {
 		_ = os.RemoveAll(d)
 		if err := os.MkdirAll(d, 0o700); err != nil {
-			return err
+			return fmt.Errorf("snapshot dir: %w", err)
 		}
 	}
 	if err := put(h.api, "vm.snapshot", `{"destination_url":"file://`+src+`"}`); err != nil {
@@ -288,12 +291,12 @@ func (h hibernation) pausedSnapshot(t0 time.Time) error {
 		return err
 	}
 	if err := os.Rename(part, snapDir(h.dir)); err != nil {
-		return err
+		return fmt.Errorf("snapshot: %w", err)
 	}
 	if err := syncDir(h.dir); err != nil {
 		return err
 	}
-	fmt.Fprintf(h.log, "moor-vmhost: hibernated, snapshot %s, pack %s, %d MiB to %d MiB\n", t1.Sub(t0).Round(time.Millisecond),
+	_, _ = fmt.Fprintf(h.log, "moor-vmhost: hibernated, snapshot %s, pack %s, %d MiB to %d MiB\n", t1.Sub(t0).Round(time.Millisecond),
 		time.Since(t1).Round(time.Millisecond), in>>20, out>>20)
 	return nil
 }
@@ -316,14 +319,14 @@ type counter struct {
 func (c counter) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n.Add(int64(n))
-	return n, err
+	return n, err //nolint:wrapcheck // a reader hands io.EOF on as it is
 }
 
 // pack compresses each file of src into part, fsynced, and gives up with errOutOfTime once it would not end by deadline.
 func pack(src, part string, deadline time.Time) (int64, int64, error) {
 	ents, err := os.ReadDir(src)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, fmt.Errorf("snapshot: %w", err)
 	}
 	var total, out int64
 	for _, e := range ents {
@@ -348,19 +351,34 @@ func pack(src, part string, deadline time.Time) (int64, int64, error) {
 func packFile(src, dst string, ok func() bool, done *atomic.Int64) (int64, error) {
 	in, err := os.Open(src)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pack: %w", err)
 	}
 	defer func() { _ = in.Close() }()
 	out, err := os.Create(dst)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("pack: %w", err)
 	}
 	defer func() { _ = out.Close() }()
 	cmd := exec.Command("zstd", "-q", "-1", "-T0", "-c")
 	cmd.Stdin, cmd.Stdout = counter{in, done}, out
 	if err := cmd.Start(); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("zstd: %w", err)
 	}
+	if err := watch(cmd, ok); err != nil {
+		return 0, fmt.Errorf("zstd %s: %w", filepath.Base(src), err)
+	}
+	if err := out.Sync(); err != nil {
+		return 0, fmt.Errorf("pack: %w", err)
+	}
+	st, err := out.Stat()
+	if err != nil {
+		return 0, fmt.Errorf("pack: %w", err)
+	}
+	return st.Size(), nil
+}
+
+// watch waits for cmd, killing it with errOutOfTime once ok says it would end too late.
+func watch(cmd *exec.Cmd, ok func() bool) error {
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	tick := time.NewTicker(250 * time.Millisecond)
@@ -368,22 +386,12 @@ func packFile(src, dst string, ok func() bool, done *atomic.Int64) (int64, error
 	for {
 		select {
 		case err := <-exited:
-			if err != nil {
-				return 0, fmt.Errorf("zstd %s: %w", filepath.Base(src), err)
-			}
-			if err := out.Sync(); err != nil {
-				return 0, err
-			}
-			st, err := out.Stat()
-			if err != nil {
-				return 0, err
-			}
-			return st.Size(), nil
+			return err
 		case <-tick.C:
 			if !ok() {
 				_ = cmd.Process.Kill()
 				<-exited
-				return 0, errOutOfTime
+				return errOutOfTime
 			}
 		}
 	}
@@ -391,28 +399,29 @@ func packFile(src, dst string, ok func() bool, done *atomic.Int64) (int64, error
 
 func writeSynced(path string, b []byte) error {
 	f, err := os.Create(path)
+	if err == nil {
+		_, err = f.Write(b)
+		if err == nil {
+			err = f.Sync()
+		}
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
 	if err != nil {
-		return err
+		return fmt.Errorf("write %s: %w", filepath.Base(path), err)
 	}
-	if _, err := f.Write(b); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	return f.Close()
+	return nil
 }
 
 func syncDir(dir string) error {
 	f, err := os.Open(dir)
-	if err != nil {
-		return err
+	if err == nil {
+		err = f.Sync()
+		_ = f.Close()
 	}
-	defer func() { _ = f.Close() }()
-	if err := f.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) {
-		return err
+	if err != nil && !errors.Is(err, syscall.EINVAL) {
+		return fmt.Errorf("sync %s: %w", dir, err)
 	}
 	return nil
 }

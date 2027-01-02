@@ -82,9 +82,9 @@ func serve(ctx context.Context, cfg config, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	api, vsock := filepath.Join(cfg.dir, "ch.sock"), filepath.Join(cfg.dir, "vsock.sock")
+	api, vsock := sockets(cfg)
 	meta := currentMeta(cfg)
-	vm, restored, err := boot(cfg, fresh, disk, api, vsock, meta, log)
+	vm, restored, err := boot(cfg, fresh, disk, meta, log)
 	if err != nil {
 		return err
 	}
@@ -109,8 +109,10 @@ func serve(ctx context.Context, cfg config, log io.Writer) error {
 		return fmt.Errorf("cloud-hypervisor exited before SIGTERM: %w", err)
 	case <-ctx.Done():
 	}
-	h := hibernation{dir: cfg.dir, scratch: cfg.scratch, api: api, pid: vm.Process.Pid, memory: memBytes(cfg.memory), meta: meta,
-		deadline: time.Now().Add(hibernateBy(cfg)), log: log}
+	h := hibernation{
+		dir: cfg.dir, scratch: cfg.scratch, api: api, pid: vm.Process.Pid, memory: memBytes(cfg.memory), meta: meta,
+		deadline: time.Now().Add(hibernateBy(cfg)), log: log,
+	}
 	if h.hibernate() == nil {
 		_ = vm.Process.Kill()
 		<-done
@@ -122,7 +124,8 @@ func serve(ctx context.Context, cfg config, log io.Writer) error {
 
 // boot restores the volume's snapshot when it fits this build, and otherwise boots the guest afresh. A start that is not
 // the volume's first says in wake.json which it did and why.
-func boot(cfg config, fresh bool, disk, api, vsock string, meta snapMeta, log io.Writer) (*exec.Cmd, bool, error) {
+func boot(cfg config, fresh bool, disk string, meta snapMeta, log io.Writer) (*exec.Cmd, bool, error) {
+	api, vsock := sockets(cfg)
 	ok, why := chooseStart(cfg.dir, meta)
 	if ok {
 		vm, err := restore(cfg.dir, cfg.scratch, api, func(src string) (*exec.Cmd, error) { return restoreVM(api, vsock, src) }, log)
@@ -141,6 +144,10 @@ func boot(cfg config, fresh bool, disk, api, vsock string, meta snapMeta, log io
 	}
 	vm, err := startVM(cfg, disk, api, vsock)
 	return vm, false, err
+}
+
+func sockets(cfg config) (api, vsock string) {
+	return filepath.Join(cfg.dir, "ch.sock"), filepath.Join(cfg.dir, "vsock.sock")
 }
 
 // hibernateBy is -hibernate-by, or once a duration in the volume's hibernate-by file, which tests use to force the fallback.
