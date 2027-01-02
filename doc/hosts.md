@@ -37,6 +37,7 @@ The row also shows the host check. Each line says what the host has or lacks, wi
 
 - Linger is off. The runner stops when you log out. Run `loginctl enable-linger`.
 - No systemd user manager. The host is allowed, but the runner runs in the shell you pasted the line into. It stops when the shell closes and does not update itself. The row warns about it.
+- Boxes have no shared processor cap. The runner puts every Box in the `moor-boxes.slice` systemd slice. One quota on that slice caps all Boxes together at the host's processors minus 4. That leaves 4 for the host. The runner has no root to set the quota. Run this once on the host, here for 12 processors. `sudo systemctl set-property moor-boxes.slice CPUQuota=800%`. It persists across reboots. A host whose Docker does not use the systemd cgroup driver skips this line.
 - Another runner already drives the same Docker. Remove that host on the Hosts page, then join again.
 
 ## Update

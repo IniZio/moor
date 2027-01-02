@@ -113,19 +113,21 @@ func (d *Docker) cgroupDir(ctx context.Context, id string) (string, error) {
 	if f[1] != "2" {
 		return "", fmt.Errorf("docker: a Box cannot sleep here: Docker uses cgroup version %s, and memory.reclaim is a version 2 file", f[1])
 	}
-	var dir string
+	var dirs []string
 	switch f[0] {
 	case "systemd":
-		dir = "/sys/fs/cgroup/system.slice/docker-" + id + ".scope"
+		dirs = []string{"/sys/fs/cgroup/moor.slice/" + BoxSlice + "/docker-" + id + ".scope", "/sys/fs/cgroup/system.slice/docker-" + id + ".scope"}
 	case "cgroupfs":
-		dir = "/sys/fs/cgroup/docker/" + id
+		dirs = []string{"/sys/fs/cgroup/docker/" + id}
 	default:
 		return "", fmt.Errorf("docker: a Box cannot sleep here: Docker uses the cgroup driver %q, and only systemd and cgroupfs are placed", f[0])
 	}
-	if _, err := os.Stat(dir); err != nil {
-		return "", fmt.Errorf("docker: a Box cannot sleep here: its cgroup folder: %w", err)
+	for _, dir := range dirs {
+		if _, err = os.Stat(dir); err == nil {
+			return dir, nil
+		}
 	}
-	return dir, nil
+	return "", fmt.Errorf("docker: a Box cannot sleep here: its cgroup folder: %w", err)
 }
 
 // reclaimScript asks memory.reclaim for all of memory.current when RECLAIM is 1, then prints what the Box holds. dd names

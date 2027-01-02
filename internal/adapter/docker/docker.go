@@ -276,6 +276,10 @@ type Docker struct {
 	// offered are the images the portal last named to this runner, guarded by mu, which stand in for the images the
 	// host was not given by flag.
 	offered Images
+	// driverMu guards driverKnown and systemd: whether Docker's cgroup driver is systemd, read once.
+	driverMu    sync.Mutex
+	driverKnown bool
+	systemd     bool
 }
 
 var (

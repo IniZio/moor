@@ -15,8 +15,33 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// command is a docker CLI command aimed at the configured daemon.
+// BoxSlice is the systemd slice every container the runner starts is placed under, so one CPUQuota on it caps them all
+// together. The runner has no root to set that quota; the host's owner does, once.
+const BoxSlice = "moor-boxes.slice"
+
+// sliceArgs is the flag that places a container in BoxSlice, empty unless Docker's cgroup driver is systemd, the only
+// driver that reads a slice name. A failed read is not kept, so the next container asks again.
+func (d *Docker) sliceArgs(ctx context.Context) []string {
+	d.driverMu.Lock()
+	defer d.driverMu.Unlock()
+	if !d.driverKnown {
+		out, err := d.run(ctx, "info", "--format", "{{.CgroupDriver}}")
+		if err != nil {
+			return nil
+		}
+		d.driverKnown, d.systemd = true, strings.TrimSpace(out) == "systemd"
+	}
+	if !d.systemd {
+		return nil
+	}
+	return []string{"--cgroup-parent", BoxSlice}
+}
+
+// command is a docker CLI command aimed at the configured daemon. Every container it runs or creates goes under BoxSlice.
 func (d *Docker) command(ctx context.Context, args ...string) *exec.Cmd {
+	if len(args) > 0 && (args[0] == "run" || args[0] == "create") {
+		args = append(append([]string{args[0]}, d.sliceArgs(ctx)...), args[1:]...)
+	}
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	if d.cfg.DockerHost != "" {
 		cmd.Env = append(os.Environ(), "DOCKER_HOST="+d.cfg.DockerHost)
