@@ -88,11 +88,7 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 		}
 	}()
 	go ping(ctx, c)
-	var in io.Writer = st
-	if domain.IsHeldBox(id) && s.deps.HeldBoxes != nil {
-		in = usedWriter{w: st, used: func() { s.deps.HeldBoxes.BoxUsed(ctx, id) }}
-	}
-	shellIn(ctx, c, in)
+	shellIn(ctx, c, st)
 }
 
 // boxHolder says where the task's Box asked is served, here or at the holder another replica named, and refuses a Box
@@ -191,19 +187,6 @@ func (s *server) seenHeld(ctx context.Context, ref string) (domain.Box, error) {
 		return domain.Box{}, domain.ErrNotFound
 	}
 	return all[i], nil
-}
-
-// usedWriter tells used of each write that carried bytes: a person's keys going into a held Box are its use.
-type usedWriter struct {
-	w    io.Writer
-	used func()
-}
-
-func (u usedWriter) Write(p []byte) (int, error) {
-	if len(p) > 0 {
-		u.used()
-	}
-	return u.w.Write(p) //nolint:wrapcheck // the shell's own end
 }
 
 // shellIn passes the browser's keys and sizes to the shell until either end goes.

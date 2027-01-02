@@ -26,7 +26,7 @@ type BoxLister interface {
 // HeldBoxKeeper makes, deletes and lists the Boxes people hold. A name is empty for moor to pick one, and ref is a Box's
 // id or a name by holds.
 // A Box made by MakeBox sleeps after moor's default and has no repository. WakeBox wakes an asleep Box of key for its owner's ssh, and
-// BoxUsed notes a person's bytes going into it.
+// BoxUsed notes a person's exec in it; typing in its terminals is read on the Box itself.
 type HeldBoxKeeper interface {
 	MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error)
 	MakeBoxFor(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration, repo domain.Repo) (domain.Box, error)

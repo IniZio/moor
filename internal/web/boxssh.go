@@ -218,11 +218,7 @@ func (s *server) sshHere(w http.ResponseWriter, r *http.Request, id domain.TaskI
 		_, _ = io.Copy(conn, st)
 		_ = conn.Close()
 	}()
-	var in io.Reader = conn
-	if domain.IsHeldBox(id) && s.deps.HeldBoxes != nil {
-		in = usedReader{r: conn, used: func() { s.deps.HeldBoxes.BoxUsed(r.Context(), id) }}
-	}
-	_, _ = io.Copy(st, in)
+	_, _ = io.Copy(st, conn)
 }
 
 // openedSSH records the signed-in person's connection under the seat key of the Box id reaches, so a task in a held Box
@@ -230,20 +226,6 @@ func (s *server) sshHere(w http.ResponseWriter, r *http.Request, id domain.TaskI
 func (s *server) openedSSH(ctx context.Context, id domain.TaskID, box domain.BoxName) func() {
 	p := personOf(ctx)
 	return s.sshOpen.Open(s.seatKeyOf(ctx, id), p, s.namesOf(ctx, p).label(p), box)
-}
-
-// usedReader tells used of each read that brought bytes: a person's bytes going into a held Box are its use.
-type usedReader struct {
-	r    io.Reader
-	used func()
-}
-
-func (u usedReader) Read(p []byte) (int, error) {
-	n, err := u.r.Read(p)
-	if n > 0 {
-		u.used()
-	}
-	return n, err //nolint:wrapcheck // the copy reads the connection's own end
 }
 
 // sshRefused answers why there is no connection, in the one line moor ssh shows.
