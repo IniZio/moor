@@ -65,8 +65,8 @@ func approveHost(ctx context.Context, o joinOptions, args []string, out io.Write
 	return parseJoin(append(typed, args...))
 }
 
-// hostData is the folder this user keeps the runner of host id in, made readable by this user alone.
-func hostData(id string) (string, error) {
+// dataHome is the folder that holds one folder per host this user joined by approval, named by the host's id.
+func dataHome() (string, error) {
 	base := os.Getenv("XDG_DATA_HOME")
 	if base == "" {
 		home, err := os.UserHomeDir()
@@ -75,14 +75,37 @@ func hostData(id string) (string, error) {
 		}
 		base = filepath.Join(home, ".local", "share")
 	}
+	return filepath.Join(base, "moor-runner"), nil
+}
+
+// hostData is the folder this user keeps the runner of host id in, made readable by this user alone.
+func hostData(id string) (string, error) {
+	home, err := dataHome()
+	if err != nil {
+		return "", err
+	}
 	if !idRE.MatchString(id) {
 		return "", fmt.Errorf("host id %q cannot name a folder", id)
 	}
-	dir := filepath.Join(base, "moor-runner", id)
+	dir := filepath.Join(home, id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("the runner's data folder: %w", err)
 	}
 	return dir, nil
+}
+
+// joinedHost is the id and key file of the one host this user joined by approval, for a runner started without -id
+// and -key, such as the chart's after its join init container approved it.
+func joinedHost() (id, keyFile string, err error) {
+	home, err := dataHome()
+	if err != nil {
+		return "", "", err
+	}
+	keys, _ := filepath.Glob(filepath.Join(home, "*", "runner.key"))
+	if len(keys) != 1 {
+		return "", "", fmt.Errorf("-portal, -id and -key are required: %s holds %d joined hosts, not one", home, len(keys))
+	}
+	return filepath.Base(filepath.Dir(keys[0])), keys[0], nil
 }
 
 // postJSON sends body and reads a 200 answer into out. 202 is the portal still waiting; any other status is its refusal.
