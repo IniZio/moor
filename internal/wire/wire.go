@@ -356,8 +356,8 @@ type TaskWatchLine struct {
 	// Transcript, on a line of Part TranscriptPart, is what the harness's own log told since the last such line. A
 	// portal that does not know the part passes the line over.
 	Transcript *Transcript `json:"transcript,omitempty"`
-	// Exec, on a line of Part ExecPart, is the exec the line tells.
-	Exec *WatchExec `json:"exec,omitempty"`
+	Exec       *WatchExec  `json:"exec,omitempty"`
+	At         time.Time   `json:"at,omitzero"`
 }
 
 // TurnEnded says a session line tells the end of the agent's turn number Turn: done, idle, or failed with an error.
