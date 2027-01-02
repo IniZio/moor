@@ -6,7 +6,9 @@
 {{- if not (regexMatch "^https?://" $portal) }}
 {{- fail "runner.portal must start with https:// or http://" }}
 {{- end }}
-{{- $id := required "runner.id must be the runner id that Add host showed" .Values.runner.id }}
+{{- /* Without runner.id the first start joins by approval in the browser and keeps the host's id and key under
+XDG_DATA_HOME on the claim, where the runner finds them. With it, the join uses the one-time token in runner.joinSecret. */}}
+{{- $id := .Values.runner.id }}
 {{- $key := printf "%s/runner.key" .Values.runner.state.mountPath }}
 {{- $labels := include "portal.labels" . }}
 {{- $selector := printf "app.kubernetes.io/name: moor-runner\napp.kubernetes.io/instance: %s" .Release.Name }}
@@ -58,21 +60,26 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      # The first start joins with the one-time token and writes the key to the claim. Later starts find the key.
+      # The first start joins and writes the key to the claim. Later starts find the key.
       initContainers:
         - name: join
           image: {{ printf "%s:%s" .Values.runner.image.repository .Values.runner.image.tag | quote }}
           imagePullPolicy: {{ .Values.runner.image.pullPolicy }}
           command: ["sh", "-c"]
           args:
+            {{- if $id }}
             - '[ -s "$KEY" ] || exec moor-runner join -enrol-only -portal "$PORTAL" -id "$ID" -name "$NAME" -token "$TOKEN" -key "$KEY"'
+            {{- else }}
+            - 'for k in "$XDG_DATA_HOME"/moor-runner/*/runner.key; do [ -s "$k" ] && exit 0; done; exec moor-runner join -enrol-only -portal "$PORTAL" -name "$NAME"'
+            {{- end }}
           env:
             - name: PORTAL
               value: {{ $portal | quote }}
-            - name: ID
-              value: {{ $id | quote }}
             - name: NAME
               value: {{ default .Release.Name .Values.runner.name | quote }}
+            {{- if $id }}
+            - name: ID
+              value: {{ $id | quote }}
             - name: KEY
               value: {{ $key | quote }}
             - name: TOKEN
@@ -80,6 +87,10 @@ spec:
                 secretKeyRef:
                   name: {{ required "runner.joinSecret must name a Secret whose key token holds the join token" .Values.runner.joinSecret | quote }}
                   key: token
+            {{- else }}
+            - name: XDG_DATA_HOME
+              value: {{ .Values.runner.state.mountPath | quote }}
+            {{- end }}
           volumeMounts:
             - name: state
               mountPath: {{ .Values.runner.state.mountPath | quote }}
@@ -105,15 +116,24 @@ spec:
             {{- end }}
             - -slots
             - {{ .Values.runner.slots | quote }}
+            {{- if $id }}
             - -key
             - {{ $key | quote }}
+            {{- end }}
             - -portal
             - {{ printf "%s/runner/link" (regexReplaceAll "^http" (trimSuffix "/" $portal) "ws") | quote }}
+            {{- if $id }}
             - -id
             - {{ $id | quote }}
+            {{- end }}
             {{- range .Values.runner.extraArgs }}
             - {{ . | quote }}
             {{- end }}
+          {{- if not $id }}
+          env:
+            - name: XDG_DATA_HOME
+              value: {{ .Values.runner.state.mountPath | quote }}
+          {{- end }}
           volumeMounts:
             - name: state
               mountPath: {{ .Values.runner.state.mountPath | quote }}

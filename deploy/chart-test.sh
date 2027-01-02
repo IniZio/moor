@@ -273,9 +273,15 @@ vmargs() { render "$@" --set runner.podShape=vm --set runner.vmhostImage=vh:1 | 
 check "vm runner args" "$(vmargs "$@")" "-provider kube -namespace moor-boxes -pod-shape vm -vmhost-image vh:1 -slots 4 -key /var/lib/moor-runner/runner.key -portal wss://portal.example.org/runner/link -id r1"
 refuses "refuses a vm runner without a vmhost image" "$@" --set runner.podShape=vm
 refuses "refuses an unknown pod shape" "$@" --set runner.podShape=nope
-refuses "refuses a runner without a join Secret" "$@" --set runner.joinSecret=
+refuses "refuses a runner id without a join Secret" "$@" --set runner.joinSecret=
 refuses "refuses a runner without a portal" "$@" --set runner.portal=
-refuses "refuses a runner without an id" "$@" --set runner.id=
+an=$(render "$@" --set runner.id= --set runner.joinSecret=)
+adep() { printf '%s\n' "$an" | pick "select(.metadata.name == \"moor-runner\" and .kind == \"Deployment\") | .spec.template.spec.$1"; }
+check "approval: runner args name no id or key" "$(adep 'containers[0].args | join(" ")')" "-provider kube -namespace moor-boxes -uid 1000 -boxhost-image bh:1 -slots 4 -portal wss://portal.example.org/runner/link"
+check "approval: join asks with the portal alone" "$(adep 'initContainers[0].args[0]')" 'for k in "$XDG_DATA_HOME"/moor-runner/*/runner.key; do [ -s "$k" ] && exit 0; done; exec moor-runner join -enrol-only -portal "$PORTAL" -name "$NAME"'
+check "approval: join env holds no id or token" "$(adep 'initContainers[0].env[].name' | tr '\n' ' ')" "PORTAL NAME XDG_DATA_HOME "
+check "approval: join and runner keep the host on the claim" "$(adep 'initContainers[0].env[2].value') $(adep 'containers[0].env[0] | .name + "=" + .value')" "/var/lib/moor-runner XDG_DATA_HOME=/var/lib/moor-runner"
+check "approval is the default without an id" "$(render --set runner.enabled=true --set runner.image.repository=x --set runner.image.tag=y --set runner.boxhostImage=bh:1 --set runner.portal=https://portal.example.org | pick 'select(.metadata.name == "moor-runner" and .kind == "Deployment") | .spec.template.spec.initContainers[0].env | length')" 3
 refuses "refuses a portal that is no http address" "$@" --set runner.portal=portal.example.org
 
 [ "$fails" -eq 0 ] || { echo "chart-test: $fails failed" >&2; exit 1; }

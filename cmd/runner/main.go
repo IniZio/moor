@@ -101,6 +101,12 @@ func parse(args []string) (options, error) {
 	if err := fs.Parse(args); err != nil {
 		return o, fmt.Errorf("flags: %w", err)
 	}
+	if o.portal != "" && o.id == "" && o.keyFile == "" {
+		var err error
+		if o.id, o.keyFile, err = joinedHost(); err != nil {
+			return o, err
+		}
+	}
 	if o.portal == "" || o.id == "" || o.keyFile == "" {
 		return o, errors.New("-portal, -id and -key are required")
 	}
