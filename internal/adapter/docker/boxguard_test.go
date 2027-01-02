@@ -259,9 +259,7 @@ tail -n 1 /proc/self/cgroup`)
 		t.Errorf("a command that tries to leave work printed:\n%s\nwant:\n%s", got, want)
 	}
 
-	if next := firstToDie(t, box); next != "tint2" && next != "idesk" {
-		t.Errorf("with no eater the kernel would kill %s first, want the desktop's panel or icons, as the Box ends with its Docker", next)
-	}
+	panelDiesBeforeDocker(t, box)
 	group := boxGroup(t, box)
 	before := others(t, d, key.Task)
 	eatCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -279,15 +277,16 @@ tail -n 1 /proc/self/cgroup`)
 	}
 }
 
-func firstToDie(t *testing.T, box string) string {
+func panelDiesBeforeDocker(t *testing.T, box string) {
 	t.Helper()
 	out := sh(t, "docker", "exec", "-u", "0", box, "sh", "-c", `for p in /proc/[0-9]*; do
 	a=$(cat $p/oom_score_adj 2>/dev/null) && awk -v a=$a '/^Name:/ {n=$2} /^(VmRSS|VmPTE):/ {m+=$2} END {if (m) printf "%d %s\n", m + a*1048576/1000, n}' $p/status 2>/dev/null
 done | sort -rn`)
 	t.Logf("the Box's processes by the kernel's oom_badness under a 1 GiB limit, the first to be killed on top:\n%s", out)
 	top, _, _ := strings.Cut(out, "\n")
-	_, comm, _ := strings.Cut(top, " ")
-	return comm
+	if _, next, _ := strings.Cut(top, " "); next != "tint2" && next != "idesk" {
+		t.Errorf("with no eater the kernel would kill %s first, want the desktop's panel or icons, as the Box ends with its Docker", next)
+	}
 }
 
 // others are the ids of the task's running containers other than its Box.
