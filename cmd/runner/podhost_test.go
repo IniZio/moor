@@ -24,7 +24,7 @@ case "$*" in
 *" create -f -"*|*" apply "*|*" patch "*|*" replace "*) in=$(cat); echo "$3 $(printf '%s\n' "$in" | grep -m1 '"kind"' | tr -d ' ",' | cut -d: -f2)" >> "$d/log"
   if [ -e "$d/exists" ]; then echo 'Error from server (AlreadyExists): pods "moor-t1" already exists' >&2; exit 1; fi ;;
 *" label "*) shift 4; echo "label $*" >> "$d/log" ;;
-*" get pods,pvc "*) cat "$d/objects.json" ;;
+*" get pods,pvc "*) echo "$*" > "$d/get"; cat "$d/objects.json" ;;
 *" wait "*) echo wait >> "$d/log" ;;
 *" exec "*) echo "exec $4" >> "$d/log"; cat "$d/wake.json" ;;
 *" port-forward "*) echo forward >> "$d/log"; echo 'Forwarding from 127.0.0.1:43211 -> 2375'; [ -e "$d/dies" ] && exit 1; exec sleep 30 ;;
