@@ -88,14 +88,15 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org org
 	c.Choices = blockedFoot(scopes, offered)
 }
 
+func heldBoxHref(b domain.Box) string { return "/boxes/" + url.PathEscape(string(b.Name)) }
+
 // boxCardOf draws the refused requests of a held Box its maker made, refused while no task worked in it, which only
 // this Box's lines allow.
 func (s *server) boxCardOf(ctx context.Context, it domain.InboxItem, now time.Time) inboxCard {
 	b, tag := it.Box, inboxTags[it.Kind]
-	href := "/boxes/" + url.PathEscape(string(b.Name))
 	c := inboxCard{
 		Key: itemKey(it), Kind: it.Kind, Title: string(b.Name), Glyph: "needs", At: hhmm(it.At), Tag: tag.Word, Class: tag.Class,
-		Repo: string(b.Repo.Path), Age: ago(now, it.At), Why: it.Why, Href: href, Open: "Open Box",
+		Repo: string(b.Repo.Path), Age: ago(now, it.At), Why: it.Why, Href: heldBoxHref(*b), Open: "Open Box",
 		Act: actBlocked, BlockedID: strconv.FormatInt(int64(it.Blocked[0].ID), 10), Head: "Blocked requests",
 	}
 	n := 0
