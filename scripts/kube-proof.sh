@@ -241,7 +241,7 @@ evict() { # the cluster deletes the pod, as a drain does: the runner makes it ag
 	[ "$shape" != vm ] || say "wake.json: $(kb exec "$p" -- cat /var/lib/moor/wake.json 2>&1)"
 	i=0; until out=$(mcp box_exec '{"name":"kp","command":"cat kproof.txt","wait_seconds":60}'); echo "$out" | grep -q 'kproof-' || [ $i -ge 12 ]; do sleep 5; i=$((i + 1)); done
 	say "box_exec answered after $((i * 5)) s of retries; runner: $(kn logs deploy/moor-runner --since=15m | grep 'made again a pod' | tail -1)"
-	echo "$out" | grep -q 'kproof-' || fail "evict: $out"
+	echo "$out" | grep -q 'kproof-' || { kn logs deploy/moor-runner --since=10m | grep WARN | tail -5; fail "evict: $out"; }
 	pass "evict: runner made pod $p again by itself, Box state $(state), kproof.txt kept, parts $(parts)"
 }
 down() {
