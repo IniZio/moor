@@ -56,6 +56,12 @@ spec:
     spec:
       serviceAccountName: moor-runner
       automountServiceAccountToken: true
+      # The image runs as uid 1000, and a new claim is owned by root on most storage classes.
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
