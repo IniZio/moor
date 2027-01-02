@@ -34,12 +34,12 @@ func basic(token string) string {
 
 func startSubmodules(t *testing.T, dir string) repoSource {
 	t.Helper()
-	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
+	addr := gatewayAddr(t)
 	name := "moorsrc-" + randHex(t, 4)
-	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+basic(mintedToken),
+	mustRun(t, "docker", "run", "-d", "--name", name, "--network", "host", "-e", "LISTEN="+addr, "-u", "0", "-e", "EXPECT_AUTH="+basic(mintedToken),
 		"-e", "REPO_AUTH=example-org/ui-kit.git "+basic(uiKitToken), "-v", gitServerBin(t)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seedSubmodules)
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
-	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
+	src := repoSource{name: name, addr: addr}
 	eventually(t, 30*time.Second, "the repositories seeded", func() bool {
 		return gitRef(name, "/srv/git/example-org/shop-lib.git", "main") != ""
 	})

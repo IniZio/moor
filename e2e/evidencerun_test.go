@@ -243,15 +243,15 @@ func (r *evidenceRig) work(t *testing.T, id domain.TaskID, t0 time.Time, note st
 // that checkouts ask for.
 func evidenceSource(t *testing.T, dir, prefix, gitDir, repo string) repoSource {
 	t.Helper()
-	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
+	addr := gatewayAddr(t)
 	name := prefix + "-src"
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+gitKey))
 	r := "/srv/git/" + strings.ToLower(repo) + ".git"
 	seed := "set -e; mkdir -p $(dirname " + r + "); cp -a /seed " + r + "; chown -R root:root " + r + "; git -C " + r + " config http.receivepack true; exec /gitserver"
-	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+auth,
+	mustRun(t, "docker", "run", "-d", "--name", name, "--network", "host", "-e", "LISTEN="+addr, "-u", "0", "-e", "EXPECT_AUTH="+auth,
 		"-v", gitServerBin(t)+":/gitserver:ro", "-v", gitDir+":/seed:ro", "--entrypoint", "sh", image("desk"), "-c", seed)
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
-	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
+	src := repoSource{name: name, addr: addr}
 	eventually(t, 30*time.Second, "the repository served", func() bool {
 		o, _ := runCmd("docker", "exec", name, "git", "--git-dir", r, "rev-parse", "--verify", "-q", "HEAD")
 		return strings.TrimSpace(o) != ""

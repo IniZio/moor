@@ -1,10 +1,11 @@
-// Command gitserver is the git server of the push test: git http-backend behind net/http/cgi on port 80, serving
+// Command gitserver is the git server of the push test: git http-backend behind net/http/cgi on LISTEN, or port 80, serving
 // the bare repositories under /srv/git. A request without the Basic credential EXPECT_AUTH names gets 401, so a
 // push that passes proves the proxy added it. REPO_AUTH lines, "owner/name.git credential", override it per repository.
 // While /tmp/late holds a duration, such as 2s, each request waits that long first, as a slow forge does.
 package main
 
 import (
+	"cmp"
 	"log"
 	"net/http"
 	"net/http/cgi"
@@ -31,13 +32,7 @@ func main() {
 			d, _ := time.ParseDuration(strings.TrimSpace(string(late)))
 			time.Sleep(d)
 		}
-		need := want
-		for prefix, auth := range repoAuth {
-			if strings.HasPrefix(r.URL.Path, prefix) {
-				need = auth
-			}
-		}
-		if r.Header.Get("Authorization") != need {
+		if r.Header.Get("Authorization") != authFor(r.URL.Path, repoAuth, want) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
 			http.Error(w, "no credential", http.StatusUnauthorized)
 			return
@@ -48,7 +43,16 @@ func main() {
 		backend.ServeHTTP(cw, r)
 		log.Printf("served method=%s path=%s bytes=%d", r.Method, r.URL.Path, cw.n)
 	})
-	log.Fatal((&http.Server{Addr: ":80", Handler: h, ReadHeaderTimeout: 5 * time.Second}).ListenAndServe())
+	log.Fatal((&http.Server{Addr: cmp.Or(os.Getenv("LISTEN"), ":80"), Handler: h, ReadHeaderTimeout: 5 * time.Second}).ListenAndServe())
+}
+
+func authFor(path string, repoAuth map[string]string, fallback string) string {
+	for prefix, auth := range repoAuth {
+		if strings.HasPrefix(path, prefix) {
+			return auth
+		}
+	}
+	return fallback
 }
 
 // countingWriter counts the body bytes a response sent, which the git cache test sums from the log.
@@ -60,5 +64,5 @@ type countingWriter struct {
 func (w *countingWriter) Write(b []byte) (int, error) {
 	n, err := w.ResponseWriter.Write(b)
 	w.n += n
-	return n, err
+	return n, err //nolint:wrapcheck // the cgi handler reads the writer's own error
 }

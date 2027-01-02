@@ -152,7 +152,7 @@ func (r sessionRun) firstRunSaved(t *testing.T) (id, wrote string, first savedFi
 	r.say("also add a test")
 	standinWait(t, r.desk, 2*time.Minute, "the first run done", taskIs(t, r.db, r.id, domain.Done))
 	id = strings.TrimSpace(deskRead(t, r.desk, "/share/standin/session"))
-	wrote, err := runCmd("docker", "exec", "-u", "2000000000", r.desk, "sh", "-c", "cat \"$HOME/.standin/sessions/$1.log\"", "sh", id)
+	wrote, err := runCmd("docker", "exec", "-u", boxUID(t), r.desk, "sh", "-c", "cat \"$HOME/.standin/sessions/$1.log\"", "sh", id)
 	if err != nil || !strings.Contains(wrote, "heard also add a test") {
 		t.Fatalf("the standin's session file holds %q, %v", wrote, err)
 	}

@@ -28,7 +28,7 @@ git push -q $r fork:refs/pull/7/head fork:refs/pull/90/head; exec /gitserver`
 	mintedToken = "fake-token-4242"
 )
 
-// repoSource is the git server a test's tasks check out from, published on the Docker bridge's gateway so a task's
+// repoSource is the git server a test's tasks check out from, listening on the Docker bridge's gateway so a task's
 // Box egress proxy reaches it from the moment the task starts. addr is its host and port there.
 type repoSource struct{ name, addr string }
 
@@ -41,13 +41,13 @@ func startSource(t *testing.T, dir, secret string) repoSource {
 
 func startSeeded(t *testing.T, dir, secret, seed string) repoSource {
 	t.Helper()
-	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
+	addr := gatewayAddr(t)
 	name := "moorsrc-" + randHex(t, 4)
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+secret))
-	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+auth,
+	mustRun(t, "docker", "run", "-d", "--name", name, "--network", "host", "-e", "LISTEN="+addr, "-u", "0", "-e", "EXPECT_AUTH="+auth,
 		"-v", gitServerBin(t)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seed)
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
-	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
+	src := repoSource{name: name, addr: addr}
 	eventually(t, 30*time.Second, "the repository seeded", func() bool { return src.ref("refs/pull/7/head") != "" })
 	return src
 }

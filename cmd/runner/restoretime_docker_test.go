@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/docker"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -85,7 +86,7 @@ func timedStart(t *testing.T, withSession bool, body []byte) {
 	if !withSession {
 		return
 	}
-	out, err := exec.Command("docker", "exec", "-u", "2000000000", prefix+"-t1-desk", "sh", "-c", "sha256sum < /desk/resumed.session").Output()
+	out, err := exec.Command("docker", "exec", "-u", docker.DefaultBoxUID, prefix+"-t1-desk", "sh", "-c", "sha256sum < /desk/resumed.session").Output()
 	if err != nil {
 		t.Fatalf("hash the session file the agent found at launch: %v", err)
 	}

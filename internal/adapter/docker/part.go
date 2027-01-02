@@ -255,8 +255,8 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 
 // DefaultBoxUID is the uid the Box's processes run as on the host: root in the agent's user namespace, and no account on
 // any usual host. It sits above the ranges systemd and LXD hand to containers and below 2^31, and the nested Docker's
-// subordinate uids follow it, so nothing in the Box runs as a person on the host.
-const DefaultBoxUID = "2000000000"
+// subordinate uids follow it, so nothing in the Box runs as a person on the host. make test-docker links in 1000 where Docker is rootless.
+var DefaultBoxUID = "2000000000"
 
 // giveToAgent gives the Box's /, /tmp, /etc/hosts, /etc/hostname, /etc/resolv.conf and /dev/kvm to the agent's uid, and adds
 // a line for each of hosts it lacks, so a second run changes nothing. Docker makes these root's, some at each start, and root outside the agent's user namespace
