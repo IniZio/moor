@@ -43,6 +43,8 @@ func (h *holding) placed(ctx context.Context) (domain.Room, error) {
 		return room, err
 	}
 	h.noteWaits(ctx, q, p)
+	p.Starts = h.paced(ctx, p.Starts)
+	defer h.wokenAll(wakes)
 	if short := h.shortage(ctx, m, len(wakes)+len(p.Starts) > 0); short != (domain.HostShort{}) {
 		h.noteShort(ctx, short, wakes, q, p.Starts)
 		wakes, p = nil, p.HeldBack(short)

@@ -27,6 +27,8 @@ const (
 	WaitStartedTasks WaitKind = "started_tasks"
 	// WaitSlotBack is a task a person answered after it gave up its slot, which waits for a free one to carry on.
 	WaitSlotBack WaitKind = "slot_back"
+	// WaitBoxSlot is a running task whose first Box waits for a free slot of its host.
+	WaitBoxSlot WaitKind = "box_slot"
 	// WaitHostShort is no linked machine able to take the task, and at least one holding it back as its host is short
 	// of memory or processors.
 	WaitHostShort WaitKind = "host_short"

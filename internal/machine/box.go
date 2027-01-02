@@ -178,11 +178,24 @@ func (c *Control) holder(ctx context.Context, id domain.TaskID) (*holding, error
 
 // startBox sends box.start under the Box's lock, so no tick stops the Box meanwhile, and records how it went.
 func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (BoxOutcome, error) {
+	t, l, err := h.launchHere(ctx, id)
+	if err != nil {
+		return BoxOutcome{Result: BoxWasRunning}, err
+	}
+	if h.byBox() && l.lent == nil {
+		no, err := h.awaitSlot(ctx, t, name, fresh)
+		switch {
+		case err != nil:
+			return BoxOutcome{}, err
+		case no != "":
+			return BoxOutcome{Result: BoxStartFailed, Reason: no}, nil
+		}
+		defer h.endGrant(boxKey{id, name})
+	}
 	m := h.boxLock(boxKey{id, name})
 	m.Lock()
 	defer m.Unlock()
-	t, l, err := h.launchHere(ctx, id)
-	if err != nil {
+	if t, l, err = h.launchHere(ctx, id); err != nil {
 		return BoxOutcome{Result: BoxWasRunning}, err
 	}
 	out, err := h.startRunning(ctx, t, l, name, fresh, reason)
@@ -271,7 +284,7 @@ func (h *holding) specOf(ctx context.Context, t domain.Task, name domain.BoxName
 
 func priorOf(boxes []domain.NamedBox, name domain.BoxName) (domain.BoxState, bool) {
 	if i := slices.IndexFunc(boxes, func(b domain.NamedBox) bool { return b.Name == name }); i >= 0 {
-		return boxes[i].State, true
+		return boxes[i].Before(), true
 	}
 	return "", false
 }
@@ -294,7 +307,7 @@ func (h *holding) sideRefusal(ctx context.Context, t domain.Task, name domain.Bo
 // what its task holds takes no more, and one beyond it needs a free slot. The main Box runs in its task's slot. A machine
 // whose update is out starts no Box until its next link, which the ask waits for.
 func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxName) (string, error) {
-	if name == domain.MainBox {
+	if name == domain.MainBox || h.byBox() {
 		return "", nil
 	}
 	var listed wire.TaskListReply
@@ -365,6 +378,9 @@ func (c *Control) StopBox(ctx context.Context, id domain.TaskID, name domain.Box
 	h, err := c.holder(ctx, id)
 	if err != nil {
 		return err
+	}
+	if h.dropAsk(ctx, boxKey{id, name}, "it was stopped while it waited for a free slot") {
+		return nil
 	}
 	m := h.boxLock(boxKey{id, name})
 	m.Lock()

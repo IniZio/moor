@@ -28,8 +28,12 @@ func (h *holding) offered(ctx context.Context, room domain.Room) (*queueRead, do
 	if !room.Takes() {
 		return q, p, nil
 	}
+	head := room.Free
+	if room.ByBox {
+		head = 1
+	}
 	for skipped := 0; ; {
-		limit := room.Free + skipped
+		limit := head + skipped
 		ids, err := h.c.cfg.Store.WaitingTasks(ctx, limit)
 		if err != nil {
 			return nil, p, fmt.Errorf("waiting tasks: %w", err)

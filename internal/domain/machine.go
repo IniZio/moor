@@ -99,7 +99,7 @@ const MaxSlots = 99
 // ValidSlots tells whether n is a number of slots a person may set.
 func ValidSlots(n int) bool { return n >= 1 && n <= MaxSlots }
 
-// EffectiveSlots is how many tasks a host runs at once: the number a person set when there is one, and else what its
+// EffectiveSlots is how many Boxes a host runs at once, or tasks where each takes its room from its start: the number a person set when there is one, and else what its
 // runner reports. Every reader of a host's slots decides it here.
 func EffectiveSlots(set *int, reported int) int {
 	if set != nil {
