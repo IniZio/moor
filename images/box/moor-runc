@@ -124,15 +124,14 @@ install() {
     { cat /ca/ca.crt; echo; } >>"$root$bundle"
   fi
   [ ! -f "$root$bundle" ] || cp "$root$bundle" $s/after
-  p12=/tmp/moor-ca/$(sha256sum </ca/ca.crt | cut -c1-16).p12
-  [ -f $p12 ] || { openssl pkcs12 -export -nokeys -jdktrust anyExtendedKeyUsage -in /ca/bundle.pem -passout pass:changeit -out $p12.$$ && chmod 644 $p12.$$ && mv $p12.$$ $p12; }
   [ -d "$root$own" ] || { mkdir -p "$root$own" && echo >$s/made-own; }
-  cp $p12 "$root$own/bundle.p12"
-  jq -n --arg own $own --arg anchor "$anchor/moor-proxy.crt" --arg store "$bundle" '
-    (["SSL_CERT_FILE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE", "PIP_CERT", "AWS_CA_BUNDLE"] | map(. + "=" + $store))
-    + ["NODE_EXTRA_CA_CERTS=\($anchor)", "DENO_TLS_CA_STORE=system",
-      "JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=\($own)/bundle.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12"]
-  ' >$s/env
+  cp $own/bundle.p12 "$root$own/bundle.p12"
+  : "${BOX_TRUST:?is not set}"
+  for n in $BOX_TRUST; do
+    eval "v=\$$n"
+    case $v in /ca/bundle.pem) v=$bundle ;; /ca/ca.crt) v=$anchor/moor-proxy.crt ;; esac
+    echo "$n=$v"
+  done | jq -nR --arg java "JAVA_TOOL_OPTIONS=$BOX_JAVA_TRUST" '[inputs] + [$java]' >$s/env
   jq --slurpfile add $s/env "$caenv"'
     .process.oomScoreAdj = ([.process.oomScoreAdj // 0, 800] | max) | .process.env |= caenv($add[0])
   ' "$b/config.json" >"$b/config.json.moor" && mv "$b/config.json.moor" "$b/config.json"

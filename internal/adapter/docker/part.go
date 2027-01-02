@@ -90,13 +90,23 @@ func (d *Docker) proxyArgs(l layout, pass, token, ca string) []string {
 	}
 }
 
-// trustArgs mount the proxy's certificate read-only and point the usual tools at it.
+// trustArgs mount the proxy's certificate read-only and point the usual tools at it. BOX_TRUST names the variables for
+// the scripts of the Box image.
 func (d *Docker) trustArgs(l layout, ca string) []string {
-	return []string{
-		"-v", d.name(l.spec.Key.Task, ca) + ":/ca:ro", "-e", "SSL_CERT_FILE=/ca/bundle.pem",
-		"-e", "NODE_EXTRA_CA_CERTS=/ca/ca.crt", "-e", "REQUESTS_CA_BUNDLE=/ca/bundle.pem",
-		"-e", "GIT_SSL_CAINFO=/ca/bundle.pem",
+	return append([]string{"-v", d.name(l.spec.Key.Task, ca) + ":/ca:ro"}, listedEnv("BOX_TRUST", domain.BoxTrust)...)
+}
+
+// boxProxyArgs send a container on the task's inner network through the Box's proxy.
+func boxProxyArgs(l layout) []string {
+	return listedEnv("BOX_PROXIES", domain.BoxProxyEnv("http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080"))
+}
+
+func listedEnv(list string, vars []domain.EnvVar) []string {
+	args := []string{"-e", list + "=" + strings.Join(domain.EnvNames(vars), " ")}
+	for _, v := range vars {
+		args = append(args, "-e", v.Name+"="+v.Value)
 	}
+	return args
 }
 
 // boxOOMScore is above the 200 a systemd user service such as the runner has and cannot lower, so when the machine
@@ -136,7 +146,7 @@ func (d *Docker) boxArgs(l layout) []string {
 	if l.golden != "" {
 		env = append(env, "-v", l.golden+":"+goldenDir+":ro")
 	}
-	args := append(append(d.trustArgs(l, volBoxCA), env...),
+	args := append(slices.Concat(d.trustArgs(l, volBoxCA), boxProxyArgs(l), env),
 		"--hostname", n(name.Part()), "--network", n(netInner), "--ip", l.boxIP, "--network-alias", string(name), "--init",
 		"--oom-score-adj", boxOOMScore, "--cpu-shares", boxCPUShares, "--memory", memory, "--memory-swap", memory,
 	)
@@ -146,8 +156,6 @@ func (d *Docker) boxArgs(l layout) []string {
 	return append(append(args, "--device", "/dev/net/tun",
 		"--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined", "--security-opt", "systempaths=unconfined",
 		"-e", "DOCKER_TLS_CERTDIR=", "-e", "BOX_DNS="+l.innerIP(3),
-		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080",
-		"-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081", "-e", "NO_PROXY=localhost,127.0.0.1",
 		"-v", n(volWorkspace)+":/workspace", "-v", n(volKeys)+":/keys:ro", "-v", n(volShare)+":/share",
 		"-v", n(volSkills)+":/skills:ro",
 		"-v", l.spec.dockerVolume(n(boxVolume(volBoxDocker, name)))+":/home/rootless/.local/share/docker",

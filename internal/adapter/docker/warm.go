@@ -35,7 +35,7 @@ type Patch struct{ Name, Diff string }
 
 // runtimeEnv are the variables the build Box got for its own network, its proxy password among them. The commit
 // empties them, and each Box from the image sets its own.
-var runtimeEnv = []string{"HTTPS_PROXY", "HTTP_PROXY", "BOX_DNS"}
+var runtimeEnv = append([]string{"BOX_DNS"}, domain.EnvNames(domain.BoxProxyEnv(""))...)
 
 const (
 	labelWarm       = "moor.warm"

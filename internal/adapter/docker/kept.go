@@ -137,4 +137,4 @@ func (d *Docker) keptRun(ctx context.Context, k Key, image string, mounts []stri
 }
 
 // forgetScript removes what is this Box's alone, which every Box makes anew as it starts.
-const forgetScript = `cd "$HOME/.ssh" && rm -f hostkey hostkey.pub session-env session-env.new authorized_keys /tmp/moor-setup.pid /tmp/moor-setup.pid.line`
+const forgetScript = `cd "$HOME/.ssh" && rm -f hostkey hostkey.pub session-env session-env.new maven-settings.xml authorized_keys /tmp/moor-setup.pid /tmp/moor-setup.pid.line`

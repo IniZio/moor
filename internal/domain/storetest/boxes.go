@@ -37,6 +37,8 @@ type BoxStore interface {
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	// NoteBoxUse records a person's use of the Box at at, unless a later use is recorded.
 	NoteBoxUse(ctx context.Context, key domain.TaskID, at time.Time) error
+	// NoteHeldBox keeps n as the phase's note of the Box on host, unless it has one as new: domain.ErrNotFound when host has no such Box.
+	NoteHeldBox(ctx context.Context, key domain.TaskID, host domain.RunnerID, phase string, n domain.BoxNote) error
 	// DeleteBox removes the Box's row.
 	DeleteBox(ctx context.Context, key domain.TaskID) error
 	// MoveBox records the Box's state, and why when it failed, only while it is in from: domain.ErrNotFound otherwise.
@@ -64,6 +66,8 @@ func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
 		{"a Box moves only from the state it is in, with its reason", boxMovesFrom},
 		{"every Box lists by owner then name", boxesAll},
 		{"a Box keeps its newest use", boxUse},
+		{"a Box keeps the newest note of each phase", boxNotes},
+		{"a Box takes no note from a host it is not on", boxNotesOfAnotherHost},
 		{"two claims of one Box give it to one task", boxClaimedOnce},
 		{"a Box not running or asleep is not claimed", boxClaimNeedsARunningBox},
 		{"only the task that has a Box frees it", boxFreedByItsTask},
@@ -283,6 +287,38 @@ func boxUse(t *testing.T, s BoxStore) {
 	}
 	if err := s.NoteBoxUse(ctx, "box-999", later); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("use of a missing Box: %v, want not found", err)
+	}
+}
+
+func boxNotes(t *testing.T, s BoxStore) {
+	ctx := context.Background()
+	b := runningBox(t, s, "api")
+	if b, err := s.BoxByKey(ctx, b.Key); err != nil || len(b.Notes) != 0 {
+		t.Fatalf("a new Box has notes %v, %v, want none", b.Notes, err)
+	}
+	note := func(detail string, after time.Duration) domain.BoxNote {
+		return domain.BoxNote{Detail: detail, At: boxAt.Add(after)}
+	}
+	want := map[string]domain.BoxNote{}
+	for _, phase := range domain.BoxNotes {
+		for _, n := range []domain.BoxNote{note("first", time.Minute), note("newest", time.Hour), note("first", time.Minute), note("as new", time.Hour)} {
+			if err := s.NoteHeldBox(ctx, b.Key, "m1", phase, n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want[phase] = note("newest", time.Hour)
+	}
+	if got, err := s.BoxByKey(ctx, b.Key); err != nil || !reflect.DeepEqual(got.Notes, want) {
+		t.Fatalf("the Box has notes %v, %v, want %v", got.Notes, err, want)
+	}
+}
+
+func boxNotesOfAnotherHost(t *testing.T, s BoxStore) {
+	b := runningBox(t, s, "api")
+	for key, host := range map[domain.TaskID]domain.RunnerID{b.Key: "m2", "box-999": "m1"} {
+		if err := s.NoteHeldBox(context.Background(), key, host, domain.PhaseDisk, domain.BoxNote{Detail: "other", At: boxAt}); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("a note of %s from %s: %v, want not found", key, host, err)
+		}
 	}
 }
 

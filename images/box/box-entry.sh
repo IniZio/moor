@@ -21,7 +21,22 @@ w=/proc/$(cat /run/user/$(id -u)/docker.pid)/root/sys/fs/cgroup/work/cgroup.proc
 exec nsenter -U --preserve-credentials -t "$(cat /run/user/$(id -u)/docker.pid)" /bin/bash "$@"
 EOF
 chmod 755 $HOME/.ssh/ns-shell
-NP=localhost,127.0.0.1,::1
+# A runner older than this image names no lists, and gives these.
+export BOX_TRUST="${BOX_TRUST:-SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE}" BOX_PROXIES="${BOX_PROXIES:-HTTPS_PROXY HTTP_PROXY NO_PROXY}"
+own=/usr/local/share/moor
+mkdir -p $own
+openssl pkcs12 -export -nokeys -jdktrust anyExtendedKeyUsage -in /ca/bundle.pem -passout pass:changeit -out $own/bundle.p12
+chmod 644 $own/bundle.p12
+export BOX_JAVA_TRUST="-Djavax.net.ssl.trustStore=$own/bundle.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12"
+up=${HTTPS_PROXY#http://}
+pass=${up%@*} at=${up##*@}
+java="$BOX_JAVA_TRUST -Djdk.http.auth.tunneling.disabledSchemes="
+gradle=$java maven=
+for s in https http; do
+  gradle="$gradle -D$s.proxyHost=${at%:*} -D$s.proxyPort=${at##*:} -D$s.proxyUser=${pass%%:*} -D$s.proxyPassword=${pass#*:}"
+  maven="$maven<proxy><id>$s</id><protocol>$s</protocol><host>${at%:*}</host><port>${at##*:}</port><username>${pass%%:*}</username><password>${pass#*:}</password><nonProxyHosts>localhost|127.*|[::1]</nonProxyHosts></proxy>"
+done
+echo "<settings><proxies>$maven</proxies></settings>" >$HOME/.ssh/maven-settings.xml
 # The environment of every agent shell session and of the setup line and execs started outside one, as one file.
 put() { printf "export %s='%s'\n" "$1" "$(printf %s "$2" | sed "s/'/'\\\\''/g")"; }
 for kv in PATH=/opt/mise/shims:/opt/mise/gobin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
@@ -37,14 +52,6 @@ for kv in PATH=/opt/mise/shims:/opt/mise/gobin:/usr/local/bin:/usr/bin:/bin:/usr
   UV_CACHE_DIR=$HOME/.cache/uv \
   DOCKER_HOST=unix://$run/docker.sock \
   DOCKER_BUILDKIT=1 \
-  HTTPS_PROXY=$HTTPS_PROXY \
-  HTTP_PROXY=$HTTP_PROXY \
-  https_proxy=$HTTPS_PROXY \
-  http_proxy=$HTTP_PROXY \
-  YARN_HTTPS_PROXY=$HTTPS_PROXY \
-  YARN_HTTP_PROXY=$HTTP_PROXY \
-  NO_PROXY=$NP \
-  no_proxy=$NP \
   DISPLAY=:0 \
   AGENT_BROWSER_NO_XVFB=1 \
   AGENT_BROWSER_NO_VERSION_CHECK=1 \
@@ -53,14 +60,15 @@ for kv in PATH=/opt/mise/shims:/opt/mise/gobin:/usr/local/bin:/usr/bin:/bin:/usr
   AGENT_BROWSER_CA_CERT=/ca/ca.crt \
   AGENT_BROWSER_ARGS=--disable-features=Translate,OptimizationHints,--gaia-url=http://127.0.0.1:9/ \
   LANG=C.UTF-8 \
-  NODE_USE_ENV_PROXY=1 \
-  SSL_CERT_FILE=$SSL_CERT_FILE \
-  NODE_EXTRA_CA_CERTS=$NODE_EXTRA_CA_CERTS \
-  REQUESTS_CA_BUNDLE=$REQUESTS_CA_BUNDLE \
-  GIT_SSL_CAINFO=$SSL_CERT_FILE; do
+  NODE_USE_ENV_PROXY=1; do
   put "${kv%%=*}" "${kv#*=}"
 done >$HOME/.ssh/session-env.new
-for n in $BOX_ENV; do eval "put $n \"\$$n\""; done >>$HOME/.ssh/session-env.new
+{
+  for n in $BOX_TRUST $BOX_PROXIES $BOX_ENV; do eval "put $n \"\$$n\""; done
+  put GRADLE_OPTS "$gradle${GRADLE_OPTS:+ $GRADLE_OPTS}"
+  put MAVEN_OPTS "$java -Dmaven.resolver.transport=wagon${MAVEN_OPTS:+ $MAVEN_OPTS}"
+  put MAVEN_ARGS "-gs $HOME/.ssh/maven-settings.xml${MAVEN_ARGS:+ $MAVEN_ARGS}"
+} >>$HOME/.ssh/session-env.new
 mv $HOME/.ssh/session-env.new $HOME/.ssh/session-env
 cat > $HOME/.ssh/sshd_config <<EOF
 Port 2222
