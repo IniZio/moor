@@ -7,13 +7,12 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// PlaceTaskOf is t as machine id weighs it in room, with ahead the run of its saved task it waits behind, empty when none.
+// PlaceTaskOf is t as machine id weighs it in room, with ahead the run of its saved task it waits behind and def the
+// default host, each empty when none.
 // A task with no start record yet gets one that types its prompt when the portal types prompts.
-func PlaceTaskOf(t domain.Task, ahead domain.TaskID, id domain.RunnerID, room domain.Room) domain.PlaceTask {
+func PlaceTaskOf(t domain.Task, ahead domain.TaskID, def, id domain.RunnerID, room domain.Room) domain.PlaceTask {
 	p := domain.PlaceTask{ID: t.ID, Slots: t.Slots(), BehindRun: ahead}
-	if t.Prepare != nil {
-		p.Prepares = t.Prepare.Machine
-	}
+	p.Host, _ = t.WantedHost(def)
 	if t.Lock == nil && room.Typed {
 		t.Lock = &domain.Lock{PromptTyped: true}
 	}

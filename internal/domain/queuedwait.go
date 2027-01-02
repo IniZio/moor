@@ -65,6 +65,25 @@ func QueuedWait(ms []Machine, now time.Time, id TaskID, slots int, place func(Ma
 	return Wait{}
 }
 
+// QueuedWait is the wait of the queued task t among ms: for the one host it may start on, when there is one, as that host
+// alone says it, and else as the function QueuedWait says.
+func (t Task) QueuedWait(ms []Machine, now time.Time, place func(Machine) Placement) Wait {
+	only, why := t.WantedHost(DefaultHost(ms))
+	if only == "" {
+		return QueuedWait(ms, now, t.ID, t.Slots(), place)
+	}
+	ms = slices.DeleteFunc(slices.Clone(ms), func(m Machine) bool { return m.ID != only })
+	w := QueuedWait(ms, now, t.ID, t.Slots(), place)
+	if w.Kind == "" {
+		return w
+	}
+	if w.Kind == WaitNoMachine {
+		w = Wait{Kind: WaitOtherMachine, Machines: []RunnerID{only}}
+	}
+	w.Only, w.Why = only, why
+	return w
+}
+
 // noLiveWait is the wait when no machine is live: draining when any machine drains, else unlinkedWait's.
 func noLiveWait(ms []Machine, now time.Time) Wait {
 	for _, m := range ms {

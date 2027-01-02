@@ -18,6 +18,7 @@ type queueRead struct {
 	tasks map[domain.TaskID]domain.Task
 	ahead map[domain.TaskID]domain.Task
 	held  map[domain.TaskID]bool
+	def   domain.RunnerID
 }
 
 // offered reads the head of the queue and places it in room. It reads further only when the read was full and Place
@@ -28,6 +29,11 @@ func (h *holding) offered(ctx context.Context, room domain.Room) (*queueRead, do
 	if !room.Takes() {
 		return q, p, nil
 	}
+	ms, err := h.c.cfg.Store.Machines(ctx)
+	if err != nil {
+		return nil, p, fmt.Errorf("read the default host: %w", err)
+	}
+	q.def = domain.DefaultHost(ms)
 	for skipped := 0; ; {
 		limit := room.Free + skipped
 		ids, err := h.c.cfg.Store.WaitingTasks(ctx, limit)
@@ -79,10 +85,10 @@ func (h *holding) gather(ctx context.Context, q *queueRead, id domain.TaskID, ro
 	if ahead != nil {
 		q.ahead[id], behind = *ahead, ahead.ID
 	}
-	q.order, q.tasks[id], q.place[id] = append(q.order, id), t, PlaceTaskOf(t, behind, h.id, room)
+	q.order, q.tasks[id], q.place[id] = append(q.order, id), t, PlaceTaskOf(t, behind, q.def, h.id, room)
 }
 
-// waitNote is the phase of the note a verdict of its kind gives, and its text. A kind with no entry gives no note.
+// waitNote is the phase of the note a verdict of its kind gives, and its text. A kind with no entry, and an empty text, give no note.
 type waitNote struct {
 	phase string
 	text  func(h *holding, q *queueRead, t domain.Task, v domain.PlaceVerdict) string
@@ -96,7 +102,10 @@ var waitNotes = map[domain.WaitKind]waitNote{
 	domain.WaitMachineSmall: {domain.PhaseQueuedForMachine, func(h *holding, _ *queueRead, t domain.Task, v domain.PlaceVerdict) string {
 		return fmt.Sprintf("waits for a host with %d slots; %s has %d", t.Slots(), h.id, v.Slots)
 	}},
-	domain.WaitOtherMachine: {domain.PhaseQueuedForMachine, func(_ *holding, _ *queueRead, _ domain.Task, v domain.PlaceVerdict) string {
+	domain.WaitOtherMachine: {domain.PhaseQueuedForMachine, func(_ *holding, _ *queueRead, t domain.Task, v domain.PlaceVerdict) string {
+		if t.Prepare == nil {
+			return ""
+		}
 		return "waits for " + string(v.Machine) + ", the host it prepares"
 	}},
 	domain.WaitRunnerOld: {domain.PhaseQueuedForRunner, func(_ *holding, _ *queueRead, _ domain.Task, v domain.PlaceVerdict) string {
@@ -111,8 +120,11 @@ func (h *holding) noteWaits(ctx context.Context, q *queueRead, p domain.Placemen
 		v, waits := p.Waits[id]
 		n, noted := waitNotes[v.Kind]
 		t, read := q.tasks[id]
-		if waits && noted && read {
-			h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(n.phase, n.text(h, q, t, v))})
+		if !waits || !noted || !read {
+			continue
+		}
+		if text := n.text(h, q, t, v); text != "" {
+			h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(n.phase, text)})
 		}
 	}
 }

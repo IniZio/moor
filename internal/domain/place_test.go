@@ -25,7 +25,7 @@ func room(free int, holders ...domain.TaskID) domain.Room {
 var (
 	ahead  = domain.PlaceTask{ID: "b", Slots: 1, BehindRun: "r0"}
 	big    = one("b", 4)
-	elsewh = domain.PlaceTask{ID: "b", Slots: 1, Prepares: "m2"}
+	elsewh = domain.PlaceTask{ID: "b", Slots: 1, Host: "m2"}
 	old    = domain.PlaceTask{ID: "b", Slots: 1, Lacks: "m1's runner speaks protocol 8; this task keeps a work tree per repository, which needs 9"}
 )
 
@@ -50,7 +50,7 @@ func placeCases() []placeCase {
 		skipCase("prepares another machine", elsewh, domain.PlaceVerdict{Kind: domain.WaitOtherMachine, Machine: "m2"}),
 		skipCase("runner too old", old, domain.PlaceVerdict{Kind: domain.WaitRunnerOld, Detail: old.Lacks}),
 		{
-			name: "prepares this machine", room: room(1), queue: []domain.PlaceTask{{ID: "p", Slots: 1, Prepares: "m1"}, one("n", 1)},
+			name: "prepares this machine", room: room(1), queue: []domain.PlaceTask{{ID: "p", Slots: 1, Host: "m1"}, one("n", 1)},
 			starts: []domain.TaskID{"p"}, waits: map[domain.TaskID]domain.PlaceVerdict{"n": {Kind: domain.WaitSlotsTaken, Tasks: []domain.TaskID{"p"}}},
 		},
 		{
@@ -84,14 +84,14 @@ func placeCases() []placeCase {
 // ruleOrderCases are tasks and rooms that meet two rules at once, which the earlier rule wins.
 func ruleOrderCases() []placeCase {
 	both := domain.Room{Slots: 3, Free: 3, Updating: true, Draining: true}
-	prepares := domain.PlaceTask{ID: "b", Slots: 1, Prepares: "m2", Lacks: old.Lacks}
+	prepares := domain.PlaceTask{ID: "b", Slots: 1, Host: "m2", Lacks: old.Lacks}
 	return []placeCase{
 		{
 			name: "updating and draining", room: both, queue: []domain.PlaceTask{one("a", 1), big},
 			waits: map[domain.TaskID]domain.PlaceVerdict{"a": {Kind: domain.WaitUpdating}, "b": {Kind: domain.WaitUpdating}},
 		},
 		skipCase("behind a run and too big", domain.PlaceTask{ID: "b", Slots: 4, BehindRun: "r0"}, domain.PlaceVerdict{Kind: domain.WaitBehindRun, Tasks: []domain.TaskID{"r0"}}),
-		skipCase("too big and prepares another machine", domain.PlaceTask{ID: "b", Slots: 4, Prepares: "m2"}, domain.PlaceVerdict{Kind: domain.WaitMachineSmall, Slots: 3}),
+		skipCase("too big and prepares another machine", domain.PlaceTask{ID: "b", Slots: 4, Host: "m2"}, domain.PlaceVerdict{Kind: domain.WaitOtherMachine, Machine: "m2"}),
 		skipCase("prepares another machine and runner too old", prepares, domain.PlaceVerdict{Kind: domain.WaitOtherMachine, Machine: "m2"}),
 	}
 }

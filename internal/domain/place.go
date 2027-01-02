@@ -42,7 +42,7 @@ type PlaceTask struct {
 	ID        TaskID
 	Slots     int
 	BehindRun TaskID
-	Prepares  RunnerID
+	Host      RunnerID
 	Lacks     string
 }
 
@@ -128,10 +128,10 @@ func walkOut(id RunnerID, room Room, t PlaceTask) (PlaceVerdict, bool) {
 	switch {
 	case t.BehindRun != "":
 		return PlaceVerdict{Kind: WaitBehindRun, Tasks: []TaskID{t.BehindRun}}, true
+	case t.Host != "" && t.Host != id:
+		return PlaceVerdict{Kind: WaitOtherMachine, Machine: t.Host}, true
 	case t.Slots > room.Slots:
 		return PlaceVerdict{Kind: WaitMachineSmall, Slots: room.Slots}, true
-	case t.Prepares != "" && t.Prepares != id:
-		return PlaceVerdict{Kind: WaitOtherMachine, Machine: t.Prepares}, true
 	case t.Lacks != "":
 		return PlaceVerdict{Kind: WaitRunnerOld, Detail: t.Lacks}, true
 	}

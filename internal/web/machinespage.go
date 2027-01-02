@@ -68,6 +68,8 @@ type machineRowView struct {
 	// Shell is set when the host has no systemd user manager: its runner stops with the shell and never updates itself.
 	Unit  string
 	Shell bool
+	// Default marks the host work that names none goes to.
+	Default bool
 }
 
 // slotsView is a host's slots as its row shows them. Show is false until the host has a number to show. Set is true when
@@ -144,6 +146,8 @@ type machinesView struct {
 	Page  page
 	Rows  []machineRowView
 	Stamp string
+	// Defaults are the choices of the default host.
+	Defaults []formChoice
 	// Join and Install are the lines that add a host from a shell, empty where this portal serves no real script for
 	// them. Without a Join the Add host button asks the portal for a join command with a token, the only way left.
 	Join, Install string
@@ -209,7 +213,7 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 	state := m.State(now)
 	v := machineRowView{
 		ID: string(m.ID), Name: displayName(m), Joined: m.Name != "", Class: string(state), Update: updateText(m.Update),
-		Refused: m.Update.State == domain.UpdateRefused, Tasks: m.Unfinished(), Build: m.Build, By: n.label(m.EnrolledBy), ByFull: n.of(m.EnrolledBy), You: m.EnrolledBy == person,
+		Refused: m.Update.State == domain.UpdateRefused, Tasks: m.Unfinished(), Build: m.Build, Default: m.Default, By: n.label(m.EnrolledBy), ByFull: n.of(m.EnrolledBy), You: m.EnrolledBy == person,
 	}
 	switch {
 	case state == domain.MachineLinked && m.Update.State == domain.UpdateUpdating:
@@ -329,13 +333,14 @@ func (s *server) enrollers(ctx context.Context, ms []domain.Machine) personNames
 }
 
 func (s *server) machinesPage(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.machineRows(r.Context(), personOf(r.Context()))
+	ms, err := s.deps.Machines.Machines(r.Context())
 	if err != nil {
-		serverError(w, r, err)
+		serverError(w, r, fmt.Errorf("list hosts: %w", err))
 		return
 	}
+	rows := machineViews(ms, personOf(r.Context()), s.enrollers(r.Context(), ms), s.now())
 	render(w, r, http.StatusOK, machinesScreen(machinesView{
-		Page: s.settingsPageData(r), Rows: rows, Stamp: stampOf(rows), Join: s.joinLine(), Install: s.installLine(),
+		Page: s.settingsPageData(r), Rows: rows, Stamp: stampOf(rows), Defaults: defaultChoices(ms), Join: s.joinLine(), Install: s.installLine(),
 	}))
 }
 

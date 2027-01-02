@@ -91,6 +91,8 @@ type Machine struct {
 	Room *Room
 	// Can is what the runner read of the host at its last link, nil for a runner that reports none.
 	Can *HostFacts
+	// Default says work that names no host goes to this one alone.
+	Default bool
 }
 
 // MaxSlots is the most slots a person may set for a host.

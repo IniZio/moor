@@ -35,7 +35,7 @@ const (
 	WaitBehindQueued WaitKind = "behind_queued"
 	// WaitMachineSmall is a task that holds more slots than a machine has.
 	WaitMachineSmall WaitKind = "machine_small"
-	// WaitOtherMachine is a Prepare task offered to a machine other than the one it prepares.
+	// WaitOtherMachine is a task that may start on one machine alone, offered to another or while that one is not linked.
 	WaitOtherMachine WaitKind = "other_machine"
 	// WaitRunnerOld is a task that needs more than a machine's runner can do.
 	WaitRunnerOld WaitKind = "runner_old"
@@ -63,6 +63,9 @@ type Wait struct {
 	Tasks  []TaskID
 	Slots  int
 	Detail string
+	// Only is the one host the task may start on, and Why the reason, both empty for a task any host takes.
+	Only RunnerID
+	Why  HostWhy
 }
 
 // unlinkedWait is the wait when no machine is linked: for the machine that can link again and was heard last, within

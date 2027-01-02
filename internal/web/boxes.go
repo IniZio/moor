@@ -29,7 +29,7 @@ type BoxLister interface {
 // BoxUsed notes a person's exec in it, or an ssh connection or shell open into it.
 type HeldBoxKeeper interface {
 	MakeBox(ctx context.Context, owner domain.Person, name string) (domain.Box, error)
-	MakeBoxFor(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration, repo domain.Repo) (domain.Box, error)
+	MakeBoxFor(ctx context.Context, owner domain.Person, name string, sleepAfter time.Duration, repo domain.Repo, host domain.RunnerID) (domain.Box, error)
 	DeleteBox(ctx context.Context, by domain.Person, ref string) error
 	SleepHeldBox(ctx context.Context, by domain.Person, ref string) error
 	StartHeldBox(ctx context.Context, by domain.Person, ref string) error
@@ -215,7 +215,9 @@ func (s *server) boxesPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, boxesScreen(s.pageData(r), rows, stampOf(rows), s.installLine(), s.deps.HeldBoxes != nil, s.repoMenuOf(r.Context())))
+	menu := s.repoMenuOf(r.Context())
+	menu.Hosts = s.hostChoices(r.Context())
+	render(w, r, http.StatusOK, boxesScreen(s.pageData(r), rows, stampOf(rows), s.installLine(), s.deps.HeldBoxes != nil, menu))
 }
 
 type jsonBox struct {
@@ -294,17 +296,17 @@ const msgBoxName = "A Box name is a lower-case letter, then up to 19 of a-z, 0-9
 
 // makeBox makes the signed-in person's held Box and answers it as the list shows it; the page's form reloads the page.
 func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
-	name, after, repo, err := askedBox(w, r)
+	ask, err := askedBox(w, r)
 	if err != nil && !errors.Is(err, domain.ErrSleepAfter) {
-		refuse(w, r, http.StatusBadRequest, "Send a Box name as {\"name\": \"api\"}, or none for moor to pick one, and a repository as {\"repository\": \"example-org/shop-web\"} to check it out in the Box.")
+		refuse(w, r, http.StatusBadRequest, "Send a Box name as {\"name\": \"api\"}, or none for moor to pick one, and a repository as {\"repository\": \"example-org/shop-web\"} to check it out in the Box. A host goes in as {\"host\": \"build-1\"}.")
 		return
 	}
 	ctx := r.Context()
 	var b domain.Box
 	if err == nil {
-		b, err = s.makeHeld(ctx, name, after, repo)
+		b, err = s.makeHeld(ctx, ask)
 	}
-	if code, why := boxRefusal(err, name); code != 0 {
+	if code, why := boxRefusal(err, ask.name); code != 0 {
 		refuse(w, r, code, why)
 		return
 	}
@@ -319,26 +321,36 @@ func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// makeHeld makes the signed-in person's held Box, sleeping after moor's default when after is nil, for the repository
+type newBoxAsk struct {
+	name       string
+	sleepAfter *time.Duration
+	repo, host string
+}
+
+// makeHeld makes the signed-in person's held Box, sleeping after moor's default when sleepAfter is nil, for the repository
 // repo names, none when it is empty. Whoever may start a task on that repository may make it, as startRepo says, and
 // anyone else's make is a *startRefusal.
-func (s *server) makeHeld(ctx context.Context, name string, after *time.Duration, repo string) (domain.Box, error) {
-	if after == nil && repo == "" {
-		return s.deps.HeldBoxes.MakeBox(ctx, personOf(ctx), name) //nolint:wrapcheck // its error is the sentence a person reads
+func (s *server) makeHeld(ctx context.Context, ask newBoxAsk) (domain.Box, error) {
+	if ask == (newBoxAsk{name: ask.name}) {
+		return s.deps.HeldBoxes.MakeBox(ctx, personOf(ctx), ask.name) //nolint:wrapcheck // its error is the sentence a person reads
 	}
 	sleepAfter := domain.DefaultSleepAfter
-	if after != nil {
-		sleepAfter = *after
+	if ask.sleepAfter != nil {
+		sleepAfter = *ask.sleepAfter
 	}
 	var made domain.Repo
-	if repo != "" {
-		r, why, status := s.startRepo(ctx, repo)
+	if ask.repo != "" {
+		r, why, status := s.startRepo(ctx, ask.repo)
 		if why != "" {
 			return domain.Box{}, &startRefusal{status, why}
 		}
 		made = r
 	}
-	return s.deps.HeldBoxes.MakeBoxFor(ctx, personOf(ctx), name, sleepAfter, made) //nolint:wrapcheck // its error is the sentence a person reads
+	host, err := s.askedHost(ctx, ask.host)
+	if err != nil {
+		return domain.Box{}, err
+	}
+	return s.deps.HeldBoxes.MakeBoxFor(ctx, personOf(ctx), ask.name, sleepAfter, made, host) //nolint:wrapcheck // its error is the sentence a person reads
 }
 
 // madeRow is the Box b the signed-in person made, as the list shows it.
@@ -370,37 +382,39 @@ func boxRefusal(err error, name string) (int, string) {
 	return 0, ""
 }
 
-// askedBox reads the name a make asks for, its sleep_after, nil for moor's default, and the repository it is made for,
-// empty for none: a form field from the page, or JSON with nothing but an optional name, sleep_after, a duration or 0,
-// and repository.
-func askedBox(w http.ResponseWriter, r *http.Request) (string, *time.Duration, string, error) {
+// askedBox reads what a make asks for: form fields from the page, or JSON with nothing but an optional name,
+// sleep_after, a duration or 0, repository and host.
+func askedBox(w http.ResponseWriter, r *http.Request) (newBoxAsk, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if isHTMX(r) {
 		if err := r.ParseForm(); err != nil {
-			return "", nil, "", fmt.Errorf("read the Box form: %w", err)
+			return newBoxAsk{}, fmt.Errorf("read the Box form: %w", err)
 		}
-		return strings.TrimSpace(r.PostForm.Get("name")), nil, strings.TrimSpace(r.PostForm.Get("repository")), nil
+		field := func(name string) string { return strings.TrimSpace(r.PostForm.Get(name)) }
+		return newBoxAsk{name: field("name"), repo: field("repository"), host: field("host")}, nil
 	}
 	var in struct {
 		Name       string          `json:"name"`
 		SleepAfter json.RawMessage `json:"sleep_after"`
 		Repository string          `json:"repository"`
+		Host       string          `json:"host"`
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil && !errors.Is(err, io.EOF) {
-		return "", nil, "", fmt.Errorf("read the Box ask: %w", err)
+		return newBoxAsk{}, fmt.Errorf("read the Box ask: %w", err)
 	}
-	name, repo := strings.TrimSpace(in.Name), strings.TrimSpace(in.Repository)
+	ask := newBoxAsk{name: strings.TrimSpace(in.Name), repo: strings.TrimSpace(in.Repository), host: strings.TrimSpace(in.Host)}
 	if in.SleepAfter == nil {
-		return name, nil, repo, nil
+		return ask, nil
 	}
 	var typed string
 	if json.Unmarshal(in.SleepAfter, &typed) != nil {
 		typed = string(in.SleepAfter)
 	}
 	after, err := domain.ParseSleepAfter(typed)
-	return name, &after, repo, err //nolint:wrapcheck // its error is the sentence a person reads
+	ask.sleepAfter = &after
+	return ask, err //nolint:wrapcheck // its error is the sentence a person reads
 }
 
 // actOnBox serves a sleep or a start of a held Box by its id or a name the signed-in person holds; only its owner may,

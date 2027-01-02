@@ -46,8 +46,10 @@ type repoMenu struct {
 	Open bool
 	// Boxes are the reader's own running or asleep held Boxes Home offers to start in, and Box the one picked, the
 	// zero Box for a new Box of the task's own.
-	Boxes     []domain.Box
-	Box       domain.Box
+	Boxes []domain.Box
+	Box   domain.Box
+	// Hosts are the hosts a start or a new Box may ask for, none when there is no choice.
+	Hosts     []formChoice
 	installed []domain.Repo
 	sight     domain.Sight
 }
@@ -243,7 +245,7 @@ func boxChoice(b domain.Box) string {
 
 // withAgent is m with the agent a run takes when none is picked, which the panel's Agent select names first.
 func (s *server) withAgent(ctx context.Context, m repoMenu) repoMenu {
-	m.Agent, m.Lacks = domain.DefaultHarness, s.keysLacked(ctx)
+	m.Agent, m.Lacks, m.Hosts = domain.DefaultHarness, s.keysLacked(ctx), s.hostChoices(ctx)
 	if s.deps.Settings != nil {
 		if doc, err := s.deps.Settings.Newest(ctx); err == nil && doc.Harness != "" {
 			m.Agent = doc.Harness

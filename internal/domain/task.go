@@ -113,6 +113,8 @@ type Task struct {
 	// InBox is the held Box the task was started in, empty for none, and for a task whose Box was deleted. It is set when
 	// the task is made and never changes.
 	InBox TaskID
+	// Host is the host the person who started the task asked for, empty for none. It never changes.
+	Host RunnerID
 	// ArmRun is the id of the task its Try started, which is the task's own id for that task. It is empty for a task no
 	// Try measures. It is set when the task is made and never changes.
 	ArmRun TaskID
