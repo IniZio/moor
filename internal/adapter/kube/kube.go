@@ -138,6 +138,11 @@ func (k Kube) List(ctx context.Context, selector string) ([]Object, error) {
 	return objs, nil
 }
 
+// Exec runs argv in the pod's container and returns its stdout.
+func (k Kube) Exec(ctx context.Context, pod string, argv ...string) (string, error) {
+	return k.run(ctx, nil, append([]string{"exec", pod, "--"}, argv...)...)
+}
+
 // WaitReady blocks until the pod is Ready or timeout passes.
 func (k Kube) WaitReady(ctx context.Context, pod string, timeout time.Duration) error {
 	_, err := k.run(ctx, nil, "wait", "--for=condition=Ready", "pod/"+pod, "--timeout="+timeout.String())

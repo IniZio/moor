@@ -73,10 +73,12 @@ type podHost struct {
 	mu    sync.Mutex
 	conns map[string]*podConn // by the task that owns the pod
 	owner map[string]string   // task to the task whose pod it runs in, when not its own
+	back  map[string]bool
+	tell  func(f wire.Fence, phase, detail string)
 }
 
 func newPodHost(k kube.Kube, prefix string, pod kube.PodSpec, open func(addr string) (podDocker, error)) *podHost {
-	return &podHost{k: k, prefix: prefix, pod: pod, open: open, conns: map[string]*podConn{}, owner: map[string]string{}}
+	return &podHost{k: k, prefix: prefix, pod: pod, open: open, conns: map[string]*podConn{}, owner: map[string]string{}, back: map[string]bool{}}
 }
 
 // spec is the pod of the launch f.
@@ -229,6 +231,9 @@ func (p *podHost) ensure(ctx context.Context, f wire.Fence) error {
 	if err := p.put(ctx, "pod", st.pod, s, kube.BoxPod(s)); err != nil {
 		return fmt.Errorf("the pod: %w", err)
 	}
+	if err := p.markUp(ctx, st, s.Name()); err != nil {
+		return err
+	}
 	if err := p.k.WaitReady(ctx, s.Name(), podReadyWait); err != nil {
 		return fmt.Errorf("wait for pod %s: %w", s.Name(), err)
 	}
@@ -288,6 +293,9 @@ func (p *podHost) Down(ctx context.Context, f wire.Fence) error {
 	}
 	p.drop(f.Task)
 	name := p.spec(f).Name()
+	if err := p.markDown(ctx, st, name); err != nil {
+		return fmt.Errorf("down: %w", err)
+	}
 	if err := p.k.Delete(ctx, "pod", name); err != nil {
 		return fmt.Errorf("down: %w", err)
 	}
@@ -340,7 +348,11 @@ func (p *podHost) SleepBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 		}
 	}
 	p.drop(owner)
-	if err := p.k.Delete(ctx, "pod", p.spec(wire.Fence{Task: owner}).Name()); err != nil {
+	pod := p.spec(wire.Fence{Task: owner}).Name()
+	if err := p.markDown(ctx, st, pod); err != nil {
+		return runner.Slept{}, fmt.Errorf("sleep the Box: %w", err)
+	}
+	if err := p.k.Delete(ctx, "pod", pod); err != nil {
 		return runner.Slept{}, fmt.Errorf("sleep the Box: %w", err)
 	}
 	return runner.Slept{}, nil
@@ -440,6 +452,10 @@ func (p *podHost) List(ctx context.Context) ([]runner.Held, error) {
 	var out []runner.Held
 	for _, task := range order {
 		st := all[task]
+		if p.comingBack(st, task) {
+			out = append(out, st.listed(partRestarting))
+			continue
+		}
 		if !st.ready() {
 			out = append(out, st.asleep())
 			continue
@@ -457,14 +473,7 @@ func (p *podHost) List(ctx context.Context) ([]runner.Held, error) {
 }
 
 // asleep is the launch the pod or claim names, every part missing.
-func (s podState) asleep() runner.Held {
-	f, _ := s.fence()
-	h := runner.Held{Fence: f}
-	for _, part := range (docker.Task{Key: keyOf(f)}).Missing() {
-		h.Parts = append(h.Parts, runner.Part{Name: string(part), State: runner.Missing})
-	}
-	return h
-}
+func (s podState) asleep() runner.Held { return s.listed(runner.Missing) }
 
 // listPod is the tasks the Docker of owner's pod holds, each then routed to that pod.
 func (p *podHost) listPod(ctx context.Context, owner string) ([]runner.Held, error) {

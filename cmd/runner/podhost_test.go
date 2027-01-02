@@ -26,6 +26,7 @@ case "$*" in
 *" label "*) shift 4; echo "label $*" >> "$d/log" ;;
 *" get pods,pvc "*) cat "$d/objects.json" ;;
 *" wait "*) echo wait >> "$d/log" ;;
+*" exec "*) echo "exec $4" >> "$d/log"; cat "$d/wake.json" ;;
 *" port-forward "*) echo forward >> "$d/log"; echo 'Forwarding from 127.0.0.1:43211 -> 2375'; [ -e "$d/dies" ] && exit 1; exec sleep 30 ;;
 *" delete "*) echo "delete $4 $5" >> "$d/log" ;;
 esac
@@ -157,7 +158,7 @@ func TestPodHostUpCreatesClaimPodThenDocker(t *testing.T) {
 	if err := f.p.Up(context.Background(), runner.Box{Fence: wire.Fence{Task: "t1", Run: 2, Gen: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	want := "create PersistentVolumeClaim\ncreate Pod\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
+	want := "create PersistentVolumeClaim\ncreate Pod\nlabel pvc moor-t1 moor.pod=up\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -185,7 +186,7 @@ func TestPodHostSleepDeletesPodKeepsClaim(t *testing.T) {
 	if slept != (runner.Slept{}) {
 		t.Fatalf("slept %+v, want nothing held", slept)
 	}
-	want := "forward\ndocker stop t1\ndelete pod moor-t1\n"
+	want := "forward\ndocker stop t1\nlabel pvc moor-t1 moor.pod=down\ndelete pod moor-t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -205,7 +206,7 @@ func TestPodHostSleepKeepsPodWhileAnotherBoxRuns(t *testing.T) {
 	if _, err := f.p.SleepBox(context.Background(), fence, other); err != nil {
 		t.Fatal(err)
 	}
-	if want := "forward\ndocker stop t1\ndocker stop t1\ndelete pod moor-t1\n"; f.log(t) != want {
+	if want := "forward\ndocker stop t1\ndocker stop t1\nlabel pvc moor-t1 moor.pod=down\ndelete pod moor-t1\n"; f.log(t) != want {
 		t.Fatalf("calls\n%s\nwant\n%s", f.log(t), want)
 	}
 }
@@ -216,7 +217,7 @@ func TestPodHostStartRevivesHeldBoxParts(t *testing.T) {
 	if _, err := f.p.StartBox(context.Background(), wire.Fence{Task: "t1", Run: 2, Gen: 1}, domain.MainBox, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := "create Pod\nwait\nforward\ndocker start t1\ndocker revive t1 held \n"
+	want := "create Pod\nlabel pvc moor-t1 moor.pod=up\nwait\nforward\ndocker start t1\ndocker revive t1 held \n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -268,7 +269,7 @@ func TestPodHostStartCreatesMissingPod(t *testing.T) {
 	if started != domain.BoxStartedFromStop {
 		t.Fatalf("started %v", started)
 	}
-	want := "create Pod\nwait\nforward\ndocker start t1\ndocker revive t1 desk\n"
+	want := "create Pod\nlabel pvc moor-t1 moor.pod=up\nwait\nforward\ndocker start t1\ndocker revive t1 desk\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -279,7 +280,7 @@ func TestPodHostDownDeletesPodAndClaim(t *testing.T) {
 	if err := f.p.Down(context.Background(), wire.Fence{Task: "t1", Run: 2, Gen: 1}); err != nil {
 		t.Fatal(err)
 	}
-	want := "forward\ndocker down t1\ndelete pod moor-t1\ndelete pvc moor-t1\n"
+	want := "forward\ndocker down t1\nlabel pvc moor-t1 moor.pod=down\ndelete pod moor-t1\ndelete pvc moor-t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -455,7 +456,7 @@ func TestPodHostUpCreateRaceLeavesPod(t *testing.T) {
 	if err := f.p.Up(context.Background(), runner.Box{Fence: wire.Fence{Task: "t1", Run: 2, Gen: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	want := "create PersistentVolumeClaim\ncreate Pod\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
+	want := "create PersistentVolumeClaim\ncreate Pod\nlabel pvc moor-t1 moor.pod=up\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}

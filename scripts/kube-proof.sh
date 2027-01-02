@@ -233,6 +233,17 @@ move() {
 		pass "move: $p hibernated, $q restored, counter $before then $after, docker answers, egress $net"
 	fi
 }
+evict() {
+	p=$(pod name | cut -d/ -f2); t=$(date +%s)
+	kb delete pod "$p" --wait=true >/dev/null; say "deleted pod $p in $(($(date +%s) - t)) s, claim moor.pod=$(kb get pvc "$p" -o jsonpath='{.metadata.labels.moor\.pod}')"
+	timeout 300 sh -c "until kubectl -n $boxns get pod -l moor.product=moor -o name | grep -q .; do sleep 1; done" || fail "evict: no new pod"
+	kb wait --for=condition=Ready pod -l moor.product=moor --timeout=600s >/dev/null; say "pod $p back and Ready $(($(date +%s) - t)) s after the delete"
+	[ "$shape" != vm ] || say "wake.json: $(kb exec "$p" -- cat /var/lib/moor/wake.json 2>&1)"
+	i=0; until out=$(mcp box_exec '{"name":"kp","command":"cat kproof.txt","wait_seconds":60}'); echo "$out" | grep -q 'kproof-' || [ $i -ge 12 ]; do sleep 5; i=$((i + 1)); done
+	say "box_exec answered after $((i * 5)) s of retries; runner: $(kn logs deploy/moor-runner --since=15m | grep 'made again a pod' | tail -1)"
+	echo "$out" | grep -q 'kproof-' || { kn logs deploy/moor-runner --since=10m | grep WARN | tail -5; fail "evict: $out"; }
+	pass "evict: runner made pod $p again by itself, Box state $(state), kproof.txt kept, parts $(parts)"
+}
 down() {
 	rest -X DELETE "$web/api/boxes/kp" >/dev/null
 	timeout 300 sh -c "while kubectl -n $boxns get pod,pvc -l moor.product=moor -o name | grep -q .; do sleep 3; done" || fail "down: left $(pod name) $(pvc)"
@@ -250,7 +261,7 @@ clean() {
 
 case ${1:-all} in
 _state) state ;;
-build) build ;; runner) runner_image; kn rollout restart deploy/moor-runner >/dev/null; kn rollout status deploy/moor-runner --timeout=120s ;; deploy) deploy ;; box) box ;; move) move ;; sleep) sleepb ;; wake) wake ;; down) down ;; clean) clean ;;
+build) build ;; runner) runner_image; kn rollout restart deploy/moor-runner >/dev/null; kn rollout status deploy/moor-runner --timeout=120s ;; deploy) deploy ;; box) box ;; move) move ;; evict) evict ;; sleep) sleepb ;; wake) wake ;; down) down ;; clean) clean ;;
 all) build; deploy; box; sleepb; wake; down ;;
-*) echo "usage: kube-proof.sh all|build|deploy|box|move|sleep|wake|down|clean" >&2; exit 2 ;;
+*) echo "usage: kube-proof.sh all|build|deploy|box|move|evict|sleep|wake|down|clean" >&2; exit 2 ;;
 esac

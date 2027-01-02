@@ -180,6 +180,11 @@ type WarmBuilt struct {
 // line still running from an earlier call, even of an earlier process, is joined, never started twice. While it runs
 // Setup tells the last lines of its output each time they changed. A line that failed gives its output tail as the
 // error, and the next call runs it afresh.
+// NoteTeller is a Host that tells notes outside any call, such as a Box pod its cluster moved.
+type NoteTeller interface {
+	TellNotes(tell func(f wire.Fence, phase, detail string))
+}
+
 type Host interface {
 	Up(ctx context.Context, b Box) error
 	Checkout(ctx context.Context, c Checkout) (CheckedOut, error)
