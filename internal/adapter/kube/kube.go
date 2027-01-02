@@ -185,7 +185,7 @@ func (k Kube) WaitReady(ctx context.Context, pod string, timeout time.Duration) 
 		return nil
 	}
 	if why := k.notReady(ctx, pod); why != "" {
-		return fmt.Errorf("not ready after %s: %s", timeout, why)
+		return fmt.Errorf("it is not ready: %s", why)
 	}
 	return err
 }
