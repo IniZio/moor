@@ -17,6 +17,7 @@
   .mo-box-lead > .mo-st-cell { display: inline-flex; align-items: center; gap: 4px; color: var(--os-text); }
   @media (max-width: 1023px) {
     .mo-box-page { grid-template-columns: minmax(0, 1fr); block-size: auto; overflow: visible; }
+    .mo-box-side { overflow: visible; }
     .mo-box-display { min-block-size: 360px; }
   }
   @media (max-width: 639px) {
