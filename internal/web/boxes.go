@@ -302,6 +302,7 @@ func (s *server) makeBox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	liftDeadlines(w)
 	var b domain.Box
 	if err == nil {
 		b, err = s.makeHeld(ctx, ask)
@@ -329,10 +330,10 @@ type newBoxAsk struct {
 
 // makeHeld makes the signed-in person's held Box, sleeping after moor's default when sleepAfter is nil, for the repository
 // repo names, none when it is empty. Whoever may start a task on that repository may make it, as startRepo says, and
-// anyone else's make is a *startRefusal.
+// anyone else's make is a *startRefusal. A make refused while its host restarts is tried again until the host is back.
 func (s *server) makeHeld(ctx context.Context, ask newBoxAsk) (domain.Box, error) {
 	if ask == (newBoxAsk{name: ask.name}) {
-		return s.deps.HeldBoxes.MakeBox(ctx, personOf(ctx), ask.name) //nolint:wrapcheck // its error is the sentence a person reads
+		return s.onceHostBack(ctx, func() (domain.Box, error) { return s.deps.HeldBoxes.MakeBox(ctx, personOf(ctx), ask.name) })
 	}
 	sleepAfter := domain.DefaultSleepAfter
 	if ask.sleepAfter != nil {
@@ -350,7 +351,18 @@ func (s *server) makeHeld(ctx context.Context, ask newBoxAsk) (domain.Box, error
 	if err != nil {
 		return domain.Box{}, err
 	}
-	return s.deps.HeldBoxes.MakeBoxFor(ctx, personOf(ctx), ask.name, sleepAfter, made, host) //nolint:wrapcheck // its error is the sentence a person reads
+	return s.onceHostBack(ctx, func() (domain.Box, error) {
+		return s.deps.HeldBoxes.MakeBoxFor(ctx, personOf(ctx), ask.name, sleepAfter, made, host)
+	})
+}
+
+// onceHostBack makes a Box with create, which makes none when it fails.
+func (s *server) onceHostBack(ctx context.Context, create func() (domain.Box, error)) (b domain.Box, err error) {
+	err = s.whileRelinking(ctx, func(err error) bool { return errors.Is(err, domain.ErrLinkMoving) }, func() error {
+		b, err = create()
+		return err
+	})
+	return b, err
 }
 
 // madeRow is the Box b the signed-in person made, as the list shows it.

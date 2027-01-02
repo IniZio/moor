@@ -49,6 +49,10 @@ const LinkFresh = 15 * time.Second
 // link again, as while the portal rolls out and every link is dropped for a short while.
 const ReconnectWindow = time.Minute
 
+// RelinkWindow is how long after the portal last heard a host it still counts as restarting. A runner's restart takes up
+// to 90 seconds, and a call made near its end is worth holding too.
+const RelinkWindow = 2 * time.Minute
+
 // Machine is one row of the machines table, plus the count of tasks it runs.
 type Machine struct {
 	ID         RunnerID
@@ -164,6 +168,11 @@ func (m Machine) State(now time.Time) MachineState {
 		return MachineLinked
 	}
 	return MachineOffline
+}
+
+// Relinks tells whether the host was heard so lately that a link missing now is a restart, which ends by itself.
+func (m Machine) Relinks(now time.Time) bool {
+	return m.RevokedAt.IsZero() && len(m.PubKey) > 0 && now.Sub(m.HeardAt) <= RelinkWindow
 }
 
 // MachineAdd is a new machine row with its one-time join token, stored hashed.

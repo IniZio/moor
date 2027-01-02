@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -49,6 +50,9 @@ func hostsOf(origins []string) []string {
 }
 
 var errMoved = errors.New("the link moved off that replica")
+
+// errAnswerLost is a hop that reached the other replica, which may have done what was asked, and lost its answer.
+var errAnswerLost = errors.New("the answer was lost")
 
 // errMovedOff is a hop target that no longer holds the link it was sent for.
 var errMovedOff = fmt.Errorf("the link moved off this replica: %w", domain.ErrLinkMoving)
@@ -127,9 +131,18 @@ func (s *server) hop(w http.ResponseWriter, r *http.Request, holder, path string
 	}, ErrorHandler: func(_ http.ResponseWriter, _ *http.Request, err error) { failed = err }}
 	p.ServeHTTP(w, r)
 	if failed != nil {
-		return fmt.Errorf("the replica that holds the link did not answer: %w: %w", domain.ErrLinkMoving, failed)
+		return fmt.Errorf("the replica that holds the link did not answer: %w: %w", domain.ErrLinkMoving, hopFailure(failed))
 	}
 	return nil
+}
+
+// hopFailure marks err, why a hop failed, as errAnswerLost unless the other replica was never reached or did nothing.
+func hopFailure(err error) error {
+	var dial *net.OpError
+	if errors.Is(err, errMoved) || errors.As(err, &dial) && dial.Op == "dial" {
+		return err
+	}
+	return fmt.Errorf("%w: %w", errAnswerLost, err)
 }
 
 func (s *server) localTerminal(w http.ResponseWriter, r *http.Request) {
@@ -181,6 +194,12 @@ func (s *server) termProblem(ctx context.Context, id domain.TaskID, err error) (
 	if errors.Is(err, domain.ErrNotFound) {
 		return http.StatusNotFound, ""
 	}
+	if b, ok := s.heldBox(ctx, id); ok && errors.Is(err, domain.ErrNoSession) {
+		if b.State != domain.HeldBoxRunning && b.State != domain.HeldBoxAsleep {
+			return http.StatusConflict, heldNotRunning(b)
+		}
+		return s.heldUnreachable(ctx, b, err)
+	}
 	if why := conversation.Why(ctx, s.deps.Tasks, id, err); why != "" {
 		return http.StatusConflict, why
 	}
@@ -203,7 +222,7 @@ func (s *server) termError(w http.ResponseWriter, r *http.Request, id domain.Tas
 	case http.StatusNotFound:
 		http.NotFound(w, r)
 	default:
-		if msg == conversation.RunnerReconnecting {
+		if msg == conversation.RunnerReconnecting || status == http.StatusServiceUnavailable {
 			w.Header().Set(relinkHeader, "1")
 		}
 		refuse(w, r, status, msg)

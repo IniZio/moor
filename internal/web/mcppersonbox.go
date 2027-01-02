@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -83,7 +84,9 @@ func (p personScope) addBoxNew(s *server, m *mcp.Server) {
 			var b domain.Box
 			after, err := askedSleep(in.SleepAfter)
 			if err == nil {
-				b, err = s.makeHeld(ctx, newBoxAsk{name, after, strings.TrimSpace(in.Repository), strings.TrimSpace(in.Host)})
+				tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "the new Box waits for its host", func() {
+					b, err = s.makeHeld(ctx, newBoxAsk{name, after, strings.TrimSpace(in.Repository), strings.TrimSpace(in.Host)})
+				})
 			}
 			if err != nil {
 				return boxAnswer(err, name, "")
@@ -159,7 +162,8 @@ func boxAnswer(err error, name, done string) (*mcp.CallToolResult, any, error) {
 	return toolText(done), nil, nil
 }
 
-// execTarget reads the name an exec tool takes as ssh does, and wakes an asleep Box of the caller for a command to run.
+// execTarget reads the name an exec tool takes as ssh does. Of a Box of the caller that sleeps it refuses a wait, a kill,
+// and a start when its owner put it to sleep; any other start wakes it where its host's link is.
 func (p personScope) execTarget(s *server) execResolver {
 	return func(ctx context.Context, raw string, wait *int, op string) (execTarget, string, error) {
 		ctx = p.in(ctx)
@@ -183,28 +187,9 @@ func (p personScope) execTarget(s *server) execResolver {
 		}
 		b := *door.held
 		tg.used = func() { s.deps.HeldBoxes.BoxUsed(ctx, b.Key) }
-		if why, err := s.asleepExec(ctx, b, op); why != "" || err != nil {
-			return execTarget{}, why, err
+		if b.State == domain.HeldBoxAsleep && (op != "start" || !b.ReachWakes()) {
+			return execTarget{}, fmt.Sprintf(notRunning[domain.BoxAsleep], b.Name), nil
 		}
 		return tg, "", nil
 	}
-}
-
-// asleepExec is why an exec tool's op cannot reach the held Box b while it sleeps: a wait or a kill, a start into a Box
-// its owner put to sleep, or a host whose link no replica holds. A start goes on to the replica that holds the link, which wakes the Box.
-func (s *server) asleepExec(ctx context.Context, b domain.Box, op string) (string, error) {
-	switch {
-	case b.State != domain.HeldBoxAsleep:
-		return "", nil
-	case op != "start" || !b.ReachWakes():
-		return fmt.Sprintf(notRunning[domain.BoxAsleep], b.Name), nil
-	}
-	_, _, err := s.deps.Terms.TermHolder(ctx, b.Key)
-	if _, why := s.heldUnreachable(ctx, b, err); why != "" {
-		return why + "\n", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("find the link of Box %s: %w", b.Name, err)
-	}
-	return "", nil
 }
