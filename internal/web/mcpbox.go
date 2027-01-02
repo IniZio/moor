@@ -106,11 +106,8 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 			}
 			var got wire.BoxAnswer
 			if why == "" {
-				if err := json.Unmarshal(body, &got); err != nil {
-					return nil, nil, fmt.Errorf("read the Box start: %w", err)
-				}
-				if got.Box == wire.BoxRunning && got.Setup == nil {
-					got.Setup = s.setupTold(ctx, t.task, name)
+				if got, err = s.startAnswer(ctx, t.task, name, body); err != nil {
+					return nil, nil, err
 				}
 			}
 			return startText(name, got, why, time.Since(began), s.bareBox(ctx, t.task)), nil, nil
@@ -139,6 +136,18 @@ func (s *server) startAtLink(ctx context.Context, req *mcp.CallToolRequest, id d
 	})
 	goesOn := why != "" && waited.Err() != nil && ctx.Err() == nil
 	return body, why, goesOn
+}
+
+// startAnswer reads the answer to a start, with how the setup went from the task's rows when the host no longer knows.
+func (s *server) startAnswer(ctx context.Context, id domain.TaskID, name domain.BoxName, body []byte) (wire.BoxAnswer, error) {
+	var got wire.BoxAnswer
+	if err := json.Unmarshal(body, &got); err != nil {
+		return got, fmt.Errorf("read the Box start: %w", err)
+	}
+	if got.Box == wire.BoxRunning && got.Setup == nil {
+		got.Setup = s.setupTold(ctx, id, name)
+	}
+	return got, nil
 }
 
 // setupTold is how the setup of the last start of Box name went as the task's rows tell it, nil when they do not. The link
