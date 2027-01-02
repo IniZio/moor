@@ -88,6 +88,7 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 		}
 	}()
 	go ping(ctx, c)
+	go s.usedWhileOpen(ctx, id)
 	shellIn(ctx, c, st)
 }
 

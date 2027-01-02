@@ -212,6 +212,9 @@ func (s *server) sshHere(w http.ResponseWriter, r *http.Request, id domain.TaskI
 	}
 	defer func() { _ = c.CloseNow() }()
 	defer s.openedSSH(r.Context(), id, box)()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	go s.usedWhileOpen(ctx, id)
 	c.SetReadLimit(sshMessage)
 	conn := websocket.NetConn(r.Context(), c, websocket.MessageBinary)
 	go func() {
@@ -219,6 +222,32 @@ func (s *server) sshHere(w http.ResponseWriter, r *http.Request, id domain.TaskI
 		_ = conn.Close()
 	}()
 	_, _ = io.Copy(st, conn)
+}
+
+// useEvery is how often an open connection into a held Box notes its use, as often as the Box writes one. It is well
+// under the shortest sleep_after, domain.MinSleepAfter, so a Box with a connection open never goes a sleep_after unused.
+const useEvery = time.Minute
+
+// usedWhileOpen notes a use of the held Box id at once and then every useEvery until ctx ends with the connection, so a
+// Box stays awake while anyone has ssh or a shell open into it, as Coder's workspaces do. A task's Box notes none.
+func (s *server) usedWhileOpen(ctx context.Context, id domain.TaskID) {
+	if !domain.IsHeldBox(id) || s.deps.HeldBoxes == nil {
+		return
+	}
+	s.deps.HeldBoxes.BoxUsed(ctx, id)
+	t := time.NewTicker(cmp.Or(s.cfg.UseEvery, useEvery))
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if ctx.Err() != nil {
+				return
+			}
+			s.deps.HeldBoxes.BoxUsed(ctx, id)
+		}
+	}
 }
 
 // openedSSH records the signed-in person's connection under the seat key of the Box id reaches, so a task in a held Box

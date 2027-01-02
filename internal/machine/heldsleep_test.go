@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -355,101 +354,27 @@ func (k *keepRig) twice(act func(context.Context, domain.Person, string) error) 
 	}
 }
 
-// ttyLink answers the Box's terminal read as a host whose newest terminal input is at, or whose Box has no terminal
-// when at is zero, and keeps the commands it was asked to run.
-type ttyLink struct {
-	Link
-	mu   sync.Mutex
-	at   time.Time
-	runs []string
-}
-
-func (l *ttyLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
-	if op != wire.KindBoxExec && op != wire.KindBoxExecWait {
-		return l.Link.Open(ctx, op, body, out) //nolint:wrapcheck // a test double
+// An open connection notes a use each useEvery, so the Box runs past its sleep_after for as long as it stays open, and
+// sleeps a sleep_after after the last use once it closes.
+func TestAHeldBoxUsedEachMinuteByAnOpenConnectionStaysAwakeAndSleepsAfterItCloses(t *testing.T) {
+	ctx := context.Background()
+	k, b := heldSleepRig(t, 10*time.Minute)
+	for range 30 {
+		k.h.c.BoxUsed(ctx, b.Key)
+		k.clock.Advance(useEvery)
+		k.pass()
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	switch o := out.(type) {
-	case *wire.BoxExecStarted:
-		l.runs = append(l.runs, body.(wire.BoxExec).Command)
-		*o = wire.BoxExecStarted{N: len(l.runs)}
-	case *wire.BoxExecResult:
-		*o = wire.BoxExecResult{Ended: true}
-		if !l.at.IsZero() {
-			o.Head = strconv.FormatInt(l.at.Unix(), 10) + "\n"
-		}
+	if n := k.link.count(wire.KindBoxSleep); n != 0 || k.heldState(b.Key) != domain.HeldBoxRunning {
+		t.Fatalf("30 minutes with a connection open: %d box.sleep, row %s, want it running", n, k.heldState(b.Key))
 	}
-	return nopStream{}, nil
-}
-
-func (l *ttyLink) asked() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return slices.Clone(l.runs)
-}
-
-func ttyRig(t *testing.T, after time.Duration) (*keepRig, domain.Box, *ttyLink) {
-	t.Helper()
-	k, b := heldSleepRig(t, after)
-	l := &ttyLink{Link: k.h.link}
-	k.h.link = l
-	return k, b, l
-}
-
-func TestAHeldBoxWhoseTerminalsWereLastTypedInLongAgoSleeps(t *testing.T) {
-	k, b, l := ttyRig(t, 10*time.Minute)
-	l.at = k.clock.Now().Add(-time.Hour)
-	k.clock.Advance(11 * time.Minute)
+	k.clock.Advance(8 * time.Minute)
+	k.pass()
+	if k.heldState(b.Key) != domain.HeldBoxRunning {
+		t.Fatalf("9 minutes after the connection closed: row %s, want it running", k.heldState(b.Key))
+	}
+	k.clock.Advance(time.Minute)
 	k.pass()
 	if n := k.link.count(wire.KindBoxSleep); n != 1 || k.heldState(b.Key) != domain.HeldBoxAsleep {
-		t.Fatalf("typed in an hour ago, idle 11 minutes: %d box.sleep, row %s, want it asleep", n, k.heldState(b.Key))
-	}
-	if got := l.asked(); len(got) != 1 || got[0] != ttyRead {
-		t.Fatalf("the host was asked to run %q, want the terminal read once", got)
-	}
-}
-
-func TestAHeldBoxWithNoTerminalSleeps(t *testing.T) {
-	k, b, _ := ttyRig(t, 10*time.Minute)
-	k.clock.Advance(11 * time.Minute)
-	k.pass()
-	if k.heldState(b.Key) != domain.HeldBoxAsleep {
-		t.Fatalf("a Box with no terminal idle 11 minutes is %s, want it asleep", k.heldState(b.Key))
-	}
-}
-
-func TestTypingInAHeldBoxsTerminalKeepsItAwakeAndMovesItsUse(t *testing.T) {
-	k, b, l := ttyRig(t, 10*time.Minute)
-	k.clock.Advance(11 * time.Minute)
-	typed := k.clock.Now().Add(-2 * time.Minute).Truncate(time.Second)
-	l.at = typed
-	k.pass()
-	got, err := k.boxRow(b.Key)
-	if err != nil || got.State != domain.HeldBoxRunning || k.link.count(wire.KindBoxSleep) != 0 {
-		t.Fatalf("typed in 2 minutes ago: row %+v, %v, %d box.sleep, want it running", got, err, k.link.count(wire.KindBoxSleep))
-	}
-	if !got.UsedAt.Equal(typed) {
-		t.Fatalf("its use reads %v, want the typing at %v", got.UsedAt, typed)
-	}
-	k.clock.Advance(7 * time.Minute)
-	k.pass()
-	if k.heldState(b.Key) != domain.HeldBoxRunning || len(l.asked()) != 1 {
-		t.Fatalf("8 minutes after the typing: row %s, %d reads, want it running with no second read", k.heldState(b.Key), len(l.asked()))
-	}
-	k.clock.Advance(3 * time.Minute)
-	k.pass()
-	if k.heldState(b.Key) != domain.HeldBoxAsleep {
-		t.Fatalf("11 minutes after the typing, none since: row %s, want it asleep", k.heldState(b.Key))
-	}
-}
-
-func TestATerminalTimeAheadOfTheClockCountsAsUseNow(t *testing.T) {
-	k, b, l := ttyRig(t, 10*time.Minute)
-	k.clock.Advance(11 * time.Minute)
-	l.at = k.clock.Now().Add(time.Hour)
-	k.pass()
-	if got, _ := k.boxRow(b.Key); got.State != domain.HeldBoxRunning || !got.UsedAt.Equal(k.clock.Now()) {
-		t.Fatalf("a terminal time an hour ahead: row %s used %v, want it running, used now %v", got.State, got.UsedAt, k.clock.Now())
+		t.Fatalf("10 minutes after the connection closed: %d box.sleep, row %s, want it asleep", n, k.heldState(b.Key))
 	}
 }
