@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -47,8 +48,8 @@ func utcClock(t, now time.Time) string {
 	return hhmm(t) + " UTC"
 }
 
-// heldWait is what holds a task with a session back: the tasks it started, an agent that needs a person, then a model
-// usage limit.
+// heldWait is what holds a task with a session back: the tasks it started, an agent that needs a person, a Box
+// that waits for a slot, then a model usage limit.
 func (s *server) heldWait(ctx context.Context, t domain.Task) *waitView {
 	if v := s.startsWait(ctx, t); v != nil {
 		return v
@@ -59,7 +60,48 @@ func (s *server) heldWait(ctx context.Context, t domain.Task) *waitView {
 	if v := s.personWait(ctx, t); v != nil {
 		return v
 	}
+	if v := s.slotAskWait(ctx, t); v != nil {
+		return v
+	}
 	return s.limitWait(ctx, t)
+}
+
+// slotAskWait is the wait of a running task whose first Box waits for a free slot, as its host stored it last.
+func (s *server) slotAskWait(ctx context.Context, t domain.Task) *waitView {
+	if t.State != domain.Running || t.Runner == "" || s.deps.Machines == nil {
+		return nil
+	}
+	m, err := s.deps.Machines.Machine(ctx, t.Runner)
+	if err != nil || m.Room == nil {
+		return nil
+	}
+	i := slices.IndexFunc(m.Room.Asks, func(q domain.QueuedTask) bool { return q.ID == t.ID })
+	if i < 0 {
+		return nil
+	}
+	w := domain.Wait{Kind: domain.WaitBoxSlot, Holders: m.Room.Holders, Boxes: m.Room.Boxes}
+	owners := make([]domain.Person, len(w.Boxes))
+	for n, b := range w.Boxes {
+		owners[n] = b.Owner
+	}
+	return slotAskView(w, displayName(m), i).naming(w, s.namesOf(ctx, owners...))
+}
+
+func slotAskView(w domain.Wait, host string, ahead int) *waitView {
+	more := "The Box starts by itself once a slot is free."
+	if ahead > 0 {
+		more = "Other tasks asked before it. " + more
+	}
+	head := host + "'s slots are taken by"
+	if len(w.Holders)+len(w.Boxes) == 0 {
+		head = host + " has no free slot."
+	}
+	v := waitOf(w.Kind, "Its Box waits for a free slot.", head, more)
+	v.Text = "Its Box waits for a free slot. " + more + " " + head
+	for _, id := range w.Holders {
+		v.Tasks = append(v.Tasks, string(id))
+	}
+	return v
 }
 
 // markHeldRows draws each listed running task that a wait holds back as waiting, with the wait as its tail. A prompt

@@ -206,6 +206,7 @@ templ machineRows(rows []machineRowView) {
 								<button type="button" class="os-button" data-variant="quiet" data-size="sm" hx-post={ machinePath(v.ID, "slots") } hx-vals='{"slots": ""}' hx-swap="none">Use the runner's number</button>
 							}
 						}
+						<span class="mo-sv-muted">{ v.Slots.Counts() }</span>
 					</div>
 				</td>
 			</tr>

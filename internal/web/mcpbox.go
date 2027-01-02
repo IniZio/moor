@@ -102,6 +102,11 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 			began := time.Now()
 			body, why, goesOn := s.startAtLink(ctx, req, t.task, name, in.Fresh)
 			if goesOn {
+				if t, err := s.deps.Tasks.Load(ctx, t.task); err == nil {
+					if v := s.slotAskWait(ctx, t); v != nil {
+						return toolText(fmt.Sprintf("%s has not started yet. %s Call box_start with the name %s again to wait for it.\n", name, v.Line(), name)), nil, nil
+					}
+				}
 				return toolText(fmt.Sprintf("%s is still starting: its setup goes on. Call box_start with the name %s again to wait for it.\n", name, name)), nil, nil
 			}
 			var got wire.BoxAnswer
