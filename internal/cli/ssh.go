@@ -9,11 +9,15 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/coder/websocket"
 	"golang.org/x/crypto/ssh"
@@ -165,33 +169,65 @@ func sshStdio(ctx context.Context, args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	pub, err := os.ReadFile(env.sshKey() + ".pub")
-	if errors.Is(err, os.ErrNotExist) {
-		return errNoSSHKey
-	}
+	pub, signer, err := sshKeys(env)
 	if err != nil {
-		return fmt.Errorf("read the ssh key: %w", err)
-	}
-	f := strings.Fields(string(pub))
-	if len(f) < 2 {
-		return errNoSSHKey
+		return err
 	}
 	h := http.Header{}
 	s.authorize(h)
-	u := s.Portal + "/api/ssh/" + url.PathEscape(fs.Arg(0)) + "?" + url.Values{"key": {f[0] + " " + f[1]}}.Encode()
-	c, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: h})
-	if err != nil {
-		return sshRefusal(resp, err)
+	u := s.Portal + "/api/ssh/" + url.PathEscape(fs.Arg(0)) + "?" + url.Values{"key": {pub}, "resume": {"1"}}.Encode()
+	dial := func(ctx context.Context, limit time.Duration) (wsConn, *http.Response, error) {
+		c, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: h, HTTPClient: &http.Client{Timeout: limit}})
+		if err != nil {
+			return wsConn{}, resp, fmt.Errorf("dial: %w", err)
+		}
+		c.SetReadLimit(1 << 20)
+		// A signal ends ctx, and the session still has its goodbye to send then.
+		return wsConn{websocket.NetConn(context.WithoutCancel(ctx), c, websocket.MessageBinary), c}, resp, nil
 	}
-	defer func() { _ = c.CloseNow() }()
-	c.SetReadLimit(1 << 20)
-	conn := websocket.NetConn(ctx, c, websocket.MessageBinary)
-	go func() {
-		_, _ = io.Copy(conn, env.In)
-		_ = conn.Close()
-	}()
-	_, _ = io.Copy(env.Out, conn)
+	// ssh hangs up on its ProxyCommand with SIGHUP on every exit, and a write to ssh after that must not kill moor first.
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP, syscall.SIGTERM)
+	defer stop()
+	signal.Ignore(syscall.SIGPIPE)
+	return carrier{env: env, box: fs.Arg(0), dial: dial, signer: signer, wait: sshWait, now: time.Now}.run(ctx)
+}
+
+// wsConn ends its websocket at once on Close, as a cut transport needs no close handshake; Conn.Close closes it
+// with one.
+type wsConn struct {
+	net.Conn
+	c *websocket.Conn
+}
+
+func (w wsConn) Close() error {
+	if err := w.c.CloseNow(); err != nil {
+		return fmt.Errorf("close the websocket: %w", err)
+	}
 	return nil
+}
+
+// sshKeys is the person's public key as the portal takes it, and their private key to sign with.
+func sshKeys(env Env) (string, ssh.Signer, error) {
+	pub, err := os.ReadFile(env.sshKey() + ".pub")
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil, errNoSSHKey
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("read the ssh key: %w", err)
+	}
+	f := strings.Fields(string(pub))
+	if len(f) < 2 {
+		return "", nil, errNoSSHKey
+	}
+	priv, err := os.ReadFile(env.sshKey())
+	if err != nil {
+		return "", nil, fmt.Errorf("read the ssh key: %w", err)
+	}
+	signer, err := ssh.ParsePrivateKey(priv)
+	if err != nil {
+		return "", nil, fmt.Errorf("read the ssh key: %w", err)
+	}
+	return f[0] + " " + f[1], signer, nil
 }
 
 // sshRefusal is the portal's one line for a connection it refused, or why the portal could not be reached.

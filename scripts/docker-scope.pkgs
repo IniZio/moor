@@ -50,6 +50,7 @@ built internal/conversation
 built internal/gitcache
 built internal/inbound
 built internal/repospec
+built internal/resume
 built internal/settings
 built internal/signin
 built internal/task/tasktest
@@ -64,7 +65,6 @@ none internal/adapter/artifacts
 none internal/adapter/yamlfile/schemagen
 none internal/domain/storetest
 none internal/gitcache/gitcachetest
-none internal/resume
 none internal/settings/settingstest
 none internal/terms
 none internal/terms/termscheck
