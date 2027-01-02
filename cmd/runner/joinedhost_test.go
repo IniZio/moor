@@ -32,26 +32,31 @@ func TestEnrolOnlyApprovalLeavesTheHostARunnerStartedWithoutIDFinds(t *testing.T
 func TestRunnerWithoutIDRefusesUnlessExactlyOneHostJoined(t *testing.T) {
 	data := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", data)
-	for _, id := range []string{"", "m-1", "m-2"} {
-		if id != "" {
-			dir := filepath.Join(data, "moor-runner", id)
-			if err := os.MkdirAll(dir, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(dir, "runner.key"), []byte("k"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		_, err := parse([]string{"-portal", "ws://p/runner/link"})
-		if (id == "m-1") != (err == nil) {
-			t.Errorf("after joining %q: err = %v", id, err)
-		}
-		if err != nil && !strings.Contains(err.Error(), "-id") {
-			t.Errorf("err = %v, want it to name -id", err)
-		}
+	portalOnly := []string{"-portal", "ws://p/runner/link"}
+	if _, err := parse(portalOnly); err == nil || !strings.Contains(err.Error(), "-id") {
+		t.Errorf("no host joined: err = %v, want one naming -id", err)
 	}
-	o, err := parse([]string{"-portal", "ws://p/runner/link", "-id", "m-9", "-key", "/k"})
-	if err != nil || o.id != "m-9" || o.keyFile != "/k" {
+	joinedAs(t, data, "m-1")
+	if o, err := parse(portalOnly); err != nil || o.id != "m-1" {
+		t.Errorf("one host joined: %+v %v", o, err)
+	}
+	joinedAs(t, data, "m-2")
+	if _, err := parse(portalOnly); err == nil || !strings.Contains(err.Error(), "2 joined hosts") {
+		t.Errorf("two hosts joined: err = %v, want a refusal", err)
+	}
+	if o, err := parse(append(portalOnly, "-id", "m-9", "-key", "/k")); err != nil || o.id != "m-9" || o.keyFile != "/k" {
 		t.Errorf("given -id and -key: %+v %v", o, err)
+	}
+}
+
+// joinedAs leaves the key of host id in the data folder, as a join by approval does.
+func joinedAs(t *testing.T, data, id string) {
+	t.Helper()
+	dir := filepath.Join(data, "moor-runner", id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "runner.key"), []byte("k"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

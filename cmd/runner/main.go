@@ -101,14 +101,8 @@ func parse(args []string) (options, error) {
 	if err := fs.Parse(args); err != nil {
 		return o, fmt.Errorf("flags: %w", err)
 	}
-	if o.portal != "" && o.id == "" && o.keyFile == "" {
-		var err error
-		if o.id, o.keyFile, err = joinedHost(); err != nil {
-			return o, err
-		}
-	}
-	if o.portal == "" || o.id == "" || o.keyFile == "" {
-		return o, errors.New("-portal, -id and -key are required")
+	if err := o.identify(); err != nil {
+		return o, err
 	}
 	if err := checkSlots(o.slots); err != nil {
 		return o, err
@@ -123,6 +117,20 @@ func parse(args []string) (options, error) {
 		return o, fmt.Errorf("-provider %q: want docker or kube", o.provider)
 	}
 	return o, nil
+}
+
+// identify checks -portal, -id and -key, and takes the id and key of the one host joined by approval when -portal
+// comes alone.
+func (o *options) identify() error {
+	if o.portal != "" && o.id == "" && o.keyFile == "" {
+		var err error
+		o.id, o.keyFile, err = joinedHost()
+		return err
+	}
+	if o.portal == "" || o.id == "" || o.keyFile == "" {
+		return errors.New("-portal, -id and -key are required")
+	}
+	return nil
 }
 
 // checkPod checks the pod flags of -provider kube and sets the pod's image and shape from them.
