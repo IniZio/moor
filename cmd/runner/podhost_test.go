@@ -16,12 +16,14 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// podKubectl is a kubectl stand-in that notes each call in dir/log: the kind it applied, a wait, a forward and a
-// deletion. Its get prints dir/objects.json and its port-forward forwards port 43211, ending at once when dir/dies exists.
+// podKubectl is a kubectl stand-in that notes each call in dir/log: the kind it created, applied, patched or replaced,
+// a relabel, a wait, a forward and a deletion. A create fails as AlreadyExists when dir/exists exists. Its get prints dir/objects.json and its port-forward forwards port 43211, ending at once when dir/dies exists.
 const podKubectl = `#!/bin/sh
 d=$(dirname "$0")
 case "$*" in
-*" apply -f -"*) in=$(cat); echo "apply $(printf '%s\n' "$in" | grep -m1 '"kind"' | tr -d ' ",' | cut -d: -f2)" >> "$d/log" ;;
+*" create -f -"*|*" apply "*|*" patch "*|*" replace "*) in=$(cat); echo "$3 $(printf '%s\n' "$in" | grep -m1 '"kind"' | tr -d ' ",' | cut -d: -f2)" >> "$d/log"
+  if [ -e "$d/exists" ]; then echo 'Error from server (AlreadyExists): pods "moor-t1" already exists' >&2; exit 1; fi ;;
+*" label "*) shift 4; echo "label $*" >> "$d/log" ;;
 *" get pods,pvc "*) cat "$d/objects.json" ;;
 *" wait "*) echo wait >> "$d/log" ;;
 *" port-forward "*) echo forward >> "$d/log"; echo 'Forwarding from 127.0.0.1:43211 -> 2375'; [ -e "$d/dies" ] && exit 1; exec sleep 30 ;;
@@ -150,12 +152,12 @@ func podItem(kind, task, run, gen string, ready bool) string {
 		`","moor.run":"` + run + `","moor.gen":"` + gen + `"}},` + status + "}"
 }
 
-func TestPodHostUpAppliesClaimPodThenDocker(t *testing.T) {
+func TestPodHostUpCreatesClaimPodThenDocker(t *testing.T) {
 	f := newPodFake(t, podObjects())
 	if err := f.p.Up(context.Background(), runner.Box{Fence: wire.Fence{Task: "t1", Run: 2, Gen: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	want := "apply PersistentVolumeClaim\napply Pod\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
+	want := "create PersistentVolumeClaim\ncreate Pod\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -214,7 +216,7 @@ func TestPodHostStartRevivesHeldBoxParts(t *testing.T) {
 	if _, err := f.p.StartBox(context.Background(), wire.Fence{Task: "t1", Run: 2, Gen: 1}, domain.MainBox, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := "apply PersistentVolumeClaim\napply Pod\nwait\nforward\ndocker start t1\ndocker revive t1 held \n"
+	want := "create Pod\nwait\nforward\ndocker start t1\ndocker revive t1 held \n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -256,7 +258,7 @@ func TestPodHostDeadForwardIsOpenedAgain(t *testing.T) {
 	}
 }
 
-func TestPodHostStartReappliesMissingPod(t *testing.T) {
+func TestPodHostStartCreatesMissingPod(t *testing.T) {
 	f := newPodFake(t, podObjects(podItem("PersistentVolumeClaim", "t1", "2", "1", false)))
 	f.held = []runner.Held{heldParts("t1", "boxproxy", "exited", "relay", "exited", "box", "exited", "deskproxy", "exited", "desk", "exited")}
 	started, err := f.p.StartBox(context.Background(), wire.Fence{Task: "t1", Run: 2, Gen: 1}, domain.MainBox, nil, nil)
@@ -266,7 +268,7 @@ func TestPodHostStartReappliesMissingPod(t *testing.T) {
 	if started != domain.BoxStartedFromStop {
 		t.Fatalf("started %v", started)
 	}
-	want := "apply PersistentVolumeClaim\napply Pod\nwait\nforward\ndocker start t1\ndocker revive t1 desk\n"
+	want := "create Pod\nwait\nforward\ndocker start t1\ndocker revive t1 desk\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -403,5 +405,58 @@ func TestATaskPodsBoxAsksForNoKVMInEitherShape(t *testing.T) {
 		if c := o.podDocker("tcp://127.0.0.1:1", nil); !c.NoKVM {
 			t.Errorf("%v: the Box asks for /dev/kvm", shape)
 		}
+	}
+}
+
+// A runner restarted with a new pod image finds a task's pod still starting. Writing the pod again would change its
+// image, and the kubelet would restart the container mid start, so the runner only waits for it.
+func TestPodHostUpLeavesExistingPodStarting(t *testing.T) {
+	f := newPodFake(t, podObjects(podItem("Pod", "t1", "2", "1", false), podItem("PersistentVolumeClaim", "t1", "2", "1", false)))
+	f.p.pod.Image = "boxhost:new"
+	if err := f.p.Up(context.Background(), runner.Box{Fence: wire.Fence{Task: "t1", Run: 2, Gen: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "wait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"; f.log(t) != want {
+		t.Fatalf("calls\n%s\nwant\n%s", f.log(t), want)
+	}
+}
+
+func TestPodHostStartLeavesExistingPodStarting(t *testing.T) {
+	f := newPodFake(t, podObjects(podItem("Pod", "t1", "2", "1", false), podItem("PersistentVolumeClaim", "t1", "2", "1", false)))
+	f.p.pod.Image = "boxhost:new"
+	f.held = []runner.Held{heldParts("t1", "box", "exited", "deskproxy", "exited", "desk", "exited")}
+	if _, err := f.p.StartBox(context.Background(), wire.Fence{Task: "t1", Run: 2, Gen: 1}, domain.MainBox, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := "wait\nforward\ndocker start t1\ndocker revive t1 desk\n"; f.log(t) != want {
+		t.Fatalf("calls\n%s\nwant\n%s", f.log(t), want)
+	}
+}
+
+// A newer launch in a pod that is up names itself on the claim and pod by their labels only, so a later older launch is
+// still refused, and the pod's container keeps running.
+func TestPodHostUpNewerLaunchRelabelsExistingPod(t *testing.T) {
+	f := newPodFake(t, podObjects(podItem("Pod", "t1", "2", "1", true), podItem("PersistentVolumeClaim", "t1", "2", "1", false)))
+	if err := f.p.Up(context.Background(), runner.Box{Fence: wire.Fence{Task: "t1", Run: 3, Gen: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	want := "label pvc moor-t1 moor.gen=1 moor.run=3\nlabel pod moor-t1 moor.gen=1 moor.run=3\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
+	if got := f.log(t); got != want {
+		t.Fatalf("calls\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A pod another call created between the look and the create is left as it is.
+func TestPodHostUpCreateRaceLeavesPod(t *testing.T) {
+	f := newPodFake(t, podObjects())
+	if err := os.WriteFile(filepath.Join(f.dir, "exists"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.p.Up(context.Background(), runner.Box{Fence: wire.Fence{Task: "t1", Run: 2, Gen: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	want := "create PersistentVolumeClaim\ncreate Pod\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
+	if got := f.log(t); got != want {
+		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
 }
