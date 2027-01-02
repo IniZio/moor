@@ -176,7 +176,11 @@ func New(cfg Config) *Runner {
 	if cfg.CloneURL == "" {
 		cfg.CloneURL = DefaultCloneURL
 	}
-	return &Runner{cfg: cfg, jobs: map[string]*job{}, kept: map[string]bool{}, hub: hub{subs: map[chan wire.TaskWatchLine]struct{}{}}}
+	r := &Runner{cfg: cfg, jobs: map[string]*job{}, kept: map[string]bool{}, hub: hub{subs: map[chan wire.TaskWatchLine]struct{}{}}}
+	if t, ok := cfg.Host.(NoteTeller); ok {
+		t.TellNotes(func(f wire.Fence, phase, detail string) { r.send(r.job(f.Task), f, domain.NoteText(phase, detail)) })
+	}
+	return r
 }
 
 // Run links to the portal and serves it until ctx ends, redialling with backoff whenever the link

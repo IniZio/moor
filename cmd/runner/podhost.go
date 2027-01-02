@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -73,10 +76,12 @@ type podHost struct {
 	mu    sync.Mutex
 	conns map[string]*podConn // by the task that owns the pod
 	owner map[string]string   // task to the task whose pod it runs in, when not its own
+	back  map[string]bool     // tasks whose pod the cluster took and bringBack is making again
+	tell  func(f wire.Fence, phase, detail string)
 }
 
 func newPodHost(k kube.Kube, prefix string, pod kube.PodSpec, open func(addr string) (podDocker, error)) *podHost {
-	return &podHost{k: k, prefix: prefix, pod: pod, open: open, conns: map[string]*podConn{}, owner: map[string]string{}}
+	return &podHost{k: k, prefix: prefix, pod: pod, open: open, conns: map[string]*podConn{}, owner: map[string]string{}, back: map[string]bool{}}
 }
 
 // spec is the pod of the launch f.
@@ -173,6 +178,18 @@ func (s podState) fence() (wire.Fence, bool) {
 
 func (s podState) ready() bool { return s.pod != nil && s.pod.Ready }
 
+// podWanted on a claim is up from moor's creation of its pod until moor deletes it; an older runner's claim has none.
+const (
+	podWanted = "moor.pod"
+	podUp     = "up"
+	podDown   = "down"
+)
+
+// taken says the cluster took a pod moor wants, as a node drain deletes it or a kubelet eviction fails it.
+func (s podState) taken() bool {
+	return s.pvc != nil && s.pvc.Labels[podWanted] == podUp && (s.pod == nil || s.pod.Phase == "Failed")
+}
+
 // states are the pods and claims of the selector by the task they belong to.
 func (p *podHost) states(ctx context.Context, selector string) (map[string]podState, []string, error) {
 	objs, err := p.k.List(ctx, selector)
@@ -228,6 +245,11 @@ func (p *podHost) ensure(ctx context.Context, f wire.Fence) error {
 	}
 	if err := p.put(ctx, "pod", st.pod, s, kube.BoxPod(s)); err != nil {
 		return fmt.Errorf("the pod: %w", err)
+	}
+	if st.pod == nil && (st.pvc == nil || st.pvc.Labels[podWanted] != podUp) {
+		if err := p.k.Label(ctx, "pvc", s.Name(), map[string]string{podWanted: podUp}); err != nil {
+			return fmt.Errorf("mark the claim: %w", err)
+		}
 	}
 	if err := p.k.WaitReady(ctx, s.Name(), podReadyWait); err != nil {
 		return fmt.Errorf("wait for pod %s: %w", s.Name(), err)
@@ -288,6 +310,11 @@ func (p *podHost) Down(ctx context.Context, f wire.Fence) error {
 	}
 	p.drop(f.Task)
 	name := p.spec(f).Name()
+	if st.pvc != nil {
+		if err := p.markDown(ctx, name); err != nil {
+			return fmt.Errorf("down: %w", err)
+		}
+	}
 	if err := p.k.Delete(ctx, "pod", name); err != nil {
 		return fmt.Errorf("down: %w", err)
 	}
@@ -340,10 +367,21 @@ func (p *podHost) SleepBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 		}
 	}
 	p.drop(owner)
-	if err := p.k.Delete(ctx, "pod", p.spec(wire.Fence{Task: owner}).Name()); err != nil {
+	pod := p.spec(wire.Fence{Task: owner}).Name()
+	if err := p.markDown(ctx, pod); err != nil {
+		return runner.Slept{}, fmt.Errorf("sleep the Box: %w", err)
+	}
+	if err := p.k.Delete(ctx, "pod", pod); err != nil {
 		return runner.Slept{}, fmt.Errorf("sleep the Box: %w", err)
 	}
 	return runner.Slept{}, nil
+}
+
+func (p *podHost) markDown(ctx context.Context, name string) error {
+	if err := p.k.Label(ctx, "pvc", name, map[string]string{podWanted: podDown}); err != nil {
+		return fmt.Errorf("mark the claim: %w", err)
+	}
+	return nil
 }
 
 // stopIn stops the Box in owner's pod and says whether another Box still runs there.
@@ -440,6 +478,13 @@ func (p *podHost) List(ctx context.Context) ([]runner.Held, error) {
 	var out []runner.Held
 	for _, task := range order {
 		st := all[task]
+		if st.taken() {
+			p.bringBack(st)
+		}
+		if p.bringing(task) {
+			out = append(out, st.listed(partRestarting))
+			continue
+		}
 		if !st.ready() {
 			out = append(out, st.asleep())
 			continue
@@ -457,13 +502,113 @@ func (p *podHost) List(ctx context.Context) ([]runner.Held, error) {
 }
 
 // asleep is the launch the pod or claim names, every part missing.
-func (s podState) asleep() runner.Held {
+func (s podState) asleep() runner.Held { return s.listed(runner.Missing) }
+
+// partRestarting is Docker's word for a part on its way back, on which no tick of the portal acts.
+const partRestarting = "restarting"
+
+func (s podState) listed(state string) runner.Held {
 	f, _ := s.fence()
 	h := runner.Held{Fence: f}
 	for _, part := range (docker.Task{Key: keyOf(f)}).Missing() {
-		h.Parts = append(h.Parts, runner.Part{Name: string(part), State: runner.Missing})
+		h.Parts = append(h.Parts, runner.Part{Name: string(part), State: state})
 	}
 	return h
+}
+
+// TellNotes gives the host the runner's way to tell a note of a launch outside any call.
+func (p *podHost) TellNotes(tell func(f wire.Fence, phase, detail string)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.tell = tell
+}
+
+func (p *podHost) bringing(task string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.back[task]
+}
+
+// bringBack runs recreate once at a time per task; List shows its parts restarting meanwhile, so no tick fails it.
+func (p *podHost) bringBack(st podState) {
+	f, _ := st.fence()
+	p.mu.Lock()
+	if p.back[f.Task] {
+		p.mu.Unlock()
+		return
+	}
+	p.back[f.Task] = true
+	p.mu.Unlock()
+	go func() {
+		defer func() {
+			p.mu.Lock()
+			delete(p.back, f.Task)
+			p.mu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*podReadyWait)
+		defer cancel()
+		if err := p.recreate(ctx, st, f); err != nil {
+			slog.Warn("a pod the cluster took was not made again", "task", f.Task, "err", err)
+		}
+	}()
+}
+
+// recreate makes the pod again and starts a held Box's parts as a wake does; a desk is left to the portal's revive.
+func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error {
+	p.drop(f.Task)
+	if st.pod != nil {
+		if err := p.k.Delete(ctx, "pod", st.pod.Name); err != nil {
+			return fmt.Errorf("delete the failed pod: %w", err)
+		}
+	}
+	if err := p.ensure(ctx, f); err != nil {
+		return err
+	}
+	if detail, ok := p.woke(ctx, p.spec(f).Name()); ok {
+		p.mu.Lock()
+		tell := p.tell
+		p.mu.Unlock()
+		if tell != nil {
+			tell(f, domain.PhaseMoved, detail)
+		}
+	}
+	d, err := p.docker(ctx, f.Task)
+	if err != nil {
+		return err
+	}
+	held, err := d.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list: %w", inPod(err))
+	}
+	if slices.ContainsFunc(held, func(h runner.Held) bool {
+		return h.Fence.Task == f.Task && slices.ContainsFunc(h.Parts, func(part runner.Part) bool { return part.Name == string(docker.Desk) })
+	}) {
+		return nil
+	}
+	return inPod(p.revive(ctx, d, f, domain.MainBox, nil))
+}
+
+const wakeFile = "/var/lib/moor/wake.json"
+
+// woke is the PhaseMoved detail from the wake file moor-vmhost writes; a boxhost pod writes none and keeps no process.
+func (p *podHost) woke(ctx context.Context, name string) (string, bool) {
+	out, err := p.k.Exec(ctx, name, "cat", wakeFile)
+	if err != nil {
+		if strings.Contains(err.Error(), "No such file") {
+			return domain.MovedDetail(false, ""), true
+		}
+		slog.Warn("the wake file was not read", "pod", name, "err", err)
+		return "", false
+	}
+	var w struct {
+		Restored bool   `json:"restored"`
+		Reason   string `json:"reason"`
+	}
+	if err := json.Unmarshal([]byte(out), &w); err != nil {
+		slog.Warn("the wake file was not read", "pod", name, "err", err)
+		return "", false
+	}
+	return domain.MovedDetail(w.Restored, w.Reason), true
 }
 
 // listPod is the tasks the Docker of owner's pod holds, each then routed to that pod.

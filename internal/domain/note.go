@@ -127,7 +127,20 @@ const (
 	// PhaseRevived says moor started the exited containers of a task with a session again as they were, after its
 	// machine restarted. Its detail is RevivedWords, and its time is when the revive went in.
 	PhaseRevived = "revived"
+	// PhaseMoved says the runner made again a Box pod the cluster took. Its detail is MovedDetail.
+	PhaseMoved = "box moved"
 )
+
+// MovedDetail says whether the pod's VM restored its processes, and why not when the pod said.
+func MovedDetail(restored bool, reason string) string {
+	switch {
+	case restored:
+		return "processes kept"
+	case reason == "":
+		return "processes restarted"
+	}
+	return "processes restarted: " + reason
+}
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.
 const ReasonAnsweredInSession = "answered in the session; no new version"

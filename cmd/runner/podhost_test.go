@@ -26,6 +26,7 @@ case "$*" in
 *" label "*) shift 4; echo "label $*" >> "$d/log" ;;
 *" get pods,pvc "*) cat "$d/objects.json" ;;
 *" wait "*) echo wait >> "$d/log" ;;
+*" exec "*) echo "exec $4" >> "$d/log"; cat "$d/wake.json" ;;
 *" port-forward "*) echo forward >> "$d/log"; echo 'Forwarding from 127.0.0.1:43211 -> 2375'; [ -e "$d/dies" ] && exit 1; exec sleep 30 ;;
 *" delete "*) echo "delete $4 $5" >> "$d/log" ;;
 esac
@@ -157,7 +158,7 @@ func TestPodHostUpCreatesClaimPodThenDocker(t *testing.T) {
 	if err := f.p.Up(context.Background(), runner.Box{Fence: wire.Fence{Task: "t1", Run: 2, Gen: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	want := "create PersistentVolumeClaim\ncreate Pod\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
+	want := "create PersistentVolumeClaim\ncreate Pod\nlabel pvc moor-t1 moor.pod=up\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -185,7 +186,7 @@ func TestPodHostSleepDeletesPodKeepsClaim(t *testing.T) {
 	if slept != (runner.Slept{}) {
 		t.Fatalf("slept %+v, want nothing held", slept)
 	}
-	want := "forward\ndocker stop t1\ndelete pod moor-t1\n"
+	want := "forward\ndocker stop t1\nlabel pvc moor-t1 moor.pod=down\ndelete pod moor-t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -205,7 +206,7 @@ func TestPodHostSleepKeepsPodWhileAnotherBoxRuns(t *testing.T) {
 	if _, err := f.p.SleepBox(context.Background(), fence, other); err != nil {
 		t.Fatal(err)
 	}
-	if want := "forward\ndocker stop t1\ndocker stop t1\ndelete pod moor-t1\n"; f.log(t) != want {
+	if want := "forward\ndocker stop t1\ndocker stop t1\nlabel pvc moor-t1 moor.pod=down\ndelete pod moor-t1\n"; f.log(t) != want {
 		t.Fatalf("calls\n%s\nwant\n%s", f.log(t), want)
 	}
 }
@@ -216,7 +217,7 @@ func TestPodHostStartRevivesHeldBoxParts(t *testing.T) {
 	if _, err := f.p.StartBox(context.Background(), wire.Fence{Task: "t1", Run: 2, Gen: 1}, domain.MainBox, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := "create Pod\nwait\nforward\ndocker start t1\ndocker revive t1 held \n"
+	want := "create Pod\nlabel pvc moor-t1 moor.pod=up\nwait\nforward\ndocker start t1\ndocker revive t1 held \n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -268,7 +269,7 @@ func TestPodHostStartCreatesMissingPod(t *testing.T) {
 	if started != domain.BoxStartedFromStop {
 		t.Fatalf("started %v", started)
 	}
-	want := "create Pod\nwait\nforward\ndocker start t1\ndocker revive t1 desk\n"
+	want := "create Pod\nlabel pvc moor-t1 moor.pod=up\nwait\nforward\ndocker start t1\ndocker revive t1 desk\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -279,7 +280,7 @@ func TestPodHostDownDeletesPodAndClaim(t *testing.T) {
 	if err := f.p.Down(context.Background(), wire.Fence{Task: "t1", Run: 2, Gen: 1}); err != nil {
 		t.Fatal(err)
 	}
-	want := "forward\ndocker down t1\ndelete pod moor-t1\ndelete pvc moor-t1\n"
+	want := "forward\ndocker down t1\nlabel pvc moor-t1 moor.pod=down\ndelete pod moor-t1\ndelete pvc moor-t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
@@ -455,8 +456,113 @@ func TestPodHostUpCreateRaceLeavesPod(t *testing.T) {
 	if err := f.p.Up(context.Background(), runner.Box{Fence: wire.Fence{Task: "t1", Run: 2, Gen: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	want := "create PersistentVolumeClaim\ncreate Pod\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
+	want := "create PersistentVolumeClaim\ncreate Pod\nlabel pvc moor-t1 moor.pod=up\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
+	}
+}
+
+func wantedClaim(wanted string) string {
+	return strings.Replace(podItem("PersistentVolumeClaim", "t1", "2", "1", false), `"moor.task"`, `"moor.pod":"`+wanted+`","moor.task"`, 1)
+}
+
+type told struct {
+	fence         wire.Fence
+	phase, detail string
+}
+
+func listTaken(t *testing.T, f *podFake) (runner.Held, told) {
+	t.Helper()
+	notes := make(chan told, 1)
+	f.p.TellNotes(func(fence wire.Fence, phase, detail string) { notes <- told{fence, phase, detail} })
+	held, err := f.p.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(held) != 1 {
+		t.Fatalf("held %+v, want the taken launch", held)
+	}
+	select {
+	case n := <-notes:
+		for f.p.bringing("t1") {
+			time.Sleep(10 * time.Millisecond)
+		}
+		return held[0], n
+	case <-time.After(10 * time.Second):
+		t.Fatalf("no note; calls\n%s", f.log(t))
+	}
+	return runner.Held{}, told{}
+}
+
+func TestPodHostListMakesAgainAPodTheClusterTook(t *testing.T) {
+	f := newPodFake(t, podObjects(wantedClaim("up")))
+	if err := os.WriteFile(filepath.Join(f.dir, "wake.json"), []byte(`{"restored":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.held = []runner.Held{heldParts("t1", "boxproxy", "running", "relay", "running", "box", "running")}
+	held, n := listTaken(t, f)
+	for _, p := range held.Parts {
+		if p.State != "restarting" {
+			t.Fatalf("part %+v, want restarting while the pod comes back", p)
+		}
+	}
+	if n != (told{wire.Fence{Task: "t1", Run: 2, Gen: 1}, domain.PhaseMoved, "processes kept"}) {
+		t.Fatalf("told %+v", n)
+	}
+	want := "create Pod\nwait\nexec moor-t1\nforward\ndocker revive t1 held \n"
+	if got := f.log(t); got != want {
+		t.Fatalf("calls\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestPodHostTakenPodTellsWhyItsProcessesRestarted(t *testing.T) {
+	f := newPodFake(t, podObjects(wantedClaim("up")))
+	if err := os.WriteFile(filepath.Join(f.dir, "wake.json"), []byte(`{"restored":false,"reason":"snapshot abandoned for time"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, n := listTaken(t, f); n.detail != "processes restarted: snapshot abandoned for time" {
+		t.Fatalf("told %+v", n)
+	}
+}
+
+func TestPodHostTakenBoxhostPodKeptNoProcess(t *testing.T) {
+	f := newPodFake(t, podObjects(wantedClaim("up")))
+	if _, n := listTaken(t, f); n.detail != "processes restarted" {
+		t.Fatalf("told %+v", n)
+	}
+}
+
+func TestPodHostTakenTaskPodLeavesItsDeskToTheRevive(t *testing.T) {
+	f := newPodFake(t, podObjects(wantedClaim("up")))
+	f.held = []runner.Held{heldParts("t1", "box", "exited", "desk", "exited")}
+	listTaken(t, f)
+	if got := f.log(t); strings.Contains(got, "revive") {
+		t.Fatalf("calls\n%s\nwant the desk left for the portal's revive", got)
+	}
+}
+
+func TestPodHostListLeavesAPodMoorDeleted(t *testing.T) {
+	for _, claim := range []string{wantedClaim("down"), podItem("PersistentVolumeClaim", "t1", "2", "1", false)} {
+		f := newPodFake(t, podObjects(claim))
+		held, err := f.p.List(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(held) != 1 || held[0].Parts[0].State != runner.Missing {
+			t.Fatalf("held %+v, want asleep", held)
+		}
+		time.Sleep(50 * time.Millisecond)
+		if got := f.log(t); got != "" {
+			t.Fatalf("a slept pod made calls\n%s", got)
+		}
+	}
+}
+
+func TestPodHostListMakesAgainAFailedPod(t *testing.T) {
+	failed := strings.Replace(podItem("Pod", "t1", "2", "1", false), `"phase":"Running"`, `"phase":"Failed"`, 1)
+	f := newPodFake(t, podObjects(failed, wantedClaim("up")))
+	listTaken(t, f)
+	if got := f.log(t); !strings.HasPrefix(got, "delete pod moor-t1\nwait\n") {
+		t.Fatalf("calls\n%s\nwant the failed pod deleted first", got)
 	}
 }
