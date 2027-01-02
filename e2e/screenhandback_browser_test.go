@@ -101,11 +101,10 @@ func TestAScreenTakenOnTheReplicaWithoutTheLinkIsHandedBackOnce(t *testing.T) {
 	eventually(t, 30*time.Second, "a redraw of the page", func() bool { return g.ab("eval", "window.__redraws") != "0" })
 	g.shows(t, "You have the screen.", "Hand back", "screen-handback-stuck.png")
 	g.clickDisplay(t)
-	if got := g.count(); got != "1" {
-		t.Fatalf("Mia's click while she holds the screen counted %s, want 1", got)
-	}
+	eventually(t, 30*time.Second, "Mia's click counted while she holds the screen", func() bool { return g.count() == "1" })
 
 	g.ab("click", "#screenhand")
+	g.shows(t, "You are watching the agent's screen.", "Take over", "")
 	time.Sleep(5 * time.Second)
 	g.rowsAre(t, 1, 1)
 	g.shows(t, "You are watching the agent's screen.", "Take over", "")
@@ -117,17 +116,28 @@ func TestAScreenTakenOnTheReplicaWithoutTheLinkIsHandedBackOnce(t *testing.T) {
 	l.cancel(t)
 }
 
+// clickTwice clicks the strip's button twice in one turn of the page, so no answer lands between the clicks, and returns
+// how many take overs the page asked for.
+const clickTwice = `(() => {
+	const send = window.fetch;
+	let takes = 0;
+	window.fetch = (to, ...rest) => { if (String(to).includes("saw=take")) takes++; return send(to, ...rest); };
+	const hand = document.querySelector("#screenhand");
+	hand.click();
+	hand.click();
+	window.fetch = send;
+	return takes;
+})()`
+
 // A second click on Take over while the first take over is in flight takes nothing again and hands nothing back.
 func TestASecondClickOnTakeOverInFlightKeepsTheOneTakeOver(t *testing.T) {
 	l := newLazyTask(t, lazyOpts{})
 	g := newHandRig(t, l, l.pt.addr)
 
-	g.ab("click", "#screenhand")
-	time.Sleep(600 * time.Millisecond)
-	if got := g.ab("get", "text", "#screenhand"); got != "Take over" {
-		t.Fatalf("0.6 s after Take over the button reads %q: the take over was not in flight", got)
+	if takes := g.ab("eval", clickTwice); takes != "1" {
+		t.Errorf("two clicks on Take over asked for %s take overs, want 1", takes)
 	}
-	g.ab("click", "#screenhand")
+	g.shows(t, "You have the screen.", "Hand back", "")
 	time.Sleep(5 * time.Second)
 	g.rowsAre(t, 1, 0)
 	g.shows(t, "You have the screen.", "Hand back", "")
