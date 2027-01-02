@@ -42,6 +42,7 @@ func TestARepositoryWhoseStateWentUnusedIsNotPreparedAgainUntilItsNextTask(t *te
 		r.svc.Wait()
 		r.built(m, "")
 	}
+	r.mem.Ran(shop, "m1", r.clock.Now())
 	r.clock.Advance(domain.WarmKeepUnused + time.Hour)
 	r.mem.Ran(shop, "m2", r.clock.Now().Add(-time.Hour))
 	r.tidy("m1", false, &removal{})
