@@ -88,19 +88,19 @@ build() {
 	pass "build: kproof-runner, kproof-$podimg, kproof-portal and postgres:17 in the node"
 }
 
-helm_portal() { # the task images, box-pod among them, come from ghcr at KP_TASK_TAG
+helm_portal() { # helm_portal <runner id or empty>: the task images, box-pod among them, come from ghcr at KP_TASK_TAG
 	ia=ghcr.io/inizio/moor tag=${KP_TASK_TAG:?set KP_TASK_TAG to a release that publishes the task images}
 	pod=-pod; [ "$shape" != vm ] || pod=
-	set -- portal "$root/deploy/chart" -n "$ns" --wait=false --timeout 4m --set image.repository=kproof-portal --set image.tag=dev \
+	set -- portal "$root/deploy/chart" -n "$ns" --wait="$([ -n "$1" ] && echo false || echo true)" --timeout 4m --set image.repository=kproof-portal --set image.tag=dev \
 		--set image.pullPolicy=Never --set replicaCount=1 --set podDisruptionBudget.enabled=false --set service.type=NodePort \
 		--set service.nodePort=30080 --set portal.userHeader=X-Forwarded-Email --set portal.publicURL=http://portal.$ns.svc \
 		--set secrets.existingSecret=portal-secrets \
 		--set-string portal.runnerArgs="-box-image $ia-box$pod:$tag -desk-image $ia-desk$pod:$tag -relay-image $ia-relay:$tag -proxy-image $ia-proxy:$tag" \
 		--set-json 'extraEnv=[{"name":"PORTAL_CPU_FLOOR","value":"0"},{"name":"PORTAL_SWAP_FLOOR","value":"0"}]' \
-		--set runner.enabled=true --set runner.image.repository=kproof-runner \
+		--set runner.enabled="$([ -n "$1" ] && echo true || echo false)" --set runner.image.repository=kproof-runner \
 		--set runner.image.tag=dev --set runner.image.pullPolicy=Never --set runner.boxhostImage=kproof-boxhost:dev --set runner.podShape="$shape" \
 		--set runner.vmhostImage=kproof-vmhost:dev --set runner.slots=1 \
-		--set runner.portal=http://portal.$ns.svc --set runner.name=kproof \
+		--set runner.portal=http://portal.$ns.svc --set-string runner.id="$1" --set runner.joinSecret=kproof-join --set runner.name=kproof \
 		--set-json 'runner.extraArgs=["-pod-memory","6Gi","-pod-cpu","2","-pod-storage","15Gi"]'
 	helm upgrade --install "$@" >/dev/null
 }
@@ -121,22 +121,19 @@ deploy() {
 	kb create role moor-runner-exec --verb=create,get --resource=pods/exec,pods/portforward 2>/dev/null || true
 	kb create rolebinding moor-runner --role=moor-runner --serviceaccount=$ns:moor-runner 2>/dev/null || true
 	kb create rolebinding moor-runner-exec --role=moor-runner-exec --serviceaccount=$ns:moor-runner 2>/dev/null || true
-	helm_portal
-	timeout 120 sh -c "until curl -fsS -o /dev/null $web/readyz; do sleep 2; done" || fail "deploy: portal not reachable on $web"
-	# The chart's join init container asks the portal to add the host and prints the address to approve, as an owner
-	# reads it with kubectl logs. A claim that already holds a key skips the join, and so the approval.
-	timeout 180 sh -c "until kubectl -n $ns logs deploy/moor-runner -c join 2>/dev/null | grep -q 'approve to add' ||
-		kubectl -n $ns rollout status deploy/moor-runner --timeout=1s >/dev/null 2>&1; do sleep 2; done" ||
-		{ kn logs deploy/moor-runner -c join --tail=20 || true; fail "deploy: the join printed no address to approve"; }
-	ask=$(kn logs deploy/moor-runner -c join 2>/dev/null | grep 'approve to add' || true)
-	if [ -n "$ask" ]; then
-		say "join: $ask"
-		code=$(echo "$ask" | sed -n 's/.*[?&]code=\([A-Za-z0-9-]*\).*/\1/p')
-		[ -n "$code" ] || fail "deploy: no code in $ask"
-		curl -fsS -o /dev/null -X POST -H "$hdr" --data-urlencode "code=$code" "$web/signin/device/approve" || fail "deploy: approving $code"
+	id=$(cat "$KP_DIR/runner-id" 2>/dev/null || true)
+	if [ -z "$id" ]; then
+		helm_portal ""
+		timeout 60 sh -c "until curl -fsS -o /dev/null $web/readyz; do sleep 2; done" || fail "deploy: portal not reachable on $web"
+		add=$(curl -fsS -X POST -H "$hdr" -H 'Accept: application/json' "$web/api/hosts")
+		id=$(echo "$add" | sed -n 's/.* -id \([^ "]*\).*/\1/p'); tok=$(echo "$add" | sed -n 's/.* -token \([^ "]*\).*/\1/p')
+		{ [ -n "$id" ] && [ -n "$tok" ]; } || fail "deploy: no join command in $add"
+		# The chart's join init container reads the token from this Secret and writes the key to the runner's claim.
+		kn create secret generic kproof-join --from-literal=token="$tok" --dry-run=client -o yaml | kn apply -f - >/dev/null
+		echo "$id" >"$KP_DIR/runner-id"
 	fi
+	helm_portal "$id"
 	kn rollout status deploy/moor-runner --timeout=180s >/dev/null
-	id=$(curl -fsS -H "$hdr" -H 'Accept: application/json' "$web/api/hosts" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p' | head -1)
 	timeout 120 sh -c "until curl -fsS -H '$hdr' -H 'Accept: application/json' $web/api/hosts | grep -q '\"state\":\"linked\"'; do sleep 3; done" ||
 		{ kn logs deploy/moor-runner --tail=30; curl -sS -H "$hdr" -H 'Accept: application/json' "$web/api/hosts" | head -c 800; fail "deploy: runner $id not online"; }
 	pass "deploy: portal and runner $id linked ($(kn get pods -o name | tr '\n' ' '))"
