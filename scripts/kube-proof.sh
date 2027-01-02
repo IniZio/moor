@@ -234,6 +234,20 @@ move() {
 		pass "move: $p hibernated, $q restored, counter $before then $after, docker answers, egress $net"
 	fi
 }
+trim() {
+	[ "$shape" = vm ] || fail "trim: KPROOF_SHAPE=vm only"
+	p=$(pod name | cut -d/ -f2)
+	used() { kb exec "$p" -- du -m /var/lib/moor/rootfs.ext4 | cut -f1; }
+	claim() { kb exec "$p" -- df -BM --output=used /var/lib/moor | tail -1 | tr -dc 0-9; }
+	inbox() { o=$(mcp box_exec '{"name":"kp","command":"'"$1"'","wait_seconds":120}'); echo "$o" | grep -q "$2" || fail "trim: $o"; }
+	kb exec "$p" -- moor-vmhost trim; a=$(used) ca=$(claim)
+	inbox 'dd if=/dev/urandom of=big bs=1M count=3072 2>/dev/null; sync; stat -c size=%s big' size=3221225472; b=$(used) cb=$(claim)
+	inbox 'rm big; sync; echo gone' gone; sleep 6; c=$(used)
+	kb exec "$p" -- moor-vmhost trim; d=$(used) cd=$(claim)
+	say "rootfs.ext4 MiB on the claim: before $a, 3 GiB written $b, deleted $c, trimmed $d; claim used MiB $ca, $cb, $cd; file size $(kb exec "$p" -- stat -c %s /var/lib/moor/rootfs.ext4)"
+	{ [ $((b - a)) -gt 2900 ] && [ $((c - a)) -gt 2900 ] && [ $((d - a)) -lt 300 ]; } || fail "trim: the disk file did not grow and fall back"
+	pass "trim: the disk file grew $((b - a)) MiB and fell back to $((d - a)) MiB over its start"
+}
 evict() {
 	p=$(pod name | cut -d/ -f2); t=$(date +%s)
 	kb delete pod "$p" --wait=true >/dev/null; say "deleted pod $p in $(($(date +%s) - t)) s, claim moor.pod=$(kb get pvc "$p" -o jsonpath='{.metadata.labels.moor\.pod}')"
@@ -262,7 +276,7 @@ clean() {
 
 case ${1:-all} in
 _state) state ;;
-build) build ;; runner) runner_image; kn rollout restart deploy/moor-runner >/dev/null; kn rollout status deploy/moor-runner --timeout=120s ;; deploy) deploy ;; box) box ;; move) move ;; evict) evict ;; sleep) sleepb ;; wake) wake ;; down) down ;; clean) clean ;;
+build) build ;; runner) runner_image; kn rollout restart deploy/moor-runner >/dev/null; kn rollout status deploy/moor-runner --timeout=120s ;; deploy) deploy ;; box) box ;; move) move ;; trim) trim ;; evict) evict ;; sleep) sleepb ;; wake) wake ;; down) down ;; clean) clean ;;
 all) build; deploy; box; sleepb; wake; down ;;
-*) echo "usage: kube-proof.sh all|build|deploy|box|move|evict|sleep|wake|down|clean" >&2; exit 2 ;;
+*) echo "usage: kube-proof.sh all|build|deploy|box|move|trim|evict|sleep|wake|down|clean" >&2; exit 2 ;;
 esac

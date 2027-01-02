@@ -189,7 +189,11 @@ func sshStdio(ctx context.Context, args []string, env Env) error {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP, syscall.SIGTERM)
 	defer stop()
 	signal.Ignore(syscall.SIGPIPE)
-	return carrier{env: env, box: fs.Arg(0), dial: dial, signer: signer, wait: sshWait, now: time.Now, bye: sshBye}.run(ctx)
+	err = carrier{env: env, box: fs.Arg(0), dial: dial, signer: signer, wait: sshWait, now: time.Now, bye: sshBye}.run(ctx)
+	if ctx.Err() != nil {
+		return nil //nolint:nilerr // a hang-up is how ssh ends this, whatever it cut short
+	}
+	return err
 }
 
 // wsConn ends its websocket at once on Close, as a cut transport needs no close handshake; Conn.Close closes it

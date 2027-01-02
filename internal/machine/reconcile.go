@@ -423,7 +423,7 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 	case l.Part == wire.SessionPart && l.State == wire.SessionFinished:
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.HarnessExited, Run: l.Run, Text: l.Text})
 	case l.Part == wire.SessionPart:
-		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.PartsUp, Run: l.Run, Text: h.upText()})
+		h.sessionUp(ctx, l)
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Blocked, Run: l.Run, Text: blockedScreen(l)})
 		switch {
 		case l.State == wire.SessionWorking:

@@ -64,8 +64,12 @@ func diskTarget(free, existing int64) int64 {
 	return max(target, existing)
 }
 
-// volumeRoom is the bytes the disk file may span on dir's volume: what is free plus what the file already holds.
+// volumeRoom is the bytes the disk file may span on dir's volume: what is free plus what the file already holds. The
+// sync comes first, so a hole the guest punched is free by then. ext4 counts it free at once.
 func volumeRoom(dir, disk string) (int64, error) {
+	if err := syncVolume(dir); err != nil {
+		return 0, err
+	}
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(dir, &fs); err != nil {
 		return 0, fmt.Errorf("statfs: %w", err)
@@ -162,7 +166,7 @@ func vmArgs(cfg config, disk, api, vsock string) []string {
 		"--api-socket", "path=" + api,
 		"--kernel", cfg.kernel,
 		"--cmdline", "console=ttyS0 quiet root=/dev/vda rw init=/sbin/moor-init " + dnsArgs(read("/etc/resolv.conf")),
-		"--disk", "path=" + disk + ",image_type=raw,direct=on",
+		"--disk", "id=" + diskID + ",path=" + disk + ",image_type=raw,direct=on",
 		"--cpus", "boot=" + strconv.Itoa(cfg.cpus),
 		"--memory", "size=" + cfg.memory + ",prefault=on",
 		"--net", "tap=" + tap + ",mac=52:54:00:12:34:56",
