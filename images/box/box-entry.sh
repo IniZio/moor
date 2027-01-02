@@ -56,7 +56,8 @@ for kv in PATH=/opt/mise/shims:/opt/mise/gobin:/usr/local/bin:/usr/bin:/bin:/usr
   NODE_USE_ENV_PROXY=1 \
   SSL_CERT_FILE=$SSL_CERT_FILE \
   NODE_EXTRA_CA_CERTS=$NODE_EXTRA_CA_CERTS \
-  REQUESTS_CA_BUNDLE=$REQUESTS_CA_BUNDLE; do
+  REQUESTS_CA_BUNDLE=$REQUESTS_CA_BUNDLE \
+  GIT_SSL_CAINFO=$SSL_CERT_FILE; do
   put "${kv%%=*}" "${kv#*=}"
 done >$HOME/.ssh/session-env.new
 for n in $BOX_ENV; do eval "put $n \"\$$n\""; done >>$HOME/.ssh/session-env.new

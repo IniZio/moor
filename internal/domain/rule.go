@@ -52,7 +52,7 @@ var (
 	pathText = regexp.MustCompile(`^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$`)
 	envName  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	reserved = []string{
-		"HTTPS_PROXY", "HTTP_PROXY", "YARN_HTTPS_PROXY", "YARN_HTTP_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "BOX_DNS", "DOCKER_TLS_CERTDIR", "BOX_ENV", "PATH", "HOME", "DOCKER_HOST",
+		"HTTPS_PROXY", "HTTP_PROXY", "YARN_HTTPS_PROXY", "YARN_HTTP_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "BOX_DNS", "DOCKER_TLS_CERTDIR", "BOX_ENV", "PATH", "HOME", "DOCKER_HOST",
 		"TASK_PROMPT", "MOOR_HARNESS", "BOX_SSH", "HARNESS_BOX_SSH", "MOOR_PORTAL", "MOOR_TASK", "MOOR_TASK_TOKEN", "TMPDIR", "SHELL",
 	}
 	entryHelp = `an entry is "METHODS /path", methods split by | such as GET|POST, and a path where * is one segment, ** any, {repo} the task's repository and {allowed} any allowed one`
