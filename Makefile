@@ -288,7 +288,6 @@ TEST_IMAGES = $(IMAGES) $(if $(RUN),,$(shell { [ -z '$(SHARD)' ] || sh scripts/t
 test-docker: guard-test-docker
 	@$(HOST_SLOT) test-docker-held
 test-docker-held: IMAGE_TAG = $(TEST_IMAGE_TAG)
-# A moor Box's Docker is rootless, so its task images take the small ids and the tests link the same uid in.
 ROOTLESS = $(findstring rootless,$(shell docker info --format '{{.SecurityOptions}}' 2>/dev/null))
 test-docker-held: BUILD_FLAGS += $(if $(ROOTLESS),$(SMALL_IDS))
 test-docker-held: $(CSS)
