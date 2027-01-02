@@ -3,6 +3,8 @@
 package e2e
 
 import (
+	_ "embed"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -16,10 +18,20 @@ const htmxBusy = `.htmx-added, .htmx-settling, .htmx-swapping, .htmx-request`
 // presses are the agent-browser commands that act on the page, which wait for htmx to settle it first.
 var presses = map[string]bool{"click": true, "press": true, "fill": true, "keyboard": true}
 
+// termLogProbe is the init script every session loads: it records each add and remove of the terminal elements, with
+// a stack, and the last stream messages and swaps, so a failed run says what took a terminal off the page.
+//
+//go:embed termlog_probe.js
+var termLogProbe string
+
 // agentBrowser drives the agent-browser session, closed when t ends, with flags after the session name.
 func agentBrowser(t *testing.T, session string, flags ...string) func(args ...string) string {
 	t.Helper()
-	cmd := append([]string{"agent-browser", "--session", session}, flags...)
+	probe := filepath.Join(t.TempDir(), "termlog_probe.js")
+	if err := os.WriteFile(probe, []byte(termLogProbe), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := append([]string{"agent-browser", "--session", session, "--init-script", probe}, flags...)
 	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
 	keepWhatBrowserSaw(t, session)
 	return func(args ...string) string {
@@ -49,6 +61,8 @@ var sawProbes = [][2]string{
 	{"focus", "String(document.hasFocus())"},
 	{"strips", `[...document.querySelectorAll(".mo-term-keys")].map(e => e.id + ": " + e.innerText).join("\n")`},
 	{"terminals", `[...document.querySelectorAll(".xterm-rows")].map(e => e.id + ": " + e.innerText).join("\n")`},
+	{"term log", `JSON.stringify(window.__termLog || JSON.parse(sessionStorage.getItem("__termLog") || "null") || "probe not installed")`},
+	{"stream log", `JSON.stringify(window.__sseLog || JSON.parse(sessionStorage.getItem("__sseLog") || "null") || "probe not installed")`},
 }
 
 // keepWhatBrowserSaw, when t fails, prints the session's page facts, tabs and console and saves its screenshot. It is
