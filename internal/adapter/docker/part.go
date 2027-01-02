@@ -95,6 +95,7 @@ func (d *Docker) trustArgs(l layout, ca string) []string {
 	return []string{
 		"-v", d.name(l.spec.Key.Task, ca) + ":/ca:ro", "-e", "SSL_CERT_FILE=/ca/bundle.pem",
 		"-e", "NODE_EXTRA_CA_CERTS=/ca/ca.crt", "-e", "REQUESTS_CA_BUNDLE=/ca/bundle.pem",
+		"-e", "GIT_SSL_CAINFO=/ca/bundle.pem",
 	}
 }
 

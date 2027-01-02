@@ -123,7 +123,8 @@ and checksum.
   intercepts every allowed HTTPS host, so a rule's paths and its credential hold for every client. Only a sibling
   Box is reached undecrypted. Its certificate lands in a volume the Box or desk mounts read-only at `/ca`.
 - **The Box's tools trust the proxy with no settings.** `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS` and `REQUESTS_CA_BUNDLE`
-  cover curl, gh, Go, Node, npm, Python, pip and uv. Debian's git links GnuTLS libcurl, which reads only the system store.
+  cover curl, gh, Go, Node, npm, Python, pip and uv. `GIT_SSL_CAINFO` covers a git from mise or conda, which names its own
+  certificates in its config. Debian's git links GnuTLS libcurl, which reads only the system store.
   So the Box's entry script adds `/ca/ca.crt` to the system store at start. A JDK installed with `apt-get` builds its own store
   from it. That hook needs root, so the script runs `update-ca-certificates` under `unshare -r`. The file name carries the
   certificate's hash, so a Box from a warm image takes its own proxy's certificate. The Java store keeps earlier ones,
