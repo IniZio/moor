@@ -8,8 +8,9 @@
 //     opening (hello creates a session, resume finds one) and checks its
 //     resume.Proof. A refusal is a close frame whose payload says why.
 //   - session: the public key and Box name recorded at create, the highest
-//     attach number accepted, how many transports are attached, and the awake
-//     time it has spent detached.
+//     attach number accepted, how many transports are attached, when it lost
+//     its last one, when sshd closed, and the awake time it has spent detached,
+//     in all and since sshd closed.
 package sshrelay
 
 import (
@@ -27,6 +28,10 @@ import (
 
 const (
 	DefaultKeep = 12 * time.Hour
+	// Linger is the awake time a detached session lasts once sshd has closed:
+	// a client that was cut can still resume and read the last bytes, and one
+	// that ssh killed does not hold its slot.
+	Linger      = time.Minute
 	DefaultTick = time.Minute
 	DefaultMax  = 16
 	Ping        = 15 * time.Second
@@ -58,18 +63,21 @@ type Relay struct {
 	sessions map[resume.ID]*session
 	lastTick time.Time
 
-	onDetach func()
+	onDetach  func()
+	onPumpEnd func()
 }
 
 type session struct {
-	s        *resume.Session
-	sshd     net.Conn
-	key      []byte
-	box      string
-	attach   uint64
-	attached int
-	detached time.Duration
-	pumps    int
+	s          *resume.Session
+	sshd       net.Conn
+	key        []byte
+	box        string
+	attach     uint64
+	attached   int
+	detachedAt time.Time
+	sshdClosed time.Time
+	away       time.Duration
+	lingered   time.Duration
 }
 
 func New(cfg Config) *Relay {
@@ -133,12 +141,10 @@ func (r *Relay) handle(c net.Conn) {
 		_ = c.Close()
 		return
 	}
-	err = sess.s.Attach(transport{io.MultiReader(&peeked, c), c, c})
+	_ = sess.s.Attach(transport{io.MultiReader(&peeked, c), c, c})
 	r.mu.Lock()
 	sess.attached--
-	if err == nil || sess.pumps == 2 {
-		r.dropLocked(sess)
-	}
+	sess.detachedAt = r.cfg.Clock.Now()
 	r.mu.Unlock()
 	if r.onDetach != nil {
 		r.onDetach()
@@ -170,12 +176,15 @@ func (r *Relay) admit(f resume.Frame) (*session, error) {
 	}
 	sess.attach = p.Attach
 	sess.attached++
-	sess.detached = 0
+	sess.away, sess.lingered = 0, 0
 	return sess, nil
 }
 
 func (r *Relay) create(id resume.ID, p resume.Proof) (*session, error) {
-	if err := r.roomFor(id); err != nil {
+	r.mu.Lock()
+	_, err := r.roomLocked(id)
+	r.mu.Unlock()
+	if err != nil {
 		return nil, err
 	}
 	sshd, err := net.DialTimeout("tcp", r.cfg.Target, 5*time.Second)
@@ -184,9 +193,14 @@ func (r *Relay) create(id resume.ID, p resume.Proof) (*session, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := r.roomForLocked(id); err != nil {
+	evict, err := r.roomLocked(id)
+	if err != nil {
 		_ = sshd.Close()
 		return nil, err
+	}
+	if evict != nil {
+		r.cfg.Log.Info("sshrelay: detached session dropped for a new one", "box", evict.box)
+		r.dropLocked(evict)
 	}
 	s := resume.NewSession(id, resume.Config{Ping: Ping, Silence: Silence, Clock: r.cfg.Clock})
 	sess := &session{s: s, sshd: sshd, key: p.Key, box: p.Box, attach: p.Attach, attached: 1}
@@ -196,39 +210,43 @@ func (r *Relay) create(id resume.ID, p resume.Proof) (*session, error) {
 		if tc, ok := sshd.(*net.TCPConn); ok {
 			_ = tc.CloseWrite()
 		}
-		r.pumped(sess)
+		r.pumpEnded()
 	}()
 	go func() {
 		_, _ = io.Copy(s, sshd)
+		r.mu.Lock()
+		sess.sshdClosed = r.cfg.Clock.Now()
+		r.mu.Unlock()
 		_ = s.Close()
-		r.pumped(sess)
+		r.pumpEnded()
 	}()
 	return sess, nil
 }
 
-// pumped counts a direction between the session and sshd that has ended.
-// With both ended, the session drops when its transport does, even if that
-// transport failed before the last ack.
-func (r *Relay) pumped(sess *session) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	sess.pumps++
-}
-
-func (r *Relay) roomFor(id resume.ID) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.roomForLocked(id)
-}
-
-func (r *Relay) roomForLocked(id resume.ID) error {
-	switch {
-	case r.sessions[id] != nil:
-		return ErrExists
-	case len(r.sessions) >= r.cfg.Max:
-		return ErrFull
+func (r *Relay) pumpEnded() {
+	if r.onPumpEnd != nil {
+		r.onPumpEnd()
 	}
-	return nil
+}
+
+// roomLocked checks that a new session id fits. When the table is full it
+// returns the session detached longest, which must make way.
+func (r *Relay) roomLocked(id resume.ID) (evict *session, err error) {
+	if r.sessions[id] != nil {
+		return nil, ErrExists
+	}
+	if len(r.sessions) < r.cfg.Max {
+		return nil, nil
+	}
+	for _, sess := range r.sessions {
+		if sess.attached == 0 && (evict == nil || sess.detachedAt.Before(evict.detachedAt)) {
+			evict = sess
+		}
+	}
+	if evict == nil {
+		return nil, ErrFull
+	}
+	return evict, nil
 }
 
 func (r *Relay) dropLocked(sess *session) {
@@ -236,31 +254,46 @@ func (r *Relay) dropLocked(sess *session) {
 		delete(r.sessions, sess.s.ID())
 	}
 	_ = sess.sshd.Close()
-	_ = sess.s.Close()
+	sess.s.Abort()
 }
 
-// tick counts awake time spent detached. A tick that lands far past its
-// time means the Box was paused, so the gap counts as one tick.
+// tick counts awake time spent detached. A tick that lands far past its time
+// means the Box was paused, so that gap does not count.
 func (r *Relay) tick() {
 	now := r.cfg.Clock.Now()
 	r.mu.Lock()
-	gap := now.Sub(r.lastTick)
+	last := r.lastTick
 	r.lastTick = now
-	if gap > 2*r.cfg.Tick {
-		gap = r.cfg.Tick
-	}
-	for _, sess := range r.sessions {
-		if sess.attached > 0 {
-			continue
-		}
-		sess.detached += gap
-		if sess.detached >= r.cfg.Keep {
-			r.cfg.Log.Info("sshrelay: detached session expired", "box", sess.box)
-			r.dropLocked(sess)
+	if now.Sub(last) <= 2*r.cfg.Tick {
+		for _, sess := range r.sessions {
+			if sess.attached == 0 {
+				r.ageLocked(sess, last, now)
+			}
 		}
 	}
 	r.mu.Unlock()
 	r.cfg.Clock.AfterFunc(r.cfg.Tick, r.tick)
+}
+
+// ageLocked adds the part of last..now that sess spent detached, and drops it
+// once it has used up its time.
+func (r *Relay) ageLocked(sess *session, last, now time.Time) {
+	from := later(last, sess.detachedAt)
+	sess.away += now.Sub(from)
+	if !sess.sshdClosed.IsZero() {
+		sess.lingered += now.Sub(later(from, sess.sshdClosed))
+	}
+	if sess.away >= r.cfg.Keep || sess.lingered >= Linger {
+		r.cfg.Log.Info("sshrelay: detached session expired", "box", sess.box, "sshd_closed", !sess.sshdClosed.IsZero())
+		r.dropLocked(sess)
+	}
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 type realClock struct{}

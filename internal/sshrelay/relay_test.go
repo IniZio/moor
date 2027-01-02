@@ -73,7 +73,7 @@ func (c *fakeClock) Advance(d time.Duration) {
 	}
 }
 
-// fakeSSHD speaks the SSH-2.0 banner, then echoes.
+// fakeSSHD speaks the SSH-2.0 banner, then echoes. It hangs up after "exit\n".
 func fakeSSHD(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -87,28 +87,51 @@ func fakeSSHD(t *testing.T) string {
 			if err != nil {
 				return
 			}
-			go func() {
-				defer func() { _ = c.Close() }()
-				_, _ = io.WriteString(c, banner)
-				_, _ = io.Copy(c, c)
-			}()
+			go echoUntilExit(c)
 		}
 	}()
 	return ln.Addr().String()
+}
+
+func echoUntilExit(c net.Conn) {
+	defer func() { _ = c.Close() }()
+	_, _ = io.WriteString(c, banner)
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := c.Read(buf)
+		_, _ = c.Write(buf[:n])
+		if err != nil || bytes.HasSuffix(buf[:n], []byte("exit\n")) {
+			return
+		}
+	}
 }
 
 type rig struct {
 	r        *Relay
 	clk      *fakeClock
 	detached chan struct{}
+	pumped   chan struct{}
 }
 
 func newRig(t *testing.T) *rig {
 	clk := &fakeClock{now: time.Unix(0, 0)}
-	g := &rig{clk: clk, detached: make(chan struct{}, 16)}
+	g := &rig{clk: clk, detached: make(chan struct{}, 64), pumped: make(chan struct{}, 64)}
 	g.r = New(Config{Target: fakeSSHD(t), Clock: clk})
 	g.r.onDetach = func() { g.detached <- struct{}{} }
+	g.r.onPumpEnd = func() { g.pumped <- struct{}{} }
 	return g
+}
+
+// pumpEnds waits for n of the goroutines between sessions and sshd to end.
+func (g *rig) pumpEnds(t *testing.T, n int) {
+	t.Helper()
+	for range n {
+		select {
+		case <-g.pumped:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a goroutine between the session and sshd is still blocked")
+		}
+	}
 }
 
 func (g *rig) ticks(n int) {
@@ -233,9 +256,99 @@ func TestCreateCutResumeExactBytes(t *testing.T) {
 	if rest, _ := io.ReadAll(c.s); len(rest) != 0 {
 		t.Fatalf("%d bytes past the end", len(rest))
 	}
-	<-c.done
+	if err := <-c.done; err != nil {
+		t.Fatalf("clean finish: %v", err)
+	}
 	<-g.detached
+	g.ticks(1)
 	c.refused(g)
+	g.pumpEnds(t, 2)
+}
+
+func TestKilledClientSessionDropsAMinuteAfterSSHDCloses(t *testing.T) {
+	g := newRig(t)
+	c := newClient(t)
+	c.attach(g)
+	c.read(len(banner))
+	c.echo("exit\n")
+	if rest, err := io.ReadAll(c.s); len(rest) != 0 || err != nil {
+		t.Fatalf("read %q, %v after exit", rest, err)
+	}
+	c.cut(g)
+	g.ticks(1)
+	c.refused(g)
+	g.pumpEnds(t, 2)
+}
+
+func TestLastBytesReadableForAMinuteAfterSSHDCloses(t *testing.T) {
+	g := newRig(t)
+	c := newClient(t)
+	c.attach(g)
+	if _, err := c.s.Write([]byte("exit\n")); err != nil {
+		t.Fatal(err)
+	}
+	g.pumpEnds(t, 1)
+	g.clk.Advance(DefaultTick - time.Second)
+	c.cut(g)
+	g.clk.Advance(time.Second)
+	c.attach(g)
+	if got, err := io.ReadAll(c.s); string(got) != banner+"exit\n" || err != nil {
+		t.Fatalf("read %q, %v after the resume", got, err)
+	}
+	_ = c.s.Close()
+	if err := <-c.done; err != nil {
+		t.Fatalf("finish: %v", err)
+	}
+}
+
+func TestSSHDClosingWhileDetachedStartsTheMinute(t *testing.T) {
+	g := newRig(t)
+	c := newClient(t)
+	c.attach(g)
+	c.read(len(banner))
+	c.cut(g)
+	g.ticks(60)
+	g.r.mu.Lock()
+	sshd := g.r.sessions[c.s.ID()].sshd.(*net.TCPConn)
+	g.r.mu.Unlock()
+	_ = sshd.CloseWrite()
+	g.pumpEnds(t, 1)
+	g.clk.Advance(DefaultTick / 2)
+	c.attach(g)
+	if rest, err := io.ReadAll(c.s); len(rest) != 0 || err != nil {
+		t.Fatalf("read %q, %v", rest, err)
+	}
+	c.cut(g)
+	g.ticks(2)
+	c.refused(g)
+}
+
+func TestFullTableDropsTheLongestDetached(t *testing.T) {
+	g := newRig(t)
+	cs := make([]*client, DefaultMax)
+	for i := range cs {
+		cs[i] = newClient(t)
+		cs[i].attach(g)
+		cs[i].read(len(banner))
+	}
+	oldest, newer := cs[9], cs[3]
+	oldest.cut(g)
+	g.clk.Advance(time.Second)
+	newer.cut(g)
+
+	c := newClient(t)
+	c.attach(g)
+	c.read(len(banner))
+	g.pumpEnds(t, 2)
+	newer.attach(g)
+	newer.echo("kept")
+	oldest.refused(g)
+	newClient(t).refused(g)
+	for _, c := range cs {
+		if c != oldest {
+			c.echo("still attached")
+		}
+	}
 }
 
 func TestWrongKeyRefused(t *testing.T) {
@@ -279,6 +392,7 @@ func TestDetachedSessionExpires(t *testing.T) {
 	c.cut(g)
 	g.ticks(12 * 60)
 	c.refused(g)
+	g.pumpEnds(t, 2)
 }
 
 func TestPausedGapNotCounted(t *testing.T) {
