@@ -56,6 +56,9 @@
     if (sseLog.length > 5) sseLog.shift();
     save();
   };
+  window.addEventListener('error', function (ev) {
+    if (ev.target && ev.target.tagName === 'SCRIPT') note('script lost', ev.target, null, ev.target.src);
+  }, true);
   document.addEventListener('htmx:sseBeforeMessage', seen, true);
   document.addEventListener('htmx:beforeSwap', seen, true);
 })();
