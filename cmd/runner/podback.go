@@ -105,10 +105,6 @@ func (p *podHost) bringBack(st podState) {
 // recreate makes the pod again and starts a held Box's parts as a wake does; a desk is left to the portal's revive.
 func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error {
 	p.drop(f.Task)
-	killed := ""
-	if st.pod != nil {
-		killed = st.pod.Killed
-	}
 	if st.pod != nil {
 		if err := p.k.Delete(ctx, "pod", st.pod.Name); err != nil {
 			return fmt.Errorf("delete the failed pod: %w", err)
@@ -118,9 +114,7 @@ func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error
 		return err
 	}
 	if detail, ok := p.woke(ctx, p.spec(f).Name()); ok {
-		if killed == "OOMKilled" && detail == domain.MovedDetail(false, "") {
-			detail = domain.MovedDetail(false, "the pod ran out of memory")
-		}
+		detail = ranOutOfMemory(st, detail)
 		slog.Info("made again a pod the cluster took", "task", f.Task, "moved", detail)
 		p.told(f, domain.PhaseMoved, detail)
 	}
@@ -139,6 +133,15 @@ func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error
 		return fmt.Errorf("start the Box: %w", inPod(err))
 	}
 	return inPod(p.revive(ctx, d, f, domain.MainBox, nil))
+}
+
+// ranOutOfMemory says why the processes restarted when the cluster's pod was killed for memory and its wake file gave no
+// other reason.
+func ranOutOfMemory(st podState, detail string) string {
+	if st.pod != nil && st.pod.Killed == "OOMKilled" && detail == domain.MovedDetail(false, "") {
+		return domain.MovedDetail(false, "the pod ran out of memory")
+	}
+	return detail
 }
 
 func hasDesk(h runner.Held) bool {
