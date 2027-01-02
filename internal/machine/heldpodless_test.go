@@ -23,3 +23,24 @@ func TestAPassStartsABoxWokenElsewhereWhoseHostListsNoContainerOfIt(t *testing.T
 		}
 	}
 }
+
+func TestABoxTheClusterHasNoRoomToWakeGoesBackToSleepWithTheReason(t *testing.T) {
+	for _, c := range []struct {
+		busy *wire.Error
+		want domain.HeldBoxState
+	}{
+		{wire.NoRoom("3 Insufficient memory."), domain.HeldBoxAsleep},
+		{&wire.Error{Code: wire.CodeBusy, Msg: "this host is restarting for an update"}, domain.HeldBoxRunning},
+	} {
+		k, b := heldSleepRig(t, time.Hour)
+		k.startedElsewhere()
+		k.link.mu.Lock()
+		k.link.boxErr = c.busy
+		k.link.mu.Unlock()
+		k.pass()
+		row, err := k.boxRow(b.Key)
+		if err != nil || row.State != c.want || c.want == domain.HeldBoxAsleep && row.Reason != c.busy.Msg {
+			t.Errorf("after %q the row is %s with %q, %v, want %s", c.busy.Msg, row.State, row.Reason, err, c.want)
+		}
+	}
+}

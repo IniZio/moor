@@ -262,7 +262,7 @@ func (h *holding) startHeld(ctx context.Context, key domain.TaskID) error {
 	err = call(ctx, h.link, wire.KindBoxStart, wire.BoxStart{Fence: heldFence(key)}, &wire.BoxStartReply{})
 	var we *wire.Error
 	switch {
-	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
+	case errors.As(err, &we) && we.Code != wire.CodeCancelled && (we.Code != wire.CodeBusy || we.IsNoRoom()):
 		reason, _ := failureOf(we.Msg)
 		if err := h.c.cfg.Boxes.MoveBox(ctx, key, domain.HeldBoxRunning, domain.HeldBoxAsleep, reason, h.c.cfg.Clock.Now()); err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return fmt.Errorf("put Box %s back to sleep: %w", key, err)
