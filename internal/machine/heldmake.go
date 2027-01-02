@@ -192,7 +192,7 @@ func roomForBox(name domain.BoxName, m domain.Machine, boxes []domain.Box, now t
 	case r.Proto < need:
 		return 0, roomRefusal{old: true, text: fmt.Sprintf("No host can make Box %s yet. %s's runner is updating or too old, and the Box can be made once it has updated.", name, cmp.Or(m.Name, string(m.ID)))}
 	}
-	if live := liveRoom(m.ID, *r, boxes); live.Takes() {
+	if live := liveRoom(m.ID, *r, boxes); live.TakesBox() {
 		return live.Free, roomRefusal{}
 	}
 	return 0, roomRefusal{slots: r.Slots, text: fullHost("No host has a free slot for Box "+string(name)+".", cmp.Or(m.Name, string(m.ID)), liveRoom(m.ID, *r, boxes))}
@@ -217,10 +217,14 @@ func liveRoom(host domain.RunnerID, r domain.Room, boxes []domain.Box) domain.Ro
 // fullHost is the sentence for a person whose Box found host's slots all taken, lead first, naming what holds them.
 func fullHost(lead, host string, r domain.Room) string {
 	var by []string
-	if len(r.Holders) > 0 {
+	switch {
+	case len(r.Holders) == 0:
+	case r.ByBox:
+		by = append(by, boxesOfTasks(r.Holders))
+	default:
 		by = append(by, counted(len(r.Holders), "running task", "running tasks"))
 	}
-	if loose := max(r.Taken-len(r.Holders)-len(r.Boxes), 0); loose > 0 {
+	if loose := max(r.Taken-len(r.Holders)-len(r.Boxes), 0); loose > 0 && !r.ByBox {
 		by = append(by, counted(loose, "more running Box", "more running Boxes"))
 	}
 	for _, b := range r.Boxes {
@@ -291,7 +295,7 @@ func (h *holding) settleHeld(ctx context.Context, listed []wire.ListedTask) erro
 	for _, b := range boxes {
 		h.settleBox(ctx, b, mainListed(listed, b.Key))
 	}
-	return err
+	return errors.Join(err, h.settleCommands(ctx))
 }
 
 // mainListed is the state the runner lists the main Box of key in, empty when it lists none.
@@ -365,6 +369,8 @@ func (h *holding) makeHeld(ctx context.Context, b domain.Box) error {
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 		to = domain.HeldBoxFailed
 		reason, _ = failureOf(we.Msg)
+	case errors.As(err, &we) && we.Code == wire.CodeBusy && we.Msg != b.Reason:
+		to, reason = domain.HeldBoxCreating, we.Msg
 	default:
 		return fmt.Errorf("make Box %s: %w", b.Key, err)
 	}

@@ -16,7 +16,7 @@ func (r *Runner) report(st Stream) error {
 	if err := decode(st, &wire.RunnerReport{}); err != nil {
 		return err
 	}
-	rep := wire.RunnerReportReply{}
+	rep := wire.RunnerReportReply{NotHost: r.cfg.TasksElsewhere}
 	var err error
 	if read := r.cfg.Memory; read != nil {
 		rep.MemAvailable, err = read()

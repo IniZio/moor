@@ -102,7 +102,7 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 			began := time.Now()
 			body, why, goesOn := s.startAtLink(ctx, req, t.task, name, in.Fresh)
 			if goesOn {
-				return toolText(stillStarting(name, s.setupTold(ctx, t.task, name))), nil, nil
+				return toolText(s.goesOnText(ctx, t.task, name)), nil, nil
 			}
 			var got wire.BoxAnswer
 			if why == "" {
@@ -112,6 +112,17 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 			}
 			return startText(name, got, why, time.Since(began), s.bareBox(ctx, t.task)), nil, nil
 		})
+}
+
+// goesOnText is what a box_start that ended before its start did says: what the Box waits for, or that its setup goes on.
+func (s *server) goesOnText(ctx context.Context, id domain.TaskID, name domain.BoxName) string {
+	again := fmt.Sprintf(" Call box_start with the name %s again to wait for it.\n", name)
+	if t, err := s.deps.Tasks.Load(ctx, id); err == nil {
+		if v := s.slotAskWait(ctx, t); v != nil {
+			return string(name) + " has not started yet. " + v.Line() + again
+		}
+	}
+	return stillStarting(name, s.setupTold(ctx, id, name))
 }
 
 // startAtLink asks for the start of Box name and gives the answer, or why there is none. goesOn is true when the call

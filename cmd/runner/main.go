@@ -81,7 +81,7 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.StringVar(&o.images.Desk, "desk-image", "", "desk image of a task whose start names none")
 	fs.StringVar(&o.images.Relay, "relay-image", "", "relay image of a task whose start names none")
 	fs.StringVar(&o.images.Proxy, "proxy-image", "", "proxy image of a task whose start names none")
-	fs.IntVar(&o.slots, "slots", 1, "tasks this host runs at once to start with; the member who added the host changes it on the Hosts page, which then outranks this")
+	fs.IntVar(&o.slots, "slots", 1, "Boxes this host runs at once to start with, or tasks with -provider kube; the member who added the host changes it on the Hosts page, which then outranks this")
 	fs.StringVar(&o.cloneURL, "clone-url", runner.DefaultCloneURL, "clone URL of a task's repository, {host} and {path} filled in")
 	fs.BoolVar(&o.keepImages, "keep-old-images", false, "leave the task images of other releases on the host instead of removing the ones no container uses")
 	fs.Int64Var(&o.gitFreeFloor, "git-cache-free-floor", domain.DefaultGitCacheLimits().FreeFloor,
@@ -212,7 +212,7 @@ func checkArgv(args []string) error {
 
 func checkSlots(n int) error {
 	if n < 1 {
-		return fmt.Errorf("-slots %d: a host runs at least one task at once", n)
+		return fmt.Errorf("-slots %d: a host runs at least one Box at once", n)
 	}
 	return nil
 }
@@ -354,6 +354,7 @@ func newRunner(agent link.AgentConfig, h runner.Host, s runner.Sessions, cloneUR
 func (o options) config(agent link.AgentConfig, h runner.Host, s runner.Sessions) runner.Config {
 	cfg := runnerConfig(agent, h, s, o.cloneURL)
 	cfg.Slots = o.slots
+	cfg.TasksElsewhere = o.provider == providerKube
 	cfg.GitCache.Limits.FreeFloor = o.gitFreeFloor
 	cfg.HeldDir = filepath.Join(filepath.Dir(o.keyFile), "held")
 	return cfg

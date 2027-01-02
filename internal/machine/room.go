@@ -15,6 +15,12 @@ type roomKept struct {
 }
 
 func (h *holding) storeRoom(ctx context.Context, room domain.Room) {
+	h.room.mu.Lock()
+	defer h.room.mu.Unlock()
+	if room.ByBox {
+		given := h.room.given - h.room.seen
+		room.Free, room.Taken, room.Asks = max(room.Free-given, 0), room.Taken+given, h.askList()
+	}
 	if k := h.kept; k.known && k.room != nil && k.room.Same(room) {
 		return
 	}
@@ -24,6 +30,8 @@ func (h *holding) storeRoom(ctx context.Context, room domain.Room) {
 
 // clearRoom clears the stored room, as a pass that failed knows nothing a page should word.
 func (h *holding) clearRoom(ctx context.Context) {
+	h.room.mu.Lock()
+	defer h.room.mu.Unlock()
 	if h.kept.known && h.kept.room == nil {
 		return
 	}

@@ -79,6 +79,16 @@ type slotsView struct {
 	InUse, N int
 	Reported int
 	Set      bool
+	// ByBox tells what the number counts there: Boxes, or tasks from their start.
+	ByBox bool
+}
+
+// Counts says what takes a slot of the host.
+func (v slotsView) Counts() string {
+	if v.ByBox {
+		return "Counts Boxes being made or running, a task's and a person's. A task with no Box takes none."
+	}
+	return "Counts tasks from their start, whether or not they use a Box, and the Boxes people make."
 }
 
 // Text is the numbers for a person who cannot change them.
@@ -96,7 +106,7 @@ func slotsViewOf(m domain.Machine, state domain.MachineState, now time.Time) slo
 	if m.Name == "" || state == domain.MachineRevoked || n == 0 {
 		return slotsView{}
 	}
-	return slotsView{Show: true, InUse: m.SlotsInUse(now), N: n, Reported: m.Slots, Set: m.SlotsSet != nil && m.Slots > 0 && m.Slots != n}
+	return slotsView{Show: true, InUse: m.SlotsInUse(now), N: n, Reported: m.Slots, Set: m.SlotsSet != nil && m.Slots > 0 && m.Slots != n, ByBox: m.Can != nil && m.Can.RoomByBox}
 }
 
 // canLineView is one line of hostcheck as the row shows it: yes or no, then the words.

@@ -10,6 +10,8 @@ type Room struct {
 	Holders  []TaskID // the tasks whose slots are taken, woken and just claimed ones included
 	Boxes    []BoxHolder
 	Wake     *QueuedTask // the waking task whose slots do not fit, nil when none
+	ByBox    bool
+	Asks     []QueuedTask
 	Updating bool
 	Draining bool
 	Proto    int  // the runner's protocol
@@ -18,7 +20,22 @@ type Room struct {
 
 // Takes tells whether Place could start a queued task in the room. While it cannot, a pass need not read the queue.
 func (r Room) Takes() bool {
-	return r.Free > 0 && !r.Updating && !r.Draining && r.Wake == nil
+	_, shut := r.shut()
+	return !shut && (r.ByBox || r.TakesBox())
+}
+
+// TakesBox tells whether the room takes a new Box that no task asked for: a free slot no task waits for already.
+func (r Room) TakesBox() bool {
+	_, shut := r.shut()
+	return !shut && r.Free > 0 && r.Wake == nil && len(r.Asks) == 0
+}
+
+// atStart is the slots a task that holds slots takes in the room from its start.
+func (r Room) atStart(slots int) int {
+	if r.ByBox {
+		return 0
+	}
+	return slots
 }
 
 func (r Room) Same(o Room) bool {
@@ -26,11 +43,15 @@ func (r Room) Same(o Room) bool {
 		return false
 	}
 	return r.Slots == o.Slots && r.Free == o.Free && r.Taken == o.Taken && slices.Equal(r.Holders, o.Holders) && slices.Equal(r.Boxes, o.Boxes) &&
-		r.Updating == o.Updating && r.Draining == o.Draining && r.Proto == o.Proto && r.Typed == o.Typed
+		r.ByBox == o.ByBox && slices.Equal(r.Asks, o.Asks) && r.Updating == o.Updating && r.Draining == o.Draining && r.Proto == o.Proto && r.Typed == o.Typed
 }
 
-// Claimed is the room once a link claimed the queued task id of slots slots: it is a holder, and its slots are not free.
+// Claimed is the room once a link claimed the queued task id of slots slots: it is a holder, and its slots are not free,
+// unless a task takes none at its start.
 func (r Room) Claimed(id TaskID, slots int) Room {
+	if r.ByBox {
+		return r
+	}
 	r.Holders = append(slices.Clone(r.Holders), id)
 	r.Free = max(r.Free-slots, 0)
 	r.Taken += slots
@@ -85,9 +106,9 @@ func Place(id RunnerID, room Room, queue []PlaceTask) Placement {
 			p.Waits[t.ID] = v
 			continue
 		}
-		walk = append(walk, QueuedTask{ID: t.ID, Slots: t.Slots})
+		walk = append(walk, QueuedTask{ID: t.ID, Slots: room.atStart(t.Slots)})
 	}
-	if room.Wake != nil {
+	if room.Wake != nil && !room.ByBox {
 		for _, t := range walk {
 			p.Waits[t.ID] = PlaceVerdict{Kind: WaitBehindWake, Tasks: []TaskID{room.Wake.ID}, Slots: room.Wake.Slots}
 		}

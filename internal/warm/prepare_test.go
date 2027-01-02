@@ -19,6 +19,9 @@ type prepareTasks struct {
 	starts []domain.PrepareStart
 	lose   bool
 	n      int
+	// queued makes a start leave its task queued, as on a host with no free slot.
+	queued bool
+	gone   []domain.TaskID
 }
 
 func (p *prepareTasks) NextTaskID(context.Context) (domain.TaskID, error) {
@@ -43,9 +46,24 @@ func (p *prepareTasks) StartPrepare(_ context.Context, s domain.PrepareStart) er
 	defer p.mu.Unlock()
 	if !p.lose {
 		p.starts = append(p.starts, s)
-		p.tasks = append(p.tasks, domain.Task{ID: s.ID, Repo: s.Repo, Commit: s.Commit, State: domain.Running, Prepare: &s.Mark})
+		state := domain.Running
+		if p.queued {
+			state = domain.Queued
+		}
+		p.tasks = append(p.tasks, domain.Task{ID: s.ID, Repo: s.Repo, Commit: s.Commit, State: state, StartedBy: s.By, Prepare: &s.Mark})
 	}
 	return nil
+}
+
+func (p *prepareTasks) WithdrawPrepare(_ context.Context, id domain.TaskID) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	i := slices.IndexFunc(p.tasks, func(t domain.Task) bool { return t.ID == id && t.State.Live() })
+	if i < 0 {
+		return false, nil
+	}
+	p.tasks[i].State, p.gone = domain.Cancelled, append(p.gone, id)
+	return true, nil
 }
 
 func (p *prepareTasks) end() domain.Task {

@@ -57,7 +57,7 @@ func (p hostProbe) read(ctx context.Context) hostcheck.Facts {
 	kvm, tun := filepath.Join(p.dev, "kvm"), filepath.Join(p.dev, "net", "tun")
 	f := hostcheck.Facts{
 		KVM: exists(kvm), KVMOpen: opens(kvm), Tun: exists(tun), TunOpen: opens(tun),
-		SleepKeeps: true, Warm: true,
+		SleepKeeps: true, Warm: true, RoomByBox: true,
 		SwapFloor: machine.DefaultSwapFloor, Processors: p.processors, CPUFloor: machine.DefaultCPUFloor,
 	}
 	systemd := false

@@ -18,6 +18,25 @@ func TestARevokeEndsAPrepareTaskThatStillWaits(t *testing.T) {
 	}
 }
 
+func TestAPrepareIsWithdrawnWhetherItWaitsOrRunsAndAnEndedOneStands(t *testing.T) {
+	h := newHarness(t)
+	for _, id := range []domain.TaskID{"p", "q", "r"} {
+		h.ok(h.svc.StartPrepare(h.ctx(), domain.PrepareStart{ID: id, Repo: h.repo, Commit: "c1", By: "ann", Prompt: "prepare", Mark: domain.Prepare{Machine: "m1", Key: "k1"}}))
+	}
+	for _, id := range []domain.TaskID{"q", "r"} {
+		h.ok(h.svc.Report(h.ctx(), id, task.Report{Kind: task.SlotTaken, Runner: "m1"}))
+	}
+	h.ok(h.report("r", task.Report{Kind: task.PartFailed}))
+	for id, want := range map[domain.TaskID]struct {
+		state domain.State
+		stops int
+	}{"p": {domain.Cancelled, 0}, "q": {domain.Cancelled, 1}, "r": {domain.Failed, 0}} {
+		if got := h.ok(h.svc.WithdrawPrepare(h.ctx(), id)); got.Task.State != want.state || len(got.Effects) != want.stops {
+			t.Errorf("%s is %s with %d stops, want %+v", id, got.Task.State, len(got.Effects), want)
+		}
+	}
+}
+
 func TestOnlyAPrepareTaskMaySaveAndOnlyItsMachineTakesIt(t *testing.T) {
 	h := newHarness(t)
 	mark := domain.Prepare{Machine: "m1", Key: "k1", Setup: "make setup"}

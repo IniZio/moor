@@ -24,6 +24,7 @@ func TestAStoppedTaskSaysStoppedAndItsCause(t *testing.T) {
 		{domain.Superseded, "newer rev abc", "12", "Agent stopped after 29s: replaced by", "Stopped after 1m 00s.", "abc"},
 		{domain.Superseded, "newer rev abc", "", "Agent stopped after 29s: replaced by a newer task", "Stopped after 1m 00s.", "abc"},
 		{domain.Cancelled, domain.ReasonMachineRevoked, "", "Stopped: host revoked", "Stopped before it started. Its host was revoked.", ""},
+		{domain.Cancelled, domain.ReasonBoxImageChanged, "", "Stopped: Box image changed", "Stopped. The Box image changed, so a new Prepare follows.", ""},
 	} {
 		task, v := stoppedRun(c.state, c.reason, c.replacedBy)
 		ledger := v.ledgerRows()
@@ -41,10 +42,10 @@ func TestAStoppedTaskSaysStoppedAndItsCause(t *testing.T) {
 	}
 }
 
-// stoppedRun is task 5 stopped a minute in for reason: queued for a revoked machine, else after its agent started.
+// stoppedRun is task 5 stopped a minute in for reason: before a host took it, else after its agent started.
 func stoppedRun(state domain.State, reason, replacedBy string) (domain.Task, runView) {
 	rows := (&script{id: "5"}).setUp().state(min2(1, 0), domain.Running, state, reason).rows
-	if reason == domain.ReasonMachineRevoked {
+	if reason == domain.ReasonMachineRevoked || reason == domain.ReasonBoxImageChanged {
 		rows = (&script{id: "5"}).state(0, 0, domain.Queued, "started").state(min2(1, 0), domain.Queued, state, reason).rows
 	}
 	task := taskIn("5", state)

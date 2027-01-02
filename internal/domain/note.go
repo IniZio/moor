@@ -201,6 +201,10 @@ const ReasonMachineRevoked = "host revoked"
 // and a portal copy that has not rolled yet, still store.
 const ReasonMachineRevokedBefore = "machine revoked"
 
+// ReasonBoxImageChanged is why a Prepare task was cancelled: a new Box image came before its setup ended, so the state it
+// would save serves no task.
+const ReasonBoxImageChanged = "Box image changed"
+
 // ReasonIdleDone is why a free-prompt task went to done on its first run: its agent's turn ended cleanly with nothing
 // published, and it did not work again for IdleDone.
 const ReasonIdleDone = "answered in the session, nothing published for 30 min"

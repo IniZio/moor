@@ -185,6 +185,8 @@ type holding struct {
 	takes sync.Mutex
 	// settling holds each held Box a make or a delete is under way for on this link.
 	settling map[domain.TaskID]bool
+	// looked holds each command of a held Box the runner told this link of when asked. Only the tick reads it.
+	looked map[domain.BoxExec]bool
 	// saves holds each launch whose session save began on this link, true while it runs.
 	sessionSaves map[wire.Fence]bool
 	sessions     map[domain.TaskID]wire.TaskWatchLine
@@ -213,8 +215,9 @@ type holding struct {
 	listed []wire.ListedTask
 	// downRead is, for each task whose Box the runner listed down, the run whose rows the tick read for it. Only the tick reads it.
 	downRead map[domain.TaskID]int64
-	// kept is what this link stored of its room last. Only the tick reads it.
+	// kept is what this link stored of its room last, under room.mu.
 	kept roomKept
+	room boxRoom
 	// gitTidying is set while a git mirror tidy runs, noGitCache once the runner refused its ops as unknown, and
 	// gitTidiedAt is when the last tidy began. Only the tick reads gitTidiedAt.
 	gitTidying  atomic.Bool

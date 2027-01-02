@@ -10,6 +10,7 @@ func fullRoom() domain.Room {
 	return domain.Room{
 		Slots: 4, Free: 1, Taken: 3, Holders: []domain.TaskID{"t1", "t2"}, Wake: &domain.QueuedTask{ID: "t3", Slots: 2},
 		Updating: true, Draining: true, Proto: 9, Typed: true,
+		ByBox: true, Asks: []domain.QueuedTask{{ID: "t5", Slots: 1}},
 	}
 }
 
@@ -30,6 +31,9 @@ func TestTwoRoomsAreTheSameOnlyWhenEveryFieldIs(t *testing.T) {
 		{"draining", func(r *domain.Room) { r.Draining = false }},
 		{"proto", func(r *domain.Room) { r.Proto = 8 }},
 		{"typed", func(r *domain.Room) { r.Typed = false }},
+		{"counted by task", func(r *domain.Room) { r.ByBox = false }},
+		{"another ask", func(r *domain.Room) { r.Asks = []domain.QueuedTask{{ID: "t6", Slots: 1}} }},
+		{"no ask", func(r *domain.Room) { r.Asks = nil }},
 	}
 	a := fullRoom()
 	if b := fullRoom(); !a.Same(b) || !b.Same(a) {

@@ -14,11 +14,14 @@ import (
 type WarmStore interface {
 	// QueueWarm queues the build of a key for its repository on its machine and says whether it did. A key the pair
 	// has a row of in any state is not queued again. A newer key replaces a queued one of the pair, never a building
-	// one. A zero UsedAt takes the pair's last use, or the queue time when it has none.
+	// one. A zero UsedAt takes the pair's last use, or the time its last task ran there, or the queue time when it has none.
 	QueueWarm(ctx context.Context, w domain.WarmRow) (bool, error)
 	// NextWarm gives the machine's building row, or else marks its oldest queued row building and gives that. ok is
 	// false when it has neither.
 	NextWarm(ctx context.Context, machine domain.RunnerID) (domain.WarmRow, bool, error)
+	// ClaimWarm gives the queued row w names to w.Task as preparing, queued at w.QueuedAt, and says whether it did. It does
+	// not while any state is under way on the machine.
+	ClaimWarm(ctx context.Context, w domain.WarmRow) (bool, error)
 	// EndWarm records a building row as ready, with its image, volume, commit and build time, or as failed with its
 	// reason. A row that is not building is left as it is.
 	EndWarm(ctx context.Context, w domain.WarmRow) error
@@ -338,6 +341,7 @@ func warmPrepares(t *testing.T, s WarmStore) {
 	queue(t, s, first, true)
 	queue(t, s, claim(shop, "k2", 3), false)
 	queue(t, s, claim(api, "k2", 4), true)
+	warmClaims(t, s)
 	if w, ok := next(t, s, "m1"); ok {
 		t.Errorf("a machine was given %+v to build", w)
 	}
@@ -362,6 +366,33 @@ func warmPrepares(t *testing.T, s WarmStore) {
 	if got := keys(t, s, shop, "m1"); !slices.Equal(got, []string{"k2:preparing", "k1:ready"}) {
 		t.Errorf("rows = %v", got)
 	}
+}
+
+func warmClaims(t *testing.T, s WarmStore) {
+	t.Helper()
+	claim := func(repo domain.Repo, key string, want bool) {
+		t.Helper()
+		w := queued(repo, "m3", key, 20)
+		w.Task = domain.TaskID("t" + key)
+		if got, err := s.ClaimWarm(context.Background(), w); err != nil || got != want {
+			t.Fatalf("claim %s: %v, %v, want %v", key, got, err, want)
+		}
+	}
+	queue(t, s, queued(shop, "m3", "c1", 1), true)
+	queue(t, s, queued(api, "m3", "c2", 2), true)
+	claim(shop, "c9", false)
+	claim(shop, "c1", true)
+	claim(api, "c2", false)
+	rows, err := s.MachineWarm(context.Background(), "m3")
+	if err != nil || len(rows) != 2 || rows[0].Phase != domain.WarmQueued || rows[1].Phase != domain.WarmPreparing || rows[1].Task != "tc1" || !rows[1].QueuedAt.Equal(at(20)) {
+		t.Fatalf("rows %+v, %v, want c1 claimed and c2 still queued", rows, err)
+	}
+	done := rows[1]
+	done.Phase, done.Failure = domain.WarmFailed, "boom"
+	if moved, err := s.MoveWarm(context.Background(), domain.WarmPreparing, done); err != nil || !moved {
+		t.Fatalf("end c1: %v, %v", moved, err)
+	}
+	claim(api, "c2", true)
 }
 
 func warmRebuilds(t *testing.T, s WarmStore) {

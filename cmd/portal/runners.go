@@ -129,7 +129,7 @@ func offerOf(rel machine.Releases) func(context.Context, link.Accepted) (wire.Up
 func peerOf(a link.Accepted) machine.Peer {
 	p := machine.Peer{ID: a.Runner, Gen: a.Gen, Build: a.Build, OS: a.OS, Arch: a.Arch}
 	if a.Facts != nil {
-		p.Provider = a.Facts.Provider
+		p.Provider, p.RoomByBox = a.Facts.Provider, a.Facts.RoomByBox
 	}
 	return p
 }

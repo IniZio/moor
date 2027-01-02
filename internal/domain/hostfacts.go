@@ -36,6 +36,9 @@ type HostFacts struct {
 	SleepKeeps bool `json:"sleep_keeps"`
 	// Warm is true when the host can save warm states.
 	Warm bool `json:"warm"`
+	// RoomByBox is true when a task takes room on the host only for its Boxes, and false when it takes its room from its
+	// start, as a task pod does and as a runner that does not say is counted.
+	RoomByBox bool `json:"room_by_box,omitempty"`
 }
 
 // ProviderKube is the Provider of a Kubernetes host.
