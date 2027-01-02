@@ -129,6 +129,30 @@ func TestWaitReady(t *testing.T) {
 	}
 }
 
+func TestWaitReadySaysWhyThePodIsNot(t *testing.T) {
+	for name, c := range map[string]struct{ status, want string }{
+		"no node has room": {
+			`{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","message":"0/5 nodes are available: 5 Insufficient memory."}]}`,
+			"not ready after 5m0s: no node took it. 0/5 nodes are available: 5 Insufficient memory.",
+		},
+		"the image does not pull": {
+			`{"conditions":[{"type":"PodScheduled","status":"True"},{"type":"Ready","status":"False","message":"containers with unready status: [box]"}],"containerStatuses":[{"state":{"waiting":{"reason":"ImagePullBackOff","message":"Back-off pulling image"}}}]}`,
+			"not ready after 5m0s: ImagePullBackOff: Back-off pulling image",
+		},
+		"the container runs and is not ready": {
+			`{"conditions":[{"type":"Ready","status":"False","message":"containers with unready status: [box]"}],"containerStatuses":[{"state":{}}]}`,
+			"not ready after 5m0s: containers with unready status: [box]",
+		},
+		"the pod says nothing": {`{"phase":"Pending"}`, "timed out waiting"},
+	} {
+		k, _ := fake(t, `case "$*" in *" wait "*) echo 'error: timed out waiting' >&2; exit 1;; esac; echo '{"status":`+c.status+`}'`)
+		err := k.WaitReady(context.Background(), "moor-t1", 5*time.Minute)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+}
+
 func TestPortForwardParsesPort(t *testing.T) {
 	k, log := fake(t, "echo 'Forwarding from 127.0.0.1:43211 -> 2375'; echo 'Forwarding from [::1]:43211 -> 2375'; exec sleep 30")
 	fw, err := k.PortForward(context.Background(), "moor-t1", 2375)
