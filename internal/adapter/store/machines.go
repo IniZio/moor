@@ -30,7 +30,8 @@ const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubke
 	m.slots,
 	m.room,
 	m.can,
-	m.slots_set
+	m.slots_set,
+	EXISTS (SELECT 1 FROM default_host d WHERE d.machine_id = m.id)
 FROM machines m `
 
 func scanMachine(row pgx.Row) (domain.Machine, error) {
@@ -38,7 +39,7 @@ func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var heard, draining, revoked, since, joinBy *time.Time
 	var room, can []byte
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &room, &can, &m.SlotsSet)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Short.Phase, &m.Short.Detail, &m.Running, &m.Waiting, &m.Slots, &room, &can, &m.SlotsSet, &m.Default)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan host: %w", err)
 	}
@@ -153,6 +154,17 @@ func (s *Store) NoteShort(ctx context.Context, id domain.RunnerID, short domain.
 	return err
 }
 
+// SetDefaultHost makes the joined host id the one work that names no host goes to, in place of any other, or clears it for an empty id.
+func (s *Store) SetDefaultHost(ctx context.Context, id domain.RunnerID) error {
+	if id == "" {
+		_, err := s.exec(ctx, "clear the default host", "DELETE FROM default_host")
+		return err
+	}
+	return s.action(ctx, id, "make default", `INSERT INTO default_host (machine_id)
+SELECT id FROM machines WHERE id = $1 AND pubkey IS NOT NULL AND revoked_at IS NULL FOR SHARE
+ON CONFLICT (one) DO UPDATE SET machine_id = EXCLUDED.machine_id`)
+}
+
 func (s *Store) Unlinked(ctx context.Context, id domain.RunnerID, gen int64) error {
 	_, err := s.exec(ctx, "unlink host", "UPDATE machines SET holder_addr = '' WHERE id = $1 AND link_gen = $2", string(id), gen)
 	return err
@@ -171,7 +183,7 @@ func (s *Store) DisconnectMachine(ctx context.Context, id domain.RunnerID) error
 }
 
 func (s *Store) RevokeMachine(ctx context.Context, id domain.RunnerID, at time.Time) error {
-	return s.action(ctx, id, "revoke", `UPDATE machines SET revoked_at = COALESCE(revoked_at, $2), link_gen = link_gen + 1,
+	return s.action(ctx, id, "revoke", `WITH d AS (DELETE FROM default_host WHERE machine_id = $1) UPDATE machines SET revoked_at = COALESCE(revoked_at, $2), link_gen = link_gen + 1,
 	holder_addr = '', join_hash = NULL, join_expires_at = NULL WHERE id = $1`, at)
 }
 

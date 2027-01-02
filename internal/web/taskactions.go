@@ -179,6 +179,13 @@ func (s *server) retryTask(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, r, http.StatusConflict, "Press Prepare now on the page of "+string(t.Repo.Path)+" to prepare it again.", task.Outcome{})
 		return
 	}
+	if t, err := s.deps.Tasks.Load(r.Context(), old); err == nil && t.Host != "" {
+		var refused *startRefusal
+		if _, err := s.askedHost(r.Context(), string(t.Host)); errors.As(err, &refused) {
+			s.reply(w, r, http.StatusConflict, "The host this task asked for was removed. Start a new task.", task.Outcome{})
+			return
+		}
+	}
 	id, err := s.deps.Tasks.NextTaskID(r.Context())
 	if err != nil {
 		serverError(w, r, err)

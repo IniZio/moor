@@ -17,11 +17,9 @@ func stored(id, name string, room domain.Room) domain.Machine {
 
 // weigh is a queued task as machine id weighs it, as the portal's wiring does: a runner of protocol 7 or less is too old for a
 // task that keeps a work tree per repository.
-func weigh(t domain.Task, ahead domain.TaskID, id domain.RunnerID, room domain.Room) domain.PlaceTask {
+func weigh(t domain.Task, ahead domain.TaskID, def, id domain.RunnerID, room domain.Room) domain.PlaceTask {
 	p := domain.PlaceTask{ID: t.ID, Slots: t.Slots(), BehindRun: ahead}
-	if t.Prepare != nil {
-		p.Prepares = t.Prepare.Machine
-	}
+	p.Host, _ = t.WantedHost(def)
 	if room.Proto < 8 {
 		p.Lacks = fmt.Sprintf("%s's runner speaks protocol %d; this task keeps a work tree per repository, which needs 8", id, room.Proto)
 	}

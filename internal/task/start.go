@@ -41,6 +41,8 @@ type StartInput struct {
 	InThread bool
 	// InBox is the held Box the person started the task in, empty for none.
 	InBox domain.TaskID
+	// Host is the host the person asked for, empty for none.
+	Host domain.RunnerID
 }
 
 // RepoSettingsError is a start that took the repository's access, whose settings do not read.
@@ -181,7 +183,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: repos,
-		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(), OwnsNoRepo: in.OwnsNoRepo, InThread: in.InThread, InBox: in.InBox,
+		PersonWaits: domain.StartedFrom{By: in.By}.PersonWaits(), OwnsNoRepo: in.OwnsNoRepo, InThread: in.InThread, InBox: in.InBox, Host: in.Host,
 	}, nil
 }
 

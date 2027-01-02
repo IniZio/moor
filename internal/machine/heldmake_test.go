@@ -80,7 +80,7 @@ func TestAMadeBoxIsCreatingOnAHostWithRoomThenRunsOnceItsHostMakesIt(t *testing.
 func TestABoxMadeForARepositoryKeepsItOnItsRow(t *testing.T) {
 	k, _ := makeRig(t, 1, wire.ProtoBoxRepo)
 	shop := domain.Repo{Host: "github.com", Path: "acme/shop"}
-	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, shop)
+	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, shop, "")
 	if err != nil || b.Repo != shop {
 		t.Fatalf("made %+v, %v, want it made for %s", b, err, shop)
 	}
@@ -98,7 +98,7 @@ func TestTheMakeOfABoxForARepositorySendsItAndTheSetupLineATaskOnItRuns(t *testi
 		}
 		return "make setup", nil
 	}
-	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, shop)
+	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, shop, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestTheMakeOfABoxForARepositoryCarriesItsOwnersGitIdentityAndOfOneForNoneNo
 		return map[domain.Person]string{"github.com/1234567": "kai-w"}, nil
 	}
 	shop := domain.Repo{Host: "github.com", Path: "acme/shop"}
-	if _, err := k.h.c.MakeBoxFor(context.Background(), "github.com/1234567", "shop", time.Hour, shop); err != nil {
+	if _, err := k.h.c.MakeBoxFor(context.Background(), "github.com/1234567", "shop", time.Hour, shop, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := k.h.c.MakeBox(context.Background(), "github.com/1234567", "bare"); err != nil {
@@ -143,7 +143,7 @@ func TestTheMakeOfABoxForARepositoryCarriesItsOwnersGitIdentityAndOfOneForNoneNo
 func TestABoxWhoseSetupFailedFailsWithTheLinesLastLines(t *testing.T) {
 	k, l := makeRig(t, 1, wire.ProtoBoxRepo)
 	l.err = &wire.Error{Code: wire.CodeRefused, Msg: "The setup line failed: make setup\nE: no package left-pad"}
-	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, domain.Repo{Host: "github.com", Path: "acme/shop"})
+	b, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, domain.Repo{Host: "github.com", Path: "acme/shop"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestABoxWhoseSetupFailedFailsWithTheLinesLastLines(t *testing.T) {
 
 func TestNoHostOfAnOlderRunnerMakesABoxForARepository(t *testing.T) {
 	k, _ := makeRig(t, 1, wire.ProtoClaim)
-	_, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, domain.Repo{Host: "github.com", Path: "acme/shop"})
+	_, err := k.h.c.MakeBoxFor(context.Background(), "kai", "shop", time.Hour, domain.Repo{Host: "github.com", Path: "acme/shop"}, "")
 	var refusal domain.BoxRefusal
 	if !errors.As(err, &refusal) || !strings.Contains(string(refusal), "runner is updating or too old") {
 		t.Fatalf("made with %v, want the old runner's refusal", err)
