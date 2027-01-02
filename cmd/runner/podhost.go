@@ -73,7 +73,7 @@ type podHost struct {
 	mu    sync.Mutex
 	conns map[string]*podConn // by the task that owns the pod
 	owner map[string]string   // task to the task whose pod it runs in, when not its own
-	back  map[string]bool     // tasks whose pod the cluster took and bringBack is making again
+	back  map[string]bool
 	tell  func(f wire.Fence, phase, detail string)
 }
 

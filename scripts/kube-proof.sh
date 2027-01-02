@@ -233,7 +233,7 @@ move() {
 		pass "move: $p hibernated, $q restored, counter $before then $after, docker answers, egress $net"
 	fi
 }
-evict() { # the cluster deletes the pod, as a drain does: the runner makes it again with no sleep or wake
+evict() {
 	p=$(pod name | cut -d/ -f2); t=$(date +%s)
 	kb delete pod "$p" --wait=true >/dev/null; say "deleted pod $p in $(($(date +%s) - t)) s, claim moor.pod=$(kb get pvc "$p" -o jsonpath='{.metadata.labels.moor\.pod}')"
 	timeout 300 sh -c "until kubectl -n $boxns get pod -l moor.product=moor -o name | grep -q .; do sleep 1; done" || fail "evict: no new pod"
