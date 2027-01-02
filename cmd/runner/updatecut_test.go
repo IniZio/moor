@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,4 +138,50 @@ func TestABuildNamedInTheWelcomeDuringABootIsTakenAtOnce(t *testing.T) {
 	if got := buildOf(t, up.exe); got != "1.0.0-nightly.2" {
 		t.Fatalf("the binary in place is %s", got)
 	}
+}
+
+// A Box start the restart for an update cuts is logged as cut, not as a failed op: the portal asks again on the next link.
+func TestABoxStartCutByAnUpdateIsLoggedAsCutNotFailed(t *testing.T) {
+	g := newRig(t)
+	logged := &lockedLog{}
+	g.log = slog.New(slog.NewTextHandler(logged, nil))
+	up := installedAt(t, "1.0.0-nightly.1")
+	rel := newRelease(t, "1.0.0-nightly.2")
+	g.host.setupGate, g.host.setupBegun = make(chan struct{}), make(chan struct{}, 2)
+	s, done := g.startUpdating(up, g.host)
+	start := lazyStart("t1")
+	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
+		t.Fatal(err)
+	}
+	cut := make(chan error, 1)
+	go func() {
+		_, err := askBox(g, s, start)
+		cut <- err
+	}()
+	<-g.host.setupBegun
+	if err := call(g.ctx, s, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil); err != nil {
+		t.Fatalf("an update during a Box's setup: %v", err)
+	}
+	if err := ended(t, g.ctx, done); !errors.Is(err, runner.ErrUpdated) {
+		t.Fatalf("the old build ended with %v, want ErrUpdated", err)
+	}
+	if err := <-cut; err == nil {
+		t.Fatal("the Box start the restart cut answered as done")
+	}
+	close(g.host.setupGate)
+	failed, cutLines := boxStartLines(logged.String(), "op failed"), boxStartLines(logged.String(), "level=INFO msg=\"cut by the restart for an update")
+	if failed != 0 || cutLines != 1 {
+		t.Fatalf("the cut box.start logged %d failed and %d cut lines, want none failed and one cut:\n%s", failed, cutLines, logged)
+	}
+}
+
+// boxStartLines counts the log lines of box.start ops that hold what.
+func boxStartLines(logged, what string) int {
+	n := 0
+	for _, l := range strings.Split(logged, "\n") {
+		if strings.Contains(l, "op="+string(wire.KindBoxStart)) && strings.Contains(l, what) {
+			n++
+		}
+	}
+	return n
 }

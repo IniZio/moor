@@ -366,3 +366,50 @@ func askedAgainAfter(t *testing.T, cut error, name domain.BoxName) {
 		t.Fatalf("rows %v hold a failed Box", rows)
 	}
 }
+
+// A Box start a cut left starting is asked again when the runner links anew, once, and the Box comes up with no failed row.
+func TestABoxStartACutLeftStartingIsAskedAgainOnTheNextLink(t *testing.T) {
+	for _, name := range []domain.BoxName{domain.MainBox, "web"} {
+		t.Run(string(name), func(t *testing.T) {
+			k, l := namedRig(t)
+			l.err = errors.New("link: the session closed")
+			if _, err := k.h.c.EnsureBox(context.Background(), "t1", name, false, ""); !errors.Is(err, domain.ErrLinkMoving) {
+				t.Fatalf("%v, want the link moving", err)
+			}
+			l.mu.Lock()
+			l.err = nil
+			l.mu.Unlock()
+			k.h.askCutStarts(context.Background())
+			k.h.wg.Wait()
+			if got := sentNames(l.sent()); len(got) != 2 {
+				t.Fatalf("box.start sent for %v, want the cut one and one asked again", got)
+			}
+			if got := strings.Join(k.namedRows(), "|"); got != name.Field()+":starting:|"+name.Field()+":ready:" {
+				t.Fatalf("Box rows %q, want the start asked again to bring it up", got)
+			}
+		})
+	}
+}
+
+// A Box start a desk asks for on the new link before the relink's pass is joined by that pass, not sent twice.
+func TestTheRelinkJoinsABoxStartInFlightRatherThanSendingASecond(t *testing.T) {
+	k, l := namedRig(t)
+	l.gate = make(chan struct{})
+	asked := make(chan error, 1)
+	go func() {
+		_, err := k.h.c.EnsureBox(context.Background(), "t1", "web", false, "")
+		asked <- err
+	}()
+	for len(l.sent()) == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	k.h.askCutStarts(context.Background())
+	close(l.gate)
+	if err := <-asked; err != nil {
+		t.Fatal(err)
+	}
+	k.h.wg.Wait()
+	if got := sentNames(l.sent()); len(got) != 1 {
+		t.Fatalf("box.start sent for %v, want the one in flight only", got)
+	}
+}

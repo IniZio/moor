@@ -46,17 +46,74 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.B
 		if ctx.Err() != nil {
 			break
 		}
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		if h.boxCalls[k] == bc {
-			delete(h.boxCalls, k)
-		}
-		out := bc.out
-		out.Setup = h.setups[k]
-		return out, bc.err
+		return h.answer(k, bc)
 	case <-ctx.Done():
 	}
 	return BoxOutcome{}, fmt.Errorf("box %s of %s: still starting: %w", name, id, ctx.Err())
+}
+
+// answer takes the answer of the ended start bc of Box k, so the next ask starts afresh.
+func (h *holding) answer(k boxKey, bc *boxCall) (BoxOutcome, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.boxCalls[k] == bc {
+		delete(h.boxCalls, k)
+	}
+	out := bc.out
+	out.Setup = h.setups[k]
+	return out, bc.err
+}
+
+// askCutStarts asks again, on a new link, for each Box of the machine's running tasks whose rows still say starting: a
+// start the last link or the runner's restart cut wrote no answer. Each goes through startCall, so one a desk already
+// asked for on this link is joined, not sent twice. Whether the cut start was of a fresh Box is not on the rows, so
+// each is asked again as a Box made from the task's spec.
+func (h *holding) askCutStarts(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	for _, k := range h.leftStarting(ctx) {
+		bc := h.startCall(ctx, k, false, "")
+		h.wg.Go(func() {
+			select {
+			case <-bc.done:
+			case <-ctx.Done():
+				return
+			}
+			out, err := h.answer(k, bc)
+			h.log.Info("asked again for a Box start a cut left starting", "task", k.task, "box", k.name, "result", out.Result, "err", err)
+		})
+	}
+}
+
+// leftStarting is each Box of the machine's running tasks whose rows say starting.
+func (h *holding) leftStarting(ctx context.Context) []boxKey {
+	ts, err := h.c.cfg.Store.TasksOn(ctx, h.id)
+	if err != nil {
+		h.log.Warn("Box starts left starting not read", "err", err)
+		return nil
+	}
+	var out []boxKey
+	for _, t := range ts {
+		if t.State.HasSession() {
+			out = append(out, h.startingOf(ctx, t)...)
+		}
+	}
+	return out
+}
+
+func (h *holding) startingOf(ctx context.Context, t domain.Task) []boxKey {
+	boxes, err := h.boxStates(ctx, t)
+	if err != nil {
+		h.log.Warn("Box starts left starting not read", "task", t.ID, "err", err)
+	}
+	var out []boxKey
+	for _, b := range boxes {
+		if b.State == domain.BoxStarting {
+			out = append(out, boxKey{t.ID, b.Name})
+		}
+	}
+	return out
 }
 
 // startCall is the start of Box k under way, begun when none is.

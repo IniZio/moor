@@ -65,7 +65,7 @@ func (r *Runner) serve(st Stream) {
 		return
 	}
 	if err := h(r, st); err != nil {
-		r.cfg.Log.Warn("op failed", "op", st.Op(), "err", err)
+		r.opFailed(st.Op(), err)
 		_ = st.Fail(asWire(err))
 	}
 }

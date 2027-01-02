@@ -117,6 +117,9 @@ func (g *rig) startUpdating(up updater, h runner.Host) (*link.Session, <-chan er
 	agent := g.portal.Agent()
 	agent.Build = up.build
 	cfg := runnerConfig(agent, h, sessions{connect: g.desks.connect, attach: g.ttys.attach, clear: g.clear, argv: []string{"harness"}}, "")
+	if g.log != nil {
+		cfg.Log = g.log
+	}
 	done := make(chan error, 1)
 	go func() { done <- runUpdating(g.ctx, cfg, up) }()
 	s, err := g.portal.Next(g.ctx)
