@@ -159,7 +159,7 @@ lint-held: $(CSS)
 	go vet ./...
 	go vet -tags realrun ./e2e/
 	go vet -tags browser ./e2e/
-	golangci-lint run --allow-parallel-runners ./...
+	golangci-lint run --allow-parallel-runners --concurrency $(LINT_JOBS) ./...
 
 lint-selftest: scripts-selftest
 	sh lint/selftest.sh
@@ -212,7 +212,7 @@ test-quick:
 	@sh scripts/test-quick.sh $(QUICK_PKGS)
 
 test-changed:
-	@MAKE="$(MAKE)" DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' RUN='$(RUN)' BASE='$(BASE)' sh scripts/test-changed.sh
+	@MAKE="$(MAKE)" DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' RUN='$(RUN)' BASE='$(BASE)' LINT_JOBS='$(LINT_JOBS)' sh scripts/test-changed.sh
 
 MAP_PKGS ?= ./cmd/portal ./internal/web ./internal/adapter/store ./internal/domain
 guard-test-map:
@@ -279,6 +279,7 @@ DOCKER_TEST_PKGS := ./internal/adapter/docker/... ./cmd/runner/... ./e2e/...
 DOCKER_TEST_TAGS := browser
 TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
 HOST_SLOT := sh scripts/host-slot.sh $(MAKE)
+LINT_JOBS ?= $(if $(CI),0,$(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4); s=$${HOST_SLOTS:-$${MOOR_HOST_SLOTS:-3}}; echo $$(((n + s - 1) / s))))
 TEST_IMAGES = $(IMAGES) $(if $(RUN),,$(shell { [ -z '$(SHARD)' ] || sh scripts/test-shard.sh '$(SHARD)' --holds TestBoxPhone; } && echo phone))
 test-docker: guard-test-docker
 	@$(HOST_SLOT) test-docker-held
