@@ -67,15 +67,12 @@ func lockClaim(ctx context.Context, dir string) (release func(), err error) {
 	if err != nil {
 		return nil, fmt.Errorf("lock the claim: %w", err)
 	}
-	for {
-		err := ctx.Err()
-		if err == nil {
-			err = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-		}
+	for ctx.Err() == nil {
+		err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 		if err == nil {
 			return func() { _ = f.Close() }, nil
 		}
-		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EINTR) {
+		if !errors.Is(err, unix.EWOULDBLOCK) {
 			_ = f.Close()
 			return nil, fmt.Errorf("lock the claim: %w", err)
 		}
@@ -84,6 +81,8 @@ func lockClaim(ctx context.Context, dir string) (release func(), err error) {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+	_ = f.Close()
+	return nil, fmt.Errorf("lock the claim: %w", ctx.Err())
 }
 
 func syncVolume(dir string) error {
