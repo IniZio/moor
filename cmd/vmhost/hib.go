@@ -44,7 +44,7 @@ type snapMeta struct {
 }
 
 // vmShape names how the guest's memory and disk are set up, so a snapshot of another shape cold-boots once.
-const vmShape = "prefault,direct"
+const vmShape = "prefault,direct,disk-id"
 
 type wake struct {
 	Restored bool   `json:"restored"`

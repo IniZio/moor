@@ -22,12 +22,16 @@ boxhost-entry.sh --default-runtime runc >/var/log/dockerd.log 2>&1 &
 docker=$!
 socat -t 86400 VSOCK-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock &
 socat VSOCK-LISTEN:2376,fork SYSTEM:'read t; date -u -s "@$t" >/dev/null' &
+socat VSOCK-LISTEN:2377,fork SYSTEM:'ionice -c 3 fstrim / 2>&1 && echo trimmed' &
+socat VSOCK-LISTEN:2378,fork SYSTEM:'stat -f -c %S/%b/%a / && cat /sys/block/vda/size' &
+socat VSOCK-LISTEN:2379,fork SYSTEM:'resize2fs /dev/vda >/run/resize2fs 2>&1 && echo resized || tail -c 400 /run/resize2fs' &
 echo "moor-init: guest up in $(cut -d' ' -f1 /proc/uptime)s"
 down() {
 	echo "moor-init: $1, stopping dockerd"
 	kill -TERM $docker 2>/dev/null
-	i=0; while kill -0 $docker 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
-	sync; mount -o remount,ro / 2>/dev/null
+	i=0; while kill -0 $docker 2>/dev/null && [ $i -lt 180 ]; do sleep 0.1; i=$((i + 1)); done
+	sync
+	mount -o remount,ro / || echo "moor-init: / was still in use, its journal is replayed at the next boot"
 	echo "moor-init: powering off"
 	poweroff -f
 }
