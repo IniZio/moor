@@ -264,7 +264,7 @@ func TestAStopWaitsForTheGrowUnderWay(t *testing.T) {
 	close(f.let)
 	select {
 	case <-ended:
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute): // the grow syncs the whole disk, slow beside a build
 		t.Fatal("the loop outlived its context")
 	}
 }
