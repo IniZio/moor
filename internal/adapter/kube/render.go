@@ -129,11 +129,16 @@ func (p PodSpec) vmPod() map[string]any {
 	}
 }
 
-// vmResources holds the pod to the limit computed from its guest: requests equal limits, so the pod is never
+// vmCPURequest is the processors a VM pod reserves. A Box is idle most of the time, so it may use p.CPU and reserves less.
+const vmCPURequest = "1"
+
+// vmResources holds the pod to the limit computed from its guest: it requests all of its memory, so it is never
 // killed for memory the guest was promised.
 func vmResources(p PodSpec) map[string]any {
-	r := map[string]any{"memory": mib(VMLimit(p.Guest)) + "Mi", "cpu": p.CPU, "devic.es/kvm": 1}
-	return map[string]any{"requests": r, "limits": r}
+	of := func(cpu string) map[string]any {
+		return map[string]any{"memory": mib(VMLimit(p.Guest)) + "Mi", "cpu": cpu, "devic.es/kvm": 1}
+	}
+	return map[string]any{"requests": of(vmCPURequest), "limits": of(p.CPU)}
 }
 
 // mib is n bytes in whole MiB, rounded up.
