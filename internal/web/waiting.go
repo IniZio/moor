@@ -52,6 +52,7 @@ var waitShort = map[domain.WaitKind]string{
 	domain.WaitBehindRun:    "waiting for its turn",
 	domain.WaitStartedTasks: "waiting for its started tasks",
 	domain.WaitSlotBack:     "waiting for a free slot",
+	domain.WaitBoxSlot:      "its Box waits for a free slot",
 	domain.WaitMachineSmall: "queued for a bigger host",
 	domain.WaitOtherMachine: "queued for a host",
 	domain.WaitRunnerOld:    "queued for a newer runner",
@@ -143,7 +144,7 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 		return otherView(w, ms)
 	case domain.WaitRunnerOld:
 		return waitOf(w.Kind, "Queued for a newer runner.", w.Detail, "")
-	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks, domain.WaitSlotBack, domain.WaitInBox:
+	case domain.WaitModelLimit, domain.WaitPerson, domain.WaitBehindRun, domain.WaitStartedTasks, domain.WaitSlotBack, domain.WaitInBox, domain.WaitBoxSlot:
 	}
 	return nil
 }

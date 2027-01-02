@@ -270,6 +270,12 @@ func (s *server) openedSSH(ctx context.Context, id domain.TaskID, box domain.Box
 	return s.sshOpen.Open(s.seatKeyOf(ctx, id), p, s.namesOf(ctx, p).label(p), box)
 }
 
+// openedShell is openedSSH for a Shell tab.
+func (s *server) openedShell(ctx context.Context, id domain.TaskID, box domain.BoxName) func() {
+	p := personOf(ctx)
+	return s.sshOpen.OpenShell(s.seatKeyOf(ctx, id), p, s.namesOf(ctx, p).label(p), box)
+}
+
 // sshRefused answers why there is no connection, in the one line moor ssh shows.
 func (s *server) sshRefused(w http.ResponseWriter, r *http.Request, id domain.TaskID, err error) {
 	var we *wire.Error

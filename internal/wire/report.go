@@ -11,4 +11,6 @@ type RunnerReportReply struct {
 	CPUFree *float64 `json:"cpu_free,omitempty"`
 	// SwapFree is the host's SwapFree in bytes. Nil is not known; a host with no swap says zero.
 	SwapFree *uint64 `json:"swap_free,omitempty"`
+	// NotHost is true when tasks run on other hosts than the one the numbers are of, so they say nothing of room for one.
+	NotHost bool `json:"not_host,omitempty"`
 }

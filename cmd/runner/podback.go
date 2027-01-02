@@ -110,7 +110,7 @@ func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error
 			return fmt.Errorf("delete the failed pod: %w", err)
 		}
 	}
-	if err := p.ensure(ctx, f); err != nil {
+	if err := p.ensure(ctx, f, nil); err != nil {
 		return err
 	}
 	if detail, ok := p.woke(ctx, p.spec(f).Name()); ok {

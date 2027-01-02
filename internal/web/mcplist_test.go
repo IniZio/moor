@@ -53,7 +53,9 @@ func TestTheTaskListPagesByTheCursorTheLastPageGave(t *testing.T) {
 	}
 	srv := g.replica(t, fakeServices{})
 	line := func(id string) string { return id + "\tqueued\texample-org/shop-web\tLook around\n" }
-	more := func(cursor string) string { return "and more tasks: list again with before=" + cursor + "\n" }
+	more := func(cursor string) string {
+		return "and more tasks: list again with a larger limit, or for the next ones with before=" + cursor + "\n"
+	}
 	first := g.taskList(t, srv, map[string]any{"limit": 2})
 	cursor := between(first, "before=", "\n")
 	if first != line("15")+line("14")+more(cursor) || cursor == "" {
@@ -75,5 +77,16 @@ func TestTheTaskListRefusesACursorOrALimitThatIsNone(t *testing.T) {
 		if text, isErr := asPerson(t, srv, "mia.session", "task_list", args); !isErr || !strings.Contains(text, arg) {
 			t.Errorf("%s: error %v, %q", arg, isErr, text)
 		}
+	}
+}
+
+func TestTheTaskListGivesThirtyTasksWhenNoLimitIsPassed(t *testing.T) {
+	g := newPersonRig()
+	for i := range 31 {
+		g.preload(t, domain.TaskID(itoa(int64(100+i))), shopWeb, "github.com/mia")
+	}
+	text := g.taskList(t, g.replica(t, fakeServices{}), nil)
+	if n := strings.Count(text, "\tqueued\t"); n != 30 || !strings.Contains(text, "and more tasks: list again with a larger limit") {
+		t.Errorf("%d tasks in %q, want 30 and how to get more", n, text)
 	}
 }

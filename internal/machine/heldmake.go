@@ -192,7 +192,7 @@ func roomForBox(name domain.BoxName, m domain.Machine, boxes []domain.Box, now t
 	case r.Proto < need:
 		return 0, roomRefusal{old: true, text: fmt.Sprintf("No host can make Box %s yet. %s's runner is updating or too old, and the Box can be made once it has updated.", name, cmp.Or(m.Name, string(m.ID)))}
 	}
-	if live := liveRoom(m.ID, *r, boxes); live.Takes() {
+	if live := liveRoom(m.ID, *r, boxes); live.TakesBox() {
 		return live.Free, roomRefusal{}
 	}
 	return 0, roomRefusal{slots: r.Slots, text: fullHost("No host has a free slot for Box "+string(name)+".", cmp.Or(m.Name, string(m.ID)), liveRoom(m.ID, *r, boxes))}
@@ -217,10 +217,14 @@ func liveRoom(host domain.RunnerID, r domain.Room, boxes []domain.Box) domain.Ro
 // fullHost is the sentence for a person whose Box found host's slots all taken, lead first, naming what holds them.
 func fullHost(lead, host string, r domain.Room) string {
 	var by []string
-	if len(r.Holders) > 0 {
+	switch {
+	case len(r.Holders) == 0:
+	case r.ByBox:
+		by = append(by, boxesOfTasks(r.Holders))
+	default:
 		by = append(by, counted(len(r.Holders), "running task", "running tasks"))
 	}
-	if loose := max(r.Taken-len(r.Holders)-len(r.Boxes), 0); loose > 0 {
+	if loose := max(r.Taken-len(r.Holders)-len(r.Boxes), 0); loose > 0 && !r.ByBox {
 		by = append(by, counted(loose, "more running Box", "more running Boxes"))
 	}
 	for _, b := range r.Boxes {
@@ -291,10 +295,11 @@ func (h *holding) settleHeld(ctx context.Context, listed []wire.ListedTask) erro
 	for _, b := range boxes {
 		h.settleBox(ctx, b, mainListed(listed, b.Key))
 	}
-	return err
+	return errors.Join(err, h.settleCommands(ctx))
 }
 
-// mainListed is the state the runner lists the main Box of key in, empty when it lists none.
+// mainListed is the state the runner lists the main Box of key in, wire.PartMissing when it lists the Box's
+// launch with no main Box, and empty when it lists no such launch.
 func mainListed(listed []wire.ListedTask, key domain.TaskID) string {
 	i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(key) })
 	if i < 0 {
@@ -305,7 +310,7 @@ func mainListed(listed []wire.ListedTask, key domain.TaskID) string {
 			return p.State
 		}
 	}
-	return ""
+	return wire.PartMissing
 }
 
 // settleBox makes a Box being made, stops a deleted one and removes its row, and wakes or pauses one whose main Box is
@@ -318,7 +323,7 @@ func (h *holding) settleBox(ctx context.Context, b domain.Box, main string) {
 		do = h.makeHeld
 	case b.State == domain.HeldBoxDeleted:
 		do = h.dropHeld
-	case b.State == domain.HeldBoxRunning && main == "paused":
+	case b.State == domain.HeldBoxRunning && (main == "paused" || main == wire.PartMissing):
 		do = func(ctx context.Context, b domain.Box) error { return h.startHeld(ctx, b.Key) }
 	case b.State == domain.HeldBoxAsleep && main == "running":
 		do = func(ctx context.Context, b domain.Box) error { return h.sleepHeld(ctx, b.Key, false) }
@@ -365,6 +370,8 @@ func (h *holding) makeHeld(ctx context.Context, b domain.Box) error {
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 		to = domain.HeldBoxFailed
 		reason, _ = failureOf(we.Msg)
+	case errors.As(err, &we) && we.Code == wire.CodeBusy && we.Msg != b.Reason:
+		to, reason = domain.HeldBoxCreating, we.Msg
 	default:
 		return fmt.Errorf("make Box %s: %w", b.Key, err)
 	}

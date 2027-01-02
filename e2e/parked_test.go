@@ -17,9 +17,9 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-// A task that waits long for a person gives its one slot to a queued task: its Box sleeps with everything in it kept. A person
-// answers while the other task holds the slot, so the answer is typed only once that task ends, ahead of a third one
-// queued before the answer. The Box was paused all along: the agent's first command after the answer, with no box_start,
+// A task that waits long for a person gives its one slot to another task's Box: its own sleeps with everything in it kept. A
+// person answers while the other Box holds the slot, so the answer is typed only once that task ends, ahead of the Box of a
+// third task that waited before the answer. The Box was paused all along: the agent's first command after the answer, with no box_start,
 // finds its files and the server it started before the ask, the same process with its counter carried on.
 func TestATaskThatWaitsLongForAPersonFreesItsSlotAndGetsTheAnswerWithItBack(t *testing.T) {
 	r := newWaitRig(t)
@@ -39,8 +39,9 @@ func TestATaskThatWaitsLongForAPersonFreesItsSlotAndGetsTheAnswerWithItBack(t *t
 	eventually(t, time.Minute, "its Box asleep", func() bool { return slices.Contains(notePhases(t, r.db, asker), domain.PhaseBoxAsleep) })
 	r.wantPaused(t, asker, box)
 	second = r.queue(t, "Second")
-	eventually(t, 3*time.Minute, "the second task on the one slot", taskIs(t, r.db, second, domain.Running))
+	r.startsMain(t, second, domain.BoxReady)
 	third = r.queue(t, "Third")
+	r.startsMain(t, third, domain.BoxQueued)
 
 	asks, err := r.db.Asks(ctx, asker)
 	if must(t, err); len(asks) != 1 {
@@ -70,10 +71,23 @@ func TestATaskThatWaitsLongForAPersonFreesItsSlotAndGetsTheAnswerWithItBack(t *t
 	if n := strings.Count(playOut(t, desk), "heard moor answer to ask"); n != 1 {
 		t.Errorf("the agent heard the answer %d times, want once", n)
 	}
-	if a, b := r.load(t, asker), r.load(t, third); a.State != domain.Running || b.State != domain.Queued {
-		t.Errorf("the answered task is %s and the third %s, want running and queued", a.State, b.State)
+	if a, rows := r.load(t, asker), boxRows(t, r.db, third); a.State != domain.Running || rows[len(rows)-1] != domain.BoxQueued {
+		t.Errorf("the answered task is %s and the third's Box rows %v, want running and its Box waiting", a.State, rows)
 	}
 	t.Logf("waiting_for: %+v\nthe agent's screen:\n%s", snap.Task.WaitingFor, s)
+}
+
+// startsMain has the agent of id ask for its Box and waits until that Box is in state.
+func (r *waitRig) startsMain(t *testing.T, id domain.TaskID, state domain.BoxState) {
+	t.Helper()
+	eventually(t, 3*time.Minute, "task "+string(id)+" running", taskIs(t, r.db, id, domain.Running))
+	desk := r.prefix + "-" + string(id) + "-desk"
+	deskWrite(t, desk, "/desk/script", call("box_start", map[string]any{"name": "main"})+held)
+	deskWrite(t, desk, "/desk/go", "")
+	eventually(t, 3*time.Minute, "its Box "+string(state), func() bool {
+		rows := boxRows(t, r.db, id)
+		return len(rows) > 0 && rows[len(rows)-1] == state
+	})
 }
 
 // counterServe starts a server in the Box that answers each request with its pid and a count it keeps in memory alone,

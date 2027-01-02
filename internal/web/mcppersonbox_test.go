@@ -14,43 +14,32 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-func TestBoxListHoldsWhatTheBoxesApiHoldsForEachCaller(t *testing.T) {
+func TestBoxListGivesTheCallersOwnBoxesShortAndEveryonesWhenAsked(t *testing.T) {
 	g := newPersonRig()
 	k := &heldKeeper{boxes: []domain.Box{
 		{ID: 1, Key: "box-1", Owner: "github.com/mia", Name: "api", Host: "m1", State: domain.HeldBoxRunning},
 		{ID: 2, Key: "box-2", Owner: "github.com/ben", Name: "docs", Host: "m1", State: domain.HeldBoxAsleep},
+		{ID: 3, Key: "box-3", Owner: "github.com/mia", Name: "web", Host: "m1", State: domain.HeldBoxFailed, Reason: "no image"},
 	}}
 	task := domain.BoxedTask{
 		Task: domain.Task{ID: "11", Repo: shopWeb, Prompt: "Fix the cart", StartedBy: "github.com/mia", State: domain.Running, Runner: "m1"},
 		Rows: []domain.EventRow{boxRowOf(1, "", domain.BoxReady)},
 	}
 	srv := g.toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList = k, boxesOf{task} })
-	for _, who := range []string{"mia", "ben"} {
-		code, page := status(t, "GET", srv.URL, who+".session", "/api/boxes", "")
-		text, isErr := asPerson(t, srv, who+".session", "box_list", map[string]any{})
-		if code != 200 || isErr {
-			t.Fatalf("%s: page %d, tool error %v: %s", who, code, isErr, text)
-		}
-		var want, got struct{ Boxes []jsonBox }
-		if json.Unmarshal([]byte(page), &want) != nil || json.Unmarshal([]byte(text), &got) != nil {
-			t.Fatalf("%s: page %q, tool %q", who, page, text)
-		}
-		if len(want.Boxes) < 2 || !equalBoxes(got.Boxes, want.Boxes) {
-			t.Errorf("%s: box_list %+v, page %+v", who, got.Boxes, want.Boxes)
-		}
-	}
-}
-
-func equalBoxes(a, b []jsonBox) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
+	const t11, api, web = `{"name":"t11","state":"running","host":"m1","ssh":"t11.moor"`, `{"name":"api","state":"running","host":"m1","ssh":"api.moor"`, `{"name":"web","state":"failed","host":"m1"`
+	for _, c := range []struct {
+		who, want string
+		args      map[string]any
+	}{
+		{"mia", `{"boxes":[` + t11 + "}," + api + "}," + web + `,"note":"no image"}],"others":1}`, nil},
+		{"mia", `{"boxes":[` + api + "}]}", map[string]any{"name": "ap"}},
+		{"ben", `{"boxes":[],"others":1}`, map[string]any{"name": "api"}},
+		{"ben", `{"boxes":[{"name":"api","state":"running","host":"m1","owner":"github.com/mia"}]}`, map[string]any{"name": "api", "everyone": true}},
+	} {
+		if text, isErr := asPerson(t, srv, c.who+".session", "box_list", c.args); isErr || text != c.want+"\n" {
+			t.Errorf("%s with %v: error %v\n got %s\nwant %s", c.who, c.args, isErr, text, c.want)
 		}
 	}
-	return true
 }
 
 // apiSays is what a call of the JSON API answers: the status and its one sentence, or its body when it has none.
@@ -84,7 +73,7 @@ var heldCalls = []heldCall{
 // callAll makes every call of heldCalls on a portal over k, through the tools or the API.
 func callAll(t *testing.T, k *heldKeeper, tool bool) {
 	t.Helper()
-	srv := newPersonRig().toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList = k, boxesOf{} })
+	srv := newPersonRig().toolPortal(t, func(c *Config, d *Deps) { c.BoxWait, d.HeldBoxes, d.BoxList = time.Millisecond, k, boxesOf{} })
 	for _, c := range heldCalls {
 		if !tool {
 			if code, text := apiSays(t, srv.URL, "mia.session", c.method, c.path, c.body); code >= 400 {
@@ -122,15 +111,10 @@ func TestBoxToolsRefuseInTheWordsOfTheBoxesApi(t *testing.T) {
 	}
 }
 
-func TestBoxNewAnswersTheBoxAsTheApiDoesAndRefusesASleepAfterTheApiRefuses(t *testing.T) {
+func TestBoxNewRefusesASleepAfterTheApiRefuses(t *testing.T) {
 	srv := newPersonRig().toolPortal(t, func(_ *Config, d *Deps) { d.HeldBoxes, d.BoxList = miasBox(domain.HeldBoxRunning), boxesOf{} })
-	_, want := apiSays(t, srv.URL, "mia.session", http.MethodPost, "/api/boxes", `{"name":"web"}`)
-	text, isErr := asPerson(t, srv, "mia.session", "box_new", map[string]any{"name": "web"})
-	if isErr || strings.TrimSpace(text) != want || !strings.Contains(text, `"name":"web"`) {
-		t.Errorf("box_new: error %v, %q, want the API's %q", isErr, text, want)
-	}
 	code, want := apiSays(t, srv.URL, "mia.session", http.MethodPost, "/api/boxes", `{"sleep_after":"soon"}`)
-	text, isErr = asPerson(t, srv, "mia.session", "box_new", map[string]any{"sleep_after": "soon"})
+	text, isErr := asPerson(t, srv, "mia.session", "box_new", map[string]any{"sleep_after": "soon"})
 	if code != http.StatusBadRequest || !isErr || text != want+"\n" {
 		t.Errorf("a bad sleep_after: the API said %d %q, the tool %v %q", code, want, isErr, text)
 	}

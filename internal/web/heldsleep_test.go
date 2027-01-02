@@ -27,7 +27,12 @@ func (k *heldKeeper) MakeBoxFor(_ context.Context, owner domain.Person, name str
 		asked += " on " + string(host)
 	}
 	k.asked = append(k.asked, asked)
-	return domain.Box{ID: 2, Key: domain.HeldBoxKey(2), Owner: owner, Name: domain.BoxName(name), Host: "m1", Repo: repo, State: domain.HeldBoxCreating, SleepAfter: after}, k.err
+	if k.err != nil {
+		return domain.Box{}, k.err
+	}
+	b := domain.Box{ID: 2, Key: domain.HeldBoxKey(2), Owner: owner, Name: domain.BoxName(name), Host: "m1", Repo: repo, State: domain.HeldBoxCreating, SleepAfter: after}
+	k.boxes = append(k.boxes, b)
+	return b, nil
 }
 
 func (k *heldKeeper) SleepHeldBox(_ context.Context, by domain.Person, ref string) error {

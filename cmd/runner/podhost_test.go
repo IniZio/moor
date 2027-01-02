@@ -17,7 +17,7 @@ import (
 )
 
 // podKubectl is a kubectl stand-in that notes each call in dir/log: the kind it created, applied, patched or replaced,
-// a relabel, a wait, a forward and a deletion. A create fails as AlreadyExists when dir/exists exists. Its get prints dir/objects.json and its port-forward forwards port 43211, ending at once when dir/dies exists.
+// a relabel, a wait, which fails when dir/unready exists, a forward and a deletion. A create fails as AlreadyExists when dir/exists exists. Its get prints dir/objects.json and its port-forward forwards port 43211, ending at once when dir/dies exists.
 const podKubectl = `#!/bin/sh
 d=$(dirname "$0")
 case "$*" in
@@ -25,7 +25,7 @@ case "$*" in
   if [ -e "$d/exists" ]; then echo 'Error from server (AlreadyExists): pods "moor-t1" already exists' >&2; exit 1; fi ;;
 *" label "*) shift 4; echo "label $*" >> "$d/log" ;;
 *" get pods,pvc "*) echo "$*" > "$d/get"; cat "$d/objects.json" ;;
-*" wait "*) echo wait >> "$d/log" ;;
+*" wait "*) echo wait >> "$d/log"; if [ -e "$d/unready" ]; then echo 'timed out waiting for the condition' >&2; exit 1; fi ;;
 *" exec "*) echo "exec $4" >> "$d/log"; cat "$d/wake.json" ;;
 *" port-forward "*) echo forward >> "$d/log"; echo 'Forwarding from 127.0.0.1:43211 -> 2375'; [ -e "$d/dies" ] && exit 1; exec sleep 30 ;;
 *" delete "*) echo "delete $4 $5" >> "$d/log" ;;

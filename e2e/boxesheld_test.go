@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -61,22 +62,20 @@ func (r *boxesHeldRig) start(t *testing.T) domain.TaskID {
 	return domain.TaskID(got.Task.ID)
 }
 
-// staysQueued fails the test the moment task B leaves the queue within d.
-func (r *boxesHeldRig) staysQueued(t *testing.T, b domain.TaskID, d time.Duration) {
+// staysWaiting fails the test the moment the Box of task B stops waiting within d.
+func (r *boxesHeldRig) staysWaiting(t *testing.T, b domain.TaskID, d time.Duration) {
 	t.Helper()
 	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
-		st, err := r.db.Load(context.Background(), b)
-		must(t, err)
-		if st.State != domain.Queued {
-			t.Fatalf("task B is %s while task A runs, want queued: a task of boxes: 2 needs two free slots of three and A holds two", st.State)
+		if rows := boxRows(t, r.db, b); !slices.Equal(rows, []domain.BoxState{domain.BoxQueued}) {
+			t.Fatalf("task B's Box rows are %v while task A holds two slots of three, want it waiting: boxes: 2 needs two", rows)
 		}
 	}
 }
 
-// A task of a saved task that says boxes: 2 leaves the queue only when two slots of its machine are free and holds
-// both until it ends: on a machine of three slots a second such task stays queued while the first runs, even while the
-// first starts its Box named base, and runs once the first has ended.
-func TestATaskOfASavedTaskThatSaysBoxesTwoWaitsForTwoFreeSlotsAndHoldsThemUntilItEnds(t *testing.T) {
+// A task of a saved task that says boxes: 2 runs at once and gets room for both at its first Box: on a machine of three
+// slots the first Box of a second such task waits while the first holds two, even while the first starts only its Box
+// named base, and starts by itself once the first has ended.
+func TestATaskOfASavedTaskThatSaysBoxesTwoGetsRoomForBothAtItsFirstBox(t *testing.T) {
 	r := newBoxesHeldRig(t)
 	var a, b domain.TaskID
 	t.Cleanup(func() {
@@ -92,22 +91,23 @@ func TestATaskOfASavedTaskThatSaysBoxesTwoWaitsForTwoFreeSlotsAndHoldsThemUntilI
 	a = r.start(t)
 	eventually(t, 3*time.Minute, "task A running", taskIs(t, r.db, a, domain.Running))
 
-	// Step 2: task B stays queued while A runs, over a few seconds, not once.
+	// Step 2: task B runs beside it, as neither has a Box.
 	b = r.start(t)
-	r.staysQueued(t, b, 8*time.Second)
+	eventually(t, 3*time.Minute, "task B running", taskIs(t, r.db, b, domain.Running))
 
-	// Step 3: A starts its Box named base, and the start succeeds.
-	desk := r.prefix + "-" + string(a) + "-desk"
-	got := playTools(t, desk, call("box_start", map[string]any{"name": "base"})+held, 1)
+	// Step 3: A starts its Box named base, and B's first Box waits, over a few seconds, not once.
+	desk := func(id domain.TaskID) string { return r.prefix + "-" + string(id) + "-desk" }
+	got := playTools(t, desk(a), call("box_start", map[string]any{"name": "base"})+held, 1)
 	wantText(t, "box_start base", got[0], `^base ready in `)
-	if st, err := r.db.Load(context.Background(), b); err != nil || st.State != domain.Queued {
-		t.Fatalf("task B is %s, %v after A started base, want queued", st.State, err)
-	}
+	deskWrite(t, desk(b), "/desk/script", call("box_start", map[string]any{"name": "main"})+held)
+	deskWrite(t, desk(b), "/desk/go", "")
+	eventually(t, time.Minute, "task B's Box waiting", func() bool { return len(boxRows(t, r.db, b)) > 0 })
+	r.staysWaiting(t, b, 8*time.Second)
 
-	// Step 4: A ends, then B starts.
+	// Step 4: A ends, then B's Box starts.
 	_, err := r.svc.Cancel(context.Background(), a)
 	must(t, err)
-	eventually(t, 3*time.Minute, "task B running once A ended", taskIs(t, r.db, b, domain.Running))
+	eventually(t, 3*time.Minute, "task B's Box ready once A ended", func() bool { return slices.Contains(boxRows(t, r.db, b), domain.BoxReady) })
 	if st, err := r.db.Load(context.Background(), a); err != nil || st.State == domain.Running {
 		t.Errorf("task A is %s, %v, want ended", st.State, err)
 	}

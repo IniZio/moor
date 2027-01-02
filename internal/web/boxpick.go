@@ -21,6 +21,7 @@ var boxShellStates = map[domain.BoxState]boxShellState{
 	domain.BoxReady:    {"running", ""},
 	domain.BoxStopped:  {"closed", "Box %s closed"},
 	domain.BoxAsleep:   {"asleep", "Box %s is asleep. " + boxWakes},
+	domain.BoxQueued:   {"waiting", "Box %s waits for a free slot of its host and starts by itself once it has one"},
 	domain.BoxFailed:   {"failed", "Box %s failed to start"},
 }
 
@@ -34,7 +35,7 @@ func (v runView) unknownBox() string {
 
 // boxGlyph is the glyph before the name of a Box that does not run, empty for one that does.
 func boxGlyph(b domain.NamedBox) string {
-	return map[domain.BoxState]string{domain.BoxStarting: "dots", domain.BoxFailed: "circle-x", domain.BoxStopped: "close", domain.BoxAsleep: "pause"}[b.State]
+	return map[domain.BoxState]string{domain.BoxStarting: "dots", domain.BoxFailed: "circle-x", domain.BoxStopped: "close", domain.BoxAsleep: "pause", domain.BoxQueued: "dots"}[b.State]
 }
 
 // boxSentence is what the Box well says of b before a shell opens in it: why there is none, or what the shell is. any

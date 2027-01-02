@@ -155,12 +155,12 @@ func TestANewBoxWaitsOutItsHostsRestart(t *testing.T) {
 	for _, c := range []struct {
 		away int
 		want string
-	}{{2, `"name":"web"`}, {-1, "engine-03 is restarting."}} {
+	}{{2, "web"}, {-1, "engine-03 is restarting."}} {
 		k := &awayKeeper{heldKeeper: miasBox(domain.HeldBoxRunning), away: c.away}
 		srv := newPersonRig().toolPortal(t, func(cfg *Config, d *Deps) {
 			cfg.RelinkWait, d.HeldBoxes, d.BoxList = time.Second, k, boxesOf{}
 		})
-		if text, isErr := asPerson(t, srv, "mia.session", "box_new", map[string]any{"name": "web"}); isErr != (c.away < 0) || !strings.Contains(text, c.want) {
+		if text, isErr := asPerson(t, srv, "mia.session", "box_new", map[string]any{"name": "web", "wait_seconds": 0}); isErr != (c.away < 0) || !strings.Contains(text, c.want) {
 			t.Errorf("box_new after %d: error %v, %q, want %q", c.away, isErr, text, c.want)
 		}
 		k.away = c.away

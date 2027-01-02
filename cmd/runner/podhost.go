@@ -216,7 +216,7 @@ func (p *podHost) state(ctx context.Context, task string) (podState, error) {
 // that exists is never written again, even one that is not Ready yet: it may run an older image than this runner's, and
 // a changed image restarts its container mid start. A newer launch only relabels what exists. A launch older than the
 // one the labels name is refused.
-func (p *podHost) ensure(ctx context.Context, f wire.Fence) error {
+func (p *podHost) ensure(ctx context.Context, f wire.Fence, note func(phase, detail string)) error {
 	st, err := p.state(ctx, f.Task)
 	if err != nil {
 		return err
@@ -234,7 +234,7 @@ func (p *podHost) ensure(ctx context.Context, f wire.Fence) error {
 	if err := p.markUp(ctx, st, s.Name()); err != nil {
 		return err
 	}
-	if err := p.k.WaitReady(ctx, s.Name(), podReadyWait); err != nil {
+	if err := p.waitReady(ctx, s, note); err != nil {
 		return fmt.Errorf("wait for pod %s: %w", s.Name(), err)
 	}
 	return nil
@@ -262,7 +262,7 @@ func (p *podHost) Up(ctx context.Context, b runner.Box) error {
 	owner := b.Fence.Task
 	if b.In != "" {
 		owner = b.In
-	} else if err := p.ensure(ctx, b.Fence); err != nil {
+	} else if err := p.ensure(ctx, b.Fence, b.Note); err != nil {
 		return fmt.Errorf("up: %w", err)
 	}
 	p.setOwner(b.Fence.Task, owner)
@@ -420,7 +420,7 @@ func (p *podHost) reapply(ctx context.Context, owner string, f wire.Fence) (bool
 	if err != nil || st.ready() {
 		return false, err
 	}
-	return true, p.ensure(ctx, f)
+	return true, p.ensure(ctx, f, nil)
 }
 
 // revive starts the parts of f's task other than its Boxes as they were, through the Docker adapter's revive: the desk's

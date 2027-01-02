@@ -44,6 +44,12 @@ func TestTaskPlacesListsTheMachinesATaskRanOnSinceTheTimeByTheTasksOwnTimes(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.QueueWarm(context.Background(), domain.WarmRow{Repo: other, Machine: "m1", Key: "k", QueuedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := s.WarmStates(context.Background(), other, "m1"); err != nil || len(rows) != 1 || !rows[0].UsedAt.Equal(base.Add(-4*day)) {
+		t.Errorf("rows %+v, %v, want the first one last used when its last task ended", rows, err)
+	}
 	shopOnM1 := domain.WarmPlace{Repo: newTask("x", "r").Repo, Machine: "m1"}
 	want := []domain.WarmPlace{{Repo: other, Machine: "m1"}, shopOnM1}
 	if !slices.Equal(got, want) {

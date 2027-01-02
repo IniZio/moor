@@ -71,7 +71,11 @@ func (h *holding) askCutStarts(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	for _, s := range h.leftStarting(ctx) {
+	left, err := h.leftStarting(ctx)
+	if err != nil {
+		h.log.Warn("Box starts left starting not read", "err", err)
+	}
+	for _, s := range left {
 		k := s.key
 		bc := h.startCall(ctx, k, s.fresh, "")
 		h.wg.Go(func() {
@@ -89,36 +93,42 @@ func (h *holding) askCutStarts(ctx context.Context) {
 type startingBox struct {
 	key   boxKey
 	fresh bool
+	slots int
+	since time.Time
 }
 
-// leftStarting is each Box of the machine's running tasks whose rows say starting.
-func (h *holding) leftStarting(ctx context.Context) []startingBox {
+// leftStarting is each Box of the machine's running tasks whose rows say starting, or queued since a time.
+func (h *holding) leftStarting(ctx context.Context) ([]startingBox, error) {
 	ts, err := h.c.cfg.Store.TasksOn(ctx, h.id)
 	if err != nil {
-		h.log.Warn("Box starts left starting not read", "err", err)
-		return nil
+		return nil, fmt.Errorf("tasks on the host: %w", err)
 	}
 	var out []startingBox
 	for _, t := range ts {
-		if t.State.HasSession() {
-			out = append(out, h.startingOf(ctx, t)...)
+		if !t.State.HasSession() {
+			continue
 		}
+		boxes, err := h.startingOf(ctx, t)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, boxes...)
 	}
-	return out
+	return out, nil
 }
 
-func (h *holding) startingOf(ctx context.Context, t domain.Task) []startingBox {
+func (h *holding) startingOf(ctx context.Context, t domain.Task) ([]startingBox, error) {
 	boxes, err := h.boxStates(ctx, t)
 	if err != nil {
-		h.log.Warn("Box starts left starting not read", "task", t.ID, "err", err)
+		return nil, err
 	}
 	var out []startingBox
 	for _, b := range boxes {
-		if b.State == domain.BoxStarting {
-			out = append(out, startingBox{boxKey{t.ID, b.Name}, b.Fresh})
+		if b.State == domain.BoxStarting || b.State == domain.BoxQueued {
+			out = append(out, startingBox{boxKey{t.ID, b.Name}, b.Fresh, t.Slots(), b.Since})
 		}
 	}
-	return out
+	return out, nil
 }
 
 // startCall is the start of Box k under way, begun when none is.

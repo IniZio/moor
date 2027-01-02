@@ -49,8 +49,10 @@ type TaskReader interface {
 }
 
 const (
-	// listLimit is the size of the page the HTTP API and the MCP tool give when no limit is passed.
+	// listLimit is the size of the page the HTTP API gives when no limit is passed.
 	listLimit = 200
+	// toolListLimit is listLimit for the MCP tool, whose reader keeps every line in its context.
+	toolListLimit = 30
 	// pageSize is how many rows the Tasks screen loads at a time.
 	pageSize = 50
 	// maxListLimit is the most a caller may ask for at once. The screen's refresh asks for as many rows as it holds.

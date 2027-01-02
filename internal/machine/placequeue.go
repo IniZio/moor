@@ -34,8 +34,12 @@ func (h *holding) offered(ctx context.Context, room domain.Room) (*queueRead, do
 		return nil, p, fmt.Errorf("read the default host: %w", err)
 	}
 	q.def = domain.DefaultHost(ms)
+	head := room.Free
+	if room.ByBox {
+		head = 1
+	}
 	for skipped := 0; ; {
-		limit := room.Free + skipped
+		limit := head + skipped
 		ids, err := h.c.cfg.Store.WaitingTasks(ctx, limit)
 		if err != nil {
 			return nil, p, fmt.Errorf("waiting tasks: %w", err)
@@ -127,4 +131,20 @@ func (h *holding) noteWaits(ctx context.Context, q *queueRead, p domain.Placemen
 			h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(n.phase, text)})
 		}
 	}
+}
+
+// inFlight runs do beside the tick unless a start of the task runs already from this link.
+func (h *holding) inFlight(id domain.TaskID, do func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.starting[id] {
+		return
+	}
+	h.starting[id] = true
+	h.wg.Go(func() {
+		do()
+		h.mu.Lock()
+		delete(h.starting, id)
+		h.mu.Unlock()
+	})
 }

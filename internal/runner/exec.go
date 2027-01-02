@@ -144,7 +144,7 @@ func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (Exec
 		case err != nil:
 			return look, fmt.Errorf("runner: look at exec %d in Box %s of %s: %w", e.N, e.Box, task, err)
 		case look.State == domain.ExecUnknown:
-			return look, &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("Box %s has no exec %d", e.Box, e.N)}
+			return look, &wire.Error{Code: wire.CodeRefused, Msg: wire.NoExec(string(e.Box), e.N)}
 		case look.State != domain.ExecRunning || !time.Now().Before(deadline):
 			return look, nil
 		}

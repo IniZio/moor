@@ -35,10 +35,16 @@ type signInRig struct {
 	roots          *x509.CertPool
 }
 
-// startSignIn runs the fake GitHub with Mia and Zed, then the portal with the sign-in mode behind a TLS front.
+// startSignIn runs startSignInAlone beside the Docker tests, whose network changes make an open Chrome drop its requests.
 func startSignIn(t *testing.T, mode string, fakeArgs ...string) *signInRig {
 	t.Helper()
 	t.Parallel()
+	return startSignInAlone(t, mode, fakeArgs...)
+}
+
+// startSignInAlone runs the fake GitHub with Mia and Zed, then the portal with the sign-in mode behind a TLS front.
+func startSignInAlone(t *testing.T, mode string, fakeArgs ...string) *signInRig {
+	t.Helper()
 	dsn := pgtest.SchemaDSN(t)
 	dir := t.TempDir()
 	front, err := net.Listen("tcp", "127.0.0.1:0")

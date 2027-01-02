@@ -1,6 +1,9 @@
 package domain
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // BoxState is where a task's Box is. A task that has no Box yet has no KindBox row, so none is a missing row and
 // not a value of this type.
@@ -13,12 +16,14 @@ const (
 	BoxFailed   BoxState = "failed"
 	// BoxAsleep is a Box that is paused with its processes and memory kept, which a wake brings back as it was.
 	BoxAsleep BoxState = "asleep"
+	// BoxQueued is a Box whose start waits for a free slot of its host, and goes on by itself once there is one.
+	BoxQueued BoxState = "queued"
 )
 
-// Valid tells whether s is one of the five states a row can carry.
+// Valid tells whether s is one of the states a row can carry.
 func (s BoxState) Valid() bool {
 	switch s {
-	case BoxStarting, BoxReady, BoxStopped, BoxAsleep, BoxFailed:
+	case BoxStarting, BoxReady, BoxStopped, BoxAsleep, BoxFailed, BoxQueued:
 		return true
 	}
 	return false
@@ -34,6 +39,20 @@ type NamedBox struct {
 	Detail string
 	// Fresh is set on a starting Box whose start was of a fresh Box.
 	Fresh bool
+	// Since is when a queued Box began to wait, and WasMade whether it ran in the task before that.
+	Since   time.Time
+	WasMade bool
+}
+
+// Before is the state a start of b goes on from: a queued Box that ran before is stopped, and another was never made.
+func (b NamedBox) Before() BoxState {
+	switch {
+	case b.State != BoxQueued:
+		return b.State
+	case b.WasMade:
+		return BoxStopped
+	}
+	return ""
 }
 
 // BoxStatesOf folds the rows of a task, oldest first, to the state of each Box, in the order the Boxes first appear.
@@ -53,12 +72,24 @@ func BoxStatesOf(rows []EventRow) []NamedBox {
 			continue
 		}
 		if i := indexOfBox(out, b.Name); i >= 0 {
-			out[i] = b
+			out[i] = b.after(out[i])
 		} else {
 			out = append(out, b)
 		}
 	}
 	return out
+}
+
+// after is b as the row that follows was: a wait told again began when it was first told.
+func (b NamedBox) after(was NamedBox) NamedBox {
+	if b.State != BoxQueued {
+		return b
+	}
+	b.WasMade = was.Before().Made()
+	if was.State == BoxQueued {
+		b.Since = was.Since
+	}
+	return b
 }
 
 func reopens(r EventRow) bool {
@@ -82,7 +113,11 @@ func boxOfRow(r EventRow) (NamedBox, bool) {
 	if err != nil || !d.State.Valid() {
 		return NamedBox{}, false
 	}
-	return NamedBox{Name: name, State: d.State, Detail: d.Detail, Fresh: d.Fresh}, true
+	b := NamedBox{Name: name, State: d.State, Detail: d.Detail, Fresh: d.Fresh}
+	if b.State == BoxQueued {
+		b.Since = r.At
+	}
+	return b, true
 }
 
 func indexOfBox(boxes []NamedBox, name BoxName) int {

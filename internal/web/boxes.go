@@ -74,6 +74,8 @@ type boxRowView struct {
 	// Note says what an asleep Box waits for, in the words of the Box tab without its first sentence, and why a failed
 	// held Box failed.
 	Note string
+	// Using says who uses a running held Box now, empty for nobody.
+	Using string
 	// ID is a held Box's, zero for a task's, and Mine says the reader made it.
 	ID   int64
 	Mine bool
@@ -88,6 +90,7 @@ type boxRowView struct {
 // boxGlyphKinds is the glyph before the state word, as stateGlyph draws it.
 var boxGlyphKinds = map[domain.BoxState]string{
 	domain.BoxStarting: "setup", domain.BoxReady: "working", domain.BoxStopped: "closed", domain.BoxAsleep: "asleep", domain.BoxFailed: "failed",
+	domain.BoxQueued: "queued",
 }
 
 // Runs tells whether a person may open the Box from here, which only a running one offers.
@@ -148,8 +151,13 @@ func (s *server) rowsOf(ctx context.Context, tasks []domain.BoxedTask) ([]boxRow
 			out[i].Note = boxWakes + "."
 		}
 	}
+	used := s.boxesUsed(ctx)
 	for _, b := range held {
-		out = append(out, heldRow(b, names, hosts, personOf(ctx)))
+		v := heldRow(b, names, hosts, personOf(ctx))
+		if v.Runs() {
+			v.Using = used[b.Key]
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }
@@ -241,7 +249,7 @@ func jsonOf(v boxRowView) jsonBox {
 	return jsonBox{ID: v.ID, Name: v.Name, Owner: string(v.Key), Task: task, Title: v.Title, StartedBy: string(v.Key), StartedByLogin: v.Login, State: v.State, Host: v.Host, SSH: v.SSH(), SleepAfter: v.SleepAfter, Repository: v.Repo, Note: v.Note}
 }
 
-// boxesSeen is the list GET /api/boxes and the box_list tool both answer with: the Boxes the person may see, each with its
+// boxesSeen is the list GET /api/boxes answers with: the Boxes the person may see, each with its
 // task, its host and the name to ssh into it.
 func (s *server) boxesSeen(ctx context.Context) (map[string]any, error) {
 	rows, err := s.boxRows(ctx)
