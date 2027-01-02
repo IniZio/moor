@@ -32,7 +32,7 @@ type Boxes interface {
 	EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error)
 	StopBox(ctx context.Context, id domain.TaskID, name domain.BoxName) error
 	BoxesOf(ctx context.Context, id domain.TaskID) ([]domain.NamedBox, error)
-	BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error)
+	BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, start domain.ExecStart) (wire.BoxExecStarted, error)
 	BoxExecWait(ctx context.Context, id domain.TaskID, name domain.BoxName, n, seconds int) (wire.BoxExecResult, error)
 	BoxExecKill(ctx context.Context, id domain.TaskID, name domain.BoxName, n int) (wire.BoxExecResult, error)
 }
@@ -306,10 +306,12 @@ func (s *server) execHere(w http.ResponseWriter, r *http.Request, id domain.Task
 	s.startHere(w, r, id)
 }
 
-// execAsk is an exec tool's ask of the replica that holds the task's link. Op is start, wait or kill.
+// execAsk is an exec tool's ask of the replica that holds the task's link. Op is start, wait, kill or
+// repeat, a start that may have been asked already: a replica that knows no tokens refuses it rather than start it twice.
 type execAsk struct {
 	Op      string `json:"op"`
 	Command string `json:"command,omitempty"`
+	Token   string `json:"token,omitempty"`
 	N       int    `json:"n,omitempty"`
 	Seconds int    `json:"seconds,omitempty"`
 }
@@ -332,8 +334,8 @@ func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	var out any
 	var err error
 	switch a.Op {
-	case "start":
-		out, err = s.startExec(r.Context(), id, name, a.Command)
+	case "start", "repeat":
+		out, err = s.startExec(r.Context(), id, name, domain.ExecStart{Command: a.Command, Token: a.Token, Repeat: a.Op == "repeat"})
 	case "wait":
 		out, err = s.deps.Boxes.BoxExecWait(r.Context(), id, name, a.N, a.Seconds)
 	case "kill":
@@ -351,6 +353,9 @@ func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "this task's runner is too old for exec; the box command still works for it"})
 	case errors.As(err, &refused) && refused.Code == wire.CodeRefused:
 		writeJSON(w, http.StatusConflict, map[string]string{"error": refused.Msg})
+	case errors.Is(err, domain.ErrNoExecToken):
+		msg := strings.TrimSuffix(faultWords(r.Context(), err, "The Box did not answer.", "box did not answer", "task", id), "\n")
+		writeJSON(w, http.StatusConflict, map[string]string{"error": msg + "\n" + maybeStarted})
 	case err != nil && a.Op != "start":
 		w.Header().Set(relinkHeader, "1")
 		s.boxError(w, r, id, err)
@@ -361,14 +366,17 @@ func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	}
 }
 
-// startExec starts command in the Box. A held Box is woken first, here where its host's link is, as an ssh into it is.
-func (s *server) startExec(ctx context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error) {
+// maybeStarted ends the answer to a start that was cut, when nothing can tell whether its command started.
+const maybeStarted = "the command may have started, and no exec id came back\n"
+
+// startExec starts a command in the Box. A held Box is woken first, here where its host's link is, as an ssh into it is.
+func (s *server) startExec(ctx context.Context, id domain.TaskID, name domain.BoxName, start domain.ExecStart) (wire.BoxExecStarted, error) {
 	if domain.IsHeldBox(id) && s.deps.HeldBoxes != nil {
 		if err := s.deps.HeldBoxes.WakeBox(ctx, id); err != nil {
 			return wire.BoxExecStarted{}, fmt.Errorf("wake Box %s: %w", id, err)
 		}
 	}
-	return s.deps.Boxes.BoxExec(ctx, id, name, command) //nolint:wrapcheck // execOpHere answers its error as it did before the wake
+	return s.deps.Boxes.BoxExec(ctx, id, name, start) //nolint:wrapcheck // execOpHere answers its error as it did before the wake
 }
 
 func (s *server) stopHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {

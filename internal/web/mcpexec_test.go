@@ -16,8 +16,13 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-func (b *fakeBoxes) BoxExec(_ context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error) {
-	b.asked, b.commands = append(b.asked, id), append(b.commands, command)
+func (b *fakeBoxes) BoxExec(_ context.Context, id domain.TaskID, name domain.BoxName, start domain.ExecStart) (wire.BoxExecStarted, error) {
+	b.asked, b.commands, b.starts = append(b.asked, id), append(b.commands, start.Command), append(b.starts, start)
+	if len(b.startErrs) > 0 {
+		err := b.startErrs[0]
+		b.startErrs = b.startErrs[1:]
+		return wire.BoxExecStarted{}, err
+	}
 	return execFour(name), b.execErr
 }
 
@@ -255,7 +260,6 @@ func TestAnExecCallTheBoxCutShortSaysWhatToCallNext(t *testing.T) {
 		args map[string]any
 		text string
 	}{
-		"box_exec":      {map[string]any{"name": "web", "command": "make"}, cut + "the command may have started, and no exec id came back\n"},
 		"box_exec_wait": {map[string]any{"name": "web", "exec": 4, "after_bytes": 7}, cut + `box_exec_wait {"name":"web","exec":4,"after_bytes":7} again` + "\n"},
 		"box_exec_kill": {map[string]any{"name": "web", "exec": 4}, cut + `box_exec_kill {"name":"web","exec":4} again` + "\n"},
 	}
@@ -265,6 +269,72 @@ func TestAnExecCallTheBoxCutShortSaysWhatToCallNext(t *testing.T) {
 		if text, isErr := callTool(t, srv, tool, c.args); !isErr || text != c.text {
 			t.Errorf("%s: error %v, text %q, want %q", tool, isErr, text, c.text)
 		}
+	}
+}
+
+var errCut = errors.New("link: read frame header: EOF")
+
+func TestACutStartIsAskedAgainWithItsTokenAndItsExecIsWaitedFor(t *testing.T) {
+	b, srv := execPortal(t, wire.BoxExecResult{Ended: true, Head: "hi\n", Bytes: 3})
+	b.startErrs = []error{errCut}
+	text, isErr := callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "make"})
+	if isErr || took(text) != "hi\nexit 0 after Ts\n" {
+		t.Errorf("error %v, text %q, want how the command ended", isErr, text)
+	}
+	if len(b.starts) != 2 || b.starts[0].Repeat || !b.starts[1].Repeat || b.starts[1].Command != "make" || b.starts[0].Token != b.starts[1].Token || !domain.IsExecToken(b.starts[0].Token) {
+		t.Errorf("started %+v, want one start, then a repeat of it with the same token", b.starts)
+	}
+	if _, isErr := callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "make"}); isErr || b.starts[2].Token == b.starts[0].Token {
+		t.Errorf("error %v, a second call started %+v, want a token of its own", isErr, b.starts[2])
+	}
+}
+
+var againLine = regexp.MustCompile("^The Box did not answer.\nthe command may have started, and no exec id came back\n" +
+	`box_exec with the same name and command and "again":"([0-9a-f]{32})" finds it, or starts it if it never started` + "\n$")
+
+func TestAStartCutTwiceGivesATokenThatAsksAgainForTheSameStart(t *testing.T) {
+	for name, wait := range map[string]int{"the repeat is cut too": 60, "no time is left to repeat": 0} {
+		b, srv := execPortal(t, wire.BoxExecResult{Ended: true})
+		b.execErr = errCut
+		text, isErr := callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "make", "wait_seconds": wait})
+		m := againLine.FindStringSubmatch(text)
+		if !isErr || m == nil || m[1] != b.starts[0].Token {
+			t.Fatalf("%s: error %v, text %q, started %+v", name, isErr, text, b.starts)
+		}
+		if repeated := len(b.starts) > 1; repeated != (wait > 0) {
+			t.Errorf("%s: started %d times", name, len(b.starts))
+		}
+		b.execErr, b.starts = nil, nil
+		text, isErr = callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "make", "again": m[1]})
+		if isErr || took(text) != "exit 0 after Ts\n" || len(b.starts) != 1 || b.starts[0] != (domain.ExecStart{Command: "make", Token: m[1], Repeat: true}) {
+			t.Errorf("%s: error %v, text %q, started %+v, want a repeat of the cut start", name, isErr, text, b.starts)
+		}
+	}
+}
+
+func TestARefusedRepeatStillSaysTheCommandMayHaveStarted(t *testing.T) {
+	b, srv := execPortal(t, wire.BoxExecResult{Ended: true})
+	b.startErrs = []error{errCut, &wire.Error{Code: wire.CodeRefused, Msg: "Box web is stopped"}}
+	text, isErr := callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "make"})
+	if !isErr || !strings.HasPrefix(text, "Box web is stopped\nthe command may have started, and no exec id came back\n") {
+		t.Errorf("error %v, text %q", isErr, text)
+	}
+}
+
+func TestACutStartOnAnOlderRunnerIsNotAskedAgain(t *testing.T) {
+	b, srv := execPortal(t, wire.BoxExecResult{Ended: true})
+	b.startErrs = []error{fmt.Errorf("exec in the Box: %w: %w", domain.ErrNoExecToken, errCut)}
+	text, isErr := callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "make"})
+	if want := "The Box did not answer.\nthe command may have started, and no exec id came back\n"; !isErr || text != want || len(b.starts) != 1 {
+		t.Errorf("error %v, text %q, started %+v, want %q and one start", isErr, text, b.starts, want)
+	}
+}
+
+func TestBoxExecRefusesAnAgainThatIsNoToken(t *testing.T) {
+	b, srv := execPortal(t, wire.BoxExecResult{Ended: true})
+	text, isErr := callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "make", "again": "../1"})
+	if !isErr || text != "again is the token a cut box_exec gave, or left out\n" || len(b.starts) != 0 {
+		t.Errorf("error %v, text %q, started %+v", isErr, text, b.starts)
 	}
 }
 

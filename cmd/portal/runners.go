@@ -192,8 +192,8 @@ func (b boxes) BoxesOf(ctx context.Context, id domain.TaskID) ([]domain.NamedBox
 	return out, nil
 }
 
-func (b boxes) BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error) {
-	out, err := b.control.BoxExec(ctx, id, name, command)
+func (b boxes) BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, start domain.ExecStart) (wire.BoxExecStarted, error) {
+	out, err := b.control.BoxExec(ctx, id, name, start)
 	if err != nil {
 		return out, fmt.Errorf("exec in the Box: %w", err)
 	}

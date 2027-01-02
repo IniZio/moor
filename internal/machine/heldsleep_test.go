@@ -207,7 +207,7 @@ func TestAnExecAfterAStartOnTheReplicaWithoutTheLinkRunsInTheStartedBox(t *testi
 	ctx := context.Background()
 	k, b := heldSleepRig(t, time.Hour)
 	k.startedElsewhere()
-	if _, err := k.h.c.BoxExec(ctx, b.Key, domain.MainBox, "make test"); err != nil {
+	if _, err := k.h.c.BoxExec(ctx, b.Key, domain.MainBox, domain.ExecStart{Command: "make test"}); err != nil {
 		t.Fatalf("exec after the start: %v", err)
 	}
 	if n := k.link.count(wire.KindBoxStart); n != 1 || k.link.boxState(string(b.Key)) != "running" {
@@ -227,7 +227,7 @@ func TestAnSSHAndAnExecIntoABoxItsHostRunsSendItNoStart(t *testing.T) {
 		t.Fatalf("ssh: %v", err)
 	}
 	_ = st.Close()
-	if _, err := k.h.c.BoxExec(ctx, b.Key, domain.MainBox, "make test"); err != nil {
+	if _, err := k.h.c.BoxExec(ctx, b.Key, domain.MainBox, domain.ExecStart{Command: "make test"}); err != nil {
 		t.Fatalf("exec: %v", err)
 	}
 	if n := k.link.count(wire.KindBoxStart); n != 0 {

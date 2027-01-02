@@ -32,6 +32,26 @@ func killExec(ctx context.Context, s *link.Session, start wire.TaskStart, name s
 	return got, err
 }
 
+func TestABoxExecAskedAgainWithItsTokenAnswersTheSameExec(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	ask := wire.BoxExec{Fence: start.Fence, Name: "web", Command: "make", Token: "0123456789abcdef0123456789abcdef"}
+	for range 2 {
+		var got wire.BoxExecStarted
+		if err := call(g.ctx, s, wire.KindBoxExec, ask, &got); err != nil || got.N != 1 {
+			t.Fatalf("the start answered %+v, %v, want exec 1", got, err)
+		}
+	}
+	ask.Token = "../1"
+	var refused *wire.Error
+	if err := call(g.ctx, s, wire.KindBoxExec, ask, nil); !errors.As(err, &refused) || refused.Code != wire.CodeBadRequest {
+		t.Errorf("a token that is no token gave %v, want a bad request", err)
+	}
+}
+
 func TestAKillEndsARunningExecAndAWaitThenGivesTheCodeItRecorded(t *testing.T) {
 	g, s, start, stop := namedTask(t)
 	defer stop()

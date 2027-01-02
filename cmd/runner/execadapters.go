@@ -12,8 +12,8 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-func (h host) StartExec(ctx context.Context, task string, box domain.BoxName, dir, command string) (int, error) {
-	n, err := h.d.StartExec(ctx, domain.TaskID(task), boxOf(box), dir, command)
+func (h host) StartExec(ctx context.Context, task string, box domain.BoxName, dir, command, token string) (int, error) {
+	n, err := h.d.StartExec(ctx, domain.TaskID(task), boxOf(box), dir, command, token)
 	if err != nil {
 		return 0, fmt.Errorf("in the Box: %w", err)
 	}
