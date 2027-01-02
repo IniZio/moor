@@ -177,7 +177,7 @@ func (g grower) grow(ctx context.Context) error {
 }
 
 // reached fails unless the guest's filesystem fills its disk of size bytes, less ext4's tables, and that disk the room
-// the claim has now, which is more than growFile saw if holes were not free yet: a trim goes on in a restored guest.
+// the claim has now. growFile reads too little room if the guest punches holes meanwhile, as a trim a restore resumed does.
 func (g grower) reached(guest, size int64) error {
 	want := g.size
 	if want == 0 {

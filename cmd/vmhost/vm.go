@@ -64,8 +64,8 @@ func diskTarget(free, existing int64) int64 {
 	return max(target, existing)
 }
 
-// volumeRoom is the bytes the disk file may span on dir's volume: what is free plus what the file already holds. A hole
-// leaves the file at once but is free only after the sync.
+// volumeRoom is the bytes the disk file may span on dir's volume: what is free plus what the file already holds. The
+// sync comes first, so a hole the guest punched is free by then. ext4 counts it free at once.
 func volumeRoom(dir, disk string) (int64, error) {
 	if err := syncVolume(dir); err != nil {
 		return 0, err

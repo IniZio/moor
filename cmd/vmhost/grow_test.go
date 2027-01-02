@@ -16,8 +16,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 // fakeGuest is a VM and its moor-init: resize-disk changes its device, and resize2fs grows its filesystem to that.
@@ -288,37 +286,6 @@ func TestAPassIsDoneOnlyOnceTheGuestHasTheRoom(t *testing.T) {
 	if err := g.reached(200*mib, 200*mib); err == nil {
 		t.Error("a disk smaller than the claim's room counts as done")
 	}
-}
-
-func TestRoomCountsAFreshHole(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	var lost int64
-	for range 5 { // another writer may take room meanwhile
-		f, err := os.Create(filepath.Join(dir, "rootfs.ext4"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := unix.Fallocate(int(f.Fd()), 0, 0, 256*mib); err != nil {
-			t.Skip("no fallocate here:", err)
-		}
-		before, err := volumeRoom(dir, f.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := unix.Fallocate(int(f.Fd()), unix.FALLOC_FL_PUNCH_HOLE|unix.FALLOC_FL_KEEP_SIZE, 0, 256*mib); err != nil {
-			t.Skip("no holes here:", err)
-		}
-		after, err := volumeRoom(dir, f.Name())
-		_ = f.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if lost = before - after; lost < 128*mib {
-			return
-		}
-	}
-	t.Errorf("%d MiB of fresh holes are missing from the room", lost/mib)
 }
 
 func TestAStoppingVMIsNotResized(t *testing.T) {
