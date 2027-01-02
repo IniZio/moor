@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -51,6 +52,7 @@ func TestABoxIsMadeOnTheHostAskedForElseTheDefaultAndAFullOneIsSaid(t *testing.T
 		return domain.Machine{ID: id, Name: name, PubKey: []byte{1}, Holder: "p1", HeardAt: k.clock.Now(), Room: &domain.Room{Slots: 4, Free: free, Taken: 4 - free, Proto: wire.ProtoHeldBox}}
 	}
 	roomy, small, full, away, gone := host("r1", "roomy", 4), host("r2", "small", 2), host("r3", "full", 0), host("r4", "away", 1), host("r5", "gone", 1)
+	away.HeardAt = k.clock.Now().Add(-time.Hour)
 	away.Holder, gone.RevokedAt, full.Room.Holders = "", k.clock.Now(), []domain.TaskID{"1"}
 	make := func(def, asked domain.RunnerID) (domain.RunnerID, string) {
 		ms := []domain.Machine{roomy, small, full, away, gone}

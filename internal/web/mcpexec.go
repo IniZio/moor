@@ -189,7 +189,7 @@ func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, tg exec
 		why, err = s.execOp(waited, tg.id, tg.box, a, &got, again)
 	})
 	switch {
-	case (why == "" && err == nil) || waited.Err() == nil || ctx.Err() != nil:
+	case (why == "" && err == nil) || (waited.Err() == nil && !s.stopping()) || ctx.Err() != nil:
 		return got, why, err
 	case a.Op == "kill":
 		return got, "this portal replica stopped before the kill ended\n" + again, nil

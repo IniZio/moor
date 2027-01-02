@@ -171,6 +171,27 @@ func TestANewBoxWaitsOutItsHostsRestart(t *testing.T) {
 	}
 }
 
+func TestANewBoxThatWaitsLongerThanTheServersDeadlineIsStillAnswered(t *testing.T) {
+	h, err := New(Config{UserHeader: "X-User", RelinkWait: 10 * time.Second}, Deps{BoxList: boxTasks, Machines: heardHost{}, HeldBoxes: &awayKeeper{heldKeeper: &heldKeeper{}, away: 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(h)
+	srv.Config = HTTPServer(h, context.Background(), 300*time.Millisecond)
+	srv.Start()
+	defer srv.Close()
+	r, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, srv.URL+"/api/boxes", strings.NewReader(`{"name":"web"}`))
+	r.Header.Set("X-User", "kai@example.com")
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatalf("no answer after a wait past the deadline: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusCreated {
+		t.Errorf("answered %s, want the Box made", resp.Status)
+	}
+}
+
 func TestSSHIntoABoxWaitsOutItsHostsRestart(t *testing.T) {
 	l := &backLinks{away: 2}
 	h, err := New(Config{UserHeader: "X-User", RelinkWait: 10 * time.Second}, Deps{BoxList: boxTasks, Machines: heardHost{}, HeldBoxes: kaisBox(), Terms: l, SSH: l})

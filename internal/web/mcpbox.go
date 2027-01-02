@@ -134,7 +134,7 @@ func (s *server) startAtLink(ctx context.Context, req *mcp.CallToolRequest, id d
 		body, why, cut = s.atLink(waited, id, boxAsk{method: http.MethodPost, name: name, query: query, body: ask, here: s.startHere})
 		why = cutLine(why, cut, "box_start it again\n")
 	})
-	goesOn := why != "" && waited.Err() != nil && ctx.Err() == nil
+	goesOn := why != "" && (waited.Err() != nil || s.stopping()) && ctx.Err() == nil
 	return body, why, goesOn
 }
 
@@ -199,6 +199,16 @@ func (s *server) untilStopping(ctx context.Context) (context.Context, context.Ca
 		}
 	}()
 	return ctx, cancel
+}
+
+// stopping tells whether this replica began to stop, which a context of untilStopping shows only a moment later.
+func (s *server) stopping() bool {
+	select {
+	case <-s.cfg.Stopping:
+		return true
+	default:
+		return false
+	}
 }
 
 // tellWhile runs work, and while it runs tells a desk that asked for progress every so often that it still waits: a
