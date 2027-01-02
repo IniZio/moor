@@ -8,6 +8,10 @@ import (
 
 var errDone = errors.New("resume: done")
 
+// ErrRefused is a close frame in place of the peer's opening. Its payload says
+// why, and a later Attach will be refused too.
+var ErrRefused = errors.New("resume: refused")
+
 type attachment struct {
 	s        *Session
 	t        io.ReadWriteCloser
@@ -124,6 +128,9 @@ func (a *attachment) readOpening() error {
 	f, err := ReadFrame(a.t)
 	if err != nil {
 		return err
+	}
+	if f.Type == TypeClose {
+		return fmt.Errorf("%w: %s", ErrRefused, f.Payload)
 	}
 	if f.Type != TypeHello && f.Type != TypeResume {
 		return fmt.Errorf("%w: opened with type %d", ErrProtocol, f.Type)
