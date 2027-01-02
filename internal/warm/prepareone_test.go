@@ -13,7 +13,7 @@ import (
 
 var docs = domain.Repo{Host: "github.com", Path: "example-org/docs"}
 
-// threeRepos is a host where shop ran last, docs an hour and api two days before, and a service that starts Prepare tasks.
+// threeRepos is a host where shop ran last, docs an hour and api two before, and a service that starts Prepare tasks.
 func threeRepos(t *testing.T) (*rig, *machines, *prepareTasks) {
 	t.Helper()
 	r, ms := repoRig(t, api, docs, shop)
@@ -21,7 +21,7 @@ func threeRepos(t *testing.T) (*rig, *machines, *prepareTasks) {
 	r.svc.PrepareWith(p)
 	r.forge.heads[docs] = domain.WarmHead{Branch: "main", Commit: "d1"}
 	now := r.clock.Now()
-	r.mem.Ran(api, "m1", now.Add(-48*time.Hour))
+	r.mem.Ran(api, "m1", now.Add(-2*time.Hour))
 	r.mem.Ran(docs, "m1", now.Add(-time.Hour))
 	r.mem.Ran(shop, "m1", now)
 	return r, ms, p
@@ -164,7 +164,7 @@ func TestAWaitingPrepareIsNotGivenToTheHostAsABuildNorTidiedAway(t *testing.T) {
 	}
 	r.tidy("m1", true, &removal{})
 	if rows := r.rows(api, "m1"); len(rows) != 1 || rows[0].Phase != domain.WarmQueued {
-		t.Errorf("api, last used two days ago, has %v, want it still waiting", phases(rows))
+		t.Errorf("api, last used two hours ago, has %v, want it still waiting", phases(rows))
 	}
 }
 
