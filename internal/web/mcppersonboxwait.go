@@ -63,7 +63,6 @@ func (s *server) boxWaitOf(wait *int) (time.Duration, string) {
 	return time.Duration(secs) * time.Second, why
 }
 
-// heldBoxWhere is the first held Box that is and that is not deleted, else domain.ErrNotFound.
 func (s *server) heldBoxWhere(ctx context.Context, is func(domain.Box) bool) (domain.Box, error) {
 	all, err := s.deps.HeldBoxes.AllBoxes(ctx)
 	if err != nil {
@@ -76,14 +75,12 @@ func (s *server) heldBoxWhere(ctx context.Context, is func(domain.Box) bool) (do
 	return all[i], nil
 }
 
-// ownHeld is the signed-in person's held Box ref names, by its name or its id.
 func (s *server) ownHeld(ctx context.Context, ref string) (domain.Box, error) {
 	return s.heldBoxWhere(ctx, func(b domain.Box) bool {
 		return b.Owner == personOf(ctx) && (string(b.Name) == ref || strconv.FormatInt(b.ID, 10) == ref)
 	})
 }
 
-// heldUp waits until the held Box b is no longer being made, for at most wait, and answers how it stands then.
 func (s *server) heldUp(ctx context.Context, req *mcp.CallToolRequest, b domain.Box, wait time.Duration) (*mcp.CallToolResult, any, error) {
 	timed, stopTimer := context.WithTimeout(ctx, wait)
 	defer stopTimer()
@@ -109,7 +106,6 @@ func (s *server) heldUp(ctx context.Context, req *mcp.CallToolRequest, b domain.
 	return heldStands(b, s.hostNames(ctx), time.Since(began)), nil, nil
 }
 
-// heldStands is how the held Box b stands after a wait of took, as the agent that made or started it reads it.
 func heldStands(b domain.Box, hosts map[domain.RunnerID]string, took time.Duration) *mcp.CallToolResult {
 	switch b.State {
 	case domain.HeldBoxRunning:

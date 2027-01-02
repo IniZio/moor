@@ -46,7 +46,6 @@ func foldRows(rows []domain.EventRow) []domain.EventRow {
 	return out
 }
 
-// toolKey tells one tool call's rows from another's, empty for a row that names no call.
 func toolKey(r domain.EventRow) string {
 	var d domain.ToolData
 	if json.Unmarshal(r.Data, &d) != nil || d.ID == "" {
@@ -141,7 +140,6 @@ var wholeReaders = map[domain.EventKind]func(json.RawMessage) (string, string){
 	}),
 }
 
-// toolHead is a tool call's name and how it stands, with how long it took when that is a second or more.
 func toolHead(d domain.ToolData) string {
 	head := d.Name + " " + d.Status
 	if took := d.Ended.Sub(d.Started).Round(time.Second); !d.Started.IsZero() && took > 0 {

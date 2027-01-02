@@ -138,7 +138,6 @@ func (s *server) startAtLink(ctx context.Context, req *mcp.CallToolRequest, id d
 	return body, why, goesOn
 }
 
-// startAnswer reads the answer to a start, with how the setup went from the task's rows when the host no longer knows.
 func (s *server) startAnswer(ctx context.Context, id domain.TaskID, name domain.BoxName, body []byte) (wire.BoxAnswer, error) {
 	var got wire.BoxAnswer
 	if err := json.Unmarshal(body, &got); err != nil {
@@ -161,7 +160,6 @@ func (s *server) setupTold(ctx context.Context, id domain.TaskID, name domain.Bo
 	return setupIn(rows, name)
 }
 
-// stillStarting is the answer to a start that outlasted the call, with how its setup went once that is known.
 func stillStarting(name domain.BoxName, setup *wire.BoxSetup) string {
 	stands := "its setup goes on"
 	if setup != nil && setup.Failed == "" {
@@ -195,7 +193,6 @@ func setupIn(rows []domain.EventRow, name domain.BoxName) *wire.BoxSetup {
 	return got
 }
 
-// startingBox is the Box a row says is starting, false for any other row.
 func startingBox(r domain.EventRow) (domain.BoxName, bool) {
 	var d domain.BoxData
 	if r.Kind != domain.KindBox || json.Unmarshal(r.Data, &d) != nil || d.State != domain.BoxStarting {
@@ -205,7 +202,6 @@ func startingBox(r domain.EventRow) (domain.BoxName, bool) {
 	return name, err == nil
 }
 
-// phaseOf is a note row's phase and detail, both empty for a row that is no note.
 func phaseOf(r domain.EventRow) (phase, detail string) {
 	var d domain.NoteData
 	if r.Kind != domain.KindNote || json.Unmarshal(r.Data, &d) != nil {
