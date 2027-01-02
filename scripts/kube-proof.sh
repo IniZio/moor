@@ -234,7 +234,7 @@ move() {
 		pass "move: $p hibernated, $q restored, counter $before then $after, docker answers, egress $net"
 	fi
 }
-trim() { # 3 GiB written in the Box and deleted leaves the disk file on the claim once the guest is trimmed
+trim() {
 	[ "$shape" = vm ] || fail "trim: KPROOF_SHAPE=vm only"
 	p=$(pod name | cut -d/ -f2)
 	used() { kb exec "$p" -- du -m /var/lib/moor/rootfs.ext4 | cut -f1; }
