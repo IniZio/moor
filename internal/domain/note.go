@@ -131,7 +131,21 @@ const (
 	PhaseMoved = "box moved"
 	// PhaseOutOfMemory says the kernel stopped a command in a Box for memory. Its detail is the sentence a person reads.
 	PhaseOutOfMemory = "out of memory"
+	// PhaseDisk says a Box's disk grew, reached its limit or could not grow, by DiskGrew, DiskFull or DiskRefused.
+	PhaseDisk = "disk"
 )
+
+func DiskGrew(size int64) string { return "grew to " + diskSize(size) }
+
+func DiskFull(limit, below int64) string {
+	return "reached its " + diskSize(limit) + " limit with under " + diskSize(below) + " free"
+}
+
+func DiskRefused(size int64, reason string) string {
+	return "could not grow to " + diskSize(size) + ": " + strings.TrimRight(strings.Join(strings.Fields(reason), " "), ".")
+}
+
+func diskSize(b int64) string { return strings.Replace(Size(b), ".0 ", " ", 1) }
 
 // MovedDetail says whether the pod's VM restored its processes, and why not when the pod said.
 func MovedDetail(restored bool, reason string) string {
