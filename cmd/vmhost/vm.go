@@ -162,7 +162,7 @@ func vmArgs(cfg config, disk, api, vsock string) []string {
 		"--api-socket", "path=" + api,
 		"--kernel", cfg.kernel,
 		"--cmdline", "console=ttyS0 quiet root=/dev/vda rw init=/sbin/moor-init " + dnsArgs(read("/etc/resolv.conf")),
-		"--disk", "path=" + disk + ",image_type=raw,direct=on",
+		"--disk", "id=" + diskID + ",path=" + disk + ",image_type=raw,direct=on",
 		"--cpus", "boot=" + strconv.Itoa(cfg.cpus),
 		"--memory", "size=" + cfg.memory + ",prefault=on",
 		"--net", "tap=" + tap + ",mac=52:54:00:12:34:56",
