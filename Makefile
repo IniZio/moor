@@ -258,6 +258,8 @@ clean-images:
 		if [ -n "$(DRY)" ]; then echo "would remove $$ref"; elif docker rmi "$$ref" >/dev/null 2>&1; then echo "removed $$ref"; else continue; fi; n=$$((n+1)); \
 	done; echo "clean-images: $$n image(s) $(if $(DRY),would be removed,removed)"
 
+SMALL_IDS := --build-arg BOX_UID=1000 --build-arg BOX_SUBUID=1001:64535
+
 release-images: binaries runner-binary vmhost-binary
 	@for i in $(RELEASE_IMAGES); do docker buildx build $(BUILD_FLAGS) $$(case $$i in \
 		boxvm) echo --build-arg BOXHOST=$(IMAGE_PREFIX)boxhost:$(firstword $(PUSH_TAGS));; \
@@ -265,7 +267,7 @@ release-images: binaries runner-binary vmhost-binary
 		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG) \
 		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG),mode=max,ignore-error=true \
 		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i:%) $$([ $$i != phone ] || echo -t $(IMAGE_PREFIX)phone:$(PHONE_VERSION)) --push images/$$i || exit 1; done
-	@for i in box desk; do docker buildx build $(BUILD_FLAGS) --build-arg BOX_UID=1000 --build-arg BOX_SUBUID=1001:64535 \
+	@for i in box desk; do docker buildx build $(BUILD_FLAGS) $(SMALL_IDS) \
 		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i-pod:$(CACHE_TAG) \
 		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i-pod:$(CACHE_TAG),mode=max,ignore-error=true \
 		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i-pod:%) --push images/$$i || exit 1; done
@@ -286,10 +288,14 @@ TEST_IMAGES = $(IMAGES) $(if $(RUN),,$(shell { [ -z '$(SHARD)' ] || sh scripts/t
 test-docker: guard-test-docker
 	@$(HOST_SLOT) test-docker-held
 test-docker-held: IMAGE_TAG = $(TEST_IMAGE_TAG)
+# A moor Box's Docker is rootless, so its task images take the small ids and the tests link the same uid in.
+ROOTLESS = $(findstring rootless,$(shell docker info --format '{{.SecurityOptions}}' 2>/dev/null))
+test-docker-held: BUILD_FLAGS += $(if $(ROOTLESS),$(SMALL_IDS))
 test-docker-held: $(CSS)
-	@trap 'for i in $(RELEASE_IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
+	@$(if $(ROOTLESS),export GOFLAGS="$$GOFLAGS -ldflags=-X=github.com/IniZio/moor/internal/adapter/docker.DefaultBoxUID=1000";) \
+	trap 'for i in $(RELEASE_IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
 	(go build ./cmd/portal ./cmd/runner && go test $(RACE_FLAG) -count=1 -tags '$(DOCKER_TEST_TAGS)' -run '^$$' -exec true $(DOCKER_TEST_PKGS)) >/dev/null 2>&1 & warm=$$!; \
-	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) IMAGES='$(TEST_IMAGES)' && { wait $$warm || :; } && \
+	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) IMAGES='$(TEST_IMAGES)' BUILD_FLAGS='$(BUILD_FLAGS)' && { wait $$warm || :; } && \
 	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' DOCKER_TEST_TAGS='$(DOCKER_TEST_TAGS)' SHARD='$(SHARD)' RUN='$(RUN)' sh scripts/test-docker.sh
 
 terms:

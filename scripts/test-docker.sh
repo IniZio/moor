@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
+if [ -z "${MOOR_DOCKER_NET:-}" ] && docker info --format '{{.SecurityOptions}}' | grep -q rootless; then
+	run=${DOCKER_HOST#unix://}
+	gw=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
+	export MOOR_DOCKER_NET=1 NO_PROXY="${NO_PROXY:+$NO_PROXY,}$gw" no_proxy="${no_proxy:+$no_proxy,}$gw"
+	exec nsenter -n -t "$(cat "${run%/*}/docker.pid")" sh "$0"
+fi
 if [ -z "${MOOR_TEST_POSTGRES_DSN:-}" ]; then
 	exec sh "$root/scripts/with-postgres.sh" sh "$0"
 fi

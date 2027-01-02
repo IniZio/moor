@@ -229,13 +229,13 @@ func countOf(t *testing.T, name string, b []byte) int {
 // startFixture serves the fixture repository: a tiny Node library whose one test fails.
 func startFixture(t *testing.T, dir string) repoSource {
 	t.Helper()
-	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
+	addr := gatewayAddr(t)
 	name := "moor-test-src" + randHex(t, 3)
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+gitKey))
-	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+auth,
+	mustRun(t, "docker", "run", "-d", "--name", name, "--network", "host", "-e", "LISTEN="+addr, "-u", "0", "-e", "EXPECT_AUTH="+auth,
 		"-v", gitServerBin(t)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seedFixture)
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
-	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
+	src := repoSource{name: name, addr: addr}
 	eventually(t, 30*time.Second, "the fixture seeded", func() bool { return src.ref("refs/heads/main") != "" })
 	return src
 }

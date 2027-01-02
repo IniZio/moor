@@ -14,11 +14,13 @@ import (
 
 var shopWeb = domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
 
-const (
-	setupLine = "echo installing deps; sleep 3; echo 42 > setup-ran.txt; test -n \"$https_proxy\"; echo ready\n"
-	// boxUID is the host uid the Box image's user has.
-	boxUID = "2000000000"
-)
+const setupLine = "echo installing deps; sleep 3; echo 42 > setup-ran.txt; test -n \"$https_proxy\"; echo ready\n"
+
+// boxUID is the host uid the Box image's user has.
+func boxUID(t *testing.T) string {
+	t.Helper()
+	return strings.TrimSpace(mustRun(t, "docker", "run", "--rm", "--entrypoint", "id", image("box"), "-u"))
+}
 
 // saveSetup saves the repository's spec with the setup line, the one place the portal reads a setup line from.
 func saveSetup(t *testing.T, dsn, line string) {
@@ -73,8 +75,8 @@ func TestARepositorysSetupLineRunsInTheBoxAtTheFirstCommandAndItsOutputIsKept(t 
 	if got, err := runCmd("docker", "exec", box, "cat", "/workspace/shop-web/setup-ran.txt"); err != nil || strings.TrimSpace(got) != "42" {
 		t.Errorf("the setup line left %q, %v in the work tree before the first command ran", got, err)
 	}
-	if owner, _ := runCmd("docker", "exec", box, "stat", "-c", "%u", "/workspace/shop-web/setup-ran.txt"); strings.TrimSpace(owner) != boxUID {
-		t.Errorf("the setup ran as user %q, want the Box user %s", owner, boxUID)
+	if owner, _ := runCmd("docker", "exec", box, "stat", "-c", "%u", "/workspace/shop-web/setup-ran.txt"); strings.TrimSpace(owner) != boxUID(t) {
+		t.Errorf("the setup ran as user %q, want the Box user %s", owner, boxUID(t))
 	}
 	if got, _ := runCmd("docker", "exec", box, "cat", "/workspace/shop-web/README.md"); strings.TrimSpace(got) != "shop" {
 		t.Errorf("the repository was not checked out before the setup: %q", got)
