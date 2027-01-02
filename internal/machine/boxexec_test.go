@@ -78,47 +78,50 @@ func TestABoxExecGoesToTheTasksRunnerAndItsWaitToo(t *testing.T) {
 	}
 }
 
-func TestAStartsTokenGoesOnlyToARunnerThatReadsIt(t *testing.T) {
-	const token = "0123456789abcdef0123456789abcdef"
-	ctx, cut := context.Background(), errors.New("link: EOF")
-	first := domain.ExecStart{Command: "make", Token: token}
-	again := domain.ExecStart{Command: "make", Token: token, Repeat: true}
+var (
+	firstStart  = domain.ExecStart{Command: "make", Token: "0123456789abcdef0123456789abcdef"}
+	repeatStart = domain.ExecStart{Command: "make", Token: firstStart.Token, Repeat: true}
+	errCut      = errors.New("link: EOF")
+)
 
-	k, l := execRig(t, wire.ProtoExecToken)
-	for _, start := range []domain.ExecStart{first, again} {
-		if _, err := k.h.c.BoxExec(ctx, "t1", "web", start); err != nil {
-			t.Fatal(err)
-		}
-	}
+// execTokens is the token each box.exec sent carries.
+func execTokens(l *execLink) []string {
+	var tokens []string
 	for _, body := range l.bodies() {
-		if ex, _ := body.(wire.BoxExec); ex.Token != token {
-			t.Errorf("sent %+v, want its token", body)
+		if ex, ok := body.(wire.BoxExec); ok {
+			tokens = append(tokens, ex.Token)
 		}
 	}
-	l.cut = cut
-	if _, err := k.h.c.BoxExec(ctx, "t1", "web", first); !errors.Is(err, cut) || errors.Is(err, domain.ErrNoExecToken) {
-		t.Errorf("a cut start on a runner that reads tokens gave %v, want one worth asking again", err)
-	}
+	return tokens
+}
 
-	k, l = execRig(t, wire.ProtoExecToken-1)
-	if _, err := k.h.c.BoxExec(ctx, "t1", "web", first); err != nil {
+func TestAStartAndItsRepeatCarryTheTokenToARunnerThatReadsIt(t *testing.T) {
+	k, l := execRig(t, wire.ProtoExecToken)
+	l.cut = errCut
+	for _, start := range []domain.ExecStart{firstStart, repeatStart} {
+		if _, err := k.h.c.BoxExec(context.Background(), "t1", "web", start); !errors.Is(err, errCut) || errors.Is(err, domain.ErrNoExecToken) {
+			t.Errorf("a cut %+v gave %v, want one worth asking again", start, err)
+		}
+	}
+	if got := execTokens(l); !slices.Equal(got, []string{firstStart.Token, firstStart.Token}) {
+		t.Errorf("sent tokens %q", got)
+	}
+}
+
+// A runner decodes strictly, so one before ProtoExecToken is sent no token, and a repeat there could run the command twice.
+func TestAnOlderRunnerIsSentNoTokenAndNoRepeat(t *testing.T) {
+	k, l := execRig(t, wire.ProtoExecToken-1)
+	if _, err := k.h.c.BoxExec(context.Background(), "t1", "web", firstStart); err != nil {
 		t.Errorf("a start on an older runner gave %v", err)
 	}
-	l.cut = cut
-	if _, err := k.h.c.BoxExec(ctx, "t1", "web", first); !errors.Is(err, domain.ErrNoExecToken) {
-		t.Errorf("a cut start on an older runner gave %v, want ErrNoExecToken", err)
-	}
-	if _, err := k.h.c.BoxExec(ctx, "t1", "web", again); !errors.Is(err, domain.ErrNoExecToken) {
-		t.Errorf("a repeat on an older runner gave %v, want ErrNoExecToken", err)
-	}
-	sent := l.bodies()
-	if len(sent) != 2 {
-		t.Fatalf("an older runner was sent %+v, want the two starts and no repeat", sent)
-	}
-	for _, body := range sent {
-		if ex, _ := body.(wire.BoxExec); ex.Token != "" {
-			t.Errorf("an older runner was sent %+v, which it cannot decode", body)
+	l.cut = errCut
+	for _, start := range []domain.ExecStart{firstStart, repeatStart} {
+		if _, err := k.h.c.BoxExec(context.Background(), "t1", "web", start); !errors.Is(err, domain.ErrNoExecToken) {
+			t.Errorf("%+v on an older runner gave %v, want ErrNoExecToken", start, err)
 		}
+	}
+	if got := execTokens(l); !slices.Equal(got, []string{"", ""}) {
+		t.Errorf("sent tokens %q, want the two starts with none and no repeat", got)
 	}
 }
 

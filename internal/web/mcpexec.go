@@ -85,9 +85,6 @@ func (s *server) addExec(m *mcp.Server, resolve execResolver, desc string) {
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
-			if in.Again != "" && !domain.IsExecToken(in.Again) {
-				return toolRefusal("again is the token a cut box_exec gave, or left out\n"), nil, nil
-			}
 			began := time.Now()
 			var started wire.BoxExecStarted
 			tg.used()
@@ -112,11 +109,14 @@ func (s *server) startOnce(ctx context.Context, tg execTarget, in execArgs) (wir
 	var started wire.BoxExecStarted
 	began := time.Now()
 	a := execAsk{Op: "start", Command: in.Command, Token: in.Again}
-	if in.Again == "" {
+	switch {
+	case in.Again == "":
 		var token [16]byte
 		_, _ = rand.Read(token[:])
 		a.Token = hex.EncodeToString(token[:])
-	} else {
+	case !domain.IsExecToken(in.Again):
+		return started, 0, "again is the token a cut box_exec gave, or left out\n", nil
+	default:
 		a.Op = "repeat"
 	}
 	again := maybeStarted + fmt.Sprintf("box_exec with the same name and command and \"again\":%q finds it, or starts it if it never started\n", a.Token)
