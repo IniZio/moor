@@ -105,6 +105,10 @@ func (p *podHost) bringBack(st podState) {
 // recreate makes the pod again and starts a held Box's parts as a wake does; a desk is left to the portal's revive.
 func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error {
 	p.drop(f.Task)
+	killed := ""
+	if st.pod != nil {
+		killed = st.pod.Killed
+	}
 	if st.pod != nil {
 		if err := p.k.Delete(ctx, "pod", st.pod.Name); err != nil {
 			return fmt.Errorf("delete the failed pod: %w", err)
@@ -114,6 +118,9 @@ func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error
 		return err
 	}
 	if detail, ok := p.woke(ctx, p.spec(f).Name()); ok {
+		if killed == "OOMKilled" && detail == domain.MovedDetail(false, "") {
+			detail = domain.MovedDetail(false, "the pod ran out of memory")
+		}
 		slog.Info("made again a pod the cluster took", "task", f.Task, "moved", detail)
 		p.told(f, domain.PhaseMoved, detail)
 	}
