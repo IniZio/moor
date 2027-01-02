@@ -203,7 +203,7 @@ find /golden/moor-kept -name 'moor-setup*'`
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	for _, secret := range []string{"hostkey", "session-env", "authorized_keys", "moor-setup", "moor-kept"} {
+	for _, secret := range []string{"hostkey", "session-env", "maven-settings", "authorized_keys", "moor-setup", "moor-kept"} {
 		if strings.Contains(string(out), secret) {
 			t.Errorf("the saved state holds %s:\n%s", secret, out)
 		}
