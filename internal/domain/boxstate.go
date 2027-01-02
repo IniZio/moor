@@ -32,6 +32,8 @@ type NamedBox struct {
 	Name   BoxName
 	State  BoxState
 	Detail string
+	// Fresh is set on a starting Box whose start was of a fresh Box.
+	Fresh bool
 }
 
 // BoxStatesOf folds the rows of a task, oldest first, to the state of each Box, in the order the Boxes first appear.
@@ -80,7 +82,7 @@ func boxOfRow(r EventRow) (NamedBox, bool) {
 	if err != nil || !d.State.Valid() {
 		return NamedBox{}, false
 	}
-	return NamedBox{Name: name, State: d.State, Detail: d.Detail}, true
+	return NamedBox{Name: name, State: d.State, Detail: d.Detail, Fresh: d.Fresh}, true
 }
 
 func indexOfBox(boxes []NamedBox, name BoxName) int {

@@ -57,6 +57,8 @@ type BoxData struct {
 	HomeCommit string   `json:"home_commit"`
 	State      BoxState `json:"state,omitempty"`
 	Detail     string   `json:"detail,omitempty"`
+	// Fresh says a starting row is of a start of a fresh Box, so a start cut and asked again is asked as one.
+	Fresh bool `json:"fresh,omitempty"`
 }
 
 type PublishedData struct {
