@@ -107,8 +107,8 @@ func TestTheOwnerSleepsAndStartsABoxTwiceAndAnotherPersonReadsWhy(t *testing.T) 
 // talkLinks is heldLinks whose Box speaks first, as an SSH server does, and reads nothing back.
 type talkLinks struct{ heldLinks }
 
-func (l *talkLinks) BoxSSH(_ context.Context, id domain.TaskID, name domain.BoxName, key string) (io.ReadWriteCloser, error) {
-	l.asked = append(l.asked, string(id)+" "+string(name)+" "+key)
+func (l *talkLinks) BoxSSH(_ context.Context, id domain.TaskID, name domain.BoxName, key string, resume bool) (io.ReadWriteCloser, error) {
+	l.asked = append(l.asked, sshAsked(id, name, key, resume))
 	a, b := net.Pipe()
 	go func() {
 		_, _ = b.Write([]byte("SSH-2.0-box\r\n"))

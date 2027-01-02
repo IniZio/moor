@@ -227,11 +227,14 @@ binaries: relay-binary
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/publish ./cmd/publish
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/box ./cmd/box
 
+# The runner embeds the relay from here. A plain go build takes it when it is there; -tags relay fails without it.
+RELAY_BIN := cmd/runner/relaybin/ssh-relay
+RELAY_BUILD := go build -trimpath -buildvcs=false -ldflags "-s -w" -o $(RELAY_BIN) ./cmd/sshrelay
 relay-binary:
-	CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o internal/runner/ssh-relay ./cmd/sshrelay
+	CGO_ENABLED=0 $(RELAY_BUILD)
 
 runner-binary: relay-binary
-	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/runner/moor-runner ./cmd/runner
+	CGO_ENABLED=0 go build -trimpath -buildvcs=false -tags relay -o images/runner/moor-runner ./cmd/runner
 
 vmhost-binary:
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/vmhost/moor-vmhost ./cmd/vmhost
@@ -340,11 +343,12 @@ workflow-lint-skipped:
 runner-dist:
 	@mkdir -p dist/runner
 	@for arch in amd64 arm64; do \
-		bin=dist/runner-$$arch; mkdir -p $$bin && \
-		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $$bin/moor-runner ./cmd/runner && \
+		bin=dist/runner-$$arch; mkdir -p $$bin && rm -f $(RELAY_BIN) && \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(RELAY_BUILD) && \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -tags relay -ldflags "-s -w -X main.version=$(VERSION)" -o $$bin/moor-runner ./cmd/runner && \
 		tar -czf dist/runner/moor-runner-$(VERSION)-linux-$$arch.tar.gz -C $$bin moor-runner && \
 		(cd dist/runner && sha256sum moor-runner-$(VERSION)-linux-$$arch.tar.gz > moor-runner-$(VERSION)-linux-$$arch.tar.gz.sha256) && \
-		rm -r $$bin || exit 1; \
+		rm -r $$bin $(RELAY_BIN) || exit 1; \
 	done
 	@echo "runner-dist: built $$(ls dist/runner | tr '\n' ' ')"
 

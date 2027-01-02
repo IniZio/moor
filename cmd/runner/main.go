@@ -271,7 +271,7 @@ func (o options) host(labels map[string]string) (runner.Host, sessions, error) {
 		p := newPodHost(kube.Kube{Namespace: o.namespace, Kubectl: o.kubectl}, o.prefix, o.pod, open)
 		return p, sessions{connect: p.connect, attach: p.attach, clear: p.clear, argv: argv}, nil
 	}
-	d, err := docker.New(docker.Config{Prefix: o.prefix, UID: o.uid, Images: o.images, Labels: labels})
+	d, err := docker.New(docker.Config{Prefix: o.prefix, UID: o.uid, Images: o.images, Labels: labels, SSHRelay: sshRelay()})
 	if err != nil {
 		return nil, sessions{}, fmt.Errorf("docker: %w", err)
 	}
@@ -287,7 +287,7 @@ func (o options) host(labels map[string]string) (runner.Host, sessions, error) {
 // that asked for it would not start on the rest. The guest holds its whole id range, so the VM shape runs the normal
 // task images with the default uid.
 func (o options) podDocker(addr string, labels map[string]string) docker.Config {
-	return docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, NoKVM: true, Images: o.images, Labels: labels}
+	return docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, NoKVM: true, Images: o.images, Labels: labels, SSHRelay: sshRelay()}
 }
 
 // gitCacheWait bounds how long a start waits behind another start's fill of its mirror before it fetches on its own.

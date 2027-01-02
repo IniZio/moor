@@ -19,15 +19,16 @@ import (
 )
 
 // BoxSSHs joins a stream to the SSH server of one of a task's running Boxes, with a person's key among its authorised
-// keys, on the replica that holds its link. Closing it ends the connection.
+// keys, on the replica that holds its link. Closing it ends the connection. With resume the stream reaches the Box's ssh
+// relay where its runner can, and the SSH server itself elsewhere.
 type BoxSSHs interface {
-	BoxSSH(ctx context.Context, id domain.TaskID, name domain.BoxName, key string) (io.ReadWriteCloser, error)
+	BoxSSH(ctx context.Context, id domain.TaskID, name domain.BoxName, key string, resume bool) (io.ReadWriteCloser, error)
 }
 
 // sshMessage bounds one websocket message of a carried SSH connection; the carrier sends at most 32 KiB in one.
 const sshMessage = 1 << 20
 
-// boxSSH serves GET /api/ssh/{name}?key= to a person who may open a shell in the Box the name gives, as the Box tab's
+// boxSSH serves GET /api/ssh/{name}?key=[&resume=1] to a person who may open a shell in the Box the name gives, as the Box tab's
 // shell asks: a websocket carrying the SSH connection's bytes to the Box's own SSH server. Every refusal comes before
 // the upgrade as a status and one line, and a name that is no Box reads the same as one the person may not enter.
 // When another replica holds the link, the connection hops there.
@@ -193,12 +194,13 @@ func (s *server) localBoxSSH(w http.ResponseWriter, r *http.Request) {
 
 // sshHere opens the stream on the runner, then upgrades and carries bytes both ways until either end goes.
 func (s *server) sshHere(w http.ResponseWriter, r *http.Request, id domain.TaskID, box domain.BoxName, opts *websocket.AcceptOptions) {
-	key := r.URL.Query().Get("key")
+	q := r.URL.Query()
+	key := q.Get("key")
 	if !wire.SSHKey(key) {
 		http.Error(w, "the request carries no ssh-ed25519 public key", http.StatusBadRequest)
 		return
 	}
-	st, err := s.deps.SSH.BoxSSH(r.Context(), id, box, key)
+	st, err := s.deps.SSH.BoxSSH(r.Context(), id, box, key, q.Get("resume") == "1")
 	if err != nil {
 		s.sshRefused(w, r, id, err)
 		return

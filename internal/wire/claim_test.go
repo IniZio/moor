@@ -8,9 +8,9 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-func TestProtoWarmKnownComesAfterBoxRepoAfterClaimAndIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoClaim != wire.ProtoHeldBox+1 || wire.ProtoBoxRepo != wire.ProtoClaim+1 || wire.ProtoWarmKnown != wire.ProtoBoxRepo+1 || wire.Proto != wire.ProtoWarmKnown {
-		t.Fatalf("ProtoClaim is %d, ProtoBoxRepo %d, ProtoWarmKnown %d and Proto %d, want %d, %d, then %d for both", wire.ProtoClaim, wire.ProtoBoxRepo, wire.ProtoWarmKnown, wire.Proto, wire.ProtoHeldBox+1, wire.ProtoHeldBox+2, wire.ProtoHeldBox+3)
+func TestProtoSSHResumeComesAfterWarmKnownAfterBoxRepoAfterClaimAndIsTheNewestProtocol(t *testing.T) {
+	if wire.ProtoClaim != wire.ProtoHeldBox+1 || wire.ProtoBoxRepo != wire.ProtoClaim+1 || wire.ProtoWarmKnown != wire.ProtoBoxRepo+1 || wire.ProtoSSHResume != wire.ProtoWarmKnown+1 || wire.Proto != wire.ProtoSSHResume {
+		t.Fatalf("ProtoClaim is %d, ProtoBoxRepo %d, ProtoWarmKnown %d, ProtoSSHResume %d and Proto %d, want %d, %d, %d, then %d for both", wire.ProtoClaim, wire.ProtoBoxRepo, wire.ProtoWarmKnown, wire.ProtoSSHResume, wire.Proto, wire.ProtoHeldBox+1, wire.ProtoHeldBox+2, wire.ProtoHeldBox+3, wire.ProtoHeldBox+4)
 	}
 }
 

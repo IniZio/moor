@@ -31,11 +31,19 @@ func (l *heldLinks) TermHolder(context.Context, domain.TaskID) (string, bool, er
 	return "", l.holderErr == nil, l.holderErr
 }
 
-func (l *heldLinks) BoxSSH(_ context.Context, id domain.TaskID, name domain.BoxName, key string) (io.ReadWriteCloser, error) {
-	l.asked = append(l.asked, string(id)+" "+string(name)+" "+key)
+func (l *heldLinks) BoxSSH(_ context.Context, id domain.TaskID, name domain.BoxName, key string, resume bool) (io.ReadWriteCloser, error) {
+	l.asked = append(l.asked, sshAsked(id, name, key, resume))
 	a, b := net.Pipe()
 	go func() { _, _ = io.Copy(b, b) }()
 	return a, nil
+}
+
+func sshAsked(id domain.TaskID, name domain.BoxName, key string, resume bool) string {
+	asked := string(id) + " " + string(name) + " " + key
+	if resume {
+		asked += " resume"
+	}
+	return asked
 }
 
 func heldSSHServer(t *testing.T, k *heldKeeper, l *heldLinks) http.Handler {

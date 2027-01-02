@@ -93,7 +93,7 @@ func (k *keepRig) boxOps() map[string]error {
 	_, out["exec kill"] = k.h.c.BoxExecKill(ctx, "t1", domain.MainBox, 1)
 	_, out["shell"] = k.h.c.BoxShell(ctx, "t1", domain.MainBox, wire.Size{Cols: 80, Rows: 24})
 	_, out["screen"] = k.h.c.BoxScreen(ctx, "t1", domain.MainBox, false)
-	_, out["ssh"] = k.h.c.BoxSSH(ctx, "t1", domain.MainBox, heldKey)
+	_, out["ssh"] = k.h.c.BoxSSH(ctx, "t1", domain.MainBox, heldKey, false)
 	return out
 }
 

@@ -36,6 +36,8 @@ type fakeHost struct {
 	upErr error
 	tasks map[string]runner.Held
 	sshs  map[domain.BoxName][]net.Conn
+	// sshResumes is whether each ssh, in order, asked to resume.
+	sshResumes []bool
 	// shells are the Box shells opened, each with the Box's name as its command.
 	shells     ttys
 	screens    fakeScreens
