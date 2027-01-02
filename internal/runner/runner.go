@@ -78,7 +78,9 @@ type Config struct {
 	TailEvery time.Duration
 	// TurnSettle is how long a turn end waits for the log to tell the agent's last message when it has not. Zero is DefaultTurnSettle.
 	TurnSettle time.Duration
-	Log        *slog.Logger
+	// TasksElsewhere is true when tasks run on other hosts than the runner's, as the pods of a cluster do.
+	TasksElsewhere bool
+	Log            *slog.Logger
 }
 
 // DefaultCloneURL clones over HTTPS, so the Box egress proxy adds the forge credential on the wire.

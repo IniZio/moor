@@ -21,6 +21,8 @@ type roomDoc struct {
 	Draining bool            `json:"draining"`
 	Proto    int             `json:"proto"`
 	Typed    bool            `json:"typed"`
+	ByBox    bool            `json:"by_box,omitempty"`
+	Asks     []wakeDoc       `json:"asks,omitempty"`
 }
 
 type boxDoc struct {
@@ -35,23 +37,29 @@ type wakeDoc struct {
 }
 
 func docOf(r domain.Room) roomDoc {
-	d := roomDoc{Slots: r.Slots, Free: r.Free, Taken: r.Taken, Holders: r.Holders, Updating: r.Updating, Draining: r.Draining, Proto: r.Proto, Typed: r.Typed}
+	d := roomDoc{Slots: r.Slots, Free: r.Free, Taken: r.Taken, Holders: r.Holders, Updating: r.Updating, Draining: r.Draining, Proto: r.Proto, Typed: r.Typed, ByBox: r.ByBox}
 	if r.Wake != nil {
 		d.Wake = &wakeDoc{ID: r.Wake.ID, Slots: r.Wake.Slots}
 	}
 	for _, b := range r.Boxes {
 		d.Boxes = append(d.Boxes, boxDoc(b))
 	}
+	for _, a := range r.Asks {
+		d.Asks = append(d.Asks, wakeDoc(a))
+	}
 	return d
 }
 
 func (d roomDoc) room() domain.Room {
-	r := domain.Room{Slots: d.Slots, Free: d.Free, Taken: d.Taken, Holders: d.Holders, Updating: d.Updating, Draining: d.Draining, Proto: d.Proto, Typed: d.Typed}
+	r := domain.Room{Slots: d.Slots, Free: d.Free, Taken: d.Taken, Holders: d.Holders, Updating: d.Updating, Draining: d.Draining, Proto: d.Proto, Typed: d.Typed, ByBox: d.ByBox}
 	if d.Wake != nil {
 		r.Wake = &domain.QueuedTask{ID: d.Wake.ID, Slots: d.Wake.Slots}
 	}
 	for _, b := range d.Boxes {
 		r.Boxes = append(r.Boxes, domain.BoxHolder(b))
+	}
+	for _, a := range d.Asks {
+		r.Asks = append(r.Asks, domain.QueuedTask(a))
 	}
 	return r
 }

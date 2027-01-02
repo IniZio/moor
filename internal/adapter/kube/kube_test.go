@@ -133,15 +133,15 @@ func TestWaitReadySaysWhyThePodIsNot(t *testing.T) {
 	for name, c := range map[string]struct{ status, want string }{
 		"no node has room": {
 			`{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","message":"0/5 nodes are available: 5 Insufficient memory."}]}`,
-			"not ready after 5m0s: no node took it. 0/5 nodes are available: 5 Insufficient memory.",
+			"it is not ready: no node took it. 0/5 nodes are available: 5 Insufficient memory.",
 		},
 		"the image does not pull": {
 			`{"conditions":[{"type":"PodScheduled","status":"True"},{"type":"Ready","status":"False","message":"containers with unready status: [box]"}],"containerStatuses":[{"state":{"waiting":{"reason":"ImagePullBackOff","message":"Back-off pulling image"}}}]}`,
-			"not ready after 5m0s: ImagePullBackOff: Back-off pulling image",
+			"it is not ready: ImagePullBackOff: Back-off pulling image",
 		},
 		"the container runs and is not ready": {
 			`{"conditions":[{"type":"Ready","status":"False","message":"containers with unready status: [box]"}],"containerStatuses":[{"state":{}}]}`,
-			"not ready after 5m0s: containers with unready status: [box]",
+			"it is not ready: containers with unready status: [box]",
 		},
 		"the pod says nothing": {`{"phase":"Pending"}`, "timed out waiting"},
 	} {

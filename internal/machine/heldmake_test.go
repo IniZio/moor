@@ -180,6 +180,24 @@ func TestABoxTheHostCannotMakeFailsWithTheHostsReason(t *testing.T) {
 	}
 }
 
+func TestABoxTheClusterHasNoRoomForWaitsAndSaysSo(t *testing.T) {
+	k, l := makeRig(t, 1, wire.ProtoHeldBox)
+	l.err = &wire.Error{Code: wire.CodeBusy, Msg: "no node has room: 5 Insufficient memory."}
+	b, err := k.h.c.MakeBox(context.Background(), "kai", "api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.reconcile()
+	if got, _ := k.boxRow(b.Key); got.State != domain.HeldBoxCreating || got.Reason != l.err.Msg {
+		t.Fatalf("the row is %+v, want creating with %q", got, l.err.Msg)
+	}
+	l.err = nil
+	k.reconcile()
+	if got, _ := k.boxRow(b.Key); got.State != domain.HeldBoxRunning || got.Reason != "" {
+		t.Fatalf("the row is %+v, want running with no reason", got)
+	}
+}
+
 func TestNoBoxIsMadeWhenNoHostHasAFreeSlotOrSpeaksBoxMake(t *testing.T) {
 	for _, c := range []struct {
 		name        string

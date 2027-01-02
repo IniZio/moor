@@ -76,7 +76,7 @@ func (r *waitRig) run(t *testing.T) domain.TaskID {
 
 // A task that started another and waits for it holds no slot and no Box: the one slot of its machine runs the started
 // task, its Box stops, its page says which task it waits for, and once that task ends its machine types the line of
-// how it ended into its terminal and it runs again in the same run, ahead of a task queued meanwhile. Its Box was asleep
+// how it ended into its terminal and it runs again in the same run, beside a task started meanwhile that has no Box. Its Box was asleep
 // all along and is awake before that line, so the agent's first command after the line, with no box_start, finds the
 // file and the server it left and no row says the Box started again.
 func TestATaskWaitsForTheTaskItStartedWithoutHoldingItsSlot(t *testing.T) {
@@ -121,9 +121,7 @@ func TestATaskWaitsForTheTaskItStartedWithoutHoldingItsSlot(t *testing.T) {
 	}
 	t.Logf("before the wait: %q; after the line: %q", got[2].text, woke[5].text)
 	r.wantAwakeBeforeTheLine(t, parent)
-	if st, err := r.db.Load(context.Background(), third); err != nil || st.State != domain.Queued {
-		t.Errorf("the third task is %s, %v; want queued while the starter holds the one slot", st.State, err)
-	}
+	eventually(t, time.Minute, "the third task running, as it has no Box to take the one slot", taskIs(t, r.db, third, domain.Running))
 	t.Logf("the starter's screen:\n%s", screen(t, r.pt, parent))
 	for _, id := range []domain.TaskID{parent, third} {
 		_, err := r.svc.Cancel(context.Background(), id)

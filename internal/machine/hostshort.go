@@ -26,7 +26,8 @@ const DefaultCPUFloor = 2
 // users of engine-03's swap moved by 2.3 GiB in the one spike that measured a sleeping Box.
 const DefaultSwapFloor = 6 << 30
 
-// hostReport asks the runner's host for its report. A runner before runner.report is asked no more on this link.
+// hostReport asks the runner's host for its report. A runner before runner.report, and one whose tasks run on other
+// hosts, is asked no more on this link.
 func (h *holding) hostReport(ctx context.Context) (wire.RunnerReportReply, bool) {
 	if h.noReport.Load() {
 		return wire.RunnerReportReply{}, false
@@ -38,6 +39,8 @@ func (h *holding) hostReport(ctx context.Context) (wire.RunnerReportReply, bool)
 		h.noReport.Store(true)
 	case err != nil:
 		h.log.Warn("host not read, placing as before", "err", err)
+	case rep.NotHost:
+		h.noReport.Store(true)
 	default:
 		return rep, true
 	}

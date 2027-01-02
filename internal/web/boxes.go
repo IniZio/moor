@@ -88,6 +88,7 @@ type boxRowView struct {
 // boxGlyphKinds is the glyph before the state word, as stateGlyph draws it.
 var boxGlyphKinds = map[domain.BoxState]string{
 	domain.BoxStarting: "setup", domain.BoxReady: "working", domain.BoxStopped: "closed", domain.BoxAsleep: "asleep", domain.BoxFailed: "failed",
+	domain.BoxQueued: "queued",
 }
 
 // Runs tells whether a person may open the Box from here, which only a running one offers.

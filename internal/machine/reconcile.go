@@ -24,15 +24,15 @@ func (h *holding) reconcile(ctx context.Context) error {
 		return fmt.Errorf("tasks on the host: %w", err)
 	}
 	revived := h.revivedAt(ctx, on)
-	var listed wire.TaskListReply
-	if err := tickCall(ctx, h.link, wire.KindTaskList, wire.TaskList{}, &listed); err != nil {
+	listed, err := h.listTasks(ctx)
+	if err != nil {
 		return err
 	}
-	h.noteUsers(listed.Tasks)
-	h.listed = listed.Tasks
-	h.forgetSaves(listed.Tasks)
-	held := slices.DeleteFunc(slices.Clone(listed.Tasks), func(lt wire.ListedTask) bool { return !domain.IsHeldBox(domain.TaskID(lt.Task)) })
-	tasks := slices.DeleteFunc(slices.Clone(listed.Tasks), func(lt wire.ListedTask) bool { return domain.IsHeldBox(domain.TaskID(lt.Task)) })
+	h.noteUsers(listed)
+	h.listed = listed
+	h.forgetSaves(listed)
+	held := slices.DeleteFunc(slices.Clone(listed), func(lt wire.ListedTask) bool { return !domain.IsHeldBox(domain.TaskID(lt.Task)) })
+	tasks := slices.DeleteFunc(slices.Clone(listed), func(lt wire.ListedTask) bool { return domain.IsHeldBox(domain.TaskID(lt.Task)) })
 	errs := []error{h.keepOrStop(ctx, tasks), h.keepHeld(ctx, held), h.settleHeld(ctx, held), h.stopLongestAsleep(ctx, tasks)}
 	errs = append(errs, h.giveBoxesBack(ctx, tasks))
 	for _, t := range on {
@@ -40,7 +40,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 			h.launch(ctx, t)
 		}
 		if t.State.HasSession() {
-			errs = append(errs, h.lost(ctx, t, listed.Tasks, revived))
+			errs = append(errs, h.lost(ctx, t, listed, revived))
 		}
 	}
 	return errors.Join(errs...)

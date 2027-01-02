@@ -123,6 +123,8 @@ type Peer struct {
 	Build, OS, Arch string
 	// Provider is domain.ProviderKube for a runner its deployment updates; it is never offered an update.
 	Provider string
+	// RoomByBox is domain.HostFacts.RoomByBox, as the runner said it at this link.
+	RoomByBox bool
 }
 
 // Releases names the build a linked runner should run. ok is false when no update is to be sent, and note then
