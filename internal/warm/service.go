@@ -181,25 +181,6 @@ func (s *Service) queue(ctx context.Context, repo domain.Repo, machines []domain
 	return s.queueAll(ctx, places{repo: machines}, used, anyHead)
 }
 
-func anyHead(domain.WarmHead) bool { return true }
-
-// queueAll queues the key of every repository on its machines first, then starts the Prepare due on each machine, so
-// the most recently used repository goes first whichever was queued first.
-func (s *Service) queueAll(ctx context.Context, on places, used time.Time, when func(domain.WarmHead) bool) error {
-	var errs []error
-	machines := map[domain.RunnerID]bool{}
-	for repo, ms := range on {
-		errs = append(errs, s.queueOn(ctx, repo, ms, used, when))
-		for _, m := range ms {
-			machines[m] = true
-		}
-	}
-	for m := range machines {
-		errs = append(errs, s.startNext(ctx, m))
-	}
-	return errors.Join(errs...)
-}
-
 // queueOn reads the key of the repository now and queues it on each machine, when the head passes when. A repository
 // with no setup line and no patches gets no build, and its queued ones are dropped.
 func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []domain.RunnerID, used time.Time, when func(domain.WarmHead) bool) error {
@@ -365,22 +346,13 @@ func (s *Service) Next(ctx context.Context, machine domain.RunnerID) (domain.War
 	}
 	row, ok, err := next(ctx, machine)
 	if err != nil || !ok {
-		return domain.WarmBuild{}, false, err //nolint:wrapcheck // the store names the machine
+		return domain.WarmBuild{}, false, err
 	}
 	home, err := s.cfg.Home.Repository(row.HomeCommit, row.Repo)
 	if err != nil {
 		return domain.WarmBuild{}, false, fmt.Errorf("the organisation's home for the warm build of %s: %w", row.Repo, err)
 	}
 	return domain.WarmBuild{Row: row, Setup: home.Setup, Patches: home.Patches}, true, nil
-}
-
-func (s *Service) building(ctx context.Context, machine domain.RunnerID) (domain.WarmRow, bool, error) {
-	rows, err := s.cfg.Store.MachineWarm(ctx, machine)
-	i := slices.IndexFunc(rows, func(w domain.WarmRow) bool { return w.Phase == domain.WarmBuilding })
-	if err != nil || i < 0 {
-		return domain.WarmRow{}, false, err //nolint:wrapcheck // the store names the machine
-	}
-	return rows[i], true, nil
 }
 
 // Done records how a build ended: the state the runner made, or the reason it failed. A failure keeps the last ready

@@ -41,6 +41,34 @@ func (s *Service) SettleWith(tasks Tasks) { s.tasks, s.prepares = tasks, false }
 // nothingToRun says the repository gets no state: it has no setup line and, for a build, no patches.
 func (s *Service) nothingToRun(h HomeRepo) bool { return h.Bare() || s.prepares && h.Setup == "" }
 
+func anyHead(domain.WarmHead) bool { return true }
+
+// queueAll queues the key of every repository on its machines first, then starts the Prepare due on each machine, so
+// the most recently used repository goes first whichever was queued first.
+func (s *Service) queueAll(ctx context.Context, on places, used time.Time, when func(domain.WarmHead) bool) error {
+	var errs []error
+	machines := map[domain.RunnerID]bool{}
+	for repo, ms := range on {
+		errs = append(errs, s.queueOn(ctx, repo, ms, used, when))
+		for _, m := range ms {
+			machines[m] = true
+		}
+	}
+	for m := range machines {
+		errs = append(errs, s.startNext(ctx, m))
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) building(ctx context.Context, machine domain.RunnerID) (domain.WarmRow, bool, error) {
+	rows, err := s.cfg.Store.MachineWarm(ctx, machine)
+	i := slices.IndexFunc(rows, func(w domain.WarmRow) bool { return w.Phase == domain.WarmBuilding })
+	if err != nil || i < 0 {
+		return domain.WarmRow{}, false, err //nolint:wrapcheck // the store names the machine
+	}
+	return rows[i], true, nil
+}
+
 // startNext starts the Prepare task of the machine's most recently used repository that waits for one, when no Prepare
 // works there. One that only waits for a person holds back its own repository alone.
 func (s *Service) startNext(ctx context.Context, machine domain.RunnerID) error {
@@ -51,21 +79,10 @@ func (s *Service) startNext(ctx context.Context, machine domain.RunnerID) error 
 	if err != nil {
 		return fmt.Errorf("warm states of %s: %w", machine, err)
 	}
-	waits := map[domain.Repo]bool{}
-	for _, r := range rows {
-		t, stored, err := s.taskOf(ctx, r)
-		switch live := stored && t.State.Live(); {
-		case err != nil:
-			return err
-		case r.Phase.UnderWay(), live && t.State != domain.Waiting:
-			return nil
-		case live:
-			waits[r.Repo] = true
-		}
-	}
+	waits, busy, err := s.waiting(ctx, rows)
 	box := s.boxNow(ctx, machine)
-	if box == "" && s.cfg.BoxImage != "" {
-		return nil
+	if err != nil || busy || box == "" && s.cfg.BoxImage != "" {
+		return err
 	}
 	rows = slices.DeleteFunc(rows, func(r domain.WarmRow) bool { return r.Phase != domain.WarmQueued || waits[r.Repo] })
 	slices.SortStableFunc(rows, func(a, b domain.WarmRow) int { return b.UsedAt.Compare(a.UsedAt) })
@@ -78,6 +95,22 @@ func (s *Service) startNext(ctx context.Context, machine domain.RunnerID) error 
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// waiting are the repositories of rows whose Prepare waits for a person, and busy says a Prepare of any works.
+func (s *Service) waiting(ctx context.Context, rows []domain.WarmRow) (waits map[domain.Repo]bool, busy bool, err error) {
+	waits = map[domain.Repo]bool{}
+	for _, r := range rows {
+		t, stored, err := s.taskOf(ctx, r)
+		live := stored && t.State.Live()
+		if err != nil || r.Phase.UnderWay() || live && t.State != domain.Waiting {
+			return nil, true, err
+		}
+		if live {
+			waits[r.Repo] = true
+		}
+	}
+	return waits, false, nil
 }
 
 func (s *Service) startQueued(ctx context.Context, r domain.WarmRow, box string) (bool, error) {
