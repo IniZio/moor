@@ -29,8 +29,9 @@ echo "moor-init: guest up in $(cut -d' ' -f1 /proc/uptime)s"
 down() {
 	echo "moor-init: $1, stopping dockerd"
 	kill -TERM $docker 2>/dev/null
-	i=0; while kill -0 $docker 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
-	sync; mount -o remount,ro / 2>/dev/null
+	i=0; while kill -0 $docker 2>/dev/null && [ $i -lt 180 ]; do sleep 0.1; i=$((i + 1)); done
+	sync
+	mount -o remount,ro / || echo "moor-init: / was still in use, its journal is replayed at the next boot"
 	echo "moor-init: powering off"
 	poweroff -f
 }
