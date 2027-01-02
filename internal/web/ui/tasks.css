@@ -29,6 +29,11 @@
   /* The repository picker: the package's search select. In a saved task's Run menu its button spans the menu. */
   .mo-pick-inline, .mo-pick-inline .os-search-select-trigger { inline-size: 100%; }
   .mo-pick-inline .os-search-select-trigger { justify-content: space-between; }
+  /* A locked picker (a Box made for a repository) reads as fixed: no chevron, no hover fill, a disabled cursor. */
+  .os-search-select-trigger:disabled { cursor: not-allowed; }
+  .os-search-select-trigger:disabled:hover { background: transparent; }
+  .os-search-select-trigger:disabled > svg.os-search-select-chevron { display: none; }
+  .os-search-select-trigger:disabled .os-search-select-value:not([data-placeholder]) { color: var(--os-disabled); }
 
   /* ---------- Filters: the saved task, the search, the count ---------- */
   .mo-filters { display: flex; align-items: center; gap: 8px; block-size: 32px; padding-inline: 8px; }
