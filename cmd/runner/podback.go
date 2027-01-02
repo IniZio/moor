@@ -114,6 +114,7 @@ func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error
 		return err
 	}
 	if detail, ok := p.woke(ctx, p.spec(f).Name()); ok {
+		slog.Info("made again a pod the cluster took", "task", f.Task, "moved", detail)
 		p.told(f, domain.PhaseMoved, detail)
 	}
 	d, err := p.docker(ctx, f.Task)
