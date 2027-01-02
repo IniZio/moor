@@ -29,7 +29,9 @@ type Box struct {
 	// UsedAt is when a person's bytes last went into it, zero for never.
 	UsedAt time.Time
 	// Holds only rises: by one each time a task takes the Box and each time one gives it back.
-	Holds     int64
+	Holds int64
+	// Notes are the newest of each of BoxNotes, by phase, and none for a phase it was never told.
+	Notes     map[string]BoxNote
 	CreatedAt time.Time
 	ChangedAt time.Time
 }

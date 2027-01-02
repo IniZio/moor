@@ -7,6 +7,7 @@
   .mo-box-head { margin: 10px 0 4px; font: 600 13px/18px var(--k-font-text); }
   .mo-box-head > span { font-weight: 400; opacity: 0.6; }
   .mo-box-via { display: block; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-box-note { padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
   .mo-box-display { display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; min-block-size: 0; }
   .mo-box-display > .mo-term { flex: 1 1 0; block-size: auto; }
   .mo-box-display > .mo-term[data-variant='screen'] { flex: none; inline-size: 100%; }

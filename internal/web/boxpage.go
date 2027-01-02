@@ -46,11 +46,13 @@ type boxPageView struct {
 	Here  []hereRow
 	Tasks []boxTaskRow
 	Reach []reachRow
+	// Happened is the newest of each note of a held Box, newest first.
+	Happened []happenedRow
 	// Refused is what the Box's proxy refused that nobody decided, for its maker alone.
 	Refused []boxRefusedRow
 	// Screen and Shell are the two tabs; Screen's Steers says the reader may take the screen over.
 	Screen, Shell boxWell
-	// Stamp is of what the page's stream follows: who is here, the refused requests and the two tabs.
+	// Stamp is of what the page's stream follows: who is here, what happened, the refused requests and the two tabs.
 	Stamp string
 }
 
@@ -69,6 +71,11 @@ type boxTaskRow struct {
 // reachRow is one thing the Box may reach and where that comes from.
 type reachRow struct {
 	What, From string
+}
+
+// happenedRow is one thing that happened to the Box and when.
+type happenedRow struct {
+	What, When string
 }
 
 // boxWell is one tab of the Box's display: where it asks, the Box it names, whether it opens and, when not, why.
@@ -161,7 +168,7 @@ func (s *server) boxPageOf(ctx context.Context, ref string) (boxPageView, error)
 		s.taskBoxPage(ctx, &v, tasks)
 	}
 	v.Refused = s.boxRefused(ctx, v)
-	v.Stamp = stampOf([]any{v.Here, v.Refused, v.Screen, v.Shell})
+	v.Stamp = stampOf([]any{v.Here, v.Happened, v.Refused, v.Screen, v.Shell})
 	return v, nil
 }
 
@@ -189,6 +196,7 @@ func boxLead(v boxRowView) string {
 func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.BoxedTask) {
 	key, id := domain.HeldBoxKey(v.Row.ID), strconv.FormatInt(v.Row.ID, 10)
 	b, _ := s.heldBox(ctx, key)
+	v.Happened = happenedRows(b.Notes)
 	inBox := tasksIn(tasks, key)
 	listed := s.listingsOf(ctx, inBox)
 	for _, t := range inBox {
@@ -219,6 +227,16 @@ func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.Bo
 	if !v.Row.Mine {
 		v.Shell.Why = "Only " + v.Row.By + ", who made Box " + string(b.Name) + ", opens a shell in it."
 	}
+}
+
+func happenedRows(notes map[string]domain.BoxNote) []happenedRow {
+	told := slices.DeleteFunc(slices.Clone(domain.BoxNotes), func(phase string) bool { _, ok := notes[phase]; return !ok })
+	slices.SortStableFunc(told, func(a, b string) int { return notes[b].At.Compare(notes[a].At) })
+	rows := make([]happenedRow, len(told))
+	for i, phase := range told {
+		rows[i] = happenedRow{What: domain.BoxNoteWords(phase, notes[phase].Detail), When: when(notes[phase].At)}
+	}
+	return rows
 }
 
 // taskBoxPage fills v, the page of a Box of a task's own: the task, its agent and whoever holds the screen, its

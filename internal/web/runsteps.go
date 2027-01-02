@@ -243,25 +243,14 @@ func memoryLines(notes map[string]note) []string {
 	return nil
 }
 
-func movedLines(notes map[string]note) []string {
-	if n, ok := notes[domain.PhaseMoved]; ok && n.detail != "" {
-		return []string{"Moved to another node; " + n.detail + "."}
+func happenedLines(notes map[string]note) []string {
+	var out []string
+	for _, phase := range domain.BoxNotes {
+		if n, ok := notes[phase]; ok && n.detail != "" {
+			out = append(out, domain.BoxNoteWords(phase, n.detail))
+		}
 	}
-	return nil
-}
-
-func oomLines(notes map[string]note) []string {
-	if n, ok := notes[domain.PhaseOutOfMemory]; ok && n.detail != "" {
-		return []string{"Out of memory: " + n.detail + "."}
-	}
-	return nil
-}
-
-func diskLines(notes map[string]note) []string {
-	if n, ok := notes[domain.PhaseDisk]; ok && n.detail != "" {
-		return []string{"Disk " + n.detail + "."}
-	}
-	return nil
+	return out
 }
 
 // containerLines is empty after a pull, whose own steps show it, and says so when the start pulled nothing, so the step
