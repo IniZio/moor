@@ -65,7 +65,6 @@ const redrawOverShell = `(() => {
   return String(live.isConnected);
 })()`
 
-// allArrived says the page finished loading and asked for no further load.
 const allArrived = `String(document.readyState === "complete" && sessionStorage.getItem("moor-lost-script") === null)`
 
 var headScript = regexp.MustCompile(`<script src="([^"]+)"`)
