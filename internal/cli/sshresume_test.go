@@ -352,25 +352,30 @@ func TestSSHStdioHangUpLeavesASilentFarSide(t *testing.T) {
 	}
 }
 
+// neverAnswers is a far side that says no word: with accept the websocket opens first, and then it calls then.
+func neverAnswers(accept bool, then func()) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if !accept {
+			then()
+			<-req.Context().Done()
+			return
+		}
+		c, err := websocket.Accept(w, req, nil)
+		if err != nil {
+			return
+		}
+		time.AfterFunc(50*time.Millisecond, then)
+		_, _, _ = c.Read(context.Background())
+	})
+}
+
 // A hang-up before the Box has said a word, as when a person gives up on a sleeping Box, exits quietly too.
 func TestSSHStdioHangUpBeforeTheBoxAnswersExits(t *testing.T) {
 	for name, accept := range map[string]bool{"while dialling": false, "before the first bytes": true} {
 		t.Run(name, func(t *testing.T) {
 			ctx, hangUp := context.WithCancel(context.Background())
 			defer hangUp()
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				if !accept {
-					hangUp()
-					<-req.Context().Done()
-					return
-				}
-				c, err := websocket.Accept(w, req, nil)
-				if err != nil {
-					return
-				}
-				time.AfterFunc(50*time.Millisecond, hangUp)
-				_, _, _ = c.Read(context.Background())
-			}))
+			srv := httptest.NewServer(neverAnswers(accept, hangUp))
 			defer srv.Close()
 			env, _, errb, _ := sshEnv(t, srv.URL, bytes.NewReader(nil))
 
