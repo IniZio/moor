@@ -238,12 +238,18 @@ func (p *podHost) ensure(ctx context.Context, f wire.Fence) error {
 // put creates the object of manifest when have is nil, and otherwise only relabels have when it names another launch.
 func (p *podHost) put(ctx context.Context, kind string, have *kube.Object, s kube.PodSpec, manifest []byte) error {
 	if have == nil {
-		return p.k.Create(ctx, manifest)
+		if err := p.k.Create(ctx, manifest); err != nil {
+			return fmt.Errorf("create: %w", err)
+		}
+		return nil
 	}
 	if have.Labels["moor.run"] == s.Run && have.Labels["moor.gen"] == s.Gen {
 		return nil
 	}
-	return p.k.Label(ctx, kind, have.Name, map[string]string{"moor.run": s.Run, "moor.gen": s.Gen})
+	if err := p.k.Label(ctx, kind, have.Name, map[string]string{"moor.run": s.Run, "moor.gen": s.Gen}); err != nil {
+		return fmt.Errorf("relabel: %w", err)
+	}
+	return nil
 }
 
 // Up brings the task's pod up and then its parts in it. A launch in a held Box runs in that Box's pod, which must be up.
