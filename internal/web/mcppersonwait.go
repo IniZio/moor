@@ -3,8 +3,10 @@ package web
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -14,11 +16,12 @@ import (
 
 type taskWaitArgs struct {
 	Task  string `json:"task" jsonschema:"the task's number"`
-	After int64  `json:"after,omitempty" jsonschema:"the last row number you have, from task_read or an earlier wait; a task already waiting or done with no later row keeps you waiting"`
+	After int64  `json:"after,omitempty" jsonschema:"the last row number you have, from task_read or an earlier wait; a task with no turn end, question or end since that row keeps you waiting"`
 }
 
 func (p personScope) addTaskWait(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "task_wait", Description: "Wait until a task ends, its agent's turn ends, or it waits for a person, then answer as task_read does, with each row starting with its time in UTC. " +
+		"Without after, a task that already stands so answers at once. " +
 		"A wait is cut short after a few minutes: it then says the task still works, and to call again with after set to its last row."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in taskWaitArgs) (*mcp.CallToolResult, any, error) {
 			return p.taskWait(p.in(ctx), s, req, in)
@@ -67,7 +70,10 @@ func (s *server) awaitTask(ctx context.Context, id domain.TaskID, after int64) (
 		if err != nil {
 			return fmt.Errorf("load task %s: %w", id, err)
 		}
-		if woke = wakes(t, after); woke {
+		if woke, err = s.wakes(ctx, t, after); err != nil {
+			return err
+		}
+		if woke {
 			wake()
 		}
 		return nil
@@ -78,21 +84,36 @@ func (s *server) awaitTask(ctx context.Context, id domain.TaskID, after int64) (
 	return woke, err
 }
 
-// wakes tells whether t is where a wait ends: its agent's turn ended, it ended, it idles, or it waits for a person. A free prompt
-// runs on after its turn with IdleUntil set, and a thread's task a message ran runs with it set before its turn began. One that stands so already, with no row since the one the caller has, keeps
-// them waiting for what comes next.
-func wakes(t domain.Task, after int64) bool {
-	fresh := after == 0 || t.LastSeq > after
-	switch t.State {
-	case domain.Waiting:
-		return (t.WaitsForPerson() || t.Idle()) && fresh
-	case domain.Done:
-		return fresh
-	case domain.Running:
-		return !t.IdleUntil.IsZero() && !t.InThread && fresh
-	case domain.Queued, domain.Starting, domain.Delivering:
-		return false
-	case domain.Failed, domain.Unanswered, domain.Superseded, domain.Cancelled:
+// wakes tells whether a wait from row after ends on t: no message can carry t on, or t is at rest and came to it since.
+func (s *server) wakes(ctx context.Context, t domain.Task, after int64) (bool, error) {
+	switch {
+	case !t.State.Live() && t.State != domain.Done:
+		return true, nil
+	case !atRest(t) || after != 0 && t.LastSeq <= after:
+		return false, nil
+	case after == 0:
+		return true, nil
 	}
-	return true
+	rows, err := s.eventsAfter(ctx, t.ID, after)
+	return slices.ContainsFunc(rows, func(r domain.EventRow) bool { return r.Seq <= t.LastSeq && broughtToRest(r) }), err
+}
+
+// atRest tells whether t stands where a wait ends: its agent's turn ended, it is done, or it waits for a person. A free prompt
+// runs on after its turn with IdleUntil set, and a thread's task a message ran runs with it set before its turn began.
+func atRest(t domain.Task) bool {
+	return t.State == domain.Done || t.WaitsForPerson() || t.Idle() || t.State == domain.Running && !t.IdleUntil.IsZero() && !t.InThread
+}
+
+// broughtToRest tells the rows that bring a task to rest, or to rest anew: it moved, its agent's turn ended, or its agent
+// asked. Any other row, such as the note of a slot given up, leaves a task at rest as it was.
+func broughtToRest(r domain.EventRow) bool {
+	var d struct {
+		Text  string          `json:"text"`
+		Event domain.AskEvent `json:"event"`
+	}
+	if json.Unmarshal(r.Data, &d) != nil {
+		return false
+	}
+	phase, _ := domain.NotePhase(d.Text)
+	return r.Kind == domain.KindState || r.Kind == domain.KindNote && phase == domain.PhaseTurn || r.Kind == domain.KindAsk && d.Event == domain.AskCreated
 }

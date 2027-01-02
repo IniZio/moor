@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
 // polled tells each read of a task, so a test learns that a wait has looked at it again.
@@ -165,6 +166,7 @@ func TestTaskWaitAnswersWhenTheReplicaStops(t *testing.T) {
 func TestTaskWaitOnATaskAlreadyWhereItEndsAnswersAtOnceUnlessNothingCameSinceTheRowYouHave(t *testing.T) {
 	g, srv, _ := waitRig(t, "", func(c *Config, _ *Deps) { c.BoxWait = 50 * time.Millisecond })
 	g.say(t, "11", domain.RoleAgent, "finished")
+	g.note(t, "11", domain.NoteText(domain.PhaseTurn, "1"))
 	g.setState("11", domain.Done)
 	last := lastSeqOf(g, "11")
 	for _, after := range []int64{0, last - 1} {
@@ -179,5 +181,25 @@ func TestTaskWaitOnATaskAlreadyWhereItEndsAnswersAtOnceUnlessNothingCameSinceThe
 	g.setState("11", domain.Cancelled)
 	if text, _ := asPerson(t, srv, "mia.session", "task_wait", map[string]any{"task": "11", "after": last}); !strings.HasPrefix(text, "task 11 cancelled\n") {
 		t.Errorf("a task that ended for good: %q", text)
+	}
+}
+
+func (g *personRig) note(t *testing.T, id domain.TaskID, text string) {
+	t.Helper()
+	if _, err := g.svc.Report(context.Background(), id, task.Report{Kind: task.Noted, Text: text}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTaskWaitOnATaskAtRestSleepsThroughHousekeepingAndWakesOnTheNextTurnEnd(t *testing.T) {
+	g, srv, reads := waitRig(t, domain.AwaitsIdle, nil)
+	g.setState("11", domain.Waiting)
+	answer := startWait(t, srv, map[string]any{"task": "11", "after": lastSeqOf(g, "11")})
+	stillWaiting(t, reads, answer, 3)
+	g.note(t, "11", domain.NoteText(domain.PhaseParked, "2026-12-05T09:10:00Z"))
+	stillWaiting(t, reads, answer, 5)
+	g.note(t, "11", domain.NoteText(domain.PhaseTurn, "2"))
+	if text := waitAnswer(t, answer); !strings.HasPrefix(text, "task 11 waiting\n") || !strings.Contains(text, domain.PhaseParked) {
+		t.Errorf("answered %q, want the task as it stands with every row since", text)
 	}
 }
