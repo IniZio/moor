@@ -5,6 +5,7 @@ node_modules/
 /images/desk/publish
 /images/desk/box
 /images/runner/moor-runner
+/internal/runner/ssh-relay
 /images/vmhost/moor-vmhost
 /dist/
 /devseed
