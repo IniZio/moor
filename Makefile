@@ -41,7 +41,7 @@ RACE_FLAG := $(if $(filter 0,$(RACE)),,-race)
 UNIT_HEAVY := ./e2e ./cmd/runner ./internal/adapter/docker ./internal/adapter/shadowforge
 STORE_SHARD ?=
 
-.PHONY: test-changed test-map test-map-held guard-test-map scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries runner-binary vmhost-binary images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm warm-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test clean-images
+.PHONY: test-changed test-map test-map-held guard-test-map scripts-selftest guard-test guard-test-no-portal guard-test-store guard-test-docker guard-check guard-ci guard-ci-unit guard-ci-store terms setup setup-golangci-lint setup-govulncheck setup-actionlint setup-modules tailwind idiomorph os-ui generate generate-check assets lint lint-held lint-selftest format audit test test-held test-no-portal test-quick test-store test-docker test-docker-held binaries relay-binary runner-binary vmhost-binary images release-images push-images check check-held ci ci-held ci-static ci-static-held ci-unit ci-unit-held ci-store ci-store-held warm warm-held herdr-golden image chart-tools chart-lint chart-schemas-fetch chart-package runner-dist cli-dist workflow-lint workflow-lint-skipped cluster-test clean-images
 
 # Raise a tool's version and all four checksums together, from the release's checksums file.
 TOOL := $(shell uname -s | tr A-Z a-z)-$(shell uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -222,12 +222,15 @@ test-map: guard-test-map
 test-map-held: $(CSS)
 	@MAKE="$(MAKE)" sh scripts/test-map.sh build $(MAP_PKGS)
 
-binaries:
+binaries: relay-binary
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/proxy/moor-proxy ./cmd/proxy
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/publish ./cmd/publish
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/box ./cmd/box
 
-runner-binary:
+relay-binary:
+	CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o internal/runner/ssh-relay ./cmd/sshrelay
+
+runner-binary: relay-binary
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/runner/moor-runner ./cmd/runner
 
 vmhost-binary:
