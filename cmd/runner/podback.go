@@ -128,6 +128,9 @@ func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error
 	if slices.ContainsFunc(held, func(h runner.Held) bool { return h.Fence.Task == f.Task && hasDesk(h) }) {
 		return nil
 	}
+	if _, err := d.StartBox(ctx, f, domain.MainBox, nil, func(phase, detail string) { p.told(f, phase, detail) }); err != nil {
+		return fmt.Errorf("start the Box: %w", inPod(err))
+	}
 	return inPod(p.revive(ctx, d, f, domain.MainBox, nil))
 }
 

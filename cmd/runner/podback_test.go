@@ -60,7 +60,7 @@ func TestPodHostListMakesAgainAPodTheClusterTook(t *testing.T) {
 	if n != (told{wire.Fence{Task: "t1", Run: 2, Gen: 1}, domain.PhaseMoved, "processes kept"}) {
 		t.Fatalf("told %+v", n)
 	}
-	want := "create Pod\nwait\nexec moor-t1\nforward\ndocker revive t1 held \n"
+	want := "create Pod\nwait\nexec moor-t1\nforward\ndocker start t1\ndocker revive t1 held \n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
 	}
