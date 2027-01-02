@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -294,4 +295,39 @@ func TestEachBoxATaskCannotStartInIsRefusedWithItsSentence(t *testing.T) {
 	if _, err := k.h.c.BoxToStartIn(ctx, "kai", "db", false); refusalOf(err) != "Box db's host engine-03 is updating its runner. Start the task once it has updated." {
 		t.Errorf("a start in Box %s on a host with an old runner: %v", old.Name, err)
 	}
+}
+
+// boxBeforeRunning fails unless id reads running with a row before it that says its main Box is ready: an agent that
+// runs may use its Box at once.
+func (k *keepRig) boxBeforeRunning(id domain.TaskID) {
+	k.t.Helper()
+	if got := k.load(id); got.State != domain.Running {
+		k.t.Fatalf("%s is %s, want running", id, got.State)
+	}
+	rows := k.mem.Events(id)
+	ready := slices.IndexFunc(rows, func(r domain.EventRow) bool { return r.Kind == domain.KindBox })
+	running := slices.IndexFunc(rows, func(r domain.EventRow) bool {
+		return r.Kind == domain.KindState && strings.Contains(string(r.Data), `"to":"`+domain.Running.String()+`"`)
+	})
+	if ready < 0 || running < 0 || ready > running {
+		k.t.Errorf("%s has its Box at row %d and runs at row %d, want the Box first", id, ready, running)
+	}
+}
+
+func TestATaskInAHeldBoxHasItsBoxBeforeItRuns(t *testing.T) {
+	k, b := claimRig(t)
+	k.queueIn("t1", b.Key)
+	k.place()
+	k.boxBeforeRunning("t1")
+}
+
+func TestATaskInAHeldBoxWhoseSessionSpeaksBeforeItsStartIsAnsweredHasItsBoxFirst(t *testing.T) {
+	k, b := claimRig(t)
+	ctx := context.Background()
+	k.queueIn("t1", b.Key)
+	if _, err := k.svc.Report(ctx, "t1", task.Report{Kind: task.SlotTaken, Runner: "r1"}); err != nil {
+		t.Fatal(err)
+	}
+	k.h.line(ctx, wire.TaskWatchLine{Fence: wire.Fence{Task: "t1", Run: 1}, Part: wire.SessionPart, State: wire.SessionWorking, Turn: 1})
+	k.boxBeforeRunning("t1")
 }
