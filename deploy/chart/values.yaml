@@ -69,6 +69,7 @@ runner:
   boxhostImage: ""
   podShape: boxhost
   vmhostImage: ""
+  guestMemory: 16Gi
   portal: ""
   id: ""
   joinSecret: ""

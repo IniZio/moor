@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/IniZio/moor/internal/adapter/kube"
 )
 
 const (
@@ -41,6 +43,10 @@ func run(args []string, stderr io.Writer) int {
 		var cfg config
 		if cfg, err = parse(args); err == nil {
 			cfg = fit(cfg, "/sys/fs/cgroup")
+			err = podRoom(read("/sys/fs/cgroup/memory.max"), memBytes(cfg.memory))
+		}
+		if err == nil {
+			_, _ = fmt.Fprintf(stderr, "moor-vmhost: pod limit %q, guest %d, needs %d\n", read("/sys/fs/cgroup/memory.max"), memBytes(cfg.memory), kube.VMLimit(memBytes(cfg.memory)))
 			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 			err = serve(ctx, cfg, stderr)
 			stop()
@@ -61,12 +67,15 @@ func parse(args []string) (config, error) {
 	fs.StringVar(&cfg.image, "image", "/opt/boxvm/rootfs.ext4.zst", "compressed guest disk, unpacked to -dir when absent")
 	fs.Int64Var(&cfg.diskSize, "disk-size", 0, "bytes the guest disk grows to; 0 fits it to the free space of the -dir volume, less 5%")
 	fs.IntVar(&cfg.cpus, "cpus", 0, "guest vCPUs; 0 is the pod's CPU limit, rounded up")
-	fs.StringVar(&cfg.memory, "memory", "", "guest memory; empty is the pod's memory limit less the VMM's headroom")
+	fs.StringVar(&cfg.memory, "memory", "", "guest memory, required, such as 4096M or 4G; the pod's memory limit must hold it plus its page tables and the VMM")
 	fs.DurationVar(&cfg.grace, "grace", 25*time.Second, "how long the guest may take to power off after SIGTERM")
 	fs.DurationVar(&cfg.hibernateBy, "hibernate-by", 270*time.Second, "how long after SIGTERM the snapshot must be on -dir, else the guest powers off")
 	fs.StringVar(&cfg.scratch, "scratch", "/var/lib/moor-scratch", "node-local room for the snapshot before it is packed onto -dir")
 	if err := fs.Parse(args); err != nil {
 		return cfg, fmt.Errorf("flags: %w", err)
+	}
+	if cfg.memory == "" {
+		return cfg, errors.New("no guest size given")
 	}
 	return cfg, nil
 }

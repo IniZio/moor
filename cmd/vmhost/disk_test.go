@@ -1,6 +1,36 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestGrowDiskAlignsAnExplicitSize(t *testing.T) {
+	disk := filepath.Join(t.TempDir(), "d")
+	if err := os.WriteFile(disk, make([]byte, 4096), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := growDisk(disk, 3*4096+100, 0); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(disk); st.Size() != 3*4096 {
+		t.Errorf("size %d, want %d", st.Size(), 3*4096)
+	}
+}
+
+func TestDropCacheKeepsTheFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(p, []byte("snapshot"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := dropCache(p); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "snapshot" {
+		t.Errorf("got %q", b)
+	}
+}
 
 func TestDiskTarget(t *testing.T) {
 	const gib = int64(1) << 30

@@ -384,6 +384,7 @@ func checkVMShapeFlags(t *testing.T, base []string, build func(*testing.T, ...st
 	} else if o.pod.Shape != "vm" || o.pod.Image != "vmhost:1" {
 		t.Fatalf("vm pod %+v", o.pod)
 	}
+	checkGuestFlags(t, base)
 	if _, ok := build(t, "-provider", "kube", "-pod-shape", "vm", "-vmhost-image", "vmhost:1").(*podHost); !ok {
 		t.Fatal("-pod-shape vm is not the pod host")
 	}
@@ -459,5 +460,21 @@ func TestPodHostUpCreateRaceLeavesPod(t *testing.T) {
 	want := "create PersistentVolumeClaim\ncreate Pod\nlabel pvc moor-t1 moor.pod=up\nwait\nforward\ndocker up tcp://127.0.0.1:43211 t1\n"
 	if got := f.log(t); got != want {
 		t.Fatalf("calls\n%s\nwant\n%s", got, want)
+	}
+}
+
+func checkGuestFlags(t *testing.T, base []string) {
+	t.Helper()
+	if o, err := parse(append(append([]string{}, base...), "-provider", "kube", "-pod-shape", "vm", "-vmhost-image", "vmhost:1")); err != nil || o.pod.Guest != 16<<30 {
+		t.Fatalf("default guest %d, %v", o.pod.Guest, err)
+	}
+	for _, bad := range [][]string{{"-pod-memory", "8Gi"}, {"-pod-cpu", "1.5"}, {"-pod-cpu", "500m"}, {"-guest-memory", "lots"}} {
+		args := append(append([]string{}, base...), "-provider", "kube", "-pod-shape", "vm", "-vmhost-image", "vmhost:1")
+		if _, err := parse(append(args, bad...)); err == nil {
+			t.Fatalf("vm shape with %v parsed", bad)
+		}
+	}
+	if o, err := parse(append(append([]string{}, base...), "-provider", "kube", "-pod-shape", "vm", "-vmhost-image", "v", "-guest-memory", "512Mi")); err != nil || o.pod.Guest != 512<<20 {
+		t.Fatalf("512Mi guest %d, %v", o.pod.Guest, err)
 	}
 }

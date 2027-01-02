@@ -249,6 +249,7 @@
         "boxhostImage": { "type": "string", "description": "The boxhost image each task pod runs." },
         "podShape": { "type": "string", "enum": ["boxhost", "vm"], "description": "boxhost runs each task's dockerd in its pod. vm runs it in a cloud-hypervisor guest." },
         "vmhostImage": { "type": "string", "description": "The vmhost image each task pod runs when podShape is vm." },
+        "guestMemory": { "type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi)$", "description": "Guest RAM of each task pod when podShape is vm, in Mi or Gi. The pod's memory limit is computed from it." },
         "portal": { "type": "string", "description": "The portal's address, such as https://portal.example.org." },
         "id": { "type": "string", "description": "Empty joins by approval in the browser. Set with joinSecret only for a host that already has an id and a one-time join token." },
         "joinSecret": { "type": "string", "description": "A Secret whose key token holds the one-time join token, needed with id." },

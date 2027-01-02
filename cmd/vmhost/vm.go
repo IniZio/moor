@@ -109,6 +109,7 @@ func growDisk(disk string, size, room int64) error {
 	if size == 0 {
 		size = diskTarget(room, st.Size())
 	}
+	size -= size % 4096 // direct=on refuses a resize to an unaligned size
 	if st.Size() < size {
 		if err := os.Truncate(disk, size); err != nil {
 			return fmt.Errorf("grow disk: %w", err)
@@ -150,17 +151,25 @@ func startVM(cfg config, disk, api, vsock string) (*exec.Cmd, error) {
 	if err := removeSockets(api, vsock); err != nil {
 		return nil, err
 	}
-	return launch("cloud-hypervisor",
-		"--api-socket", "path="+api,
+	return launch(vmArgs(cfg, disk, api, vsock)...)
+}
+
+// vmArgs is the cloud-hypervisor command line of a fresh guest. The guest's RAM is prefaulted and its disk opened with
+// O_DIRECT, so the pod's memory is the guest's from the start and the host page cache holds none of the disk.
+func vmArgs(cfg config, disk, api, vsock string) []string {
+	return []string{
+		"cloud-hypervisor",
+		"--api-socket", "path=" + api,
 		"--kernel", cfg.kernel,
-		"--cmdline", "console=ttyS0 quiet root=/dev/vda rw init=/sbin/moor-init "+dnsArgs(read("/etc/resolv.conf")),
-		"--disk", "path="+disk+",image_type=raw",
-		"--cpus", "boot="+strconv.Itoa(cfg.cpus),
-		"--memory", "size="+cfg.memory,
-		"--net", "tap="+tap+",mac=52:54:00:12:34:56",
-		"--vsock", "cid=3,socket="+vsock,
+		"--cmdline", "console=ttyS0 quiet root=/dev/vda rw init=/sbin/moor-init " + dnsArgs(read("/etc/resolv.conf")),
+		"--disk", "path=" + disk + ",image_type=raw,direct=on",
+		"--cpus", "boot=" + strconv.Itoa(cfg.cpus),
+		"--memory", "size=" + cfg.memory + ",prefault=on",
+		"--net", "tap=" + tap + ",mac=52:54:00:12:34:56",
+		"--vsock", "cid=3,socket=" + vsock,
 		"--balloon", "size=0,deflate_on_oom=on,free_page_reporting=on",
-		"--serial", "tty", "--console", "off")
+		"--serial", "tty", "--console", "off",
+	}
 }
 
 // restoreVM starts cloud-hypervisor from the snapshot in src, paused; the snapshot names the disk, tap and sockets.
@@ -168,7 +177,12 @@ func restoreVM(api, vsock, src string) (*exec.Cmd, error) {
 	if err := removeSockets(api, vsock); err != nil {
 		return nil, err
 	}
-	return launch("cloud-hypervisor", "--api-socket", "path="+api, "--restore", "source_url=file://"+src)
+	return launch(restoreArgs(api, src)...)
+}
+
+// restoreArgs prefaults on restore too: cloud-hypervisor does not take it from the snapshot.
+func restoreArgs(api, src string) []string {
+	return []string{"cloud-hypervisor", "--api-socket", "path=" + api, "--restore", "source_url=file://" + src + ",prefault=on"}
 }
 
 func launch(args ...string) (*exec.Cmd, error) {

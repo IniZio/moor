@@ -90,7 +90,8 @@ build() {
 
 helm_portal() { # helm_portal <runner id or empty>: the task images, box-pod among them, come from ghcr at KP_TASK_TAG
 	ia=ghcr.io/inizio/moor tag=${KP_TASK_TAG:?set KP_TASK_TAG to a release that publishes the task images}
-	pod=-pod; [ "$shape" != vm ] || pod=
+	pod=-pod; memflag=-pod-memory memval=${KP_POD_MEMORY:-6Gi}
+	[ "$shape" != vm ] || { pod=; memflag=-guest-memory memval=${KP_GUEST_MEMORY:-4Gi}; }
 	set -- portal "$root/deploy/chart" -n "$ns" --wait="$([ -n "$1" ] && echo false || echo true)" --timeout 4m --set image.repository=kproof-portal --set image.tag=dev \
 		--set image.pullPolicy=Never --set replicaCount=1 --set podDisruptionBudget.enabled=false --set service.type=NodePort \
 		--set service.nodePort=30080 --set portal.userHeader=X-Forwarded-Email --set portal.publicURL=http://portal.$ns.svc \
@@ -101,7 +102,7 @@ helm_portal() { # helm_portal <runner id or empty>: the task images, box-pod amo
 		--set runner.image.tag=dev --set runner.image.pullPolicy=Never --set runner.boxhostImage=kproof-boxhost:dev --set runner.podShape="$shape" \
 		--set runner.vmhostImage=kproof-vmhost:dev --set runner.slots=1 \
 		--set runner.portal=http://portal.$ns.svc --set-string runner.id="$1" --set runner.joinSecret=kproof-join --set runner.name=kproof \
-		--set-json 'runner.extraArgs=["-pod-memory","'"${KP_POD_MEMORY:-6Gi}"'","-pod-cpu","2","-pod-storage","15Gi"]'
+		--set-json 'runner.extraArgs=["'"$memflag"'","'"$memval"'","-pod-cpu","2","-pod-storage","15Gi"]'
 	helm upgrade --install "$@" >/dev/null
 }
 

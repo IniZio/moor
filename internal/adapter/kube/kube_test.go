@@ -215,6 +215,7 @@ func TestBoxPodVMGolden(t *testing.T) {
 	s := spec()
 	s.Shape = ShapeVM
 	s.Image = "reg/vmhost:1"
+	s.Guest = 8 << 30
 	var pod map[string]any
 	if err := json.Unmarshal(BoxPod(s), &pod); err != nil {
 		t.Fatal(err)
@@ -252,9 +253,12 @@ func checkVMContainer(t *testing.T, sp, c map[string]any) {
 	if !reflect.DeepEqual(c["securityContext"], wantSec) {
 		t.Fatalf("securityContext %v", c["securityContext"])
 	}
-	wantLim := map[string]any{"memory": "8Gi", "cpu": "4", "devic.es/kvm": float64(1)}
-	if !reflect.DeepEqual(c["resources"], map[string]any{"limits": wantLim}) {
+	wantLim := map[string]any{"memory": "8464Mi", "cpu": "4", "devic.es/kvm": float64(1)}
+	if !reflect.DeepEqual(c["resources"], map[string]any{"requests": wantLim, "limits": wantLim}) {
 		t.Fatalf("resources %v", c["resources"])
+	}
+	if !reflect.DeepEqual(c["args"], []any{"-memory", "8192M", "-cpus", "4"}) {
+		t.Fatalf("args %v", c["args"])
 	}
 	probe := c["readinessProbe"].(map[string]any)["exec"].(map[string]any)["command"]
 	if !reflect.DeepEqual(probe, []any{"moor-vmhost", "ready"}) {
@@ -271,7 +275,7 @@ func checkVMContainer(t *testing.T, sp, c map[string]any) {
 	wantVols := []any{
 		map[string]any{"name": "docker", "persistentVolumeClaim": map[string]any{"claimName": "moor-t1"}},
 		map[string]any{"name": "tun", "hostPath": map[string]any{"path": "/dev/net/tun", "type": "CharDevice"}},
-		map[string]any{"name": "scratch", "emptyDir": map[string]any{"sizeLimit": "9Gi"}},
+		map[string]any{"name": "scratch", "emptyDir": map[string]any{"sizeLimit": "9216Mi"}},
 	}
 	if !reflect.DeepEqual(sp["volumes"], wantVols) {
 		t.Fatalf("volumes %v", sp["volumes"])
