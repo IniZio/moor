@@ -8,3 +8,6 @@ const VMOverhead int64 = 256 << 20
 
 // VMLimit is the memory request and limit of a VM pod whose guest has guest bytes of RAM.
 func VMLimit(guest int64) int64 { return guest + guest/512 + VMOverhead }
+
+// GuestReserve is the guest RAM its Box leaves to the desk, the proxies and dockerd: measured at 1273Mi, plus 20%.
+const GuestReserve int64 = 1536 << 20

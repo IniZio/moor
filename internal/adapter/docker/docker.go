@@ -42,9 +42,11 @@ type Config struct {
 	// UID is the uid the Box runs as; empty is DefaultBoxUID.
 	UID string
 	// NoKVM leaves /dev/kvm out of the Box.
-	NoKVM  bool
-	Images Images
-	Labels map[string]string
+	NoKVM bool
+	// BoxReserve is the memory a Box leaves on a machine that is one task's own; zero is a shared machine, where it gets half.
+	BoxReserve int64
+	Images     Images
+	Labels     map[string]string
 	// SSHRelay is the static ssh-relay binary a resumable ssh copies into the Box; with none every ssh is plain.
 	SSHRelay []byte
 }
