@@ -43,7 +43,7 @@ func TestNoPageCarriesAScriptOutsideTheLayoutHead(t *testing.T) {
 		"box screen":       boxPageScreen(page{}, boxPageView{Part: partScreen}),
 	} {
 		head, body, ok := strings.Cut(htmlOf(t, c), "</head>")
-		if !ok || !strings.Contains(head, `<script src="/static/htmx.min.js"`) {
+		if !ok || !strings.Contains(head, `<script src="`+coreScriptPath+`"`) {
 			t.Errorf("the %s page is not drawn in the layout", name)
 			continue
 		}

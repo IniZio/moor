@@ -104,6 +104,7 @@ A script under `internal/web/static` is a behaviour. The template puts `data-beh
 - State the server owns (tabs, routes, lists, sentences) is rendered into attributes. A script reads the attribute and never copies the fact.
 - A script learns a server outcome from an `HX-Trigger` response event. It never matches a request path.
 - A script never binds once at load to a fixed id. Look parts up inside `el` and attach listeners to `el`.
+- htmx, its extensions and the scripts that protect open work through a redraw load as one file, `/static/core.js`. [corescript.go](internal/web/corescript.go) lists them.
 - `TestEveryPortalScriptIsABehaviour` fails for a script that is not a behaviour.
 
 ## Commits

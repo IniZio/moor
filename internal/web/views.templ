@@ -67,6 +67,29 @@ func lineList(problems []domain.SettingsProblem) string {
 	return strings.Join(lines, ",")
 }
 
+// reloadOnLostScript loads the page again, three times at most, when one of its head scripts does not arrive. Chrome
+// drops a request in flight when the computer's network changes, and never asks for a script again.
+templ reloadOnLostScript() {
+	<script>
+		(() => {
+			const key = 'moor-lost-script';
+			const tries = Number(sessionStorage.getItem(key));
+			let again = false;
+			const lost = (e) => {
+				if (again || tries >= 3 || !(e.target instanceof HTMLScriptElement)) return;
+				again = true;
+				sessionStorage.setItem(key, tries + 1);
+				location.reload();
+			};
+			addEventListener('error', lost, true);
+			document.addEventListener('DOMContentLoaded', () => {
+				removeEventListener('error', lost, true);
+				if (!again) sessionStorage.removeItem(key);
+			});
+		})();
+	</script>
+}
+
 // layout is every signed-in page: the rail current at nav, and the pane with b's top bar over the page. The bar sits
 // inside #main, so a page that reads itself again into #main redraws its bar too.
 templ layout(p page, nav string, b bar) {
@@ -80,13 +103,9 @@ templ layout(p page, nav string, b bar) {
 			<title>{ b.Title }</title>
 			<link rel="icon" href="data:,"/>
 			<link rel="stylesheet" href="/static/app.css"/>
+			@reloadOnLostScript()
 			@osHead()
-			<script src="/static/htmx.min.js"></script>
-			<script src="/static/behaviours.js"></script>
-			<script src="/static/htmx-ext-sse.min.js"></script>
-			<script src="/static/idiomorph-ext.min.js"></script>
-			<script src="/static/morph.js"></script>
-			<script src="/static/live.js"></script>
+			<script src={ coreScriptPath }></script>
 			<script src="/static/failed.js" defer></script>
 			<script src="/static/busy.js" defer></script>
 			<script src="/static/run.js" defer></script>
