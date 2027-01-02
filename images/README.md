@@ -126,7 +126,7 @@ and checksum.
   sets them on the Box, the checkout and the git mirror's container, and names them in `BOX_TRUST` and `BOX_PROXIES`. The
   entry script copies the named ones to the session file that a shell, an `ssh`, the setup line and a Box exec all read.
   `moor-runc` copies the certificate ones to a nested container. `HTTP_PROXY` has the same address as `HTTPS_PROXY`. NuGet sends
-  HTTPS to `http_proxy`, and the relay refuses a tunnel. Settings may not set any of them. Add a variable to the
+  HTTPS to `http_proxy`, and the relay refuses a tunnel. Settings may not set a proxy variable, nor the certificate ones that `reserved` in `rule.go` names. Add a variable to the
   list, and nowhere else. One that replaces a tool's own roots takes `/ca/bundle.pem`. One that adds to them takes `/ca/ca.crt`.
 
   | Variable | Read by |
