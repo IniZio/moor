@@ -30,17 +30,15 @@ func TestAWarmStateWhoseImageLeftTheHostIsForgottenAndTheBoxStartsWithoutIt(t *t
 	// A state the host had, whose image a prune took: its golden volume stays, its image is gone.
 	key, volume := "e2e"+randHex(t, 8), prefix+"-warm-gone"
 	docker(t, "volume", "create", volume)
-	row := domain.WarmRow{Repo: shopWeb, Machine: cur.Runner, Key: key, Phase: domain.WarmQueued, Branch: "main", Commit: "c1", Dir: "shop-web", QueuedAt: time.Now()}
+	row := domain.WarmRow{Repo: shopWeb, Machine: cur.Runner, Key: key, Phase: domain.WarmPreparing, Branch: "main", Commit: "c1", Dir: "shop-web", QueuedAt: time.Now()}
 	_, err = db.QueueWarm(ctx, row)
 	must(t, err)
-	row.Phase = domain.WarmBuilding
-	moved, err := db.MoveWarm(ctx, domain.WarmQueued, row)
+	row.Phase, row.Image, row.Volume, row.BuiltAt = domain.WarmReady, prefix+"-warm:gone", volume, time.Now()
+	moved, err := db.MoveWarm(ctx, domain.WarmPreparing, row)
 	must(t, err)
 	if !moved {
-		t.Fatal("the planted state was taken as a build")
+		t.Fatal("the planted state left preparing before the test made it ready")
 	}
-	row.Phase, row.Image, row.Volume, row.BuiltAt = domain.WarmReady, prefix+"-warm:gone", volume, time.Now()
-	must(t, db.EndWarm(ctx, row))
 
 	box := wakeBox(t, prefix+"-"+string(id)+"-desk")
 	if got, err := runCmd("docker", "exec", box, "cat", "/workspace/shop-web/setup-ran.txt"); err != nil || strings.TrimSpace(got) != "42" {
