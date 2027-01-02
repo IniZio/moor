@@ -55,6 +55,14 @@ func (f *forge) Repositories(context.Context, string) ([]domain.RepoAccess, erro
 	return []domain.RepoAccess{{Repo: domain.Repo{Host: "github.com", Path: "example-org/team-home"}, Push: true}}, nil
 }
 
+func (f *forge) Revoke(ctx context.Context, t domain.UserTokens) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	delete(f.access, t.Access)
+	return nil
+}
+
 // deauthorize drops every token of login, as a person revoking the app does.
 func (f *forge) deauthorize(login string) {
 	for _, m := range []map[string]string{f.access, f.refresh} {
@@ -69,7 +77,8 @@ func (f *forge) deauthorize(login string) {
 // memStore keeps people's pairs in memory; the methods these tests never reach are left to the embedded nil Store.
 type memStore struct {
 	signin.Store
-	pairs map[domain.Person]domain.SealedTokens
+	pairs   map[domain.Person]domain.SealedTokens
+	bounded bool
 }
 
 func (m *memStore) SignIn(_ context.Context, a domain.ForgeAccount, t domain.SealedTokens, _ domain.SignInSession) error {
@@ -92,6 +101,18 @@ func (m *memStore) RefreshTokens(_ context.Context, a domain.ForgeAccount, fn fu
 	}
 	m.pairs[a.Key()] = next
 	return nil
+}
+
+func (m *memStore) EndSession(ctx context.Context, _ []byte) (domain.SealedTokens, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.SealedTokens{}, false, err
+	}
+	_, m.bounded = ctx.Deadline()
+	for who, pair := range m.pairs {
+		delete(m.pairs, who)
+		return pair, true, nil
+	}
+	return domain.SealedTokens{}, false, nil
 }
 
 func (m *memStore) EndAll(_ context.Context, a domain.ForgeAccount) error {
@@ -174,6 +195,22 @@ func TestTokenForSignsOutAPersonWhoseRefreshTheForgeRefuses(t *testing.T) {
 	}
 	if _, kept := r.store.pairs[a.Key()]; kept {
 		t.Fatal("the refused pair is still kept")
+	}
+}
+
+func TestSignOutEndsTheSessionWhenTheBrowserIsGone(t *testing.T) {
+	r := newRig()
+	r.signIn(t, "ana")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := r.svc.SignOut(ctx, "session"); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.store.pairs) != 0 || len(r.forge.access) != 0 {
+		t.Errorf("kept %d pairs and %d live tokens, want none", len(r.store.pairs), len(r.forge.access))
+	}
+	if !r.store.bounded {
+		t.Error("the sign-out has no time limit")
 	}
 }
 
