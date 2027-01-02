@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -69,9 +71,23 @@ func (k Kube) run(ctx context.Context, stdin []byte, args ...string) (string, er
 	return out.String(), nil
 }
 
-// Apply creates or updates the objects in manifest.
-func (k Kube) Apply(ctx context.Context, manifest []byte) error {
-	_, err := k.run(ctx, manifest, "apply", "-f", "-")
+// Create makes the object in manifest. An object of that name that exists is left as it is, never updated: a change to
+// a live pod's image restarts its container.
+func (k Kube) Create(ctx context.Context, manifest []byte) error {
+	_, err := k.run(ctx, manifest, "create", "-f", "-")
+	if err != nil && strings.Contains(err.Error(), "AlreadyExists") {
+		return nil
+	}
+	return err
+}
+
+// Label sets labels on one object, overwriting any it has. Labels are metadata, so a pod's containers keep running.
+func (k Kube) Label(ctx context.Context, kind, name string, labels map[string]string) error {
+	args := []string{"label", "--overwrite", kind, name}
+	for _, key := range slices.Sorted(maps.Keys(labels)) {
+		args = append(args, key+"="+labels[key])
+	}
+	_, err := k.run(ctx, nil, args...)
 	return err
 }
 

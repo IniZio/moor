@@ -210,8 +210,10 @@ func (p *podHost) state(ctx context.Context, task string) (podState, error) {
 	return all[task], nil
 }
 
-// ensure applies the claim and the pod of the launch f and waits for the pod to be Ready. A launch older than the one
-// the labels name is refused.
+// ensure creates the claim and the pod of the launch f when they are absent and waits for the pod to be Ready. A pod
+// that exists is never written again, even one that is not Ready yet: it may run an older image than this runner's, and
+// a changed image restarts its container mid start. A newer launch only relabels what exists. A launch older than the
+// one the labels name is refused.
 func (p *podHost) ensure(ctx context.Context, f wire.Fence) error {
 	st, err := p.state(ctx, f.Task)
 	if err != nil {
@@ -221,14 +223,31 @@ func (p *podHost) ensure(ctx context.Context, f wire.Fence) error {
 		return &wire.Error{Code: wire.CodeRefused, Msg: "the host runs a newer launch of this task"}
 	}
 	s := p.spec(f)
-	if err := p.k.Apply(ctx, kube.BoxPVC(s)); err != nil {
-		return fmt.Errorf("apply the volume claim: %w", err)
+	if err := p.put(ctx, "pvc", st.pvc, s, kube.BoxPVC(s)); err != nil {
+		return fmt.Errorf("the volume claim: %w", err)
 	}
-	if err := p.k.Apply(ctx, kube.BoxPod(s)); err != nil {
-		return fmt.Errorf("apply the pod: %w", err)
+	if err := p.put(ctx, "pod", st.pod, s, kube.BoxPod(s)); err != nil {
+		return fmt.Errorf("the pod: %w", err)
 	}
 	if err := p.k.WaitReady(ctx, s.Name(), podReadyWait); err != nil {
 		return fmt.Errorf("wait for pod %s: %w", s.Name(), err)
+	}
+	return nil
+}
+
+// put creates the object of manifest when have is nil, and otherwise only relabels have when it names another launch.
+func (p *podHost) put(ctx context.Context, kind string, have *kube.Object, s kube.PodSpec, manifest []byte) error {
+	if have == nil {
+		if err := p.k.Create(ctx, manifest); err != nil {
+			return fmt.Errorf("create: %w", err)
+		}
+		return nil
+	}
+	if have.Labels["moor.run"] == s.Run && have.Labels["moor.gen"] == s.Gen {
+		return nil
+	}
+	if err := p.k.Label(ctx, kind, have.Name, map[string]string{"moor.run": s.Run, "moor.gen": s.Gen}); err != nil {
+		return fmt.Errorf("relabel: %w", err)
 	}
 	return nil
 }
@@ -355,8 +374,8 @@ func boxRuns(held []runner.Held) bool {
 	return false
 }
 
-// StartBox applies the pod again from its kept volume claim when a sleep deleted it, then starts the Box in it. A pod
-// applied again starts the task's other parts as they were too, as a revive does: its desk and proxies, or the proxy
+// StartBox creates the pod again from its kept volume claim when a sleep deleted it, or waits for a pod that is not
+// Ready yet, then starts the Box in it. A pod created or waited for starts the task's other parts as they were too, as a revive does: its desk and proxies, or the proxy
 // and relay of a held Box, which has no desk.
 func (p *podHost) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost, note func(phase, detail string)) (domain.BoxStart, error) {
 	var none domain.BoxStart
@@ -379,8 +398,8 @@ func (p *podHost) StartBox(ctx context.Context, f wire.Fence, name domain.BoxNam
 	return v, nil
 }
 
-// reapply applies the pod of f's task again when it is not Ready, and says whether it did. A launch in another task's
-// held Box applies no pod.
+// reapply brings up the pod of f's task when it is not Ready, through ensure, and says whether it did. A launch in
+// another task's held Box brings up no pod.
 func (p *podHost) reapply(ctx context.Context, owner string, f wire.Fence) (bool, error) {
 	if owner != f.Task {
 		return false, nil

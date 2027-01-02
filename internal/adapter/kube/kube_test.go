@@ -34,12 +34,12 @@ func argv(t *testing.T, log string) string {
 	return string(b)
 }
 
-func TestApplyPipesManifest(t *testing.T) {
+func TestCreatePipesManifest(t *testing.T) {
 	k, log := fake(t, "cat >> "+"$0.stdin")
-	if err := k.Apply(context.Background(), []byte("kind: Pod\n")); err != nil {
+	if err := k.Create(context.Background(), []byte("kind: Pod\n")); err != nil {
 		t.Fatal(err)
 	}
-	if got := argv(t, log); !strings.Contains(got, "-n moor-boxes apply -f -") {
+	if got := argv(t, log); !strings.Contains(got, "-n moor-boxes create -f -") {
 		t.Fatalf("argv %q", got)
 	}
 	in, _ := os.ReadFile(k.Kubectl + ".stdin")
@@ -48,9 +48,30 @@ func TestApplyPipesManifest(t *testing.T) {
 	}
 }
 
+// An object that exists is left as it is: a live pod whose image or spec changed would restart.
+func TestCreateLeavesExistingObject(t *testing.T) {
+	k, log := fake(t, "echo 'Error from server (AlreadyExists): error when creating \"STDIN\": pods \"moor-t1\" already exists' >&2; exit 1")
+	if err := k.Create(context.Background(), []byte("kind: Pod\n")); err != nil {
+		t.Fatalf("err %v, want an existing object to be fine", err)
+	}
+	if got := argv(t, log); strings.Contains(got, "apply") || strings.Contains(got, "patch") || strings.Contains(got, "replace") {
+		t.Fatalf("argv %q changes the object", got)
+	}
+}
+
+func TestLabelOverwrites(t *testing.T) {
+	k, log := fake(t, "exit 0")
+	if err := k.Label(context.Background(), "pod", "moor-t1", map[string]string{"moor.run": "3", "moor.gen": "2"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := argv(t, log); !strings.Contains(got, "-n moor-boxes label --overwrite pod moor-t1 moor.gen=2 moor.run=3") {
+		t.Fatalf("argv %q", got)
+	}
+}
+
 func TestErrorCarriesStderr(t *testing.T) {
 	k, _ := fake(t, "echo 'boom: forbidden' >&2; exit 1")
-	err := k.Apply(context.Background(), []byte("x"))
+	err := k.Create(context.Background(), []byte("x"))
 	if err == nil || !strings.Contains(err.Error(), "boom: forbidden") {
 		t.Fatalf("err %v", err)
 	}
