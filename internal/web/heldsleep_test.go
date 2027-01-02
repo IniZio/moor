@@ -124,7 +124,9 @@ func dialHeld(t *testing.T, srv *httptest.Server) (*websocket.Conn, *http.Respon
 	return c, resp, nil
 }
 
-func TestSSHToAnAsleepBoxWakesItAndOnlyBytesInCountAsUse(t *testing.T) {
+// Its bytes either way are no use, as an ssh client sends keepalives with no person at it; typing in a terminal in the
+// Box is read there before it sleeps.
+func TestSSHToAnAsleepBoxWakesItAndItsBytesAreNoUse(t *testing.T) {
 	k := kaisBox()
 	k.boxes[0].State = domain.HeldBoxAsleep
 	l := &talkLinks{}
@@ -153,8 +155,8 @@ func TestSSHToAnAsleepBoxWakesItAndOnlyBytesInCountAsUse(t *testing.T) {
 	if err := c.Write(ctx, websocket.MessageBinary, []byte("SSH-2.0-me\r\n")); err != nil {
 		t.Fatal(err)
 	}
-	if key := used.next(5 * time.Second); key != "box-1" {
-		t.Fatalf("the person's bytes into the Box noted a use of %q, want box-1", key)
+	if key := used.next(500 * time.Millisecond); key != "" {
+		t.Fatalf("the client's bytes into the Box noted a use of %s", key)
 	}
 }
 
