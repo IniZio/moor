@@ -266,6 +266,7 @@ check "join portal, id and key" "$(jenv PORTAL .value) $(jenv ID .value) $(jenv 
 check "join names the host after the release" "$(jenv NAME .value)" portal
 check "join name from values" "$(render "$@" --set runner.name=cluster-a | pick 'select(.metadata.name == "moor-runner" and .kind == "Deployment") | .spec.template.spec.initContainers[0].env[] | select(.name == "NAME") | .value')" cluster-a
 check "join token from the named Secret" "$(jenv TOKEN '.valueFrom.secretKeyRef.name + " " + .valueFrom.secretKeyRef.key')" "runner-join token"
+check "runner pod writes its claim as uid 1000" "$(rdep 'securityContext | "\(.runAsUser) \(.fsGroup) \(.fsGroupChangePolicy)"')" "1000 1000 OnRootMismatch"
 check "join writes the key to the state claim" "$(rdep 'initContainers[0].volumeMounts[0] | .name + " " + .mountPath')" "state /var/lib/moor-runner"
 refuses "refuses a runner without an image" --set runner.enabled=true
 refuses "refuses a runner without a boxhost image" --set runner.enabled=true --set runner.image.repository=x --set runner.image.tag=y
