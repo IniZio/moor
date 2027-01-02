@@ -42,7 +42,7 @@ func TestABoxThatEatsItsMemoryLosesItsOwnProcessAndNothingElse(t *testing.T) {
 	everyProcessGoesBeforeTheRunner(t, box)
 
 	logMemoryEvents(t, box)
-	e, err := d.StartExec(ctx, key.Task, domain.MainBox, "", "docker run --rm --entrypoint /usr/bin/tail "+boxImage+" /dev/zero")
+	e, err := d.StartExec(ctx, key.Task, domain.MainBox, "", "docker run --rm --entrypoint /usr/bin/tail "+boxImage+" /dev/zero", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,6 +22,7 @@ func (h *fakeHost) Shell(ctx context.Context, task string, box domain.BoxName, s
 type fakeExec struct {
 	command string
 	dir     string
+	token   string
 	out     []byte
 	state   domain.ExecState
 	code    int
@@ -34,13 +35,16 @@ type fakeExec struct {
 	ran time.Duration
 }
 
-func (h *fakeHost) StartExec(_ context.Context, _ string, box domain.BoxName, dir, command string) (int, error) {
+func (h *fakeHost) StartExec(_ context.Context, _ string, box domain.BoxName, dir, command, token string) (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.execs == nil {
 		h.execs = map[domain.BoxName][]*fakeExec{}
 	}
-	h.execs[box] = append(h.execs[box], &fakeExec{command: command, dir: dir, state: domain.ExecRunning})
+	if i := slices.IndexFunc(h.execs[box], func(e *fakeExec) bool { return token != "" && e.token == token }); i >= 0 {
+		return i + 1, nil
+	}
+	h.execs[box] = append(h.execs[box], &fakeExec{command: command, dir: dir, token: token, state: domain.ExecRunning})
 	return len(h.execs[box]), nil
 }
 

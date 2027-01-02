@@ -15,6 +15,7 @@ func TestBoxExecMessagesRoundTrip(t *testing.T) {
 		fields string
 	}{
 		{"box.exec", wire.BoxExec{Fence: fence, Name: "web", Command: "make test"}, "command gen name run task"},
+		{"box.exec with a token", wire.BoxExec{Fence: fence, Command: "make test", Token: "a1"}, "command gen run task token"},
 		{"box.exec answer", started, "log n rc"},
 		{"box.exec.wait", wire.BoxExecWait{Fence: fence, Name: "web", N: 2, WaitSeconds: 30}, "gen n name run task wait_seconds"},
 		{"box.exec.kill", wire.BoxExecKill{Fence: fence, Name: "web", N: 2}, "gen n name run task"},

@@ -57,12 +57,12 @@ func (p *podHost) Setup(ctx context.Context, s runner.Setup, tail func(output st
 	return v, inPod(err)
 }
 
-func (p *podHost) StartExec(ctx context.Context, task string, box domain.BoxName, dir, command string) (int, error) {
+func (p *podHost) StartExec(ctx context.Context, task string, box domain.BoxName, dir, command, token string) (int, error) {
 	d, err := p.on(ctx, task)
 	if err != nil {
 		return 0, err
 	}
-	v, err := d.StartExec(ctx, task, box, dir, command)
+	v, err := d.StartExec(ctx, task, box, dir, command, token)
 	return v, inPod(err)
 }
 

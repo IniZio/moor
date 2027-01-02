@@ -2,13 +2,13 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -95,20 +95,28 @@ func TestAnExecAskedOfAReplicaThatLostTheLinkIsAskedAgain(t *testing.T) {
 	}
 }
 
-// The other replica may have sent the command to the host before its answer was lost, so a second ask could run it twice.
-func TestAnExecWhoseAnswerIsLostOnTheWayIsNotSentTwice(t *testing.T) {
-	var asked atomic.Int64
-	holder := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		asked.Add(1)
+// The other replica may have sent the command to the host before its answer was lost, so every later ask is a repeat with
+// the first's token, which starts nothing twice.
+func TestAnExecWhoseAnswerIsLostOnTheWayIsStartedOnceThenOnlyRepeated(t *testing.T) {
+	asks := make(chan execAsk, 1000)
+	holder := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		var a execAsk
+		_ = json.NewDecoder(r.Body).Decode(&a)
+		asks <- a
 		panic(http.ErrAbortHandler)
 	}))
 	defer holder.Close()
 	for _, name := range []string{"api", "t41"} {
-		asked.Store(0)
 		_, _, srv := personExec(t, domain.HeldBoxRunning, ended, restarting(nil, 2*time.Second), func(_ *Config, d *Deps) { d.Terms = farTerms{holder: holder.URL} })
 		text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": name, "command": "make"})
-		if !isErr || asked.Load() != 1 || !strings.Contains(text, "the command may have started") {
-			t.Errorf("%s: error %v, %q after %d asks, want one ask", name, isErr, text, asked.Load())
+		first := <-asks
+		if !isErr || first.Op != "start" || len(asks) == 0 || !strings.Contains(text, "the command may have started") || !strings.Contains(text, first.Token) {
+			t.Errorf("%s: error %v, %q after %+v and %d more asks", name, isErr, text, first, len(asks))
+		}
+		for len(asks) > 0 {
+			if a := <-asks; a != (execAsk{Op: "repeat", Command: "make", Token: first.Token}) {
+				t.Errorf("%s: then asked %+v, want a repeat of %+v", name, a, first)
+			}
 		}
 	}
 }

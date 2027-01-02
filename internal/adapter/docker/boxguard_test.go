@@ -189,7 +189,7 @@ func TestEveryCommandOfTheTaskRunsInWorkAndWhatKeepsTheBoxRunsInSys(t *testing.T
 		t.Fatalf("start a nested container: %v: %s", err, out)
 	}
 	sh(t, "docker", "exec", "-u", DefaultBoxUID, box, "git", "init", "-q", "/workspace")
-	if _, err := d.StartExec(ctx, key.Task, domain.MainBox, "", "sleep 6003"); err != nil {
+	if _, err := d.StartExec(ctx, key.Task, domain.MainBox, "", "sleep 6003", ""); err != nil {
 		t.Fatal(err)
 	}
 	setup, err := d.Setup(ctx, key.Task, domain.MainBox, "cat /proc/self/cgroup")
@@ -249,7 +249,7 @@ func TestACommandCannotLeaveWorkAndAProcessOutsideItStillDiesAtTheBoxsLimit(t *t
 	n, err := d.StartExec(ctx, key.Task, domain.MainBox, "", `m=/proc/$(cat /run/user/`+DefaultBoxUID+`/docker.pid)/root/sys/fs/cgroup
 for f in cgroup.procs sys/cgroup.procs; do echo $$ 2>/dev/null >$m/$f && echo "moved by $f" || echo "refused $f"; done
 echo max 2>/dev/null >$m/work/memory.max && echo "raised work's limit" || echo "refused work/memory.max"
-tail -n 1 /proc/self/cgroup`)
+tail -n 1 /proc/self/cgroup`, "")
 	if err != nil {
 		t.Fatal(err)
 	}

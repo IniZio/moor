@@ -1,6 +1,10 @@
 package domain
 
-import "strconv"
+import (
+	"errors"
+	"regexp"
+	"strconv"
+)
 
 // Exec is one command a task's Box runs apart from the op that asked for it. Its record is files in ExecDir on the
 // task's share, which every Box of the task and its desk mount at /share: Cmd holds the command, and making it picks
@@ -12,6 +16,23 @@ type Exec struct {
 	Box BoxName
 	N   int
 }
+
+// ExecStart is a command to start in a Box. Token names the start, so asking again with it finds the exec it started, or
+// starts it when it never did. Repeat says the start may have been asked already, so it goes to no runner that would not
+// know the token and run the command again.
+type ExecStart struct {
+	Command string
+	Token   string
+	Repeat  bool
+}
+
+// ErrNoExecToken is a start that may have run on a runner that keeps no token of it, so asking again could run it twice.
+var ErrNoExecToken = errors.New("the runner keeps no token of a start")
+
+var execToken = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// IsExecToken is true for a token a start may carry, which is safe as a file name.
+func IsExecToken(s string) bool { return execToken.MatchString(s) }
 
 // ExecState is how an exec stands as its files and processes show it.
 type ExecState int

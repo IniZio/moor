@@ -117,7 +117,7 @@ func TestASaveCutShortIsSentAgainAndNoCommandRunsInTheBoxBefore(t *testing.T) {
 	if _, err := k.h.c.EnsureBox(ctx, "t1", domain.MainBox, false, ""); !errors.Is(err, cut) || w.prep.Phase != domain.WarmSaving {
 		t.Fatalf("err %v, state %+v, want a save to send again", err, w.prep)
 	}
-	if _, err := k.h.c.BoxExec(ctx, "t1", domain.MainBox, "rm -rf x"); !errors.Is(err, domain.ErrRefused) {
+	if _, err := k.h.c.BoxExec(ctx, "t1", domain.MainBox, domain.ExecStart{Command: "rm -rf x"}); !errors.Is(err, domain.ErrRefused) {
 		t.Errorf("a command before the state is saved: %v", err)
 	}
 	for range 2 {
@@ -127,7 +127,7 @@ func TestASaveCutShortIsSentAgainAndNoCommandRunsInTheBoxBefore(t *testing.T) {
 	if want := []string{"warm.save", "warm.save", "warm.check", "warm.check"}; !slices.Equal(l.asked, want) || w.prep.Phase != domain.WarmReady {
 		t.Errorf("asked %q, state %+v", l.asked, w.prep)
 	}
-	if _, err := k.h.c.BoxExec(ctx, "t1", domain.MainBox, "ls"); err != nil {
+	if _, err := k.h.c.BoxExec(ctx, "t1", domain.MainBox, domain.ExecStart{Command: "ls"}); err != nil {
 		t.Errorf("a command after it: %v", err)
 	}
 }

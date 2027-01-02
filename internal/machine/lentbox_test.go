@@ -88,7 +88,7 @@ func (k *keepRig) lentTask(id, key domain.TaskID) {
 func (k *keepRig) boxOps() map[string]error {
 	ctx := context.Background()
 	out := map[string]error{}
-	_, out["exec"] = k.h.c.BoxExec(ctx, "t1", domain.MainBox, "make test")
+	_, out["exec"] = k.h.c.BoxExec(ctx, "t1", domain.MainBox, domain.ExecStart{Command: "make test"})
 	_, out["exec wait"] = k.h.c.BoxExecWait(ctx, "t1", domain.MainBox, 1, 0)
 	_, out["exec kill"] = k.h.c.BoxExecKill(ctx, "t1", domain.MainBox, 1)
 	_, out["shell"] = k.h.c.BoxShell(ctx, "t1", domain.MainBox, wire.Size{Cols: 80, Rows: 24})

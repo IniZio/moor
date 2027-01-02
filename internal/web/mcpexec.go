@@ -3,6 +3,8 @@ package web
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -25,6 +27,7 @@ type execArgs struct {
 	Name        string `json:"name" jsonschema:"the Box's name"`
 	Command     string `json:"command" jsonschema:"the command, which bash runs in the Box's work tree"`
 	WaitSeconds *int   `json:"wait_seconds,omitempty" jsonschema:"how many seconds to wait for it to end, 0 to 300; 60 when not given"`
+	Again       string `json:"again,omitempty" jsonschema:"the token a cut box_exec gave, to find the command it started, or start it if it never did"`
 }
 
 type execWaitArgs struct {
@@ -86,7 +89,7 @@ func (s *server) addExec(m *mcp.Server, resolve execResolver, desc string) {
 			var started wire.BoxExecStarted
 			tg.used()
 			tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "the command in Box "+tg.as+" starting", func() {
-				why, err = s.execOp(ctx, tg.id, tg.box, execAsk{Op: "start", Command: in.Command}, &started, "the command may have started, and no exec id came back\n")
+				started, tg.wait, why, err = s.startOnce(ctx, tg, in)
 			})
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
@@ -98,6 +101,41 @@ func (s *server) addExec(m *mcp.Server, resolve execResolver, desc string) {
 			}
 			return toolText(execText(tg.as, got, 0, time.Since(began))), nil, nil
 		})
+}
+
+// startOnce starts the command of in under one token, and when the start is cut asks again with that token for as long
+// as the call may still wait, so a command that did start is found and not run twice. It gives the seconds left to wait.
+func (s *server) startOnce(ctx context.Context, tg execTarget, in execArgs) (wire.BoxExecStarted, int, string, error) {
+	var started wire.BoxExecStarted
+	began := time.Now()
+	a := execAsk{Op: "start", Command: in.Command, Token: in.Again}
+	switch {
+	case in.Again == "":
+		var token [16]byte
+		_, _ = rand.Read(token[:])
+		a.Token = hex.EncodeToString(token[:])
+	case !domain.IsExecToken(in.Again):
+		return started, 0, "again is the token a cut box_exec gave, or left out\n", nil
+	default:
+		a.Op = "repeat"
+	}
+	again := maybeStarted + fmt.Sprintf("box_exec with the same name and command and \"again\":%q finds it, or starts it if it never started\n", a.Token)
+	why, cut, err := s.execAnswer(ctx, tg.id, tg.box, a, &started, again)
+	if !cut || err != nil || a.Op == "repeat" {
+		return started, tg.wait, why, err
+	}
+	until := began.Add(time.Duration(tg.wait) * time.Second)
+	if time.Until(until) <= 0 {
+		return started, 0, why, nil
+	}
+	a.Op = "repeat"
+	repeat, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
+	why, cut, err = s.execAnswer(repeat, tg.id, tg.box, a, &started, again)
+	if why != "" && !cut && !strings.HasSuffix(why, maybeStarted) {
+		why += again
+	}
+	return started, max(0, int(time.Until(until)/time.Second)), why, err
 }
 
 func (s *server) addExecWait(m *mcp.Server, resolve execResolver, desc string) {
@@ -208,18 +246,24 @@ func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, tg exec
 // execOp asks the replica that holds the task's link to run a, and reads its answer into out. An ask cut short ends
 // with again, what the agent calls next.
 func (s *server) execOp(ctx context.Context, id domain.TaskID, name domain.BoxName, a execAsk, out any, again string) (string, error) {
+	why, _, err := s.execAnswer(ctx, id, name, a, out, again)
+	return why, err
+}
+
+// execAnswer is execOp that also tells whether the ask was cut short.
+func (s *server) execAnswer(ctx context.Context, id domain.TaskID, name domain.BoxName, a execAsk, out any, again string) (string, bool, error) {
 	ask, err := json.Marshal(a)
 	if err != nil {
-		return "", fmt.Errorf("write the exec ask: %w", err)
+		return "", false, fmt.Errorf("write the exec ask: %w", err)
 	}
 	body, why, cut := s.atLink(ctx, id, boxAsk{method: http.MethodPost, name: name, sub: "/exec", body: ask, once: a.Op == "start", here: s.execOpHere})
 	if why != "" {
-		return cutLine(strings.TrimSuffix(why, "\n")+"\n", cut, again), nil
+		return cutLine(strings.TrimSuffix(why, "\n")+"\n", cut, again), cut, nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return "", fmt.Errorf("read the exec's answer: %w", err)
+		return "", false, fmt.Errorf("read the exec's answer: %w", err)
 	}
-	return "", nil
+	return "", false, nil
 }
 
 // execText is how an exec stands as the agent reads it: its output past byte after, then how it ended, that it was lost,

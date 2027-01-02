@@ -19,9 +19,18 @@ import (
 // the command started, and a wrapper the start launched writes it even when the start is cut: see execStartGrace. The
 // wrapper stays out of the group, so a kill of the group leaves it to write the rc file, whole, with the code wait
 // gives, and it lives until that file is in place.
+//
+// A start with a token answers the number that token's file holds, and otherwise writes its own there before it starts
+// the command, so a start cut in between is never run again. The flock covers the look and the write, so of two starts
+// with one token the second finds the first's number. It ends with this shell, and is let go before the command starts.
 const execStart = `set -u
-dir=$1 cmd=$2 tree=${3:-}
+dir=$1 cmd=$2 tree=${3:-} token=${4:-}
 mkdir -p "$dir"
+if [ -n "$token" ]; then
+	exec 9>>"$dir/start.lock"
+	flock -w 10 9 || { echo "cannot lock $dir/start.lock" >&2; exit 1; }
+	if [ -s "$dir/$token.token" ]; then cat "$dir/$token.token"; exit 0; fi
+fi
 n=1
 until (set -C; : >"$dir/$n.cmd") 2>/dev/null; do
 	[ -e "$dir/$n.cmd" ] || { echo "cannot write $dir/$n.cmd" >&2; exit 1; }
@@ -30,6 +39,10 @@ done
 printf '%s\n' "$cmd" >"$dir/$n.cmd"
 : >"$dir/$n.log"
 sed -n 's/^oom_kill //p' /sys/fs/cgroup/work/memory.events >"$dir/$n.oom" 2>/dev/null
+if [ -n "$token" ]; then
+	echo "$n" >"$dir/$token.token" || exit 1
+	exec 9>&-
+fi
 ` + boxShellEnv + `
 cd "/workspace/$tree"
 group=$(nohup sh -c 'setsid "$4" -c "$1" >>"$2" 2>&1 </dev/null &
@@ -69,8 +82,9 @@ const execStartGrace = 60 * time.Second
 // command that just ended whose wrapper has not yet written its code is running. With no group file it is running
 // until execStartGrace passed since its command file was written, and gone after; a group file an older wrapper wrote
 // with no wrapper in it falls back to the leader alone, and one whose group is not a positive integer is refused, as a
-// kill refuses it. A command that runs or ended ends the line with @ and the seconds it ran, from its command file's time to its rc file's, or to now while it runs. An rc file that holds no exit code prints unknown. An exec that ended 137 while the kernel stopped a
-// process of the group work for memory, as the counts its start and its wrapper read say, adds the limit of work.
+// kill refuses it. A command that runs or ended ends the line with @ and the seconds it ran, from its command file's time
+// to its rc file's, or to now while it runs. An rc file that holds no exit code prints unknown. An exec that ended 137
+// while the kernel stopped a process of the group work for memory, as the counts its start and its wrapper read say, adds the limit of work.
 const lookFn = `alive() {
 	case $1 in ''|*[!0-9]*) return 1 ;; esac
 	[ "$(sed -n 's/.*) //p' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20)" = "$2" ]
@@ -126,13 +140,13 @@ exit 0`
 
 const execRead = `tail -c +"$(($2 + 1))" "$1.log" | head -c "$3"`
 
-// StartExec starts command in the task's Box n, in the work tree at /workspace/<tree>, and gives its number. See
-// domain.Exec for its files.
-func (d *Docker) StartExec(ctx context.Context, t domain.TaskID, n domain.BoxName, tree, command string) (int, error) {
+// StartExec starts command in the task's Box n, in the work tree at /workspace/<tree>, and gives its number, or
+// that of the exec token already started. See domain.Exec for its files.
+func (d *Docker) StartExec(ctx context.Context, t domain.TaskID, n domain.BoxName, tree, command, token string) (int, error) {
 	if err := checkTask(t); err != nil {
 		return 0, err
 	}
-	out, err := d.boxScript(ctx, d.name(t, n.Part()), execStart, domain.ExecDir(n), command, tree)
+	out, err := d.boxScript(ctx, d.name(t, n.Part()), execStart, domain.ExecDir(n), command, tree, token)
 	if err != nil {
 		return 0, fmt.Errorf("start the exec: %w", err)
 	}

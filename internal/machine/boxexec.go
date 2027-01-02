@@ -10,18 +10,30 @@ import (
 )
 
 // BoxExec asks the runner of a running task to start command in its Box name, and gives the exec's number and the files
-// the desk reads its output and exit code from. The runner refuses a Box the task never made or that is stopped.
-func (c *Control) BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error) {
+// the desk reads its output and exit code from. The runner refuses a Box the task never made or that is stopped. A start
+// that came to no answer on a runner before ProtoExecToken is a domain.ErrNoExecToken, and a repeat is not sent to one.
+func (c *Control) BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, start domain.ExecStart) (wire.BoxExecStarted, error) {
 	var out wire.BoxExecStarted
 	h, t, f, err := c.execHolder(ctx, id)
 	if err != nil {
 		return out, err
 	}
+	ask := wire.BoxExec{Fence: f, Name: name.Field(), Command: start.Command, Dir: t.BoxDir()}
+	keeps := h.proto >= wire.ProtoExecToken
+	switch {
+	case keeps:
+		ask.Token = start.Token
+	case start.Repeat:
+		return out, fmt.Errorf("exec in Box %s of %s: its runner speaks protocol %d, before %d: %w", name, id, h.proto, wire.ProtoExecToken, domain.ErrNoExecToken)
+	}
 	if err := h.savingRefusal(ctx, t); err != nil {
 		return out, err
 	}
 	return reachHeld(ctx, c, id, name, func() (wire.BoxExecStarted, error) {
-		if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: f, Name: name.Field(), Command: command, Dir: t.BoxDir()}, &out); err != nil {
+		if err := call(ctx, h.link, wire.KindBoxExec, ask, &out); err != nil {
+			if !keeps {
+				err = fmt.Errorf("%w: %w", domain.ErrNoExecToken, err)
+			}
 			return out, fmt.Errorf("exec in Box %s of %s: %w", name, id, err)
 		}
 		return out, nil

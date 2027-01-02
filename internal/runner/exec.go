@@ -29,11 +29,14 @@ func (r *Runner) boxExec(st Stream) error {
 	if strings.TrimSpace(s.Command) == "" {
 		return &wire.Error{Code: wire.CodeBadRequest, Msg: "box.exec names no command"}
 	}
+	if s.Token != "" && !domain.IsExecToken(s.Token) {
+		return &wire.Error{Code: wire.CodeBadRequest, Msg: "box.exec has a malformed token"}
+	}
 	name, err := r.runningBox(s.Fence, s.Name)
 	if err != nil {
 		return err
 	}
-	n, err := r.cfg.Host.StartExec(r.ctx, s.Task, name, s.Dir, s.Command)
+	n, err := r.cfg.Host.StartExec(r.ctx, s.Task, name, s.Dir, s.Command, s.Token)
 	if err != nil {
 		return fmt.Errorf("runner: exec in Box %s of %s: %w", name, s.Task, err)
 	}

@@ -34,7 +34,7 @@ func trustedPlaces(t *testing.T, d *Docker, task domain.TaskID) {
 	if _, err := d.Setup(context.Background(), task, domain.MainBox, "env >/workspace/setup.place"); err != nil {
 		t.Fatal(err)
 	}
-	n, err := d.StartExec(context.Background(), task, domain.MainBox, "", "env >/workspace/exec.place")
+	n, err := d.StartExec(context.Background(), task, domain.MainBox, "", "env >/workspace/exec.place", "")
 	if err != nil || execEnd(t, d, task, n).Code != 0 {
 		t.Fatalf("exec %d: %v", n, err)
 	}

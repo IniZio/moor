@@ -157,6 +157,9 @@ type fakeBoxes struct {
 	result   wire.BoxExecResult
 	execWait time.Duration
 	execErr  error
+	// starts are the execs asked for, startErrs what cuts the first of them, one each.
+	starts    []domain.ExecStart
+	startErrs []error
 }
 
 func (b *fakeBoxes) VerifyTask(_ domain.TaskID, token string) bool { return token == b.token }

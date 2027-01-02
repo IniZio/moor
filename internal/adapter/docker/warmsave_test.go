@@ -50,7 +50,7 @@ func (r saveRig) answers(t *testing.T, when string) {
 		t.Errorf("%s the desk's command gave %q, %v", when, out, err)
 	}
 	ctx := context.Background()
-	n, err := r.d.StartExec(ctx, r.key.Task, domain.MainBox, "shop", readData+" | cmp - .env")
+	n, err := r.d.StartExec(ctx, r.key.Task, domain.MainBox, "shop", readData+" | cmp - .env", "")
 	if err != nil {
 		t.Fatalf("%s box_exec: %v", when, err)
 	}

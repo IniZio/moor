@@ -1,5 +1,8 @@
 package wire
 
+// ProtoExecToken is the first that reads BoxExec.Token.
+const ProtoExecToken = ProtoSSHResume + 1
+
 // BoxExec asks the launch's running Box Name to run Command in its work tree. The command outlives the op and the link.
 type BoxExec struct {
 	Fence
@@ -7,6 +10,9 @@ type BoxExec struct {
 	Command string `json:"command"`
 	// Dir is the directory below /workspace the command starts in, empty for /workspace; sent from ProtoPrefetch on.
 	Dir string `json:"dir,omitempty"`
+	// Token names this start: a start with a token the Box already has answers the exec that token started. A peer decodes
+	// strictly, so it goes only to a runner of ProtoExecToken or newer.
+	Token string `json:"token,omitempty"`
 }
 
 // BoxExecStarted is exec N of a Box, and its files as the desk reads them: Log its output, RC its exit code once it ended.

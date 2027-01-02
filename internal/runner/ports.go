@@ -211,8 +211,9 @@ type Host interface {
 	// SleepBox pauses the task's named running Box and pushes its memory out to swap, and gives what it still holds.
 	SleepBox(ctx context.Context, f wire.Fence, name domain.BoxName) (Slept, error)
 	// StartExec starts command in the task's running Box as the agent's shell commands run, detached, and returns at once
-	// with its number, which making its command file picks: see domain.Exec.
-	StartExec(ctx context.Context, task string, box domain.BoxName, dir, command string) (int, error)
+	// with its number, which making its command file picks: see domain.Exec. A token that already started an exec in the
+	// Box starts nothing and gives that exec's number.
+	StartExec(ctx context.Context, task string, box domain.BoxName, dir, command, token string) (int, error)
 	LookExec(ctx context.Context, task string, box domain.BoxName, n int) (ExecLook, error)
 	// LookExecs is how the execs of the Box named in only stand, by number, in one look, or every exec with a command
 	// file when none is named. One the look could not read is left out, and looked at alone with LookExec.

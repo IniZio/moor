@@ -101,11 +101,11 @@ func setupSessionUser(t *testing.T, d *Docker, task domain.TaskID) {
 // execSessionUser shows a Box exec runs as the user of an agent session, and a kill still stops it.
 func execSessionUser(t *testing.T, d *Docker, task domain.TaskID) {
 	ctx := context.Background()
-	if n, err := d.StartExec(ctx, task, domain.MainBox, "", idsTo("exec.id")); err != nil || execEnd(t, d, task, n).Code != 0 {
+	if n, err := d.StartExec(ctx, task, domain.MainBox, "", idsTo("exec.id"), ""); err != nil || execEnd(t, d, task, n).Code != 0 {
 		t.Fatalf("exec %d: %v", n, err)
 	}
 	sameUser(t, d, task, "exec.id")
-	n, err := d.StartExec(ctx, task, domain.MainBox, "", "sleep 300")
+	n, err := d.StartExec(ctx, task, domain.MainBox, "", "sleep 300", "")
 	if err != nil {
 		t.Fatal(err)
 	}

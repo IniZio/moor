@@ -8,9 +8,9 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-func TestProtoSSHResumeComesAfterWarmKnownAfterBoxRepoAfterClaimAndIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoClaim != wire.ProtoHeldBox+1 || wire.ProtoBoxRepo != wire.ProtoClaim+1 || wire.ProtoWarmKnown != wire.ProtoBoxRepo+1 || wire.ProtoSSHResume != wire.ProtoWarmKnown+1 || wire.Proto != wire.ProtoSSHResume {
-		t.Fatalf("ProtoClaim is %d, ProtoBoxRepo %d, ProtoWarmKnown %d, ProtoSSHResume %d and Proto %d, want %d, %d, %d, then %d for both", wire.ProtoClaim, wire.ProtoBoxRepo, wire.ProtoWarmKnown, wire.ProtoSSHResume, wire.Proto, wire.ProtoHeldBox+1, wire.ProtoHeldBox+2, wire.ProtoHeldBox+3, wire.ProtoHeldBox+4)
+func TestProtoExecTokenComesAfterSSHResumeAfterWarmKnownAfterBoxRepoAfterClaimAndIsTheNewestProtocol(t *testing.T) {
+	if wire.ProtoClaim != wire.ProtoHeldBox+1 || wire.ProtoBoxRepo != wire.ProtoClaim+1 || wire.ProtoWarmKnown != wire.ProtoBoxRepo+1 || wire.ProtoSSHResume != wire.ProtoWarmKnown+1 || wire.ProtoExecToken != wire.ProtoSSHResume+1 || wire.Proto != wire.ProtoExecToken {
+		t.Fatalf("ProtoClaim is %d, ProtoBoxRepo %d, ProtoWarmKnown %d, ProtoSSHResume %d, ProtoExecToken %d and Proto %d, want %d, %d, %d, %d, then %d for both", wire.ProtoClaim, wire.ProtoBoxRepo, wire.ProtoWarmKnown, wire.ProtoSSHResume, wire.ProtoExecToken, wire.Proto, wire.ProtoHeldBox+1, wire.ProtoHeldBox+2, wire.ProtoHeldBox+3, wire.ProtoHeldBox+4, wire.ProtoHeldBox+5)
 	}
 }
 
