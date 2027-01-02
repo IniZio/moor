@@ -182,18 +182,26 @@ type docLinks struct{ Check, Schema, Label string }
 templ docBox(text string, base int, problems []domain.SettingsProblem, d docLinks, readOnly, oob bool) {
 	<div id="editorbox" class="flex min-w-0 flex-col gap-3 group-has-[[id=diffpane]>*]/ed:hidden" { oobAttrs(oob)... }>
 		<input type="hidden" name="base" value={ strconv.Itoa(base) }/>
-		<textarea
-			id="doc"
-			name="text"
-			hidden
-			hx-post={ d.Check }
-			hx-trigger="input changed delay:400ms"
-			hx-target="#errs"
-			hx-swap="outerHTML"
-		>{ text }</textarea>
-		<div class={ cmHostClass } role="group" aria-label={ d.Label } data-schema={ d.Schema } data-readonly?={ readOnly } data-behaviour="editor"></div>
+		@editorField(editorText{ID: "doc", Label: d.Label, Text: text, Schema: d.Schema, Class: cmHostClass, ReadOnly: readOnly}, checkedBy(d.Check))
 		@errsList(problems, false)
 	</div>
+}
+
+// editorText is a document open in the editor. Class is the editor's box, and Diff marks the lines changed since the save.
+type editorText struct {
+	ID, Label, Text, Schema, Class string
+	Diff, ReadOnly                 bool
+}
+
+// checkedBy has the text checked at url while the person types.
+func checkedBy(url string) templ.Attributes {
+	return templ.Attributes{"hx-post": url, "hx-trigger": "input changed delay:400ms", "hx-target": "#errs", "hx-swap": "outerHTML"}
+}
+
+// editorField is the text in a plain field, which assets/cm.js hides once its editor stands in the box below.
+templ editorField(f editorText, attrs templ.Attributes) {
+	<textarea id={ f.ID } name="text" class={ cmTextClass } aria-label={ f.Label } spellcheck="false" readonly?={ f.ReadOnly } { attrs... }>{ f.Text }</textarea>
+	<div class={ f.Class } role="group" aria-label={ f.Label } data-field={ f.ID } data-schema={ f.Schema } data-diff?={ f.Diff } data-readonly?={ f.ReadOnly } data-behaviour="editor"></div>
 }
 
 // histLinks is where a history lists its versions and opens one, as a format with the version number, and the event that

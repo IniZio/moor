@@ -3,6 +3,7 @@ package web
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -30,6 +31,26 @@ func handWritten(t *testing.T) []string {
 		}
 	}
 	return names
+}
+
+var editorHost = regexp.MustCompile(`class=("[^"]*\bcm-host\b|\{[^}]*\bcm(Host|Short)Class\b)`)
+
+func TestOnlyEditorFieldDrawsAnEditorsBox(t *testing.T) {
+	files, err := filepath.Glob("*.templ")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no templates: %v", err)
+	}
+	for _, name := range files {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(src), "\n") {
+			if editorHost.MatchString(line) {
+				t.Errorf("%s:%d draws the editor's box itself: use @editorField, which asks for the editor's script and leaves the text in a plain field until the editor stands.", name, i+1)
+			}
+		}
+	}
 }
 
 func TestEveryPortalScriptIsABehaviour(t *testing.T) {

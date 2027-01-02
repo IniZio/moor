@@ -113,6 +113,7 @@ const quiet = HighlightStyle.define([{ tag: tags.comment, color: 'var(--faint)' 
 
 function open(host) {
   const field = document.getElementById(host.dataset.field || 'doc');
+  const typing = document.activeElement === field;
   const view = new EditorView({
     doc: field.value.replace(/\n$/, ''),
     parent: host,
@@ -140,6 +141,9 @@ function open(host) {
     ],
   });
   host.view = view;
+  if (typing) view.dispatch({ selection: { anchor: Math.min(field.selectionStart, view.state.doc.length) } });
+  field.hidden = true;
+  if (typing) view.focus();
   host.rebase = (text) => {
     const same = text === undefined;
     view.dispatch({

@@ -237,6 +237,7 @@
 }
 
 /* CodeMirror writes its own unlayered style tag, so only an unlayered rule beats it. These style the DOM it builds inside .cm-host. */
+.cm-host:empty { display: none; }
 .cm-host .cm-editor { height: 100%; font: 12px/20px var(--font-mono); background: var(--color-raised); color: var(--color-text); }
 .cm-host .cm-editor.cm-focused { outline: none; }
 .cm-host .cm-scroller { font-family: var(--font-mono); line-height: 20px; }

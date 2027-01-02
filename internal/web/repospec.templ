@@ -31,10 +31,9 @@ templ repoSpecPage(p page, h repoHead, v docView, lead string) {
 					<p class="mo-st-intro" role="status">{ v.ReadOnly }</p>
 				}
 				@yamlProblems(nil, false)
-				<form id="specform" hx-put={ v.SaveURL } hx-swap="none">
+				<form id="specform" hx-put={ v.SaveURL } hx-swap="none" hx-on:input="const s = document.getElementById('specsave'); if (s) s.disabled = false">
 					<input type="hidden" name="base" value={ strconv.Itoa(v.Version) }/>
-					<textarea id="doc" name="text" hidden hx-post={ v.Links.Check } hx-trigger="input changed delay:400ms" hx-target="#errs" hx-swap="outerHTML" hx-on:input="const s = document.getElementById('specsave'); if (s) s.disabled = false">{ v.Text }</textarea>
-					<div class="cm-host mo-st-editor" role="group" aria-label="Repository settings" data-schema={ v.Links.Schema } data-diff data-readonly?={ v.ReadOnly != "" }></div>
+					@editorField(editorText{ID: "doc", Label: "Repository settings", Text: v.Text, Schema: v.Links.Schema, Class: "cm-host mo-st-editor", Diff: true, ReadOnly: v.ReadOnly != ""}, checkedBy(v.Links.Check))
 				</form>
 			</div>
 			@removeRepoDialog(h.Row, "location.assign('/repositories')")
