@@ -18,9 +18,14 @@ var BoxTrust = []EnvVar{
 func BoxProxyEnv(proxy string) []EnvVar {
 	const direct = "localhost,127.0.0.1,::1"
 	return []EnvVar{
-		{"HTTPS_PROXY", proxy}, {"https_proxy", proxy}, {"YARN_HTTPS_PROXY", proxy},
-		{"HTTP_PROXY", proxy}, {"http_proxy", proxy}, {"YARN_HTTP_PROXY", proxy},
-		{"NO_PROXY", direct}, {"no_proxy", direct},
+		{"HTTPS_PROXY", proxy},
+		{"https_proxy", proxy},
+		{"YARN_HTTPS_PROXY", proxy},
+		{"HTTP_PROXY", proxy},
+		{"http_proxy", proxy},
+		{"YARN_HTTP_PROXY", proxy},
+		{"NO_PROXY", direct},
+		{"no_proxy", direct},
 	}
 }
 

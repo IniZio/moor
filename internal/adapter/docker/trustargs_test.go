@@ -57,15 +57,10 @@ func trustedPlaces(t *testing.T, d *Docker, task domain.TaskID) {
 		{"a build step", "printf 'FROM " + nestedImage + "\nRUN env >/tmp/env\n' | docker build -q -t places - >/dev/null && docker run -q --rm --entrypoint cat places /tmp/env; docker rmi places >/dev/null", trust},
 	} {
 		out, err := inBox(d, task, p.script)
-		if err != nil {
-			t.Errorf("%s: %v: %s", p.name, err, out)
-			continue
-		}
 		got := envMap(out)
-		for _, name := range p.want {
-			if got[name] == "" {
-				t.Errorf("%s has no %s", p.name, name)
-			}
+		missing := slices.DeleteFunc(slices.Clone(p.want), func(name string) bool { return got[name] != "" })
+		if err != nil || len(missing) > 0 {
+			t.Errorf("%s has no %q: %v: %s", p.name, missing, err, out)
 		}
 	}
 }
