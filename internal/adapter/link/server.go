@@ -48,14 +48,16 @@ type ServerConfig struct {
 	Offer func(ctx context.Context, a Accepted) (wire.Update, bool)
 }
 
-// Accepted is what a successful server handshake yields. OS and Arch are empty for a runner that cannot update itself.
+// Accepted is what a successful server handshake yields. OS and Arch are empty for a runner that cannot update itself,
+// Content for one that does not tell it.
 type Accepted struct {
-	Runner domain.RunnerID
-	Build  string
-	OS     string
-	Arch   string
-	Proto  int
-	Gen    int64
+	Runner  domain.RunnerID
+	Build   string
+	OS      string
+	Arch    string
+	Content string
+	Proto   int
+	Gen     int64
 	// Facts are what the runner said of its host, nil when it said none.
 	Facts *domain.HostFacts
 }
@@ -130,7 +132,7 @@ func (s *Server) run(ctx context.Context, hs hsio) (Accepted, error) {
 	if err := s.authenticate(ctx, hs, hello, key, known, revoked); err != nil {
 		return Accepted{}, err
 	}
-	acc := Accepted{Runner: runner, Build: hello.Build, OS: hello.OS, Arch: hello.Arch, Proto: hello.Proto, Facts: factsOf(hello.Facts)}
+	acc := Accepted{Runner: runner, Build: hello.Build, OS: hello.OS, Arch: hello.Arch, Content: hello.Content, Proto: hello.Proto, Facts: factsOf(hello.Facts)}
 	update := s.offer(ctx, acc)
 	gen, err := s.cfg.Presence.Linked(ctx, runner, hello.Build)
 	if err != nil {

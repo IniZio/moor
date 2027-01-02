@@ -119,7 +119,7 @@
         },
         "runnerReleaseURL": {
           "type": "string",
-          "description": "Where runner releases live, PORTAL_RUNNER_RELEASE_URL, such as https://github.com/example-org/moor/releases/download. The portal names its own build to each runner of another build, at v<version>/moor-runner-<version>-<os>-<arch>.tar.gz, with the sha256 and signature published beside it. Empty sends no update."
+          "description": "Where runner releases live, PORTAL_RUNNER_RELEASE_URL, such as https://github.com/example-org/moor/releases/download. The portal names its own build to each runner of another build, at v<version>/moor-runner-<version>-<os>-<arch>.tar.gz, with the sha256, signature and content published beside it, and sends no update to a runner of the same content. Empty sends no update."
         },
         "databaseSchema": {
           "type": "string",

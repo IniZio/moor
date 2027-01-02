@@ -125,6 +125,8 @@ type Peer struct {
 	ID              domain.RunnerID
 	Gen             int64
 	Build, OS, Arch string
+	// Content is the checksum of the runner without its version, empty from a runner that does not tell it.
+	Content string
 	// Provider is domain.ProviderKube for a runner its deployment updates; it is never offered an update.
 	Provider string
 	// RoomByBox is domain.HostFacts.RoomByBox, as the runner said it at this link.

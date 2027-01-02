@@ -25,6 +25,7 @@ type AgentConfig struct {
 	Build   string
 	OS      string
 	Arch    string
+	Content string
 	Proto   int
 	Timeout time.Duration
 	HTTP    *http.Client
@@ -63,7 +64,7 @@ func Dial(ctx context.Context, cfg AgentConfig) (*websocket.Conn, wire.Welcome, 
 }
 
 func agentHandshake(ctx context.Context, hs hsio, cfg AgentConfig, host string) (wire.Welcome, error) {
-	hello := wire.Hello{Runner: string(cfg.Runner), Proto: cfg.Proto, Build: cfg.Build, OS: cfg.OS, Arch: cfg.Arch}
+	hello := wire.Hello{Runner: string(cfg.Runner), Proto: cfg.Proto, Build: cfg.Build, OS: cfg.OS, Arch: cfg.Arch, Content: cfg.Content}
 	if cfg.Facts != nil {
 		if f := cfg.Facts(ctx); f != nil {
 			hello.Facts, _ = json.Marshal(f)

@@ -28,7 +28,7 @@ var messages = []struct {
 	fields string
 }{
 	{"error", &wire.Error{Code: wire.CodeBusy, Msg: "too many ops"}, "code msg"},
-	{"hello", &wire.Hello{Runner: "r1", Proto: wire.Proto, Build: "b1", OS: "linux", Arch: "arm64"}, "arch build os proto runner"},
+	{"hello", &wire.Hello{Runner: "r1", Proto: wire.Proto, Build: "b1", OS: "linux", Arch: "arm64", Content: "c1"}, "arch build content os proto runner"},
 	{"challenge", &wire.Challenge{Nonce: []byte{1, 2}}, "nonce"},
 	{"proof", &wire.Proof{Sig: []byte{3}}, "sig"},
 	{"welcome", &wire.Welcome{Proto: wire.Proto, Gen: 4}, "gen proto"},
@@ -174,8 +174,8 @@ func TestAnOlderPortalsTaskStartStillReadsWithNoWarmState(t *testing.T) {
 
 func TestAnOlderRunnersHelloStillReads(t *testing.T) {
 	var h wire.Hello
-	if err := json.Unmarshal([]byte(`{"runner":"r1","proto":2,"build":"b1"}`), &h); err != nil || h.OS != "" || h.Arch != "" {
-		t.Fatalf("%+v, %v: a hello without a platform reads as one that cannot update itself", h, err)
+	if err := json.Unmarshal([]byte(`{"runner":"r1","proto":2,"build":"b1"}`), &h); err != nil || h.OS != "" || h.Arch != "" || h.Content != "" {
+		t.Fatalf("%+v, %v: a hello without a platform or content reads as one that tells neither", h, err)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/wire"
@@ -97,6 +98,34 @@ func TestAChecksumThatCannotBeReadSendsNoUpdateAndSaysWhy(t *testing.T) {
 	f.put(asset+".sha256.sig", bytes.Repeat([]byte{7}, 64))
 	if _, _, ok := rs.Update(context.Background(), arm); !ok {
 		t.Fatal("a failure was kept: the release published since is not named")
+	}
+}
+
+// The offer goes through offerOf, as the welcome of a real link makes it.
+func TestAReleaseUpdatesARunnerOnlyWhenTheRunnerItselfChanged(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, runner, release string
+		updates               bool
+	}{
+		{"a release that changed only the portal", "c1", "c1\n", false},
+		{"a release that changed the runner", "c1", "c2\n", true},
+		{"an older runner, which tells no content", "", "c1\n", true},
+		{"a release that publishes no content", "c1", "", true},
+		{"neither tells a content", "", "", true},
+	} {
+		f, rs := releaseHost(t)
+		f.put(asset+".sha256", wire.SumLine(sum, "moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz"))
+		if c.release != "" {
+			f.put(asset+".content", []byte(c.release))
+		}
+		a := link.Accepted{Runner: "m1", Build: "1.0.0-nightly.8", OS: "linux", Arch: "arm64", Content: c.runner}
+		if u, ok := offerOf(rs)(context.Background(), a); ok != c.updates || (ok && u.SHA256 != sum) {
+			t.Errorf("%s: offered %+v, %v, want an update %v", c.name, u, ok, c.updates)
+		}
+		if _, note, ok := rs.Update(context.Background(), peerOf(a)); ok != c.updates || note != "" {
+			t.Errorf("%s: over the link %q, %v, want an update %v and no note", c.name, note, ok, c.updates)
+		}
 	}
 }
 

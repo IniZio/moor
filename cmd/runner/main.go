@@ -27,6 +27,9 @@ import (
 
 var version = "dev"
 
+// content is the checksum of this runner built without its version, which make runner-dist stamps in.
+var content string
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		report(os.Stderr, os.Args[1:], err)
@@ -281,7 +284,7 @@ func serve(ctx context.Context, o options) error {
 	if p, ok := h.(*podHost); ok && o.disk != (diskLimits{}) {
 		go p.growDisks(ctx, o.disk)
 	}
-	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Facts: helloFacts(o.probe(), o.id)}
+	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version, Content: content, Facts: helloFacts(o.probe(), o.id)}
 	cfg := o.config(agent, h, s)
 	err = runUpdating(ctx, cfg, up)
 	switch {

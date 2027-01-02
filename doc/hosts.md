@@ -42,7 +42,7 @@ The row also shows the host check. Each line says what the host has or lacks, wi
 
 ## Update
 
-The runner updates itself when the portal offers a signed build. It links the new build, and if that build does not link within 2 minutes it goes back to the old one. The row shows the update state under the host.
+The runner updates itself when the portal offers a signed build. A release that changed nothing in the runner offers none, so a host may show an older build than the portal. It links the new build, and if that build does not link within 2 minutes it goes back to the old one. The row shows the update state under the host.
 
 A runner in a shell does not update. The row says so. Stop the runner and paste the Add host line again.
 

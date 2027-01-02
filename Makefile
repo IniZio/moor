@@ -345,13 +345,17 @@ workflow-lint:
 workflow-lint-skipped:
 	@echo "workflow-lint: skipped, actionlint is not installed (make setup installs it)"
 
+RUNNER_DIST_BUILD := go build -trimpath -buildvcs=false -tags relay
 runner-dist:
 	@mkdir -p dist/runner
 	@for arch in amd64 arm64; do \
 		bin=dist/runner-$$arch; mkdir -p $$bin && rm -f $(RELAY_BIN) && \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(RELAY_BUILD) && \
-		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -tags relay -ldflags "-s -w -X main.version=$(VERSION)" -o $$bin/moor-runner ./cmd/runner && \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(RUNNER_DIST_BUILD) -ldflags "-s -w -buildid=" -o $$bin/plain ./cmd/runner && \
+		content=$$(sha256sum $$bin/plain) && content=$${content%% *} && \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(RUNNER_DIST_BUILD) -ldflags "-s -w -X main.version=$(VERSION) -X main.content=$$content" -o $$bin/moor-runner ./cmd/runner && \
 		tar -czf dist/runner/moor-runner-$(VERSION)-linux-$$arch.tar.gz -C $$bin moor-runner && \
+		echo "$$content" > dist/runner/moor-runner-$(VERSION)-linux-$$arch.tar.gz.content && \
 		(cd dist/runner && sha256sum moor-runner-$(VERSION)-linux-$$arch.tar.gz > moor-runner-$(VERSION)-linux-$$arch.tar.gz.sha256) && \
 		rm -r $$bin $(RELAY_BIN) || exit 1; \
 	done

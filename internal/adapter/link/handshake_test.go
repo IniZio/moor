@@ -365,17 +365,17 @@ func TestNewServerNeedsItsParts(t *testing.T) {
 	}
 }
 
-func TestTheServerLearnsTheRunnersPlatformFromItsHello(t *testing.T) {
+func TestTheServerLearnsTheRunnersPlatformAndContentFromItsHello(t *testing.T) {
 	ts := newTestServer(t, nil)
 	cfg := ts.agent()
-	cfg.OS, cfg.Arch = "linux", "arm64"
+	cfg.OS, cfg.Arch, cfg.Content = "linux", "arm64", "c1"
 	c, _, err := Dial(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = c.CloseNow()
-	if acc := <-ts.accepted; acc.OS != "linux" || acc.Arch != "arm64" || acc.Build != "b1" {
-		t.Fatalf("accepted %+v, want the runner's build on linux/arm64", acc)
+	if acc := <-ts.accepted; acc.OS != "linux" || acc.Arch != "arm64" || acc.Build != "b1" || acc.Content != "c1" {
+		t.Fatalf("accepted %+v, want the runner's build and content on linux/arm64", acc)
 	}
 }
 

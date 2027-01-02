@@ -127,7 +127,7 @@ func offerOf(rel machine.Releases) func(context.Context, link.Accepted) (wire.Up
 
 // peerOf is the runner a link came from. A kube runner is updated by its deployment, not over the link.
 func peerOf(a link.Accepted) machine.Peer {
-	p := machine.Peer{ID: a.Runner, Gen: a.Gen, Build: a.Build, OS: a.OS, Arch: a.Arch}
+	p := machine.Peer{ID: a.Runner, Gen: a.Gen, Build: a.Build, OS: a.OS, Arch: a.Arch, Content: a.Content}
 	if a.Facts != nil {
 		p.Provider, p.RoomByBox = a.Facts.Provider, a.Facts.RoomByBox
 	}
