@@ -88,7 +88,7 @@ func (p personScope) in(ctx context.Context) context.Context {
 type taskListArgs struct {
 	State  string `json:"state,omitempty" jsonschema:"only tasks in this state: queued, running, done, failed or cancelled"`
 	ForYou bool   `json:"for_you,omitempty" jsonschema:"only the tasks that wait for you, each with why"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"the most tasks to list, up to 1000; left out, 200"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"the most tasks to list, up to 1000; left out, 30"`
 	Before string `json:"before,omitempty" jsonschema:"the cursor an earlier list gave for the tasks after it; left out, the newest"`
 }
 
@@ -146,7 +146,7 @@ func (p personScope) list(ctx context.Context, s *server, in taskListArgs) (*mcp
 		q.Set("limit", strconv.Itoa(in.Limit))
 	}
 	q.Set("before", in.Before)
-	f, err := parseFilter(ctx, q, listLimit)
+	f, err := parseFilter(ctx, q, toolListLimit)
 	if err != nil {
 		return toolRefusal(err.Error() + "\n"), nil, nil
 	}
@@ -166,7 +166,7 @@ func (p personScope) list(ctx context.Context, s *server, in taskListArgs) (*mcp
 		b.WriteByte('\n')
 	}
 	if more {
-		fmt.Fprintf(&b, "and more tasks: list again with before=%s\n", next)
+		fmt.Fprintf(&b, "and more tasks: list again with a larger limit, or for the next ones with before=%s\n", next)
 	}
 	return toolText(b.String()), nil, nil
 }

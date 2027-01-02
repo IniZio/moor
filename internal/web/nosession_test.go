@@ -45,7 +45,12 @@ func (s sessionless) ToolsListed(context.Context, domain.TaskID, string) error {
 
 type oneTask struct {
 	TaskReader
-	t domain.Task
+	t    domain.Task
+	rows []domain.EventRow
+}
+
+func (o oneTask) EventsAfter(context.Context, domain.TaskID, int64, int) ([]domain.EventRow, error) {
+	return o.rows, nil
 }
 
 func (o oneTask) Load(context.Context, domain.TaskID) (domain.Task, error) { return o.t, nil }
