@@ -51,7 +51,7 @@ func (d *Docker) SaveWarm(ctx context.Context, s WarmSave) (domain.WarmState, er
 }
 
 func (d *Docker) saveMain(ctx context.Context, s WarmSave, volume string) (domain.WarmState, error) {
-	if _, err := d.run(ctx, "rm", "-f", d.name(s.Box.Task, "kept")); err != nil {
+	if err := d.removeNamed(ctx, d.name(s.Box.Task, "kept")); err != nil {
 		return domain.WarmState{}, err
 	}
 	if _, err := d.run(ctx, "volume", "rm", "-f", volume); err != nil {

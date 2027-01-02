@@ -154,7 +154,7 @@ func (d *Docker) volumeBytes(ctx context.Context, images []string, volume string
 		return 0
 	}
 	name := d.cfg.Prefix + "-wsize"
-	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
+	if err := d.removeNamed(ctx, name); err != nil {
 		return 0
 	}
 	out, err := d.run(ctx, "run", "--rm", "--name", name, "--network", "none", "--user", "root", "--entrypoint", "du",

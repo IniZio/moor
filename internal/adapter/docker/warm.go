@@ -324,7 +324,7 @@ func (d *Docker) copyGolden(ctx context.Context, l layout) error {
 func (d *Docker) fill(ctx context.Context, l layout, from, script string, args ...string) error {
 	k := l.spec.Key
 	name := d.name(k.Task, "golden")
-	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
+	if err := d.removeNamed(ctx, name); err != nil {
 		return err
 	}
 	run := append([]string{"run", "--rm", "--name", name}, d.labels(k, "golden")...)
