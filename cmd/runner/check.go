@@ -39,9 +39,8 @@ func thisHost() hostProbe {
 // A task pod runs without /dev/kvm, its sleep deletes the pod and its processes, and no warm state is saved. Its
 // dockerd is the pod's own, so the runner's Docker says nothing here.
 func (p hostProbe) readKube() hostcheck.Facts {
-	tun := filepath.Join(p.dev, "net", "tun")
 	f := hostcheck.Facts{
-		Provider: domain.ProviderKube, Tun: exists(tun), TunOpen: opens(tun),
+		Provider: domain.ProviderKube, Tun: true, TunOpen: true,
 		SwapFloor: machine.DefaultSwapFloor, Processors: p.processors, CPUFloor: machine.DefaultCPUFloor,
 	}
 	if b, err := os.ReadFile(p.meminfo); err == nil {

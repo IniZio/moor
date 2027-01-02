@@ -164,14 +164,13 @@ func TestJoinRefusesAHostThatCannotRunATask(t *testing.T) {
 }
 
 func TestTheHelloOfAKubeRunnerSaysWhatTaskPodsCanDo(t *testing.T) {
-	// docker answers here and the runner pod has /dev/kvm, but neither is what a task pod has.
-	p := checkHost(t, []string{"kvm", "net/tun"}, lacking("docker"))
+	p := checkHost(t, []string{"kvm"}, lacking("docker"))
 	p.provider = "kube"
 	f := helloFacts(p, "m-1")(context.Background())
 	if f.Provider != domain.ProviderKube || f.SleepKeeps || f.Warm {
 		t.Errorf("provider %q sleep_keeps %v warm %v, want kube false false", f.Provider, f.SleepKeeps, f.Warm)
 	}
-	if f.KVM || f.KVMOpen || !f.Tun || f.Docker != "" {
+	if f.KVM || f.KVMOpen || !f.Tun || !f.TunOpen || f.Docker != "" {
 		t.Errorf("kvm %v/%v tun %v docker %q, want no kvm, tun, no docker error", f.KVM, f.KVMOpen, f.Tun, f.Docker)
 	}
 	if stop := f.Stopping(); len(stop) != 0 {
