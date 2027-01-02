@@ -89,7 +89,7 @@ func TestTasksRunBesideOneBoxAndTheNextBoxWaitsAcrossAPortalRestart(t *testing.T
 	if !strings.HasPrefix(again, "main already running") && !strings.HasPrefix(again, "main ready in") {
 		t.Errorf("box_start once the Box is up answered %q", again)
 	}
-	t.Logf("box_start answered %q, then %q; the Box rows are %v", told, again, boxRows(t, r.db, ids[1]))
+	t.Logf("box_start answered %+v, then %q; the Box rows are %v", told, again, boxRows(t, r.db, ids[1]))
 	for _, id := range ids {
 		_, err := r.svc.Cancel(context.Background(), id)
 		must(t, err)
