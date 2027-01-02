@@ -22,6 +22,7 @@ boxhost-entry.sh --default-runtime runc >/var/log/dockerd.log 2>&1 &
 docker=$!
 socat -t 86400 VSOCK-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock &
 socat VSOCK-LISTEN:2376,fork SYSTEM:'read t; date -u -s "@$t" >/dev/null' &
+socat VSOCK-LISTEN:2377,fork SYSTEM:'ionice -c 3 fstrim / 2>&1 && echo trimmed' &
 echo "moor-init: guest up in $(cut -d' ' -f1 /proc/uptime)s"
 down() {
 	echo "moor-init: $1, stopping dockerd"

@@ -1,6 +1,6 @@
 // Command vmhost is the only program of a Box pod: it boots the Box's VM under cloud-hypervisor and carries the pod's
 // 127.0.0.1:2375, where the runner's port-forward lands, to the guest's dockerd over hybrid vsock. `moor-vmhost ready`
-// is the pod's readiness probe.
+// is the pod's readiness probe, and `moor-vmhost trim` trims the running Box at once.
 package main
 
 import (
@@ -22,6 +22,7 @@ import (
 const (
 	dockerAddr = "127.0.0.1:2375"
 	dockerPort = 2375
+	volume     = "/var/lib/moor"
 )
 
 type config struct {
@@ -39,6 +40,8 @@ func run(args []string, stderr io.Writer) int {
 	var err error
 	if len(args) > 0 && args[0] == "ready" {
 		err = ready(dockerAddr, 2*time.Second)
+	} else if len(args) > 0 && args[0] == "trim" {
+		err = trim(filepath.Join(volume, "vsock.sock"), volume, stderr)
 	} else {
 		var cfg config
 		if cfg, err = parse(args); err == nil {
@@ -62,7 +65,7 @@ func run(args []string, stderr io.Writer) int {
 func parse(args []string) (config, error) {
 	var cfg config
 	fs := flag.NewFlagSet("moor-vmhost", flag.ContinueOnError)
-	fs.StringVar(&cfg.dir, "dir", "/var/lib/moor", "where the VM's disk and sockets live, the pod's volume")
+	fs.StringVar(&cfg.dir, "dir", volume, "where the VM's disk and sockets live, the pod's volume")
 	fs.StringVar(&cfg.kernel, "kernel", "/opt/boxvm/vmlinux", "guest kernel")
 	fs.StringVar(&cfg.image, "image", "/opt/boxvm/rootfs.ext4.zst", "compressed guest disk, unpacked to -dir when absent")
 	fs.Int64Var(&cfg.diskSize, "disk-size", 0, "bytes the guest disk grows to; 0 fits it to the free space of the -dir volume, less 5%")
@@ -110,6 +113,7 @@ func serve(ctx context.Context, cfg config, log io.Writer) error {
 	if restored {
 		afterRestore(api, vsock, log)
 	}
+	go trimLoop(ctx, vsock, cfg.dir, trimFirst, trimEvery, log)
 	select {
 	case err := <-done:
 		if err == nil {
