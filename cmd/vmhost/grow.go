@@ -140,6 +140,11 @@ func (g grower) pass(ctx context.Context, grown int64) (int64, error) {
 // grow takes the disk file, then cloud-hypervisor's view of it, then the guest's filesystem to the claim's room. Each
 // step finds its work done if an earlier pass did it. The guest must answer first, as its disk driver is up from then on.
 func (g grower) grow(ctx context.Context) error {
+	release, err := lockClaim(ctx, g.dir)
+	if err != nil {
+		return err
+	}
+	defer release()
 	start := time.Now()
 	was, err := readGuest(ctx, g.vsock)
 	if err != nil {
@@ -161,8 +166,29 @@ func (g grower) grow(ctx context.Context) error {
 	if out != "resized" {
 		return fmt.Errorf("resize2fs: %q", out)
 	}
-	if now, err := readGuest(ctx, g.vsock); err == nil && now.size > was.size {
+	now, err := readGuest(ctx, g.vsock)
+	if err != nil {
+		return err
+	}
+	if now.size > was.size {
 		_, _ = fmt.Fprintf(g.log, "moor-vmhost: guest disk grew from %d to %d MiB in %s\n", was.size>>20, now.size>>20, time.Since(start).Round(time.Millisecond))
+	}
+	return g.reached(now.size, size)
+}
+
+// reached fails unless the guest's filesystem fills its disk of size bytes, less ext4's tables, and that disk the room
+// the claim has now, which is more than growFile saw if holes were not free yet: a trim goes on in a restored guest.
+func (g grower) reached(guest, size int64) error {
+	want := g.size
+	if want == 0 {
+		room, err := volumeRoom(g.dir, g.disk)
+		if err != nil {
+			return err
+		}
+		want = diskTarget(room, size)
+	}
+	if size < want/100*99 || guest < size/100*90 {
+		return fmt.Errorf("the guest has %d MiB of a %d MiB disk, and the claim has room for %d MiB", guest>>20, size>>20, want>>20)
 	}
 	return nil
 }

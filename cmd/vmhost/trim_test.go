@@ -31,7 +31,7 @@ func TestTrimLoopKeepsGoingAndSaysEachFailureOnce(t *testing.T) {
 	var log bytes.Buffer
 	ended := make(chan struct{})
 	go func() {
-		trimLoop(ctx, sock, t.TempDir()+"/absent", time.Millisecond, time.Millisecond, &log)
+		trimLoop(ctx, sock, "/proc/self", time.Millisecond, time.Millisecond, &log)
 		close(ended)
 	}()
 	for range 3 {

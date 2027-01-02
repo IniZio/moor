@@ -46,7 +46,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case args[0] == "ready":
 		err = ready(dockerAddr, 2*time.Second)
 	case args[0] == "trim":
-		err = trim(vsock, volume, stderr)
+		err = errors.Join(trim(context.Background(), vsock, volume, stderr))
 	case args[0] == "disk":
 		err = tellDisk(vsock, volume, stdout)
 	default:

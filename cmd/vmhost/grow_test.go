@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -15,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // fakeGuest is a VM and its moor-init: resize-disk changes its device, and resize2fs grows its filesystem to that.
@@ -23,9 +26,17 @@ type fakeGuest struct {
 	device, fs       int64
 	resizes, resize2 int
 	failResize2fs    int
+	stuck            bool          // resize2fs answers but changes nothing
+	hold             int           // the port that answers only once let closes
+	let, held        chan struct{} // held gets a word when hold is asked
+	trims            int
 }
 
 func (f *fakeGuest) answer(port int) string {
+	if f.hold == port {
+		f.held <- struct{}{}
+		<-f.let
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch port {
@@ -37,8 +48,13 @@ func (f *fakeGuest) answer(port int) string {
 			f.failResize2fs--
 			return "resize2fs: busy\n"
 		}
-		f.fs = f.device
+		if !f.stuck {
+			f.fs = f.device
+		}
 		return "resized\n"
+	case trimPort:
+		f.trims++
+		return "trimmed\n"
 	}
 	return ""
 }
@@ -94,11 +110,13 @@ func (f *fakeGuest) boot(t *testing.T, fileSize, size int64) grower {
 			if err != nil {
 				return
 			}
-			line, _ := bufio.NewReader(c).ReadString('\n')
-			var port int
-			_, _ = fmt.Sscanf(line, "CONNECT %d", &port)
-			_, _ = io.WriteString(c, "OK 1\n"+f.answer(port))
-			_ = c.Close()
+			go func() {
+				line, _ := bufio.NewReader(c).ReadString('\n')
+				var port int
+				_, _ = fmt.Sscanf(line, "CONNECT %d", &port)
+				_, _ = io.WriteString(c, "OK 1\n"+f.answer(port))
+				_ = c.Close()
+			}()
 		}
 	}()
 	return g
@@ -169,6 +187,138 @@ func TestTheLoopFinishesAFailedGrowAndThenRests(t *testing.T) {
 	if n := strings.Count(log.String(), "still trying"); n != 1 {
 		t.Errorf("the failure was said %d times in\n%s", n, log.String())
 	}
+}
+
+// holding boots a guest of 100 MiB that may grow to 200 and that answers on port only once let closes.
+func holding(t *testing.T, port int) (*fakeGuest, grower) {
+	t.Helper()
+	f := &fakeGuest{device: 100 * mib, fs: 100 * mib, hold: port, let: make(chan struct{}), held: make(chan struct{}, 9)}
+	return f, f.boot(t, 100*mib, 200*mib)
+}
+
+func TestAGrowWaitsForATrim(t *testing.T) {
+	t.Parallel()
+	f, g := holding(t, trimPort)
+	trimmed, grown := make(chan error, 1), make(chan error, 1)
+	go func() { guest, _ := trim(t.Context(), g.vsock, g.dir, io.Discard); trimmed <- guest }()
+	<-f.held
+	go func() { grown <- g.grow(t.Context()) }()
+	time.Sleep(300 * time.Millisecond)
+	if device, _, _, resize2 := f.get(); device != 100*mib || resize2 != 0 {
+		t.Errorf("device %d after %d resize2fs during a trim", device, resize2)
+	}
+	close(f.let)
+	if err := errors.Join(<-trimmed, <-grown); err != nil {
+		t.Fatal(err)
+	}
+	if _, fs, _, _ := f.get(); fs != 200*mib {
+		t.Errorf("filesystem %d after the trim ended, want 200 MiB", fs)
+	}
+}
+
+func TestATrimWaitsForAGrow(t *testing.T) {
+	t.Parallel()
+	f, g := holding(t, resizePort)
+	trimmed, grown := make(chan error, 1), make(chan error, 1)
+	go func() { grown <- g.grow(t.Context()) }()
+	<-f.held
+	go func() { guest, _ := trim(t.Context(), g.vsock, g.dir, io.Discard); trimmed <- guest }()
+	time.Sleep(300 * time.Millisecond)
+	f.mu.Lock()
+	if f.trims != 0 {
+		t.Error("the guest trimmed during a grow")
+	}
+	f.mu.Unlock()
+	close(f.let)
+	if err := errors.Join(<-trimmed, <-grown); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestATrimDoesNotDelayAStop(t *testing.T) {
+	t.Parallel()
+	f, g := holding(t, trimPort)
+	defer close(f.let)
+	go func() { _, _ = trim(t.Context(), g.vsock, g.dir, io.Discard) }()
+	<-f.held
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() { g.loop(ctx, time.Millisecond, time.Millisecond); close(ended) }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case <-ended:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a stop waits for the trim")
+	}
+}
+
+func TestAStopWaitsForTheGrowUnderWay(t *testing.T) {
+	t.Parallel()
+	f, g := holding(t, statPort)
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := g.start(ctx)
+	<-f.held
+	f.mu.Lock()
+	f.hold = 0
+	f.mu.Unlock()
+	cancel()
+	close(f.let)
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the loop outlived its context")
+	}
+}
+
+func TestAPassIsDoneOnlyOnceTheGuestHasTheRoom(t *testing.T) {
+	t.Parallel()
+	f := &fakeGuest{device: 100 * mib, fs: 100 * mib, stuck: true}
+	g := f.boot(t, 100*mib, 200*mib)
+	if grown, err := g.pass(t.Context(), 7); err == nil || grown != 7 {
+		t.Errorf("a guest left small: pass %d, %v, want 7 and an error", grown, err)
+	}
+	f.mu.Lock()
+	f.stuck = false
+	f.mu.Unlock()
+	if grown, err := g.pass(t.Context(), 7); err != nil || grown == 7 {
+		t.Errorf("a grown guest: pass %d, %v", grown, err)
+	}
+	g.size = 0
+	if err := g.reached(200*mib, 200*mib); err == nil {
+		t.Error("a disk smaller than the claim's room counts as done")
+	}
+}
+
+func TestRoomCountsAFreshHole(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var lost int64
+	for range 5 { // another writer may take room meanwhile
+		f, err := os.Create(filepath.Join(dir, "rootfs.ext4"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := unix.Fallocate(int(f.Fd()), 0, 0, 256*mib); err != nil {
+			t.Skip("no fallocate here:", err)
+		}
+		before, err := volumeRoom(dir, f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := unix.Fallocate(int(f.Fd()), unix.FALLOC_FL_PUNCH_HOLE|unix.FALLOC_FL_KEEP_SIZE, 0, 256*mib); err != nil {
+			t.Skip("no holes here:", err)
+		}
+		after, err := volumeRoom(dir, f.Name())
+		_ = f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if lost = before - after; lost < 128*mib {
+			return
+		}
+	}
+	t.Errorf("%d MiB of fresh holes are missing from the room", lost/mib)
 }
 
 func TestAStoppingVMIsNotResized(t *testing.T) {

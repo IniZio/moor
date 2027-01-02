@@ -64,8 +64,12 @@ func diskTarget(free, existing int64) int64 {
 	return max(target, existing)
 }
 
-// volumeRoom is the bytes the disk file may span on dir's volume: what is free plus what the file already holds.
+// volumeRoom is the bytes the disk file may span on dir's volume: what is free plus what the file already holds. A hole
+// leaves the file at once but is free only after the sync.
 func volumeRoom(dir, disk string) (int64, error) {
+	if err := syncVolume(dir); err != nil {
+		return 0, err
+	}
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(dir, &fs); err != nil {
 		return 0, fmt.Errorf("statfs: %w", err)
