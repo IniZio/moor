@@ -16,6 +16,7 @@ var (
 	ErrProtocol = errors.New("resume: protocol violation")
 	ErrSilent   = errors.New("resume: peer silent past the limit")
 	ErrReplaced = errors.New("resume: replaced by a newer attach")
+	ErrAborted  = errors.New("resume: session aborted")
 )
 
 type Clock interface {
@@ -53,12 +54,15 @@ type Session struct {
 	nextSeq      uint64
 	localClosed  bool
 
-	inSeq    uint64
-	inq      []Frame
-	consumed uint64
-	eof      bool
-	ackOwed  bool
+	inSeq      uint64
+	inq        []Frame
+	peerClosed bool
+	consumed   uint64
+	eof        bool
+	ackOwed    bool
+	ackWritten uint64
 
+	aborted   bool
 	attached  bool
 	cur       *attachment
 	lastHeard time.Time
@@ -90,12 +94,16 @@ func (s *Session) Write(p []byte) (int, error) {
 	for len(p) > 0 {
 		chunk := p[:min(len(p), MaxPayload, s.cfg.BufferCap)]
 		s.mu.Lock()
-		for !s.localClosed && s.unackedBytes > 0 && s.unackedBytes+len(chunk) > s.cfg.BufferCap {
+		for !s.aborted && !s.localClosed && s.unackedBytes > 0 && s.unackedBytes+len(chunk) > s.cfg.BufferCap {
 			s.cond.Wait()
 		}
-		if s.localClosed {
+		if s.aborted || s.localClosed {
+			err := ErrClosed
+			if s.aborted {
+				err = ErrAborted
+			}
 			s.mu.Unlock()
-			return n, ErrClosed
+			return n, err
 		}
 		s.enqueueLocked(TypeData, append([]byte(nil), chunk...))
 		s.mu.Unlock()
@@ -109,11 +117,24 @@ func (s *Session) Write(p []byte) (int, error) {
 func (s *Session) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.localClosed {
+	if !s.localClosed && !s.aborted {
 		s.enqueueLocked(TypeClose, nil)
 		s.localClosed = true
 	}
 	return nil
+}
+
+// Abort ends the session now: Read, Write and Attach return ErrAborted, and
+// bytes not yet read or acknowledged are dropped.
+func (s *Session) Abort() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.aborted = true
+	s.unacked, s.unackedBytes, s.inq = nil, 0, nil
+	if s.cur != nil {
+		s.cur.failLocked(ErrAborted)
+	}
+	s.cond.Broadcast()
 }
 
 func (s *Session) enqueueLocked(t FrameType, p []byte) {
@@ -126,8 +147,8 @@ func (s *Session) enqueueLocked(t FrameType, p []byte) {
 func (s *Session) Read(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for len(s.inq) == 0 && !s.eof {
-		s.cond.Wait()
+	if err := s.awaitInputLocked(); err != nil {
+		return 0, err
 	}
 	n := 0
 	for len(s.inq) > 0 && n < len(p) {
@@ -151,6 +172,16 @@ func (s *Session) Read(p []byte) (int, error) {
 	return n, nil
 }
 
+func (s *Session) awaitInputLocked() error {
+	for !s.aborted && len(s.inq) == 0 && !s.eof {
+		s.cond.Wait()
+	}
+	if s.aborted {
+		return ErrAborted
+	}
+	return nil
+}
+
 func (s *Session) trimLocked(ack uint64) error {
 	if ack >= s.nextSeq {
 		return ErrProtocol
@@ -172,11 +203,21 @@ func (s *Session) receiveLocked(f Frame) error {
 		return ErrProtocol
 	}
 	s.inSeq = f.Seq
+	s.peerClosed = s.peerClosed || f.Type == TypeClose
 	s.inq = append(s.inq, f)
 	s.cond.Broadcast()
 	return nil
 }
 
+// settledLocked reports that this side needs nothing more from the peer: it
+// holds every byte the peer sent, and the peer consumed every byte it sent. The
+// peer may still wait for the last ack.
+func (s *Session) settledLocked() bool {
+	return !s.aborted && s.localClosed && len(s.unacked) == 0 && s.peerClosed
+}
+
+// doneLocked reports that the last ack is written too, so the peer needs
+// nothing more either and the transport can close.
 func (s *Session) doneLocked() bool {
-	return s.localClosed && len(s.unacked) == 0 && s.eof && !s.ackOwed
+	return s.settledLocked() && s.eof && s.ackWritten == s.consumed
 }

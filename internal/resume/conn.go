@@ -23,10 +23,56 @@ type attachment struct {
 }
 
 // Attach runs the session over t until t fails, the peer falls silent, or
-// both directions are closed and acknowledged (then it returns nil). A later
-// Attach on a new transport resumes where this one stopped.
+// both directions are closed and acknowledged. A later Attach on a new
+// transport resumes where this one stopped.
+//
+// It returns nil once this side needs nothing more from the peer, even if t
+// failed before the last ack went out. Read may still have bytes to return, and
+// the peer may have to attach again to learn that its last bytes arrived.
 func (s *Session) Attach(t io.ReadWriteCloser) error {
+	a, open, err := s.begin(t)
+	if err != nil {
+		_ = t.Close()
+		return err
+	}
+
+	var proof []byte
+	if s.cfg.Proof != nil {
+		proof = s.cfg.Proof(s.id)
+	}
+	open.Payload = openingPayload(s.id, proof)
+	wrote := make(chan struct{})
+	go func() {
+		defer close(wrote)
+		if err := WriteFrame(t, open); err != nil {
+			a.fail(err)
+			return
+		}
+		a.wrote(open.Ack)
+		a.writeLoop()
+	}()
+	a.fail(a.readLoop())
+	<-wrote
+
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur == a {
+		s.cur = nil
+	}
+	if errors.Is(a.err, errDone) || (a.opened && s.settledLocked()) {
+		return nil
+	}
+	return a.err
+}
+
+// begin makes t the session's transport and returns its opening, still without
+// the payload.
+func (s *Session) begin(t io.ReadWriteCloser) (*attachment, Frame, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.aborted {
+		return nil, Frame{}, ErrAborted
+	}
 	if s.cur != nil {
 		s.cur.failLocked(ErrReplaced)
 	}
@@ -41,34 +87,7 @@ func (s *Session) Attach(t io.ReadWriteCloser) error {
 	if s.cfg.Ping > 0 {
 		a.timer = s.cfg.Clock.AfterFunc(s.cfg.Ping, a.tick)
 	}
-	s.mu.Unlock()
-
-	var proof []byte
-	if s.cfg.Proof != nil {
-		proof = s.cfg.Proof(s.id)
-	}
-	open.Payload = openingPayload(s.id, proof)
-	wrote := make(chan struct{})
-	go func() {
-		defer close(wrote)
-		if err := WriteFrame(t, open); err != nil {
-			a.fail(err)
-			return
-		}
-		a.writeLoop()
-	}()
-	a.fail(a.readLoop())
-	<-wrote
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cur == a {
-		s.cur = nil
-	}
-	if errors.Is(a.err, errDone) {
-		return nil
-	}
-	return a.err
+	return a, open, nil
 }
 
 func (a *attachment) fail(err error) {
@@ -149,12 +168,27 @@ func (a *attachment) readOpening() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if f.Ack < s.acked {
-		return fmt.Errorf("%w: peer ack %d, kept from %d", ErrTooOld, f.Ack, s.acked+1)
+	return a.openLocked(f.Ack)
+}
+
+// openLocked takes up the stream from the ack in the peer's opening.
+func (a *attachment) openLocked(ack uint64) error {
+	s := a.s
+	if a.err != nil {
+		return a.err
 	}
-	a.sent, a.opened = f.Ack, true
+	if ack < s.acked {
+		return fmt.Errorf("%w: peer ack %d, kept from %d", ErrTooOld, ack, s.acked+1)
+	}
+	a.sent, a.opened = ack, true
 	s.lastHeard = s.cfg.Clock.Now()
-	return s.trimLocked(f.Ack)
+	if err := s.trimLocked(ack); err != nil {
+		return err
+	}
+	if s.doneLocked() {
+		return errDone
+	}
+	return nil
 }
 
 func (a *attachment) handleLocked(f Frame) error {
@@ -196,11 +230,18 @@ func (a *attachment) writeLoop() {
 				return
 			}
 		}
-		a.s.mu.Lock()
-		if a.s.doneLocked() {
-			a.failLocked(errDone)
-		}
-		a.s.mu.Unlock()
+		a.wrote(batch[len(batch)-1].Ack)
+	}
+}
+
+// wrote records that ack reached the transport, which may finish the session.
+func (a *attachment) wrote(ack uint64) {
+	s := a.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ackWritten = max(s.ackWritten, ack)
+	if a.opened && s.doneLocked() {
+		a.failLocked(errDone)
 	}
 }
 

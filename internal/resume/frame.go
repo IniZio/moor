@@ -10,7 +10,7 @@
 //     Version, the 16-byte session ID, then an opaque proof.
 //   - Session: the data frames sent but not yet acknowledged (at most
 //     BufferCap payload bytes), the last inbound seq received, the inbound
-//     frames not yet read, and whether an ack is owed.
+//     frames not yet read, whether an ack is owed, and the last ack written.
 //
 // Each side opens with its ack, then resends every unacknowledged frame past
 // the peer's ack. A receiver drops a seq it already has.
