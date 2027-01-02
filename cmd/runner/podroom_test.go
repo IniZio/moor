@@ -37,6 +37,23 @@ func TestATaskWhosePodNoNodeTakesWaitsWithTheSchedulersReason(t *testing.T) {
 	}
 }
 
+func TestAWakeNoNodeHasRoomForLeavesNoPodBehind(t *testing.T) {
+	const why = "0/3 nodes are available: 3 Insufficient memory."
+	pod := strings.Replace(podItem("Pod", "t1", "2", "1", false), `"conditions":[`, `"conditions":[{"type":"PodScheduled","status":"False","message":"`+why+`"},`, 1)
+	f := newPodFake(t, podObjects(pod, podItem("PersistentVolumeClaim", "t1", "2", "1", false)))
+	if err := os.WriteFile(filepath.Join(f.dir, "unready"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.p.StartBox(context.Background(), wire.Fence{Task: "t1", Run: 2, Gen: 1}, domain.MainBox, nil, nil)
+	var we *wire.Error
+	if !errors.As(err, &we) || !we.IsNoRoom() || !strings.Contains(we.Msg, why) {
+		t.Fatalf("the wake answered %v, want no room with the scheduler's reason", err)
+	}
+	if got := f.log(t); !strings.HasSuffix(got, "delete pod moor-t1\n") || strings.Contains(got, "delete pvc") {
+		t.Errorf("calls\n%s\nwant the pod deleted and its claim kept", got)
+	}
+}
+
 func TestOnlyADockerHostCountsRoomByBox(t *testing.T) {
 	if p := (hostProbe{provider: domain.ProviderKube}); p.read(context.Background()).RoomByBox {
 		t.Error("a task pod reserves its room from the start, yet the host says only Boxes take it")

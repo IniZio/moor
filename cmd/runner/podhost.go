@@ -420,7 +420,7 @@ func (p *podHost) reapply(ctx context.Context, owner string, f wire.Fence) (bool
 	if err != nil || st.ready() {
 		return false, err
 	}
-	return true, p.ensure(ctx, f, nil)
+	return true, p.unlessNoRoom(ctx, f, p.ensure(ctx, f, nil))
 }
 
 // revive starts the parts of f's task other than its Boxes as they were, through the Docker adapter's revive: the desk's
