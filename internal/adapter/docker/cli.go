@@ -79,6 +79,42 @@ func removing(err error) bool {
 	return true
 }
 
+// removeNamed removes the named container so one of that name can be made next. A removal of it already in progress, as
+// a cut start's cleanup leaves, is waited out rather than failed on.
+func (d *Docker) removeNamed(ctx context.Context, name string) error {
+	_, err := d.run(ctx, "rm", "-f", name)
+	if err == nil || !removing(err) {
+		return err
+	}
+	return awaitNone(ctx, name, func(ctx context.Context) (bool, error) {
+		_, err := d.run(ctx, "container", "inspect", "--format", "{{.Id}}", name)
+		if vanished(err) {
+			return true, nil
+		}
+		return false, err
+	})
+}
+
+// awaitNone polls gone until it says the containers named by what are gone, for at most goneWait.
+func awaitNone(ctx context.Context, what string, gone func(context.Context) (bool, error)) error {
+	ctx, cancel := context.WithTimeout(ctx, goneWait)
+	defer cancel()
+	for {
+		ok, err := gone(ctx)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("wait for %s to be removed: %w", what, context.Cause(ctx))
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
 // listWait bounds a docker list or inspect, which answers in about a second: one that hangs is killed, not waited on.
 const listWait = 30 * time.Second
 

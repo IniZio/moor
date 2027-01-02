@@ -334,7 +334,7 @@ func (d *Docker) volumeInit() map[string]string {
 func (d *Docker) initVolumes(ctx context.Context, s Spec) error {
 	k := s.Key
 	name := d.name(k.Task, "init")
-	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
+	if err := d.removeNamed(ctx, name); err != nil {
 		return err
 	}
 	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, "init")...)

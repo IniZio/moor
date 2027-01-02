@@ -301,7 +301,7 @@ func staleParts(want []Part, k Key, have []Container) []Part {
 // clearPart removes the part, and for the Box also its volumes of another generation, and gives the layout the part is
 // created with.
 func (d *Docker) clearPart(ctx context.Context, l layout, p Part) (layout, error) {
-	if _, err := d.run(ctx, "rm", "-f", d.name(l.spec.Key.Task, string(p))); err != nil {
+	if err := d.removeNamed(ctx, d.name(l.spec.Key.Task, string(p))); err != nil {
 		return l, err
 	}
 	if isBox(p) {
@@ -382,22 +382,10 @@ func (d *Docker) removeContainers(ctx context.Context, t domain.TaskID, have []C
 const goneWait = 2 * time.Minute
 
 func (d *Docker) awaitGone(ctx context.Context, t domain.TaskID) error {
-	ctx, cancel := context.WithTimeout(ctx, goneWait)
-	defer cancel()
-	for {
+	return awaitNone(ctx, "the containers of "+string(t), func(ctx context.Context) (bool, error) {
 		have, err := d.taskContainers(ctx, t)
-		if err != nil {
-			return err
-		}
-		if len(have) == 0 {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("wait for the containers of %s to be removed: %w", t, context.Cause(ctx))
-		case <-time.After(200 * time.Millisecond):
-		}
-	}
+		return len(have) == 0, err
+	})
 }
 
 func (d *Docker) removeTaskObjects(ctx context.Context, kind string, t domain.TaskID) error {

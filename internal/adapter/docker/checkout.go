@@ -230,7 +230,7 @@ type mirrorMount struct{ volume, path string }
 
 func (d *Docker) runReader(ctx context.Context, k Key, l layout, im Images, c Checkout, m mirrorMount) checkoutRun {
 	name := d.name(k.Task, readerOf(c.Dir))
-	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
+	if err := d.removeNamed(ctx, name); err != nil {
 		return checkoutRun{exit: -1, err: err}
 	}
 	args := append(d.readerArgsAs(k, l, im, m, name), "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, m.path, strconv.FormatInt(c.MirrorBound, 10), c.Dir, c.guard(), c.Name, c.Email)
