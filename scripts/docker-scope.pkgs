@@ -64,6 +64,7 @@ none internal/adapter/artifacts
 none internal/adapter/yamlfile/schemagen
 none internal/domain/storetest
 none internal/gitcache/gitcachetest
+none internal/resume
 none internal/settings/settingstest
 none internal/terms
 none internal/terms/termscheck
