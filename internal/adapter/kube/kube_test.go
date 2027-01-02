@@ -299,18 +299,6 @@ func checkReadiness(t *testing.T, c map[string]any) {
 	}
 }
 
-func TestBoxPVCSizeFollowsTheShapeUnlessSet(t *testing.T) {
-	for _, c := range []struct{ shape, storage, want string }{
-		{"", "", "20Gi"}, {ShapeBoxhost, "", "20Gi"}, {ShapeVM, "", "60Gi"}, {ShapeVM, "15Gi", "15Gi"},
-	} {
-		s := spec()
-		s.Shape, s.Storage = c.shape, c.storage
-		if got := string(BoxPVC(s)); !strings.Contains(got, `"storage": "`+c.want+`"`) {
-			t.Errorf("shape %q, storage %q: want %s in\n%s", c.shape, c.storage, c.want, got)
-		}
-	}
-}
-
 func TestBoxPVCGolden(t *testing.T) {
 	var pvc map[string]any
 	if err := json.Unmarshal(BoxPVC(spec()), &pvc); err != nil {

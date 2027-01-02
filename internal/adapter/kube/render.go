@@ -15,12 +15,6 @@ const (
 // vmGuestDrainSeconds is how long a VM pod gets to hibernate its guest onto the claim, or else shut it down.
 const vmGuestDrainSeconds = 300
 
-// The claim sizes of a PodSpec that names none. A vm claim's free space is trimmed, so its size is a ceiling.
-const (
-	boxhostStorage = "20Gi"
-	vmStorage      = "60Gi"
-)
-
 // vmSupplementalGroup is the node's kvm group, which owns /dev/kvm.
 const vmSupplementalGroup = 994
 
@@ -35,8 +29,8 @@ type PodSpec struct {
 	Shape   string // ShapeBoxhost (or empty) or ShapeVM
 	Memory  string // boxhost memory limit; the vm shape sizes its pod from Guest
 	CPU     string
-	Guest   int64  // ShapeVM: guest RAM in bytes, from which the pod's memory is computed
-	Storage string // the claim's size; empty is the shape's default
+	Guest   int64 // ShapeVM: guest RAM in bytes, from which the pod's memory is computed
+	Storage string
 }
 
 // Name is the pod and PVC name.
@@ -144,10 +138,7 @@ func mib(n int64) string { return strconv.FormatInt((n+1<<20-1)>>20, 10) }
 func BoxPVC(p PodSpec) []byte {
 	size := p.Storage
 	if size == "" {
-		size = boxhostStorage
-		if p.Shape == ShapeVM {
-			size = vmStorage
-		}
+		size = "20Gi"
 	}
 	return render(map[string]any{
 		"apiVersion": "v1",
