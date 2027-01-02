@@ -12,7 +12,7 @@ import (
 var boxPhases = map[string]bool{
 	domain.PhaseWarm: true, domain.PhaseBox: true, domain.PhaseSetup: true, domain.PhaseSetupRunning: true, domain.PhaseSetupFailed: true,
 	domain.PhasePulling: true, domain.PhasePulled: true, domain.PhaseStarted: true, domain.PhaseCheckout: true, domain.PhaseMemory: true,
-	domain.PhaseMoved: true,
+	domain.PhaseMoved: true, domain.PhaseOutOfMemory: true,
 }
 
 // boxTimelines are the timelines of a task's Boxes by name. A note after the first Box row belongs to the Box whose
@@ -139,7 +139,7 @@ func boxViews(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, 
 // boxSteps are one Box's rows: one line for its state with the warm state it started from, the images its start
 // pulled, and its setup line.
 func boxSteps(state domain.BoxState, label string, b boxTimeline, partMark domain.StateGroup, now time.Time) []stepView {
-	line := stepView{Name: boxLine(label, state, b), Mark: boxMarks[state], Log: slices.Concat(warmLines(b.notes), memoryLines(b.notes), movedLines(b.notes))}
+	line := stepView{Name: boxLine(label, state, b), Mark: boxMarks[state], Log: slices.Concat(warmLines(b.notes), memoryLines(b.notes), movedLines(b.notes), oomLines(b.notes))}
 	if b.startedFor != "" {
 		line.Log = append([]string{"Box started for: " + b.startedFor}, line.Log...)
 	}

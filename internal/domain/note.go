@@ -129,6 +129,8 @@ const (
 	PhaseRevived = "revived"
 	// PhaseMoved says the runner made again a Box pod the cluster took. Its detail is MovedDetail.
 	PhaseMoved = "box moved"
+	// PhaseOutOfMemory says the kernel stopped a command in a Box for memory. Its detail is the sentence a person reads.
+	PhaseOutOfMemory = "out of memory"
 )
 
 // MovedDetail says whether the pod's VM restored its processes, and why not when the pod said.

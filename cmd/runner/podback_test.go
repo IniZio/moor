@@ -76,6 +76,14 @@ func TestPodHostTakenPodTellsWhyItsProcessesRestarted(t *testing.T) {
 	}
 }
 
+func TestPodHostTakenPodTheKernelKilledForMemorySaysSo(t *testing.T) {
+	pod := strings.Replace(podItem("Pod", "t1", "2", "1", false), `"phase":"Running"`, `"phase":"Failed","containerStatuses":[{"lastState":{"terminated":{"reason":"OOMKilled","exitCode":137}}}]`, 1)
+	f := newPodFake(t, podObjects(wantedClaim("up"), pod))
+	if _, n := listTaken(t, f); n.detail != "processes restarted: the pod ran out of memory" {
+		t.Fatalf("told %+v", n)
+	}
+}
+
 func TestPodHostTakenBoxhostPodKeptNoProcess(t *testing.T) {
 	f := newPodFake(t, podObjects(wantedClaim("up")))
 	if _, n := listTaken(t, f); n.detail != "processes restarted" {

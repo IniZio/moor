@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/link"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -51,6 +52,26 @@ func TestAKillEndsARunningExecAndAWaitThenGivesTheCodeItRecorded(t *testing.T) {
 	if err != nil || !after.Ended || after.ExitCode != got.ExitCode {
 		t.Fatalf("a wait after the kill answered %+v, %v", after, err)
 	}
+}
+
+func TestAnExecTheKernelStoppedForMemoryIsNotedOnItsTaskOnce(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "tail /dev/zero"); err != nil {
+		t.Fatal(err)
+	}
+	g.host.stopExecForMemory("web", 1, 768<<20)
+	for range 2 {
+		if got, err := waitExec(g.ctx, s, start, "web", 1, 0); err != nil || got.Memory != 768<<20 {
+			t.Fatalf("a wait answered %+v, %v", got, err)
+		}
+	}
+	want := domain.NoteText(domain.PhaseOutOfMemory, "Box web command 1 stopped for memory; commands in this Box may use 768 MiB")
+	await(t, g.ctx, lines, "the out of memory note", noteIs(start.Task, want))
 }
 
 func TestAKillOfAnEndedExecGivesItsResultAndSendsNoSignal(t *testing.T) {

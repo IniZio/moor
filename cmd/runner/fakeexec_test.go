@@ -27,6 +27,8 @@ type fakeExec struct {
 	signals []syscall.Signal
 	// stubborn is a command a signal does not stop.
 	stubborn bool
+	// memory is what the kernel let the command use when it stopped it for memory.
+	memory int64
 }
 
 func (h *fakeHost) StartExec(_ context.Context, _ string, box domain.BoxName, dir, command string) (int, error) {
@@ -54,7 +56,7 @@ func (h *fakeHost) LookExec(_ context.Context, _ string, box domain.BoxName, n i
 	if e == nil {
 		return runner.ExecLook{}, nil
 	}
-	return runner.ExecLook{State: e.state, Code: e.code, Bytes: int64(len(e.out))}, nil
+	return runner.ExecLook{State: e.state, Code: e.code, Bytes: int64(len(e.out)), Memory: e.memory}, nil
 }
 
 func (h *fakeHost) ReadExec(_ context.Context, _ string, box domain.BoxName, n int, off, size int64) (string, error) {
@@ -95,6 +97,14 @@ func (h *fakeHost) endExec(box domain.BoxName, n int, code int, out []byte) {
 	defer h.mu.Unlock()
 	e := h.execOf(box, n)
 	e.out, e.state, e.code = out, domain.ExecEnded, code
+}
+
+// stopExecForMemory ends exec n of the Box as the kernel does when its memory guard kills it.
+func (h *fakeHost) stopExecForMemory(box domain.BoxName, n int, memory int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	e := h.execOf(box, n)
+	e.state, e.code, e.memory = domain.ExecEnded, 137, memory
 }
 
 // loseExec ends exec n of the Box as a Box restart does: its processes go and no exit code is written.
