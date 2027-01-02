@@ -189,7 +189,7 @@ func sshStdio(ctx context.Context, args []string, env Env) error {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP, syscall.SIGTERM)
 	defer stop()
 	signal.Ignore(syscall.SIGPIPE)
-	return carrier{env: env, box: fs.Arg(0), dial: dial, signer: signer, wait: sshWait, now: time.Now}.run(ctx)
+	return carrier{env: env, box: fs.Arg(0), dial: dial, signer: signer, wait: sshWait, now: time.Now, bye: sshBye}.run(ctx)
 }
 
 // wsConn ends its websocket at once on Close, as a cut transport needs no close handshake; Conn.Close closes it
