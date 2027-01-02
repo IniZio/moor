@@ -132,7 +132,7 @@ func TestAnAgentBetweenCommandsStillUsesTheBoxForFiveMinutes(t *testing.T) {
 		state domain.HeldBoxState
 		after time.Duration
 		uses  bool
-	}{{domain.HeldBoxRunning, usedLately, true}, {domain.HeldBoxRunning, usedLately + time.Second, false}, {domain.HeldBoxAsleep, 0, false}} {
+	}{{domain.HeldBoxRunning, 5 * time.Minute, true}, {domain.HeldBoxRunning, 5*time.Minute + time.Second, false}, {domain.HeldBoxAsleep, 0, false}} {
 		h := commandPages(t, c.state, at.Add(c.after), done)
 		list := get(h, "/boxes", "text/html", "kai@example.com").Body.String()
 		page := get(h, "/boxes/api", "text/html", "kai@example.com").Body.String()

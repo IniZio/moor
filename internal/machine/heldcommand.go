@@ -45,24 +45,31 @@ func (h *holding) settleCommands(ctx context.Context) error {
 		if h.looked[e] {
 			continue
 		}
-		var got wire.BoxExecResult
-		err := tickCall(ctx, h.link, wire.KindBoxExecWait, wire.BoxExecWait{Fence: heldFence(e.Key), N: e.N}, &got)
-		var refused *wire.Error
-		switch {
-		case errors.As(err, &refused) && refused.Msg == wire.NoExec(string(domain.MainBox), e.N), err == nil && got.Gone:
-			err = h.endCommand(ctx, e, domain.CommandGone, 0)
-		case err == nil && got.Ended:
-			err = h.endCommand(ctx, e, domain.CommandEnded, got.ExitCode)
-		case errors.As(err, &refused):
-			continue
-		}
+		heard, err := h.askCommand(ctx, e)
 		if err != nil {
 			return fmt.Errorf("look at exec %d of Box %s: %w", e.N, e.Key, err)
 		}
 		if h.looked == nil {
 			h.looked = map[domain.BoxExec]bool{}
 		}
-		h.looked[e] = true
+		h.looked[e] = heard
 	}
 	return nil
+}
+
+// askCommand asks the runner how e stands and records its end. It is false when the runner refuses for now, as for a
+// Box that is not up yet.
+func (h *holding) askCommand(ctx context.Context, e domain.BoxExec) (bool, error) {
+	var got wire.BoxExecResult
+	err := tickCall(ctx, h.link, wire.KindBoxExecWait, wire.BoxExecWait{Fence: heldFence(e.Key), N: e.N}, &got)
+	var refused *wire.Error
+	switch {
+	case errors.As(err, &refused) && refused.Msg == wire.NoExec(string(domain.MainBox), e.N), err == nil && got.Gone:
+		return true, h.endCommand(ctx, e, domain.CommandGone, 0)
+	case errors.As(err, &refused):
+		return false, nil
+	case err == nil && got.Ended:
+		return true, h.endCommand(ctx, e, domain.CommandEnded, got.ExitCode)
+	}
+	return true, err
 }

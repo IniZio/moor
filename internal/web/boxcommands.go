@@ -59,7 +59,7 @@ func (s *server) commandStarted(ctx context.Context, req *mcp.CallToolRequest, t
 		c.Client = clientOf(req)
 	}
 	return s.besideCommand(ctx, tg, func(ctx context.Context, key domain.TaskID) error {
-		return s.deps.BoxCommands.StartBoxCommand(ctx, key, c) //nolint:wrapcheck // names what it did
+		return s.deps.BoxCommands.StartBoxCommand(ctx, key, c)
 	})
 }
 
@@ -79,7 +79,7 @@ func (s *server) commandSeen(ctx context.Context, tg execTarget, a execAsk, got 
 		if tg.kept != nil {
 			<-tg.kept
 		}
-		return s.deps.BoxCommands.EndBoxCommand(ctx, domain.BoxExec{Key: key, N: a.N}, phase, got.ExitCode, at) //nolint:wrapcheck // names what it did
+		return s.deps.BoxCommands.EndBoxCommand(ctx, domain.BoxExec{Key: key, N: a.N}, phase, got.ExitCode, at)
 	})
 }
 
@@ -150,53 +150,74 @@ type commandRow struct {
 // shownCommands is how many ended commands the page lists.
 const shownCommands = 10
 
-// commandsOf is what runs in the held Box of key and who used it lately, for "Here now", and its last ended commands.
-// sees says the reader may enter the Box, so reads the commands themselves. agent is the task "Here now" names already.
-func (s *server) commandsOf(ctx context.Context, key, agent domain.TaskID, runs, sees bool) (here []hereRow, ended []commandRow) {
+// heldCommands are the kept commands of the held Box of key, newest first, without their text unless sees, which says
+// the reader may enter the Box. A failed read shows none.
+func (s *server) heldCommands(ctx context.Context, key domain.TaskID, sees bool) []domain.BoxCommand {
 	if s.deps.BoxCommands == nil {
-		return nil, nil
+		return nil
 	}
 	all, err := s.deps.BoxCommands.BoxCommands(ctx, key)
 	if err != nil {
 		slog.Warn("the commands of a held Box not read", "box", key, "err", err)
-		return nil, nil
+		return nil
 	}
-	people := make([]domain.Person, len(all))
-	for i, c := range all {
-		people[i] = c.By
-		if !sees {
+	if !sees {
+		for i := range all {
 			all[i].Command = ""
 		}
 	}
-	names, listed := s.namesOf(ctx, people...), map[string]bool{"Task " + string(agent): true}
-	who := func(c domain.BoxCommand) string {
+	return all
+}
+
+// ranWords names who ran each of all to the reader.
+func (s *server) ranWords(ctx context.Context, all []domain.BoxCommand) []string {
+	people := make([]domain.Person, len(all))
+	for i, c := range all {
+		people[i] = c.By
+	}
+	names, out := s.namesOf(ctx, people...), make([]string, len(all))
+	for i, c := range all {
 		switch {
 		case c.Task != "":
-			return agentWords(c)
+			out[i] = agentWords(c)
 		case c.By == personOf(ctx):
-			return agentWords(c) + " for you"
-		}
-		return agentWords(c) + " for " + names.label(c.By)
-	}
-	for _, c := range all {
-		if c.Phase == domain.CommandRunning && runs {
-			here = append(here, hereRow{Who: who(c), Through: c.Command, State: "since " + when(c.StartedAt), Kind: "working"})
-			listed[who(c)] = true
+			out[i] = agentWords(c) + " for you"
+		default:
+			out[i] = agentWords(c) + " for " + names.label(c.By)
 		}
 	}
-	for _, c := range all {
+	return out
+}
+
+// commandsHere is a row for each of all that runs, then one for each who ran one lately and runs none now. The task
+// agent has a row of its own, so it gets none of the latter.
+func commandsHere(all []domain.BoxCommand, who []string, agent domain.TaskID, now time.Time) []hereRow {
+	var rows []hereRow
+	listed := map[string]bool{agentWords(domain.BoxCommand{Task: agent}): agent != ""}
+	for i, c := range all {
 		if c.Phase == domain.CommandRunning {
-			continue
-		}
-		if w := who(c); runs && !listed[w] && !c.EndedAt.Before(s.now().Add(-usedLately)) {
-			here = append(here, hereRow{Who: w, Through: c.Command, State: "last ran " + when(c.EndedAt), Kind: "queued"})
-			listed[w] = true
-		}
-		if len(ended) < shownCommands {
-			ended = append(ended, endedRow(c, who(c)))
+			rows = append(rows, hereRow{Who: who[i], Through: c.Command, State: "since " + when(c.StartedAt), Kind: "working"})
+			listed[who[i]] = true
 		}
 	}
-	return here, ended
+	for i, c := range all {
+		if !listed[who[i]] && !c.EndedAt.Before(now.Add(-usedLately)) {
+			rows = append(rows, hereRow{Who: who[i], Through: c.Command, State: "last ran " + when(c.EndedAt), Kind: "queued"})
+			listed[who[i]] = true
+		}
+	}
+	return rows
+}
+
+// endedCommands are the newest shownCommands of all that ended.
+func endedCommands(all []domain.BoxCommand, who []string) []commandRow {
+	var rows []commandRow
+	for i, c := range all {
+		if c.Phase != domain.CommandRunning && len(rows) < shownCommands {
+			rows = append(rows, endedRow(c, who[i]))
+		}
+	}
+	return rows
 }
 
 func endedRow(c domain.BoxCommand, who string) commandRow {

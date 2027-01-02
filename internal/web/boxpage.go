@@ -216,8 +216,12 @@ func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.Bo
 		seat = screenHand{Holder: cmp.Or(here.Screen.Name, string(p)), Yours: p == personOf(ctx)}
 	}
 	v.Here = append(v.Here, sshHereRows(ctx, here.SSH)...)
-	running, ended := s.commandsOf(ctx, key, b.Task, v.Row.Runs(), b.Allows(personOf(ctx), domain.ActEnter) == nil)
-	v.Here, v.Commands = append(v.Here, running...), ended
+	ran := s.heldCommands(ctx, key, b.Allows(personOf(ctx), domain.ActEnter) == nil)
+	who := s.ranWords(ctx, ran)
+	v.Commands = endedCommands(ran, who)
+	if v.Row.Runs() {
+		v.Here = append(v.Here, commandsHere(ran, who, b.Task, s.now())...)
+	}
 	if v.Row.Repo != "" {
 		v.Reach = append([]reachRow{{What: v.Row.Repo, From: "repository settings"}}, v.Reach...)
 	}
