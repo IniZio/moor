@@ -4,9 +4,9 @@
 //
 // Data shapes:
 //
-//   - Opening: the client's first resume frame (hello creates a session,
-//     resume finds one). Its proof is an ssh signature over proofContext, the
-//     session ID, the attach number (u64, big endian) and the Box name.
+//   - Transport: the relay writes resume.Banner, then reads the client's
+//     opening (hello creates a session, resume finds one) and checks its
+//     resume.Proof. A refusal is a close frame whose payload says why.
 //   - session: the public key and Box name recorded at create, the highest
 //     attach number accepted, how many transports are attached, and the awake
 //     time it has spent detached.
@@ -39,6 +39,7 @@ var (
 	ErrFull     = errors.New("too many sessions")
 	ErrReplayed = errors.New("attach number did not rise")
 	ErrRefused  = errors.New("proof refused")
+	errOpening  = errors.New("not an opening")
 )
 
 type Config struct {
@@ -68,6 +69,7 @@ type session struct {
 	attach   uint64
 	attached int
 	detached time.Duration
+	pumps    int
 }
 
 func New(cfg Config) *Relay {
@@ -106,14 +108,18 @@ func (r *Relay) Serve(ln net.Listener) error {
 
 type transport struct {
 	io.Reader
-	net.Conn
+	io.Writer
+	io.Closer
 }
 
-func (t transport) Read(p []byte) (int, error) { return t.Reader.Read(p) }
-
-// handle peeks the opening, then hands Attach the peeked bytes and the rest
-// of the connection, so Attach reads the opening itself.
+// handle writes the banner and peeks the opening, then hands Attach the
+// peeked bytes and the rest of the connection, so Attach reads the opening
+// itself and sends the relay's only once the proof has passed.
 func (r *Relay) handle(c net.Conn) {
+	if _, err := io.WriteString(c, resume.Banner); err != nil {
+		_ = c.Close()
+		return
+	}
 	var peeked bytes.Buffer
 	f, err := resume.ReadFrame(io.TeeReader(c, &peeked))
 	if err != nil {
@@ -127,10 +133,10 @@ func (r *Relay) handle(c net.Conn) {
 		_ = c.Close()
 		return
 	}
-	err = sess.s.Attach(transport{io.MultiReader(&peeked, c), c})
+	err = sess.s.Attach(transport{io.MultiReader(&peeked, c), c, c})
 	r.mu.Lock()
 	sess.attached--
-	if err == nil {
+	if err == nil || sess.pumps == 2 {
 		r.dropLocked(sess)
 	}
 	r.mu.Unlock()
@@ -140,13 +146,13 @@ func (r *Relay) handle(c net.Conn) {
 }
 
 func (r *Relay) admit(f resume.Frame) (*session, error) {
-	id, raw, err := parseOpening(f)
+	id, raw, err := resume.ReadOpening(f)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errOpening, err)
 	}
-	p, err := verifyProof(id, raw)
+	p, err := resume.CheckProof(id, raw)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	if f.Type == resume.TypeHello {
 		return r.create(id, p)
@@ -159,16 +165,16 @@ func (r *Relay) admit(f resume.Frame) (*session, error) {
 		return nil, ErrUnknown
 	case !bytes.Equal(sess.key, p.Key) || sess.box != p.Box:
 		return nil, ErrRefused
-	case p.N <= sess.attach:
+	case p.Attach <= sess.attach:
 		return nil, ErrReplayed
 	}
-	sess.attach = p.N
+	sess.attach = p.Attach
 	sess.attached++
 	sess.detached = 0
 	return sess, nil
 }
 
-func (r *Relay) create(id resume.ID, p proof) (*session, error) {
+func (r *Relay) create(id resume.ID, p resume.Proof) (*session, error) {
 	if err := r.roomFor(id); err != nil {
 		return nil, err
 	}
@@ -183,19 +189,30 @@ func (r *Relay) create(id resume.ID, p proof) (*session, error) {
 		return nil, err
 	}
 	s := resume.NewSession(id, resume.Config{Ping: Ping, Silence: Silence, Clock: r.cfg.Clock})
-	sess := &session{s: s, sshd: sshd, key: p.Key, box: p.Box, attach: p.N, attached: 1}
+	sess := &session{s: s, sshd: sshd, key: p.Key, box: p.Box, attach: p.Attach, attached: 1}
 	r.sessions[id] = sess
 	go func() {
 		_, _ = io.Copy(sshd, s)
 		if tc, ok := sshd.(*net.TCPConn); ok {
 			_ = tc.CloseWrite()
 		}
+		r.pumped(sess)
 	}()
 	go func() {
 		_, _ = io.Copy(s, sshd)
 		_ = s.Close()
+		r.pumped(sess)
 	}()
 	return sess, nil
+}
+
+// pumped counts a direction between the session and sshd that has ended.
+// With both ended, the session drops when its transport does, even if that
+// transport failed before the last ack.
+func (r *Relay) pumped(sess *session) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	sess.pumps++
 }
 
 func (r *Relay) roomFor(id resume.ID) error {

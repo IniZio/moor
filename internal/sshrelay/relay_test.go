@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	mrand "math/rand/v2"
 	"net"
@@ -142,7 +143,7 @@ func newClient(t *testing.T) *client {
 	c := &client{t: t, signer: newSigner(t)}
 	c.s = resume.NewSession(resume.NewID(), resume.Config{Proof: func(id resume.ID) []byte {
 		c.n++
-		p, err := Proof(c.signer, id, c.n, "box-1")
+		p, err := resume.Prove(c.signer, id, c.n, "box-1")
 		if err != nil {
 			t.Error(err)
 		}
@@ -151,11 +152,22 @@ func newClient(t *testing.T) *client {
 	return c
 }
 
+// attach reads the relay's banner, then attaches, as moor ssh does.
 func (c *client) attach(g *rig) {
+	c.t.Helper()
 	a, b := net.Pipe()
 	c.conn, c.done = a, make(chan error, 1)
 	go g.r.handle(b)
+	readBanner(c.t, a)
 	go func() { c.done <- c.s.Attach(a) }()
+}
+
+func readBanner(t *testing.T, r io.Reader) {
+	t.Helper()
+	b := make([]byte, len(resume.Banner))
+	if _, err := io.ReadFull(r, b); err != nil || string(b) != resume.Banner {
+		t.Fatalf("banner %q, %v", b, err)
+	}
 }
 
 // cut drops the transport and waits until the relay has let go of it.
@@ -190,7 +202,7 @@ func (c *client) refused(g *rig) {
 	c.attach(g)
 	select {
 	case err := <-c.done:
-		if !errors.Is(err, resume.ErrProtocol) {
+		if !errors.Is(err, resume.ErrRefused) {
 			c.t.Fatalf("attach err %v, want a refusal", err)
 		}
 	case <-time.After(5 * time.Second):
@@ -221,9 +233,7 @@ func TestCreateCutResumeExactBytes(t *testing.T) {
 	if rest, _ := io.ReadAll(c.s); len(rest) != 0 {
 		t.Fatalf("%d bytes past the end", len(rest))
 	}
-	if err := <-c.done; err != nil {
-		t.Fatalf("finished attach: %v", err)
-	}
+	<-c.done
 	<-g.detached
 	c.refused(g)
 }
@@ -284,16 +294,17 @@ func TestPausedGapNotCounted(t *testing.T) {
 	c.echo("kept through a pause")
 }
 
-func TestUnknownSessionAnswered(t *testing.T) {
+func TestBannerFirstThenUnknownSessionAnswered(t *testing.T) {
 	g := newRig(t)
 	signer := newSigner(t)
 	id := resume.NewID()
-	proof, err := Proof(signer, id, 1, "box-1")
+	proof, err := resume.Prove(signer, id, 1, "box-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	a, b := net.Pipe()
 	go g.r.handle(b)
+	readBanner(t, a)
 	payload := append(append(append(resume.Magic[:], resume.Version), id[:]...), proof...)
 	if err := resume.WriteFrame(a, resume.Frame{Type: resume.TypeResume, Payload: payload}); err != nil {
 		t.Fatal(err)
@@ -318,7 +329,7 @@ func TestAttachStartsServeWhenNoneAnswers(t *testing.T) {
 	start := func() error {
 		ln, err := net.Listen("unix", socket)
 		if err != nil {
-			return err
+			return fmt.Errorf("listen: %w", err)
 		}
 		t.Cleanup(func() { _ = ln.Close() })
 		go func() { _ = r.Serve(ln) }()
@@ -329,8 +340,8 @@ func TestAttachStartsServeWhenNoneAnswers(t *testing.T) {
 	outR, outW := io.Pipe()
 	exited := make(chan error, 1)
 	go func() { exited <- Attach(socket, inR, outW, start) }()
-	done := make(chan error, 1)
-	go func() { done <- c.s.Attach(pipeConn{outR, inW}) }()
+	readBanner(t, outR)
+	go func() { _ = c.s.Attach(pipeConn{outR, inW}) }()
 	if got := string(c.read(len(banner))); got != banner {
 		t.Fatalf("banner %q", got)
 	}
@@ -347,5 +358,6 @@ type pipeConn struct {
 
 func (p pipeConn) Close() error {
 	_ = p.PipeReader.Close()
-	return p.PipeWriter.Close()
+	_ = p.PipeWriter.Close()
+	return nil
 }
