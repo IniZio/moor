@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -12,9 +13,14 @@ import (
 	"time"
 )
 
-// fakeVsock stands in for cloud-hypervisor's hybrid vsock socket: it answers CONNECT to port 2375 and hands the
-// stream to serve, and refuses any other port as cloud-hypervisor does, by closing.
 func fakeVsock(t *testing.T, serve func(net.Conn)) string {
+	t.Helper()
+	return fakeVsockOn(t, dockerPort, serve)
+}
+
+// fakeVsockOn stands in for cloud-hypervisor's hybrid vsock socket: it answers CONNECT to port and hands the
+// stream to serve, and refuses any other port as cloud-hypervisor does, by closing.
+func fakeVsockOn(t *testing.T, port int, serve func(net.Conn)) string {
 	t.Helper()
 	sock := filepath.Join(t.TempDir(), "vsock.sock")
 	ln, err := net.Listen("unix", sock)
@@ -32,7 +38,7 @@ func fakeVsock(t *testing.T, serve func(net.Conn)) string {
 				defer func() { _ = c.Close() }()
 				r := bufio.NewReader(c)
 				line, _ := r.ReadString('\n')
-				if line != "CONNECT 2375\n" {
+				if line != fmt.Sprintf("CONNECT %d\n", port) {
 					return
 				}
 				_, _ = io.WriteString(c, "OK 1073741824\n")
