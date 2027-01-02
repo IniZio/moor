@@ -1,6 +1,7 @@
 #!/bin/sh
-# Adds this Linux computer to moor as a host: it puts moor-runner in ~/.local/bin, checks the host and asks you to
-# approve it in the browser. It needs curl, tar and sha256sum, and no root.
+# Adds this Linux computer to moor as a host, or updates the runner of one already added: it puts moor-runner in
+# ~/.local/bin, checks the host, and asks you to approve a new host in the browser. It needs curl, tar and sha256sum,
+# and no root.
 set -eu
 
 fail() {
@@ -35,7 +36,7 @@ mkdir -p "$dest" || fail "Could not make $dest."
 chmod 755 "$dir/moor-runner"
 mv "$dir/moor-runner" "$dest/moor-runner.new" && mv "$dest/moor-runner.new" "$dest/moor-runner" || fail "Could not put moor-runner in $dest."
 
-echo "Checking this host, then asking you to approve it in the browser."
+echo "Checking this host. A new host asks you to approve it in the browser, and one already added is updated in place."
 rm -rf "$dir"
 trap - EXIT
 exec "$dest/moor-runner" join -portal {{.Portal}}
