@@ -23,9 +23,6 @@ const podDockerPort = 2375
 // podReadyWait bounds how long an Up or a wake waits for a task's pod to be Ready.
 const podReadyWait = 5 * time.Minute
 
-// podRoomCheck is how often that wait reads whether a node has room for the pod.
-const podRoomCheck = 10 * time.Second
-
 // inPod says a call delegated to a pod's Docker adapter failed there.
 func inPod(err error) error {
 	if err != nil {
@@ -241,30 +238,6 @@ func (p *podHost) ensure(ctx context.Context, f wire.Fence, note func(phase, det
 		return fmt.Errorf("wait for pod %s: %w", s.Name(), err)
 	}
 	return nil
-}
-
-// waitReady waits for the pod of s. One no node has room for answers busy with a note that says so, so the portal keeps
-// the task waiting and sends the launch again, which finds the pod.
-func (p *podHost) waitReady(ctx context.Context, s kube.PodSpec, note func(phase, detail string)) error {
-	for end := time.Now().Add(podReadyWait); ; {
-		began := time.Now()
-		err := p.k.WaitReady(ctx, s.Name(), podRoomCheck)
-		if err == nil || ctx.Err() != nil {
-			return err //nolint:wrapcheck // ensure names the pod
-		}
-		st, stErr := p.state(ctx, s.Task)
-		switch {
-		case stErr != nil:
-			return errors.Join(err, stErr)
-		case st.pod != nil && st.pod.NoNode != "":
-			if note != nil {
-				note(domain.PhaseQueuedForMachine, "waits for room in the cluster: "+st.pod.NoNode)
-			}
-			return &wire.Error{Code: wire.CodeBusy, Msg: "no node of the cluster has room for the task's pod: " + st.pod.NoNode}
-		case time.Now().After(end), time.Since(began) < podRoomCheck/2:
-			return err //nolint:wrapcheck // ensure names the pod
-		}
-	}
 }
 
 // put creates the object of manifest when have is nil, and otherwise only relabels have when it names another launch.

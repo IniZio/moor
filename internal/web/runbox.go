@@ -144,9 +144,7 @@ func boxSteps(state domain.BoxState, label string, b boxTimeline, partMark domai
 	if b.startedFor != "" {
 		line.Log = append([]string{"Box started for: " + b.startedFor}, line.Log...)
 	}
-	if (state == domain.BoxAsleep || state == domain.BoxQueued) && b.detail != "" {
-		line.Log = append(line.Log, b.detail)
-	}
+	line.Log = append(line.Log, waitLog(state, b)...)
 	if state == domain.BoxStarting {
 		line.Dur = lasted(b.starting, now)
 	}
@@ -167,6 +165,14 @@ func boxSteps(state domain.BoxState, label string, b boxTimeline, partMark domai
 		out = append(out, stepView{Name: setupStepName, Mark: partMark, Dur: lasted(begin, now), Log: lines(live.detail)})
 	}
 	return out
+}
+
+// waitLog is what an asleep or a queued Box waits for, as its last row says.
+func waitLog(state domain.BoxState, b boxTimeline) []string {
+	if b.detail == "" || state != domain.BoxAsleep && state != domain.BoxQueued {
+		return nil
+	}
+	return []string{b.detail}
 }
 
 func boxLine(label string, s domain.BoxState, b boxTimeline) string {

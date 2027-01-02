@@ -28,6 +28,31 @@ func waitingFor(t *testing.T, pt *portal, id domain.TaskID) (reason, text string
 	return snap.Task.WaitingFor.Reason, snap.Task.WaitingFor.Text
 }
 
+// pageSaysHolder waits until the page of the task id says its Box waits, and for the slot of holder.
+func (r *waitRig) pageSaysHolder(t *testing.T, id, holder domain.TaskID) {
+	t.Helper()
+	var text string
+	eventually(t, 30*time.Second, "the task page says what it waits for", func() bool {
+		var reason string
+		reason, text = waitingFor(t, r.pt, id)
+		return reason == string(domain.WaitBoxSlot)
+	})
+	if !strings.Contains(text, "#"+string(holder)) {
+		t.Errorf("the page says %q, want the task that holds the slot named", text)
+	}
+	t.Logf("the page says %q", text)
+}
+
+// oneBoxFor fails the test when for d another number of Boxes than one runs, or the next one no longer waits.
+func (r *waitRig) oneBoxFor(t *testing.T, d time.Duration, waits func() bool) {
+	t.Helper()
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
+		if n := boxesUp(t, r.prefix); n != 1 || !waits() {
+			t.Fatalf("%d Boxes run after the restart and the second waits: %v, want one and true", n, waits())
+		}
+	}
+}
+
 // On a host of one slot three tasks run at once while none has a Box. The first Box takes the slot, the second task's
 // Box waits for it across a restart of the portal, and starts by itself once the first task ends.
 func TestTasksRunBesideOneBoxAndTheNextBoxWaitsAcrossAPortalRestart(t *testing.T) {
@@ -53,26 +78,13 @@ func TestTasksRunBesideOneBoxAndTheNextBoxWaitsAcrossAPortalRestart(t *testing.T
 		return len(rows) > 0 && rows[len(rows)-1] == domain.BoxQueued
 	}
 	eventually(t, time.Minute, "the second task's Box waiting", queued)
-	var text string
-	eventually(t, 30*time.Second, "the task page says what it waits for", func() bool {
-		var reason string
-		reason, text = waitingFor(t, r.pt, ids[1])
-		return reason == string(domain.WaitBoxSlot)
-	})
-	if !strings.Contains(text, "#"+string(ids[0])) {
-		t.Errorf("the page says %q, want the task that holds the slot named", text)
-	}
-	t.Logf("the page says %q", text)
+	r.pageSaysHolder(t, ids[1], ids[0])
 
 	r.pt.p.stop(t)
 	r.pt.start(t)
 	t.Cleanup(cancelAll)
 	eventually(t, time.Minute, "the machine linked again", func() bool { return machineState(t, r.pt, string(r.machine)) == "linked" })
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
-		if n := boxesUp(t, r.prefix); n != 1 || !queued() {
-			t.Fatalf("%d Boxes run after the restart and the second waits: %v, want one and true", n, queued())
-		}
-	}
+	r.oneBoxFor(t, 5*time.Second, queued)
 	_, err := r.svc.Cancel(context.Background(), ids[0])
 	must(t, err)
 	eventually(t, 3*time.Minute, "the second task's Box ready", func() bool {
@@ -82,13 +94,12 @@ func TestTasksRunBesideOneBoxAndTheNextBoxWaitsAcrossAPortalRestart(t *testing.T
 		return slices.Contains(boxRows(t, r.db, ids[1]), domain.BoxReady)
 	})
 	told := answers(playOut(t, second))
-	if len(told) != 1 || !strings.Contains(told[0].text, "waits for a free slot") {
-		t.Errorf("the agent's box_start answered %+v as the portal stopped, want what the Box waits for", told)
+	if len(told) != 1 {
+		t.Fatalf("the agent's box_start answered %+v as the portal stopped, want one answer", told)
 	}
+	wantText(t, "box_start as the portal stopped", told[0], "waits for a free slot")
 	again := callTool(t, mcpEndpoint(r.pt, ids[1]), taskToken(t, ids[1]), "box_start", map[string]any{"name": "main"})
-	if !strings.HasPrefix(again, "main already running") && !strings.HasPrefix(again, "main ready in") {
-		t.Errorf("box_start once the Box is up answered %q", again)
-	}
+	wantText(t, "box_start once the Box is up", answer{text: again}, "^main (already running|ready in)")
 	t.Logf("box_start answered %+v, then %q; the Box rows are %v", told, again, boxRows(t, r.db, ids[1]))
 	for _, id := range ids {
 		_, err := r.svc.Cancel(context.Background(), id)

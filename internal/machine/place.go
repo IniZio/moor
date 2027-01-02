@@ -69,22 +69,6 @@ func (h *holding) launch(ctx context.Context, t domain.Task) {
 	h.inFlight(t.ID, func() { h.start(ctx, t) })
 }
 
-// inFlight runs do beside the tick unless a start of the task runs already from this link.
-func (h *holding) inFlight(id domain.TaskID, do func()) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.starting[id] {
-		return
-	}
-	h.starting[id] = true
-	h.wg.Go(func() {
-		do()
-		h.mu.Lock()
-		delete(h.starting, id)
-		h.mu.Unlock()
-	})
-}
-
 // start sends task.start and reports what the runner answered. A start the runner refused or failed
 // is a part that did not start. One cut short by the link, or one a runner about to update answered busy, is left as it
 // is: the task stays starting and the next tick sends the same fence again, which the runner joins.

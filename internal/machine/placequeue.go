@@ -120,3 +120,19 @@ func (h *holding) noteWaits(ctx context.Context, q *queueRead, p domain.Placemen
 		}
 	}
 }
+
+// inFlight runs do beside the tick unless a start of the task runs already from this link.
+func (h *holding) inFlight(id domain.TaskID, do func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.starting[id] {
+		return
+	}
+	h.starting[id] = true
+	h.wg.Go(func() {
+		do()
+		h.mu.Lock()
+		delete(h.starting, id)
+		h.mu.Unlock()
+	})
+}

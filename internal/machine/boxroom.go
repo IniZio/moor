@@ -293,62 +293,84 @@ func (h *holding) wakeableByBox(ctx context.Context, m domain.Machine) ([]wakeLi
 	boxWakes := h.takeBoxes(ctx, m)
 	h.room.mu.Lock()
 	defer h.room.mu.Unlock()
-	if err := h.seed(ctx); err != nil {
-		return nil, domain.Room{}, err
-	}
-	if h.room.listed == nil {
-		if _, err := h.relist(ctx); err != nil {
-			return nil, domain.Room{}, err
-		}
-	}
-	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
-	if err != nil {
-		return nil, domain.Room{}, fmt.Errorf("tasks on the host: %w", err)
-	}
-	held, err := h.heldOn(ctx)
+	on, u, err := h.passUse(ctx)
 	if err != nil {
 		return nil, domain.Room{}, err
 	}
-	u := useOf(on, h.room.listed, held, h.room.granted)
-	updating := m.Update.State == domain.UpdateUpdating
 	r := domain.Room{
-		ByBox: true, Slots: h.slotsOf(m), Taken: u.taken, Holders: u.holders, Boxes: u.boxes, Updating: updating,
+		ByBox: true, Slots: h.slotsOf(m), Taken: u.taken, Holders: u.holders, Boxes: u.boxes,
+		Updating: m.Update.State == domain.UpdateUpdating,
 		Draining: !m.DrainingSince.IsZero(), Proto: h.proto, Typed: h.c.cfg.Lock != nil,
 	}
-	var ws, out []wakeLine
-	for _, t := range on {
-		if w, ok := h.endedLine(ctx, t); ok {
-			ws = append(ws, w)
+	var out []wakeLine
+	shut := r.Updating || !m.RevokedAt.IsZero()
+	for _, w := range append(h.endedLines(ctx, on), boxWakes...) {
+		if h.fitWake(&r, u, w, shut) {
+			out = append(out, w)
+		} else if w.box != "" {
+			h.noteQueued(ctx, w.t, fullHost("No free slot to wake Box "+string(w.box)+".", cmp.Or(m.Name, string(m.ID)), r)+" This task starts once a slot is free.")
 		}
 	}
-	for _, w := range append(ws, boxWakes...) {
-		paused := h.boxesListed(w.t.ID, pausedBoxes)
-		adds := u.wakeAdds(w, paused)
-		if updating || !m.RevokedAt.IsZero() || adds > 0 && (r.Wake != nil || r.Taken+adds > r.Slots) {
-			if r.Wake == nil && adds > 0 {
-				r.Wake = &domain.QueuedTask{ID: w.t.ID, Slots: adds}
-			}
-			if w.box != "" {
-				h.noteQueued(ctx, w.t, fullHost("No free slot to wake Box "+string(w.box)+".", cmp.Or(m.Name, string(m.ID)), r)+" This task starts once a slot is free.")
-			}
-			continue
-		}
-		for _, k := range wakeKeys(w, paused) {
-			h.grant(k)
-		}
-		if adds > 0 && w.box == "" && !slices.Contains(r.Holders, w.t.ID) {
-			r.Holders = append(slices.Clone(r.Holders), w.t.ID)
-		}
-		r.Taken += adds
-		out = append(out, w)
-	}
-	if updating || !m.RevokedAt.IsZero() {
-		r.Wake = nil
-	} else {
+	if !shut {
 		r.Free = max(r.Slots-r.Taken, 0)
 	}
 	h.room.wakeWaits, h.room.seen = r.Wake != nil, h.room.given
 	return out, r, nil
+}
+
+// passUse is the host's tasks and the slots taken, from the listing this pass already read.
+func (h *holding) passUse(ctx context.Context) ([]domain.Task, boxUse, error) {
+	if err := h.seed(ctx); err != nil {
+		return nil, boxUse{}, err
+	}
+	if h.room.listed == nil {
+		if _, err := h.relist(ctx); err != nil {
+			return nil, boxUse{}, err
+		}
+	}
+	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
+	if err != nil {
+		return nil, boxUse{}, fmt.Errorf("tasks on the host: %w", err)
+	}
+	held, err := h.heldOn(ctx)
+	if err != nil {
+		return nil, boxUse{}, err
+	}
+	return on, useOf(on, h.room.listed, held, h.room.granted), nil
+}
+
+func (h *holding) endedLines(ctx context.Context, on []domain.Task) []wakeLine {
+	var out []wakeLine
+	for _, t := range on {
+		if w, ok := h.endedLine(ctx, t); ok {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// fitWake takes the slots of w in r when they fit. The first that does not is the one r waits for, which later ones do
+// not pass.
+func (h *holding) fitWake(r *domain.Room, u boxUse, w wakeLine, shut bool) bool {
+	paused := h.boxesListed(w.t.ID, pausedBoxes)
+	adds := u.wakeAdds(w, paused)
+	switch {
+	case shut:
+		return false
+	case adds > 0 && (r.Wake != nil || r.Taken+adds > r.Slots):
+		if r.Wake == nil {
+			r.Wake = &domain.QueuedTask{ID: w.t.ID, Slots: adds}
+		}
+		return false
+	}
+	for _, k := range wakeKeys(w, paused) {
+		h.grant(k)
+	}
+	if adds > 0 && w.box == "" && !slices.Contains(r.Holders, w.t.ID) {
+		r.Holders = append(slices.Clone(r.Holders), w.t.ID)
+	}
+	r.Taken += adds
+	return true
 }
 
 func (h *holding) boxesListed(id domain.TaskID, in func(wire.ListedTask) []domain.BoxName) []domain.BoxName {

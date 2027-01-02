@@ -303,11 +303,14 @@ func (h *holding) sideRefusal(ctx context.Context, t domain.Task, name domain.Bo
 	return h.noRoomFor(ctx, t, name)
 }
 
+// roomSettled tells a Box whose slot is its task's, or was given before its start came here.
+func (h *holding) roomSettled(name domain.BoxName) bool { return name == domain.MainBox || h.byBox() }
+
 // noRoomFor is why the machine has no slot for a Box of t that does not run yet, empty when it has one: a Box inside
 // what its task holds takes no more, and one beyond it needs a free slot. The main Box runs in its task's slot. A machine
 // whose update is out starts no Box until its next link, which the ask waits for.
 func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxName) (string, error) {
-	if name == domain.MainBox || h.byBox() {
+	if h.roomSettled(name) {
 		return "", nil
 	}
 	var listed wire.TaskListReply
