@@ -310,6 +310,15 @@ func (r *Runner) job(task string) *job {
 
 // held is the task as the host shows it, false when the host has none of its containers.
 func (r *Runner) held(ctx context.Context, task string) (Held, bool, error) {
+	if l, ok := r.cfg.Host.(Lookuper); ok {
+		some, err := l.Lookup(ctx, task)
+		if err != nil {
+			return Held{}, false, fmt.Errorf("runner: %w", err)
+		}
+		if h, ok := heldOf(some, task); ok {
+			return h, true, nil
+		}
+	}
 	all, err := r.list(ctx)
 	if err != nil {
 		return Held{}, false, err

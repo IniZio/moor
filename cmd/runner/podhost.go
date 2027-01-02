@@ -449,6 +449,10 @@ func (p *podHost) List(ctx context.Context) ([]runner.Held, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
 	}
+	return p.heldIn(ctx, all, order)
+}
+
+func (p *podHost) heldIn(ctx context.Context, all map[string]podState, order []string) ([]runner.Held, error) {
 	var out []runner.Held
 	for _, task := range order {
 		st := all[task]
