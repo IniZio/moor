@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -20,6 +21,38 @@ const (
 	defaultRows = 20
 	maxRows     = 100
 )
+
+// foldRows leaves out the rows a newer one tells again: of one tool call's rows, and of those a setup line sends while it
+// runs, only the newest stays, under its own number, so a read after any row still shows all that came since.
+func foldRows(rows []domain.EventRow) []domain.EventRow {
+	keys, newest, setups := make([]string, len(rows)), map[string]int{}, 0
+	for i, r := range rows {
+		switch phase, _ := phaseOf(r); {
+		case r.Kind == domain.KindTool:
+			keys[i] = toolKey(r)
+		case phase == domain.PhaseSetupRunning:
+			keys[i] = "setup " + strconv.Itoa(setups)
+		case r.Kind == domain.KindBox, phase == domain.PhaseSetup, phase == domain.PhaseSetupFailed:
+			setups++
+		}
+		newest[keys[i]] = i
+	}
+	var out []domain.EventRow
+	for i, r := range rows {
+		if keys[i] == "" || newest[keys[i]] == i {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func toolKey(r domain.EventRow) string {
+	var d domain.ToolData
+	if json.Unmarshal(r.Data, &d) != nil || d.ID == "" {
+		return ""
+	}
+	return "tool " + d.ID
+}
 
 // windowOf picks the rows a read shows. After 0 it gives the newest limit rows and how many older ones it left out.
 // Otherwise it gives the first limit rows past after and how many more follow.
@@ -103,8 +136,16 @@ func rowParts(r domain.EventRow, whole bool) (head, body string) {
 // what the call was given.
 var wholeReaders = map[domain.EventKind]func(json.RawMessage) (string, string){
 	domain.KindTool: rowFrom(func(d domain.ToolData) (string, string) {
-		return d.Name + " " + d.Status, strings.TrimSpace(d.Title + "\n" + d.Detail)
+		return toolHead(d), strings.TrimSpace(d.Title + "\n" + d.Detail)
 	}),
+}
+
+func toolHead(d domain.ToolData) string {
+	head := d.Name + " " + d.Status
+	if took := d.Ended.Sub(d.Started).Round(time.Second); !d.Started.IsZero() && took > 0 {
+		head += " after " + took.String()
+	}
+	return head
 }
 
 // rowReaders say what moor says of a row of each kind and what words were written into it.
@@ -124,7 +165,7 @@ var rowReaders = map[domain.EventKind]func(json.RawMessage) (string, string){
 	domain.KindPublished: rowFrom(func(d domain.PublishedData) (string, string) {
 		return d.OutputName() + fmt.Sprintf(" version %d", d.Version), d.Line
 	}),
-	domain.KindTool: rowFrom(func(d domain.ToolData) (string, string) { return d.Name + " " + d.Status, d.Title }),
+	domain.KindTool: rowFrom(func(d domain.ToolData) (string, string) { return toolHead(d), d.Title }),
 	domain.KindPlan: rowFrom(func(d domain.PlanData) (string, string) {
 		lines := make([]string, len(d.Entries))
 		for i, e := range d.Entries {

@@ -106,8 +106,8 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 			}
 			var got wire.BoxAnswer
 			if why == "" {
-				if err := json.Unmarshal(body, &got); err != nil {
-					return nil, nil, fmt.Errorf("read the Box start: %w", err)
+				if got, err = s.startAnswer(ctx, t.task, name, body); err != nil {
+					return nil, nil, err
 				}
 			}
 			return startText(name, got, why, time.Since(began), s.bareBox(ctx, t.task)), nil, nil
@@ -122,7 +122,7 @@ func (s *server) goesOnText(ctx context.Context, id domain.TaskID, name domain.B
 			return string(name) + " has not started yet. " + v.Line() + again
 		}
 	}
-	return string(name) + " is still starting: its setup goes on." + again
+	return stillStarting(name, s.setupTold(ctx, id, name))
 }
 
 // startAtLink asks for the start of Box name and gives the answer, or why there is none. goesOn is true when the call
@@ -143,10 +143,82 @@ func (s *server) startAtLink(ctx context.Context, req *mcp.CallToolRequest, id d
 	tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "Box "+string(name)+" starting", func() {
 		var cut bool
 		body, why, cut = s.atLink(waited, id, boxAsk{method: http.MethodPost, name: name, query: query, body: ask, here: s.startHere})
-		why = cutLine(why, cut, "box_start it again\n")
+		why = cutLine(why, cut, fmt.Sprintf("A start under way goes on. Call box_start with the name %s again to wait for it.\n", name))
 	})
 	goesOn := why != "" && (waited.Err() != nil || s.stopping()) && ctx.Err() == nil
 	return body, why, goesOn
+}
+
+func (s *server) startAnswer(ctx context.Context, id domain.TaskID, name domain.BoxName, body []byte) (wire.BoxAnswer, error) {
+	var got wire.BoxAnswer
+	if err := json.Unmarshal(body, &got); err != nil {
+		return got, fmt.Errorf("read the Box start: %w", err)
+	}
+	if got.Box == wire.BoxRunning && got.Setup == nil {
+		got.Setup = s.setupTold(ctx, id, name)
+	}
+	return got, nil
+}
+
+// setupTold is how the setup of the last start of Box name went as the task's rows tell it, nil when they do not. The link
+// that ran a start forgets it when the host links again, as on a deploy, and its rows stay.
+func (s *server) setupTold(ctx context.Context, id domain.TaskID, name domain.BoxName) *wire.BoxSetup {
+	rows, err := s.eventsAfter(ctx, id, 0)
+	if err != nil {
+		slog.Warn("how a setup went was not read", "task", id, "box", name, "err", err)
+		return nil
+	}
+	return setupIn(rows, name)
+}
+
+func stillStarting(name domain.BoxName, setup *wire.BoxSetup) string {
+	stands := "its setup goes on"
+	if setup != nil && setup.Failed == "" {
+		stands = fmt.Sprintf("its setup worked, it took %s, and moor still readies the Box", setup.Took.Round(time.Second))
+	}
+	return fmt.Sprintf("%s is still starting: %s. Call box_start with the name %s again to wait for it.\n", name, stands, name)
+}
+
+// setupIn reads a note as of the Box whose start came last, as the task page does.
+func setupIn(rows []domain.EventRow, name domain.BoxName) *wire.BoxSetup {
+	var got *wire.BoxSetup
+	var began time.Time
+	mine := false
+	for _, r := range rows {
+		if of, ok := startingBox(r); ok {
+			if mine = of == name; mine {
+				got, began = nil, r.At
+			}
+			continue
+		}
+		switch phase, detail := phaseOf(r); {
+		case !mine:
+		case phase == domain.PhaseBox:
+			began = r.At
+		case phase == domain.PhaseSetup:
+			got = &wire.BoxSetup{Took: r.At.Sub(began)}
+		case phase == domain.PhaseSetupFailed:
+			got = &wire.BoxSetup{Took: r.At.Sub(began), Failed: detail}
+		}
+	}
+	return got
+}
+
+func startingBox(r domain.EventRow) (domain.BoxName, bool) {
+	var d domain.BoxData
+	if r.Kind != domain.KindBox || json.Unmarshal(r.Data, &d) != nil || d.State != domain.BoxStarting {
+		return "", false
+	}
+	name, err := domain.ParseBoxName(d.Name)
+	return name, err == nil
+}
+
+func phaseOf(r domain.EventRow) (phase, detail string) {
+	var d domain.NoteData
+	if r.Kind != domain.KindNote || json.Unmarshal(r.Data, &d) != nil {
+		return "", ""
+	}
+	return domain.NotePhase(d.Text)
 }
 
 // bareBox tells whether the task's Boxes hold no checkout of a repository, false when the task does not read.

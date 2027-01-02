@@ -249,7 +249,7 @@ func jsonOf(v boxRowView) jsonBox {
 	return jsonBox{ID: v.ID, Name: v.Name, Owner: string(v.Key), Task: task, Title: v.Title, StartedBy: string(v.Key), StartedByLogin: v.Login, State: v.State, Host: v.Host, SSH: v.SSH(), SleepAfter: v.SleepAfter, Repository: v.Repo, Note: v.Note}
 }
 
-// boxesSeen is the list GET /api/boxes and the box_list tool both answer with: the Boxes the person may see, each with its
+// boxesSeen is the list GET /api/boxes answers with: the Boxes the person may see, each with its
 // task, its host and the name to ssh into it.
 func (s *server) boxesSeen(ctx context.Context) (map[string]any, error) {
 	rows, err := s.boxRows(ctx)

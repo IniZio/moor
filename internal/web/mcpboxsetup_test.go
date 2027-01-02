@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -67,5 +69,47 @@ func checkSetupAnswer(t *testing.T, setup wire.BoxSetup, want string, wantErr bo
 	close(b.done)
 	if text, isErr := textOf(t, cs, boxStartCall()); text != want || isErr != wantErr {
 		t.Errorf("error %v, text %q, want error %v, text %q", isErr, text, wantErr, want)
+	}
+}
+
+// A host that links again, as on a deploy, forgets how a setup went, and the task's rows still tell it.
+func TestBoxStartTellsHowTheSetupWentFromTheTasksRowsWhenTheHostForgot(t *testing.T) {
+	at := time.Date(2027, 1, 2, 16, 36, 8, 0, time.UTC)
+	note := func(after time.Duration, phase, detail string) domain.EventRow {
+		data, _ := json.Marshal(domain.NoteData{Text: domain.NoteText(phase, detail)})
+		return domain.EventRow{At: at.Add(after), Kind: domain.KindNote, Data: data}
+	}
+	up := []domain.EventRow{boxRowOf(1, "", domain.BoxStarting), note(0, domain.PhaseBox, "")}
+	worked := slices.Concat(up, []domain.EventRow{note(155*time.Second, domain.PhaseSetup, "make setup")})
+	failed := slices.Concat(up, []domain.EventRow{note(time.Minute, domain.PhaseSetupFailed, "make setup\nE: no package left-pad")})
+	again := slices.Concat(worked, []domain.EventRow{boxRowOf(4, "", domain.BoxStarting)})
+	other := slices.Concat(up, []domain.EventRow{boxRowOf(3, "web", domain.BoxStarting), note(time.Minute, domain.PhaseSetup, "make setup")})
+	for name, c := range map[string]struct {
+		rows  []domain.EventRow
+		going bool
+		want  string
+		isErr bool
+	}{
+		"worked":           {worked, false, "main already running, /workspace\nIts setup worked, it took 2m35s.\n", false},
+		"failed":           {failed, false, "main runs, but its setup failed, its last lines:\nmake setup\nE: no package left-pad\n", true},
+		"started again":    {again, false, "main already running, /workspace\n", false},
+		"another Box's":    {other, false, "main already running, /workspace\n", false},
+		"worked, still on": {worked, true, "main is still starting: its setup worked, it took 2m35s, and moor still readies the Box. Call box_start with the name main again to wait for it.\n", false},
+	} {
+		done := make(chan struct{})
+		if !c.going {
+			close(done)
+		}
+		b := afterBoxes{&fakeBoxes{}, done, wire.BoxAnswer{Box: wire.BoxRunning, Tree: "/workspace"}}
+		h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret", BoxWait: 50 * time.Millisecond}, Deps{
+			Boxes: b, TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{},
+			Terms: holderTerms{}, Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Running}, rows: c.rows},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text, isErr := callTool(t, timedServer(t, h), "box_start", map[string]any{"name": "main"}); text != c.want || isErr != c.isErr {
+			t.Errorf("%s: error %v, %q, want %v, %q", name, isErr, text, c.isErr, c.want)
+		}
 	}
 }
