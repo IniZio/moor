@@ -73,6 +73,7 @@ function start(el, signal) {
     s.binaryType = 'arraybuffer';
     ws = s;
     let ended = false;
+    const openedAt = Date.now();
     s.onopen = () => cursor(true);
     s.onmessage = (e) => {
       if (e.data instanceof ArrayBuffer) {
@@ -84,6 +85,7 @@ function start(el, signal) {
       notice(m);
     };
     s.onclose = (e) => {
+      console.warn('terminal websocket closed: code ' + e.code + ', reason "' + e.reason + '", open ' + (Date.now() - openedAt) + ' ms');
       if (ws !== s) return;
       ws = null;
       cursor(false);

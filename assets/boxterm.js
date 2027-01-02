@@ -101,6 +101,7 @@ moor.behaviour('boxterm', (w) => {
       const q = new URLSearchParams({ box, cols: term.cols, rows: term.rows });
       const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + w.dataset.shell + '?' + q);
       ws.binaryType = 'arraybuffer';
+      const openedAt = Date.now();
       ws.onopen = () => say('Starting a shell…');
       s.ws = ws;
       early = [];
@@ -128,6 +129,7 @@ moor.behaviour('boxterm', (w) => {
         }
       };
       ws.onclose = (e) => {
+        console.warn('box shell websocket closed: code ' + e.code + ', reason "' + e.reason + '", open ' + (Date.now() - openedAt) + ' ms');
         if (s.ws !== ws || s.stop) return;
         term.write('\x1b[?25l');
         if (moving || (!why && e.code === 1006)) {
