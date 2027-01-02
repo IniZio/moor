@@ -45,6 +45,16 @@ type BoxStore interface {
 	MoveBox(ctx context.Context, key domain.TaskID, from, to domain.HeldBoxState, reason string, at time.Time) error
 	// AllBoxes lists every held Box, by owner then name.
 	AllBoxes(ctx context.Context) ([]domain.Box, error)
+	// StartBoxCommand keeps c as running in the Box, and of the Box's ended commands the newest alone.
+	StartBoxCommand(ctx context.Context, key domain.TaskID, c domain.BoxCommand) error
+	// EndBoxCommand records how a running command ended, and changes no other.
+	EndBoxCommand(ctx context.Context, e domain.BoxExec, phase domain.CommandPhase, code int, at time.Time) error
+	// BoxCommands lists the Box's kept commands, newest first.
+	BoxCommands(ctx context.Context, key domain.TaskID) ([]domain.BoxCommand, error)
+	// BoxesUsed gives the command of each Box that runs, or else the newest that ended at since or later.
+	BoxesUsed(ctx context.Context, since time.Time) (map[domain.TaskID]domain.BoxCommand, error)
+	// UnendedBoxCommands lists the commands started before before that read as running in the running Boxes on the host.
+	UnendedBoxCommands(ctx context.Context, host domain.RunnerID, before time.Time) ([]domain.BoxExec, error)
 	// QueuedIn lists the queued tasks started in a Box on the host, oldest first.
 	QueuedIn(ctx context.Context, host domain.RunnerID) ([]domain.Task, error)
 }
@@ -68,6 +78,9 @@ func RunBoxes(t *testing.T, fresh func(t *testing.T) BoxStore) {
 		{"a Box keeps its newest use", boxUse},
 		{"a Box keeps the newest note of each phase", boxNotes},
 		{"a Box takes no note from a host it is not on", boxNotesOfAnotherHost},
+		{"a Box's command runs until its one end", boxCommandEnds},
+		{"a Box keeps its newest commands and every one that runs", boxCommandsKept},
+		{"a Box is used by its running command, else its last", boxesUsed},
 		{"two claims of one Box give it to one task", boxClaimedOnce},
 		{"a Box not running or asleep is not claimed", boxClaimNeedsARunningBox},
 		{"only the task that has a Box frees it", boxFreedByItsTask},

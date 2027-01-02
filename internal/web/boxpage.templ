@@ -17,6 +17,7 @@ templ boxPageScreen(p page, v boxPageView) {
 		<div class="mo-box-page" id="boxlive">
 			<div class="mo-box-side">
 				@hereTable(v.Here)
+				@commandsTable(v.Commands)
 				@happenedTable(v.Happened)
 				@boxTasksTable(v.Tasks)
 				@reachTable(v.Reach)
@@ -82,7 +83,9 @@ templ hereTable(rows []hereRow) {
 				<tr>
 					<td data-part="title" data-truncate>
 						<span class="os-table-title" data-strong><span class="os-table-title-text">{ h.Who }</span></span>
-						<span class="mo-box-via">{ h.Through }</span>
+						if h.Through != "" {
+							<span class="mo-box-via" title={ h.Through }>{ h.Through }</span>
+						}
 					</td>
 					<td class="mo-st-state" data-part="meta" data-kind="muted">
 						<span class="mo-st-cell">
@@ -94,6 +97,40 @@ templ hereTable(rows []hereRow) {
 			}
 		</tbody>
 	</table>
+}
+
+templ commandsTable(rows []commandRow) {
+	if len(rows) > 0 {
+		<h2 class="mo-box-head">Last commands</h2>
+		<table class="os-table mo-st-machines" data-rows="lined" data-density="compact" aria-label="Last commands">
+			<colgroup><col/><col width="120"/><col width="120"/></colgroup>
+			<thead><tr><th scope="col">Command, who</th><th scope="col">When, took</th><th scope="col">Result</th></tr></thead>
+			<tbody>
+				for _, c := range rows {
+					<tr>
+						<td data-part="title" data-truncate>
+							if c.Command != "" {
+								<span class="os-table-title" title={ c.Command }><span class="os-table-title-text mo-mono">{ c.Command }</span></span>
+								<span class="mo-box-via">{ c.Who }</span>
+							} else {
+								<span class="os-table-title"><span class="os-table-title-text">{ c.Who }</span></span>
+							}
+						</td>
+						<td data-part="meta" data-kind="muted">
+							{ c.When }
+							<span class="mo-box-via">{ c.Took }</span>
+						</td>
+						<td class="mo-st-state" data-part="meta" data-kind="muted">
+							<span class="mo-st-cell">
+								@stateGlyph(c.Kind, "")
+								<span class="mo-st-state-word">{ c.Result }</span>
+							</span>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
 }
 
 templ happenedTable(rows []happenedRow) {

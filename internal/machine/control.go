@@ -185,6 +185,8 @@ type holding struct {
 	takes sync.Mutex
 	// settling holds each held Box a make or a delete is under way for on this link.
 	settling map[domain.TaskID]bool
+	// looked holds each command of a held Box the runner told this link of when asked. Only the tick reads it.
+	looked map[domain.BoxExec]bool
 	// saves holds each launch whose session save began on this link, true while it runs.
 	sessionSaves map[wire.Fence]bool
 	sessions     map[domain.TaskID]wire.TaskWatchLine

@@ -78,6 +78,7 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 		return
 	}
 	defer func() { _ = st.Close() }()
+	defer s.openedShell(r.Context(), id, name)()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	go func() {

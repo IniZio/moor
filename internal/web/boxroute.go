@@ -223,7 +223,7 @@ func (s *server) startHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
 	var in struct{ Reason string }
 	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in)
-	out, err := s.deps.Boxes.EnsureBox(r.Context(), id, name, fresh, startReason(in.Reason))
+	out, err := s.deps.Boxes.EnsureBox(r.Context(), id, name, fresh, commandLine(in.Reason))
 	if err != nil {
 		s.boxError(w, r, id, err)
 		return
@@ -232,8 +232,8 @@ func (s *server) startHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 	writeJSON(w, http.StatusOK, out)
 }
 
-// startReason is the command the desk says started the Box, on one line of at most 120 characters.
-func startReason(s string) string {
+// commandLine is a command as the pages show it, on one line of at most 120 characters.
+func commandLine(s string) string {
 	r := []rune(strings.Join(strings.Fields(strings.Map(func(c rune) rune {
 		if unicode.IsControl(c) {
 			return ' '

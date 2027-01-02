@@ -46,6 +46,8 @@ type boxPageView struct {
 	Here  []hereRow
 	Tasks []boxTaskRow
 	Reach []reachRow
+	// Commands are the last commands that ended in a held Box, newest first.
+	Commands []commandRow
 	// Happened is the newest of each note of a held Box, newest first.
 	Happened []happenedRow
 	// Refused is what the Box's proxy refused that nobody decided, for its maker alone.
@@ -56,7 +58,8 @@ type boxPageView struct {
 	Stamp string
 }
 
-// hereRow is one who is in the Box now: a task's agent, a person holding its screen, or a person with ssh open into it.
+// hereRow is one who is in the Box now: a task's agent, a person holding its screen, a person with ssh or a Shell tab
+// open into it, or a command that runs in it.
 type hereRow struct {
 	Who, Through, State, Kind string
 }
@@ -168,7 +171,7 @@ func (s *server) boxPageOf(ctx context.Context, ref string) (boxPageView, error)
 		s.taskBoxPage(ctx, &v, tasks)
 	}
 	v.Refused = s.boxRefused(ctx, v)
-	v.Stamp = stampOf([]any{v.Here, v.Happened, v.Refused, v.Screen, v.Shell})
+	v.Stamp = stampOf([]any{v.Here, v.Commands, v.Happened, v.Refused, v.Screen, v.Shell})
 	return v, nil
 }
 
@@ -213,6 +216,8 @@ func (s *server) heldPage(ctx context.Context, v *boxPageView, tasks []domain.Bo
 		seat = screenHand{Holder: cmp.Or(here.Screen.Name, string(p)), Yours: p == personOf(ctx)}
 	}
 	v.Here = append(v.Here, sshHereRows(ctx, here.SSH)...)
+	running, ended := s.commandsOf(ctx, key, b.Task, v.Row.Runs(), b.Allows(personOf(ctx), domain.ActEnter) == nil)
+	v.Here, v.Commands = append(v.Here, running...), ended
 	if v.Row.Repo != "" {
 		v.Reach = append([]reachRow{{What: v.Row.Repo, From: "repository settings"}}, v.Reach...)
 	}
@@ -337,7 +342,7 @@ func (s *server) hereHere(w http.ResponseWriter, _ *http.Request, key domain.Tas
 	writeJSON(w, http.StatusOK, s.hereLocal(key))
 }
 
-// sshHereRows is one row per person and Box among open, in the order they first opened it.
+// sshHereRows is one row per person and Box with ssh among open, and one per Shell tab, in the order they were opened.
 func sshHereRows(ctx context.Context, open []conversation.SSHSession) []hereRow {
 	type seat struct {
 		p   domain.Person
@@ -345,15 +350,20 @@ func sshHereRows(ctx context.Context, open []conversation.SSHSession) []hereRow 
 	}
 	var order []seat
 	count, names := map[seat]int{}, map[seat]string{}
+	var shells []hereRow
 	for _, o := range open {
-		k := seat{o.Person, o.Box}
+		k, name := seat{o.Person, o.Box}, cmp.Or(yourName(o.Person == personOf(ctx)), o.Name, string(o.Person))
+		if o.Shell {
+			shells = append(shells, hereRow{Who: name, Through: "Shell tab · " + string(o.Box), State: "since " + when(o.Since), Kind: "working"})
+			continue
+		}
 		if count[k] == 0 {
 			order = append(order, k)
-			names[k] = cmp.Or(yourName(o.Person == personOf(ctx)), o.Name, string(o.Person))
+			names[k] = name
 		}
 		count[k]++
 	}
-	rows := make([]hereRow, 0, len(order))
+	rows := make([]hereRow, 0, len(order)+len(shells))
 	for _, k := range order {
 		state := "has ssh open"
 		if n := count[k]; n > 1 {
@@ -361,7 +371,7 @@ func sshHereRows(ctx context.Context, open []conversation.SSHSession) []hereRow 
 		}
 		rows = append(rows, hereRow{Who: names[k], Through: "ssh · " + string(k.box), State: state, Kind: "working"})
 	}
-	return rows
+	return append(rows, shells...)
 }
 
 // listingOf is t's listing among listed, or a bare one when the read left it out.

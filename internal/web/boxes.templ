@@ -47,6 +47,8 @@ templ boxesRows(rows []boxRowView) {
 					<span class="mo-st-state-word">{ v.State }</span>
 					if v.Note != "" {
 						<span class="mo-st-why">{ " · " + v.Note }</span>
+					} else if v.Using != "" {
+						<span class="mo-st-why">{ " · " + v.Using }</span>
 					}
 				</span>
 			</td>
@@ -107,7 +109,7 @@ func boxReachPart(v boxRowView) string {
 
 // boxStatePart lets a state with a sentence after it wrap on its own line; a lone state word sits beside the host.
 func boxStatePart(v boxRowView) string {
-	if v.Note != "" {
+	if v.Note != "" || v.Using != "" {
 		return "line"
 	}
 	return "meta"

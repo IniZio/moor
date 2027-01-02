@@ -139,7 +139,7 @@ func (p personScope) execTarget(s *server) execResolver {
 		if why != "" {
 			return execTarget{}, why, nil
 		}
-		tg := execTarget{id: door.id, box: door.box, as: raw, wait: secs, used: func() {}}
+		tg := execTarget{id: door.id, box: door.box, as: raw, wait: secs, used: func() {}, by: commandBy{person: p.person}}
 		if door.held == nil {
 			return tg, "", nil
 		}

@@ -9,15 +9,16 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// SSHSession is one person's open ssh connection into a Box.
+// SSHSession is one person's open ssh connection into a Box, or with Shell their open Shell tab.
 type SSHSession struct {
 	Person domain.Person
 	Name   string
 	Box    domain.BoxName
 	Since  time.Time
+	Shell  bool
 }
 
-// SSHHere keeps, per held Box or task, the ssh connections open on this replica. Each ends in the replica that holds
+// SSHHere keeps, per held Box or task, the ssh connections and Shell tabs open on this replica. Each ends in the replica that holds
 // the Box's link, so the others have to ask it. The zero one is ready.
 type SSHHere struct {
 	mu   sync.Mutex
@@ -26,7 +27,17 @@ type SSHHere struct {
 
 // Open records a connection under key and returns the func that ends it, which is safe to call again.
 func (h *SSHHere) Open(key domain.TaskID, person domain.Person, name string, box domain.BoxName) func() {
-	s := &SSHSession{Person: person, Name: name, Box: box, Since: time.Now()}
+	return h.record(key, SSHSession{Person: person, Name: name, Box: box})
+}
+
+// OpenShell is Open for a Shell tab.
+func (h *SSHHere) OpenShell(key domain.TaskID, person domain.Person, name string, box domain.BoxName) func() {
+	return h.record(key, SSHSession{Person: person, Name: name, Box: box, Shell: true})
+}
+
+func (h *SSHHere) record(key domain.TaskID, o SSHSession) func() {
+	o.Since = time.Now()
+	s := &o
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.open == nil {

@@ -25,6 +25,7 @@ type Memory struct {
 	nextKept int64
 	named    map[domain.TaskID][]domain.NamedTask
 	boxes    []domain.Box
+	commands map[domain.TaskID][]domain.BoxCommand
 	nextBox  int64
 }
 
