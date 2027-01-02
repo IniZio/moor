@@ -174,9 +174,15 @@ func (k Kube) Exec(ctx context.Context, pod string, argv ...string) (string, err
 	return k.run(ctx, nil, append([]string{"exec", pod, "--"}, argv...)...)
 }
 
-// WaitReady blocks until the pod is Ready or timeout passes.
+// WaitReady blocks until the pod is Ready or timeout passes, and then says why the pod is not.
 func (k Kube) WaitReady(ctx context.Context, pod string, timeout time.Duration) error {
 	_, err := k.run(ctx, nil, "wait", "--for=condition=Ready", "pod/"+pod, "--timeout="+timeout.String())
+	if err == nil {
+		return nil
+	}
+	if why := k.notReady(ctx, pod); why != "" {
+		return fmt.Errorf("not ready after %s: %s", timeout, why)
+	}
 	return err
 }
 
