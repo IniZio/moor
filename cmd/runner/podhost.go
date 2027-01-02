@@ -66,7 +66,7 @@ func (c *podConn) ended() bool {
 type podHost struct {
 	k      kube.Kube
 	prefix string
-	pod    kube.PodSpec // Image, Memory, CPU and Storage of every pod
+	pod    kube.PodSpec // Image, Memory (or Guest for the vm shape), CPU and Storage of every pod
 	// open makes the Docker adapter of the dockerd at addr.
 	open func(addr string) (podDocker, error)
 

@@ -3,7 +3,6 @@ package kube
 import (
 	"encoding/json"
 	"strconv"
-	"strings"
 )
 
 // Pod shapes. ShapeBoxhost runs the task's dockerd in a privileged pod of its own user namespace.
@@ -28,8 +27,9 @@ type PodSpec struct {
 	Box     string
 	Image   string // the boxhost image, or the vmhost image for ShapeVM
 	Shape   string // ShapeBoxhost (or empty) or ShapeVM
-	Memory  string
+	Memory  string // boxhost memory limit; the vm shape sizes its pod from Guest
 	CPU     string
+	Guest   int64 // ShapeVM: guest RAM in bytes, from which the pod's memory is computed
 	Storage string
 }
 
@@ -107,7 +107,8 @@ func (p PodSpec) vmPod() map[string]any {
 					"exec":          map[string]any{"command": []any{"moor-vmhost", "ready"}},
 					"periodSeconds": 1, "timeoutSeconds": 5,
 				},
-				"resources": map[string]any{"limits": map[string]any{"memory": p.Memory, "cpu": p.CPU, "devic.es/kvm": 1}},
+				"args":      []any{"-memory", strconv.FormatInt(p.Guest>>20, 10) + "M", "-cpus", p.CPU},
+				"resources": vmResources(p),
 				"volumeMounts": []any{
 					map[string]any{"name": "docker", "mountPath": "/var/lib/moor"},
 					map[string]any{"name": "tun", "mountPath": "/dev/net/tun"},
@@ -117,23 +118,21 @@ func (p PodSpec) vmPod() map[string]any {
 			"volumes": []any{
 				map[string]any{"name": "docker", "persistentVolumeClaim": map[string]any{"claimName": p.Name()}},
 				map[string]any{"name": "tun", "hostPath": map[string]any{"path": "/dev/net/tun", "type": "CharDevice"}},
-				map[string]any{"name": "scratch", "emptyDir": scratchDir(p.Memory)},
+				map[string]any{"name": "scratch", "emptyDir": map[string]any{"sizeLimit": mib(p.Guest+1<<30) + "Mi"}},
 			},
 		},
 	}
 }
 
-// scratchDir is the node-local room a snapshot of the guest takes before it is packed onto the claim: the pod's
-// memory and a GiB. A memory limit in another unit leaves the room unbounded.
-func scratchDir(memory string) map[string]any {
-	if n, err := strconv.Atoi(strings.TrimSuffix(memory, "Gi")); err == nil && strings.HasSuffix(memory, "Gi") {
-		return map[string]any{"sizeLimit": strconv.Itoa(n+1) + "Gi"}
-	}
-	if n, err := strconv.Atoi(strings.TrimSuffix(memory, "Mi")); err == nil && strings.HasSuffix(memory, "Mi") {
-		return map[string]any{"sizeLimit": strconv.Itoa(n+1024) + "Mi"}
-	}
-	return map[string]any{}
+// vmResources holds the pod to the limit computed from its guest: requests equal limits, so the pod is never
+// killed for memory the guest was promised.
+func vmResources(p PodSpec) map[string]any {
+	r := map[string]any{"memory": mib(VMLimit(p.Guest)) + "Mi", "cpu": p.CPU, "devic.es/kvm": 1}
+	return map[string]any{"requests": r, "limits": r}
 }
+
+// mib is n bytes in whole MiB, rounded up.
+func mib(n int64) string { return strconv.FormatInt((n+1<<20-1)>>20, 10) }
 
 // BoxPVC renders the volume claim that holds the pod's /var/lib/docker.
 func BoxPVC(p PodSpec) []byte {

@@ -114,6 +114,8 @@ spec:
             - vm
             - -vmhost-image
             - {{ required "runner.vmhostImage must name the vmhost image when runner.podShape is vm" .Values.runner.vmhostImage | quote }}
+            - -guest-memory
+            - {{ .Values.runner.guestMemory | quote }}
             {{- else }}
             - -uid
             - "1000"

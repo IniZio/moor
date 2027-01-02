@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -59,6 +60,7 @@ type options struct {
 	provider, uid         string
 	namespace, kubectl    string
 	podShape, vmhostImage string
+	guestMemory           string
 	pod                   kube.PodSpec
 }
 
@@ -89,8 +91,9 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.StringVar(&o.pod.Image, "boxhost-image", "", "image of a task's pod, which runs its dockerd, for -provider kube")
 	fs.StringVar(&o.podShape, "pod-shape", kube.ShapeBoxhost, "shape of a task's pod, for -provider kube: boxhost runs dockerd in the pod, vm runs it in a cloud-hypervisor guest")
 	fs.StringVar(&o.vmhostImage, "vmhost-image", "", "image of a task's pod that runs the guest VM, for -pod-shape vm")
-	fs.StringVar(&o.pod.Memory, "pod-memory", "16Gi", "memory limit of a task's pod, for -provider kube")
-	fs.StringVar(&o.pod.CPU, "pod-cpu", "4", "CPU limit of a task's pod, for -provider kube")
+	fs.StringVar(&o.pod.Memory, "pod-memory", "", "memory limit of a boxhost task's pod (default 16Gi), for -provider kube")
+	fs.StringVar(&o.guestMemory, "guest-memory", "16Gi", "guest RAM of a vm task's pod, in Mi or Gi; the pod's limit is computed from it, for -pod-shape vm")
+	fs.StringVar(&o.pod.CPU, "pod-cpu", "4", "CPU limit of a task's pod, for -provider kube; whole vCPUs under -pod-shape vm")
 	fs.StringVar(&o.pod.Storage, "pod-storage", "20Gi", "size of a task pod's Docker volume claim, for -provider kube")
 }
 
@@ -140,16 +143,49 @@ func (o *options) checkPod() error {
 		if o.pod.Image == "" {
 			return errors.New("-provider kube needs -boxhost-image")
 		}
-	case kube.ShapeVM:
-		if o.vmhostImage == "" {
-			return errors.New("-pod-shape vm needs -vmhost-image")
+		if o.pod.Memory == "" {
+			o.pod.Memory = "16Gi"
 		}
-		o.pod.Image = o.vmhostImage
+	case kube.ShapeVM:
+		if err := o.checkVMPod(); err != nil {
+			return err
+		}
 	default:
 		return fmt.Errorf("-pod-shape %q: want boxhost or vm", o.podShape)
 	}
 	o.pod.Shape = o.podShape
 	return nil
+}
+
+// checkVMPod checks the flags of the vm shape and sets the pod's image and guest RAM from them.
+func (o *options) checkVMPod() error {
+	if o.vmhostImage == "" {
+		return errors.New("-pod-shape vm needs -vmhost-image")
+	}
+	if o.pod.Memory != "" {
+		return errors.New("-pod-memory: the vm shape sizes its pod from -guest-memory")
+	}
+	if n, err := strconv.Atoi(o.pod.CPU); err != nil || n < 1 {
+		return fmt.Errorf("-pod-cpu %q: the vm shape wants a whole number of vCPUs", o.pod.CPU)
+	}
+	g, err := parseGuest(o.guestMemory)
+	if err != nil {
+		return err
+	}
+	o.pod.Guest, o.pod.Image = g, o.vmhostImage
+	return nil
+}
+
+// parseGuest reads -guest-memory, a whole number of Mi or Gi, as bytes.
+func parseGuest(s string) (int64, error) {
+	for suffix, shift := range map[string]uint{"Gi": 30, "Mi": 20} {
+		if v, ok := strings.CutSuffix(s, suffix); ok {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+				return n << shift, nil
+			}
+		}
+	}
+	return 0, fmt.Errorf("-guest-memory %q: want a whole number of Mi or Gi, such as 16Gi", s)
 }
 
 // checkArgv parses a runner's argv without acting on it, so an update can refuse a build that would not start.
