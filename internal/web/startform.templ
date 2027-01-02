@@ -99,6 +99,9 @@ templ repoPick(menu repoMenu) {
 			aria-controls="rpop"
 			aria-label="Repository"
 			disabled?={ menu.boxRepo() }
+			if menu.boxRepo() {
+				title={ "Fixed by Box " + string(menu.Box.Name) + ", which was made for this repository" }
+			}
 		>
 			<span class="os-search-select-value mo-mono" data-placeholder?={ menu.Picked == (domain.Repo{}) }>{ menu.label() }</span>
 			<svg class="os-icon os-search-select-chevron" aria-hidden="true" data-glyph="chevron-down"><use href={ osSprite + "chevron-down" }></use></svg>
