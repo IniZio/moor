@@ -17,6 +17,7 @@ func TestTheBoxRowSaysWhetherItsMemoryGuardIsOn(t *testing.T) {
 		t.Errorf("the Box row: %+v, want its log to say the guard is off and why", steps)
 	}
 }
+
 func TestTheBoxRowSaysACommandRanOutOfMemory(t *testing.T) {
 	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
 	detail := "Box web command 4 stopped for memory; commands in this Box may use 768 MiB"
