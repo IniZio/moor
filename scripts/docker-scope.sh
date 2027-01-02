@@ -57,7 +57,7 @@ derive() {
 	for class in phone shards built; do sed "s/^/$class /" "$tmp/$class"; done | awk -v w="$WAIT" 'BEGIN { n = split(w, a, " "); for (i = 1; i <= n; i++) wait[a[i]] = 1 } $2 in wait { $1 = "wait" } { print }'
 	cat "$tmp/phone" "$tmp/shards" "$tmp/built" | sort -u >"$tmp/seen"
 	go list ./... | awk -v m="$mod" '$0 == m { print "."; next } index($0, m "/") == 1 { print substr($0, length(m) + 2) }' | sort -u | grep -vxFf "$tmp/seen" | sed 's/^/none /' || true
-	{ grep -E '^(HOST_SLOT|WHOLE_GUARD|TEST_IMAGES)' Makefile; sed -n '/^test-docker/,/^$/p' Makefile; cat internal/adapter/docker/*_test.go; } | script_refs | script_closure >"$tmp/script-phone"
+	{ grep -E '^(IN_SLOT|WHOLE_GUARD|TEST_IMAGES)' Makefile; sed -n '/^test-docker/,/^$/p' Makefile; cat internal/adapter/docker/*_test.go; } | script_refs | script_closure >"$tmp/script-phone"
 	{ cat e2e/*_test.go cmd/runner/*_test.go; } | script_refs | script_closure | grep -vxFf "$tmp/script-phone" >"$tmp/script-shards" || true
 	sed 's|^|script |; s|$| both|' "$tmp/script-phone"
 	sed 's|^|script |; s|$| shards|' "$tmp/script-shards"

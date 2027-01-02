@@ -152,7 +152,7 @@ assets: idiomorph
 	cd assets && npm ci && npm run build
 
 lint:
-	@$(HOST_SLOT) lint-held
+	@$(IN_SLOT) lint-held
 
 lint-held: $(CSS)
 	go list -f '{{.Dir}}' ./... | xargs -P 4 -n 10 golangci-lint fmt --diff
@@ -195,7 +195,7 @@ guard-test-docker:
 	@$(WHOLE_GUARD) test-docker '$(RUN)$(SHARD)'
 
 test: guard-test
-	@$(HOST_SLOT) test-held
+	@$(IN_SLOT) test-held
 test-held: $(CSS)
 	sh scripts/no-leftovers.sh go test $(RACE_FLAG) -count=1 ./...
 
@@ -218,7 +218,7 @@ MAP_PKGS ?= ./cmd/portal ./internal/web ./internal/adapter/store ./internal/doma
 guard-test-map:
 	@$(WHOLE_GUARD) test-map '$(if $(filter command line,$(origin MAP_PKGS)),$(MAP_PKGS))'
 test-map: guard-test-map
-	@$(HOST_SLOT) test-map-held
+	@$(IN_SLOT) test-map-held
 test-map-held: $(CSS)
 	@MAKE="$(MAKE)" sh scripts/test-map.sh build $(MAP_PKGS)
 
@@ -280,11 +280,11 @@ push-images:
 DOCKER_TEST_PKGS := ./internal/adapter/docker/... ./cmd/runner/... ./e2e/...
 DOCKER_TEST_TAGS := browser
 TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
-HOST_SLOT := sh scripts/host-slot.sh $(MAKE)
+IN_SLOT := sh scripts/host-slot.sh $(MAKE)
 LINT_JOBS ?= $(if $(CI),0,$(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4); s=$${HOST_SLOTS:-$${MOOR_HOST_SLOTS:-3}}; echo $$(((n + s - 1) / s))))
 TEST_IMAGES = $(IMAGES) $(if $(RUN),,$(shell { [ -z '$(SHARD)' ] || sh scripts/test-shard.sh '$(SHARD)' --holds TestBoxPhone; } && echo phone))
 test-docker: guard-test-docker
-	@$(HOST_SLOT) test-docker-held
+	@$(IN_SLOT) test-docker-held
 test-docker-held: IMAGE_TAG = $(TEST_IMAGE_TAG)
 test-docker-held: $(CSS)
 	@trap 'for i in $(RELEASE_IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
@@ -296,33 +296,33 @@ terms:
 	@go run ./internal/terms/termscheck
 
 check: guard-check
-	@$(HOST_SLOT) check-held
+	@$(IN_SLOT) check-held
 check-held: terms generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS)
 
 ci: guard-ci
-	@$(HOST_SLOT) ci-held
+	@$(IN_SLOT) ci-held
 ci-held: terms generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STATIC) $(CI_UNIT) $(CI_STORE)
 
 ci-static:
-	@$(HOST_SLOT) ci-static-held
+	@$(IN_SLOT) ci-static-held
 ci-static-held: terms generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STATIC)
 
 ci-unit: guard-ci-unit
-	@$(HOST_SLOT) ci-unit-held
+	@$(IN_SLOT) ci-unit-held
 ci-unit-held:
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_UNIT)
 
 ci-store: guard-ci-store
 	@test -n "$(CI_STORE)" || { echo "ci-store: no store or Docker test can run here, set MOOR_TEST_POSTGRES_DSN" >&2; exit 1; }
-	@$(HOST_SLOT) ci-store-held
+	@$(IN_SLOT) ci-store-held
 ci-store-held:
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_STORE)
 
 warm: $(CSS)
-	@$(HOST_SLOT) warm-held
+	@$(IN_SLOT) warm-held
 warm-held:
 	go build ./...
 	go test $(RACE_FLAG) -count=1 -run '^$$' -exec true ./...
