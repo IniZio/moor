@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"syscall"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
@@ -29,6 +30,8 @@ type fakeExec struct {
 	stubborn bool
 	// memory is what the kernel let the command use when it stopped it for memory.
 	memory int64
+	// ran is how long the command ran by its files' times.
+	ran time.Duration
 }
 
 func (h *fakeHost) StartExec(_ context.Context, _ string, box domain.BoxName, dir, command string) (int, error) {
@@ -56,7 +59,7 @@ func (h *fakeHost) LookExec(_ context.Context, _ string, box domain.BoxName, n i
 	if e == nil {
 		return runner.ExecLook{}, nil
 	}
-	return runner.ExecLook{State: e.state, Code: e.code, Bytes: int64(len(e.out)), Memory: e.memory}, nil
+	return runner.ExecLook{State: e.state, Code: e.code, Bytes: int64(len(e.out)), Memory: e.memory, Ran: e.ran}, nil
 }
 
 func (h *fakeHost) ReadExec(_ context.Context, _ string, box domain.BoxName, n int, off, size int64) (string, error) {

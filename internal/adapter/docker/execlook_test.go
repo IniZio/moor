@@ -1,9 +1,11 @@
 package docker
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,11 +80,42 @@ func TestAListingGivesEveryExecAndSkipsFilesThatAreNoExec(t *testing.T) {
 		"notes.cmd": "", "1x.cmd": "", "1.cmd": "make e2e\n", "1.log": "", "2.cmd": "make lint\n", "2.log": "fine\n", "2.rc": "3\n",
 	})
 	got := looksOf(runShell(t, execLooks, dir))
+	for n, l := range got {
+		l.Ran = 0
+		got[n] = l
+	}
 	want := map[int]ExecLook{1: {State: domain.ExecRunning}, 2: {State: domain.ExecEnded, Code: 3, Bytes: 5}}
 	if len(got) != len(want) || got[1] != want[1] || got[2] != want[2] {
 		t.Fatalf("the listing read %+v, want %+v", got, want)
 	}
 	if got := looksOf(runShell(t, execLooks, filepath.Join(dir, "none"))); len(got) != 0 {
 		t.Fatalf("a Box with no exec directory lists %+v", got)
+	}
+}
+
+// A look tells how long the command ran from its own files: from its command file to its rc file once it ended, to now
+// while it runs, and nothing for one that is gone, whatever a caller's clock says.
+func TestALookTellsHowLongTheCommandRan(t *testing.T) {
+	started := time.Now().Add(-10 * time.Minute)
+	dir := shareOf(t, started, map[string]string{"1.cmd": "make e2e\n", "1.log": "ok\n", "1.rc": "0\n"})
+	if err := os.Chtimes(filepath.Join(dir, "1.rc"), started.Add(330*time.Second), started.Add(330*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if got := lookIn(t, dir, "1"); got.Ran != 330*time.Second {
+		t.Fatalf("an exec that ended 330s after its start ran %v", got.Ran)
+	}
+	stat, err := os.ReadFile("/proc/self/stat")
+	if err != nil {
+		t.Skip("no /proc to name a live process by")
+	}
+	born := strings.Fields(string(stat[strings.LastIndex(string(stat), ") ")+2:]))[19]
+	live := fmt.Sprintf("%d %s %d %s\n", os.Getpid(), born, os.Getpid(), born)
+	running := shareOf(t, started, map[string]string{"1.cmd": "make e2e\n", "1.log": "", "1.group": live})
+	if got := lookIn(t, running, "1"); got.State != domain.ExecRunning || got.Ran < 10*time.Minute || got.Ran > 11*time.Minute {
+		t.Fatalf("an exec started 10 minutes ago reads %+v", got)
+	}
+	gone := shareOf(t, started, map[string]string{"1.cmd": "make e2e\n"})
+	if got := lookIn(t, gone, "1"); got.State != domain.ExecGone || got.Ran != 0 {
+		t.Fatalf("a lost exec reads %+v, want gone with no time", got)
 	}
 }

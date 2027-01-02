@@ -51,4 +51,7 @@ type BoxExecResult struct {
 	Head     string `json:"head"`
 	Tail     string `json:"tail,omitempty"`
 	Bytes    int64  `json:"bytes"`
+	// RanSeconds is how long the command ran, by the times of its own files, so a caller reads the command's time and
+	// not the time of its own wait. 0 from a runner before it, or when the files do not say.
+	RanSeconds int64 `json:"ran_seconds,omitempty"`
 }

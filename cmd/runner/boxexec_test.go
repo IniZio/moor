@@ -54,6 +54,21 @@ func TestAKillEndsARunningExecAndAWaitThenGivesTheCodeItRecorded(t *testing.T) {
 	}
 }
 
+func TestAWaitAnswersHowLongTheCommandRanByItsOwnFiles(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "make e2e"); err != nil {
+		t.Fatal(err)
+	}
+	g.host.execOf("web", 1).ran = 337 * time.Second
+	if got, err := waitExec(g.ctx, s, start, "web", 1, 0); err != nil || got.RanSeconds != 337 {
+		t.Fatalf("a wait answered %+v, %v, want 337 seconds", got, err)
+	}
+}
+
 func TestAnExecTheKernelStoppedForMemoryIsNotedOnItsTaskOnce(t *testing.T) {
 	g, s, start, stop := namedTask(t)
 	defer stop()
