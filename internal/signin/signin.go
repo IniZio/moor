@@ -24,6 +24,7 @@ const (
 	refreshAhead = 5 * time.Minute
 	stateLife    = 10 * time.Minute
 	touchEvery   = time.Minute
+	signOutLife  = 10 * time.Second
 )
 
 // Store keeps pending sign-ins, people with their sealed pair, and sessions.
@@ -293,8 +294,11 @@ func (s *Service) Sweep(ctx context.Context) error {
 	return nil
 }
 
-// SignOut ends the session. The person's last session takes their pair with it.
+// SignOut ends the session, also when the browser's connection drops before it is done. The person's last session
+// takes their pair with it.
 func (s *Service) SignOut(ctx context.Context, session string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), signOutLife)
+	defer cancel()
 	return s.end(ctx, hash(session))
 }
 
