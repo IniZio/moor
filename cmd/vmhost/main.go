@@ -143,9 +143,12 @@ func boot(cfg config, fresh bool, disk, api, vsock string, meta snapMeta, log io
 	return vm, false, err
 }
 
-// hibernateBy is -hibernate-by, or a duration in the volume's hibernate-by file, which tests use to force the fallback.
+// hibernateBy is -hibernate-by, or once a duration in the volume's hibernate-by file, which tests use to force the fallback.
 func hibernateBy(cfg config) time.Duration {
-	if d, err := time.ParseDuration(read(filepath.Join(cfg.dir, "hibernate-by"))); err == nil {
+	knob := filepath.Join(cfg.dir, "hibernate-by")
+	d, err := time.ParseDuration(read(knob))
+	_ = os.Remove(knob)
+	if err == nil {
 		return d
 	}
 	return cfg.hibernateBy

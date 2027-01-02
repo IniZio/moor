@@ -196,7 +196,7 @@ func (h hibernation) hibernate() error {
 	h.balloon()
 	t1 := time.Now()
 	fmt.Fprintf(h.log, "moor-vmhost: balloon %s\n", t1.Sub(t0).Round(time.Millisecond))
-	err := h.snapshot()
+	paused, err := h.snapshot()
 	if err == nil {
 		return nil
 	}
@@ -208,8 +208,10 @@ func (h hibernation) hibernate() error {
 	}
 	_ = os.WriteFile(filepath.Join(h.dir, "nosnap"), []byte(why+"\n"), 0o600)
 	fmt.Fprintf(h.log, "moor-vmhost: no snapshot after balloon %s and %s: %v\n", t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond), err)
-	if err := put(h.api, "vm.resume", ""); err != nil {
-		fmt.Fprintln(h.log, "moor-vmhost:", err)
+	if paused {
+		if err := put(h.api, "vm.resume", ""); err != nil {
+			fmt.Fprintln(h.log, "moor-vmhost:", err)
+		}
 	}
 	return err
 }
@@ -249,14 +251,20 @@ func rss(pid int) int64 {
 	return 0
 }
 
-func (h hibernation) snapshot() error {
+// snapshot says whether it paused the VM, which it leaves paused.
+func (h hibernation) snapshot() (bool, error) {
 	if !onTime(time.Now(), h.deadline, 0, h.memory, 0) {
-		return errOutOfTime
+		return false, errOutOfTime
 	}
 	t0 := time.Now()
 	if err := put(h.api, "vm.pause", ""); err != nil {
-		return err
+		return false, err
 	}
+	err := h.pausedSnapshot(t0)
+	return true, err
+}
+
+func (h hibernation) pausedSnapshot(t0 time.Time) error {
 	src, part := filepath.Join(h.scratch, "snap"), snapDir(h.dir)+".part"
 	for _, d := range []string{src, part} {
 		_ = os.RemoveAll(d)

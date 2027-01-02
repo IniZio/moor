@@ -159,8 +159,8 @@ func TestHibernateAbandonsWhenTheCopyCannotMakeTheDeadline(t *testing.T) {
 	if exists(snapDir(h.dir)) || exists(snapDir(h.dir)+".part") {
 		t.Fatal("an abandoned hibernation left a snapshot")
 	}
-	if calls := ch.called(); !has(calls, "vm.resume") {
-		t.Fatalf("calls %v: want the guest resumed for its power off", calls)
+	if calls := ch.called(); has(calls, "vm.pause") || has(calls, "vm.snapshot") {
+		t.Fatalf("calls %v: want the guest left running for its power off", calls)
 	}
 	if ok, why := chooseStart(h.dir, testMeta); ok || why != reasonTime {
 		t.Fatalf("chooseStart = %v, %q: want a cold boot for time", ok, why)
