@@ -202,8 +202,6 @@ wake() {
 	echo "$out" | grep -q 'kproof-' || fail "wake: $out"
 	pass "wake: pod back, kproof.txt kept: $(echo "$out" | grep -o 'kproof-[a-z0-9-]*' | head -1)"
 }
-# move deletes the VM pod as a drain does and wakes the Box in a new pod: want its processes kept, or with
-# KP_HIBERNATE_BY set, a cold boot that says the snapshot was abandoned for time.
 move() {
 	[ "$shape" = vm ] || fail "move: KPROOF_SHAPE=vm only"
 	p=$(pod name | cut -d/ -f2)
