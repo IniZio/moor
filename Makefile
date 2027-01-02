@@ -227,7 +227,6 @@ binaries: relay-binary
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/publish ./cmd/publish
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/box ./cmd/box
 
-# The runner embeds the relay from here. A plain go build takes it when it is there; -tags relay fails without it.
 RELAY_BIN := cmd/runner/relaybin/ssh-relay
 RELAY_BUILD := go build -trimpath -buildvcs=false -ldflags "-s -w" -o $(RELAY_BIN) ./cmd/sshrelay
 relay-binary:
