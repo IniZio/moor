@@ -1,6 +1,6 @@
 // Command vmhost is the only program of a Box pod: it boots the Box's VM under cloud-hypervisor and carries the pod's
 // 127.0.0.1:2375, where the runner's port-forward lands, to the guest's dockerd over hybrid vsock. `moor-vmhost ready`
-// is the pod's readiness probe, and `moor-vmhost trim` trims the running Box at once.
+// is the pod's readiness probe, `moor-vmhost trim` trims the running Box at once and `moor-vmhost disk` tells its disk.
 package main
 
 import (
@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -34,32 +35,44 @@ type config struct {
 	scratch            string
 }
 
-func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
-func run(args []string, stderr io.Writer) int {
+func run(args []string, stdout, stderr io.Writer) int {
+	vsock := filepath.Join(volume, "vsock.sock")
 	var err error
-	if len(args) > 0 && args[0] == "ready" {
+	switch {
+	case len(args) == 0 || strings.HasPrefix(args[0], "-"):
+		err = start(args, stderr)
+	case args[0] == "ready":
 		err = ready(dockerAddr, 2*time.Second)
-	} else if len(args) > 0 && args[0] == "trim" {
-		err = trim(filepath.Join(volume, "vsock.sock"), volume, stderr)
-	} else {
-		var cfg config
-		if cfg, err = parse(args); err == nil {
-			cfg = fit(cfg, "/sys/fs/cgroup")
-			err = podRoom(read("/sys/fs/cgroup/memory.max"), memBytes(cfg.memory))
-		}
-		if err == nil {
-			_, _ = fmt.Fprintf(stderr, "moor-vmhost: pod limit %q, guest %d, needs %d\n", read("/sys/fs/cgroup/memory.max"), memBytes(cfg.memory), kube.VMLimit(memBytes(cfg.memory)))
-			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-			err = serve(ctx, cfg, stderr)
-			stop()
-		}
+	case args[0] == "trim":
+		err = trim(vsock, volume, stderr)
+	case args[0] == "disk":
+		err = tellDisk(vsock, volume, stdout)
+	default:
+		err = fmt.Errorf("unknown command %q: want ready, trim, disk, or flags to run the VM", args[0])
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "moor-vmhost:", err)
 		return 1
 	}
 	return 0
+}
+
+func start(args []string, stderr io.Writer) error {
+	cfg, err := parse(args)
+	if err != nil {
+		return err
+	}
+	cfg = fit(cfg, "/sys/fs/cgroup")
+	limit, guest := read("/sys/fs/cgroup/memory.max"), memBytes(cfg.memory)
+	if err := podRoom(limit, guest); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stderr, "moor-vmhost: pod limit %q, guest %d, needs %d\n", limit, guest, kube.VMLimit(guest))
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	return serve(ctx, cfg, stderr)
 }
 
 func parse(args []string) (config, error) {
@@ -76,6 +89,9 @@ func parse(args []string) (config, error) {
 	fs.StringVar(&cfg.scratch, "scratch", "/var/lib/moor-scratch", "node-local room for the snapshot before it is packed onto -dir")
 	if err := fs.Parse(args); err != nil {
 		return cfg, fmt.Errorf("flags: %w", err)
+	}
+	if fs.NArg() > 0 {
+		return cfg, fmt.Errorf("unknown argument %q", fs.Arg(0))
 	}
 	if cfg.memory == "" {
 		return cfg, errors.New("no guest size given")
@@ -114,6 +130,7 @@ func serve(ctx context.Context, cfg config, log io.Writer) error {
 		afterRestore(api, vsock, log)
 	}
 	go trimLoop(ctx, vsock, cfg.dir, trimFirst, trimEvery, log)
+	growing := grower{api: api, vsock: vsock, dir: cfg.dir, disk: disk, size: cfg.diskSize, log: log}.start(ctx)
 	select {
 	case err := <-done:
 		if err == nil {
@@ -122,9 +139,11 @@ func serve(ctx context.Context, cfg config, log io.Writer) error {
 		return fmt.Errorf("cloud-hypervisor exited before SIGTERM: %w", err)
 	case <-ctx.Done():
 	}
+	deadline := time.Now().Add(hibernateBy(cfg))
+	<-growing // a resize would set the paused VM's disk going again
 	h := hibernation{
 		dir: cfg.dir, scratch: cfg.scratch, api: api, pid: vm.Process.Pid, memory: memBytes(cfg.memory), meta: meta,
-		deadline: time.Now().Add(hibernateBy(cfg)), log: log,
+		deadline: deadline, log: log,
 	}
 	if h.hibernate() == nil {
 		_ = vm.Process.Kill()

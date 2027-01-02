@@ -40,11 +40,15 @@ func relay(ln net.Listener, vsock string, port int, log io.Writer) {
 // dialVsock does the hybrid vsock handshake: "CONNECT <port>\n", answered by "OK <host port>\n". It reads the answer
 // a byte at a time so no byte of the stream after it is lost.
 func dialVsock(sock string, port int) (net.Conn, error) {
+	return dialVsockBy(sock, port, time.Now().Add(10*time.Second))
+}
+
+func dialVsockBy(sock string, port int, by time.Time) (net.Conn, error) {
 	g, err := net.DialTimeout("unix", sock, 5*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("vsock: %w", err)
 	}
-	_ = g.SetDeadline(time.Now().Add(10 * time.Second))
+	_ = g.SetDeadline(by)
 	line, err := handshake(g, port)
 	if err == nil && !strings.HasPrefix(line, "OK") {
 		err = fmt.Errorf("refused: %q", line)
