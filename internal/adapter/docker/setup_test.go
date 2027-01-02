@@ -16,6 +16,7 @@ func setupLines(t *testing.T, d *Docker, task domain.TaskID) {
 	t.Run("the setup line runs once and keeps the tail of its output", func(t *testing.T) { setupRuns(t, d, task) })
 	t.Run("a setup line that failed is not run again in the Box", func(t *testing.T) { setupFailsOnce(t, d, task) })
 	t.Run("a setup line gets the environment of an agent session", func(t *testing.T) { setupSessionEnv(t, d, task) })
+	t.Run("every place a command runs has the certificate variables", func(t *testing.T) { trustedPlaces(t, d, task) })
 	t.Run("a setup line runs as the user of an agent session", func(t *testing.T) { setupSessionUser(t, d, task) })
 	t.Run("a Box exec runs as the user of an agent session and stops when killed", func(t *testing.T) { execSessionUser(t, d, task) })
 	t.Run("a setup line still running is joined, told as it runs, and never started twice", func(t *testing.T) { setupJoined(t, d, task) })
