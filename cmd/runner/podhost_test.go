@@ -410,6 +410,14 @@ func TestATaskPodsBoxAsksForNoKVMInEitherShape(t *testing.T) {
 	}
 }
 
+func TestOnlyAGuestGivesItsBoxAllButAReserve(t *testing.T) {
+	for shape, want := range map[string]int64{kube.ShapeBoxhost: 0, kube.ShapeVM: kube.GuestReserve} {
+		if got := (options{podShape: shape}).podDocker("tcp://127.0.0.1:1", nil).BoxReserve; got != want {
+			t.Errorf("%s: the Box leaves %d bytes, want %d", shape, got, want)
+		}
+	}
+}
+
 // A runner restarted with a new pod image finds a task's pod still starting. Writing the pod again would change its
 // image, and the kubelet would restart the container mid start, so the runner only waits for it.
 func TestPodHostUpLeavesExistingPodStarting(t *testing.T) {

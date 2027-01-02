@@ -335,7 +335,11 @@ func (o options) host(labels map[string]string) (runner.Host, sessions, error) {
 // that asked for it would not start on the rest. The guest holds its whole id range, so the VM shape runs the normal
 // task images with the default uid.
 func (o options) podDocker(addr string, labels map[string]string) docker.Config {
-	return docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, NoKVM: true, Images: o.images, Labels: labels, SSHRelay: sshRelay()}
+	c := docker.Config{Prefix: o.prefix, DockerHost: addr, UID: o.uid, NoKVM: true, Images: o.images, Labels: labels, SSHRelay: sshRelay()}
+	if o.podShape == kube.ShapeVM {
+		c.BoxReserve = kube.GuestReserve
+	}
+	return c
 }
 
 // gitCacheWait bounds how long a start waits behind another start's fill of its mirror before it fetches on its own.

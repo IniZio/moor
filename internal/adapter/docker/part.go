@@ -106,7 +106,7 @@ const (
 )
 
 // boxMemory is half the machine's memory: room for an Android build with its emulator on a 30 GB machine, and the
-// other half left for everything else. A Box gets no swap beyond it, so it loses a process where it would thrash.
+// other half left for everything else, or all but BoxReserve where that is more. A Box gets no swap beyond it.
 func (d *Docker) boxMemory(ctx context.Context) (int64, error) {
 	out, err := d.run(ctx, "info", "--format", "{{.MemTotal}}")
 	if err != nil {
@@ -115,6 +115,9 @@ func (d *Docker) boxMemory(ctx context.Context) (int64, error) {
 	total, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
 	if err != nil || total <= 0 {
 		return 0, fmt.Errorf("docker info gives the host's memory as %q, want bytes", strings.TrimSpace(out))
+	}
+	if r := d.cfg.BoxReserve; r > 0 {
+		return max(total-r, total/2), nil
 	}
 	return total / 2, nil
 }

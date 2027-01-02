@@ -18,7 +18,7 @@ dns=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^moor.dns=//p')
 echo "nameserver ${dns:-1.1.1.1}" >/etc/resolv.conf
 search=$(tr ' ' '\n' </proc/cmdline | sed -n 's/^moor.search=//p' | tr , ' ')
 [ -z "$search" ] || echo "search $search" >>/etc/resolv.conf
-boxhost-entry.sh >/var/log/dockerd.log 2>&1 &
+boxhost-entry.sh --default-runtime runc >/var/log/dockerd.log 2>&1 &
 docker=$!
 socat -t 86400 VSOCK-LISTEN:2375,fork UNIX-CONNECT:/var/run/docker.sock &
 socat VSOCK-LISTEN:2376,fork SYSTEM:'read t; date -u -s "@$t" >/dev/null' &
