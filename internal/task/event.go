@@ -119,7 +119,7 @@ func startedReason(t domain.Task) string {
 }
 
 func (s *Service) startEvented(ctx context.Context, t domain.Task, cancelInProgress bool) (Outcome, error) {
-	e := s.env()
+	e := s.env(ctx)
 	existing, found, err := s.find(ctx, t)
 	if err != nil {
 		return Outcome{}, err

@@ -68,9 +68,13 @@ func New(store Store, clock Clock, cfg Config) *Service {
 type env struct {
 	now time.Time
 	cfg Config
+	// unprepared is why a Prepare task may not end as done, read only when one is about to.
+	unprepared func(domain.TaskID) (string, error)
 }
 
-func (s *Service) env() env { return env{now: s.clock.Now(), cfg: s.cfg} }
+func (s *Service) env(ctx context.Context) env {
+	return env{now: s.clock.Now(), cfg: s.cfg, unprepared: func(id domain.TaskID) (string, error) { return s.unprepared(ctx, id) }}
+}
 
 func (e env) flow(t domain.Task) domain.Flow { return t.Flow(e.cfg.Answerable) }
 
@@ -184,7 +188,7 @@ func (s *Service) attempt(ctx context.Context, id domain.TaskID, fn decide) (Out
 	if err != nil {
 		return Outcome{}, t, fmt.Errorf("load task %s: %w", id, err)
 	}
-	e := s.env()
+	e := s.env(ctx)
 	d, err := fn(ctx, e, t)
 	if err != nil {
 		return Outcome{}, t, err
