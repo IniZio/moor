@@ -130,14 +130,19 @@ func (s *server) hop(w http.ResponseWriter, r *http.Request, holder, path string
 		return nil
 	}, ErrorHandler: func(_ http.ResponseWriter, _ *http.Request, err error) { failed = err }}
 	p.ServeHTTP(w, r)
-	var dial *net.OpError
-	if failed != nil && !errors.Is(failed, errMoved) && (!errors.As(failed, &dial) || dial.Op != "dial") {
-		failed = fmt.Errorf("%w: %w", errAnswerLost, failed)
-	}
 	if failed != nil {
-		return fmt.Errorf("the replica that holds the link did not answer: %w: %w", domain.ErrLinkMoving, failed)
+		return fmt.Errorf("the replica that holds the link did not answer: %w: %w", domain.ErrLinkMoving, hopFailure(failed))
 	}
 	return nil
+}
+
+// hopFailure marks err, why a hop failed, as errAnswerLost unless the other replica was never reached or did nothing.
+func hopFailure(err error) error {
+	var dial *net.OpError
+	if errors.Is(err, errMoved) || errors.As(err, &dial) && dial.Op == "dial" {
+		return err
+	}
+	return fmt.Errorf("%w: %w", errAnswerLost, err)
 }
 
 func (s *server) localTerminal(w http.ResponseWriter, r *http.Request) {

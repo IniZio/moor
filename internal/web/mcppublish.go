@@ -190,7 +190,7 @@ func (s *server) gather(ctx context.Context, id domain.TaskID, a gatherAsk) (dom
 	rc.URLParams.Add("id", string(id))
 	r = r.WithContext(context.WithValue(ctx, chi.RouteCtxKey, rc))
 	w := httptest.NewRecorder()
-	s.awaitLink(w, r, id, body, path, false, s.gatherHere)
+	s.awaitLink(w, r, id, boxAsk{body: body, path: path, here: s.gatherHere})
 	if w.Code == http.StatusOK {
 		var m domain.ResultManifest
 		if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {

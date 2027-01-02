@@ -51,11 +51,8 @@ func (c *Control) MakeBoxFor(ctx context.Context, owner domain.Person, name stri
 	now := c.cfg.Clock.Now()
 	asked := host
 	host, refusal := hostOrDefault(n, asked, ms, all, now, repo != (domain.Repo{}))
-	if back := restartingHost(asked, ms, now); refusal != "" && back != "" {
-		return domain.Box{}, fmt.Errorf("make Box %s: %w: %w", n, domain.BoxRefusal(fmt.Sprintf("%s is restarting. Box %s can be made once it is back. Try again in a minute.", back, n)), domain.ErrLinkMoving)
-	}
 	if refusal != "" {
-		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, domain.BoxRefusal(refusal))
+		return domain.Box{}, fmt.Errorf("make Box %s: %w", n, refusedMake(n, refusal, restartingHost(asked, ms, now)))
 	}
 	b, err := c.cfg.Boxes.MakeBox(ctx, domain.Box{Owner: owner, Name: n, Host: host, Repo: repo, State: domain.HeldBoxCreating, SleepAfter: sleepAfter, CreatedAt: now, ChangedAt: now})
 	if err != nil {
@@ -120,6 +117,14 @@ func hostOrDefault(name domain.BoxName, asked domain.RunnerID, ms []domain.Machi
 		return "", fullHost(fmt.Sprintf("%s has no free slot for Box %s.", m.Name, name), m.Name, liveRoom(m.ID, *m.Room, boxes))
 	}
 	return "", why
+}
+
+// refusedMake is the refusal of Box name for why, or for the host back, when one is named, whose restart a caller may wait out.
+func refusedMake(name domain.BoxName, why, back string) error {
+	if back == "" {
+		return domain.BoxRefusal(why)
+	}
+	return fmt.Errorf("%w: %w", domain.BoxRefusal(fmt.Sprintf("%s is restarting. Box %s can be made once it is back. Try again in a minute.", back, name)), domain.ErrLinkMoving)
 }
 
 // restartingHost names the host that will take a Box once its restart ends: the one asked for, the default, or with

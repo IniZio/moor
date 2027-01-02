@@ -333,19 +333,19 @@ func (s *server) atLink(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte
 
 // atLinkCode is atLink with the status the route answered, which tells a replica that has no such route.
 func (s *server) atLinkCode(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte, string, bool, int) {
-	path := cmp.Or(a.path, "/internal/box/"+string(id)+"/"+string(a.name)+a.sub)
-	r := httptest.NewRequestWithContext(ctx, a.method, path+"?"+a.query, nil)
+	a.path = cmp.Or(a.path, "/internal/box/"+string(id)+"/"+string(a.name)+a.sub)
+	r := httptest.NewRequestWithContext(ctx, a.method, a.path+"?"+a.query, nil)
 	r.ContentLength = int64(len(a.body))
 	rc := chi.NewRouteContext()
 	rc.URLParams.Add("id", string(id))
 	rc.URLParams.Add("name", string(a.name))
 	r = r.WithContext(context.WithValue(ctx, chi.RouteCtxKey, rc))
 	w := httptest.NewRecorder()
-	s.awaitLink(w, r, id, a.body, path, a.once, a.here)
+	s.awaitLink(w, r, id, a)
 	if w.Code >= 200 && w.Code < 300 {
 		return w.Body.Bytes(), "", false, w.Code
 	}
-	cut := w.Code == http.StatusServiceUnavailable && !(a.once && w.Header().Get(relinkHeader) != "")
+	cut := w.Code == http.StatusServiceUnavailable && (!a.once || w.Header().Get(relinkHeader) == "")
 	var e struct{ Error string }
 	if json.Unmarshal(w.Body.Bytes(), &e) == nil && e.Error != "" {
 		return nil, strings.TrimSuffix(e.Error, askAgain), cut, w.Code

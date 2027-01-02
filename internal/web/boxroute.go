@@ -81,20 +81,20 @@ func (s *server) deskBox(here func(http.ResponseWriter, *http.Request, domain.Ta
 		// connection still stands.
 		waited, stop := s.untilStopping(r.Context())
 		defer stop()
-		s.awaitLink(w, r.WithContext(waited), id, body, "/internal/box/"+string(id)+"/"+string(name), false, here)
+		s.awaitLink(w, r.WithContext(waited), id, boxAsk{body: body, path: "/internal/box/" + string(id) + "/" + string(name), here: here})
 	}
 }
 
-// awaitLink runs the ask where the link of id is, looking again while its host restarts, and then gives the last answer it
-// met. An ask that must run once is not sent again once it may have run.
-func (s *server) awaitLink(w http.ResponseWriter, r *http.Request, id domain.TaskID, body []byte, path string, once bool, here func(http.ResponseWriter, *http.Request, domain.TaskID)) {
+// awaitLink runs the ask where the link of id is, looking again while its host restarts, and then gives the last answer
+// it met. A once ask is not sent again after it may have run.
+func (s *server) awaitLink(w http.ResponseWriter, r *http.Request, id domain.TaskID, a boxAsk) {
 	liftDeadlines(w)
 	again := func(err error) bool {
-		return !(once && errors.Is(err, errAnswerLost)) && s.relinking(r.Context(), id, err)
+		return (!a.once || !errors.Is(err, errAnswerLost)) && s.relinking(r.Context(), id, err)
 	}
 	err := s.whileRelinking(r.Context(), again, func() error {
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		return s.toLink(w, r, id, path, here)
+		r.Body = io.NopCloser(bytes.NewReader(a.body))
+		return s.toLink(w, r, id, a.path, a.here)
 	})
 	if err != nil {
 		s.lastAnswer(w, r.WithContext(context.WithoutCancel(r.Context())), id, err)
@@ -125,7 +125,6 @@ func (s *server) whileRelinking(ctx context.Context, again func(error) bool, loo
 	}
 }
 
-// liftDeadlines lets an answer wait past the server's timeouts.
 func liftDeadlines(w http.ResponseWriter) {
 	rc := http.NewResponseController(w)
 	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
@@ -235,7 +234,6 @@ func (s *server) relinking(ctx context.Context, id domain.TaskID, err error) boo
 	return !known || m.Relinks(s.now())
 }
 
-// hostOf is the host of id, false when none is listed.
 func (s *server) hostOf(ctx context.Context, id domain.RunnerID) (domain.Machine, bool) {
 	if s.deps.Machines == nil {
 		return domain.Machine{}, false

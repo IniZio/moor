@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,7 +30,6 @@ func (l *backLinks) TermHolder(context.Context, domain.TaskID) (string, bool, er
 	return "", false, fmt.Errorf("terminal: %w", domain.ErrLinkMoving)
 }
 
-// heardHost is engine-03, last heard ago.
 type heardHost struct {
 	MachineService
 	ago time.Duration
@@ -97,18 +97,18 @@ func TestAnExecAskedOfAReplicaThatLostTheLinkIsAskedAgain(t *testing.T) {
 
 // The other replica may have sent the command to the host before its answer was lost, so a second ask could run it twice.
 func TestAnExecWhoseAnswerIsLostOnTheWayIsNotSentTwice(t *testing.T) {
-	asked := 0
+	var asked atomic.Int64
 	holder := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		asked++
+		asked.Add(1)
 		panic(http.ErrAbortHandler)
 	}))
 	defer holder.Close()
 	for _, name := range []string{"api", "t41"} {
-		asked = 0
+		asked.Store(0)
 		_, _, srv := personExec(t, domain.HeldBoxRunning, ended, restarting(nil, 2*time.Second), func(_ *Config, d *Deps) { d.Terms = farTerms{holder: holder.URL} })
 		text, isErr := asPerson(t, srv, "mia.session", "box_exec", map[string]any{"name": name, "command": "make"})
-		if !isErr || asked != 1 || !strings.Contains(text, "the command may have started") {
-			t.Errorf("%s: error %v, %q after %d asks, want one ask", name, isErr, text, asked)
+		if !isErr || asked.Load() != 1 || !strings.Contains(text, "the command may have started") {
+			t.Errorf("%s: error %v, %q after %d asks, want one ask", name, isErr, text, asked.Load())
 		}
 	}
 }
@@ -138,7 +138,6 @@ func TestAWaitCutByItsHostsRestartGoesOnHoweverLongItRan(t *testing.T) {
 	}
 }
 
-// awayKeeper refuses its first away makes as a host that restarts does.
 type awayKeeper struct {
 	*heldKeeper
 	away int
