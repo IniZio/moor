@@ -43,6 +43,11 @@ const (
 
 var Magic = [4]byte{'m', 'r', 's', 'm'}
 
+// Banner is what a relay writes first on every transport, before either side
+// opens. It is as long as "SSH-2.0-", so a client tells a relay from a bare
+// sshd by the first 8 bytes without having sent any.
+const Banner = "MOOR-R1\n"
+
 type ID [16]byte
 
 type Frame struct {

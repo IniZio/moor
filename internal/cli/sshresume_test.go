@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/IniZio/moor/internal/resume"
 )
@@ -60,37 +59,27 @@ func (b *budgetConn) Write(p []byte) (int, error) {
 
 func (b *budgetConn) Close() error { return b.c.CloseNow() } //nolint:wrapcheck // a test's transport
 
-// fakeRelay is the portal and the Box's relay in one: it opens a session on the first websocket, resumes it on the
-// later ones when the proof is good and its attach number rises, and drops each websocket after the next budget.
+// fakeRelay is the portal and the Box's relay in one. It treats every websocket alike: banner first, then the client's
+// opening says whether to make a session or resume one. It drops each websocket after the next budget.
 type fakeRelay struct {
-	t       *testing.T
 	send    []byte
 	budgets []int
-	refuse  int
-	forget  bool
+	// away is how many redials the portal answers 503.
+	away int
+	// refusal is why the relay refuses an opening, and refuseFrom the first attach number it refuses.
+	refusal    string
+	refuseFrom uint64
+	// bareLater makes every websocket after the first a bare SSH server.
+	bareLater bool
+	// hangsUp ends the Box's side once send is out, without waiting for ssh's.
+	hangsUp bool
+	got     chan []byte
 
 	mu       sync.Mutex
-	key      ssh.PublicKey
+	dials    int
 	s        *resume.Session
-	last     uint64
+	made     resume.Proof
 	attaches []uint64
-	got      chan []byte
-}
-
-func (r *fakeRelay) verify(id resume.ID, proof []byte) error {
-	n, err := resume.CheckProof(r.key, id, "t12.moor", proof)
-	if err != nil {
-		return fmt.Errorf("relay: %w", err)
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if n <= r.last {
-		r.t.Errorf("attach number %d after %d", n, r.last)
-		return errors.New("attach number did not rise")
-	}
-	r.last = n
-	r.attaches = append(r.attaches, n)
-	return nil
 }
 
 func (r *fakeRelay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -99,8 +88,10 @@ func (r *fakeRelay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	r.mu.Lock()
-	if r.s != nil && r.refuse > 0 {
-		r.refuse--
+	r.dials++
+	later := r.dials > 1
+	if later && r.away > 0 {
+		r.away--
 		r.mu.Unlock()
 		http.Error(w, "the portal is restarting", http.StatusServiceUnavailable)
 		return
@@ -114,50 +105,79 @@ func (r *fakeRelay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		return
 	}
-	bc := &budgetConn{Conn: websocket.NetConn(context.Background(), c, websocket.MessageBinary), c: c, budget: budget}
-	if s, t := r.open(bc, req); s != nil {
-		_ = s.Attach(t)
+	t := &budgetConn{Conn: websocket.NetConn(context.Background(), c, websocket.MessageBinary), c: c, budget: budget}
+	defer func() { _ = t.Close() }()
+	if later && r.bareLater {
+		_, _ = io.WriteString(t, "SSH-2.0-OpenSSH_9.9\r\n")
+		return
 	}
+	r.relay(t)
 }
 
-// open is the session a websocket joins and the transport to attach it with: a new session on the first, else the
-// one the opening names, or nil after answering UnknownSession.
-func (r *fakeRelay) open(bc *budgetConn, req *http.Request) (*resume.Session, io.ReadWriteCloser) {
-	r.mu.Lock()
-	s := r.s
-	if s == nil {
-		defer r.mu.Unlock()
-		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(req.URL.Query().Get("key")))
-		if err != nil {
-			r.t.Error(err)
-		}
-		r.key = key
-		r.s = resume.NewSession(resume.NewID(), resume.Config{Verify: r.verify})
-		go func() {
-			got, _ := io.ReadAll(r.s)
-			r.got <- got
-		}()
-		go func() {
-			_, _ = r.s.Write(r.send)
-			_ = r.s.Close()
-		}()
-		return r.s, bc
+func (r *fakeRelay) relay(t *budgetConn) {
+	if _, err := io.WriteString(t, resume.Banner); err != nil {
+		return
 	}
-	r.mu.Unlock()
-	f, err := resume.ReadFrame(bc)
-	id, _ := resume.OpeningID(f)
-	if err != nil || id != s.ID() || r.forget {
-		_, _ = io.WriteString(bc, resume.UnknownSession)
-		_ = bc.Close()
-		return nil, nil
+	f, err := resume.ReadFrame(t)
+	if err != nil {
+		return
+	}
+	s, err := r.join(f)
+	if err != nil {
+		_ = resume.WriteFrame(t, resume.Frame{Type: resume.TypeClose, Payload: []byte(err.Error())})
+		return
 	}
 	var again bytes.Buffer
 	_ = resume.WriteFrame(&again, f)
-	return s, struct {
+	_ = s.Attach(struct {
 		io.Reader
 		io.Writer
 		io.Closer
-	}{io.MultiReader(&again, bc), bc, bc}
+	}{io.MultiReader(&again, t), t, t})
+}
+
+// join is the session the opening f makes or resumes, or why the relay refuses it.
+func (r *fakeRelay) join(f resume.Frame) (*resume.Session, error) {
+	id, raw, err := resume.ReadOpening(f)
+	if err != nil {
+		return nil, fmt.Errorf("relay: %w", err)
+	}
+	p, err := resume.CheckProof(id, raw)
+	if err != nil {
+		return nil, fmt.Errorf("relay: %w", err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.refusal != "" && p.Attach >= r.refuseFrom {
+		return nil, errors.New(r.refusal)
+	}
+	if f.Type == resume.TypeHello {
+		r.make(id)
+		r.made = p
+	} else if r.s == nil || id != r.s.ID() || p.Box != r.made.Box || !bytes.Equal(p.Key, r.made.Key) || p.Attach <= r.attaches[len(r.attaches)-1] {
+		return nil, errors.New("not the session's own opening")
+	}
+	r.attaches = append(r.attaches, p.Attach)
+	return r.s, nil
+}
+
+func (r *fakeRelay) make(id resume.ID) {
+	s := resume.NewSession(id, resume.Config{})
+	r.s = s
+	sent := make(chan struct{})
+	go func() {
+		_, _ = s.Write(r.send)
+		if r.hangsUp {
+			_ = s.Close()
+		}
+		close(sent)
+	}()
+	go func() {
+		got, _ := io.ReadAll(s)
+		<-sent
+		_ = s.Close()
+		r.got <- got
+	}()
 }
 
 // sshEnv is a signed-in Env with an ssh key, whose redial waits are noted in waits and never slept.
@@ -187,11 +207,11 @@ func someBytes(seed uint64, n int) []byte {
 	return b
 }
 
-// Two cuts in the middle, and a portal that refuses one redial: every byte ssh wrote reaches the Box and every byte
+// Two cuts in the middle, a portal that is away for one redial and a websocket cut inside the banner: every byte ssh wrote reaches the Box and every byte
 // the Box wrote reaches ssh, each redial signs a higher attach number, and the wait doubles until one gets through.
 func TestSSHStdioResumesAcrossCutsWithExactBytes(t *testing.T) {
 	up, down := someBytes(1, 200<<10), someBytes(2, 150<<10)
-	relay := &fakeRelay{t: t, send: down, budgets: []int{48 << 10, 96 << 10}, refuse: 1, got: make(chan []byte, 1)}
+	relay := &fakeRelay{send: down, budgets: []int{48 << 10, 4, 96 << 10}, away: 1, got: make(chan []byte, 1)}
 	srv := httptest.NewServer(relay)
 	defer srv.Close()
 	env, out, errb, waits := sshEnv(t, srv.URL, bytes.NewReader(up))
@@ -207,10 +227,13 @@ func TestSSHStdioResumesAcrossCutsWithExactBytes(t *testing.T) {
 	if !bytes.Equal(out.Bytes(), down) {
 		t.Errorf("ssh got %d bytes that differ from the %d the Box wrote", out.Len(), len(down))
 	}
-	if want := []uint64{1, 3, 4}; !reflect.DeepEqual(relay.attaches, want) {
+	if want := []uint64{1, 4, 5}; !reflect.DeepEqual(relay.attaches, want) {
 		t.Errorf("attach numbers %v, want %v", relay.attaches, want)
 	}
-	if want := []time.Duration{time.Second, 2 * time.Second, time.Second}; !reflect.DeepEqual(*waits, want) {
+	if relay.made.Box != "t12.moor" {
+		t.Errorf("the proof names Box %q", relay.made.Box)
+	}
+	if want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, time.Second}; !reflect.DeepEqual(*waits, want) {
 		t.Errorf("waits %v, want %v", *waits, want)
 	}
 	if want := strings.Repeat("moor: reconnecting to t12.moor…\nmoor: reconnected\n", 2); errb.String() != want {
@@ -218,18 +241,59 @@ func TestSSHStdioResumesAcrossCutsWithExactBytes(t *testing.T) {
 	}
 }
 
-// A relay that no longer keeps the session ends the carrier at once with one line, with no more redials.
-func TestSSHStdioStopsWhenTheSessionIsUnknown(t *testing.T) {
-	relay := &fakeRelay{t: t, send: someBytes(3, 64<<10), budgets: []int{8 << 10}, forget: true, got: make(chan []byte, 1)}
+// The Box's SSH server hanging up ends the carrier while ssh still holds its input open, or ssh would wait for ever.
+func TestSSHStdioEndsWhenTheBoxHangsUp(t *testing.T) {
+	relay := &fakeRelay{send: someBytes(7, 40<<10), hangsUp: true, got: make(chan []byte, 1)}
 	srv := httptest.NewServer(relay)
 	defer srv.Close()
-	env, _, errb, waits := sshEnv(t, srv.URL, bytes.NewReader(someBytes(4, 64<<10)))
+	in, inW := io.Pipe()
+	defer func() { _ = inW.Close() }()
+	env, out, errb, _ := sshEnv(t, srv.URL, in)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
 
-	if code := Run(context.Background(), []string{"ssh", "--stdio", "t12.moor"}, env); code != 1 {
-		t.Fatalf("exit %d, want 1: %s", code, errb)
+	if code := Run(ctx, []string{"ssh", "--stdio", "t12.moor"}, env); code != 0 || ctx.Err() != nil {
+		t.Fatalf("exit %d, %v: %s", code, ctx.Err(), errb)
 	}
-	if !strings.HasSuffix(errb.String(), "moor: ssh: t12.moor no longer keeps this connection\n") || len(*waits) != 1 {
-		t.Errorf("stderr %q after %d waits", errb, len(*waits))
+	if !bytes.Equal(out.Bytes(), relay.send) {
+		t.Errorf("ssh got %d bytes that differ from the Box's %d", out.Len(), len(relay.send))
+	}
+}
+
+// An answer that no redial can change ends the carrier at once with one line that says why, and never says reconnected.
+func TestSSHStdioStopsAtAFinalAnswer(t *testing.T) {
+	const cut = "moor: reconnecting to t12.moor…\n"
+	for name, tc := range map[string]struct {
+		relay *fakeRelay
+		want  string
+		waits int
+	}{
+		"refused on the first dial": {&fakeRelay{refusal: "too many sessions", refuseFrom: 1}, "moor: ssh: t12.moor refused this connection: too many sessions\n", 0},
+		"refused on a redial": {
+			&fakeRelay{refusal: "no such session", refuseFrom: 2, budgets: []int{8 << 10}},
+			cut + "moor: ssh: t12.moor refused this connection: no such session\n", 1,
+		},
+		"a bare SSH server on a redial": {
+			&fakeRelay{bareLater: true, budgets: []int{8 << 10}},
+			cut + "moor: ssh: t12.moor no longer keeps this connection, so run ssh again\n", 1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			relay := tc.relay
+			relay.send, relay.got = someBytes(3, 64<<10), make(chan []byte, 1)
+			srv := httptest.NewServer(relay)
+			defer srv.Close()
+			env, _, errb, waits := sshEnv(t, srv.URL, bytes.NewReader(someBytes(4, 64<<10)))
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+
+			if code := Run(ctx, []string{"ssh", "--stdio", "t12.moor"}, env); code != 1 {
+				t.Errorf("exit %d, want 1", code)
+			}
+			if errb.String() != tc.want || len(*waits) != tc.waits {
+				t.Errorf("stderr %q after %d waits, want %q after %d", errb, len(*waits), tc.want, tc.waits)
+			}
+		})
 	}
 }
 

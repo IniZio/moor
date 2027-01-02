@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -16,14 +15,19 @@ import (
 )
 
 // The carrier pings every 15 s, redials after 45 s without a word, waits 1 s doubling to 30 s between redials, and
-// gives up once a cut has lasted 12 h, as long as the relay keeps a detached session.
+// gives up once a cut has lasted 12 h, as long as the relay keeps a detached session. A redial has 2 min to reach the
+// far side's first bytes, which leaves a sleeping Box time to wake.
 const (
 	sshPing     = 15 * time.Second
 	sshSilence  = 45 * time.Second
 	sshBackoff  = time.Second
 	sshMaxWait  = 30 * time.Second
 	sshGiveUpIn = 12 * time.Hour
+	sshAnswerIn = 2 * time.Minute
 )
+
+// sshBanner is how a bare SSH server opens, as long as resume.Banner.
+const sshBanner = "SSH-2.0-"
 
 // sshWait is the pause between redials; tests replace it.
 var sshWait = func(ctx context.Context, d time.Duration) error {
@@ -37,89 +41,81 @@ var sshWait = func(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// carrier carries ssh's bytes between env's input and output and the Box. A far side that opens with "SSH-2.0-" is
-// the Box's SSH server itself, carried as is. Any other is the Box's relay, carried in a resume.Session that redials
-// on a cut, signing each attach with the person's ssh key.
+// carrier carries ssh's bytes between env's input and output and the Box. The far side speaks first: sshBanner is the
+// Box's SSH server itself, carried as is, and resume.Banner is the Box's relay, carried in a resume.Session that redials
+// on a cut, signing each attach with the person's ssh key. Dial's limit bounds the handshake alone, and 0 is none.
 type carrier struct {
 	env    Env
 	box    string
-	dial   func(context.Context) (wsConn, *http.Response, error)
+	dial   func(ctx context.Context, limit time.Duration) (wsConn, *http.Response, error)
 	signer ssh.Signer
 	wait   func(context.Context, time.Duration) error
 	now    func() time.Time
 }
 
 func (c carrier) run(ctx context.Context) error {
-	t, resp, err := c.dial(ctx)
+	t, resp, err := c.dial(ctx, 0)
 	if err != nil {
 		return sshRefusal(resp, err)
 	}
-	var head [8]byte
-	if _, err := io.ReadFull(t, head[:]); err != nil {
+	head, err := firstBytes(t)
+	switch {
+	case err != nil:
 		_ = t.Close()
-		return fmt.Errorf("ssh: read the Box's first bytes: %w", err)
+		return err
+	case head == sshBanner:
+		return c.plain(t, head)
+	case head == resume.Banner:
+		return c.framed(ctx, &watched{ReadWriteCloser: t})
 	}
-	if string(head[:]) == "SSH-2.0-" {
-		return c.plain(t, head[:])
-	}
-	peeked := io.MultiReader(bytes.NewReader(head[:]), t)
-	open, err := resume.ReadFrame(peeked)
-	if err == nil && open.Type != resume.TypeHello {
-		err = fmt.Errorf("%w: opened with type %d", resume.ErrProtocol, open.Type)
-	}
-	var id resume.ID
-	if err == nil {
-		id, err = resume.OpeningID(open)
-	}
-	if err != nil {
-		_ = t.Close()
-		return fmt.Errorf("ssh: the Box opened with neither ssh nor a session: %w", err)
-	}
-	var again bytes.Buffer
-	_ = resume.WriteFrame(&again, open)
-	return c.framed(ctx, id, &watched{ReadWriteCloser: t, r: io.MultiReader(&again, t)})
+	_ = t.Close()
+	return c.strange(head)
 }
 
-func (c carrier) plain(t wsConn, head []byte) error {
+// firstBytes is the far side's banner, read before this side sends a byte.
+func firstBytes(t io.Reader) (string, error) {
+	head := make([]byte, len(resume.Banner))
+	if _, err := io.ReadFull(t, head); err != nil {
+		return "", fmt.Errorf("ssh: read the Box's first bytes: %w", err)
+	}
+	return string(head), nil
+}
+
+func (c carrier) strange(head string) error {
+	return fmt.Errorf("ssh: %s opened with %q, which is neither ssh nor moor's relay", c.box, head)
+}
+
+func (c carrier) plain(t wsConn, head string) error {
 	defer func() { _ = t.Close() }()
 	go func() {
 		_, _ = io.Copy(t, c.env.In)
 		_ = t.Conn.Close()
 	}()
-	if _, err := c.env.Out.Write(head); err != nil {
+	if _, err := io.WriteString(c.env.Out, head); err != nil {
 		return nil
 	}
 	_, _ = io.Copy(c.env.Out, t)
 	return nil
 }
 
-func (c carrier) framed(ctx context.Context, id resume.ID, t *watched) error {
+func (c carrier) framed(ctx context.Context, t *watched) error {
 	attach := uint64(1)
-	s := resume.NewSession(id, resume.Config{Ping: sshPing, Silence: sshSilence, Proof: func(id resume.ID) []byte {
+	s := resume.NewSession(resume.NewID(), resume.Config{Ping: sshPing, Silence: sshSilence, Proof: func(id resume.ID) []byte {
 		p, _ := resume.Prove(c.signer, id, attach, c.box)
 		return p
 	}})
-	go func() {
-		_, _ = io.Copy(s, c.env.In)
-		_ = s.Close()
-	}()
-	out := make(chan struct{})
-	go func() {
-		_, _ = io.Copy(c.env.Out, s)
-		close(out)
-	}()
+	out := c.pipe(s)
 	var cutAt time.Time
 	var wait time.Duration
 	for {
 		err := s.Attach(t)
-		if err == nil {
-			<-out
+		if ended(err, out) {
 			return nil
 		}
-		if err := c.final(t, err); err != nil {
+		if err := c.final(err); err != nil {
 			return err
 		}
-		if t.resumed || cutAt.IsZero() {
+		if t.opened || cutAt.IsZero() {
 			cutAt, wait = c.now(), 0
 			_, _ = fmt.Fprintf(c.env.Err, "moor: reconnecting to %s…\n", c.box)
 		}
@@ -129,10 +125,42 @@ func (c carrier) framed(ctx context.Context, id resume.ID, t *watched) error {
 	}
 }
 
+// pipe carries ssh's input into s and s to ssh's output. The channel it gives closes once ssh has the Box's last byte or
+// reads no more. The session then ends from this side too, whether or not ssh has closed its input, and a cut after
+// that needs no redial.
+func (c carrier) pipe(s *resume.Session) <-chan struct{} {
+	go func() {
+		_, _ = io.Copy(s, c.env.In)
+		_ = s.Close()
+	}()
+	out := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(c.env.Out, s)
+		close(out)
+		_ = s.Close()
+		_, _ = io.Copy(io.Discard, s)
+	}()
+	return out
+}
+
+// ended is whether an attach that gave err was the last, with every byte for ssh written.
+func ended(err error, out <-chan struct{}) bool {
+	if err == nil {
+		<-out
+		return true
+	}
+	select {
+	case <-out:
+		return true
+	default:
+		return false
+	}
+}
+
 // final is why a cut that err ended cannot be resumed, or nil when a redial may resume it.
-func (c carrier) final(t *watched, err error) error {
-	if t.said(resume.UnknownSession) {
-		return fmt.Errorf("ssh: %s no longer keeps this connection", c.box)
+func (c carrier) final(err error) error {
+	if errors.Is(err, resume.ErrRefused) {
+		return fmt.Errorf("ssh: %s refused this connection: %s", c.box, strings.TrimPrefix(err.Error(), resume.ErrRefused.Error()+": "))
 	}
 	if errors.Is(err, resume.ErrTooOld) || errors.Is(err, resume.ErrProtocol) || errors.Is(err, resume.ErrFrame) {
 		return fmt.Errorf("ssh: %w", err)
@@ -140,8 +168,8 @@ func (c carrier) final(t *watched, err error) error {
 	return nil
 }
 
-// redial dials until the far side answers, raising the attach number and the wait each try, and gives up once the cut
-// that began at cutAt has lasted sshGiveUpIn or the portal refuses for a reason waiting will not change.
+// redial tries until the relay answers, raising the attach number and the wait each try, and gives up once the cut
+// that began at cutAt has lasted sshGiveUpIn or an answer says that waiting will not help.
 func (c carrier) redial(ctx context.Context, cutAt time.Time, wait *time.Duration, attach *uint64) (*watched, error) {
 	for {
 		if c.now().Sub(cutAt) >= sshGiveUpIn {
@@ -152,38 +180,55 @@ func (c carrier) redial(ctx context.Context, cutAt time.Time, wait *time.Duratio
 			return nil, err
 		}
 		*attach++
-		t, resp, err := c.dial(ctx)
-		if err == nil {
-			return &watched{ReadWriteCloser: t, r: t, done: func() { _, _ = fmt.Fprintln(c.env.Err, "moor: reconnected") }}, nil
-		}
-		if resp != nil && resp.StatusCode < http.StatusInternalServerError {
-			return nil, sshRefusal(resp, err)
+		if t, err := c.try(ctx); t != nil || err != nil {
+			return t, err
 		}
 	}
 }
 
-// watched is one transport to the relay, keeping the first bytes it reads: a resume frame there means the session
-// came back (done runs then), and UnknownSession means the relay no longer has it.
+// try is one redial: the transport once the relay's banner is in, an error that ends the connection, or neither when a
+// later try may get through.
+func (c carrier) try(ctx context.Context) (*watched, error) {
+	t, resp, err := c.dial(ctx, sshAnswerIn)
+	if err != nil {
+		if resp != nil && resp.StatusCode < http.StatusInternalServerError {
+			return nil, sshRefusal(resp, err)
+		}
+		return nil, nil //nolint:nilnil // neither: try again
+	}
+	late := time.AfterFunc(sshAnswerIn, func() { _ = t.Close() })
+	head, err := firstBytes(t)
+	late.Stop()
+	if err == nil && head == resume.Banner {
+		return &watched{ReadWriteCloser: t, back: func() { _, _ = fmt.Fprintln(c.env.Err, "moor: reconnected") }}, nil
+	}
+	_ = t.Close()
+	switch {
+	case err != nil:
+		return nil, nil //nolint:nilnil // neither: try again
+	case head == sshBanner:
+		return nil, fmt.Errorf("ssh: %s no longer keeps this connection, so run ssh again", c.box)
+	}
+	return nil, c.strange(head)
+}
+
+// watched is one transport to the relay past its banner. It notes the relay's opening, which comes only once the relay
+// has accepted this side's, and runs back then. A refusal is a close frame and no opening.
 type watched struct {
 	io.ReadWriteCloser
-	r       io.Reader
-	head    []byte
-	resumed bool
-	done    func()
+	read   bool
+	opened bool
+	back   func()
 }
 
 func (w *watched) Read(p []byte) (int, error) {
-	n, err := w.r.Read(p)
-	if len(w.head) < len(resume.UnknownSession) {
-		w.head = append(w.head, p[:min(n, len(resume.UnknownSession)-len(w.head))]...)
-		if !w.resumed && len(w.head) > 0 && w.head[0] == byte(resume.TypeResume) {
-			w.resumed = true
-			if w.done != nil {
-				w.done()
-			}
+	n, err := w.ReadWriteCloser.Read(p)
+	if n > 0 && !w.read {
+		w.read = true
+		w.opened = p[0] == byte(resume.TypeHello) || p[0] == byte(resume.TypeResume)
+		if w.opened && w.back != nil {
+			w.back()
 		}
 	}
 	return n, err //nolint:wrapcheck // io.EOF must reach the reader as itself
 }
-
-func (w *watched) said(s string) bool { return strings.HasPrefix(string(w.head), s) }

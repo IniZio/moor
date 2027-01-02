@@ -4,38 +4,57 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"net"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
 )
 
-func TestProofChecksOnlyForItsSessionBoxAndKey(t *testing.T) {
-	_, priv, _ := ed25519.GenerateKey(rand.Reader)
-	signer, _ := ssh.NewSignerFromKey(priv)
-	_, other, _ := ed25519.GenerateKey(rand.Reader)
-	otherSigner, _ := ssh.NewSignerFromKey(other)
-	id := NewID()
-	proof, err := Prove(signer, id, 7, "t12.moor")
+func TestProofChecksOnlyForItsSessionAndContents(t *testing.T) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := CheckProof(signer.PublicKey(), id, "t12.moor", proof); err != nil || n != 7 {
-		t.Fatalf("got %d %v, want 7", n, err)
+	signer, err := ssh.NewSignerFromKey(priv)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for name, check := range map[string]func() error{
-		"other box":     func() error { _, err := CheckProof(signer.PublicKey(), id, "t13.moor", proof); return err },
-		"other session": func() error { _, err := CheckProof(signer.PublicKey(), NewID(), "t12.moor", proof); return err },
-		"other key":     func() error { _, err := CheckProof(otherSigner.PublicKey(), id, "t12.moor", proof); return err },
-		"other number": func() error {
-			p := append([]byte(nil), proof...)
-			p[7] = 8
-			_, err := CheckProof(signer.PublicKey(), id, "t12.moor", p)
-			return err
-		},
-		"short": func() error { _, err := CheckProof(signer.PublicKey(), id, "t12.moor", proof[:5]); return err },
+	id := NewID()
+	raw, err := Prove(signer, id, 7, "t12.moor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := CheckProof(id, raw)
+	if err != nil || p.Attach != 7 || p.Box != "t12.moor" || string(p.Key) != string(signer.PublicKey().Marshal()) {
+		t.Fatalf("CheckProof = %+v, %v", p, err)
+	}
+	raised, renamed := p, p
+	raised.Attach = 8
+	renamed.Box = "t13.moor"
+	for name, c := range map[string]struct {
+		id  ID
+		raw []byte
+	}{
+		"another session": {NewID(), raw},
+		"raised number":   {id, ssh.Marshal(raised)},
+		"another Box":     {id, ssh.Marshal(renamed)},
+		"cut short":       {id, raw[:5]},
 	} {
-		if err := check(); !errors.Is(err, ErrProof) {
-			t.Errorf("%s: err %v, want ErrProof", name, err)
+		if _, err := CheckProof(c.id, c.raw); !errors.Is(err, ErrProof) {
+			t.Errorf("%s: err = %v, want ErrProof", name, err)
 		}
+	}
+}
+
+func TestACloseInPlaceOfAnOpeningIsARefusal(t *testing.T) {
+	a, b := net.Pipe()
+	go func() {
+		_, _ = ReadFrame(b)
+		_ = WriteFrame(b, Frame{Type: TypeClose, Payload: []byte("session unknown")})
+	}()
+	err := NewSession(NewID(), Config{}).Attach(a)
+	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "session unknown") {
+		t.Fatalf("Attach = %v, want ErrRefused with its reason", err)
 	}
 }

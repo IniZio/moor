@@ -174,8 +174,8 @@ func sshStdio(ctx context.Context, args []string, env Env) error {
 	h := http.Header{}
 	s.authorize(h)
 	u := s.Portal + "/api/ssh/" + url.PathEscape(fs.Arg(0)) + "?" + url.Values{"key": {pub}, "resume": {"1"}}.Encode()
-	dial := func(ctx context.Context) (wsConn, *http.Response, error) {
-		c, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: h})
+	dial := func(ctx context.Context, limit time.Duration) (wsConn, *http.Response, error) {
+		c, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: h, HTTPClient: &http.Client{Timeout: limit}})
 		if err != nil {
 			return wsConn{}, resp, fmt.Errorf("dial: %w", err)
 		}

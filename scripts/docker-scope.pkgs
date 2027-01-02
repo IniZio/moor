@@ -50,6 +50,7 @@ built internal/conversation
 built internal/gitcache
 built internal/inbound
 built internal/repospec
+built internal/resume
 built internal/settings
 built internal/signin
 built internal/task/tasktest

@@ -9,51 +9,60 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// UnknownSession is what the relay writes in place of an opening when it keeps no session by the ID a client
-// resumes. Its first byte is no frame type, so a client that reads it knows to stop redialling.
-const UnknownSession = "session unknown\n"
+const proofContext = "moor-resume-v1"
 
 var ErrProof = errors.New("resume: bad proof")
 
-// ProofMessage is what a client signs to attach: "moor-resume-v1", the session ID, the attach number (u64, big
-// endian) and the Box name the client dialled. The relay accepts only an attach number above the last it accepted.
-func ProofMessage(id ID, attach uint64, box string) []byte {
-	m := append([]byte("moor-resume-v1"), id[:]...)
+// Proof is the opaque part of an opening between moor ssh and a Box's relay: an
+// ssh signature over proofContext, the session ID, Attach (big endian) and Box.
+// Attach rises on every opening, so the relay can refuse a replayed one.
+type Proof struct {
+	Attach uint64
+	Box    string
+	Key    []byte
+	Sig    []byte
+}
+
+func proofMessage(id ID, attach uint64, box string) []byte {
+	m := append([]byte(proofContext), id[:]...)
 	m = binary.BigEndian.AppendUint64(m, attach)
 	return append(m, box...)
 }
 
-// Prove is a proof for Config.Proof: the attach number, then the ssh wire form of signer's signature over
-// ProofMessage.
+// Prove signs attach number attach of session id on the Box named box.
 func Prove(signer ssh.Signer, id ID, attach uint64, box string) ([]byte, error) {
-	sig, err := signer.Sign(rand.Reader, ProofMessage(id, attach, box))
+	sig, err := signer.Sign(rand.Reader, proofMessage(id, attach, box))
 	if err != nil {
 		return nil, fmt.Errorf("resume: sign the proof: %w", err)
 	}
-	return append(binary.BigEndian.AppendUint64(nil, attach), ssh.Marshal(sig)...), nil
+	return ssh.Marshal(Proof{Attach: attach, Box: box, Key: signer.PublicKey().Marshal(), Sig: ssh.Marshal(sig)}), nil
 }
 
-// CheckProof gives the attach number of a proof Prove made with key's private half for this session and Box.
-func CheckProof(key ssh.PublicKey, id ID, box string, proof []byte) (uint64, error) {
-	if len(proof) < 8 {
-		return 0, fmt.Errorf("%w: %d bytes", ErrProof, len(proof))
+// CheckProof reads a proof and checks its signature by the key it carries. The
+// caller still compares Key, Box and Attach with what the session recorded.
+func CheckProof(id ID, raw []byte) (Proof, error) {
+	var p Proof
+	if err := ssh.Unmarshal(raw, &p); err != nil {
+		return Proof{}, fmt.Errorf("%w: %w", ErrProof, err)
 	}
-	attach := binary.BigEndian.Uint64(proof)
+	key, err := ssh.ParsePublicKey(p.Key)
+	if err != nil {
+		return Proof{}, fmt.Errorf("%w: %w", ErrProof, err)
+	}
 	var sig ssh.Signature
-	if err := ssh.Unmarshal(proof[8:], &sig); err != nil {
-		return 0, fmt.Errorf("%w: %w", ErrProof, err)
+	if err := ssh.Unmarshal(p.Sig, &sig); err != nil {
+		return Proof{}, fmt.Errorf("%w: %w", ErrProof, err)
 	}
-	if err := key.Verify(ProofMessage(id, attach, box), &sig); err != nil {
-		return 0, fmt.Errorf("%w: %w", ErrProof, err)
+	if err := key.Verify(proofMessage(id, p.Attach, p.Box), &sig); err != nil {
+		return Proof{}, fmt.Errorf("%w: %w", ErrProof, err)
 	}
-	return attach, nil
+	return p, nil
 }
 
-// OpeningID is the session ID in the payload of a hello or resume frame.
-func OpeningID(f Frame) (ID, error) {
+// ReadOpening is the session ID and proof of a hello or resume frame.
+func ReadOpening(f Frame) (ID, []byte, error) {
 	if f.Type != TypeHello && f.Type != TypeResume {
-		return ID{}, fmt.Errorf("%w: type %d is no opening", ErrFrame, f.Type)
+		return ID{}, nil, fmt.Errorf("%w: type %d is no opening", ErrFrame, f.Type)
 	}
-	id, _, err := parseOpening(f.Payload)
-	return id, err
+	return parseOpening(f.Payload)
 }
