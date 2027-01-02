@@ -5,6 +5,7 @@ package kube
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,7 +34,8 @@ type Object struct {
 	Name   string
 	Labels map[string]string
 	Phase  string
-	Ready  bool // pods only: the Ready condition is True
+	Ready  bool   // pods only: the Ready condition is True
+	Killed string // pods only: why the first container last ended, as the kubelet words it, such as OOMKilled
 }
 
 func (k Kube) bin() string {
@@ -100,6 +102,26 @@ func (k Kube) Delete(ctx context.Context, kind, name string) error {
 	return err
 }
 
+// ended is a container state that may hold how the container terminated.
+type ended struct {
+	Terminated struct {
+		Reason string `json:"reason"`
+	} `json:"terminated"`
+}
+
+type containerStatus struct {
+	State     ended `json:"state"`
+	LastState ended `json:"lastState"`
+}
+
+// killedOf is why the first container last terminated, or "".
+func killedOf(cs []containerStatus) string {
+	if len(cs) == 0 {
+		return ""
+	}
+	return cmp.Or(cs[0].LastState.Terminated.Reason, cs[0].State.Terminated.Reason)
+}
+
 // List returns the pods and PVCs that match the label selector.
 func (k Kube) List(ctx context.Context, selector string) ([]Object, error) {
 	out, err := k.run(ctx, nil, "get", "pods,pvc", "-l", selector, "-o", "json")
@@ -119,6 +141,7 @@ func (k Kube) List(ctx context.Context, selector string) ([]Object, error) {
 					Type   string `json:"type"`
 					Status string `json:"status"`
 				} `json:"conditions"`
+				ContainerStatuses []containerStatus `json:"containerStatuses"`
 			} `json:"status"`
 		} `json:"items"`
 	}
@@ -133,6 +156,7 @@ func (k Kube) List(ctx context.Context, selector string) ([]Object, error) {
 				o.Ready = true
 			}
 		}
+		o.Killed = killedOf(it.Status.ContainerStatuses)
 		objs = append(objs, o)
 	}
 	return objs, nil

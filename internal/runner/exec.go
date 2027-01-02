@@ -86,7 +86,7 @@ func (r *Runner) boxExecWait(st Stream) error {
 		return err
 	}
 	r.lookedAt(s.Fence, e, look, toldRunning)
-	got, err := r.execResult(s.Task, e, look)
+	got, err := r.execResult(s.Fence, e, look)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func (r *Runner) boxExecKill(st Stream) error {
 		return err
 	}
 	r.lookedAt(s.Fence, e, look, toldStopping)
-	got, err := r.execResult(s.Task, e, look)
+	got, err := r.execResult(s.Fence, e, look)
 	if err != nil {
 		return err
 	}
@@ -156,8 +156,13 @@ func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (Exec
 	}
 }
 
-func (r *Runner) execResult(task string, e domain.Exec, look ExecLook) (wire.BoxExecResult, error) {
+func (r *Runner) execResult(f wire.Fence, e domain.Exec, look ExecLook) (wire.BoxExecResult, error) {
+	task := f.Task
 	got := wire.BoxExecResult{BoxExecStarted: startedOf(e), Ended: look.State == domain.ExecEnded, Gone: look.State == domain.ExecGone, ExitCode: look.Code, Bytes: look.Bytes, Memory: look.Memory}
+	if got.Ended && got.Memory > 0 {
+		detail := fmt.Sprintf("Box %s command %d stopped for memory; commands in this Box may use %s", e.Box, e.N, domain.Size(got.Memory))
+		r.send(r.job(task), f, domain.NoteText(domain.PhaseOutOfMemory, detail))
+	}
 	headLen, tailOff := execWindows(look.Bytes)
 	var err error
 	if got.Head, err = r.readExec(task, e, 0, headLen); err != nil || tailOff >= look.Bytes {
