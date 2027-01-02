@@ -390,10 +390,13 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 func (s *server) rowOfDone(it domain.InboxItem, me domain.Person, names personNames, now time.Time) inboxRow {
 	t := it.Task
 	var row rowView
-	if it.Ask != nil && it.Ask.Taskless() {
+	switch {
+	case it.Ask != nil && it.Ask.Taskless():
 		doc := tasklessDocOf(*it.Ask)
 		row = rowView{Title: doc.Title, Href: doc.Href}
-	} else {
+	case it.Box != nil:
+		row = rowView{Title: "Box " + string(it.Box.Name), Href: heldBoxHref(*it.Box), Repo: string(it.Box.Repo.Path)}
+	default:
 		row = s.rowFor(domain.TaskListing{Task: t}, names)
 	}
 	tag := inboxTags[it.Kind]

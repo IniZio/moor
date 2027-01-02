@@ -82,9 +82,8 @@ func (s *Store) OpenAsks(ctx context.Context, ids []domain.TaskID) ([]domain.Ask
 }
 
 // InboxOf reads what may hold something for p, from since on: asks open or decided since, tasks that ended since which
-// p or an event started, the running tasks p or an event started, and refused requests nobody decided, with their tasks
-// or p's held Boxes they were refused in. Who each
-// reaches is the portal's to say.
+// p or an event started, the running tasks p or an event started, and refused requests undecided or decided since, with
+// their tasks or p's held Boxes they were refused in. Who each reaches is the portal's to say.
 func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (domain.InboxRead, error) {
 	asks, err := s.askRows(ctx, `WHERE superseded_at IS NULL AND (kind <> 'propose' OR created_at >= $1)
 		AND (answer IS NULL OR COALESCE(answered_at, created_at) >= $1) ORDER BY id`, since)
@@ -103,14 +102,13 @@ func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (
 	if err != nil {
 		return domain.InboxRead{}, err
 	}
-	var keys, boxKeys []string
+	var keys []string
 	for _, a := range asks {
 		keys = append(keys, string(a.Task))
 	}
-	for _, b := range blocked {
-		keys = append(keys, string(b.Task))
-	}
-	keys, boxKeys = splitHeld(keys)
+	keys, boxKeys := splitHeld(append(keys, refusedKeys(blocked)...))
+	_, decidedBoxes := splitHeld(refusedKeys(decided))
+	boxKeys = append(boxKeys, decidedBoxes...)
 	boxes, err := s.boxRows(ctx, "WHERE owner = $1 AND state <> 'deleted' AND key = ANY($2) ORDER BY id", string(p), boxKeys)
 	if err != nil {
 		return domain.InboxRead{}, fmt.Errorf("inbox boxes of %s: %w", p, err)
@@ -125,6 +123,14 @@ func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (
 		return domain.InboxRead{}, fmt.Errorf("inbox tasks of %s: %w", p, err)
 	}
 	return domain.InboxRead{Tasks: tasks, Asks: asks, Blocked: blocked, Decided: decided, DecidedTasks: decidedTasks, Boxes: boxes}, nil
+}
+
+func refusedKeys(list []domain.BlockedRequest) []string {
+	keys := make([]string, len(list))
+	for i, b := range list {
+		keys[i] = string(b.Task)
+	}
+	return keys
 }
 
 // splitHeld parts keys into those of tasks and those of held Boxes.
@@ -152,11 +158,7 @@ func (s *Store) decidedSince(ctx context.Context, since time.Time) ([]domain.Blo
 	if len(decided) == 0 {
 		return nil, nil, nil
 	}
-	keys := make([]string, len(decided))
-	for i, b := range decided {
-		keys[i] = string(b.Task)
-	}
-	rows, err = s.db.Query(ctx, selectTask+"WHERE id = ANY($1) ORDER BY id", keys)
+	rows, err = s.db.Query(ctx, selectTask+"WHERE id = ANY($1) ORDER BY id", refusedKeys(decided))
 	if err != nil {
 		return nil, nil, fmt.Errorf("tasks of decided blocked requests: %w", err)
 	}
@@ -168,14 +170,15 @@ func (s *Store) decidedSince(ctx context.Context, since time.Time) ([]domain.Blo
 }
 
 // InboxStamp names the state of everything InboxOf and Seen read for p: the tasks the sight sees, every ask, every
-// refused request and p's openings. Each new ask or refused request, and each write of a column the Inbox shows, takes
-// a fresh number from inbox_rev (migration 00116), an undo included, so the newest of them, read from the rev index,
-// differs after any of them. Openings can be undone (RestoreSeen), so a sum of each one's hash stands for them.
+// refused request, which held Boxes p has and p's openings. Each new ask or refused request, and each write of a column
+// the Inbox shows, takes a fresh number from inbox_rev (migration 00116), an undo included, so the newest of them, read
+// from the rev index, differs after any of them. Openings can be undone (RestoreSeen), so a sum of each one's hash stands for them.
 func (s *Store) InboxStamp(ctx context.Context, p domain.Person, sight domain.Sight) (string, error) {
 	var stamp string
 	err := s.db.QueryRow(ctx, "SELECT concat_ws('.', "+taskStampOf+`,
 		(SELECT COALESCE(max(rev), 0) FROM asks),
 		(SELECT COALESCE(max(rev), 0) FROM blocked_requests),
+		(SELECT COALESCE(sum(hashtextextended(key, 0)), 0) FROM boxes WHERE owner = $2 AND state <> 'deleted'),
 		(SELECT count(*) || '.' || COALESCE(sum(hashtextextended(task_id || '|' || seen_at, 0)), 0) FROM task_seen WHERE person = $2))`,
 		sightKeys(sight), string(p)).Scan(&stamp)
 	if err != nil {

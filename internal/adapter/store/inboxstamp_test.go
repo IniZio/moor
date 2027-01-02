@@ -72,6 +72,12 @@ func TestTheInboxStampChangesWithEveryAskRefusalAnswerDecisionAndSeenMark(t *tes
 		return err
 	})
 	changes("undoing the opening", func() error { return s.RestoreSeen(ctx, "Mia", was) })
+	box, err := s.MakeBox(ctx, domain.Box{Owner: "Mia", Name: "api", State: domain.HeldBoxRunning, CreatedAt: time.Now(), ChangedAt: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.last = m.of("Mia")
+	changes("deleting a held Box", func() error { return s.SetBoxState(ctx, box.Key, "", domain.HeldBoxDeleted, time.Now()) })
 	if err := s.MarkSeen(ctx, "Ken", "t1"); err != nil {
 		t.Fatal(err)
 	}

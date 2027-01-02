@@ -19,7 +19,10 @@ func decidedHead(it domain.InboxItem, title string) string {
 	case domain.AllowedTaskSpec:
 		return "Allowed " + host + " for " + specName(t)
 	case domain.AllowedBox:
-		return "Allowed " + host + " for this Box"
+		if it.Box == nil {
+			title = "this Box"
+		}
+		return "Allowed " + host + " for " + title
 	case domain.AllowedForTask:
 		return "Allowed " + host + " for " + title
 	case domain.Allowed:

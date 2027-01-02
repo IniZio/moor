@@ -44,7 +44,7 @@ type InboxItem struct {
 	DoneAt time.Time
 	// Prepare is the failed state of an InboxPrepare item, whose Task is the Prepare task that made it.
 	Prepare *WarmRow
-	// Box is the held Box of a blocked item refused while no task worked in it, whose Task is then the zero Task.
+	// Box is the held Box of a blocked or decided item refused while no task worked in it, whose Task is then the zero Task.
 	Box *Box
 }
 
@@ -83,7 +83,7 @@ type InboxRead struct {
 	// a task whose requests were decided is no reason for the Inbox to list it.
 	Decided      []BlockedRequest
 	DecidedTasks []Task
-	// Boxes are the person's held Boxes that Blocked names.
+	// Boxes are the person's held Boxes that Blocked and Decided name.
 	Boxes []Box
 }
 
@@ -273,7 +273,7 @@ func (in InboxInput) boxBlockedItems() []InboxItem {
 	var out []InboxItem
 	for i := range in.Boxes {
 		b := &in.Boxes[i]
-		if b.Owner != in.Me || b.State == HeldBoxDeleted {
+		if !in.holds(*b) {
 			continue
 		}
 		if open := in.openOn(b.Key); len(open) > 0 {
@@ -282,6 +282,9 @@ func (in InboxInput) boxBlockedItems() []InboxItem {
 	}
 	return out
 }
+
+// holds is whether b is a Box of Me's that is not deleted.
+func (in InboxInput) holds(b Box) bool { return b.Owner == in.Me && b.State != HeldBoxDeleted }
 
 func (in InboxInput) openOn(key TaskID) []BlockedRequest {
 	var open []BlockedRequest
@@ -294,7 +297,7 @@ func (in InboxInput) openOn(key TaskID) []BlockedRequest {
 	return open
 }
 
-// decidedItems groups the decided requests of tasks that reach Me by host and decision, so Done lists one row for what a
+// decidedItems groups the decided requests that reach Me by host and decision, so Done lists one row for what a
 // decision settled on a host, however many requests or runs of a saved task it covered.
 func (in InboxInput) decidedItems() []InboxItem {
 	tasks := map[TaskID]Task{}
@@ -312,22 +315,37 @@ func (in InboxInput) decidedItems() []InboxItem {
 	at := map[decision]int{}
 	var out []InboxItem
 	for _, b := range in.Decided {
-		t, ok := tasks[b.Task]
-		if !ok || b.Decision == Undecided || b.DecidedAt.Before(in.Since) {
+		if b.Decision == Undecided || b.DecidedAt.Before(in.Since) {
 			continue
 		}
-		if _, reaches := in.blockedReach(t); !reaches {
+		it, scope, ok := in.refusedIn(tasks, b.Task)
+		if !ok {
 			continue
 		}
-		k := decision{blockedKeyOf(t), b.Host, b.Port, b.Decision, b.DecidedBy, b.DecidedAt}
+		k := decision{scope, b.Host, b.Port, b.Decision, b.DecidedBy, b.DecidedAt}
 		i, seen := at[k]
 		if !seen {
 			i, at[k] = len(out), len(out)
-			out = append(out, InboxItem{Kind: InboxDecided, Task: t, At: b.LastAt, DoneAt: b.DecidedAt})
+			it.Kind, it.At, it.DoneAt = InboxDecided, b.LastAt, b.DecidedAt
+			out = append(out, it)
 		}
 		out[i].Blocked = append(out[i].Blocked, b)
 	}
 	return out
+}
+
+// refusedIn is an item on what key names, with its scope: a task whose refusals reach Me, or a held Box of Me's. It is
+// false for one that is gone.
+func (in InboxInput) refusedIn(tasks map[TaskID]Task, key TaskID) (InboxItem, blockedKey, bool) {
+	if t, ok := tasks[key]; ok {
+		_, reaches := in.blockedReach(t)
+		return InboxItem{Task: t}, blockedKeyOf(t), reaches
+	}
+	i := slices.IndexFunc(in.Boxes, func(b Box) bool { return b.Key == key && in.holds(b) })
+	if i < 0 {
+		return InboxItem{}, blockedKey{}, false
+	}
+	return InboxItem{Box: &in.Boxes[i]}, blockedKey{task: key}, true
 }
 
 func (in InboxInput) blockedReach(t Task) (Recipient, bool) {
