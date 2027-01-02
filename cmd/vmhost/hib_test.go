@@ -79,7 +79,7 @@ func needZstd(t *testing.T) {
 	}
 }
 
-var testMeta = snapMeta{CH: "cloud-hypervisor v53.0", Guest: "1@2,3@4", Memory: "4096M", CPUs: 2}
+var testMeta = snapMeta{CH: "cloud-hypervisor v53.0", Guest: "1@2,3@4", Memory: "4096M", CPUs: 2, Shape: vmShape}
 
 func hibernationIn(t *testing.T, ch *fakeCH, deadline time.Duration) hibernation {
 	t.Helper()

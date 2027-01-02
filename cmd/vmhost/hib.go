@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // A hibernated VM lives on the volume as snap/ (meta.json and zstd files), written as snap.part/ and renamed when whole.
@@ -38,7 +40,11 @@ type snapMeta struct {
 	Guest  string `json:"guest"`
 	Memory string `json:"memory"`
 	CPUs   int    `json:"cpus"`
+	Shape  string `json:"shape"`
 }
+
+// vmShape names how the guest's memory and disk are set up, so a snapshot of another shape cold-boots once.
+const vmShape = "prefault,direct"
 
 type wake struct {
 	Restored bool   `json:"restored"`
@@ -85,7 +91,7 @@ func currentMeta(cfg config) snapMeta {
 			guest = append(guest, fmt.Sprintf("%d@%d", st.Size(), st.ModTime().Unix()))
 		}
 	}
-	return snapMeta{CH: strings.TrimSpace(string(out)), Guest: strings.Join(guest, ","), Memory: cfg.memory, CPUs: cfg.cpus}
+	return snapMeta{CH: strings.TrimSpace(string(out)), Guest: strings.Join(guest, ","), Memory: cfg.memory, CPUs: cfg.cpus, Shape: vmShape}
 }
 
 func chAPI(api, method, path, body string) ([]byte, error) {
@@ -130,6 +136,9 @@ func restore(dir, scratch, api string, start func(src string) (*exec.Cmd, error)
 	zs, _ := filepath.Glob(filepath.Join(snapDir(dir), "*.zst"))
 	for _, z := range zs {
 		if err := sh("zstd", "-dqf", "--sparse", z, "-o", filepath.Join(src, strings.TrimSuffix(filepath.Base(z), ".zst"))); err != nil {
+			return nil, err
+		}
+		if err := dropCache(filepath.Join(src, strings.TrimSuffix(filepath.Base(z), ".zst"))); err != nil {
 			return nil, err
 		}
 	}
@@ -367,7 +376,7 @@ func packFile(src, dst string, ok func() bool, done *atomic.Int64) (int64, error
 	if err := watch(cmd, ok); err != nil {
 		return 0, fmt.Errorf("zstd %s: %w", filepath.Base(src), err)
 	}
-	if err := out.Sync(); err != nil {
+	if err := dropCache(dst); err != nil {
 		return 0, fmt.Errorf("pack: %w", err)
 	}
 	st, err := out.Stat()
@@ -423,6 +432,20 @@ func syncDir(dir string) error {
 	if err != nil && !errors.Is(err, syscall.EINVAL) {
 		return fmt.Errorf("sync %s: %w", dir, err)
 	}
+	return nil
+}
+
+// dropCache syncs the file and evicts its pages from the page cache, which the pod's memory limit would count.
+func dropCache(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return fmt.Errorf("drop cache: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	if err := f.Sync(); err != nil {
+		return fmt.Errorf("drop cache: %w", err)
+	}
+	_ = unix.Fadvise(int(f.Fd()), 0, 0, unix.FADV_DONTNEED)
 	return nil
 }
 
