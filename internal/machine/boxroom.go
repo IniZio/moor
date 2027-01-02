@@ -166,7 +166,7 @@ func (h *holding) trySlot(ctx context.Context, t domain.Task, k boxKey, fresh bo
 		return nil, "", nil
 	}
 	adds := max(t.Slots(), len(up)+1) - u.of[t.ID]
-	fits := !h.room.wakeWaits && u.taken+adds <= slots
+	fits := !h.room.wakeWaits && u.taken+u.wakes+adds <= slots
 	i := slices.IndexFunc(h.room.asks, func(a *slotAsk) bool { return a.key == k })
 	switch {
 	case adds <= 0, fits && (i == 0 || len(h.room.asks) == 0):
@@ -224,7 +224,11 @@ func (h *holding) countBoxes(ctx context.Context) (domain.Machine, boxUse, error
 	if err != nil {
 		return m, boxUse{}, err
 	}
-	return m, useOf(on, listed, held, h.room.granted), nil
+	u := useOf(on, listed, held, h.room.granted)
+	for _, w := range h.endedLines(ctx, on) {
+		u.wakes += u.wakeAdds(w, h.boxesListed(w.t.ID, pausedBoxes))
+	}
+	return m, u, nil
 }
 
 func (h *holding) give(ctx context.Context, k boxKey, slots int) {

@@ -10,9 +10,11 @@ import (
 // boxUse is the slots taken on a host whose number counts Boxes: each Box made or running takes one, and a live task
 // with one takes what its saved task declares when that is more.
 type boxUse struct {
-	of      map[domain.TaskID]int
-	up      map[domain.TaskID][]domain.BoxName
-	taken   int
+	of    map[domain.TaskID]int
+	up    map[domain.TaskID][]domain.BoxName
+	taken int
+	// wakes is the slots that tasks to be woken wait for. No first Box takes those.
+	wakes   int
 	holders []domain.TaskID
 	boxes   []domain.BoxHolder
 }

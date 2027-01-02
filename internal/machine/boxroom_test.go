@@ -144,6 +144,28 @@ func TestTheSecondFirstBoxOnAFullHostWaitsAndGoesOnWhenTheFirstEnds(t *testing.T
 	}
 }
 
+// The slot frees between two passes of the host, so no pass has told yet that the answered task waits for it.
+func TestAnAnsweredTasksBoxGetsTheFreedSlotBeforeAFirstBox(t *testing.T) {
+	k, l := countRig(t, 1, "t1", "t2", "t3")
+	l.set("t1", "main", "paused")
+	answered := k.load("t1")
+	answered.State, answered.Awaits = domain.Waiting, domain.AwaitsSlot
+	if _, err := k.mem.Save(context.Background(), domain.TaskWrite{Task: answered}); err != nil {
+		t.Fatal(err)
+	}
+	l.set("t2", "main", "running")
+	third := k.ask("t3", "main")
+	k.until("t3 waits", func() bool { return k.queued("t3") })
+	l.set("t2", "main", "exited")
+	select {
+	case e := <-third:
+		t.Fatalf("t3's Box took the slot the answered task waits for: %+v, %v", e.out, e.err)
+	case <-time.After(20 * k.h.c.cfg.Tick):
+	}
+	l.set("t1", "main", "exited")
+	k.started(third)
+}
+
 func TestACancelledTaskStopsWaitingForASlot(t *testing.T) {
 	k, l := countRig(t, 1, "t1", "t2", "t3")
 	k.started(k.ask("t1", "main"))
