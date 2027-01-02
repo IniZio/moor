@@ -101,7 +101,7 @@ helm_portal() { # helm_portal <runner id or empty>: the task images, box-pod amo
 		--set runner.image.tag=dev --set runner.image.pullPolicy=Never --set runner.boxhostImage=kproof-boxhost:dev --set runner.podShape="$shape" \
 		--set runner.vmhostImage=kproof-vmhost:dev --set runner.slots=1 \
 		--set runner.portal=http://portal.$ns.svc --set-string runner.id="$1" --set runner.joinSecret=kproof-join --set runner.name=kproof \
-		--set-json 'runner.extraArgs=["-pod-memory","6Gi","-pod-cpu","2","-pod-storage","15Gi"]'
+		--set-json 'runner.extraArgs=["-pod-memory","'"${KP_POD_MEMORY:-6Gi}"'","-pod-cpu","2","-pod-storage","15Gi"]'
 	helm upgrade --install "$@" >/dev/null
 }
 
@@ -202,6 +202,34 @@ wake() {
 	echo "$out" | grep -q 'kproof-' || fail "wake: $out"
 	pass "wake: pod back, kproof.txt kept: $(echo "$out" | grep -o 'kproof-[a-z0-9-]*' | head -1)"
 }
+# move deletes the VM pod as a drain does and wakes the Box in a new pod: want its processes kept, or with
+# KP_HIBERNATE_BY set, a cold boot that says the snapshot was abandoned for time.
+move() {
+	[ "$shape" = vm ] || fail "move: KPROOF_SHAPE=vm only"
+	p=$(pod name | cut -d/ -f2)
+	# shellcheck disable=SC2016 # the guest's sh expands $i
+	pd inspect kpcount >/dev/null 2>&1 || pd run -d --name kpcount busybox sh -c 'i=0; while :; do echo "n=$i"; i=$((i+1)); sleep 1; done' >/dev/null
+	sleep 3; before=$(pd logs --tail 1 kpcount)
+	[ -z "${KP_HIBERNATE_BY:-}" ] || kb exec "$p" -- sh -c "echo $KP_HIBERNATE_BY >/var/lib/moor/hibernate-by"
+	kb logs -f "$p" >"$KP_DIR/old.log" 2>&1 &
+	t=$(date +%s); kb delete pod "$p" --wait=true >/dev/null; say "delete pod $p: $(($(date +%s) - t)) s, counter was $before"
+	grep 'moor-vmhost:' "$KP_DIR/old.log" | tail -4
+	t=$(date +%s); rest -X POST "$web/api/boxes/kp/start" >/dev/null; wait_state running 600; say "wake: $(($(date +%s) - t)) s to running"
+	q=$(pod name | cut -d/ -f2); kb logs "$q" 2>&1 | grep 'moor-vmhost:' | tail -4
+	wake=$(kb exec "$q" -- cat /var/lib/moor/wake.json); say "wake.json: $wake"
+	sleep 2; after=$(pd logs --tail 1 kpcount 2>&1); st=$(pd inspect -f '{{.State.Status}}' kpcount)
+	net=$(pd run --rm busybox sh -c 'wget -q -T10 -O- http://example.com | grep -o "<title>.*</title>"' 2>&1)
+	say "counter before $before after $after ($st), egress $net, guest clock $(pd run --rm busybox date +%s) pod clock $(date +%s)"
+	snap=$(kb exec "$q" -- sh -c 'ls /var/lib/moor; df -h /var/lib/moor-scratch | tail -1')
+	say "volume after wake: $(echo "$snap" | tr '\n' ' ')"
+	if [ -n "${KP_HIBERNATE_BY:-}" ]; then
+		echo "$wake" | grep -q 'abandoned for time' || fail "move: $wake"
+		pass "move: cold boot in $q, reason recorded: $wake"
+	else
+		{ echo "$wake" | grep -q '"restored":true' && [ "$st" = running ] && [ "${after#n=}" -gt "${before#n=}" ]; } || fail "move: $wake, counter $before then $after ($st)"
+		pass "move: $p hibernated, $q restored, counter $before then $after, docker answers, egress $net"
+	fi
+}
 down() {
 	rest -X DELETE "$web/api/boxes/kp" >/dev/null
 	timeout 300 sh -c "while kubectl -n $boxns get pod,pvc -l moor.product=moor -o name | grep -q .; do sleep 3; done" || fail "down: left $(pod name) $(pvc)"
@@ -219,7 +247,7 @@ clean() {
 
 case ${1:-all} in
 _state) state ;;
-build) build ;; runner) runner_image; kn rollout restart deploy/moor-runner >/dev/null; kn rollout status deploy/moor-runner --timeout=120s ;; deploy) deploy ;; box) box ;; sleep) sleepb ;; wake) wake ;; down) down ;; clean) clean ;;
+build) build ;; runner) runner_image; kn rollout restart deploy/moor-runner >/dev/null; kn rollout status deploy/moor-runner --timeout=120s ;; deploy) deploy ;; box) box ;; move) move ;; sleep) sleepb ;; wake) wake ;; down) down ;; clean) clean ;;
 all) build; deploy; box; sleepb; wake; down ;;
-*) echo "usage: kube-proof.sh all|build|deploy|box|sleep|wake|down|clean" >&2; exit 2 ;;
+*) echo "usage: kube-proof.sh all|build|deploy|box|move|sleep|wake|down|clean" >&2; exit 2 ;;
 esac
