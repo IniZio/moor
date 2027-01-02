@@ -173,13 +173,9 @@ func (d *Docker) LookExec(ctx context.Context, t domain.TaskID, n domain.BoxName
 // memory, its commands' limit.
 func lookOf(out string) (ExecLook, bool) {
 	f := strings.Fields(out)
-	var ran time.Duration
-	if last := len(f) - 1; last > 0 && strings.HasPrefix(f[last], "@") {
-		secs, err := strconv.ParseInt(f[last][1:], 10, 64)
-		if err != nil || secs < 0 {
-			return ExecLook{}, false
-		}
-		ran, f = time.Duration(secs)*time.Second, f[:last]
+	f, ran, ok := ranOf(f)
+	if !ok {
+		return ExecLook{}, false
 	}
 	if len(f) == 1 && f[0] == "none" {
 		return ExecLook{}, true
@@ -205,6 +201,16 @@ func lookOf(out string) (ExecLook, bool) {
 		look.Memory, errs[2] = strconv.ParseInt(f[2], 10, 64)
 	}
 	return look, errs == [3]error{}
+}
+
+// ranOf splits the seconds a look ends with, as @ and a number, from its other fields.
+func ranOf(f []string) ([]string, time.Duration, bool) {
+	last := len(f) - 1
+	if last < 1 || !strings.HasPrefix(f[last], "@") {
+		return f, 0, true
+	}
+	secs, err := strconv.ParseInt(f[last][1:], 10, 64)
+	return f[:last], time.Duration(secs) * time.Second, err == nil && secs >= 0
 }
 
 // LookExecs gives how the execs of the Box named in only stand, by number, in one look, or every exec with none named.
