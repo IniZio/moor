@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -110,6 +111,20 @@ func TestTheSameBuildGetsNothingAndAnOldBuildIsToldToUpdateByHand(t *testing.T) 
 	old := machine.Peer{ID: "m1", Build: "1.0.0-nightly.3"}
 	if _, note, ok := rs.Update(context.Background(), old); ok || !strings.Contains(note, "by hand") {
 		t.Fatalf("a build that sends no platform: %q, %v", note, ok)
+	}
+}
+
+func TestAKubeRunnerIsNotOfferedAnUpdateNorToldToUpdateByHand(t *testing.T) {
+	t.Parallel()
+	_, rs := releaseHost(t)
+	k := arm
+	k.Provider = domain.ProviderKube
+	if _, note, ok := rs.Update(context.Background(), k); ok || note != "" {
+		t.Fatalf("a kube runner of another build: %q, %v", note, ok)
+	}
+	k.OS, k.Arch = "", ""
+	if _, note, ok := rs.Update(context.Background(), k); ok || note != "" {
+		t.Fatalf("a kube runner that sends no platform: %q, %v", note, ok)
 	}
 }
 

@@ -120,9 +120,18 @@ func offerOf(rel machine.Releases) func(context.Context, link.Accepted) (wire.Up
 		return nil
 	}
 	return func(ctx context.Context, a link.Accepted) (wire.Update, bool) {
-		u, _, ok := rel.Update(ctx, machine.Peer{ID: a.Runner, Build: a.Build, OS: a.OS, Arch: a.Arch})
+		u, _, ok := rel.Update(ctx, peerOf(a))
 		return u, ok
 	}
+}
+
+// peerOf is the runner a link came from. A kube runner is updated by its deployment, not over the link.
+func peerOf(a link.Accepted) machine.Peer {
+	p := machine.Peer{ID: a.Runner, Gen: a.Gen, Build: a.Build, OS: a.OS, Arch: a.Arch}
+	if a.Facts != nil {
+		p.Provider = a.Facts.Provider
+	}
+	return p
 }
 
 // holderOf names this replica in the machines it holds links for. With an internal address it is that
@@ -360,7 +369,7 @@ func (rn *runners) link(w http.ResponseWriter, r *http.Request) {
 			rn.away.Done()
 		}
 	}()
-	if err := rn.control.Serve(rn.ctx, machine.Peer{ID: acc.Runner, Gen: acc.Gen, Build: acc.Build, OS: acc.OS, Arch: acc.Arch}, session{s}); err != nil {
+	if err := rn.control.Serve(rn.ctx, peerOf(acc), session{s}); err != nil {
 		rn.log.Info("link ended", "machine", acc.Runner, "err", err)
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(rn.ctx), 5*time.Second)
