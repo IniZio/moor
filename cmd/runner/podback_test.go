@@ -50,7 +50,7 @@ func TestPodHostListMakesAgainAPodTheClusterTook(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.dir, "wake.json"), []byte(`{"restored":true}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f.held = []runner.Held{heldParts("t1", "boxproxy", "running", "relay", "running", "box", "running")}
+	f.held = []runner.Held{heldParts("t1", "boxproxy", "exited", "relay", "exited", "box", "exited", "desk", runner.Missing)}
 	held, n := listTaken(t, f)
 	for _, p := range held.Parts {
 		if p.State != "restarting" {

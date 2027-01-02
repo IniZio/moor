@@ -135,7 +135,7 @@ func (p *podHost) recreate(ctx context.Context, st podState, f wire.Fence) error
 }
 
 func hasDesk(h runner.Held) bool {
-	return slices.ContainsFunc(h.Parts, func(part runner.Part) bool { return part.Name == string(docker.Desk) })
+	return slices.ContainsFunc(h.Parts, func(part runner.Part) bool { return part.Name == string(docker.Desk) && part.State != runner.Missing })
 }
 
 func (p *podHost) told(f wire.Fence, phase, detail string) {
