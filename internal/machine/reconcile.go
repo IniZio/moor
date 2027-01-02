@@ -389,6 +389,21 @@ func (h *holding) transcript(ctx context.Context, l wire.TaskWatchLine) {
 	}
 }
 
+// heldNote keeps a note of a held Box on the Box's row, as no task's rows take it.
+func (h *holding) heldNote(ctx context.Context, l wire.TaskWatchLine) {
+	phase, detail := domain.NotePhase(l.Text)
+	if h.c.cfg.Boxes == nil || !slices.Contains(domain.BoxNotes, phase) {
+		return
+	}
+	n := domain.BoxNote{Detail: detail, At: l.At}
+	if n.At.IsZero() {
+		n.At = h.c.cfg.Clock.Now()
+	}
+	if err := h.c.cfg.Boxes.NoteHeldBox(ctx, domain.TaskID(l.Task), h.id, phase, n); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		h.log.Warn("keep a note of a held Box", "box", l.Task, "err", err)
+	}
+}
+
 func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 	if l.Usage != nil && h.c.cfg.Usage != nil {
 		u := domain.Usage{Steps: l.Usage.Steps, Tokens: l.Usage.Tokens, Model: l.Usage.Model}
@@ -401,6 +416,8 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 		h.transcript(ctx, l)
 	case l.Part == wire.ExecPart:
 		h.command(ctx, l)
+	case l.Part == wire.NotePart && domain.IsHeldBox(domain.TaskID(l.Task)):
+		h.heldNote(ctx, l)
 	case l.Part == wire.NotePart:
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Noted, Run: l.Run, Text: l.Text})
 	case l.Part == wire.SessionPart && l.State == wire.SessionFinished:

@@ -139,7 +139,7 @@ func boxViews(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, 
 // boxSteps are one Box's rows: one line for its state with the warm state it started from, the images its start
 // pulled, and its setup line.
 func boxSteps(state domain.BoxState, label string, b boxTimeline, partMark domain.StateGroup, now time.Time) []stepView {
-	line := stepView{Name: boxLine(label, state, b), Mark: boxMarks[state], Log: slices.Concat(warmLines(b.notes), memoryLines(b.notes), movedLines(b.notes), oomLines(b.notes), diskLines(b.notes))}
+	line := stepView{Name: boxLine(label, state, b), Mark: boxMarks[state], Log: slices.Concat(warmLines(b.notes), memoryLines(b.notes), happenedLines(b.notes))}
 	if b.startedFor != "" {
 		line.Log = append([]string{"Box started for: " + b.startedFor}, line.Log...)
 	}

@@ -3,6 +3,7 @@ package domain
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The phases a note row names. A note's text is its phase, or its phase, ": " and a detail, such as
@@ -134,6 +135,25 @@ const (
 	// PhaseDisk says a Box's disk grew, reached its limit or could not grow, by DiskGrew, DiskFull or DiskRefused.
 	PhaseDisk = "disk"
 )
+
+// boxNotes open the sentence of each note that tells what happened to a running Box, whatever works in it.
+var boxNotes = map[string]string{
+	PhaseMoved:       "Moved to another node; ",
+	PhaseOutOfMemory: "Out of memory: ",
+	PhaseDisk:        "Disk ",
+}
+
+// BoxNotes are the phases of the notes a Box keeps, in the order its row tells them.
+var BoxNotes = []string{PhaseMoved, PhaseOutOfMemory, PhaseDisk}
+
+// BoxNote is the newest note of its phase a held Box has.
+type BoxNote struct {
+	Detail string    `json:"detail"`
+	At     time.Time `json:"at"`
+}
+
+// BoxNoteWords is the sentence a person reads of a note among BoxNotes.
+func BoxNoteWords(phase, detail string) string { return boxNotes[phase] + detail + "." }
 
 func DiskGrew(size int64) string { return "grew to " + diskSize(size) }
 
