@@ -257,6 +257,13 @@ func oomLines(notes map[string]note) []string {
 	return nil
 }
 
+func diskLines(notes map[string]note) []string {
+	if n, ok := notes[domain.PhaseDisk]; ok && n.detail != "" {
+		return []string{"Disk " + n.detail + "."}
+	}
+	return nil
+}
+
 // containerLines is empty after a pull, whose own steps show it, and says so when the start pulled nothing, so the step
 // is not an empty log that reads as missing.
 func containerLines(tl *timeline) []string {

@@ -116,6 +116,12 @@ spec:
             - {{ required "runner.vmhostImage must name the vmhost image when runner.podShape is vm" .Values.runner.vmhostImage | quote }}
             - -guest-memory
             - {{ .Values.runner.guestMemory | quote }}
+            - -pod-storage-max
+            - {{ .Values.runner.podStorageMax | quote }}
+            - -disk-step
+            - {{ .Values.runner.diskStep | quote }}
+            - -disk-grow-below
+            - {{ .Values.runner.diskGrowBelow | quote }}
             {{- else }}
             - -uid
             - "1000"
