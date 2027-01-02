@@ -105,6 +105,11 @@ func (p prepareTasks) StartPrepare(ctx context.Context, s domain.PrepareStart) e
 	return err //nolint:wrapcheck // the warm service names the repository
 }
 
+func (p prepareTasks) WithdrawPrepare(ctx context.Context, id domain.TaskID) (bool, error) {
+	out, err := p.tasks.WithdrawPrepare(ctx, id)
+	return err == nil && out.Task.State == domain.Cancelled, err //nolint:wrapcheck // the warm service names the task
+}
+
 // prepareOn has warms look for what is due when the home changes and when a Prepare task ends, and with Prepare tasks on
 // also when a repository's settings are saved. Off, it starts none, and settles those that run.
 func prepareOn(cfg config, warms *warm.Service, db *store.Store, tasks *task.Service, home homeSource, specs *repospec.Service) {

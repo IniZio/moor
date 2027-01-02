@@ -56,12 +56,13 @@ WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND (input_hash = $4
 			host, path, string(w.Machine)); err != nil {
 			return wrapped("drop the queued", err)
 		}
-		used := w.UsedAt
-		if used.IsZero() {
-			used = w.QueuedAt
+		var used *time.Time
+		if !w.UsedAt.IsZero() {
+			used = &w.UsedAt
 		}
 		tag, err = tx.db.Exec(ctx, `INSERT INTO warm_states (repo_host, repo_path, machine_id, input_hash, branch, commit, home_commit, queued_at, used_at, box, dir, state, task_id)
-SELECT $1, $2, $3, $4, $5, $6, $7, $8, COALESCE((SELECT max(used_at) FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3), $9), $10, $11, $12, $13
+SELECT $1, $2, $3, $4, $5, $6, $7, $8, COALESCE((SELECT max(used_at) FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3), $9,
+	(SELECT max(COALESCE(ended_at, created_at)) FROM tasks WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND prepare IS NULL), $8), $10, $11, $12, $13
 ON CONFLICT DO NOTHING`, host, path, string(w.Machine), w.Key, w.Branch, string(w.Commit), string(w.HomeCommit), w.QueuedAt, used, w.Box, w.Dir,
 			string(cmp.Or(w.Phase, domain.WarmQueued)), string(w.Task))
 		added = err == nil && tag.RowsAffected() == 1
@@ -71,6 +72,26 @@ ON CONFLICT DO NOTHING`, host, path, string(w.Machine), w.Key, w.Branch, string(
 		return false, fmt.Errorf("queue the warm state %s of %s on %s: %w", w.Key, w.Repo, w.Machine, err)
 	}
 	return added, nil
+}
+
+// ClaimWarm takes a lock on the machine, so of two claims for different repositories there the second sees the first.
+func (s *Store) ClaimWarm(ctx context.Context, w domain.WarmRow) (bool, error) {
+	claimed := false
+	err := s.InTx(ctx, func(tx *Store) error {
+		if _, err := tx.db.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "warm claim|"+string(w.Machine)); err != nil {
+			return wrapped("lock the host", err)
+		}
+		tag, err := tx.db.Exec(ctx, `UPDATE warm_states SET state = 'preparing', task_id = $5, queued_at = $6
+WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND input_hash = $4 AND state = 'queued'
+	AND NOT EXISTS (SELECT 1 FROM warm_states WHERE machine_id = $3 AND state IN ('building', 'preparing', 'saving', 'checking'))`,
+			string(w.Repo.Host), string(w.Repo.Path), string(w.Machine), w.Key, string(w.Task), w.QueuedAt)
+		claimed = err == nil && tag.RowsAffected() == 1
+		return wrapped("claim", err)
+	})
+	if err != nil {
+		return false, fmt.Errorf("claim the warm state %s of %s on %s: %w", w.Key, w.Repo, w.Machine, err)
+	}
+	return claimed, nil
 }
 
 func wrapped(what string, err error) error {
