@@ -287,6 +287,8 @@ type ExecLook struct {
 	Code   int
 	Bytes  int64
 	Memory int64
+	// Ran is how long the command ran, by the times of its own files; 0 when they do not say.
+	Ran time.Duration
 }
 
 // StartedOn is what a task started on that only the host knows.

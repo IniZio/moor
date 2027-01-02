@@ -69,7 +69,7 @@ const execStartGrace = 60 * time.Second
 // command that just ended whose wrapper has not yet written its code is running. With no group file it is running
 // until execStartGrace passed since its command file was written, and gone after; a group file an older wrapper wrote
 // with no wrapper in it falls back to the leader alone, and one whose group is not a positive integer is refused, as a
-// kill refuses it. An rc file that holds no exit code prints unknown. An exec that ended 137 while the kernel stopped a
+// kill refuses it. A command that runs or ended ends the line with @ and the seconds it ran, from its command file's time to its rc file's, or to now while it runs. An rc file that holds no exit code prints unknown. An exec that ended 137 while the kernel stopped a
 // process of the group work for memory, as the counts its start and its wrapper read say, adds the limit of work.
 const lookFn = `alive() {
 	case $1 in ''|*[!0-9]*) return 1 ;; esac
@@ -96,7 +96,12 @@ look() {
 	if [ "$rc" = 137 ] && [ -s "$1.oom" ] && [ "$(cat "$1.oom-end" 2>/dev/null || echo 0)" -gt "$(cat "$1.oom")" ]; then
 		mem=" $(cat /sys/fs/cgroup/work/memory.max)"
 	fi
-	echo "$rc $size$mem"
+	ran=
+	if [ "$lost" = running ] && from=$(stat -c %Y "$1.cmd" 2>/dev/null); then
+		if [ -e "$1.rc" ]; then to=$(stat -c %Y "$1.rc" 2>/dev/null) || to=$from; else to=$(date +%s); fi
+		[ "$to" -ge "$from" ] && ran=" @$((to - from))"
+	fi
+	echo "$rc $size$mem$ran"
 }
 `
 
@@ -139,12 +144,14 @@ func (d *Docker) StartExec(ctx context.Context, t domain.TaskID, n domain.BoxNam
 }
 
 // ExecLook is how exec n of a Box stands, with Code its exit code once it ended, and Bytes its log's size. Memory is the
-// memory the Box's commands may use when the kernel stopped the exec for using it all, 0 otherwise.
+// memory the Box's commands may use when the kernel stopped the exec for using it all, 0 otherwise. Ran is how long the
+// command ran by the times of its own files, 0 when they do not say.
 type ExecLook struct {
 	State  domain.ExecState
 	Code   int
 	Bytes  int64
 	Memory int64
+	Ran    time.Duration
 }
 
 func (d *Docker) LookExec(ctx context.Context, t domain.TaskID, n domain.BoxName, num int) (ExecLook, error) {
@@ -166,13 +173,21 @@ func (d *Docker) LookExec(ctx context.Context, t domain.TaskID, n domain.BoxName
 // memory, its commands' limit.
 func lookOf(out string) (ExecLook, bool) {
 	f := strings.Fields(out)
+	var ran time.Duration
+	if last := len(f) - 1; last > 0 && strings.HasPrefix(f[last], "@") {
+		secs, err := strconv.ParseInt(f[last][1:], 10, 64)
+		if err != nil || secs < 0 {
+			return ExecLook{}, false
+		}
+		ran, f = time.Duration(secs)*time.Second, f[:last]
+	}
 	if len(f) == 1 && f[0] == "none" {
 		return ExecLook{}, true
 	}
 	if len(f) != 2 && len(f) != 3 {
 		return ExecLook{}, false
 	}
-	var look ExecLook
+	look := ExecLook{Ran: ran}
 	var errs [3]error
 	look.Bytes, errs[0] = strconv.ParseInt(f[1], 10, 64)
 	switch f[0] {

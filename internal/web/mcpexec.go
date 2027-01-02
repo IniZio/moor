@@ -223,9 +223,12 @@ func (s *server) execOp(ctx context.Context, id domain.TaskID, name domain.BoxNa
 }
 
 // execText is how an exec stands as the agent reads it: its output past byte after, then how it ended, that it was lost,
-// or how to go on with it.
+// or how to go on with it. The time is the command's own when the runner told it, else took, the caller's own wait.
 func execText(name string, got wire.BoxExecResult, after int64, took time.Duration) string {
 	text := outputText(got, after)
+	if got.RanSeconds > 0 {
+		took = time.Duration(got.RanSeconds) * time.Second
+	}
 	secs := int(took.Seconds())
 	switch {
 	case got.Ended && got.Memory > 0:

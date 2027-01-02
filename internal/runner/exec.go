@@ -158,7 +158,7 @@ func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (Exec
 
 func (r *Runner) execResult(f wire.Fence, e domain.Exec, look ExecLook) (wire.BoxExecResult, error) {
 	task := f.Task
-	got := wire.BoxExecResult{BoxExecStarted: startedOf(e), Ended: look.State == domain.ExecEnded, Gone: look.State == domain.ExecGone, ExitCode: look.Code, Bytes: look.Bytes, Memory: look.Memory}
+	got := wire.BoxExecResult{BoxExecStarted: startedOf(e), Ended: look.State == domain.ExecEnded, Gone: look.State == domain.ExecGone, ExitCode: look.Code, Bytes: look.Bytes, Memory: look.Memory, RanSeconds: int64(look.Ran / time.Second)}
 	if got.Ended && got.Memory > 0 {
 		detail := fmt.Sprintf("Box %s command %d stopped for memory; commands in this Box may use %s", e.Box, e.N, domain.Size(got.Memory))
 		r.send(r.job(task), f, domain.NoteText(domain.PhaseOutOfMemory, detail))

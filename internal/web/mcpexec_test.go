@@ -91,6 +91,20 @@ func TestBoxExecOfACommandStillRunningGivesItsIdAndHowToGoOn(t *testing.T) {
 	}
 }
 
+// A command that ran over 5 minutes is not told as the seconds of the last wait: the runner's time for it is read.
+func TestTheTimeOfACommandIsItsOwnAndNotThatOfTheWaitThatSawItEnd(t *testing.T) {
+	_, srv := execPortal(t, wire.BoxExecResult{Ended: true, Head: "done\n", Bytes: 5, RanSeconds: 337})
+	text, isErr := callTool(t, srv, "box_exec_wait", map[string]any{"name": "web", "exec": 4})
+	if isErr || text != "done\nexit 0 after 337s\n" {
+		t.Errorf("error %v, text %q, want the command's 337s", isErr, text)
+	}
+	_, srv = execPortal(t, wire.BoxExecResult{Head: "building\n", Bytes: 9, RanSeconds: 120})
+	text, _ = callTool(t, srv, "box_exec_wait", map[string]any{"name": "web", "exec": 4, "wait_seconds": 0})
+	if !strings.Contains(text, "still running after 120s, exec 4") {
+		t.Errorf("text %q, want the running command's 120s", text)
+	}
+}
+
 func TestBoxExecWaitsFrom0To300Seconds(t *testing.T) {
 	b, srv := execPortal(t, wire.BoxExecResult{Ended: true})
 	for _, s := range []int{0, 300} {
