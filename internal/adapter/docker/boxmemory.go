@@ -31,12 +31,17 @@ const IntoWork = `w=/proc/$(cat /run/user/$(id -u)/docker.pid 2>/dev/null)/root/
 // The Box user may write the root's and work's process lists, which a move into work needs, so it may move any process
 // of its own into work, dockerd too, which harms only its own Box. It cannot write sys's list or work's limit, and the
 // root takes no process once its controller is on, so a command cannot leave work.
+// While a killed process exits, the kernel no longer counts it and may kill a second one. The desktop's panel and icons
+// are raised by what the reserve is of the limit, so that one is theirs and not dockerd, whose end stops the Box.
 // A watcher takes the split down again unless the runner, with a docker exec as the Box user that reaches work,
 // confirms it within guardWait: a runc that refuses exec into a group with a controller on gets its Box back as it was.
 const guardSplit = `set -u
 [ -f /sys/fs/cgroup/cgroup.controllers ] || { echo v1; exit 0; }
 max=$(cat /sys/fs/cgroup/memory.max)
 [ "$max" != max ] || { echo nolimit; exit 0; }
+spare=$(($(cat /proc/self/oom_score_adj) + $3 * 1000 / max))
+[ $spare -lt 800 ] || spare=799
+for p in $(pgrep -x 'tint2|idesk'); do echo $spare 2>/dev/null >/proc/$p/oom_score_adj || :; done
 [ "$max" -ge "$2" ] || { echo "small $max"; exit 0; }
 [ ! -d /sys/fs/cgroup/work ] || { echo split; exit 0; }
 grep -qs 'mount -t cgroup2 none /sys/fs/cgroup' /usr/local/bin/box-entry.sh || { echo old; exit 0; }
